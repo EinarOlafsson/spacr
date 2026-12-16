@@ -6,6 +6,7 @@ import os
 import sqlite3
 
 import numpy as np
+import pytest
 import tifffile
 
 from spacr import external_masks as em
@@ -73,8 +74,12 @@ def test_plan_pairs_fields_and_assigns_mask_planes_after_image_channels(
         "fov001_nucleus_mask.tif")
 
 
+@pytest.mark.parametrize("image_format, folder", [
+    (None, "fov.ome.zarr"), ("npy", "merged")])
 def test_run_builds_merged_stacks_then_delegates_to_measure(
-        tmp_path, monkeypatch):
+        tmp_path, monkeypatch, image_format, folder):
+    from spacr.image_store import _read_field
+
     images, cells, nuclei = _inputs(tmp_path)
     settings = {
         "inputs": [
@@ -85,6 +90,8 @@ def test_run_builds_merged_stacks_then_delegates_to_measure(
         "layout": "flat",
         "crop_mode": ["cell", "nucleus"],
     }
+    if image_format is not None:
+        settings["mask_image_format"] = image_format
     plan = em.plan_external_masks(settings)
     received = {}
 
@@ -104,13 +111,15 @@ def test_run_builds_merged_stacks_then_delegates_to_measure(
     assert store_sql.measured(result.db_path)
     assert {"cell", "nucleus", "cytoplasm", "crop_index"} <= set(
         result.tables)
-    assert received["src"] == os.path.join(result.destination, "merged")
+    assert received["src"] == os.path.join(result.destination, folder)
     assert received["channels"] == [0, 1]
     assert received["cell_mask_dim"] == 2
     assert received["nucleus_mask_dim"] == 3
     assert received["pathogen_mask_dim"] is None
     assert received["crop_mode"] == ["cell", "nucleus"]
-    merged = np.load(result.merged[0])
+    assert os.path.isdir(os.path.join(result.destination, "merged")) == (
+        folder == "merged")
+    merged = _read_field(result.merged[0])
     assert merged.shape == (32, 32, 4)
     assert merged.dtype == np.uint16
     assert set(np.unique(merged[..., 2])) == {0, 1}

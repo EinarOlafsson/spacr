@@ -25,8 +25,9 @@ The four stages and what each is driven through
 1. **mask** - :func:`spacr.external_masks.plan_external_masks` /
    :func:`~spacr.external_masks.run_external_masks`. This is the real
    mask-ingest writer: it converts the intensity images, pairs each label
-   image to its field, and builds the canonical ``stack/``, ``masks/`` and
-   ``merged/`` folders that Measure consumes. It is used in place of
+   image to its field, and writes the project's ``fov.ome.zarr`` (the
+   default; ``mask_image_format='npy'`` builds the legacy ``stack/``,
+   ``masks/`` and ``merged/`` folders) that Measure consumes. It is used in place of
    :func:`spacr.core.preprocess_generate_masks` because that one segments
    with Cellpose-SAM, which needs a GPU and a model download, and because a
    segmentation whose output is not known in advance cannot be a golden
@@ -35,10 +36,11 @@ The four stages and what each is driven through
 
 2. **measure** - :func:`spacr.measure.measure_crop`, reached through
    ``run_external_masks`` exactly as a real external-mask project reaches
-   it. Writes ``measurements.db`` and the per-object PNG crops.
+   it. Writes the spacr store and the per-object OME-Zarr crops.
 
-3. **classify** - :func:`spacr.deep_spacr.apply_model` over the crops
-   Measure wrote, using a hand-built one-layer torch probe on the CPU whose
+3. **classify** - :func:`spacr.deep_spacr.apply_model` over PNG crops of a
+   second import of the same fixture (``crop_image_format='png'``, the
+   legacy crop format, whose grey levels have closed forms), using a hand-built one-layer torch probe on the CPU whose
    weights are set (not trained), so the score of every crop is the sigmoid
    of a linear functional of pixels this file also predicts.
 
@@ -340,41 +342,80 @@ def _import(root, destination, *, wells, cells_per_well, extra):
     return em.run_external_masks(plan, settings), truth, plan
 
 
-@pytest.fixture(scope="module")
-def project(tmp_path_factory):
-    """The whole project: 12 wells ingested and measured, once."""
-    root = tmp_path_factory.mktemp("golden")
+#: The import settings every project of this module shares.
+_SUMMARIES = {"summarize_organelles_by": ["cell", "nucleus", "pathogen",
+                                          "organelle"]}
+
+
+def _project(tmp_path_factory, name, extra):
+    """Import and measure the 12-well fixture once with ``extra`` settings."""
+    root = tmp_path_factory.mktemp(name)
     result, truth, plan = _import(
         str(root), os.path.join(str(root), "project"),
-        wells=WELLS, cells_per_well=CELLS_PER_WELL,
-        extra={
-            "save_png": True, "crop_mode": ["cell"],
-            # PNG crops: Stage 3 scores the crop folders with apply_model
-            # and merges the scores into png_list by prcfo.
-            "crop_image_format": "png",
-            "png_size": [PNG_SIDE, PNG_SIDE], "png_dims": [0, 1],
-            # 0/100 percentiles: min-max over the crop's own object pixels,
-            # so the grey level of every crop pixel is a closed form of the
-            # constants painted into it (see nucleus_grey_level).
-            "normalize": [0, 100], "normalize_by": "png",
-            # Explicit, because the stock value is the string 'cell' and
-            # the importer mangles it - the bug this module records.
-            "summarize_organelles_by": ["cell", "nucleus", "pathogen",
-                                        "organelle"],
-        })
+        wells=WELLS, cells_per_well=CELLS_PER_WELL, extra=extra)
     return {"result": result, "truth": truth, "plan": plan,
             "root": str(root), "db": result.db_path,
             "dst": result.destination}
 
 
 @pytest.fixture(scope="module")
-def tables(project):
-    """Every measurement table as a DataFrame, read once from the project store."""
+def project(tmp_path_factory):
+    """The whole project on the default formats: 12 wells ingested and measured, once.
+
+    ``fov.ome.zarr`` fields and labels, the spacr store, OME-Zarr crops.
+    """
+    return _project(tmp_path_factory, "golden", {
+        "save_png": True, "crop_mode": ["cell"],
+        # Explicit, because the stock value is the string 'cell' and
+        # the importer mangles it - the bug this module records.
+        **_SUMMARIES})
+
+
+@pytest.fixture(scope="module")
+def png_project(tmp_path_factory):
+    """The same fixture with legacy PNG crops, for Stage 3's closed-form scores."""
+    return _project(tmp_path_factory, "golden_png", {
+        "save_png": True, "crop_mode": ["cell"],
+        # PNG crops: Stage 3 scores the crop folders with apply_model
+        # and merges the scores into png_list by prcfo.
+        "crop_image_format": "png",
+        "png_size": [PNG_SIDE, PNG_SIDE], "png_dims": [0, 1],
+        # 0/100 percentiles: min-max over the crop's own object pixels,
+        # so the grey level of every crop pixel is a closed form of the
+        # constants painted into it (see nucleus_grey_level).
+        "normalize": [0, 100], "normalize_by": "png",
+        **_SUMMARIES})
+
+
+def _tables(project):
+    """Every measurement table of ``project`` as a DataFrame."""
     from spacr import store
     from spacr.measurement_store import tables as measured_tables
 
     return {name: store.read_frame(project["db"], table=name)
             for name in sorted(measured_tables(project["db"]))}
+
+
+@pytest.fixture(scope="module")
+def tables(project):
+    """Every measurement table as a DataFrame, read once from the project store."""
+    return _tables(project)
+
+
+@pytest.fixture(scope="module")
+def png_tables(png_project):
+    """The PNG-crop project's tables, for Stage 3."""
+    return _tables(png_project)
+
+
+def _fields(project):
+    """``{field name: (Y, X, planes) array}`` of the project's merged fields, in either layout."""
+    from spacr.image_store import (_list_fields, _read_field, merged_field_path,
+                                   merged_source)
+
+    source = merged_source(project["dst"])
+    return {os.path.splitext(name)[0]: _read_field(merged_field_path(source, name))
+            for name in _list_fields(source)}
 
 
 def _undefined_for_constant(frame, column):
@@ -434,54 +475,61 @@ class TestStage1MaskIngest:
                                   "organelle": 5}
         assert len(plan.stems) == len(WELLS) == 12
 
-    def test_every_field_becomes_one_merged_stack_of_the_declared_shape(
+    def test_every_field_becomes_one_merged_field_of_the_declared_shape(
             self, project):
-        """(DERIVED) 12 fields; ``stack`` (64, 64, 2), ``merged`` (64, 64, 6).
+        """(DERIVED) 12 fields in ``fov.ome.zarr``, each (64, 64, 6) uint16.
 
-        ``stack`` is the intensity channels alone and ``merged`` is those
-        channels with one plane appended per object type, so the two shapes
-        differ by exactly the number of mask planes. uint16 in both, which
-        is the dtype the whole measure path is written against.
+        Two intensity channels with one plane appended per object type.
+        uint16, which is the dtype the whole measure path is written
+        against. No ``merged/`` or ``stack/`` folder: the default writes the
+        store only.
         """
-        merged = sorted(name for name in os.listdir(
-            os.path.join(project["dst"], "merged")) if name.endswith('.npy'))
-        stacks = sorted(os.listdir(os.path.join(project["dst"], "stack")))
-        assert len(merged) == len(stacks) == 12
-        assert merged == stacks
-        for name in merged:
-            array = np.load(os.path.join(project["dst"], "merged", name))
+        assert os.path.isdir(os.path.join(project["dst"], "fov.ome.zarr"))
+        for legacy in ("merged", "stack", "masks"):
+            assert not os.path.exists(os.path.join(project["dst"], legacy)), legacy
+        fields = _fields(project)
+        assert sorted(fields) == sorted(f"plate1_{well}_1" for well in WELLS)
+        for name, array in fields.items():
             assert array.shape == (FIELD, FIELD, 6), name
             assert array.dtype == np.uint16, name
-            intensity = np.load(os.path.join(project["dst"], "stack", name))
-            assert intensity.shape == (FIELD, FIELD, 2), name
-            assert intensity.dtype == np.uint16, name
-            assert np.array_equal(intensity, array[:, :, :2]), name
 
     def test_the_label_images_survive_the_ingest_bit_for_bit(self, project):
-        """(DERIVED) The merged mask planes equal the label images written.
+        """(DERIVED) The stored planes and labels equal the images written.
 
         Not "a mask is there": the same integers, in the same places. A
         relabel, a resize or a dtype narrowing anywhere in the ingest shows
         up here as an array comparison rather than as a wrong area later.
         """
+        from spacr.image_store import _store_entries, read_labels
+
+        store = os.path.join(project["dst"], "fov.ome.zarr")
+        entries = _store_entries(store)
+        fields = _fields(project)
         for well in WELLS:
             stem = f"plate1_{well}_1"
-            array = np.load(os.path.join(project["dst"], "merged",
-                                         f"{stem}.npy"))
+            array = fields[stem]
             truth = project["truth"][well]
             assert np.array_equal(array[:, :, 0], truth["channel0"]), well
             assert np.array_equal(array[:, :, 1], truth["channel1"]), well
-            assert np.array_equal(array[:, :, 2], truth["cell"]), well
-            assert np.array_equal(array[:, :, 3], truth["nucleus"]), well
-            assert np.array_equal(array[:, :, 4], truth["pathogen"]), well
-            assert np.array_equal(array[:, :, 5], truth["organelle"]), well
-            # ...and the per-object mask stack the same masks were split into.
             for index, name in enumerate(("cell", "nucleus", "pathogen",
                                           "organelle"), start=2):
-                stack = np.load(os.path.join(
-                    project["dst"], "masks", f"{name}_mask_stack",
-                    f"{stem}.npy"))
-                assert np.array_equal(stack, truth[name]), (well, name)
+                assert np.array_equal(array[:, :, index], truth[name]), (well, name)
+                labels = read_labels(store, name,
+                                     key=entries[f"{stem}.npy"]["key"])
+                assert np.array_equal(np.squeeze(labels), truth[name]), (well, name)
+
+    def test_crops_are_ome_zarr_with_one_per_object(self, project):
+        """(DERIVED) 36 OME-Zarr crops, one per cell, keyed by well and label; no PNG."""
+        from spacr.crop_store import _read_crop_index
+
+        index = _read_crop_index(project["dst"])
+        cells = index[index["object_type"] == "cell"]
+        assert sorted(zip(cells["well"], cells["object_label"].astype(int))) == sorted(
+            (well, label) for well, count in zip(WELLS, CELLS_PER_WELL)
+            for label in range(1, count + 1))
+        assert not any(name.endswith(".png")
+                       for _root, _dirs, files in os.walk(project["dst"])
+                       for name in files)
 
     def test_the_well_name_becomes_the_row_and_column_it_encodes(self,
                                                                  tables):
@@ -508,7 +556,7 @@ class TestStage2Measure:
 
     def test_every_table_holds_exactly_the_objects_that_were_drawn(self,
                                                                    tables):
-        """(DERIVED) 36 cells (2+3+4 twice over, x2 rows), 72 organelles.
+        """(DERIVED) 36 cells (2+3+4 twice over, x2 rows), 72 organelles, 36 crop rows.
 
         ``sum(CELLS_PER_WELL) == 36``; each cell carries one nucleus, one
         pathogen, one cytoplasm and two organelles. A count that is a
@@ -518,10 +566,11 @@ class TestStage2Measure:
         assert sum(CELLS_PER_WELL) == 36
         for name in ("cell", "nucleus", "pathogen", "cytoplasm",
                      "cell_organelle_summary", "nucleus_organelle_summary",
-                     "pathogen_organelle_summary", "png_list"):
+                     "pathogen_organelle_summary", "ssCell_Crops"):
             assert name in tables, f"{name} was not written"
             assert len(tables[name]) == 36, name
         assert len(tables["organelle"]) == 72
+        assert "png_list" not in tables
 
     @pytest.mark.parametrize("label", sorted(GEOMETRY))
     def test_object_areas_are_the_pixel_counts_that_were_painted(self, tables,
@@ -839,7 +888,7 @@ def _crop_grey_sum(label, well_index):
 
 
 @pytest.fixture(scope="module")
-def scores(project, tables):
+def scores(png_project, png_tables):
     """Score every crop with the probe, then merge the scores into the DB.
 
     Inference is pinned to the CPU with a single BLAS thread. The golden
@@ -857,9 +906,9 @@ def scores(project, tables):
 
     from spacr.deep_spacr import apply_model, merge_predictions_into_db
 
-    model_path = _probe_model(os.path.join(project["root"], "probe.pth"))
+    model_path = _probe_model(os.path.join(png_project["root"], "probe.pth"))
     folders = sorted({os.path.dirname(path)
-                      for path in tables["png_list"]["png_path"]})
+                      for path in png_tables["png_list"]["png_path"]})
     threads = torch.get_num_threads()
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
@@ -876,7 +925,7 @@ def scores(project, tables):
             torch.set_num_threads(threads)
     predictions = pd.concat(frames, ignore_index=True)
     predictions["cv_predictions"] = (predictions["pred"] >= 0.5).astype(int)
-    matched = merge_predictions_into_db(predictions, project["db"])
+    matched = merge_predictions_into_db(predictions, png_project["db"])
     return {"folders": folders, "predictions": predictions,
             "matched": matched, "model_path": model_path}
 
@@ -890,8 +939,7 @@ def _crop_key(path):
 
 class TestStage3Classify:
 
-    def test_one_crop_per_object_in_one_folder_per_well(self, project,
-                                                        tables, scores):
+    def test_one_crop_per_object_in_one_folder_per_well(self, scores):
         """(DERIVED) 12 folders, 36 crops, keyed by well and label."""
         assert len(scores["folders"]) == 12
         assert len(scores["predictions"]) == 36
@@ -900,8 +948,7 @@ class TestStage3Classify:
                         for index, count in enumerate(CELLS_PER_WELL, start=1)
                         for label in range(1, count + 1)}
 
-    def test_the_crops_carry_the_object_areas_as_pixel_counts(self, tables,
-                                                              scores):
+    def test_the_crops_carry_the_object_areas_as_pixel_counts(self, scores):
         """(DERIVED) The crop's histogram *is* the segmentation, in 8 bits.
 
         WHICH SLOT HOLDS WHICH SOURCE CHANNEL. ``png_dims=[0, 1]`` is the
@@ -1032,7 +1079,7 @@ class TestStage3Classify:
                       if label <= count]
             assert series == sorted(series, reverse=True), label
 
-    def test_every_score_is_written_back_onto_its_own_crop_row(self, project,
+    def test_every_score_is_written_back_onto_its_own_crop_row(self, png_project,
                                                                scores):
         """(DERIVED) 36 of 36 rows matched, and each holds its own score.
 
@@ -1043,7 +1090,7 @@ class TestStage3Classify:
         assert scores["matched"] == 36
         from spacr import store
 
-        merged = store.read_frame(project["db"], table="png_list_labeled",
+        merged = store.read_frame(png_project["db"], table="png_list_labeled",
                                   columns=["prcfo", "pred", "cv_predictions"])
         assert len(merged) == 36
         assert merged["pred"].notna().all()

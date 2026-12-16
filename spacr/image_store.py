@@ -1398,6 +1398,44 @@ def _write_merged_field(writer: PlateWriter, name: str, stack: np.ndarray,
                                       "plane_sha256": _plane_hashes(image)}, **axes)
 
 
+def write_merged_fields(project: Any, plate: str, layout: Mapping[str, Any],
+                        fields: Iterable[Tuple[str, np.ndarray]], *,
+                        image_dtype: Any = None, replace: bool = False) -> List[str]:
+    """Write merged fields ``(name, (Y, X, planes))`` into ``<project>/fov.ome.zarr``.
+
+    The one writer for callers that hold whole merged fields (the FEATURES
+    table, the external-mask import): the intensity planes become the
+    field's image and every mask plane of ``layout`` a label image, through
+    :func:`_merged_writer` and :func:`_write_merged_field`. ``fields`` is
+    consumed one field at a time, so a caller can build each field lazily.
+
+    :param project: the project folder.
+    :param plate: the one plate every field belongs to.
+    :param layout: the merged plane layout (``intensity_channels``,
+        ``mask_plane_order``, ``mask_dims``).
+    :param fields: ``(field file name, merged array)`` pairs.
+    :param image_dtype: the dtype to keep the intensity planes in.
+    :param replace: remove an existing store first, so a re-import with a
+        different layout leaves no field of the earlier one.
+    :returns: the store path of every field written, in order.
+    """
+    import shutil
+
+    store = _merged_store_path(project)
+    if replace and store.exists():
+        for key in [k for k in _LABEL_WRITERS if k[0] == str(store)]:
+            del _LABEL_WRITERS[key]
+        shutil.rmtree(store)
+    writer = None
+    written: List[str] = []
+    for name, stack in fields:
+        if writer is None:
+            writer = _merged_writer(project, plate, layout)
+        _write_merged_field(writer, name, stack, layout, image_dtype=image_dtype)
+        written.append(os.path.join(os.fspath(store), os.path.basename(str(name))))
+    return written
+
+
 def _plane_hashes(image: np.ndarray) -> List[str]:
     """The sha256 of each channel plane's raw bytes (C-order), recorded at write (item 0aj).
 

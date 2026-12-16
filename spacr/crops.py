@@ -4146,9 +4146,9 @@ class MergedCropSource(CropSource):
 
 
 def _looks_like_experiment_root(src: str) -> str:
-    """Return the experiment root for ``src`` (which may be the merged folder)."""
+    """Return the experiment root for ``src`` (which may be the merged folder or fov.ome.zarr)."""
     src = os.path.abspath(os.fspath(src).rstrip(os.sep))
-    if os.path.basename(src) == "merged":
+    if os.path.basename(src) in ("merged", "fov.ome.zarr"):
         return os.path.dirname(src)
     return src
 

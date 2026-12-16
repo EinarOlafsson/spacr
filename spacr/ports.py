@@ -564,8 +564,9 @@ def project_root(settings_or_src: Union[str, Mapping[str, Any], None],
     * a list of sources means several plates, and the first names the first
       project (:func:`spacr.core.preprocess_generate_masks` loops over
       ``settings['src']``);
-    * a ``src`` that already ends in ``merged`` names the *merged folder*,
-      not the project — the same hop
+    * a ``src`` that already ends in ``merged`` or is the project's
+      ``fov.ome.zarr`` names the *merged fields*, not the project — the
+      same hop
       ``spacr.crops._looks_like_experiment_root`` and
       ``spacr.validate._resolve_merged_dir`` make;
     * modules whose folder is not ``src`` are looked up in :data:`ROOT_KEYS`
@@ -589,7 +590,8 @@ def project_root(settings_or_src: Union[str, Mapping[str, Any], None],
     if not isinstance(value, str) or not value.strip():
         return ""
     absolute = os.path.abspath(os.path.expanduser(value.strip()))
-    if os.path.basename(os.path.normpath(absolute)).endswith("merged"):
+    name = os.path.basename(os.path.normpath(absolute))
+    if name.endswith("merged") or name == "fov.ome.zarr":
         return os.path.dirname(os.path.normpath(absolute))
     return absolute
 

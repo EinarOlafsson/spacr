@@ -21914,32 +21914,9 @@ def write_field_table_project(table, dst, image_format='ome-zarr'):
     mask_paths = {role: [] for role in roles}
     stems = []
     for row in table.rows:
-        stem = row.stem(table.plate)
+        stem, planes, labels = _field_table_planes(table, row, roles)
         stems.append(stem)
-        planes = []
-        for channel in range(int(table.n_channels)):
-            path = row.channels[channel]
-            planes.append(_checked_intensity(
-                _readable_plane(path), stem, path))
-        shape = planes[0].shape
-        for index, plane in enumerate(planes):
-            if plane.shape != shape:
-                from .qt.i18n import tr
-
-                raise ConfigurationError(tr(
-                    "{path}: channel {channel} of {stem} has shape "
-                    "{channel_shape}, but channel 1 has {shape}. Select "
-                    "aligned channel images from the same field with "
-                    "matching pixel dimensions, then retry.",
-                    path=row.channels[index], channel=index + 1, stem=stem,
-                    channel_shape=plane.shape, shape=shape))
-
-        labels = []
-        for role in roles:
-            path = row.masks[role]
-            label = _checked_label(
-                _readable_plane(path), stem, path, shape)
-            labels.append(label)
+        for role, label in zip(roles, labels):
             role_dir = os.path.join(dst, 'masks', f'{role}_mask_stack')
             os.makedirs(role_dir, exist_ok=True)
             role_path = os.path.join(role_dir, f'{stem}.npy')
@@ -22009,8 +21986,7 @@ def _write_field_table_store(table, dst):
     :param dst: the project root.
     :returns: the :func:`write_field_table_project` result.
     """
-    from .image_store import (_merged_store_path, _merged_writer,
-                              _write_merged_field)
+    from .image_store import write_merged_fields
 
     roles = table.ordered_roles()
     layout = {
@@ -22020,19 +21996,17 @@ def _write_field_table_store(table, dst):
         'mask_dims': dict(table.mask_dims()),
     }
     os.makedirs(dst, exist_ok=True)
-    store = _merged_store_path(dst)
-    writer = None
-    merged_paths = []
     stems = []
-    for row in table.rows:
-        stem, planes, labels = _field_table_planes(table, row, roles)
-        if writer is None:
-            writer = _merged_writer(dst, str(table.plate), layout)
-        name = f'{stem}.npy'
-        _write_merged_field(writer, name, np.stack([*planes, *labels], axis=-1),
-                            layout, image_dtype=np.uint16)
-        merged_paths.append(os.path.join(os.fspath(store), name))
-        stems.append(stem)
+
+    def fields():
+        """Each row as ``(name, merged array)``, read when the writer asks."""
+        for row in table.rows:
+            stem, planes, labels = _field_table_planes(table, row, roles)
+            stems.append(stem)
+            yield f'{stem}.npy', np.stack([*planes, *labels], axis=-1)
+
+    merged_paths = write_merged_fields(dst, str(table.plate), layout, fields(),
+                                       image_dtype=np.uint16)
     return {'destination': dst, 'merged': merged_paths, 'stack': [],
             'masks': {role: [] for role in roles}, 'stems': stems}
 

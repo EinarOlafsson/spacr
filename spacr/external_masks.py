@@ -2,20 +2,23 @@
 
 This is the entry point for segmentation performed outside spaCR.  It accepts
 one or more mixed folders/files, detects intensity images and label images,
-lets callers override every proposed role/object type, builds the canonical
-``stack/``, ``masks/`` and ``merged/`` folders, and then delegates all feature
-extraction and crop generation to :func:`spacr.measure.measure_crop`.
+lets callers override every proposed role/object type, writes each field to
+the project's ``fov.ome.zarr`` (channels as the image, each mask as an
+OME-Zarr label image), and then delegates all feature extraction and crop
+generation to :func:`spacr.measure.measure_crop`.
 
 The output is therefore the same contract Annotate expects from Measure::
 
     destination/
+      fov.ome.zarr/              (fields: image + labels/<object>)
       crop.ome.zarr/             (object crops, indexed by crop_index)
       data/.../<object>_png/*.png  (crop_image_format 'png' only)
       images/*.tif
-      stack/*.npy
-      masks/<object>_mask_stack/*.npy
-      merged/*.npy
-      measurements/measurements.db
+      measurements/              (spaCR store: Parquet + spacr.duckdb)
+
+``mask_image_format='npy'``, or fields of several plates (one store holds one
+plate), write the legacy ``stack/*.npy``, ``masks/<object>_mask_stack/*.npy``
+and ``merged/*.npy`` folders instead.
 
 Only object types supplied by the user are measured.  ``cytoplasm`` is
 derived by Measure from a cell mask and any supplied interior masks; it is
@@ -829,54 +832,7 @@ def run_external_masks(plan: ExternalMaskPlan,
         mappings_by_stem.setdefault(_stem(mapping), {})[
             int(mapping.channel)] = mapping
 
-    merged_paths: List[str] = []
     from .foreign import _read_mask
-    for stem_number, stem in enumerate(plan.stems, start=1):
-        channels = mappings_by_stem.get(stem, {})
-        if len(channels) != plan.n_channels:
-            raise ConfigurationError(
-                f"{stem}: expected {plan.n_channels} channels, found "
-                f"{len(channels)}.")
-        image_planes = []
-        for channel in sorted(channels):
-            mapping = channels[channel]
-            if mapping.target not in available:
-                raise ConfigurationError(
-                    f"{stem}: converted intensity image is missing: "
-                    f"{mapping.target}")
-            image_planes.append(np.asarray(
-                cv._read_source(cv.SourceImage(
-                    path=os.path.join(images_dir, mapping.target),
-                    plate="", well="", field="",
-                    meta={"ext": cv._split_ext(mapping.target)[1]},
-                ))
-            ).squeeze())
-        shape = image_planes[0].shape
-        if any(plane.shape != shape for plane in image_planes):
-            raise ConfigurationError(
-                f"{stem}: intensity channels have inconsistent shapes.")
-
-        mask_planes = []
-        for object_type in plan.object_types:
-            match = plan.masks[object_type][stem]
-            integer = _label_plane_as_uint16(
-                _read_mask(match.path), match.path, object_type, shape, stem)
-            mask_planes.append(integer)
-            _save_npy(os.path.join(
-                dst, "masks", f"{object_type}_mask_stack", f"{stem}.npy"),
-                integer)
-
-        image_planes = [_intensity_plane_as_uint16(plane, stem)
-                        for plane in image_planes]
-        stack = np.stack(image_planes, axis=-1)
-        _save_npy(os.path.join(dst, "stack", f"{stem}.npy"), stack)
-        merged = np.stack(
-            [plane.astype(np.uint16, copy=False)
-             for plane in [*image_planes, *mask_planes]], axis=-1)
-        merged_paths.append(_save_npy(
-            os.path.join(dst, "merged", f"{stem}.npy"), merged))
-        print(f"Progress: {stem_number}/{len(plan.stems)}, "
-              f"operation_type: Writing merged arrays", flush=True)
 
     plane_layout = {
         "version": 1,
@@ -884,10 +840,80 @@ def run_external_masks(plan: ExternalMaskPlan,
         "mask_plane_order": list(plan.object_types),
         "mask_dims": dict(plan.mask_dims),
     }
-    with open(os.path.join(dst, "merged", crops.MERGED_LAYOUT_SIDECAR),
-              "w", encoding="utf-8") as handle:
-        json.dump(plane_layout, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+
+    def fields():
+        """Each field as ``(stem, intensity planes, mask planes)``, checked."""
+        for stem_number, stem in enumerate(plan.stems, start=1):
+            channels = mappings_by_stem.get(stem, {})
+            if len(channels) != plan.n_channels:
+                raise ConfigurationError(
+                    f"{stem}: expected {plan.n_channels} channels, found "
+                    f"{len(channels)}.")
+            image_planes = []
+            for channel in sorted(channels):
+                mapping = channels[channel]
+                if mapping.target not in available:
+                    raise ConfigurationError(
+                        f"{stem}: converted intensity image is missing: "
+                        f"{mapping.target}")
+                image_planes.append(np.asarray(
+                    cv._read_source(cv.SourceImage(
+                        path=os.path.join(images_dir, mapping.target),
+                        plate="", well="", field="",
+                        meta={"ext": cv._split_ext(mapping.target)[1]},
+                    ))
+                ).squeeze())
+            shape = image_planes[0].shape
+            if any(plane.shape != shape for plane in image_planes):
+                raise ConfigurationError(
+                    f"{stem}: intensity channels have inconsistent shapes.")
+            mask_planes = [
+                _label_plane_as_uint16(
+                    _read_mask(plan.masks[object_type][stem].path),
+                    plan.masks[object_type][stem].path, object_type, shape, stem)
+                for object_type in plan.object_types]
+            image_planes = [_intensity_plane_as_uint16(plane, stem)
+                            for plane in image_planes]
+            yield stem, image_planes, mask_planes
+            print(f"Progress: {stem_number}/{len(plan.stems)}, "
+                  f"operation_type: Writing merged arrays", flush=True)
+
+    def merged_array(image_planes, mask_planes):
+        """The merged ``(Y, X, channels + masks)`` uint16 field."""
+        return np.stack([plane.astype(np.uint16, copy=False)
+                         for plane in [*image_planes, *mask_planes]], axis=-1)
+
+    plate = None
+    if str(resolved.get("mask_image_format") or "ome-zarr").strip().lower() != "npy":
+        from .io import _merged_store_plan
+
+        plate = _merged_store_plan([f"{stem}.npy" for stem in plan.stems])
+    if plate is not None:
+        from .image_store import MERGED_STORE_NAME, write_merged_fields
+
+        merged_paths = write_merged_fields(
+            dst, plate, plane_layout,
+            ((f"{stem}.npy", merged_array(images, masks))
+             for stem, images, masks in fields()),
+            image_dtype=np.uint16, replace=True)
+        measure_src = os.path.join(dst, MERGED_STORE_NAME)
+    else:
+        merged_paths = []
+        for stem, image_planes, mask_planes in fields():
+            for object_type, integer in zip(plan.object_types, mask_planes):
+                _save_npy(os.path.join(
+                    dst, "masks", f"{object_type}_mask_stack", f"{stem}.npy"),
+                    integer)
+            _save_npy(os.path.join(dst, "stack", f"{stem}.npy"),
+                      np.stack(image_planes, axis=-1))
+            merged_paths.append(_save_npy(
+                os.path.join(dst, "merged", f"{stem}.npy"),
+                merged_array(image_planes, mask_planes)))
+        with open(os.path.join(dst, "merged", crops.MERGED_LAYOUT_SIDECAR),
+                  "w", encoding="utf-8") as handle:
+            json.dump(plane_layout, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        measure_src = os.path.join(dst, "merged")
 
     manifest = {
         "module": "external_masks",
@@ -906,7 +932,7 @@ def run_external_masks(plan: ExternalMaskPlan,
         "plate_naming", "overwrite", "preview_only",
     ):
         measure_settings.pop(key, None)
-    measure_settings["src"] = os.path.join(dst, "merged")
+    measure_settings["src"] = measure_src
     measure_settings["channels"] = (
         list(range(plan.n_channels))
         if not measure_settings.get("channels")
