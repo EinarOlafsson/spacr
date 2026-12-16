@@ -214,6 +214,9 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
     # embedder.run_embedding_step, which reads them in embedder.
     from spacr import embedder
 
+    # 1226: ph_segment reads gpu_fields_in_flight in _fields_in_flight.
+    from spacr import _fields_in_flight
+
     # 960: the prefix_grid_search phase reads the ops_grid_* settings in
     # ops_grid_search.
     # 968: the power_sim phase reads the ops_power_sim settings in power_ops.
@@ -227,7 +230,8 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
                                ops_prefix, voyager3, ops_grid_search, power_ops,
                                ops_feature_info, ops_insitu, cpg_measure,
                                ops_cell_cycle, ops_maxproj, ops_cluster_search,
-                               ops_auto_genotype, crops, embedder))
+                               ops_auto_genotype, crops, embedder,
+                               _fields_in_flight))
     source += inspect.getsource(ome_zarr_convert.upgrade_ngff)
     # 1077/1138: the phenotype phases hand the mask store to ops_field_store,
     # which reads ops_ph_image_format there.
@@ -239,5 +243,8 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
     assert "check_settings_stamp(" in inspect.getsource(ops_engine)
     assert "REPLAY_OLD_SETTINGS_KEY" in inspect.getsource(spacr_settings.check_settings_stamp)
     source += f'"{spacr_settings.REPLAY_OLD_SETTINGS_KEY}"'
+    # 1226: _fields_in_flight names the key once as SETTING and reads it through that name.
+    assert inspect.getsource(_fields_in_flight).count("SETTING") > 1
+    source += f'"{_fields_in_flight.SETTING}"'
     unread = sorted(key for key in keys if f'"{key}"' not in source)
     assert not unread, f"in the OPS panel and never read by the engine: {unread}"
