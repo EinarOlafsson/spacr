@@ -26914,6 +26914,9 @@ mask_image_format
 |             ``_store_settles_originals`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.external_masks.prepare_external_masks`
+|     :py:func:`~spacr.external_masks.run_external_masks` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_well_name_refusal`` **-- reads it**
 | ``_field_table_folder`` **-- reads it**
 | ``_measure_crop_queued``
@@ -26972,7 +26975,7 @@ mask_image_format
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_watch_image_format``, ``preprocess_generate_masks``, ``_plan_label_import``, ``_store_settles_originals``, ``_well_name_refusal``, ``_field_table_folder``, ``_measure_native_source``, ``_measure_plan_loader``, ``run_spatial_masks``, ``spatial_mask_defaults``, ``get_measure_crop_settings``, ``_volume_replay_format``, ``_watch_replay_format``.
+Read by ``_watch_image_format``, ``preprocess_generate_masks``, ``_plan_label_import``, ``run_external_masks``, ``_store_settles_originals``, ``_well_name_refusal``, ``_field_table_folder``, ``_measure_native_source``, ``_measure_plan_loader``, ``run_spatial_masks``, ``spatial_mask_defaults``, ``get_measure_crop_settings``, ``_volume_replay_format``, ``_watch_replay_format``.
 
 .. _setting-flow-mask_inference_precision:
 

@@ -91,7 +91,7 @@ These previously *constructed* a ValueError without raising it (and then returne
 if streaming:
 ```
 
-Streaming engine (`pipeline_style='streaming_experimental'`, called `'v2'` before 1.6.1.0; `'v2'` is now refused with the new name by `spacr.settings.pipeline_style`). Opt-in and experimental: it segments the cell class only and writes `merged/stack_<field>.npy` with the mask planes appended; it writes no `fov.ome.zarr` and no store tables. The default engine, `'v1'`, is the standard one: fields in `fov.ome.zarr` (NGFF 0.6) with masks as OME-Zarr labels (`mask_image_format='ome-zarr'`, the default since settings schema 949) and tables in the spaCR store. See spacr.pipeline_v2 for design notes.
+Streaming engine (`pipeline_style='streaming_experimental'`, called `'v2'` before 1.6.0.2; `'v2'` is now refused with the new name by `spacr.settings.pipeline_style`). Opt-in and experimental: it segments the cell class only and writes `merged/stack_<field>.npy` with the mask planes appended; it writes no `fov.ome.zarr` and no store tables. The default engine, `'v1'`, is the standard one: fields in `fov.ome.zarr` (NGFF 0.6) with masks as OME-Zarr labels (`mask_image_format='ome-zarr'`, the default since settings schema 949) and tables in the spaCR store. See spacr.pipeline_v2 for design notes.
 
 ### lines 259-275
 

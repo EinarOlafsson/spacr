@@ -1,6 +1,6 @@
 """The analysis chain on the default formats, from one measured project to the last reader.
 
-spaCR 1.6.1.0 standard layout: fields and masks in ``fov.ome.zarr``,
+spaCR 1.6.0.2 standard layout: fields and masks in ``fov.ome.zarr``,
 measurements in the spacr store (Parquet + ``measurements/spacr.duckdb``),
 object crops in ``crop.ome.zarr``. No ``.npy``, ``.npz``, PNG crop or
 ``measurements.db`` file is written.

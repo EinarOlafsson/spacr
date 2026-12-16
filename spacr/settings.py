@@ -1217,7 +1217,7 @@ def pipeline_style(settings, *, strict=False):
         return 'v1'
     if isinstance(value, str) and value.strip().lower() in RETIRED_PIPELINE_STYLES:
         raise ValueError(
-            f"pipeline_style {value!r} was renamed in spaCR 1.6.1.0: use "
+            f"pipeline_style {value!r} was renamed in spaCR 1.6.0.2: use "
             f"{RETIRED_PIPELINE_STYLES[value.strip().lower()]!r} for the "
             "streaming engine that writes merged/stack_<field>.npy, or 'v1' "
             "(the default) for the standard engine that writes fov.ome.zarr "

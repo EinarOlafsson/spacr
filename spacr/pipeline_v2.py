@@ -6,7 +6,7 @@ default (``pipeline_style='v1'``) writes every field to the project's
 ``fov.ome.zarr`` (NGFF 0.6) with each mask as an OME-Zarr label image, and its
 tables to the spaCR store. This module is a separate, single-object engine
 that writes NumPy stacks instead; it does not write ``fov.ome.zarr``. The
-``pipeline_style`` value ``'v2'`` that selected it before spaCR 1.6.1.0 is
+``pipeline_style`` value ``'v2'`` that selected it before spaCR 1.6.0.2 is
 refused with the new name.
 
 It runs a two-pass streaming pipeline that keeps only

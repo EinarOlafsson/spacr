@@ -243,7 +243,7 @@ def test_the_streaming_engine_is_selected_by_its_new_name():
 
 @pytest.mark.parametrize("value", ["v2", "V2", " v2 "])
 def test_the_retired_v2_value_is_refused_with_its_replacement(value):
-    """'v2' was renamed in 1.6.1.0; it is refused, never silently mapped."""
+    """'v2' was renamed in 1.6.0.2; it is refused, never silently mapped."""
     from spacr.settings import pipeline_style
     with pytest.raises(ValueError, match="streaming_experimental"):
         pipeline_style({"pipeline_style": value})
