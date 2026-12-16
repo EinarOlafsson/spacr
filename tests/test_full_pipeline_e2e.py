@@ -16,18 +16,19 @@ stage that broke):
      — 4-channel synthetic plate; preprocess_generate_masks; assert
        every object type's mask stack folder exists with content.
   2. test_stage_2_measure_and_crop
-     — measure_crop with save_png; assert measurements.db + at least
-       one crop PNG per object type.
+     — measure_crop on the default formats; assert the spacr store and
+       OME-Zarr crops for every object type, and no PNG crop.
   3. test_stage_3_programmatic_annotate
-     — the annotate GUI is manual; here we simulate it by writing
-       ``test`` column values (1 or 2) into png_list.
+     — the annotate GUI is manual; here the Annotate screen's
+       SaveWorker writes ``test`` values (1 or 2) onto ssCell_Crops
+       through the store edit log.
   4. test_stage_4_train_resnet_10_epochs
-     — training_dataset_from_annotation → generate_dataset_from_lists
-       → train_test_model(model_type='resnet_50', epochs=10). Assert
-       a model .pth file was written under model/.
+     — Classify CV (spacr.classify.classify, family 'cv') cuts the
+       training set from crop.ome.zarr and trains resnet50 for 10
+       epochs. Assert a model .pth file was written.
   5. test_stage_5_apply_model_to_full_dataset
-     — apply_model on the trained checkpoint over all crops; assert
-       predictions CSV was written.
+     — the same run applies the model to every crop and merges the
+       scores; assert one score per cell crop.
   6. test_stage_6_xgboost_per_measurement_category
      — for each measurement category (cell / nucleus / pathogen /
        organelle features from measurements.db), fit ml_analysis
@@ -228,13 +229,12 @@ def _measure_settings(plate: Path, base: dict) -> dict:
     """Settings for measure_crop; enable save_png so downstream
     training has crops to work with. Requires stage 1 output.
 
-    Measure writes OME-Zarr crops by default since settings schema 949;
-    this test covers the legacy PNG route (png_list, PNG files), so it
-    selects ``crop_image_format='png'`` explicitly."""
+    The crops are the default OME-Zarr crops (crop.ome.zarr, indexed by
+    ssCell_Crops); the legacy PNG route is covered by
+    :mod:`tests.test_golden_pipeline`."""
     s = dict(base)
     s["src"] = str(plate)
     s["save_png"] = True
-    s["crop_image_format"] = "png"
     s["crop_mode"] = ["cell", "nucleus", "pathogen"]
     s["cell_min_size"] = 10
     s["nucleus_min_size"] = 5
@@ -265,27 +265,21 @@ def _measured_workspace(_masked_workspace):
 @pytest.mark.slow
 @pytest.mark.gpu
 def test_stage_2_measure_and_crop(_measured_workspace):
-    """measure_crop over the stage-1 masks should populate
-    measurements.db AND cell/nucleus/pathogen crop PNGs."""
+    """measure_crop over the stage-1 masks should populate the spacr
+    store AND OME-Zarr crops of cell, nucleus and pathogen."""
+    from spacr.crop_store import _read_crop_index
+
     plate = _measured_workspace["plate"]
 
-    # measurements DB exists
     dbs = store_sql.databases(plate)
-    assert dbs, "no measurements.db under plate"
+    assert dbs, "no measurements under plate"
+    assert (plate / "measurements" / "spacr.duckdb").is_file()
+    assert (plate / "crop.ome.zarr").is_dir()
 
-    # At least one PNG under each object-type folder (cell / nucleus /
-    # pathogen). Layout varies slightly across builds; accept anywhere
-    # under the plate root.
+    index = _read_crop_index(str(plate))
     for obj in ("cell", "nucleus", "pathogen"):
-        pngs = [p for p in plate.rglob(f"*{obj}*.png")]
-        # Fall back to per-object-dir search if the naming differs
-        if not pngs:
-            for sub in plate.rglob(f"*{obj}*"):
-                if sub.is_dir():
-                    pngs = list(sub.rglob("*.png"))
-                    if pngs:
-                        break
-        assert pngs, f"no PNG crops written for {obj!r}"
+        assert (index["object_type"] == obj).any(), f"no crops for {obj!r}"
+    assert not list(plate.rglob("*.png")), "PNG crops written by default"
 
 
 # ---------------------------------------------------------------------------
@@ -294,46 +288,40 @@ def test_stage_2_measure_and_crop(_measured_workspace):
 
 @pytest.fixture(scope="module")
 def _annotated_workspace(_measured_workspace):
-    """Populate the annotation column once, after Measure wrote png_list."""
+    """Label the cell crops once through the Annotate screen's writer."""
+    from spacr.qt.annotate_engine import SaveWorker, ensure_annotation_column
+    from spacr.tabular import read_table
+
     plate = _measured_workspace["plate"]
     dbs = store_sql.databases(plate)
-    assert dbs, "measure_crop from stage 2 did not write measurements.db"
-    db_path = dbs[0]
-    with store_sql.connect(str(db_path)) as conn:
-        cols = [column[1] for column in conn.execute(
-            "PRAGMA table_info(png_list)").fetchall()]
-        if "test" not in cols:
-            conn.execute("ALTER TABLE png_list ADD COLUMN test integer")
-        rows = list(conn.execute(
-            "SELECT png_path FROM png_list ORDER BY png_path"))
-        assert rows, "png_list is empty; measure_crop wrote no rows"
-        # ``rowID`` is a real plate-coordinate column and SQLite matches it
-        # case-insensitively to the implicit rowid.  Use the unique crop path
-        # so annotation never updates the whole table by accident.
-        half = len(rows) // 2
-        for index, (path,) in enumerate(rows):
-            label = 1 if index < half else 2
-            conn.execute(
-                "UPDATE png_list SET test = ? WHERE png_path = ?",
-                (label, path))
-        conn.commit()
-    return _measured_workspace
+    assert dbs, "measure_crop from stage 2 wrote no measurements"
+    db_path = str(dbs[0])
+    crops = read_table(db_path, table="ssCell_Crops")
+    keys = sorted(crops.loc[crops["object_type"] == "cell", "objectID"])
+    assert keys, "ssCell_Crops holds no cell crops"
+    ensure_annotation_column(db_path, "test", table="ssCell_Crops")
+    worker = SaveWorker(db_path, "test", table="ssCell_Crops")
+    worker.start()
+    worker.submit({key: (1 if index % 2 else 2)
+                   for index, key in enumerate(keys)})
+    worker.stop(wait=True)
+    assert worker.last_error is None, worker.last_error
+    annotated = dict(_measured_workspace)
+    annotated["db_path"] = db_path
+    annotated["n_cells"] = len(keys)
+    return annotated
 
 
 @pytest.mark.slow
 @pytest.mark.gpu
 def test_stage_3_programmatic_annotate(_annotated_workspace):
-    """Simulate the manual annotation step by populating a "test"
-    column in png_list with class labels {1, 2}. The GUI's job is to
-    do exactly this — we can prove downstream stages work without
-    driving the interactive UI."""
-    plate = _annotated_workspace["plate"]
-    dbs = store_sql.databases(plate)
-    db_path = dbs[0]
-    with store_sql.connect(str(db_path)) as conn:
-        counts = dict(conn.execute(
-            "SELECT test, COUNT(*) FROM png_list GROUP BY test"
-        ).fetchall())
+    """Simulate the manual annotation step: the Annotate screen's writer
+    puts class labels {1, 2} on the cell crops, and the labeled crop
+    view carries them."""
+    from spacr.training_basis import labeled_crop_rows
+
+    rows = labeled_crop_rows(_annotated_workspace["db_path"], "cell")
+    counts = rows["test"].value_counts().to_dict()
     assert counts.get(1, 0) > 0
     assert counts.get(2, 0) > 0
     print(f"[e2e] stage 3 annotate: class 1={counts.get(1)}, "
@@ -346,72 +334,37 @@ def test_stage_3_programmatic_annotate(_annotated_workspace):
 
 @pytest.fixture(scope="module")
 def _trained_workspace(_annotated_workspace):
-    """Train once after annotation, independent of randomized test order."""
-    from spacr.io import (
-        training_dataset_from_annotation, generate_dataset_from_lists,
-    )
-    from spacr.deep_spacr import train_test_model
+    """Train and apply once through Classify CV, after annotation."""
+    from spacr.classify import classify
+
     plate = _annotated_workspace["plate"]
-    dbs = store_sql.databases(plate)
-    assert dbs
-    db_path = dbs[0]
-
-    dataset_root = plate / "dataset"
-    class_data = training_dataset_from_annotation(
-        db_path=str(db_path), dst=str(dataset_root),
-        annotation_column="test", annotated_classes=(1, 2))
-    if not class_data or not all(len(cls) >= 4 for cls in class_data):
-        pytest.skip(
-            "not enough annotated crops per class to train (need >=4 each)")
-    generate_dataset_from_lists(
-        str(dataset_root), class_data,
-        classes=["neg", "pos"], test_split=0.25)
-
     settings = {
-        "src": str(dataset_root),
+        "classifier_family": "cv",
+        "src": str(plate),
+        "annotation_column": "test",
         "model_type": "resnet50",
-        "classes": ["neg", "pos"],
         "epochs": 10,
         "batch_size": 4,
         "learning_rate": 1e-4,
         "weight_decay": 1e-5,
-        "channels": [0, 1, 2],
-        "train_channels": ["r", "g", "b"],
         "train": True,
         "test": True,
-        "test_split": 0.25,
-        "val_split": 0.25,
+        "generate_training_dataset": True,
+        "train_DL_model": True,
+        "apply_model_to_dataset": True,
         "custom_model": False,
-        "custom_model_path": None,
         "n_jobs": 2,
         "verbose": False,
-        "amsgrad": True,
-        "optimizer_type": "adamw",
-        "use_checkpoint": False,
         "gradient_accumulation": False,
-        "gradient_accumulation_steps": 1,
-        "intermedeate_save": False,
-        "pin_memory": True,
-        "normalize": True,
-        "augment": False,
         "image_size": 64,
-        "loss_type": "auto",
-        "dropout_rate": 0.0,
         "init_weights": "imagenet",
-        "score_threshold": 0.5,
-        "schedule": None,
     }
     t0 = time.time()
-    # Unguarded: stage 3 produced the annotated dataset these settings name.
-    train_test_model(settings)
-    print(f"[e2e] stage 4 (train ResNet 10ep) took "
+    classify(settings)
+    print(f"[e2e] stage 4-5 (Classify CV, ResNet 10ep) took "
             f"{time.time() - t0:.1f}s")
 
-    # A .pth checkpoint should exist under dataset_root/model/
-    model_files = list((dataset_root / "model").rglob("*.pth"))
-    if not model_files:
-        # Fall back to the plate-level model dir
-        model_files = list(plate.rglob("*.pth"))
+    model_files = list(plate.rglob("*.pth"))
     assert model_files, "no .pth model checkpoint written"
     trained = dict(_annotated_workspace)
     trained["model_files"] = model_files
@@ -433,31 +386,20 @@ def test_stage_4_train_resnet_10_epochs(_trained_workspace):
 @pytest.mark.slow
 @pytest.mark.gpu
 def test_stage_5_apply_model_to_full_dataset(_trained_workspace):
-    """apply_model over all PNG crops from stage 2 using the
-    checkpoint from stage 4. Assert predictions CSV was written."""
-    from spacr.deep_spacr import apply_model
-    plate = _trained_workspace["plate"]
-    model_files = _trained_workspace["model_files"]
-    model_path = str(sorted(model_files,
-                                key=lambda p: p.stat().st_mtime)[-1])
-    # apply_model's NoClassDataset expects a DIRECTORY (not a list
-    # of paths, despite the docstring). Find the deepest folder that
-    # contains PNGs and use it.
-    png_dirs = {p.parent for p in plate.rglob("*.png")}
-    if not png_dirs:
-        pytest.skip("no PNG crops to score")
-    src_dir = str(next(iter(png_dirs)))
-    # Unguarded: the checkpoint is stage 4's own output and the crops are stage
-    # 2's, so apply_model failing here means spaCR cannot read what spaCR
-    # wrote. The two `if not ...: skip` guards above already cover the only
-    # honest reason to stand down -- an earlier stage produced nothing.
-    result = apply_model(
-        src=src_dir, model_path=model_path,
-        image_size=64, batch_size=4, normalize=True, n_jobs=2)
-    # apply_model returns a DataFrame with path + pred columns
-    assert result is not None
-    assert len(result) > 0
-    assert "pred" in result.columns
+    """Classify CV applied the checkpoint to every cell crop and merged
+    one score per crop into the store."""
+    from spacr import store
+
+    found = []
+    with store.open(str(Path(_trained_workspace["db_path"]).parent)) as opened:
+        for name in sorted(opened.tables()):
+            if name.startswith("score__"):
+                frame = opened.query(table=name)
+                if "cv_predictions" in frame.columns:
+                    found.append(frame)
+    assert len(found) == 1
+    assert len(found[0]) == _trained_workspace["n_cells"]
+    assert found[0]["pred"].between(0, 1).all()
 
 
 # ---------------------------------------------------------------------------
