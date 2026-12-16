@@ -122,13 +122,16 @@ def test_non_core_packages_cannot_leak_from_the_build_environment() -> None:
     assert {
         # Declared spaCR extras.
         "anndata", "btrack", "catboost", "cuml", "cupy", "jax",
-        "lightgbm", "mahotas", "napari", "numcodecs", "numpyro", "omero",
+        "lightgbm", "mahotas", "napari", "numpyro", "omero",
         "piper", "pylibCZIrw", "pymc", "torchcam", "trackastra", "ultrack",
-        "zarr",
         # The largest accidental imports observed in a polluted builder.
-        "bokeh", "dask", "onnxruntime", "panel", "pyarrow", "spacy",
+        "bokeh", "dask", "onnxruntime", "panel", "spacy",
         "transformers", "xarray",
     } <= excluded
+
+    # The measurement store imports these by string; 1.6.0.0 froze without
+    # pyarrow and every installed Measure run failed.
+    assert not {"pyarrow", "duckdb", "zarr", "numcodecs"} & excluded
 
     analysis = next(
         node.value
@@ -199,3 +202,10 @@ def test_missing_torchvision_ops_abort_the_build(libraries):
     exec(compile(ast.Module(body=[collector], type_ignores=[]), str(SPEC), "exec"), namespace)
     with pytest.raises(RuntimeError, match="_C operator library was not collected"):
         namespace["_torchvision_binaries"]()
+
+
+def test_the_store_libraries_are_named_as_hidden_imports() -> None:
+    """spacr.store loads pyarrow and duckdb by string, so the freeze must name them."""
+    text = SPEC.read_text(encoding="utf-8")
+    for name in ('"pyarrow.parquet"', '"duckdb"', '"zarr"', '"numcodecs"'):
+        assert name in text.split("hiddenimports = list(")[0], name

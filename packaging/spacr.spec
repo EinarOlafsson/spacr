@@ -81,6 +81,12 @@ hiddenimports += [
     "statsmodels", "seaborn",
     "tables",           # HDF5 storage for sequencing pipeline
     "huggingface_hub",
+    # The measurement store (spacr.store) loads these by string through
+    # importlib, so PyInstaller cannot see them. They are core dependencies:
+    # 1.6.0.0 froze without pyarrow and every Measure run failed with
+    # "the spaCR store needs pyarrow".
+    "pyarrow", "pyarrow.compute", "pyarrow.parquet",
+    "duckdb", "zarr", "numcodecs",
 ]
 hiddenimports = list(dict.fromkeys(hiddenimports))
 
@@ -89,15 +95,16 @@ hiddenimports = list(dict.fromkeys(hiddenimports))
 # already present in a developer's environment, which used to make two builds
 # of the same commit differ by gigabytes.  Excluding non-core roots preserves
 # the same graceful "install the extra" paths as a clean core installation.
+# pyarrow, zarr and numcodecs are NOT listed: they are core dependencies of
+# the measurement store.
 _NON_CORE_IMPORTS = [
     # spaCR extras
     "anndata", "btrack", "catboost", "cuml", "cupy", "jax",
-    "lightgbm", "mahotas", "napari", "numcodecs", "numpyro", "omero",
+    "lightgbm", "mahotas", "napari", "numpyro", "omero",
     "piper", "pylibCZIrw", "pymc", "torchcam", "trackastra", "ultrack",
-    "zarr",
     # development/documentation-only packages
     "_pytest", "black", "docutils", "hypothesis", "mypy", "pingouin",
-    "pyarrow", "pytest", "ruff", "sphinx", "xenon", "yapf",
+    "pytest", "ruff", "sphinx", "xenon", "yapf",
     # optional branches of core dependencies, discovered only when this
     # workstation happened to have them installed
     "altair", "astropy", "bokeh", "dask", "distributed", "intake",

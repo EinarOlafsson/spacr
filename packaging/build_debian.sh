@@ -26,7 +26,19 @@ if (( ${#missing[@]} )); then
 fi
 build_env=$(mktemp -d "${TMPDIR:-/tmp}/spacr-debian-build.XXXXXXXX")
 trap 'rm -rf -- "$build_env"' EXIT
-python3 -m venv "$build_env/venv"
+# spaCR 1.6 requires Python 3.11+, but Ubuntu 22.04 (the glibc floor this
+# package is built on) ships 3.10. Use the system Python when it is new enough;
+# otherwise fetch a managed CPython 3.12 with uv. Its builds target an old
+# glibc, so the frozen bundle keeps the 22.04 / Debian 12 floor.
+if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+    python3 -m venv "$build_env/venv"
+else
+    python3 -m venv "$build_env/uv-bootstrap"
+    "$build_env/uv-bootstrap/bin/python" -m pip install --upgrade pip uv
+    export UV_PYTHON_INSTALL_DIR="$build_env/uv-python"
+    "$build_env/uv-bootstrap/bin/uv" venv --seed --python 3.12 \
+        --python-preference only-managed "$build_env/venv"
+fi
 build_python="$build_env/venv/bin/python"
 "$build_python" -m pip install --upgrade pip
 "$build_python" -m pip install 'pyinstaller>=6.10,<7'

@@ -12,7 +12,7 @@ WHAT IT RUNS, and why that module. ``external_masks`` is the only pipeline
 stage that is a genuine end-to-end run with **no model download, no GPU and no
 network**: it takes images and label masks that already exist, builds the
 merged stacks, and hands them to Measure, which writes
-``measurements/measurements.db``. So a green run here has exercised
+the measurement store in ``measurements/``. So a green run here has exercised
 ``tifffile`` reading, ``numpy`` stacking, ``skimage`` region measurement,
 ``pandas`` assembly and the SQLite writer -- the whole headless spine -- on a
 32x32 field that finishes in seconds.
@@ -45,7 +45,6 @@ import argparse
 import json
 import os
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -220,21 +219,37 @@ def run_pipeline(settings: Path, workspace: Path,
     return True, output
 
 
-def tables_in(database: Path) -> list[str]:
-    """Return the table names of a SQLite database, or an empty list."""
-    if not database.is_file():
+def tables_in(project: Path) -> list[str]:
+    """Return the table names of a project's measurement store, or ``[]``.
+
+    spaCR 1.6 no longer writes ``measurements.db``: measurements are a store
+    in ``<project>/measurements`` (Parquet parts plus ``spacr.duckdb``), read
+    through :func:`spacr.store.open`, which also opens an older SQLite
+    project.
+    """
+    from spacr import store
+
+    try:
+        opened = store.open(project)
+    except Exception as error:
+        print(f"cannot open the measurement store: "
+              f"{type(error).__name__}: {error}", flush=True)
         return []
-    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
-        rows = connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-    return sorted(str(row[0]) for row in rows)
+    try:
+        return sorted(str(name) for name in opened.tables())
+    finally:
+        getattr(opened, "close", lambda: None)()
 
 
-def rows_in(database: Path, table: str) -> int:
-    """Return how many rows ``table`` holds."""
-    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
-        return int(connection.execute(
-            f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+def rows_in(project: Path, table: str) -> int:
+    """Return how many rows ``table`` holds in the measurement store."""
+    from spacr import store
+
+    opened = store.open(project)
+    try:
+        return int(opened.count(table))
+    finally:
+        getattr(opened, "close", lambda: None)()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -292,10 +307,10 @@ def main(argv: list[str] | None = None) -> int:
         checks.append(_say(
             bool(merged), f"merged stacks written: {len(merged)}"))
 
-        database = destination / "measurements" / "measurements.db"
+        database = destination / "measurements"
         present = tables_in(database)
         checks.append(_say(
-            bool(present), f"measurements.db written with tables: {present}"))
+            bool(present), f"measurement store written with tables: {present}"))
 
         for table in REQUIRED_TABLES:
             if table not in present:
