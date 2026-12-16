@@ -14,9 +14,11 @@ counters of PyTorch are reset, and the growth of the peak memory from then
 until the third field starts is one field's need: its network calls and the
 mask tracing that overlaps them. A peak from before (model load, a probe, an
 earlier well) is not counted. Nothing waits for the measurement: the fields
-are written as before. The need is the larger of the reserved and the
-allocated growth; the cache the allocator kept from the first field is
-reused, so the allocated growth is the one that counts.
+are written as before. The need is the larger of the reserved growth and
+the allocated peak above what the model alone held before the first field:
+with the overlap the mask tracing of one field still holds its memory while
+the next field runs, so the memory live at the reset belongs to a field,
+not to the model.
 
 ROOM. A buffer of 10 % of the card (of the process cap when that is
 smaller), and at least 1 GiB, is kept free. New fields reuse the cache of
@@ -223,6 +225,7 @@ class FieldsInFlight:
         self._base = 0
         self.peak_reserved = 0
         self._warm = False
+        self._model: Optional[int] = None
         self._before: Optional[Tuple[int, int, int, int]] = None
         self._queue: deque = deque()
         self._pool: Optional[ThreadPoolExecutor] = None
@@ -242,6 +245,7 @@ class FieldsInFlight:
             return
         if not self._warm:
             self._warm = True
+            self._model = marks(self.index)[0]
         elif self._before is None:
             reset_peaks(self.index)
             self._before = marks(self.index)
@@ -257,8 +261,9 @@ class FieldsInFlight:
         after = marks(self.index)
         self.unit_bytes = self.unit_bytes or int(unit_bytes or 0)
         before = self._before or after
-        self.per_field = field_need(before, after)
-        self._base = before[0]
+        model = before[0] if self._model is None else min(self._model, before[0])
+        self.per_field = field_need((model, model, before[2], before[3]), after)
+        self._base = model
         found = room(self.index, self.settings)
         if found is None or self.per_field <= 0:
             self.say(f"{self.where}: {SETTING} auto: the GPU memory of a field "

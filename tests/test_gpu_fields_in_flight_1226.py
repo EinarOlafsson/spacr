@@ -251,6 +251,21 @@ def test_a_large_cache_never_takes_the_process_past_a_small_cap(monkeypatch):
     assert flight._wanted() == 1, 'reserved + context is already over cap - buffer'
 
 
+def test_memory_a_field_still_holds_at_the_reset_counts_as_its_need(monkeypatch):
+    """The third real run: the model holds 1 GiB; at the reset field 1 still holds 6 GiB
+    (its tracing), and field 2 peaks 2 GiB above that. One field needs 8 GiB, not 2."""
+    state = _card(monkeypatch, 24)
+    flight = fif.FieldsInFlight('auto', index=0)
+    flight._measure_next()
+    state['held'] += 6 * GIB
+    flight._measure_next()
+    state['apeak'] = state['held'] - G._CONTEXT_BYTES + 2 * GIB
+    state['peak'] = state['apeak']
+    flight.learn()
+    assert flight.per_field == 8 * GIB
+    assert flight._base == GIB - G._CONTEXT_BYTES
+
+
 def test_an_old_peak_is_not_counted_as_a_field(monkeypatch):
     """The 12.4 GiB of the first real run: a 12 GiB peak from before the field was counted."""
     state = _card(monkeypatch, 24, old_peak_gib=12.0)
