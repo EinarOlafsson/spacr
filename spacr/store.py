@@ -8742,7 +8742,11 @@ def _table_frame(store: Store, table: str, **kwargs):
     :returns: the DataFrame.
     :raises StoreError: when the store has no such table.
     """
-    return next(store._frames(table, chunksize=_ALL_ROWS, **kwargs))
+    frames = list(store._frames(table, chunksize=_ALL_ROWS, **kwargs))
+    if len(frames) == 1:
+        return frames[0]
+    pd = _require("pandas")
+    return pd.concat(frames, ignore_index=True)
 
 
 def _count_rows(store: Store, table: str, where=None) -> int:
