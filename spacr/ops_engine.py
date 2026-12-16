@@ -12846,15 +12846,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                     if flight is None:
                         hand_on(site, count, work())
                     else:
-                        first = flight.measuring
-                        if first:
-                            flight.mark()
                         for (done, done_count), segmented in flight.submit(
                                 (site, count), work, stack.nbytes):
                             hand_on(done, done_count, segmented)
-                        if first:
-                            drain(0)
-                            flight.learn(stack.nbytes)
                     del stack, work
                 flush()
                 drain(0)

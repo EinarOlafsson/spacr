@@ -19,10 +19,19 @@ from spacr import _gpu_governor as G
 GIB = 1 << 30
 
 
-def _card(monkeypatch, total_gib, *, others_gib=0.0, held_gib=1.0):
-    """A fake card: ``total`` GiB, ``others`` used by other jobs, ``held`` by this process."""
+def _card(monkeypatch, total_gib, *, others_gib=0.0, held_gib=1.0, old_peak_gib=12.0):
+    """A fake card: ``total`` GiB, ``others`` used by other jobs, ``held`` by this process.
+
+    The process starts with an old peak of ``old_peak_gib`` (a model load or a
+    probe), which a reset of the peak counters forgets.
+    """
     state = {'others': others_gib * GIB, 'held': held_gib * GIB,
-             'peak': held_gib * GIB - G._CONTEXT_BYTES}
+             'peak': old_peak_gib * GIB, 'apeak': old_peak_gib * GIB, 'resets': 0}
+
+    def reset(index):
+        state['resets'] += 1
+        state['peak'] = state['apeak'] = state['held'] - G._CONTEXT_BYTES
+        return True
 
     def memory(index):
         total = total_gib * GIB
@@ -32,7 +41,8 @@ def _card(monkeypatch, total_gib, *, others_gib=0.0, held_gib=1.0):
     monkeypatch.setattr(G, '_reserved', lambda index: (int(state['held'] - G._CONTEXT_BYTES),
                                                        int(state['peak'])))
     monkeypatch.setattr(G, '_allocated', lambda index: (int(state['held'] - G._CONTEXT_BYTES),
-                                                        int(state['held'] - G._CONTEXT_BYTES)))
+                                                        int(state['apeak'])))
+    monkeypatch.setattr(fif, 'reset_peaks', reset)
     monkeypatch.delenv(G._GRANT_ENV, raising=False)
     monkeypatch.delenv(G._BUDGET_ENV, raising=False)
     return state
@@ -43,8 +53,12 @@ def _measured(state, per_field_gib, settings=None, said=None):
     flight = fif.FieldsInFlight('auto', index=0, settings=settings or {},
                                 say=(said.append if said is not None else (lambda line: None)))
     assert flight.measuring
-    flight.mark()
+    flight._measure_next()
+    assert flight._before is None, 'the first field only warms up'
+    flight._measure_next()
+    assert state['resets'] == 1 and flight._before is not None
     state['peak'] = state['held'] - G._CONTEXT_BYTES + per_field_gib * GIB
+    state['apeak'] = state['held'] - G._CONTEXT_BYTES + per_field_gib * GIB / 2
     return flight, flight.learn()
 
 
@@ -157,7 +171,8 @@ def test_fields_running_but_not_yet_grown_are_counted(monkeypatch):
 def test_without_a_card_auto_runs_one_field(monkeypatch):
     said = []
     flight = fif.FieldsInFlight('auto', index=None, say=said.append)
-    flight.mark()
+    flight._measure_next()
+    flight._measure_next()
     assert flight.learn() == 1 and flight._wanted() == 1
     assert 'cannot be measured' in said[0]
     assert fif.room(None) is None and fif.marks(None) == (0, 0, 0, 0)
@@ -192,10 +207,68 @@ def test_a_number_runs_that_many_and_the_ram_guard_lowers_it(monkeypatch):
     assert asked == [('mask', 4, 1000)]
 
 
-def test_field_need_follows_the_governor_rule():
-    assert fif.field_need((0, 0, 0, 0), (0, 2, 0, 1)) == int(G._HEADROOM * 2)
-    assert fif.field_need((10, 50, 10, 50), (10, 40, 10, 60)) == 60
+def test_field_need_is_the_peak_growth_after_the_reset():
+    assert fif.field_need((0, 0, 0, 0), (0, 2, 0, 1)) == 2
+    assert fif.field_need((10, 10, 10, 10), (10, 40, 10, 60)) == 50
     assert fif.field_need((5, 5, 5, 5), (5, 5, 5, 5)) == 0
+
+
+def test_an_old_peak_is_not_counted_as_a_field(monkeypatch):
+    """The 12.4 GiB of the first real run: a 12 GiB peak from before the field was counted."""
+    state = _card(monkeypatch, 24, old_peak_gib=12.0)
+    flight, _wanted = _measured(state, 1.5)
+    assert flight.per_field == int(1.5 * GIB)
+
+
+def test_auto_warms_up_marks_and_learns_through_submit(monkeypatch):
+    """Field 1 warms up, field 2 is measured, the need is learned when field 3 starts."""
+    state = _card(monkeypatch, 24)
+    said = []
+    flight = fif.FieldsInFlight('auto', index=0, say=said.append)
+    seen = []
+
+    def field(value, grow):
+        def run():
+            state['peak'] = max(state['peak'], state['held'] - G._CONTEXT_BYTES + grow * GIB)
+            state['apeak'] = max(state['apeak'], state['held'] - G._CONTEXT_BYTES + grow * GIB)
+            seen.append(value)
+            return value
+        return run
+
+    done = []
+    try:
+        done += flight.submit(1, field(1, 9.0))
+        assert flight.per_field is None and state['resets'] == 0
+        done += flight.submit(2, field(2, 2.0))
+        assert flight.per_field is None and state['resets'] == 1
+        done += flight.submit(3, field(3, 2.0))
+        assert flight.per_field == 2 * GIB and not flight.measuring
+        done += flight.submit(4, field(4, 2.0))
+        done += flight.finish()
+    finally:
+        flight.close()
+    assert [key for key, _ in done] == [1, 2, 3, 4]
+    assert len(said) == 1 and 'one field adds 2.00 GiB' in said[0]
+
+
+def test_reset_peaks_needs_torch_and_a_card(monkeypatch):
+    import types
+
+    assert fif.reset_peaks(None) is False
+    monkeypatch.setattr(G, '_torch', lambda: None)
+    assert fif.reset_peaks(0) is False
+    calls = []
+    good = types.SimpleNamespace(cuda=types.SimpleNamespace(
+        reset_peak_memory_stats=lambda index: calls.append(index)))
+    monkeypatch.setattr(G, '_torch', lambda: good)
+    assert fif.reset_peaks(0) is True and calls == [0]
+
+    def broken(index):
+        raise RuntimeError('no CUDA')
+
+    bad = types.SimpleNamespace(cuda=types.SimpleNamespace(reset_peak_memory_stats=broken))
+    monkeypatch.setattr(G, '_torch', lambda: bad)
+    assert fif.reset_peaks(0) is False
 
 
 # --------------------------------------------------------------------------
@@ -345,6 +418,7 @@ def test_auto_one_and_two_give_identical_masks(tmp_path, monkeypatch):
         'free': 10 * GIB, 'cap': None, 'total': 12 * GIB})
     marks = iter([(0, 0, 0, 0), (0, GIB, 0, 2 * GIB)])
     monkeypatch.setattr(fif, 'marks', lambda index: next(marks, (0, 2 * GIB, 0, 0)))
+    monkeypatch.setattr(fif, 'reset_peaks', lambda index: True)
     found, reports, said = {}, {}, []
     monkeypatch.setattr('spacr.ops_engine._say', lambda text, *a, **k: said.append(str(text)))
     for value in (1, 'auto', 2):

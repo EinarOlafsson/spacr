@@ -7,9 +7,14 @@ every field is segmented by exactly the same calls as before. The tile batch
 (``mask_eval_batch_size``) is never changed, so the masks do not change.
 
 HOW MANY. ``gpu_fields_in_flight`` is ``'auto'`` (the default) or a whole
-number of at least 1. With ``'auto'`` the first field runs alone and the
-growth of the peak memory of this process over it is one field's need. The
-usable memory is the free memory of the card, or what is left of the
+number of at least 1. With ``'auto'`` the first two fields run one at a
+time. The first warms the card up: the model, the cuDNN and cuBLAS
+workspaces and the cache of the allocator. Before the second the peak
+counters of PyTorch are reset, and the growth of the peak memory from then
+until the third field starts is one field's need: its network calls and the
+mask tracing that overlaps them. A peak from before (model load, a probe, an
+earlier well) is not counted. Nothing waits for the measurement: the fields
+are written as before. The usable memory is the free memory of the card, or what is left of the
 process cap (:func:`spacr._gpu_governor._process_cap_bytes`) when that is
 smaller, less a buffer of 10 % of the card (of the cap when that is
 smaller) and at least 1 GiB. As many
@@ -127,19 +132,34 @@ def marks(index: Optional[int]) -> Tuple[int, int, int, int]:
     return (*governor._allocated(index), *governor._reserved(index))
 
 
-def field_need(before: Tuple[int, int, int, int], after: Tuple[int, int, int, int]) -> int:
-    """One field's need from the marks before and after it, as the governor counts it.
+def reset_peaks(index: Optional[int]) -> bool:
+    """Reset the peak memory counters of PyTorch on one card.
 
-    The growth of the reserved peak, and never less than 1.5 times the growth
-    of the allocated peak. A field that did not raise a peak set before it
-    gets that peak's growth, more than it took.
-
-    :param before: :func:`marks` before the field.
-    :param after: :func:`marks` after the field and its masks.
+    :param index: the CUDA device index; None does nothing.
+    :returns: True when the counters were reset.
     """
-    allocated = max(after[1], before[1]) - before[0]
-    reserved = max(after[3], before[3]) - before[2]
-    return int(max(reserved, governor._HEADROOM * allocated, 0))
+    torch = governor._torch()
+    if index is None or torch is None:
+        return False
+    try:
+        torch.cuda.reset_peak_memory_stats(index)
+    except Exception:                                       # noqa: BLE001
+        return False
+    return True
+
+
+def field_need(before: Tuple[int, int, int, int], after: Tuple[int, int, int, int]) -> int:
+    """The memory one field adds: the growth of the peak over the marks before it.
+
+    The larger of the reserved and the allocated growth. The peaks are reset
+    just before ``before`` is taken, so an older peak is not counted.
+
+    :param before: :func:`marks` taken after :func:`reset_peaks`.
+    :param after: :func:`marks` when the next field starts.
+    """
+    allocated = after[1] - before[0]
+    reserved = after[3] - before[2]
+    return int(max(reserved, allocated, 0))
 
 
 class FieldsInFlight:
@@ -168,6 +188,7 @@ class FieldsInFlight:
         self.most = 1
         self.lowered = 0
         self._base = 0
+        self._warm = False
         self._before: Optional[Tuple[int, int, int, int]] = None
         self._queue: deque = deque()
         self._pool: Optional[ThreadPoolExecutor] = None
@@ -178,15 +199,23 @@ class FieldsInFlight:
 
     @property
     def measuring(self) -> bool:
-        """Whether the next field is the one ``'auto'`` measures."""
-        return self.auto and self.per_field is None and self._before is None
+        """Whether ``'auto'`` has still to learn the need of one field."""
+        return self.auto and self.per_field is None
 
-    def mark(self) -> None:
-        """Note the memory marks before the measured field."""
-        self._before = marks(self.index)
+    def _measure_next(self) -> None:
+        """Before a field of ``'auto'``: warm up on the first, mark the second, learn at the third."""
+        if not self.measuring:
+            return
+        if not self._warm:
+            self._warm = True
+        elif self._before is None:
+            reset_peaks(self.index)
+            self._before = marks(self.index)
+        else:
+            self.learn()
 
     def learn(self, unit_bytes: int = 0) -> int:
-        """Take one field's need from the measured field and say how many run at once.
+        """Take one field's need from the marked field and say how many run at once.
 
         :param unit_bytes: host bytes of one field, for the RAM guard.
         :returns: the fields that fit now.
@@ -203,7 +232,7 @@ class FieldsInFlight:
             self.ceiling = 1
             return 1
         wanted = self._wanted()
-        self.say(f"{self.where}: {SETTING} auto: one field needs "
+        self.say(f"{self.where}: {SETTING} auto: one field adds "
                  f"{self.per_field / _GIB:.2f} GiB of GPU memory and "
                  f"{max(0, usable_bytes(found)) / _GIB:.2f} GiB is usable (free "
                  f"{found['free'] / _GIB:.2f} GiB, buffer "
@@ -253,6 +282,7 @@ class FieldsInFlight:
         :returns: ``[(key, result), ...]`` in the order the fields were submitted.
         """
         self.unit_bytes = self.unit_bytes or int(unit_bytes or 0)
+        self._measure_next()
         done: List[Tuple[Any, Any]] = []
         wanted = self._wanted()
         while self._queue and len(self._queue) >= wanted:
