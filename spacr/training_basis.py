@@ -214,6 +214,60 @@ def _png_list_columns(database: str):
     return columns or None
 
 
+def labeled_crop_rows(database: str, object_type: str = "cell"):
+    """The OME-Zarr crop-index rows of one class, with the annotation edits applied.
+
+    Annotate writes its labels onto ``ssCell_Crops`` through the store's edit
+    log; the ``ssCell_Crops_labeled`` view carries them as columns. A store
+    without that view gives the plain ``ssCell_Crops`` rows.
+
+    :param database: the run's ``measurements.db`` path (the store folder's
+        legacy name) or the store folder.
+    :param object_type: the crop class whose rows are returned.
+    :returns: a DataFrame, or None when the project has no ``ssCell_Crops``.
+    """
+    from . import store
+    from .measurement_store import store_folder
+
+    folder = store_folder(str(database))
+    if folder is None:
+        return None
+    with store.open(folder) as opened:
+        if "ssCell_Crops" not in set(opened.tables()):
+            return None
+        try:
+            frame = opened.query(table="ssCell_Crops_labeled")
+        except store.StoreError:
+            frame = opened.query(table="ssCell_Crops")
+    return frame.loc[frame["object_type"].astype(str) == str(object_type)].copy()
+
+
+def crop_annotations(database: str, column: str, object_type: str = "cell"):
+    """The annotation labels of one project's OME-Zarr crop index, keyed by ``prcfo``.
+
+    A project measured with OME-Zarr crops has no ``png_list``; its labels
+    come from :func:`labeled_crop_rows`. Each crop row of ``object_type``
+    becomes one ``prcfo`` (:func:`spacr.schema.compose_prcfo`), the key the
+    measurement tables are merged on.
+
+    :param database: the run's ``measurements.db`` path (the store folder's
+        legacy name).
+    :param column: the annotation column.
+    :param object_type: the crop class whose rows are returned.
+    :returns: a DataFrame with ``prcfo`` and ``column``, or None when the
+        project has no ``ssCell_Crops`` or the view lacks ``column``.
+    """
+    from .predictions import _prcfo_from_crop_index
+
+    frame = labeled_crop_rows(database, object_type)
+    if frame is None or column not in frame.columns:
+        return None
+    import pandas as pd
+
+    return pd.DataFrame({"prcfo": _prcfo_from_crop_index(frame).to_numpy(),
+                         column: frame[column].to_numpy()})
+
+
 def _annotation_column_absent(databases, column: str):
     """Why ``column`` cannot be trained on, when no ``png_list`` has it.
 

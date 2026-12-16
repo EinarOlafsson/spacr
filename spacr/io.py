@@ -8345,7 +8345,9 @@ def crop_refs_for_rows(source, df, object_type='cell', name_column=None):
     refs = []
     native_rows = df.to_dict('records') if getattr(source, 'kind', None) == 'ome-zarr' else None
     for i in range(n):
-        entry = dict(native_rows[i]) if native_rows is not None else {'object_type': object_type}
+        entry = dict(native_rows[i]) if native_rows is not None else {}
+        if _missing(entry.get('object_type')):
+            entry['object_type'] = object_type
         if not _missing(png_paths[i]):
             entry['png_path'] = png_paths[i]
         if not _missing(path_names[i]):
@@ -8724,12 +8726,20 @@ def _dataset_crop_refs(db_path, source, settings, object_type, verbose=True):
 def _ome_crop_rows(db_path, object_type):
     """Read native crop identities and annotations through the shared table reader.
 
+    A spacr store gives the rows with Annotate's edits applied
+    (:func:`spacr.training_basis.labeled_crop_rows`); a legacy database is
+    read as it is.
+
     :param db_path: measurement database containing ``ssCell_Crops``.
     :param object_type: object class to retain without a join or reordering.
     :returns: the selected rows with native identity and nullable annotations.
     """
     from .tabular import read_database
+    from .training_basis import labeled_crop_rows
 
+    labeled = labeled_crop_rows(db_path, object_type)
+    if labeled is not None:
+        return labeled
     frame = read_database(db_path, 'ssCell_Crops', canonicalise=False,
                           report=None, migrate=False, read_only=True)[0]
     return frame.loc[frame['object_type'] == object_type].copy()

@@ -194,6 +194,8 @@ _OBJECT_ID_COLUMNS: Tuple[str, ...] = (
 
 #: Metadata columns ``prcfo`` is assembled from, in order.
 _PRCFO_METADATA: Tuple[str, ...] = ("plateID", "rowID", "columnID", "fieldID")
+_CROP_INDEX_KEYS: Tuple[str, ...] = ("plate", "well", "field", "object_label",
+                                     "object_type")
 
 #: What :func:`spacr.utils._map_wells_png` returns for a name it cannot parse.
 _UNPARSED = "error"
@@ -399,6 +401,39 @@ def _prcfo_from_metadata(frame: pd.DataFrame) -> Optional[pd.Series]:
     )
 
 
+def _prcfo_from_crop_index(frame: pd.DataFrame) -> Optional[pd.Series]:
+    """Build ``prcfo`` for the rows of an OME-Zarr crop index (``ssCell_Crops``).
+
+    The crop index names each object by ``plate``, ``well``, ``field`` and
+    ``object_label``. A ``cell`` crop gets the untyped key the measurement
+    tables use (``plate1_r1_c1_f1_o7``); a crop of another class gets the
+    typed key (``..._nucleus7``), so two classes that share a label never
+    share a key.
+
+    :param frame: rows of the crop index.
+    :returns: a Series of keys (None for a row whose well does not parse),
+        or ``None`` if a column is missing.
+    """
+    from .schema import compose_prcfo, parse_well
+
+    needed = ("plate", "well", "field", "object_label")
+    if not all(col in frame.columns for col in needed):
+        return None
+    types = (frame["object_type"].astype(str) if "object_type" in frame.columns
+             else pd.Series("cell", index=frame.index))
+    keys = []
+    for plate, well, field, label, kind in zip(
+            frame["plate"], frame["well"], frame["field"],
+            frame["object_label"], types):
+        try:
+            row, column = parse_well(well, strict=True)
+            keys.append(compose_prcfo(plate, row, column, int(field), int(label),
+                                      object_type=None if kind == "cell" else kind))
+        except (TypeError, ValueError):
+            keys.append(None)
+    return pd.Series(keys, index=frame.index, dtype=object)
+
+
 def crop_name_metadata(names, timelapse: bool = False) -> pd.DataFrame:
     """Parse spaCR crop file names into the metadata ``prcfo`` is built from.
 
@@ -470,7 +505,8 @@ def _db_keys(kind: str, frame: pd.DataFrame) -> Optional[pd.Series]:
     if kind == "prcfo":
         if "prcfo" in frame.columns:
             return frame["prcfo"].map(_clean_prcfo)
-        return _prcfo_from_metadata(frame)
+        built = _prcfo_from_metadata(frame)
+        return built if built is not None else _prcfo_from_crop_index(frame)
     if kind == "png_path":
         if "png_path" in frame.columns:
             return frame["png_path"].map(_clean_key)
@@ -928,7 +964,8 @@ def _merge_store_project(results, project, spec, table, key, timelapse):
         key_columns = [c for c in table_columns
                        if c in ("prcfo", "png_path", "file_name")
                        or c in _PRCFO_METADATA or c in _OBJECT_ID_COLUMNS
-                       or c in ("timeID", "time_id")]
+                       or c in ("timeID", "time_id")
+                       or (table == CROP_TABLE and c in _CROP_INDEX_KEYS)]
         if set(spec) & set(key_columns):
             raise ValueError('Prediction output cannot replace a join-key column.')
         select = list(dict.fromkeys(

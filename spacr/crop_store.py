@@ -3086,6 +3086,27 @@ def record_measure_field_crops(settings: Mapping[str, Any], file_name: str,
         receive_measure_crops(project, file_name, payload)
 
 
+def _crop_index_well(well: Any) -> Any:
+    """``well`` as the crop index names it: ``'r1c4'`` -> ``'A04'``; other values unchanged.
+
+    Measurement rows can carry the well as ``r<row>c<column>``, while the crop
+    key holds the well name, so a key composed from such a row needs the name.
+
+    :param well: a well value from a row.
+    """
+    import re
+
+    from .schema import well_id
+
+    match = re.fullmatch(r"(?i)r(\d+)c(\d+)", str(well).strip())
+    if match is None:
+        return well
+    try:
+        return well_id(int(match.group(1)), int(match.group(2)))
+    except Exception:
+        return well
+
+
 def _field_parts(file_name: str) -> Tuple[str, str, Optional[int]]:
     """``'plate1_B03_2.npy'`` -> ``('plate1', 'B03', 2)``, as :func:`spacr.image_store.split_field_name`.
 
@@ -3216,6 +3237,7 @@ class OmeZarrCropSource(_lazy_crop_source_base()):
                 raise ValueError("an OME-Zarr crop row needs the ssCell_Crops "
                                  "columns, object_id, or plate, well, field, "
                                  "object_type and object_label")
+            parts[1] = _crop_index_well(parts[1])
             object_id = "_".join(str(int(p)) if isinstance(p, (int, np.integer))
                                  else str(p) for p in parts)
         if self.root and self._table is None:

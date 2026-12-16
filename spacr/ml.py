@@ -9625,8 +9625,15 @@ def generate_ml_scores(settings):
         absent = _annotation_column_absent(measurement_stores, _label_column)
         if absent:
             raise ValueError(absent)
+        from .training_basis import crop_annotations
+        object_tables = [name for name in tables if name != 'png_list']
         png_frames = []
         for store in measurement_stores:
+            crops = crop_annotations(store, _label_column,
+                                     object_tables[0] if object_tables else 'cell')
+            if crops is not None:
+                png_frames.append(crops)
+                continue
             migrate_prediction_columns(store)
             png_frames.append(_read_db(store, tables=['png_list'])[0])
         png_list_df = pd.concat(png_frames, ignore_index=True, sort=False)

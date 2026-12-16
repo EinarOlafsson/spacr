@@ -5512,8 +5512,9 @@ def _validate_umap_source_db(db_path, tables, require_png_list=True):
     try:
         present = {row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-        png_cols = {row[1] for row in conn.execute(
+        png_cols = ({row[1] for row in conn.execute(
             "PRAGMA table_info('png_list')").fetchall()}
+            if 'png_list' in present else set())
     finally:
         conn.close()
 
@@ -5681,7 +5682,7 @@ def generate_image_umap(settings=None, return_fig=False):
         source = open_crop_source(settings, settings['src'][i],
                                   object_type=crop_object,
                                   verbose=bool(settings.get('verbose', True)))
-        on_demand = source is not None and getattr(source, 'kind', 'png') == 'merged'
+        on_demand = source is not None and getattr(source, 'kind', 'png') != 'png'
         _validate_umap_source_db(db_path, tables,
                                  require_png_list=not on_demand)
         df = _read_and_join_tables(db_path, table_names=tables,
