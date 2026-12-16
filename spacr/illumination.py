@@ -102,9 +102,9 @@ Off by default. From a settings dict (the keys are registered through the
 or explicitly::
 
     model = estimate_illumination(src, channels=[0, 1, 2])
-    model.save('/data/plate1/illumination/illumination_model.npz')
+    model.save('/data/plate1/illumination/illumination_model.zarr')
     illumination_qc(model, src, save_dir='/data/plate1/illumination')
-    enable_illumination_correction('/data/plate1/illumination/illumination_model.npz')
+    enable_illumination_correction('/data/plate1/illumination/illumination_model.zarr')
 
 A crop window cut from a field is corrected on its own, with the gains of
 its place in the field::
@@ -211,6 +211,70 @@ ON_MISSING_ENV_VAR = 'SPACR_ILLUMINATION_ON_MISSING'
 
 #: Key used when the model is estimated across all plates at once.
 ALL_PLATES = '*'
+
+MODEL_NAME = 'illumination_model.zarr'
+LEGACY_MODEL_NAME = 'illumination_model.npz'
+
+
+def model_path_in(folder: str) -> str:
+    """The saved illumination model of an ``illumination/`` folder.
+
+    A model is written as ``illumination_model.zarr`` (a Zarr v3 group);
+    a folder written before spaCR 1.6.0.2 holds ``illumination_model.npz``,
+    which is returned when it is the only one there.
+
+    :param folder: the ``<plate>/illumination`` folder.
+    :returns: the model path to read, or to write when neither exists.
+    """
+    current = os.path.join(os.fspath(folder), MODEL_NAME)
+    legacy = os.path.join(os.fspath(folder), LEGACY_MODEL_NAME)
+    if not os.path.exists(current) and os.path.isfile(legacy):
+        return legacy
+    return current
+
+
+class _StoredArrays:
+    """The arrays of a saved model, by name, like an opened ``.npz``."""
+
+    def __init__(self, group):
+        """Wrap an opened Zarr group."""
+        self._group = group
+        self.files = sorted(name for name, _array in group.arrays())
+
+    def __getitem__(self, name):
+        """One stored array, read whole."""
+        return np.asarray(self._group[name][...])
+
+
+def _save_model_zarr(path: str, payload: Mapping[str, Any],
+                     arrays: Mapping[str, np.ndarray]) -> None:
+    """Write a model as a Zarr v3 group at ``path``, replacing it whole.
+
+    :param path: the ``.zarr`` folder.
+    :param payload: the manifest, stored in the group attributes.
+    :param arrays: name -> array, stored with its dtype and shape.
+    """
+    import shutil
+
+    from .image_store import open_zarr_group
+
+    parent = os.path.dirname(path)
+    tmp = os.path.join(parent, f".tmp_{os.path.basename(path)}_{os.getpid()}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        group = open_zarr_group(tmp, mode='w', zarr_format=3)
+        for name, value in arrays.items():
+            value = np.asarray(value)
+            stored = group.create_array(name, shape=value.shape, dtype=value.dtype,
+                                        chunks=tuple(max(1, n) for n in value.shape))
+            stored[...] = value
+        group.attrs.update({'spacr_illumination_model': dict(payload)})
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        os.replace(tmp, path)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
 
 #: Below this many fields the across-field median is not a reliable object
 #: rejector, so the estimate is still produced but loudly qualified.
@@ -632,13 +696,16 @@ class IlluminationModel:
                          for key in sorted(self.fields))
 
     def save(self, path: str) -> str:
-        """Write the model to ``path`` as a compressed ``.npz``.
+        """Write the model to ``path``: a Zarr v3 group, or ``.npz`` when asked for.
 
         The path is what :func:`enable_illumination_correction` puts in the
         environment, and what each worker process loads: the model has to be
         on disk for a ``spawn`` worker to be able to see it at all.
 
-        :param path: destination file. Parent folders are created.
+        :param path: destination, normally ``<plate>/illumination/
+            illumination_model.zarr``. A path ending in ``.npz`` writes the
+            legacy compressed ``.npz`` (explicit opt-in). Parent folders are
+            created. Both hold the same arrays and manifest.
         :returns: the absolute path written.
         """
         path = os.path.abspath(path)
@@ -673,53 +740,74 @@ class IlluminationModel:
         nuclear = any(isinstance(item, NuclearIlluminationField)
                       for item in self.fields.values())
         payload = {'index': index, 'meta': self.meta, 'format': 2 if nuclear else 1}
-        np.savez_compressed(path, manifest=np.asarray(json.dumps(payload)),
-                            **arrays)
+        if path.lower().endswith('.npz'):
+            np.savez_compressed(path, manifest=np.asarray(json.dumps(payload)),
+                                **arrays)
+        else:
+            _save_model_zarr(path, json.loads(json.dumps(payload)), arrays)
         return path
 
     @classmethod
     def load(cls, path: str) -> 'IlluminationModel':
         """Read a model written by :meth:`save`.
 
-        :param path: the ``.npz`` file.
-        :raises IlluminationError: when the file is missing or is not a
+        :param path: the ``.zarr`` group or the legacy ``.npz`` file.
+        :raises IlluminationError: when the model is missing or is not a
             spaCR illumination model, so a worker that cannot load the model
             stops instead of measuring uncorrected pixels.
         """
+        if os.path.isdir(path):
+            try:
+                from .image_store import open_zarr_group
+
+                group = open_zarr_group(path, mode='r')
+                payload = dict(group.attrs['spacr_illumination_model'])
+                return cls._from_payload(payload, _StoredArrays(group))
+            except IlluminationError:
+                raise
+            except Exception as exc:
+                raise IlluminationError(
+                    f"illumination model {path!r} could not be read: "
+                    f"{type(exc).__name__}: {exc}") from exc
         if not os.path.isfile(path):
             raise IlluminationError(
                 f"illumination model {path!r} does not exist. "
-                f"{MODEL_ENV_VAR} must point at a file "
+                f"{MODEL_ENV_VAR} must point at a model "
                 f"IlluminationModel.save() wrote.")
         try:
             with np.load(path, allow_pickle=False) as handle:
                 payload = json.loads(str(handle['manifest']))
-                fields = {}
-                for slot, entry in payload['index'].items():
-                    flat = np.asarray(handle[slot], dtype=np.float32)
-                    darkfield = (np.asarray(handle[f'{slot}_dark'],
-                                            dtype=np.float32)
-                                 if f'{slot}_dark' in handle.files else None)
-                    if entry.get('kind') == NUCLEAR_ESTIMATOR:
-                        fields[entry['key']] = _load_nuclear_field(handle, slot, entry, flat)
-                        continue
-                    fields[entry['key']] = IlluminationField(
-                        plate=entry['plate'],
-                        channels=tuple(int(c) for c in entry['channels']),
-                        flatfield=flat,
-                        dark=np.asarray(entry['dark'], dtype=np.float32),
-                        n_fields=int(entry['n_fields']),
-                        estimator=str(entry['estimator']),
-                        degree=int(entry['degree']),
-                        bin_size=int(entry['bin_size']),
-                        floored=int(entry.get('floored', 0)),
-                        darkfield=darkfield)
+                return cls._from_payload(payload, handle)
         except IlluminationError:
             raise
         except Exception as exc:
             raise IlluminationError(
                 f"illumination model {path!r} could not be read: "
                 f"{type(exc).__name__}: {exc}") from exc
+
+    @classmethod
+    def _from_payload(cls, payload: Mapping[str, Any], handle) -> 'IlluminationModel':
+        """A model from its manifest and its stored arrays (``.npz`` or Zarr)."""
+        fields = {}
+        for slot, entry in payload['index'].items():
+            flat = np.asarray(handle[slot], dtype=np.float32)
+            darkfield = (np.asarray(handle[f'{slot}_dark'],
+                                    dtype=np.float32)
+                         if f'{slot}_dark' in handle.files else None)
+            if entry.get('kind') == NUCLEAR_ESTIMATOR:
+                fields[entry['key']] = _load_nuclear_field(handle, slot, entry, flat)
+                continue
+            fields[entry['key']] = IlluminationField(
+                plate=entry['plate'],
+                channels=tuple(int(c) for c in entry['channels']),
+                flatfield=flat,
+                dark=np.asarray(entry['dark'], dtype=np.float32),
+                n_fields=int(entry['n_fields']),
+                estimator=str(entry['estimator']),
+                degree=int(entry['degree']),
+                bin_size=int(entry['bin_size']),
+                floored=int(entry.get('floored', 0)),
+                darkfield=darkfield)
         return cls(fields=fields, meta=dict(payload.get('meta', {})))
 
 
@@ -2325,11 +2413,29 @@ class PreparedIllumination:
 
 
 def _file_sha256(path: str) -> str:
-    """Return the SHA-256 digest of ``path`` without loading it into memory."""
+    """Return the SHA-256 digest of ``path`` without loading it into memory.
+
+    A file is digested as its bytes. A folder (a ``.zarr`` model) is
+    digested as each file's path relative to it, then its bytes, in sorted
+    path order, so the same stored model always gives the same digest.
+    """
     digest = hashlib.sha256()
-    with open(path, 'rb') as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
-            digest.update(chunk)
+
+    def take(name: str) -> None:
+        """Feed one file's bytes to the digest."""
+        with open(name, 'rb') as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+                digest.update(chunk)
+
+    if not os.path.isdir(path):
+        take(path)
+        return digest.hexdigest()
+    names = sorted(
+        os.path.relpath(os.path.join(folder, name), path)
+        for folder, _dirs, files in os.walk(path) for name in files)
+    for relative in names:
+        digest.update(relative.replace(os.sep, '/').encode() + b'\0')
+        take(os.path.join(path, relative))
     return digest.hexdigest()
 
 
@@ -2983,7 +3089,7 @@ def enable_illumination_correction(model, *, path: Optional[str] = None,
 
     :param model: an :class:`IlluminationModel`, or the path to a saved one.
     :param path: where to save ``model`` when it is not already a path.
-        Defaults to ``<first src>/../illumination/illumination_model.npz``.
+        Defaults to ``<first src>/../illumination/illumination_model.zarr``.
     :param on_missing: ``'error'`` or ``'skip'``; see
         :class:`IlluminationCorrector`.
     :param verbose: print what was enabled and whether workers will see it.
@@ -2999,7 +3105,7 @@ def enable_illumination_correction(model, *, path: Optional[str] = None,
             base = (os.path.join(os.path.dirname(str(sources[0])),
                                  'illumination')
                     if sources else os.path.join(os.getcwd(), 'illumination'))
-            path = os.path.join(base, 'illumination_model.npz')
+            path = os.path.join(base, MODEL_NAME)
         model_path = model.save(path)
 
     os.environ[MODEL_ENV_VAR] = model_path
@@ -3067,7 +3173,7 @@ def worker_delivery_status(start_method: Optional[str] = None
                        'pixels.')
     in_env = INSTALLER_ENTRY in _env_entries(os.environ.get(HOOKS_ENV_VAR, ''))
     model = os.environ.get(MODEL_ENV_VAR, '').strip()
-    if in_env and model and os.path.isfile(model):
+    if in_env and model and os.path.exists(model):
         return True, (f"workers install it themselves from {HOOKS_ENV_VAR}="
                       f"'{INSTALLER_ENTRY}' and {MODEL_ENV_VAR}='{model}', so "
                       f"a '{start_method}' pool is covered.")
@@ -3426,11 +3532,11 @@ def prepare_illumination_model(
             dark=float(settings.get('illumination_dark', 0.0)),
             channel_map=settings.get('illumination_vendor_channel_map', ''),
             verbose=talk)
-        model_path = os.path.join(folder, 'illumination_model.npz')
+        model_path = os.path.join(folder, MODEL_NAME)
     elif str(settings.get('illumination_estimator', '')) == NUCLEAR_ESTIMATOR:
         model = _estimate_from_settings(settings, source, wanted, talk,
             **({'load_field': load_field} if load_field is not None else {}))
-        model_path = os.path.join(folder, 'illumination_model.npz')
+        model_path = os.path.join(folder, MODEL_NAME)
     else:
         model = estimate_illumination(
             source,
@@ -3441,7 +3547,7 @@ def prepare_illumination_model(
             max_fields=int(settings.get('illumination_max_fields', 50)),
             dark=float(settings.get('illumination_dark', 0.0)),
             verbose=talk, **({'load_field': load_field} if load_field is not None else {}))
-        model_path = os.path.join(folder, 'illumination_model.npz')
+        model_path = os.path.join(folder, MODEL_NAME)
     qc_artifacts = ()
     if settings.get('illumination_qc', True):
         report = illumination_qc(

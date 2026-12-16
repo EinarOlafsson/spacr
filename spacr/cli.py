@@ -579,7 +579,7 @@ _MODULE_LIST: Tuple[Module, ...] = (
         requires=("src — the merged field folder measure_crop reads",
                   "channels — merged-stack channel indices to estimate",
                   "illumination_correction=True, or the call does nothing"),
-        writes=("<plate>/illumination/illumination_model.npz",
+        writes=("<plate>/illumination/illumination_model.zarr",
                 "<plate>/illumination/ — the QC figures and report"),
         note=("measure_crop calls this itself when illumination_correction "
               "is on, so running it separately is for estimating and "

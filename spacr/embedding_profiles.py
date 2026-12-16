@@ -98,7 +98,7 @@ _DEFAULTS: Dict[str, Any] = {
 _EXPECTED_TYPES: Dict[str, Any] = {key: type(value) for key, value in _DEFAULTS.items()}
 
 _TOOLTIPS: Dict[str, str] = {
-    'embedding_src': "(str) - The plate folder: merged/ holds its fields and illumination/illumination_model.npz its saved flat field. Default blank.",
+    'embedding_src': "(str) - The plate folder: merged/ holds its fields and illumination/illumination_model.zarr its saved flat field (illumination_model.npz in a folder written before 1.6.0.2). Default blank.",
     'embedding_cells': "(str) - Per-cell table of the cells to crop, such as the screen run's <plate>.parquet (plate, well, site, Metadata_cell_id). Default blank.",
     'embedding_wells': "(str) - Optional table of the wells to crop, with plate, well and any labels (such as moa) to carry; blank crops every well of the cell table. Default blank.",
     'crop_store': "(str) - How the crops are stored: 'spacr_crops', the shared spaCR crop store (crop.ome.zarr) of the output folder, with the cell index in its rows. Default 'spacr_crops'.",
@@ -107,7 +107,7 @@ _TOOLTIPS: Dict[str, str] = {
     'crop_cap_per_well': "(int) - Most cells cropped per well, drawn at random with crop_seed; 0 crops every cell. Default 300.",
     'crop_mask_flags': "(bool) - Store a bit-flag mask with each crop: 1 this cell, 2 any nucleus, 4 another cell, 8 outside the field. Default True.",
     'crop_illumination': "(str) - 'gain_offset' divides each window by the plate's saved flat field (offset subtracted) before it is stored as uint16; 'none' stores it raw. Never a per-crop stretch. Default 'none'.",
-    'crop_illumination_model': "(str) - Path to the saved illumination model (.npz) used when crop_illumination is 'gain_offset'. Blank takes <src>/illumination/illumination_model.npz. With crop_illumination 'none' this path is not read at all. Default blank.",
+    'crop_illumination_model': "(str) - Path to the saved illumination model (.zarr, or a legacy .npz) used when crop_illumination is 'gain_offset'. Blank takes <src>/illumination/illumination_model.zarr, or illumination_model.npz when only that one is there. With crop_illumination 'none' this path is not read at all. Default blank.",
     'crop_seed': "(int) - Seed of the random draw of cells in each well when crop_cap_per_well limits them. The same seed picks the same cells again; another seed picks a different sample. It has no effect when every cell is cropped. Default 0.",
     'embedding_backbone': "(str) - Pretrained encoder that turns each crop into a vector, such as resnet18 (timm, ImageNet weights) or openphenom. A different backbone gives different features and a different vector width, so profiles from two backbones cannot be mixed in one table. Default 'resnet18'.",
     'embedding_channel_mode': "(str) - 'per_channel' encodes each channel alone and concatenates the vectors; 'project' encodes them together. Default 'per_channel'.",
@@ -720,6 +720,7 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
     :raises ValueError: without ``embedding_src`` or ``embedding_cells``, or
         for an unknown store or illumination.
     """
+    from .illumination import model_path_in
     from .tabular import read_table, write_table
 
     s = embedding_profiles_defaults(settings)
@@ -750,7 +751,7 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
                                seed=int(s['crop_seed']))
     illumination = None
     if s['crop_illumination'] == 'gain_offset':
-        illumination = s['crop_illumination_model'] or src / 'illumination' / 'illumination_model.npz'
+        illumination = s['crop_illumination_model'] or model_path_in(src / 'illumination')
     shard = write_crop_shard(src / 'merged', chosen, out / 'crops', plate=plate,
                              size=int(s['crop_window']), channels=_ints(s['crop_channels']),
                              illumination=illumination, mask_flags=bool(s['crop_mask_flags']))

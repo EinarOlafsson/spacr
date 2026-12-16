@@ -279,9 +279,9 @@ def test_enabling_a_model_object_saves_it_beside_its_source(tmp_path,
 
     assert name == ill.HOOK_NAME
     expected = str(tmp_path / 'plate1' / 'illumination' /
-                   'illumination_model.npz')
+                   'illumination_model.zarr')
     assert os.environ[ill.MODEL_ENV_VAR] == expected
-    assert os.path.isfile(expected)
+    assert os.path.isdir(expected)
     assert [entry.name for entry in mh.preprocessing_hooks()] == \
         [ill.HOOK_NAME]
     printed = capsys.readouterr().out
@@ -301,7 +301,7 @@ def test_a_model_with_no_source_is_saved_under_the_working_directory(
     ill.enable_illumination_correction(model, verbose=False)
 
     assert os.environ[ill.MODEL_ENV_VAR] == str(
-        tmp_path / 'illumination' / 'illumination_model.npz')
+        tmp_path / 'illumination' / 'illumination_model.zarr')
     ill.disable_illumination_correction()
 
 

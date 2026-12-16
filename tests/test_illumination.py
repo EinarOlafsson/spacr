@@ -1212,7 +1212,8 @@ def test_prepare_estimates_saves_enables_and_qcs_in_one_call(tmp_path):
 
     assert isinstance(model, ill.IlluminationModel)
     folder = tmp_path / 'illumination'
-    assert os.path.isfile(folder / 'illumination_model.npz')
+    assert os.path.isdir(folder / 'illumination_model.zarr')
+    assert not (folder / 'illumination_model.npz').exists()
     assert os.path.isfile(folder / 'illumination_qc_plate1.png')
     assert [entry.name for entry in mh.preprocessing_hooks()] == [ill.HOOK_NAME]
     ok, _message = ill.worker_delivery_status('spawn')
@@ -1221,7 +1222,7 @@ def test_prepare_estimates_saves_enables_and_qcs_in_one_call(tmp_path):
     # A second run with illumination_model set reuses the saved field rather
     # than estimating a new one -- what re-measuring a plate needs.
     mh.clear_measurement_hooks()
-    settings['illumination_model'] = str(folder / 'illumination_model.npz')
+    settings['illumination_model'] = str(folder / 'illumination_model.zarr')
     reused = ill.prepare_illumination_correction(settings)
     np.testing.assert_array_equal(reused.field_for('plate1').flatfield,
                                   model.field_for('plate1').flatfield)
@@ -1259,7 +1260,7 @@ def test_segmentation_preparation_labels_qc_and_preserves_raw_fields(tmp_path):
         'persisted-intensity-axis'
     assert session.prepared.model.meta['estimated_from_intensity_state'] == 'raw'
     folder = tmp_path / 'illumination'
-    assert (folder / 'illumination_model.npz').is_file()
+    assert (folder / 'illumination_model.zarr').is_dir()
     assert (folder / 'illumination_qc_segmentation_input_plate1.png').is_file()
     record = json.loads(
         (folder / 'segmentation_application.json').read_text(encoding='utf-8'))
@@ -1895,8 +1896,8 @@ def test_a_saved_model_is_reused_and_nothing_is_re_estimated(tmp_path,
                   'illumination_correction': True, 'verbose': False})
     model = ill.prepare_illumination_correction(first)
     saved = os.path.join(str(tmp_path), 'illumination',
-                         'illumination_model.npz')
-    assert os.path.isfile(saved)
+                         'illumination_model.zarr')
+    assert os.path.isdir(saved)
 
     mh.clear_measurement_hooks()
 
@@ -2120,8 +2121,8 @@ def test_measure_sources_keep_requested_scalars_and_save_their_own_models(
             restored = load_settings_file(str(path.with_suffix('.' + suffix)))
             assert restored['src'] == str(plate)
             assert restored['illumination_model'] == str(
-                plate / 'illumination' / 'illumination_model.npz')
-            assert os.path.isfile(restored['illumination_model'])
+                plate / 'illumination' / 'illumination_model.zarr')
+            assert os.path.isdir(restored['illumination_model'])
             assert restored['psf_image_sampling_um'] is None
             assert restored['psf_fwhm_um'] is None
             assert restored['n2v_model'] == (None if suffix == 'csv' else '')

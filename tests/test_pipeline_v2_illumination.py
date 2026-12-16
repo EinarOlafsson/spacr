@@ -407,8 +407,9 @@ def test_run_v2_real_session_finishes_exact_fields_and_keeps_raw_intensity(
     assert record["correction_depth"] == 1
     assert record["raw_persisted_intensities_modified"] is False
     model_path = record_path.parent / record["model_path"]
-    assert hashlib.sha256(model_path.read_bytes()).hexdigest() == \
-        record["model_sha256"]
+    assert model_path.name == "illumination_model.zarr" and model_path.is_dir()
+    from spacr.illumination import _file_sha256
+    assert _file_sha256(str(model_path)) == record["model_sha256"]
 
 
 def test_known_vignette_recovers_the_dim_corner_object_before_segmentation(

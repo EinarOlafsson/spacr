@@ -8708,7 +8708,7 @@ def _crop_marker_extra(settings, flat_fielded):
     if flat_fielded:
         from .illumination import MODEL_ENV_VAR, _file_sha256
         path = os.environ.get(MODEL_ENV_VAR) or str(settings.get('illumination_model') or '')
-        if path and os.path.isfile(path):
+        if path and os.path.exists(path):
             extra['flat_field_sha256'] = _file_sha256(path)
     return extra
 
