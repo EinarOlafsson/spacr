@@ -49,3 +49,20 @@ CHECKS
     count and the run completes in order; 'auto', 1 and 2 give byte-equal
     masks on the synthetic run of item 1069.
   - Real run: see REAL RUN below.
+
+REAL RUN (2026-12-15, PERISCOPE CP186A W1, sched job, --vram 4, beside two
+plate jobs of about 10 GB each)
+  - Settings: periscope_full/gpu1226_{one,auto}_settings.json, phase
+    ph_segment, cpg_sites 2,3,4,25,46,57. Only 4 sites were placed (4, 25, 46,
+    57), so 4 fields ran, not 6.
+  - Masks: nuclei, cells, nuclei_raw and cells_raw equal for all 4 fields
+    (1 against 'auto').
+  - 'auto' measured 12.40 GiB for one field, and with the 4 GB grant of the
+    job (SCHED_VRAM_GB) nothing was usable, so it ran 1 field at once. 12.40
+    GiB is the growth of the process peak over the first field and may
+    include the GPU mask tracing and an earlier peak; an overestimate only
+    gives fewer fields.
+  - ph_segment wall: 1 = 256 s (56 fields/h), 'auto' = 452 s (32 fields/h),
+    with the same count of 1; the difference is other load on the card.
+  - Open: a run where more than one field fits (a larger grant on a free
+    card) to measure the speed-up.
