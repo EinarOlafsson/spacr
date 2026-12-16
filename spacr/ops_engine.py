@@ -12132,13 +12132,13 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
         table_name = f"objects_{plate}_{channel}.parquet"
         write_table(table, os.path.join(folder, table_name), canonicalise=False)
         if own:
-            from .ops_run_infra import file_md5
+            from .file_hash import file_hash
 
             info["built_from"] = {**built_from, "table": {
                 "name": table_name, "rows": int(len(table)),
                 "rows_by_well": {str(w): int(n) for w, n in
                                  sorted(table["well"].value_counts().items())},
-                "md5": file_md5(os.path.join(folder, table_name)),
+                "md5": file_hash(os.path.join(folder, table_name), "md5"),
                 "mean": column, "position": [cy, cx], "offset": float(offset),
                 "offset_source": source, "held_out_fields": len(held),
                 **{k: fit_kwargs[k] for k in ("fit", "sigma_px", "floor", "block", "map_grid",

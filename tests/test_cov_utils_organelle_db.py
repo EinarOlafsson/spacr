@@ -60,7 +60,7 @@ def _no_lingering_figures():
 # ---------------------------------------------------------------------------
 
 def test_generate_mask_random_cmap_one_colour_per_label_plus_background():
-    from spacr.utils import _generate_mask_random_cmap
+    from spacr.plot import generate_mask_random_cmap as _generate_mask_random_cmap
     mask = np.zeros((8, 8), np.int32)
     mask[0:2, 0:2] = 1
     mask[3:5, 3:5] = 4
@@ -74,7 +74,7 @@ def test_generate_mask_random_cmap_one_colour_per_label_plus_background():
 
 
 def test_generate_mask_random_cmap_empty_mask_is_background_only():
-    from spacr.utils import _generate_mask_random_cmap
+    from spacr.plot import generate_mask_random_cmap as _generate_mask_random_cmap
     cmap = _generate_mask_random_cmap(np.zeros((4, 4), np.int32))
     assert cmap.N == 1
     assert np.allclose(cmap(0), [0, 0, 0, 1])

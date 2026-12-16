@@ -7,12 +7,12 @@ no Qt dependency and can also be used from scripts.
 """
 from __future__ import annotations
 
-import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
 
+from .file_hash import file_hash
 from .example_data_manifest import FILES
 
 #: Stable release tag that hosts the example assets across spaCR versions.
@@ -86,15 +86,6 @@ def cache_folder() -> str:
     return os.path.join(base, "spacr", "example_data")
 
 
-def _digest(path) -> str:
-    """Return the file's hexadecimal SHA-256 digest, read in 1 MiB blocks."""
-    sha = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            sha.update(block)
-    return sha.hexdigest()
-
-
 def is_whole(path, entry) -> bool:
     """Return whether a file matches one manifest entry.
 
@@ -109,7 +100,7 @@ def is_whole(path, entry) -> bool:
             return False
     except OSError:
         return False
-    return _digest(path) == entry["sha256"]
+    return file_hash(path) == entry["sha256"]
 
 
 def entries_of_kind(kind: Optional[str] = None) -> List[dict]:

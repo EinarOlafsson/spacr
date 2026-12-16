@@ -20,6 +20,7 @@ import pytest
 import tifffile
 
 from spacr import cpg_cropped as C
+from spacr.file_hash import file_hash
 from spacr.ops_engine import run_ops
 
 PHENO = ["CorrDNA", "CorrPhalloidin", "CorrMito"]
@@ -98,7 +99,7 @@ def test_index_from_paths_in_pinned_order(tmp_path):
     single = C.cpg_cropped_index(str(root / "CP1_Well2"), md5=True)
     assert set(single["well"]) == {"Well2"}
     row = single.iloc[0]
-    assert row["md5"] == C.file_md5(row["path"])
+    assert row["md5"] == file_hash(row["path"], "md5")
 
 
 def test_shuffled_creation_order_gives_identical_stacks(tmp_path):

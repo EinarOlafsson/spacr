@@ -19,6 +19,7 @@ pytest.importorskip("pyarrow")
 pytest.importorskip("tifffile")
 
 from spacr import ops_engine, ops_run_infra                          # noqa: E402
+from spacr.file_hash import file_hash                                    # noqa: E402
 from tests.test_ops_phenotype_run_v2 import (                        # noqa: E402,F401
     PLATE, SETTINGS, _placed, _write_tiles, models)
 
@@ -61,8 +62,8 @@ def test_a_finished_well_is_copied_verified_and_marked(plate):
     assert record["phases"] == ["ph_measure", "ph_segment"]
     for entry in record["files"]:
         copy = plate / "archive" / PLATE / entry["path"]
-        assert ops_run_infra.file_md5(str(copy)) == entry["md5"]
-        assert ops_run_infra.file_md5(str(plate / "run" / entry["path"])) == \
+        assert file_hash(str(copy), "md5") == entry["md5"]
+        assert file_hash(str(plate / "run" / entry["path"]), "md5") == \
             entry["md5"]
     assert out["archive_plate_done"].endswith(os.path.join(PLATE, "PLATE_DONE"))
     assert archive["deleted_local"] == 0

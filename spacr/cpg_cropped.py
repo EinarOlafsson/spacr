@@ -40,10 +40,13 @@ import os
 from .project_layout import merged_dir as _layout_merged_dir
 import re
 import time
+import warnings
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
+
+from .file_hash import file_hash
 from .checkpoint import _atomic_json
 
 
@@ -167,18 +170,18 @@ def _tiff_header(path: str):
         return tuple(int(v) for v in page.shape), str(page.dtype)
 
 
-def file_md5(path: str, chunk: int = 1 << 22) -> str:
-    """The md5 of a file's bytes.
+def file_md5(path: Any, chunk: int = 1 << 22) -> str:
+    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+
+    Kept for one release; call ``file_hash(path, "md5")`` instead.
 
     :param path: the file.
     :param chunk: bytes read at a time.
-    :returns: the hex digest.
+    :returns: the hex md5 digest.
     """
-    digest = hashlib.md5()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(chunk), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    warnings.warn("spacr.cpg_cropped.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+                  DeprecationWarning, stacklevel=2)
+    return file_hash(path, "md5", chunk)
 
 
 def _drop_sbs_only_well(rows: List[Dict[str, Any]], first: int,
@@ -304,7 +307,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                                "channel"], kind="mergesort")
     frame = frame[list(INDEX_COLUMNS)].reset_index(drop=True)
     if md5:
-        frame["md5"] = [file_md5(path) for path in frame["path"]]
+        frame["md5"] = [file_hash(path, "md5") for path in frame["path"]]
     frame.attrs["skipped_wells"] = list(skipped_wells)
     return frame
 

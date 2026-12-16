@@ -3000,7 +3000,6 @@ API_ENTRIES = (
     ('spacr.illumination.SegmentationIlluminationSession.correct', 'Correct a private copy of one raw field, refusing a second pass.'),
     ('spacr.illumination.SegmentationIlluminationSession.finish', 'Mark the journal stage done after every expected field is durable.'),
     ('spacr.illumination.SegmentationIlluminationSession.mark_completed', 'Persist ``field_id`` after its corrected pipeline output is durable.'),
-    ('spacr.illumination._file_sha256.take', "Feed one file's bytes to the digest."),
     ('spacr.illumination._lenient_profile_json._value', 'Quote a bare profile value while preserving JSON booleans and null.'),
     ('spacr.illumination.disable_illumination_correction', 'Turn the correction off, here and for any worker started afterwards.'),
     ('spacr.illumination.enable_illumination_correction', 'Turn the correction on, here and in every worker process.'),

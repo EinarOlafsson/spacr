@@ -186,7 +186,8 @@ def test_instance_mask_palette_preserves_original_colors_rng_and_mask_bytes():
         expected_colors[0, :] = [0, 0, 0, 1]
         expected_state = np.random.get_state()
         np.random.seed(19)
-        palette = U._generate_mask_random_cmap(mask)
+        from spacr.plot import generate_mask_random_cmap
+        palette = generate_mask_random_cmap(mask)
         actual_state = np.random.get_state()
     finally:
         np.random.set_state(state)

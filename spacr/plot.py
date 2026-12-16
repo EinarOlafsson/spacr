@@ -4267,13 +4267,12 @@ def plot_cellpose4_output(batch, masks, flows, cmap='inferno', figuresize=10, nr
     :returns: None
     """
     
-    from .utils import _generate_mask_random_cmap
     
     font = figuresize/2
     index = 0
     
     for image, mask, flow in zip(batch, masks, flows):
-        random_cmap = _generate_mask_random_cmap(mask)
+        random_cmap = generate_mask_random_cmap(mask)
         
         if index < nr:
             index += 1
@@ -4312,7 +4311,7 @@ def plot_organelle_output(img_batch, masks, settings, cmap='inferno', figuresize
         label ID. Default ``True``.
     :returns: None
     """
-    from .utils import _generate_mask_random_cmap, _organelle_diagnostic
+    from .utils import _organelle_diagnostic
     
     morphology = settings.get('organelle_morphology', 'spots')
     method = settings.get('organelle_method', 'otsu')
@@ -4321,7 +4320,7 @@ def plot_organelle_output(img_batch, masks, settings, cmap='inferno', figuresize
     for idx in range(min(len(masks), nr, img_batch.shape[0])):
         img = img_batch[idx]
         mask = masks[idx]
-        random_cmap = _generate_mask_random_cmap(mask)
+        random_cmap = generate_mask_random_cmap(mask)
         num_objects = len(np.unique(mask)) - (1 if 0 in mask else 0)
 
         diag_img, diag_title = _organelle_diagnostic(img, morphology, method, settings)
@@ -4484,24 +4483,6 @@ def random_cmap(num_objects=100):
     :returns: Colormap with index 0 = black and remaining indices random
         opaque RGBA colours.
     """
-    random_colors = np.random.rand(num_objects+1, 4)
-    random_colors[:, 3] = 1
-    random_colors[0, :] = [0, 0, 0, 1]
-    random_cmap = mpl.colors.ListedColormap(random_colors)
-    return random_cmap
-
-def _generate_mask_random_cmap(mask):
-    """
-    Generate a random colormap based on the unique labels in the given mask.
-
-    Parameters:
-    mask (ndarray): The mask array containing unique labels.
-
-    Returns:
-    ListedColormap: A random colormap generated based on the unique labels in the mask.
-    """
-    unique_labels = np.unique(mask)
-    num_objects = len(unique_labels[unique_labels != 0])
     random_colors = np.random.rand(num_objects+1, 4)
     random_colors[:, 3] = 1
     random_colors[0, :] = [0, 0, 0, 1]
@@ -4941,7 +4922,7 @@ def _plot_merged_plot(overlay, image, stack, mask_dims, figuresize, overlayed_im
 
         for i, mask_dim in enumerate(mask_dims):
             mask = np.take(stack, mask_dim, axis=2)
-            random_cmap = _generate_mask_random_cmap(mask)
+            random_cmap = generate_mask_random_cmap(mask)
             ax[i + image.shape[-1] + ax_index].imshow(mask, cmap=random_cmap)
             n_obj = int(np.count_nonzero(np.unique(mask)))
             cls = (mask_names[i] if mask_names and i < len(mask_names)
@@ -5275,7 +5256,7 @@ def _plot_cropped_arrays(stack, filename, figuresize=10, cmap='inferno', thresho
 
         if num_unique_values <= threshold:
             num_objects = int(np.count_nonzero(unique_values))
-            chosen_cmap = _generate_mask_random_cmap(array)
+            chosen_cmap = generate_mask_random_cmap(array)
             title = f'{title}, {num_objects} (obj.)'
 
         ax.imshow(array, cmap=chosen_cmap)

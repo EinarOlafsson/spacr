@@ -8710,10 +8710,11 @@ def _crop_marker_extra(settings, flat_fielded):
     """
     extra = {'mask_mode': 'bounding_box' if settings.get('use_bounding_box') else 'masked'}
     if flat_fielded:
-        from .illumination import MODEL_ENV_VAR, _file_sha256
+        from .file_hash import file_hash
+        from .illumination import MODEL_ENV_VAR
         path = os.environ.get(MODEL_ENV_VAR) or str(settings.get('illumination_model') or '')
         if path and os.path.exists(path):
-            extra['flat_field_sha256'] = _file_sha256(path)
+            extra['flat_field_sha256'] = file_hash(path)
     return extra
 
 

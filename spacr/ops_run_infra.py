@@ -33,7 +33,6 @@ stress report records, which depend on the machine.
 """
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import os
@@ -43,6 +42,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import warnings
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
@@ -51,6 +51,9 @@ from .project_layout import well_dir as _well_dir
 from .project_layout import classic_dir as _layout_dir
 from .project_layout import run_file as _run_file
 from .project_layout import reports_dir as _reports_dir
+
+from .file_hash import file_hash
+
 
 #: The archive verification modes ``ops_archive_verify`` may name.
 ARCHIVE_VERIFY_MODES = ("md5", "size")
@@ -288,18 +291,18 @@ def compare_tables(test, reference, *, rtol: float = 1e-4,
                                         - set(test.columns))}
 
 
-def file_md5(path: str, chunk: int = 1 << 22) -> str:
-    """The MD5 of one file, read in chunks.
+def file_md5(path: Any, chunk: int = 1 << 22) -> str:
+    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+
+    Kept for one release; call ``file_hash(path, "md5")`` instead.
 
     :param path: the file.
     :param chunk: bytes read at a time.
-    :returns: the hex digest.
+    :returns: the hex md5 digest.
     """
-    digest = hashlib.md5()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(chunk), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    warnings.warn("spacr.ops_run_infra.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+                  DeprecationWarning, stacklevel=2)
+    return file_hash(path, "md5", chunk)
 
 
 def well_outputs(destination: str, well: str) -> List[str]:
@@ -377,7 +380,7 @@ def _matches(path: str, verify: str, expected: Mapping[str, Any]) -> bool:
     """Whether one archived file has the size, and MD5, recorded for it."""
     if not os.path.isfile(path) or os.path.getsize(path) != expected["size"]:
         return False
-    return verify != "md5" or file_md5(path) == expected["md5"]
+    return verify != "md5" or file_hash(path, "md5") == expected["md5"]
 
 
 def _marker_path(archive_root: str, plate: str, well: str) -> str:
@@ -422,7 +425,7 @@ def archive_well(destination: str, archive_root: str, plate: str, well: str, *,
     for relative in well_outputs(destination, well):
         source = os.path.join(destination, relative)
         expected = {"path": relative, "size": os.path.getsize(source),
-                    "md5": file_md5(source) if verify == "md5" else None}
+                    "md5": file_hash(source, "md5") if verify == "md5" else None}
         target = os.path.join(target_root, relative)
         if not copy(source, target, verify, expected):
             recopied.append(relative)

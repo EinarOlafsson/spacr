@@ -36,12 +36,16 @@ import hashlib
 import json
 import os
 import tempfile
+import warnings
 import zipfile
 from functools import lru_cache
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
+
+from .file_hash import file_hash
+
 
 #: The seed of the CORUM complex split, fixed before any result was seen.
 SPLIT_SEED = 20261107
@@ -293,17 +297,17 @@ def positive_matrix(genes: Sequence[Any], pairs: Iterable[Tuple[str, str]]) -> n
     return out
 
 
-def file_md5(path: str) -> str:
-    """The md5 of a file, read in blocks.
+def file_md5(path: Any) -> str:
+    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+
+    Kept for one release; call ``file_hash(path, "md5")`` instead.
 
     :param path: the file.
-    :returns: the hex digest.
+    :returns: the hex md5 digest.
     """
-    digest = hashlib.md5()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    warnings.warn("spacr.ops_reference.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+                  DeprecationWarning, stacklevel=2)
+    return file_hash(path, "md5")
 
 
 def reference_record(names: Sequence[str], reference_dir: Any) -> Dict[str, Dict[str, Any]]:
@@ -316,7 +320,7 @@ def reference_record(names: Sequence[str], reference_dir: Any) -> Dict[str, Dict
     out = {}
     for name in names:
         path = reference_file(name, reference_dir)
-        out[name] = {"file": path, "md5": file_md5(path),
+        out[name] = {"file": path, "md5": file_hash(path, "md5"),
                      "version": REFERENCE_VERSIONS[name.split("@")[0]],
                      "pairs": len(reference_pairs(name, reference_dir))}
     return out
@@ -541,7 +545,7 @@ def prepare_time_split_references(archive_dir: str, raw_dir: str, brieflow_dir: 
     if "corum" in parts:
         archive = os.path.join(archive_dir, "corum", "corum3_allComplexes_wayback20221016.txt.zip")
         versions["CORUM_2022"] = ("CORUM 3.0 allComplexes.txt (2018-09-03), Wayback snapshot 2022-10-16, md5 "
-                                  + file_md5(archive))
+                                  + file_hash(archive, "md5"))
         versions["corum"] = _time_split_corum(archive_dir, brieflow_dir, out_dir)
     with open(target, "w", encoding="utf-8") as handle:
         json.dump(versions, handle, indent=1)
@@ -995,15 +999,6 @@ def reference_pack_folder(version: Optional[str] = None) -> str:
     return os.path.join(os.path.expanduser(root), version or REFERENCE_PACK_VERSION)
 
 
-def _sha256(path: str) -> str:
-    """The SHA-256 of the file at ``path``."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def verify_reference_pack(folder: str, manifest_sha256: Optional[str] = None) -> Dict[str, Any]:
     """Check a pack folder against its manifest and return the manifest.
 
@@ -1015,7 +1010,7 @@ def verify_reference_pack(folder: str, manifest_sha256: Optional[str] = None) ->
     path = os.path.join(folder, REFERENCE_PACK_MANIFEST)
     if not os.path.isfile(path):
         raise ReferencePackError(f"{path} is missing")
-    if manifest_sha256 is not None and _sha256(path) != manifest_sha256:
+    if manifest_sha256 is not None and file_hash(path) != manifest_sha256:
         raise ReferencePackError(f"{path} does not match the pinned sha256 {manifest_sha256}; refusing to use it")
     with open(path, encoding="utf-8") as handle:
         manifest = json.load(handle)
@@ -1023,7 +1018,7 @@ def verify_reference_pack(folder: str, manifest_sha256: Optional[str] = None) ->
         target = os.path.join(folder, name)
         if not os.path.isfile(target):
             raise ReferencePackError(f"{target} is listed in the manifest but missing")
-        got = _sha256(target)
+        got = file_hash(target)
         if got != record["sha256"]:
             raise ReferencePackError(f"{target} has sha256 {got}, the manifest pins {record['sha256']}; refusing "
                                      "to use it")

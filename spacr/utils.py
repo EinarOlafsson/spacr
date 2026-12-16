@@ -136,6 +136,7 @@ except Exception:
 from typing import Optional, Any
 from .image_colors import read_image_rgb, write_image_rgb
 from .measurement_schema import MEASUREMENT_STAMP_COLUMNS
+from .ops_objects import _root
 
 from multiprocessing import cpu_count, set_start_method, get_start_method
 from .resource_log import _parallel_pool as Pool
@@ -515,19 +516,6 @@ def _select_intensity_channel(raw, intensity_channel):
     return raw.astype(np.float32)
 
 
-def _union_find_root(parent, i):
-    """Find a set's representative, compressing the path as it goes.
-
-    :param parent: the union-find parent array, modified in place.
-    :param i: the element to look up.
-    :returns: its root.
-    """
-    while parent[i] != i:
-        parent[i] = parent[parent[i]]
-        i = parent[i]
-    return i
-
-
 def _union_find_merge(parent, a, b):
     """Merge the sets holding two elements.
 
@@ -539,8 +527,8 @@ def _union_find_merge(parent, a, b):
     :param a: one element.
     :param b: the other.
     """
-    ra = _union_find_root(parent, a)
-    rb = _union_find_root(parent, b)
+    ra = _root(parent, a)
+    rb = _root(parent, b)
     if ra != rb:
         parent[max(ra, rb)] = min(ra, rb)
 
@@ -604,7 +592,7 @@ def _apply_union_find(label_img, parent):
     mapping = np.zeros(int(label_img.max()) + 1, dtype=np.int64)
     for l in range(1, len(mapping)):
         if l in parent:
-            mapping[l] = _union_find_root(parent, l)
+            mapping[l] = _root(parent, l)
         else:
             mapping[l] = l
     merged = mapping[label_img]
@@ -1072,17 +1060,6 @@ def debug(enabled=True, logger_name = None):
         return wrapper
 
     return decorator
-
-def _generate_mask_random_cmap(mask):
-    """Return a ``ListedColormap`` with a random color per label in ``mask``."""
-    unique_labels = np.unique(mask)
-    num_objects = len(unique_labels[unique_labels != 0])
-    random_colors = np.random.rand(num_objects+1, 4)
-    random_colors[:, 3] = 1
-    random_colors[0, :] = [0, 0, 0, 1]
-    random_cmap = mpl.colors.ListedColormap(random_colors)
-    return random_cmap
-
 
 #: The ``png_list`` object-id column each ``crop_mode`` writes, and the object
 #: table whose rows that column identifies.
@@ -6932,13 +6909,9 @@ def _file_md5(path):
     :param path: the file.
     :returns: the hex digest.
     """
-    import hashlib
+    from .file_hash import file_hash
 
-    digest = hashlib.md5()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 23), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return file_hash(path, "md5", 1 << 23)
 
 
 def cpsam_weights(choice, model_dir=None):
@@ -10088,16 +10061,12 @@ def _file_sha256(path):
     :param path: the file.
     :returns: the hex digest, or None.
     """
-    import hashlib
+    from .file_hash import file_hash
 
-    digest = hashlib.sha256()
     try:
-        with open(path, 'rb') as handle:
-            for block in iter(lambda: handle.read(1 << 20), b''):
-                digest.update(block)
+        return file_hash(path)
     except OSError:
         return None
-    return digest.hexdigest()
 
 
 def _read_adjusted_cells(cell_folder):

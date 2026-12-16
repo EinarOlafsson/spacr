@@ -3,7 +3,7 @@ More behavioral coverage for still-cold pipeline helpers:
   * spacr.sim   — parameter-generation utilities
   * spacr.sequencing — HDF5 + CSV persistence helpers
   * spacr.measure — _create_dataframe, _estimate_blur, regionprops extras
-  * spacr.plot   — _get_colours_merged, _generate_mask_random_cmap
+  * spacr.plot   — _get_colours_merged, generate_mask_random_cmap
   * spacr.utils  — more math / filter helpers
   * spacr.io     — additional sqlite helpers
 """

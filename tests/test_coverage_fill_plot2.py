@@ -46,7 +46,7 @@ def _two_object_mask():
 
 
 def _case_generate_mask_random_cmap_private():
-    cmap = P._generate_mask_random_cmap(_two_object_mask())
+    cmap = P.generate_mask_random_cmap(_two_object_mask())
     return cmap.N   # background + 2 objects
 
 

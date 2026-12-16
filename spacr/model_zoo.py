@@ -154,6 +154,7 @@ from typing import (
 
 import numpy as np
 
+from .file_hash import file_hash
 from ._segmentation_backends import _SPECS as _BACKEND_SPECS
 from ._segmentation_backends import _BACKEND_NAMES as _SEGMENTATION_BACKEND_NAMES
 from .logging_util import _spacr_home
@@ -2013,19 +2014,12 @@ def sha256_file(path: Any, chunk_size: int = 1 << 20) -> str:
         the path in the message.
     """
     p = Path(path)
-    digest = hashlib.sha256()
     try:
-        with p.open("rb") as handle:
-            while True:
-                block = handle.read(chunk_size)
-                if not block:
-                    break
-                digest.update(block)
+        return file_hash(p, "sha256", chunk_size)
     except FileNotFoundError:
         raise ModelUnreadable(f"no such model file: {p}") from None
     except OSError as e:
         raise ModelUnreadable(f"could not read {p}: {e}") from None
-    return digest.hexdigest()
 
 
 def verify(entry: ModelEntry, expected: Optional[str] = None) -> bool:

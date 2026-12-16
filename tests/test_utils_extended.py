@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 import spacr.utils as U
+from spacr.ops_objects import _root
 
 
 # ---------------------------------------------------------------------------
@@ -67,9 +68,9 @@ def test_union_find_root_and_merge():
     U._union_find_merge(parent, 0, 1)
     U._union_find_merge(parent, 1, 2)
     U._union_find_merge(parent, 3, 4)
-    assert U._union_find_root(parent, 0) == U._union_find_root(parent, 2)
-    assert U._union_find_root(parent, 3) == U._union_find_root(parent, 4)
-    assert U._union_find_root(parent, 0) != U._union_find_root(parent, 5)
+    assert _root(parent, 0) == _root(parent, 2)
+    assert _root(parent, 3) == _root(parent, 4)
+    assert _root(parent, 0) != _root(parent, 5)
 
 
 # ---------------------------------------------------------------------------

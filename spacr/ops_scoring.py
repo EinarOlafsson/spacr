@@ -30,6 +30,9 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from .file_hash import file_hash
+
+
 #: The pinned versions the reference tables were made with.
 SCORING_PACKAGES = {"copairs": "0.6.0", "efaar_benchmarking": "1.0"}
 
@@ -1233,17 +1236,6 @@ def string_auprc(rows: pd.DataFrame, string: pd.DataFrame, thresholds: Sequence[
     return pd.DataFrame(out), pd.DataFrame(bins)
 
 
-def _sha256(path: str) -> str:
-    """The SHA-256 of a file, to record a reference version."""
-    import hashlib
-
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _reference_genes(entries: Any) -> List[str]:
     """The genes of a published hit list: paths, each optionally ``path::sheet``."""
     from .tabular import read_table
@@ -1310,7 +1302,7 @@ def score_profile_benchmarks(settings: Mapping[str, Any], folder: str,
                 expression: Any = json.load(handle)
         else:
             expression = read_table(str(table), canonicalise=False, report=None)
-        references["expression"] = {"path": str(table), "sha256": _sha256(str(table)),
+        references["expression"] = {"path": str(table), "sha256": file_hash(str(table)),
                                     "cell_line": settings.get("ops_hits_cell_line")}
         for name, parts in inputs.items():
             parts = dict(parts)
@@ -1385,13 +1377,13 @@ def score_profile_benchmarks(settings: Mapping[str, Any], folder: str,
             if not path:
                 raise ValueError("corum_within_r needs ops_scoring_corum_file (CORUM humanComplexes.txt)")
             corum = read_corum(str(path))
-            references["corum"] = {"path": str(path), "sha256": _sha256(str(path))}
+            references["corum"] = {"path": str(path), "sha256": file_hash(str(path))}
         if "string_auprc" in metrics:
             path = settings.get("ops_scoring_string_file")
             if not path:
                 raise ValueError("string_auprc needs ops_scoring_string_file (protein1, protein2, combined_score)")
             string = read_table(str(path), canonicalise=False, report=None)
-            references["string"] = {"path": str(path), "sha256": _sha256(str(path))}
+            references["string"] = {"path": str(path), "sha256": file_hash(str(path))}
         complex_rows, auprc_rows, bin_rows = [], [], []
         for name, genes in chosen.items():
             rows = pca_rows(profiles[name].loc[genes], variance)

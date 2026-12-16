@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 from spacr import utils as U
+from spacr.ops_objects import _root
 
 
 # ---------------------------------------------------------------------------
@@ -19,10 +20,10 @@ def test_union_find_root_and_merge():
     parent = list(range(5))
     U._union_find_merge(parent, 1, 2)
     U._union_find_merge(parent, 2, 3)
-    assert U._union_find_root(parent, 3) == U._union_find_root(parent, 1)
+    assert _root(parent, 3) == _root(parent, 1)
     # merging already-joined nodes is a no-op
     U._union_find_merge(parent, 1, 3)
-    assert U._union_find_root(parent, 3) == 1
+    assert _root(parent, 3) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -130,7 +131,7 @@ def test_merge_by_perimeter():
     parent = {1: 1, 2: 2}
     U._merge_by_perimeter(m, perimeter_fraction=0.01, parent=parent)
     # low threshold → the two touching labels get merged
-    assert U._union_find_root(parent, 1) == U._union_find_root(parent, 2)
+    assert _root(parent, 1) == _root(parent, 2)
 
 
 # ---------------------------------------------------------------------------

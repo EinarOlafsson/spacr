@@ -4924,7 +4924,7 @@ def cross_screen_similarity(profiles_a, profiles_b, settings: Optional[Dict[str,
     import os
     import re
 
-    from .ops_reference import file_md5
+    from .file_hash import file_hash
     from .tabular import read_table
 
     options = {**CROSS_SCREEN_DEFAULTS, **(settings or {})}
@@ -5007,7 +5007,7 @@ def cross_screen_similarity(profiles_a, profiles_b, settings: Optional[Dict[str,
             named.append(dict(item=entry.get("item", f"{'+'.join(gene_a)} vs {len(partners)} partners"),
                               representations=";".join(f"{m}:{i}" for m, i in query),
                               n_partner_reps=sum(len(reps.reps(g)) for g in partners), **result))
-    record = {k: (file_md5(v) if isinstance(v, str) and os.path.isfile(v) else None)
+    record = {k: (file_hash(v, "md5") if isinstance(v, str) and os.path.isfile(v) else None)
               for k, v in (("profiles_a", profiles_a), ("string", options["cross_screen_string"]),
                            ("biogrid", options["cross_screen_biogrid"]), ("corum", options["cross_screen_corum"]))}
     return {"concordance": pd.concat(concordance, ignore_index=True), "draws": pd.concat(draws, ignore_index=True),

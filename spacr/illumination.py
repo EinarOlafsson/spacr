@@ -128,7 +128,6 @@ the module has no tile of its own.
 from __future__ import annotations
 
 from collections.abc import MutableMapping
-import hashlib
 import json
 import math
 import os
@@ -140,6 +139,7 @@ from dataclasses import field as _dataclass_field
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from .file_hash import file_hash
 from .image_store import _read_stack
 
 from .errors import ConfigurationError
@@ -2420,33 +2420,6 @@ class PreparedIllumination:
     qc_artifacts: Tuple[str, ...] = ()
 
 
-def _file_sha256(path: str) -> str:
-    """Return the SHA-256 digest of ``path`` without loading it into memory.
-
-    A file is digested as its bytes. A folder (a ``.zarr`` model) is
-    digested as each file's path relative to it, then its bytes, in sorted
-    path order, so the same stored model always gives the same digest.
-    """
-    digest = hashlib.sha256()
-
-    def take(name: str) -> None:
-        """Feed one file's bytes to the digest."""
-        with open(name, 'rb') as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b''):
-                digest.update(chunk)
-
-    if not os.path.isdir(path):
-        take(path)
-        return digest.hexdigest()
-    names = sorted(
-        os.path.relpath(os.path.join(folder, name), path)
-        for folder, _dirs, files in os.walk(path) for name in files)
-    for relative in names:
-        digest.update(relative.replace(os.sep, '/').encode() + b'\0')
-        take(os.path.join(path, relative))
-    return digest.hexdigest()
-
-
 _SEGMENTATION_MODEL_META = {
     'application_contract_version': 1,
     'channel_index_space': 'persisted-intensity-axis',
@@ -2487,7 +2460,7 @@ def _validate_segmentation_model(prepared: PreparedIllumination) -> None:
         silently break that guarantee.
     """
     try:
-        saved_digest = _file_sha256(prepared.model_path)
+        saved_digest = file_hash(prepared.model_path)
     except OSError as exc:
         raise IlluminationError(
             'segmentation illumination cannot verify its saved model: '
@@ -2709,7 +2682,7 @@ def load_segmentation_illumination_resume(
             'for these masks; use the recorded model or re-run preprocessing '
             'as a clean mask run.')
     try:
-        digest = _file_sha256(model_path)
+        digest = file_hash(model_path)
     except OSError as exc:
         raise IlluminationError(
             f'the recorded segmentation illumination model cannot be read: '
@@ -3580,7 +3553,7 @@ def prepare_illumination_model(
         model=model,
         corrector=corrector,
         model_path=os.path.abspath(model_path),
-        model_sha256=_file_sha256(model_path),
+        model_sha256=file_hash(model_path),
         qc_artifacts=qc_artifacts,
     )
     if isinstance(settings, MutableMapping):

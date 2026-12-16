@@ -111,6 +111,6 @@ def test_a_saved_model_folder_has_a_stable_digest(tmp_path):
     model = _model()
     first = model.save(str(tmp_path / "a" / ill.MODEL_NAME))
     second = model.save(str(tmp_path / "b" / ill.MODEL_NAME))
-    assert ill._file_sha256(first) == ill._file_sha256(second)
+    assert file_hash(first) == file_hash(second)
     again = model.save(first)
-    assert ill._file_sha256(again) == ill._file_sha256(second)
+    assert file_hash(again) == file_hash(second)

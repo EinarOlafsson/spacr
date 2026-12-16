@@ -42,7 +42,6 @@ of an embedding is new (:func:`residual_report`) are at the end of this module.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import logging
 import math
@@ -58,6 +57,7 @@ import pandas as pd
 import torch
 import torch.nn.functional as F
 
+from .file_hash import file_hash
 from .channel_models import (CHANNEL_ARCHITECTURES, CHANNEL_IMAGE_ARCHITECTURES, ChannelClassifier,
                              ChannelDINO, ChannelMAE, SpacrChannelViT, build_channel_model, default_stains)
 from .gene_class_images import ARCHITECTURE_CATEGORY, TRAIN_ARCH_TOOLTIP, TRAIN_PROTOCOL_TOOLTIP
@@ -1508,15 +1508,6 @@ def _join_place_columns(meta: pd.DataFrame, paths: Sequence[str], columns: Seque
         meta[c] = values[c]
 
 
-def _sha256(path: str) -> str:
-    """sha256 of a file, read 8 MB at a time."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 23), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def write_checksums(folder: Any, name: str = "MANIFEST.sha256") -> str:
     """Write ``sha256sum``-format checksums of every file under ``folder`` (except the list itself).
 
@@ -1531,7 +1522,7 @@ def write_checksums(folder: Any, name: str = "MANIFEST.sha256") -> str:
             full = os.path.join(root, f)
             rel = os.path.relpath(full, folder)
             if rel != name:
-                lines.append(f"{_sha256(full)}  {rel.replace(os.sep, '/')}")
+                lines.append(f"{file_hash(full)}  {rel.replace(os.sep, '/')}")
     target = os.path.join(folder, name)
     with open(target, "w", encoding="utf-8") as handle:
         handle.write("\n".join(sorted(lines, key=lambda s: s[66:])) + "\n")

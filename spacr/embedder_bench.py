@@ -53,6 +53,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .file_hash import file_hash
 from .tabular import write_table
 
 LOG = logging.getLogger("spacr.embedder_bench")
@@ -196,15 +197,6 @@ def _digest(value: Any, n: int = 16) -> str:
     return hashlib.sha256(_canonical(value).encode()).hexdigest()[:n]
 
 
-def _file_sha256(path: Any) -> str:
-    """The SHA-256 of a file, read in 4 MB blocks."""
-    h = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 22), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
 def _code_sha() -> Optional[str]:
     """The spaCR commit (with a dirty marker), as the embedding record writes it."""
     from .run_journal import _git_hash
@@ -247,7 +239,7 @@ def _source_fingerprint(sources: Sequence[Mapping[str, str]], table: str, object
         for root, suffix in crop_store._CROP_ROOTS:
             for record in sorted((Path(source["project"]) / root).glob(
                     f"plate=*/well=*{suffix}/{object_type}/spacr_commit.json")):
-                commits.append([str(record.relative_to(source["project"])), _file_sha256(record)])
+                commits.append([str(record.relative_to(source["project"])), file_hash(record)])
         out.append({"project": source["project"], "store": source["store"], "table": table,
                     "parts": stamps, "crop_commits": commits})
     return {"sources": out, "sha256": _digest(out, 64)}
@@ -625,7 +617,7 @@ def build_eval_cache(projects: Any, subset_spec: Any, out_dir: Any, *,
             "pca_components": pca_components, "s_profile": {"pca": info.get("pca"), "pcs": info.get("pcs"),
                                                             "genes": int(len(s_profiles))},
             "crops": crop_record, "references": records, "pair_files": pair_files,
-            "files": {name: _file_sha256(tmp / name) for name in files},
+            "files": {name: file_hash(tmp / name) for name in files},
             "build_seconds": round(time.monotonic() - started, 3)}
         (tmp / MANIFEST).write_text(json.dumps(manifest, indent=1, default=str), encoding="utf-8")
         if out.exists():
@@ -788,7 +780,7 @@ class EvalCache:
         if files:
             for name, digest in self.manifest["files"].items():
                 path = self.path / name
-                if not path.is_file() or _file_sha256(path) != digest:
+                if not path.is_file() or file_hash(path) != digest:
                     raise BenchError(f"the cache file {name} is missing or changed since the cache was built; "
                                      "build the cache again")
         if sources:

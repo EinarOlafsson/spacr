@@ -308,7 +308,8 @@ def label_sets(sources: Sequence[str], reference_dir: Any) -> Tuple[pd.DataFrame
         ``'missing'`` when no file was found (the source is then skipped and
         the legend says so).
     """
-    from .ops_reference import (REFERENCE_FILES, file_md5, group_halves, reference_dirs,
+    from .file_hash import file_hash
+    from .ops_reference import (REFERENCE_FILES, group_halves, reference_dirs,
                                 reference_file, reference_groups)
     from .tabular import read_table
 
@@ -339,7 +340,7 @@ def label_sets(sources: Sequence[str], reference_dir: Any) -> Tuple[pd.DataFrame
         if half:
             halves = group_halves(groups)
             groups = {g: m for g, m in groups.items() if halves[g] == {"SELECT": 0, "REPORT": 1}[half]}
-        record[name] = {"file": path, "md5": file_md5(path), "terms": len(groups)}
+        record[name] = {"file": path, "md5": file_hash(path, "md5"), "terms": len(groups)}
         frames.append(pd.DataFrame([(name, g, m) for g, ms in groups.items() for m in ms],
                                    columns=["source", "term", "gene"]))
     sets = (pd.concat(frames, ignore_index=True) if frames
@@ -892,7 +893,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
     :raises ValueError: without ``ops_umap_profiles``, or with cells but no
         crop channels.
     """
-    from .ops_reference import file_md5
+    from .file_hash import file_hash
     from .tabular import write_table
 
     s = ops_umap_settings(settings)
@@ -1042,7 +1043,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
     provenance = {
         "settings": {k: v for k, v in s.items() if k.startswith(("ops_umap", "umap_source"))
                      or k in OPS_UMAP_LAYOUT_DEFAULTS},
-        "input_md5": {k: file_md5(v) for k, v in inputs.items()},
+        "input_md5": {k: file_hash(v, "md5") for k, v in inputs.items()},
         "random_state": int(s["random_seed"]), "n_jobs": 1,
         "versions": library_versions(), "backend": "umap-learn (CPU)",
         "clusters": cluster_record, "label_sets": set_record,

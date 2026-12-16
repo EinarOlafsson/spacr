@@ -218,7 +218,7 @@ def test_fill_holes_in_mask():
 
 
 def test_generate_mask_random_cmap():
-    from spacr.utils import _generate_mask_random_cmap
+    from spacr.plot import generate_mask_random_cmap as _generate_mask_random_cmap
     m = np.zeros((10, 10), np.uint16); m[1:4, 1:4] = 1; m[6:9, 6:9] = 2
     cmap = _generate_mask_random_cmap(m)
     assert cmap is not None

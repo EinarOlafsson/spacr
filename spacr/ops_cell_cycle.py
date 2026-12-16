@@ -26,6 +26,9 @@ import pandas as pd
 from .project_layout import run_file as _run_file
 from .project_layout import classic_dir as _layout_dir
 
+from .file_hash import file_hash
+
+
 CLASSES = ("interphase", "g2_prophase", "prometaphase", "metaphase", "ana_telo_cyto",
            "telophase_daughters", "artefact")
 MITOTIC_STAGES = ("prometaphase", "metaphase", "ana_telo_cyto", "telophase_daughters")
@@ -337,7 +340,7 @@ def train_cell_cycle_model(cells: pd.DataFrame, labels: Sequence[str], *, input_
             "input": input_mode, "classes": list(CLASSES), "parents": PARENTS,
             "features": list(features), "dna": dna, "mt": mt,
             "normalisation": NORMALISATION,
-            "data": [{"path": str(p), "sha256": _sha256(str(p))} for p in data_files],
+            "data": [{"path": str(p), "sha256": file_hash(str(p))} for p in data_files],
             "label_counts": {CLASSES[i]: int(n) for i, n in
                              zip(*np.unique(y, return_counts=True))},
             "cv": {"scheme": f"field-grouped 5-fold x {int(repeats)}", "repeats": metrics,
@@ -359,15 +362,6 @@ def _version() -> str:
     from .version import __version__
 
     return str(__version__)
-
-
-def _sha256(path: str) -> str:
-    """The SHA-256 of a file."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _checkpoint_key(bundle: Mapping[str, Any]) -> str:
@@ -433,10 +427,10 @@ def save_cell_cycle_checkpoint(bundle: Mapping[str, Any], folder: str, *,
         model_path = os.path.join(stage, "model.joblib")
         joblib.dump({"model": bundle["model"], "features": list(bundle["features"]),
                      "training": bundle.get("training")}, model_path)
-        card.update(model_sha256=_sha256(model_path), base_sha256=base)
+        card.update(model_sha256=file_hash(model_path), base_sha256=base)
         with open(os.path.join(stage, "card.json"), "w", encoding="utf-8") as handle:
             json.dump(card, handle, indent=1, sort_keys=True, default=str)
-        sums = {name: _sha256(os.path.join(stage, name))
+        sums = {name: file_hash(os.path.join(stage, name))
                 for name in ("card.json", "model.joblib")}
         with open(os.path.join(stage, "SHA256SUMS"), "w", encoding="utf-8") as handle:
             handle.writelines(f"{value}  {name}\n" for name, value in sorted(sums.items()))
@@ -492,7 +486,7 @@ def stage_bundle(path: str) -> Dict[str, Any]:
                             "robust z per well", path=path, found=repr(normalisation)))
     own = np.asarray(held["model"].classes_, int)
     mapped = [CLASSES.index(classes[i]) for i in own]
-    digest = _sha256(path)
+    digest = file_hash(path)
     features = [str(f) for f in held["features"]]
     dna = next((f.split("_")[1] for f in features if f.endswith("_mean_intensity")
                 and f.startswith(("cell_", "nucleus_"))), "dapi")
@@ -551,7 +545,7 @@ def load_cell_cycle_checkpoint(path: str) -> Dict[str, Any]:
         sums = dict(reversed(line.split()) for line in handle if line.strip())
     for name in ("card.json", "model.joblib"):
         target = os.path.join(path, name)
-        if name not in sums or not os.path.isfile(target) or _sha256(target) != sums[name]:
+        if name not in sums or not os.path.isfile(target) or file_hash(target) != sums[name]:
             raise ValueError(tr("{name} of {path} does not match its SHA-256; refusing to load",
                                 name=name, path=path))
     with open(os.path.join(path, "card.json"), encoding="utf-8") as handle:

@@ -30,9 +30,9 @@ shuffle 1, bootstrap 0, each offset by ``train_seed``.
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 import os
+import warnings
 from .project_layout import reports_dir as _layout_reports_dir
 from collections import defaultdict
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 import numpy as np
 import pandas as pd
 
+from .file_hash import file_hash
 from .gene_class_images import ARCHITECTURE_CATEGORY, TRAIN_ARCH_TOOLTIP, TRAIN_PROTOCOL_TOOLTIP
 
 #: Key the settings of this module are registered under.
@@ -203,16 +204,16 @@ def _text(path: Any) -> str:
 
 
 def file_md5(path: Any) -> str:
-    """The md5 of a file, read in blocks.
+    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+
+    Kept for one release; call ``file_hash(path, "md5")`` instead.
 
     :param path: the file.
-    :returns: the hex digest.
+    :returns: the hex md5 digest.
     """
-    digest = hashlib.md5()
-    with open(str(path), "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    warnings.warn("spacr.gene_classes.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+                  DeprecationWarning, stacklevel=2)
+    return file_hash(path, "md5")
 
 
 def bh(p: Sequence[float]) -> np.ndarray:
@@ -657,7 +658,7 @@ def build_gene_classes(sources: Mapping[str, Any], settings: Mapping[str, Any], 
                "nt_guides": len(ntdf), "nt_pseudogenes": int(ntdf["pseudogene"].nunique()),
                "classes_with_empty_fold": int((per_fold.min(1) == 0).sum())}
     _dump(summary, os.path.join(out_dir, "class_summary.json"))
-    _dump({key: {"path": str(sources[key]), "md5": file_md5(sources[key])} for key in SOURCE_KEYS},
+    _dump({key: {"path": str(sources[key]), "md5": file_hash(sources[key], "md5")} for key in SOURCE_KEYS},
           os.path.join(out_dir, "sources.json"))
     return summary
 

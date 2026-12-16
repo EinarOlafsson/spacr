@@ -45,6 +45,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from .file_hash import file_hash
 from .power_simulate import rbeta_mean_variance, rdirichlet_stable, resolve_rng
 
 #: The control prefix of simulated NT cells.
@@ -99,15 +100,6 @@ DEFAULT_OPS_POWER_GRID: Dict[str, List[Any]] = {
     "cells_per_gene": [10, 25, 50, 100, 200, 500, 1000],
     "effect_size": [0.1, 0.2, 0.3, 0.5, 1.0],
 }
-
-
-def _sha256(path: str) -> str:
-    """The sha256 of a file."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _source(path: str) -> Dict[str, Any]:
@@ -394,7 +386,7 @@ def _calibrate_phenotype(folder: str, out: Optional[str], max_pool_cells: int, s
         pool_path = os.path.splitext(out)[0] + "_pool.npz"
         np.savez(pool_path, rows=pool, guides=pool_guides.astype("U"))
         out_ph["pool_file"] = os.path.abspath(pool_path)
-        out_ph["pool_sha256"] = _sha256(pool_path)
+        out_ph["pool_sha256"] = file_hash(pool_path)
     else:
         out_ph["_pool"] = (pool, pool_guides)
     say(f"calibration: NT pool {len(pool)} cells in {out_ph['pool_guides']} guides, {dims} dims, t dof {nu:.1f}")
@@ -425,7 +417,7 @@ def load_calibration(path: str) -> Dict[str, Any]:
     if pool_file:
         if not os.path.isabs(pool_file) or not os.path.isfile(pool_file):
             pool_file = os.path.join(os.path.dirname(os.path.abspath(path)), os.path.basename(pool_file))
-        if _sha256(pool_file) != calibration.get("pool_sha256"):
+        if file_hash(pool_file) != calibration.get("pool_sha256"):
             raise ValueError(f"{pool_file} changed since the calibration was written")
         with np.load(pool_file) as data:
             calibration["_pool"] = (data["rows"], data["guides"])
@@ -1568,7 +1560,7 @@ def run_ops_power_sim(settings: Mapping[str, Any], report: Optional[Callable[[st
             outputs["figure"] = figure
     keys = sorted(k for k in settings if k.startswith("ops_power_") or k in ("dst_root", "ops_blas_threads"))
     record = {"settings": {k: settings[k] for k in keys}, "calibration": os.path.abspath(str(source)),
-              "calibration_sha256": _sha256(str(source)) if os.path.isfile(str(source)) else None,
+              "calibration_sha256": file_hash(str(source)) if os.path.isfile(str(source)) else None,
               "outputs": outputs}
     with open(os.path.join(folder, "runtime.json"), "w", encoding="utf-8") as handle:
         json.dump(record, handle, indent=1, default=str, sort_keys=True)

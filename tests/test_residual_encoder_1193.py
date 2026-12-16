@@ -21,6 +21,7 @@ from spacr import architecture_training as re1193  # noqa: E402
 from spacr.architecture_training import pretrain_encoder, prepare_batch  # noqa: E402
 from spacr.channel_models import ResidualAE, SpacrChannelViT, gaussian_hsic  # noqa: E402
 from spacr.tabular import write_parquet_batches  # noqa: E402
+from spacr.file_hash import file_hash  # noqa: E402
 
 
 def _write(frame: pd.DataFrame, path) -> str:
@@ -205,7 +206,7 @@ def test_export_writes_all_cleaned_features_and_separate_keys(tmp_path):
     assert manifest["clean"]["label_free"] is True
     for line in open(os.path.join(out, "MANIFEST.sha256")).read().splitlines():
         digest, rel = line.split("  ", 1)
-        assert re1193._sha256(os.path.join(out, rel)) == digest
+        assert file_hash(os.path.join(out, rel)) == digest
 
 
 def test_export_training_features_do_not_depend_on_labels(tmp_path):

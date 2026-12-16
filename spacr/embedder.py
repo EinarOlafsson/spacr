@@ -54,6 +54,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import embeddings as _emb
+from .file_hash import file_hash
 from .embeddings import (CHANNEL_PER_CHANNEL, CHANNEL_POLICIES, CHANNEL_PROJECT,
                          EmbeddingError, EmbeddingResult, EmbeddingSpec, embed_array)
 from .ops_settings import EMBEDDER_DEFAULTS as _EMBEDDER_DEFAULTS
@@ -625,11 +626,7 @@ def _file_sha256(path: str) -> str:
     found = os.stat(path)
     key = (os.path.realpath(path), found.st_size, found.st_mtime_ns)
     if key not in _DIGESTS:
-        digest = hashlib.sha256()
-        with open(path, "rb") as handle:
-            for chunk in iter(lambda: handle.read(1 << 20), b""):
-                digest.update(chunk)
-        _DIGESTS[key] = digest.hexdigest()
+        _DIGESTS[key] = file_hash(path)
     return _DIGESTS[key]
 
 

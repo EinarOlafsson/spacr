@@ -142,12 +142,10 @@ def test_ml_clean_controls_removes_matching_rows():
 # plot: additional pure helpers
 # ---------------------------------------------------------------------------
 
-def test_plot_generate_mask_random_cmap_matches_public_variant(synth_mask_2d):
-    a = P._generate_mask_random_cmap(synth_mask_2d)
+def test_plot_has_one_mask_random_cmap(synth_mask_2d):
+    assert not hasattr(P, "_generate_mask_random_cmap")
     b = P.generate_mask_random_cmap(synth_mask_2d)
-    # Both produce a cmap of the same size (colours are random, so we
-    # only assert shape).
-    assert a.N == b.N
+    assert b.N == len(np.unique(synth_mask_2d[synth_mask_2d != 0])) + 1
 
 
 # ---------------------------------------------------------------------------
