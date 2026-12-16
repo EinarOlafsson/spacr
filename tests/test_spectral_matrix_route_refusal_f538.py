@@ -90,15 +90,15 @@ def test_saved_matrix_refuses_unsupported_segmentation_before_dispatch(
         settings.update(pipeline_style='v1', dry_run=True, unmix=False)
         call = core.preprocess_generate_masks
     elif entry == 'watch':
-        settings.update(pipeline_style='v2', watch_folder=True)
+        settings.update(pipeline_style='streaming_experimental', watch_folder=True)
         call = core.preprocess_generate_masks
     elif entry == 'cloud':
-        settings.update(pipeline_style='v2', src='s3://example-bucket/plate1',
+        settings.update(pipeline_style='streaming_experimental', src='s3://example-bucket/plate1',
                         unmix_calibration=str(sample['calibration']),
                         unmix_pixel_size_um=[1., 1.])
         call = core.preprocess_generate_masks
     elif entry == 'timelapse':
-        settings.update(pipeline_style='v2', unmix=False)
+        settings.update(pipeline_style='streaming_experimental', unmix=False)
         call = core.preprocess_generate_masks_timelapse
     elif entry == 'direct-watch':
         settings.update(unmix=False)

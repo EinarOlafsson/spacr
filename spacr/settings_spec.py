@@ -402,7 +402,7 @@ def convert_settings_dict_for_gui(settings):
         'z_segmentation_mode': ('combo', ['project', 'stitch', 'volumetric'], 'project'),
         'z_projection': ('combo', ['max', 'mean', 'sum', 'best_focus', None], 'max'),
         't_track_backend': ('combo', ['iou', 'centroid', 'trackpy', 'btrack', 'trackastra', 'ultrack'], 'iou'),
-        'pipeline_style': ('combo', ['v1', 'v2'], 'v1'),
+        'pipeline_style': ('combo', ['v1', 'streaming_experimental'], 'v1'),
         'illumination_estimator': ('combo', ['polynomial', 'smooth', 'nuclear_median'], 'polynomial'),
         'illumination_fit': ('combo', ['local_quadratic_log', 'gaussian', 'local_linear'], 'local_quadratic_log'),
         'illumination_lookup': ('combo', ['block_centre', 'zoom_endpoints'], 'block_centre'),

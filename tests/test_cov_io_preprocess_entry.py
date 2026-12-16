@@ -114,13 +114,13 @@ def test_per_plate_unmixing_refuses_unsupported_entry_before_dispatch(tmp_path, 
         settings.update(pipeline_style='v1', dry_run=True)
         call = core.preprocess_generate_masks
     elif entry == 'watch':
-        settings.update(pipeline_style='v2', watch_folder=True)
+        settings.update(pipeline_style='streaming_experimental', watch_folder=True)
         call = core.preprocess_generate_masks
     elif entry == 'cloud':
-        settings.update(pipeline_style='v2', src='s3://example-bucket/plate1')
+        settings.update(pipeline_style='streaming_experimental', src='s3://example-bucket/plate1')
         call = core.preprocess_generate_masks
     elif entry == 'timelapse':
-        settings.update(pipeline_style='v2')
+        settings.update(pipeline_style='streaming_experimental')
         call = core.preprocess_generate_masks_timelapse
     elif entry == 'direct-watch':
         settings.update(unmix=False, unmix_calibration='')

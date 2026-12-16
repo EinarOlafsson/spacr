@@ -1,18 +1,15 @@
 """
-Streaming mask pipeline (v2).
+Streaming Mask engine (``pipeline_style='streaming_experimental'``), experimental.
 
-An alternative to the multi-copy disk chain that
-``preprocess_generate_masks`` runs by default (``pipeline_style='v1'``):
+The standard engine that :func:`spacr.core.preprocess_generate_masks` runs by
+default (``pipeline_style='v1'``) writes every field to the project's
+``fov.ome.zarr`` (NGFF 0.6) with each mask as an OME-Zarr label image, and its
+tables to the spaCR store. This module is a separate, single-object engine
+that writes NumPy stacks instead; it does not write ``fov.ome.zarr``. The
+``pipeline_style`` value ``'v2'`` that selected it before spaCR 1.6.1.0 is
+refused with the new name.
 
-    originals
-       → renamed + split into channel folders
-       → orig/ backup
-       → per-channel npy
-       → batch npz on disk
-       → cellpose → per-field mask npy
-       → concatenated into merged/
-
-This module instead runs a two-pass streaming pipeline that keeps only
+It runs a two-pass streaming pipeline that keeps only
 what the downstream measure module reads:
 
     Pass 1 — assemble
@@ -49,8 +46,8 @@ Public API::
     stream_masks_from_stack(stacks, model="cyto", diameter=60)
 
 This module is opt-in: :func:`spacr.core.preprocess_generate_masks` runs
-it when ``pipeline_style='v2'``, and the default ``'v1'`` runs the disk
-chain above.
+it when ``pipeline_style='streaming_experimental'``; the default ``'v1'``
+runs the standard engine.
 """
 from __future__ import annotations
 

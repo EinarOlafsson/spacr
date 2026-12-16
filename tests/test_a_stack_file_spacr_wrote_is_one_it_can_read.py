@@ -761,7 +761,7 @@ def test_a_v2_mask_run_on_a_macos_volume_completes(
     macos_volume(tmp_path)
 
     preprocess_generate_masks({
-        "src": str(plate), "pipeline_style": "v2", "metadata_type": "auto",
+        "src": str(plate), "pipeline_style": "streaming_experimental", "metadata_type": "auto",
         "custom_regex": None, "channels": [0, 1], "cell_channel": 1,
         "nucleus_channel": 0, "pathogen_channel": None,
         "cell_diameter": 30, "nucleus_diameter": 30, "seg_qc": "report",

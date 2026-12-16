@@ -30,8 +30,8 @@ def test_v2_says_mask_parallel_does_not_apply(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(v2, "run_v2", stop)
     with pytest.raises(RuntimeError, match="stop after the notice"):
         preprocess_generate_masks(_mask_settings(
-            tmp_path, pipeline_style="v2", mask_parallel=True))
-    assert "mask_parallel applies to the v1" in capsys.readouterr().out
+            tmp_path, pipeline_style="streaming_experimental", mask_parallel=True))
+    assert "mask_parallel applies to the standard v1 engine" in capsys.readouterr().out
 
 
 def test_robustness_reports_cover_every_object_channel(run_dir, stubs,  # noqa: F811

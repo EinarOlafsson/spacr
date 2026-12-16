@@ -112,7 +112,7 @@ def test_a_complete_mask_config_produces_settings():
     for field in ("test_mode", "dry_run"):
         assert _documents(MaskConfig.__doc__, field), field
     settings = MaskConfig(src="/data/plate1", cell_channel=0,
-                          pipeline_style="v2").to_settings()
+                          pipeline_style="streaming_experimental").to_settings()
 
     assert settings["src"] == "/data/plate1"
     assert settings["cell_channel"] == 0

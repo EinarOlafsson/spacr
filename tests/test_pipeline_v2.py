@@ -222,15 +222,51 @@ def test_stack_file_records_channel_names(tmp_path):
 
 
 def test_pipeline_style_defaults_to_v1():
-    """v1 (disk-based, full folder layout) is the default pipeline; v2
-    streaming is opt-in until it reproduces the v1 layout + channel indexing."""
-    from spacr.settings import set_default_settings_preprocess_generate_masks
+    """The standard engine, 'v1' (fov.ome.zarr + spaCR store), is the default."""
+    from spacr.settings import (pipeline_style,
+                                set_default_settings_preprocess_generate_masks)
     s = set_default_settings_preprocess_generate_masks(settings={})
     assert s["pipeline_style"] == "v1"
+    assert s["mask_image_format"] == "ome-zarr"
+    assert pipeline_style({}) == "v1"
 
 
-def test_pipeline_style_v2_still_selectable():
-    """The v2 streaming pipeline remains available via explicit opt-in."""
-    from spacr.settings import set_default_settings_preprocess_generate_masks
-    s = set_default_settings_preprocess_generate_masks(settings={"pipeline_style": "v2"})
-    assert s["pipeline_style"] == "v2"
+def test_the_streaming_engine_is_selected_by_its_new_name():
+    """The npy streaming engine stays available under 'streaming_experimental'."""
+    from spacr.settings import (pipeline_style,
+                                set_default_settings_preprocess_generate_masks)
+    s = set_default_settings_preprocess_generate_masks(
+        settings={"pipeline_style": "streaming_experimental"})
+    assert s["pipeline_style"] == "streaming_experimental"
+    assert pipeline_style(s) == "streaming_experimental"
+
+
+@pytest.mark.parametrize("value", ["v2", "V2", " v2 "])
+def test_the_retired_v2_value_is_refused_with_its_replacement(value):
+    """'v2' was renamed in 1.6.1.0; it is refused, never silently mapped."""
+    from spacr.settings import pipeline_style
+    with pytest.raises(ValueError, match="streaming_experimental"):
+        pipeline_style({"pipeline_style": value})
+
+
+def test_an_unknown_pipeline_style_is_refused():
+    """A value that never existed names the valid ones."""
+    from spacr.settings import pipeline_style
+    for value in ("v3", "V1", 1):
+        with pytest.raises(ValueError, match="must be one of"):
+            pipeline_style({"pipeline_style": value})
+    assert pipeline_style({"pipeline_style": None}) == "v1"
+    with pytest.raises(ValueError, match="must be one of"):
+        pipeline_style({"pipeline_style": None}, strict=True)
+
+
+def test_mask_and_the_typed_api_refuse_v2(tmp_path):
+    """Both entry points refuse 'v2' before any work is done."""
+    from spacr.api import MaskConfig
+    from spacr.core import preprocess_generate_masks
+    with pytest.raises(ValueError, match="streaming_experimental"):
+        MaskConfig(src=str(tmp_path), cell_channel=0,
+                   pipeline_style="v2").to_settings()
+    with pytest.raises(ValueError, match="streaming_experimental"):
+        preprocess_generate_masks({"src": str(tmp_path), "cell_channel": 0,
+                                   "pipeline_style": "v2"})

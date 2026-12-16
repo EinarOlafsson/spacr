@@ -410,7 +410,7 @@ def _a_declared_filename_repeated_in_a_nested_folder(source, watched, rows):
         ('batch-size-one', {'batch_size': 1}),
         ('fractional-batch-size', {'batch_size': 2.5}),
         ('boolean-batch-size', {'batch_size': True}),
-        ('pipeline-style-v2', {'pipeline_style': 'v2'}),
+        ('pipeline-style-v2', {'pipeline_style': 'streaming_experimental'}),
         ('timelapse', {'timelapse': True}),
         ('measure-pipeline', {'watch_pipeline': 'mask_measure_classify'}),
     )],

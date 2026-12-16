@@ -842,7 +842,7 @@ def test_png_only_dataset_export_stays_supported_without_any_merged_folder(tmp_p
 
 
 def _core_settings(inputs):
-    return dict(deepcopy(inputs['settings']), src=str(inputs['source']), pipeline_style='v2',
+    return dict(deepcopy(inputs['settings']), src=str(inputs['source']), pipeline_style='streaming_experimental',
         cell_channel=3, nucleus_channel=1, pathogen_channel=None, organelle_channel=None,
         metadata_type='custom', custom_regex=inputs['kwargs']['custom_regex'], verbose=False)
 
@@ -1328,7 +1328,7 @@ def test_calibrated_vvvv_export_refuses_before_any_pipeline_or_output(tmp_path, 
         pytest.fail('nonquantitative VVVV export must refuse before segmentation')
 
     monkeypatch.setattr(pipeline_v2, 'run_v2', forbidden)
-    settings = dict(src=str(tmp_path), pipeline_style='v2', export_vvvv=True,
+    settings = dict(src=str(tmp_path), pipeline_style='streaming_experimental', export_vvvv=True,
                     unmix_calibration=str(tmp_path / 'optics.json'))
     with pytest.raises(ValueError, match='does not support VVVV'):
         core.preprocess_generate_masks(settings)

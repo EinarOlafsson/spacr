@@ -486,7 +486,7 @@ def test_the_v2_mask_path_exports_too(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "_score_v2_masks", lambda *a, **k: None)
     monkeypatch.setattr(sio, "_export_vvvv_merged",
                         lambda src, **k: calls.append(src) or [])
-    settings = _mask_settings(tmp_path, pipeline_style="v2")
+    settings = _mask_settings(tmp_path, pipeline_style="streaming_experimental")
     core.preprocess_generate_masks(dict(settings))
     assert calls == []
     core.preprocess_generate_masks(dict(settings, export_vvvv=True))

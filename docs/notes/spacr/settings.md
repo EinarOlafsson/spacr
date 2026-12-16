@@ -1141,7 +1141,7 @@ THE OLD NAMES MUST MOVE BEFORE ANY DEFAULT IS FILLED IN, and this factory had no
 settings.setdefault('pipeline_style', 'v1')
 ```
 
-── pipeline flavour ────────────────────────────────────────────── 'v1' — the original multi-copy chain (rename → channel folders → npy → npz → mask npy → merged/). Stable, well-tested. 'v2' — streaming pipeline (spacr.pipeline_v2). Reads originals directly, writes one npy per field to merged/ with masks appended in-place. ~60-80% less disk. Opt-in for one release, then default. Default to the v1 disk-based pipeline: it is the fully-tested path and produces the channel/stack/mask_stack folder layout the rest of spaCR (measure, annotate, downstream tools, the e2e suite) depends on. The v2 streaming pipeline (no .npz on disk) is opt-in via pipeline_style='v2' until it reproduces that layout and fixes real-data channel indexing.
+── Mask engine ─────────────────────────────────────────────────── 'v1' — the standard engine and the default: every object class, timelapse, z stacks and watch mode. Its fields go to fov.ome.zarr (NGFF 0.6) with each mask as an OME-Zarr label image (mask_image_format='ome-zarr', the default since settings schema 949), and its tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/*.npy folders. 'streaming_experimental' — the single-object streaming engine (spacr.pipeline_v2): reads originals directly and writes merged/stack_<field>.npy with the mask planes appended; no fov.ome.zarr. Its old value 'v2' is refused since 1.6.1.0 with the new name (spacr.settings.pipeline_style).
 
 ### lines 909-910
 

@@ -162,7 +162,7 @@ def _case_v2_planes(folder, mp, spies, capsys):
     for nucleus in (None, 0):
         run.calls.clear()
         core.preprocess_generate_masks(_mask_settings(
-            folder, pipeline_style="v2", cell_channel=1,
+            folder, pipeline_style="streaming_experimental", cell_channel=1,
             nucleus_channel=nucleus, pathogen_channel=None))
         assert run.n == 1
         kw = run.calls[0][1]

@@ -29,11 +29,11 @@ import spacr.settings as S
 
 
 def _v2_branch_source():
-    """The body of the `pipeline_style == 'v2'` branch, as text."""
+    """The body of the streaming-engine branch (`if streaming:`), as text."""
     source = inspect.getsource(core.preprocess_generate_masks)
     tree = ast.parse(source.lstrip())
     for node in ast.walk(tree):
-        if isinstance(node, ast.If) and "pipeline_style" in ast.unparse(node.test):
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "streaming":
             return "\n".join(ast.unparse(stmt) for stmt in node.body)
     raise AssertionError("the v2 branch is gone; update this test")
 
@@ -49,7 +49,7 @@ def test_the_branch_applies_the_defaults_before_reading_the_dict(tmp_path, monke
     real_defaults = S.set_default_settings_preprocess_generate_masks
     real_organelle_defaults = S._set_organelle_defaults
     declared = real_defaults(dict(
-        src=str(tmp_path), pipeline_style="v2", cell_channel=0,
+        src=str(tmp_path), pipeline_style="streaming_experimental", cell_channel=0,
         nucleus_channel=None, pathogen_channel=None, seg_qc="off"))
     events = []
     reads = []
@@ -85,7 +85,7 @@ def test_the_branch_applies_the_defaults_before_reading_the_dict(tmp_path, monke
         source = tmp_path / ("declared" if explicit is None else "explicit")
         source.mkdir()
         settings = ObservedSettings(
-            src=str(source), pipeline_style="v2", cell_channel=0,
+            src=str(source), pipeline_style="streaming_experimental", cell_channel=0,
             nucleus_channel=None, pathogen_channel=None, seg_qc="off")
         if explicit is not None:
             settings["cell_flow_threshold"] = explicit

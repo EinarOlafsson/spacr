@@ -88,10 +88,10 @@ These previously *constructed* a ValueError without raising it (and then returne
 ### lines 249-257
 
 ```python
-if settings.get('pipeline_style', 'v1') == 'v2':
+if streaming:
 ```
 
-v2 streaming pipeline — OPT-IN flow that skips the rename/split/npz/npy multi-copy chain and goes straight from originals → merged/stack_<field>.npy with masks appended in-place. Roughly 60-80% less disk than v1 on typical plates. NOTE: v1 remains the DEFAULT — v2 does not yet reproduce v1's channel/stack/mask_stack folder layout (downstream tools + the e2e suite depend on it) and still parses channels 1-indexed on real CellVoyager data. Enable v2 explicitly with pipeline_style='v2'. See spacr.pipeline_v2 for design notes.
+Streaming engine (`pipeline_style='streaming_experimental'`, called `'v2'` before 1.6.1.0; `'v2'` is now refused with the new name by `spacr.settings.pipeline_style`). Opt-in and experimental: it segments the cell class only and writes `merged/stack_<field>.npy` with the mask planes appended; it writes no `fov.ome.zarr` and no store tables. The default engine, `'v1'`, is the standard one: fields in `fov.ome.zarr` (NGFF 0.6) with masks as OME-Zarr labels (`mask_image_format='ome-zarr'`, the default since settings schema 949) and tables in the spaCR store. See spacr.pipeline_v2 for design notes.
 
 ### lines 259-275
 

@@ -63,8 +63,11 @@ class MaskConfig:
     magnification:
         Objective magnification recorded with the run.
     pipeline_style:
-        ``"v1"`` for the stable disk-based pipeline or ``"v2"`` for the
-        experimental streaming path.
+        ``"v1"`` (default) for the standard Mask engine, which writes
+        ``fov.ome.zarr`` (NGFF 0.6, masks as OME-Zarr labels) and the spaCR
+        store, or ``"streaming_experimental"`` for the single-object streaming
+        engine that writes ``merged/stack_<field>.npy``. The retired value
+        ``"v2"`` is refused with the name of its replacement.
     extra:
         Advanced settings not represented by typed fields. Keys that repeat a
         typed field are refused so one script cannot contain two answers.
@@ -120,8 +123,9 @@ class MaskConfig:
                 self.cell_channel, self.nucleus_channel,
                 self.pathogen_channel)):
             raise ValueError("select at least one segmentation channel")
-        if self.pipeline_style not in {"v1", "v2"}:
-            raise ValueError("pipeline_style must be 'v1' or 'v2'")
+        from .settings import pipeline_style
+
+        pipeline_style({"pipeline_style": self.pipeline_style}, strict=True)
         values: dict[str, Any] = {
             "src": _source_value(self.src),
             "cell_channel": self.cell_channel,

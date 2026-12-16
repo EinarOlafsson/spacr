@@ -1191,6 +1191,43 @@ def _set_enhancement_defaults(settings):
     settings.setdefault('enhance_sharpen_amount', 1.0)
 
 
+PIPELINE_STYLES = ('v1', 'streaming_experimental')
+RETIRED_PIPELINE_STYLES = {'v2': 'streaming_experimental'}
+
+
+def pipeline_style(settings, *, strict=False):
+    """The Mask engine ``settings`` selects, checked.
+
+    :data:`PIPELINE_STYLES` are the engines: ``'v1'``, the standard engine,
+    writes fields to ``fov.ome.zarr`` (NGFF 0.6) with masks as OME-Zarr labels
+    and tables to the spaCR store; ``'streaming_experimental'`` is the
+    single-object streaming engine of :mod:`spacr.pipeline_v2`, which writes
+    ``merged/stack_<field>.npy``. :data:`RETIRED_PIPELINE_STYLES` maps each
+    retired value to its replacement.
+
+    :param settings: a settings mapping.
+    :param strict: refuse a missing, None or empty value instead of reading
+        it as ``'v1'`` (the typed API, where every field is explicit).
+    :returns: one of :data:`PIPELINE_STYLES`, spelled exactly.
+    :raises ValueError: a retired value (naming its replacement) or any
+        other value, including a different capitalisation.
+    """
+    value = (settings or {}).get('pipeline_style')
+    if not strict and (value is None or value == ''):
+        return 'v1'
+    if isinstance(value, str) and value.strip().lower() in RETIRED_PIPELINE_STYLES:
+        raise ValueError(
+            f"pipeline_style {value!r} was renamed in spaCR 1.6.1.0: use "
+            f"{RETIRED_PIPELINE_STYLES[value.strip().lower()]!r} for the "
+            "streaming engine that writes merged/stack_<field>.npy, or 'v1' "
+            "(the default) for the standard engine that writes fov.ome.zarr "
+            "and the spaCR store.")
+    if not isinstance(value, str) or value not in PIPELINE_STYLES:
+        raise ValueError(
+            f"pipeline_style must be one of {list(PIPELINE_STYLES)}, not {value!r}.")
+    return value
+
+
 def set_default_settings_preprocess_generate_masks(settings=None):
     """Populate default settings for the preprocess/generate-masks pipeline.
 
@@ -7088,8 +7125,8 @@ tooltips = {
     "pathogen_channel": "(int or None) - Zero-indexed raw acquisition channel segmented into pathogen masks (Toxoplasma etc.), and the channel pathogen_background, pathogen_signal_to_noise and remove_background_pathogen apply to. None disables pathogen segmentation, the pathogen table, the infected-only filter (uninfected) and the adjust_cells step, which needs cell, nucleus and pathogen masks together. Default None.",
     "nucleus_mask_dim": "(int) - Position along the last axis of each merged/*.npy array where the nucleus label mask sits, one plane after the cell mask. With the default four image channels (0-3) that is 5; keep a different number of channels and it shifts by the same amount. None makes measure_crop skip nucleus measurements and cell-to-nucleus linking. Default 5.",
     "batch_size": "(int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
-    "pipeline_style": "(str) - Which mask pipeline runs. 'v1' is the disk-based chain (rename, per-channel folders, npy, npz, mask npy, merged/) that measure, annotate and every downstream tool expect, and is the fully tested path. 'v2' streams from the originals and writes one npy per field with masks appended in place, using roughly 60-80% less disk but producing no .npz. Default 'v1'.",
-    "batch_fields": "(int) - Streaming pipeline only (pipeline_style='v2'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored entirely by the v1 pipeline. Default 8.",
+    "pipeline_style": "(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; the fields go to fov.ome.zarr (NGFF 0.6) with each mask as an OME-Zarr label image, and the tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.",
+    "batch_fields": "(int) - Streaming engine only (pipeline_style='streaming_experimental'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored by the standard 'v1' engine. Default 8.",
     "CP_probability": "(int) - Cellpose cellprob_threshold used by the standalone apply/test-model submodules, where it carries this name instead of the per-object <object>_cellprob_threshold used by the Mask module. Only pixels whose predicted cell probability exceeds it join a mask, so raising it shrinks outlines and drops faint objects while lowering it grows them and recovers dim ones. Default 0.",
     "FT": "(float) - Cellpose flow_threshold for the standalone apply/test-model submodules, the counterpart of the Mask module's per-object <object>_flow_threshold. Masks whose recomputed flows disagree with the network's prediction by more than this are discarded, so a low value strips ragged or implausible objects and also loses real ones. Typical range 0 to 3; above 3 practically every candidate is kept. Default 0.4, Cellpose's own default.",
     "circularize": "(bool) - Replace each detected mask with an equal-area circle centred on its centroid before measurement. This can reduce boundary variation for approximately circular objects with noisy segmentation outlines. Do not enable it when shape is an outcome, because circularization removes elongation and other morphological differences. Default False.",

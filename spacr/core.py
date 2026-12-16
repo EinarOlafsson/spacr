@@ -53,9 +53,12 @@ for :func:`generate_image_umap` until those tiles receive separate API pages.
 
 Three conventions apply.  Channel numbers are zero-based and
 diameters are pixels, so values copied from one magnification are not portable
-without conversion.  The default v1 mask pipeline preserves the directory
-layout expected by downstream tools; ``pipeline_style='v2'`` is opt-in and
-writes a different streaming layout.  Finally, removing UMAP cluster noise
+without conversion.  The standard engine (``pipeline_style='v1'``) writes
+each field to ``fov.ome.zarr`` (NGFF 0.6) with its masks as OME-Zarr labels
+and the tables to the spaCR store; ``mask_image_format='npy'`` selects the
+legacy ``stack/``, ``masks/`` and ``merged/*.npy`` folders, and
+``pipeline_style='streaming_experimental'`` a single-object streaming engine
+that writes ``merged/stack_<field>.npy``.  Finally, removing UMAP cluster noise
 also removes those objects from the returned frame, keeping the table and the
 visible embedding aligned rather than silently returning different samples.
 """
@@ -544,24 +547,21 @@ def preprocess_generate_masks(settings):
         :func:`spacr.io.preprocess_img_data` — the preprocessing half only.
         :func:`spacr.measure.measure_crop` — downstream feature extraction.
 
-    Mask writes which object sits in which as its own table in measurements.db.
-    That table is built from Measure's object tables, so before Measure has run
-    there are none, and that is not a failure.
+    Mask writes which object sits in which as its own table in the project's
+    spaCR store (``measurements/``). That table is built from Measure's object
+    tables, so before Measure has run there are none, and that is not a failure.
     """
     from .psf_pipeline import (_validate_unmix_plate_scope,
                                _validate_unmix_matrix_scope)
+    from .settings import pipeline_style as _pipeline_style
 
-    _validate_unmix_plate_scope(settings, allow_per_plate=(
-        settings.get('pipeline_style', 'v1') == 'v2'
-        and not any(_watch_truthy(settings.get(key, False))
-                    for key in ('watch_folder', 'timelapse', 'z_stack', 't_stack'))),
-        allow_partition=(settings.get('pipeline_style', 'v1') == 'v2'
-        and not any(_watch_truthy(settings.get(key, False))
-                    for key in ('watch_folder', 'timelapse', 'z_stack', 't_stack'))))
-    _validate_unmix_matrix_scope(settings, allow_matrix=(
-        settings.get('pipeline_style', 'v1') == 'v2'
-        and not any(_watch_truthy(settings.get(key, False))
-                    for key in ('watch_folder', 'timelapse', 'z_stack', 't_stack'))))
+    streaming = _pipeline_style(settings) == 'streaming_experimental'
+    streaming_scope = streaming and not any(
+        _watch_truthy(settings.get(key, False))
+        for key in ('watch_folder', 'timelapse', 'z_stack', 't_stack'))
+    _validate_unmix_plate_scope(settings, allow_per_plate=streaming_scope,
+                                allow_partition=streaming_scope)
+    _validate_unmix_matrix_scope(settings, allow_matrix=streaming_scope)
     if settings.get('dry_run', False):
         from .validate import run_preflight
         return run_preflight(settings, 'mask')
@@ -613,14 +613,14 @@ def preprocess_generate_masks(settings):
     if _watch_truthy(settings.get('watch_folder', False)):
         return _watch_folder_and_analyse(settings)
 
-    if settings.get('pipeline_style', 'v1') == 'v2':
+    if streaming:
         if settings.get('unmix_calibration') and settings.get('export_vvvv', False):
             from .qt.i18n import tr
 
             raise ValueError(tr("Calibrated batch segmentation does not support VVVV export; its aligned display output is not quantitative data."))
         settings = set_default_settings_preprocess_generate_masks(settings)
         if settings.get('mask_parallel'):
-            print('mask_parallel applies to the v1 mask pipeline; this v2 run segments on one device.')
+            print('mask_parallel applies to the standard v1 engine; this streaming_experimental run segments on one device.')
         settings = _set_organelle_defaults(settings)
         from .pipeline_v2 import run_v2
         from ._v1_v2_bridge import (
@@ -4908,7 +4908,7 @@ def _watch_closed_pool_spec(settings, manifest, map_sha256, mask_sha256, measure
                          'conversion_map.csv; an open-ended pool is not supported.')
     if (any(_watch_truthy(settings.get(key, False))
             for key in ('timelapse', 'z_stack', 'microscope_feedback'))
-            or str(settings.get('pipeline_style') or 'v1') != 'v1'
+            or str(settings.get('pipeline_style') or 'v1').strip().lower() != 'v1'
             or settings.get('watch_pipeline', 'mask') not in ('mask', 'mask_measure')):
         raise ValueError('watch_folder: fixed_map normalization supports static '
                          'projected v1 Mask or Mask/Measure without feedback.')

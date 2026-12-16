@@ -180,7 +180,7 @@ def test_the_v2_branch_calls_it(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline_v2, "run_v2", run)
     monkeypatch.setattr(core, "_score_v2_masks", score)
     core.preprocess_generate_masks({
-        "src": [str(ordinary), str(redirected)], "pipeline_style": "v2",
+        "src": [str(ordinary), str(redirected)], "pipeline_style": "streaming_experimental",
         "cell_channel": 0, "nucleus_channel": None, "pathogen_channel": None,
         "seg_qc": "report", "verbose": False,
     })

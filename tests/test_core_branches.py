@@ -120,7 +120,7 @@ def test_consolidate_moves_images(tmp_path, monkeypatch):
 
 
 def test_v2_pipeline_dispatch(tmp_path, monkeypatch):
-    """pipeline_style='v2' routes to pipeline_v2.run_v2 and returns early."""
+    """pipeline_style='streaming_experimental' routes to pipeline_v2.run_v2 and returns early."""
     import spacr.pipeline_v2 as pv2
     import spacr._v1_v2_bridge as bridge
     calls = {}
@@ -132,14 +132,14 @@ def test_v2_pipeline_dispatch(tmp_path, monkeypatch):
     from spacr.core import preprocess_generate_masks
     src = tmp_path / "plate1"; src.mkdir()
     given = _base_settings(
-        src, pipeline_style="v2", illumination_correction=True,
+        src, pipeline_style="streaming_experimental", illumination_correction=True,
         illumination_qc=False)
     preprocess_generate_masks(given)
     # Each source runs on its own copy of the settings since 7f54d67415 (a
     # run records its resolved parameters in them), so the copy is checked.
     handed = calls["run"]["illumination_settings"]
     assert handed["src"] == str(src) and handed["illumination_correction"] is True
-    assert handed["pipeline_style"] == "v2"
+    assert handed["pipeline_style"] == "streaming_experimental"
 
 
 def test_metadata_auto_calls_converter(tmp_path, monkeypatch):

@@ -5257,7 +5257,7 @@ API_ENTRIES = (
     ('spacr.pipeline_graph.module_graph', 'Build the declared module DAG from :data:`spacr.ports.PORTS`.'),
     ('spacr.pipeline_graph.stale_summary', 'Counts and cause tallies for a graph, for a one-line verdict.'),
     ('spacr.pipeline_graph.to_dot', 'Render a graph as Graphviz DOT, coloured by state.'),
-    ('spacr.pipeline_v2', 'Streaming mask pipeline (v2).'),
+    ('spacr.pipeline_v2', "Streaming Mask engine (``pipeline_style='streaming_experimental'``), experimental."),
     ('spacr.pipeline_v2.FilenameMapper', "Walks a folder of microscopy images, parses each filename's metadata via a regex, and records the mapping to a per-plate CSV."),
     ('spacr.pipeline_v2.FilenameMapper.by_field', 'Group records by ``stack_field_id`` — one entry per field, with one record per channel inside.'),
     ('spacr.pipeline_v2.FilenameMapper.discover', 'Scan ``src`` for images + parse each name with the metadata regex. Falls back through ``cellvoyager`` → ``yokogawa`` on ``metadata_type="au…'),

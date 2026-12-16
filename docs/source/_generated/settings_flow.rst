@@ -2879,7 +2879,7 @@ Read by ``generate_image_umap``, ``reducer_hyperparameter_search``, ``_perform_r
 batch_fields
 ------------
 
-(int) - Streaming pipeline only (pipeline_style='v2'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored entirely by the v1 pipeline. Default 8.
+(int) - Streaming engine only (pipeline_style='streaming_experimental'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored by the standard 'v1' engine. Default 8.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
@@ -26915,6 +26915,7 @@ mask_image_format
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 | ``_well_name_refusal`` **-- reads it**
+| ``_field_table_folder`` **-- reads it**
 | ``_measure_crop_queued``
 |     ``_measure_crop_core``
 |         ``_read_measure_field``
@@ -26971,7 +26972,7 @@ mask_image_format
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_watch_image_format``, ``preprocess_generate_masks``, ``_plan_label_import``, ``_store_settles_originals``, ``_well_name_refusal``, ``_measure_native_source``, ``_measure_plan_loader``, ``run_spatial_masks``, ``spatial_mask_defaults``, ``get_measure_crop_settings``, ``_volume_replay_format``, ``_watch_replay_format``.
+Read by ``_watch_image_format``, ``preprocess_generate_masks``, ``_plan_label_import``, ``_store_settles_originals``, ``_well_name_refusal``, ``_field_table_folder``, ``_measure_native_source``, ``_measure_plan_loader``, ``run_spatial_masks``, ``spatial_mask_defaults``, ``get_measure_crop_settings``, ``_volume_replay_format``, ``_watch_replay_format``.
 
 .. _setting-flow-mask_inference_precision:
 
@@ -103171,18 +103172,19 @@ Read by ``_cross_validate_model``, ``_inner_loader``, ``train_test_model``, ``__
 pipeline_style
 --------------
 
-(str) - Which mask pipeline runs. 'v1' is the disk-based chain (rename, per-channel folders, npy, npz, mask npy, merged/) that measure, annotate and every downstream tool expect, and is the fully tested path. 'v2' streams from the originals and writes one npy per field with masks appended in place, using roughly 60-80% less disk but producing no .npz. Default 'v1'.
+(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; the fields go to fov.ome.zarr (NGFF 0.6) with each mask as an OME-Zarr label image, and the tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/\*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack\_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
-|     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_watch_folder_and_analyse``
 |             ``_watch_closed_pool_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.settings.pipeline_style` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 | ``__init__`` **-- reads it**
 
-Read by ``_watch_closed_pool_spec``, ``preprocess_generate_masks``, ``__init__``.
+Read by ``_watch_closed_pool_spec``, ``__init__``, ``pipeline_style``.
 
 .. _setting-flow-pixel_qualities:
 
