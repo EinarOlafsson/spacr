@@ -66,3 +66,7 @@ phase ph_segment, all through sched beside the plate jobs)
     as a field, and the allocator cache counted as held. The need is now the
     peak above the model alone (one field still holds its tracing at the
     reset), and the process never reserves more than its cap.
+  - OPEN: a real run with more than one field at once. It needs about 20 GB
+    of free GPU memory; sched 6358 (--vram 20) was cancelled on 2026-12-16
+    because the plate jobs hold the card until about 21 Dec. The fake 8, 16,
+    24 and 48 GB card tests cover the count.
