@@ -4815,10 +4815,39 @@ def _project_stored_fields(project: str, plate: str, well: str,
         if not key.startswith(prefix) or not site.isdigit():
             continue
         name = _ph_field_name(plate, well, int(site))
+        held = [str(c) for c in entry.get("source_channels") or []]
         if (entry.get("image") and entry.get("name") == name
-                and entry.get("source_channels") == [str(c) for c in channels]):
+                and held[:len(channels)] == [str(c) for c in channels]):
             found[int(site)] = name
     return dict(sorted(found.items()))
+
+
+def _crops_intact(root: str, plate: str, well: str, index_store: str,
+                  done: Mapping[str, Any]) -> bool:
+    """True when a well's recorded cut is still whole: its ``crop_index``
+    rows are the rows the cut recorded and a streamed cut's source record
+    (:data:`spacr.ops_engine.OPS_CROP_SOURCE`) is there.
+
+    A resumed run that finds the done record but lost the source record, or
+    whose index rows are not the rows of these crops, cuts the well again.
+
+    :param root: the crop root.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param index_store: the store folder holding the ``crop_index`` rows.
+    :param done: the well's ``CROPS_DONE.json``.
+    """
+    from .crop_store import class_dir
+    from .ops_engine import OPS_CROP_SOURCE
+
+    if (done.get("options") or {}).get("streamed") and not (
+            class_dir(root, plate, well, "cell") / OPS_CROP_SOURCE).is_file():
+        return False
+    recorded = done.get("index_sha256")
+    if recorded is None:
+        return True
+    return _cut_identity(index_store, plate, well, done.get("options") or {})[
+        "index_sha256"] == recorded
 
 
 def _cut_identity(index_store: str, plate: str, well: str,
@@ -4863,7 +4892,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                       db: Optional[str] = None,
                       phenotype_index: Optional[Mapping[str, Any]] = None,
                       tables: Optional[Mapping[str, Any]] = None,
-                      register: bool = False) -> Dict[str, Any]:
+                      register: bool = False, rebuild: bool = False) -> Dict[str, Any]:
     """Cut the cell crops of an OPS project into its crop store and crop index (item 1187).
 
     The one crop cutter of OPS: the ``ph_crops`` phase of :func:`spacr.ops_engine.run_ops`
@@ -4937,6 +4966,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         project's store as a cut without ``out`` does (``spacr crops
         --register``). Without ``out`` the rows always go to the project's
         store, as the ``ph_crops`` phase writes them.
+    :param rebuild: cut every well again, ignoring its done record
+        (``spacr crops --rebuild``).
     :returns: the report: ``wells`` (per well ``crops``, ``shards``,
         ``reasons``, ``unreadable``, ``owned_cells``, ``counts_scope``
         (``'cut'`` when ``fields`` chose some fields: ``owned_cells`` and the
@@ -4944,7 +4975,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         cut of every field, ``cut_fields`` None), ``fields`` and, for
         OME-Zarr crops, ``cut_id`` and ``index_sha256`` (also in the well's
         ``CROPS_DONE.json``, item 1193c), or ``resumed`` / ``skipped``),
-        ``options`` and ``seconds``.
+        ``options`` and ``seconds``. A well is ``resumed`` only when its done
+        record, its committed pools, the crop source record of a streamed
+        cut and the well's ``crop_index`` rows all agree
+        (:func:`_crops_intact`); otherwise it is cut again and its rows
+        replaced. ``rebuild`` cuts every well again from its labels and
+        images, whatever was recorded, without re-running any other phase.
     :raises ValueError: for a crop channel the phenotype channels do not
         hold, a negative margin, no plate, or no settings.
     """
@@ -5053,13 +5089,14 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
 
             done_path = str(class_dir(root, plate, well, "cell") / "CROPS_DONE.json")
             native_commit = oe._ph_crop_commit(root, plate, well, rows=False)
-        if os.path.isfile(done_path):
+        if os.path.isfile(done_path) and not rebuild:
             with open(done_path, encoding="utf-8") as handle:
                 done = json.load(handle)
             if (done.get("options") == json.loads(json.dumps(options))
                     and (crop_format == "tiff-tar" or (
                         native_commit is not None
-                        and native_commit["n_rows"] == done.get("crops")))):
+                        and native_commit["n_rows"] == done.get("crops")
+                        and _crops_intact(root, plate, well, index_store, done)))):
                 report["wells"][well] = {"resumed": True,
                                          "crops": done.get("crops")}
                 continue
@@ -5297,6 +5334,9 @@ def build_crops_parser():
                              "store.")
     parser.add_argument("--plate", default=None,
                         help="Plate name (default: the run setting).")
+    parser.add_argument("--rebuild", action="store_true", default=False,
+                        help="Cut every well again from its stored labels and images, "
+                             "even when a cut is recorded; no other phase runs.")
     parser.add_argument("--settings", default=None,
                         help="A settings file (JSON, YAML or CSV) of the OPS run; needed when "
                              "the project has no ops_run_record.json, and used instead of "
@@ -5326,7 +5366,8 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             fields=None if fields is None else [int(f) for f in fields],
             channels=_comma_list(args.channels), crop_size=args.crop_size,
             margin=args.margin, masks=args.masks, save=args.save, out=args.out,
-            plate=args.plate, register=args.register, settings=args.settings)
+            plate=args.plate, register=args.register, settings=args.settings,
+            rebuild=args.rebuild)
     except ValueError as error:
         print(f"spacr crops: {error}", file=sys.stderr)
         return 2

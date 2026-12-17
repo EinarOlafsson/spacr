@@ -21471,7 +21471,16 @@ def _ph_source_spec(project: Any, row: Mapping[str, Any]):
     else:
         site = str(int(_row_field(row, "site") if _row_field(row, "site") is not None
                        else _row_field(row, "field")))
-    stamp = (os.fspath(path), os.stat(path).st_mtime_ns)
+    try:
+        stamp = (os.fspath(path), os.stat(path).st_mtime_ns)
+    except FileNotFoundError:
+        from .qt.i18n import tr
+
+        raise FileNotFoundError(tr(
+            "the crop source record {path} is missing; recreate the crops of this "
+            "well with: spacr crops {project} --wells {well} --rebuild",
+            path=os.fspath(path), project=os.fspath(project),
+            well=str(_row_field(row, "well")))) from None
     source = _ph_source_record(*stamp)
     spec = source["sites"][site]
     mask_path = spec["mask_path"]
