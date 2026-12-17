@@ -680,6 +680,9 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
         # 766 -> 767 on 2026-12-16, +1/-0, item 1226: GPU fields in flight
         # (spacr/_fields_in_flight.py).
         'spacr/_fields_in_flight.py',
+        # 767 -> 768 on 2026-12-16, +1/-0, 1.6.0.1 output layout: the one
+        # path resolver (spacr/project_layout.py).
+        'spacr/project_layout.py',
     }
     assert added_since_608 <= shipped
     # 664 -> 662 on 2026-10-12, +0/-2: spacr-tutorial opens the online
@@ -704,7 +707,7 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
     assert metal_transport_arrivals <= shipped
     assert not metal_transport_arrivals & (added_since_608 | retired_since_608)
     assert (len(shipped - metal_transport_arrivals) == 608 + len(added_since_608)
-            - len(retired_since_608) == 764)
+            - len(retired_since_608) == 765)
     # 717 -> 718 on 2026-11-20: spacr/cpg_measure.py (item 998).
     # 718 -> 719 on 2026-11-21: spacr/ops_maxproj.py (item 992).
     # 719 -> 720 on 2026-11-21: spacr/ops_cell_cycle.py (item 990).
@@ -1303,7 +1306,9 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # 765 -> 766 on 2026-12-10: item 1204 step 3, spacr/embedder_bench.py; the
     # workflow's --expected-file-count moves to 766 at landing.
     # 766 -> 767 on 2026-12-16: item 1226, spacr/_fields_in_flight.py.
-    assert len(ratchet.discover_shipped_python_files(ROOT)) == 767
+    # 767 -> 768 on 2026-12-16: 1.6.0.1 output layout, spacr/project_layout.py;
+    # the workflow's --expected-file-count moves to 768 at landing.
+    assert len(ratchet.discover_shipped_python_files(ROOT)) == 768
     assert "--expected-file-count 767" in combine_script
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script

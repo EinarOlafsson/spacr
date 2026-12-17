@@ -3642,7 +3642,7 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
     from .image_store import _merged_store_path, _store_spacr_attrs
 
     if role.startswith("sbs"):
-        stores = [os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")]
+        stores = [_objects_raw_store(db, plate)]
         if role == "sbs_cells":
             stores.append(str(_merged_store_path(_sbs_cells_folder(db))))
     else:
@@ -3670,7 +3670,7 @@ def _record_sbs_cells_provenance(settings: Mapping[str, Any], db: str, plate: st
         return
     ran["sbs_cells"]["made_by"] = made_by
     for store in (_merged_store_path(_sbs_cells_folder(db)),
-                  os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")):
+                  _objects_raw_store(db, plate)):
         if os.path.isdir(store):
             _record_role_provenance(store, ran)
 
@@ -3829,7 +3829,12 @@ def _recorded_cellpose_versions(destination: str) -> Dict[str, str]:
             if version:
                 found[held] = str(version)
     stores = glob.glob(os.path.join(destination, "*", "phenotype_masks", "*.ome.zarr"))
-    stores += glob.glob(os.path.join(_objects_raw_folder_in(destination), "*.ome.zarr"))
+    from .project_layout import Layout
+
+    if Layout.of(destination).is_v2:
+        stores += [s for s in [Layout.of(destination).image_store("sbs")] if os.path.isdir(s)]
+    else:
+        stores += glob.glob(os.path.join(_objects_raw_folder_in(destination), "*.ome.zarr"))
     for store in sorted(stores):
         version = (_store_spacr_attrs(store).get("software") or {}).get("cellpose")
         if version:
@@ -4489,7 +4494,20 @@ def _objects_raw_folder_in(destination: str) -> str:
 
     :param destination: the run folder holding ``measurements.db``.
     """
-    return os.path.join(destination, "sbs_masks")
+    from .project_layout import Layout
+
+    return Layout.of(destination).sbs_raw_masks()
+
+
+def _objects_raw_store(db: str, plate: str) -> str:
+    """The SBS raw window mask store of one plate: ``sbs_masks/<plate>.ome.zarr``,
+    or ``images/sbs.ome.zarr`` in the ``v2`` layout."""
+    from .project_layout import Layout
+
+    layout = Layout.of_db(db)
+    if layout.is_v2:
+        return layout.image_store("sbs")
+    return os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")
 
 
 def _objects_raw_writer(db: str, plate: str, attributes=None):
@@ -4557,7 +4575,7 @@ def _objects_from_stored(db: str, plate: str, well: str):
     from .ops_objects import objects_frame, objects_in_window
     from .qt.i18n import tr
 
-    store = os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")
+    store = _objects_raw_store(db, plate)
     ledger = os.path.join(store, "spacr_commits.jsonl")
     entries: Dict[int, Dict[str, Any]] = {}
     if os.path.isfile(ledger):
@@ -5298,7 +5316,13 @@ def _sbs_reused_report(db: str, plate: str, well: str, options: Mapping[str, Any
 
 
 def _sbs_cells_folder(db: str) -> str:
-    """The project folder whose ``fov.ome.zarr`` holds the SBS cell masks."""
+    """The project folder whose ``fov.ome.zarr`` holds the SBS cell masks, or
+    the SBS store itself, ``images/sbs.ome.zarr``, in the ``v2`` layout."""
+    from .project_layout import Layout
+
+    layout = Layout.of_db(db)
+    if layout.is_v2:
+        return layout.image_store("sbs")
     return os.path.join(os.path.dirname(os.path.abspath(db)), "sbs")
 
 
@@ -7101,7 +7125,9 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     if revote:
         from .ops_field_cache import field_cache_exists
 
-        store = os.path.join(_run_folder(db), "sbs", "fov.ome.zarr")
+        from .image_store import _merged_store_path
+
+        store = str(_merged_store_path(_sbs_cells_folder(db)))
         for task in tasks:
             path = os.path.join(cache_folder, f"site{int(task['site']):04d}.npz")
             task.update(revote=path if field_cache_exists(path) else None, cache_folder=None,
@@ -9846,8 +9872,10 @@ def _ph_flatfield_mode(settings: Mapping[str, Any]) -> str:
 def _ph_flat_folder(settings: Mapping[str, Any], destination: str) -> str:
     """The folder of the plate's flat-field maps: ``ops_flatfield_maps``,
     else ``<dst_root>/flatfield``."""
+    from .project_layout import Layout
+
     return str(settings.get("ops_flatfield_maps")
-               or os.path.join(destination, "flatfield"))
+               or Layout.of(destination).illumination())
 
 
 #: The values ``ops_flatfield_build`` may take.

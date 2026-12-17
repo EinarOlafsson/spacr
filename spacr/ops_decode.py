@@ -4431,7 +4431,9 @@ def results_folder(db: str, name: str = "ops_decode") -> str:
     :param name: the subfolder of ``results``.
     :returns: ``<dst_root>/results/<name>``.
     """
-    folder = os.path.join(os.path.dirname(os.path.abspath(db)), "results", name)
+    from .project_layout import Layout
+
+    folder = Layout.of_db(db).reports(name)
     os.makedirs(folder, exist_ok=True)
     return folder
 

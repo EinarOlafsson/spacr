@@ -1,0 +1,508 @@
+"""Where every file of a spaCR project lives, for the old and the new layout.
+
+This module is the one place a path inside a project is decided. Writers
+and readers ask a :class:`Layout` for a path instead of joining folder
+names themselves, so the old layout (``v1``) and the new one (``v2``) are
+both read through the same code, and ``spacr store reorganize`` moves a
+project from one to the other with the same table of paths
+(:data:`LEGACY_MAP`).
+
+The new layout (``v2``)::
+
+    <project>/
+      images/                   every pixel array, OME-Zarr only
+        fov.ome.zarr            the main acquisition; masks are its NGFF labels
+        sbs.ome.zarr            the SBS acquisition of an OPS run, with its labels
+        crops.ome.zarr          saved crops
+        illumination.ome.zarr   flat-field maps and illumination models
+      measurements/             every non-pixel record: spacr.duckdb
+      settings/                 the settings files of each run
+      logs/                     run and phase logs
+      reports/                  figures and exports, rebuilt from measurements/
+      cache/                    working files, removed after a successful run
+
+The old layout (``v1``) keeps ``fov.ome.zarr``, ``crop.ome.zarr``,
+``decode_cache.zarr``, ``sbs/fov.ome.zarr``, ``sbs_masks/``, ``flatfield/``,
+``results/`` and the per-well OPS folders in the project folder itself.
+
+An even older Measure layout kept one ``images/<plate>.ome.zarr`` per plate.
+A folder ``images/`` therefore only marks a ``v2`` project when it holds one
+of the ``v2`` store names (:data:`V2_IMAGE_STORES`); ``images/<plate>.ome.zarr``
+alone is that older layout and is read as ``v1``
+(:meth:`Layout.plate_image_store`).
+"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import os
+from dataclasses import dataclass
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+__all__ = [
+    "V1", "V2", "LAYOUTS", "IMAGES", "MEASUREMENTS", "SETTINGS", "LOGS",
+    "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
+    "layout_of", "move_plan", "format_plan",
+]
+
+#: The layout of projects as spaCR wrote them up to 1.6.0.0.
+V1 = "v1"
+
+#: The layout with one ``images/`` folder and one ``measurements/`` folder.
+V2 = "v2"
+
+#: Every layout name.
+LAYOUTS = (V1, V2)
+
+#: The folder of every OME-Zarr store in a ``v2`` project.
+IMAGES = "images"
+
+#: The folder of the measurement catalog, in both layouts.
+MEASUREMENTS = "measurements"
+
+#: The folder of the settings files of each run, in both layouts.
+SETTINGS = "settings"
+
+#: The folder of run and phase logs in a ``v2`` project.
+LOGS = "logs"
+
+#: The folder of figures and exports: ``results`` in ``v1``, ``reports`` in ``v2``.
+REPORTS = "reports"
+
+#: The working-file folder of a ``v2`` project.
+CACHE = "cache"
+
+#: The folder of figures and exports in a ``v1`` project.
+V1_RESULTS = "results"
+
+#: Acquisition name to store name, inside ``images/`` of a ``v2`` project.
+V2_IMAGE_STORES: Dict[str, str] = {
+    "fov": "fov.ome.zarr",
+    "sbs": "sbs.ome.zarr",
+    "crops": "crops.ome.zarr",
+    "illumination": "illumination.ome.zarr",
+}
+
+#: The top-level entries a ``v2`` project may hold.
+V2_TOP_LEVEL = (IMAGES, MEASUREMENTS, SETTINGS, LOGS, REPORTS, CACHE)
+
+#: Store and folder names of a ``v1`` project, relative to the project.
+V1_FOV_STORE = "fov.ome.zarr"
+V1_SBS_STORE = os.path.join("sbs", "fov.ome.zarr")
+V1_SBS_FOLDER = "sbs"
+V1_SBS_MASKS = "sbs_masks"
+V1_CROP_STORE = "crop.ome.zarr"
+V1_DECODE_CACHE = "decode_cache.zarr"
+V1_FLATFIELD = "flatfield"
+V1_FLAT_STORE = "flat_maps.zarr"
+V1_TILE_INDEX = ".ops_tile_index"
+
+#: What ``spacr store reorganize`` does with each kind of entry.
+MOVE = "move"
+LABELS = "labels"
+TABLE = "table"
+CACHE_KIND = "cache"
+REPORT = "report"
+KEEP = "keep"
+
+#: ``(v1 pattern, v2 target, kind)``, first match wins. Patterns are
+#: ``fnmatch`` patterns on the path relative to the project, with ``/``
+#: separators, matched against a top-level entry or a file. In the target,
+#: ``{name}`` is the entry's base name, ``{first}`` its first path part and
+#: ``{stem}`` the table name of an ``ops_<name>_<key>.parquet``.
+#: ``move`` moves the entry unchanged; ``labels`` imports the label images
+#: into a ``v2`` image store; ``table`` imports a table or record into the
+#: measurement catalog; ``cache`` moves working files under ``cache/``;
+#: ``report`` moves human files under ``reports/``; ``keep`` leaves it.
+LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
+    ("measurements", MEASUREMENTS, KEEP),
+    ("settings", SETTINGS, KEEP),
+    ("logs", LOGS, KEEP),
+    ("reports", REPORTS, KEEP),
+    ("cache", CACHE, KEEP),
+    ("images", IMAGES, KEEP),
+    ("fov.ome.zarr", "images/fov.ome.zarr", MOVE),
+    ("sbs/fov.ome.zarr", "images/sbs.ome.zarr", MOVE),
+    ("sbs_masks/*.ome.zarr", "images/sbs.ome.zarr", LABELS),
+    ("crop.ome.zarr", "images/crops.ome.zarr", MOVE),
+    ("crops.ome.zarr", "images/crops.ome.zarr", MOVE),
+    ("flatfield/build", "cache/flatfield_build", CACHE_KIND),
+    ("flatfield/*", "images/illumination.ome.zarr/flatfield/{name}", MOVE),
+    ("illumination/illumination_model.zarr",
+     "images/illumination.ome.zarr/model", MOVE),
+    ("illumination/*", "reports/illumination/{name}", REPORT),
+    ("decode_cache.zarr", "cache/decode.zarr", CACHE_KIND),
+    (".ops_tile_index", "cache/tile_index", CACHE_KIND),
+    ("*/phenotype_masks/*.ome.zarr", "images/fov.ome.zarr", LABELS),
+    ("*/phenotype_rescue/rescue.ome.zarr", "images/fov.ome.zarr", LABELS),
+    ("*/phenotype_cells/site-*.parquet", "measurements:ops_ph_cells_site", TABLE),
+    ("*/phenotype_maskpass/site-*.parquet", "measurements:ops_maskpass_site", TABLE),
+    ("*/phenotype_masks/nuclei_per_cell_site-*.parquet",
+     "measurements:ops_nuclei_per_cell", TABLE),
+    ("*/phenotype_masks/nucleus_fragments_site-*.parquet",
+     "measurements:ops_nucleus_fragments_site", TABLE),
+    ("*/phenotype_rescue/site-*.parquet", "measurements:ops_rescue_site", TABLE),
+    ("*/phenotype_*/*.json", "measurements:run_markers", TABLE),
+    ("*/phenotype_*/*.jsonl", "measurements:run_markers", TABLE),
+    ("*.lock", "cache/locks/{name}", CACHE_KIND),
+    ("*/ops_report.json", "measurements:run_records", TABLE),
+    ("*/decode_cache", "cache/decode_cache/{first}", CACHE_KIND),
+    ("ops_*.parquet", "measurements:{stem}", TABLE),
+    ("ops_*.json", "measurements:run_records", TABLE),
+    ("*.ops_placement.json", "measurements:placement_seeds", TABLE),
+    ("*.relocated.json", "measurements:well_relocation", TABLE),
+    ("illumination_md5.json", "measurements:run_records", TABLE),
+    ("ops_*.csv", "reports/ops/{name}", REPORT),
+    ("*.csv", "reports/{name}", REPORT),
+    ("results", REPORTS, REPORT),
+)
+
+
+def _norm(path: Any) -> str:
+    """``path`` as an absolute, user-expanded string."""
+    return os.path.abspath(os.path.expanduser(os.fspath(path)))
+
+
+def _is_v2_images(folder: str) -> bool:
+    """True when ``folder`` holds one of the ``v2`` store names."""
+    return any(os.path.isdir(os.path.join(folder, name))
+               for name in V2_IMAGE_STORES.values())
+
+
+@dataclass(frozen=True)
+class Layout:
+    """The paths of one project in one layout.
+
+    :ivar project: the project folder, absolute.
+    :ivar version: :data:`V1` or :data:`V2`.
+    """
+
+    project: str
+    version: str = V1
+
+    @classmethod
+    def of(cls, project: Any, default: Optional[str] = None) -> "Layout":
+        """The layout of ``project``, read from what it holds.
+
+        A project is ``v2`` when ``images/`` holds one of the ``v2`` store
+        names, ``v1`` when it holds a ``v1`` store or OPS run file, and
+        ``default`` when it holds neither (a new or empty project).
+
+        :param project: the project folder; it need not exist.
+        :param default: the layout of a project that holds neither layout;
+            :data:`V1` when None.
+        :returns: the project's :class:`Layout`.
+        :raises ValueError: for an unknown ``default``.
+        """
+        root = _norm(project)
+        chosen = V1 if default is None else str(default)
+        if chosen not in LAYOUTS:
+            raise ValueError(f"unknown project layout {chosen!r}; expected one of {LAYOUTS}")
+        if _is_v2_images(os.path.join(root, IMAGES)):
+            return cls(root, V2)
+        for name in (V1_FOV_STORE, V1_CROP_STORE, V1_DECODE_CACHE, V1_SBS_MASKS,
+                     V1_FLATFIELD, V1_SBS_FOLDER, V1_RESULTS):
+            if os.path.exists(os.path.join(root, name)):
+                return cls(root, V1)
+        return cls(root, chosen)
+
+    @classmethod
+    def of_db(cls, db: Any, default: Optional[str] = None) -> "Layout":
+        """The layout of the project whose measurements locator is ``db``.
+
+        :param db: ``<project>/measurements.db`` (an OPS run's locator),
+            ``<project>/measurements/measurements.db``, ``spacr.duckdb``,
+            or the measurements folder.
+        :param default: as in :meth:`of`.
+        :returns: the project's :class:`Layout`.
+        """
+        return cls.of(project_of_db(db), default)
+
+    @property
+    def is_v2(self) -> bool:
+        """True for the ``v2`` layout."""
+        return self.version == V2
+
+    def _at(self, *parts: str) -> str:
+        """A path below the project."""
+        return os.path.join(self.project, *parts)
+
+    def images(self) -> str:
+        """The folder of every image store: ``images/`` in ``v2``, the project in ``v1``."""
+        return self._at(IMAGES) if self.is_v2 else self.project
+
+    def images_folder(self) -> str:
+        """``<project>/images``, in either layout: the ``v2`` image folder, or
+        the per-plate stores of the older Measure layout in ``v1``."""
+        return self._at(IMAGES)
+
+    def image_store(self, acquisition: str = "fov") -> str:
+        """The OME-Zarr store of one acquisition.
+
+        :param acquisition: ``fov`` (the main acquisition, phenotype in OPS)
+            or ``sbs``.
+        :returns: ``images/<acq>.ome.zarr`` in ``v2``; ``fov.ome.zarr`` or
+            ``sbs/fov.ome.zarr`` in ``v1``.
+        :raises ValueError: for another acquisition.
+        """
+        name = str(acquisition)
+        if name not in ("fov", "sbs"):
+            raise ValueError(f"unknown acquisition {name!r}; expected 'fov' or 'sbs'")
+        if self.is_v2:
+            return self._at(IMAGES, V2_IMAGE_STORES[name])
+        return self._at(V1_FOV_STORE) if name == "fov" else self._at(V1_SBS_STORE)
+
+    def sbs_project(self) -> str:
+        """The folder an image-store writer takes as the SBS project.
+
+        In ``v1`` the SBS store is ``<this>/fov.ome.zarr`` with ``<this>``
+        the ``sbs`` folder; in ``v2`` the store is given whole, by
+        :meth:`image_store`.
+        """
+        return self._at(V1_SBS_FOLDER) if not self.is_v2 else self._at(IMAGES)
+
+    def sbs_raw_masks(self) -> str:
+        """The folder of the SBS raw window-mask store (``v1``: ``sbs_masks``).
+
+        In ``v2`` the raw masks are labels of :meth:`image_store` ``('sbs')``
+        and this is its folder.
+        """
+        return self._at(IMAGES) if self.is_v2 else self._at(V1_SBS_MASKS)
+
+    def plate_image_store(self, plate: str) -> str:
+        """The per-plate store of the older Measure layout, ``images/<plate>.ome.zarr``.
+
+        :param plate: the plate name.
+        :returns: the path; only a ``v1`` project can hold one.
+        """
+        return self._at(IMAGES, f"{plate}.ome.zarr")
+
+    def crop_store_name(self) -> str:
+        """The crop store, relative to the project, that new crops go to."""
+        return f"{IMAGES}/{V2_IMAGE_STORES['crops']}" if self.is_v2 else V1_CROP_STORE
+
+    def crop_store(self) -> str:
+        """The crop store path that new crops go to."""
+        return self._at(*self.crop_store_name().split("/"))
+
+    def crop_roots(self) -> Tuple[Tuple[str, str], ...]:
+        """Every crop root a project may hold, relative, newest first, with the
+        suffix of its well folders. Readers look in all of them."""
+        return ((f"{IMAGES}/{V2_IMAGE_STORES['crops']}", ""), (V1_CROP_STORE, ""),
+                ("crops.ome.zarr", ""), ("crops", ".zarr"))
+
+    def illumination(self) -> str:
+        """Where the plate's flat-field maps are kept.
+
+        :returns: the folder of ``flat_maps.zarr`` and ``flat_info.json``:
+            ``flatfield`` in ``v1``, ``images/illumination.ome.zarr/flatfield``
+            in ``v2``. The maps move with the folder; they are never rebuilt.
+        """
+        if self.is_v2:
+            return self._at(IMAGES, V2_IMAGE_STORES["illumination"], V1_FLATFIELD)
+        return self._at(V1_FLATFIELD)
+
+    def illumination_store(self) -> str:
+        """The illumination store of a ``v2`` project, or ``flatfield`` in ``v1``."""
+        if self.is_v2:
+            return self._at(IMAGES, V2_IMAGE_STORES["illumination"])
+        return self._at(V1_FLATFIELD)
+
+    def measurements(self) -> str:
+        """The measurement catalog folder, ``measurements/``, in both layouts."""
+        return self._at(MEASUREMENTS)
+
+    def run_db(self) -> str:
+        """The measurements locator of an OPS run, ``<project>/measurements.db``."""
+        return self._at("measurements.db")
+
+    def settings(self) -> str:
+        """The settings folder, ``settings/``, in both layouts."""
+        return self._at(SETTINGS)
+
+    def logs(self) -> str:
+        """The log folder: ``logs/`` in ``v2``, the project in ``v1``."""
+        return self._at(LOGS) if self.is_v2 else self.project
+
+    def reports(self, *parts: str) -> str:
+        """A folder of figures and exports: ``reports/...`` in ``v2``, ``results/...`` in ``v1``.
+
+        :param parts: the subfolders, such as the module name.
+        """
+        return self._at(REPORTS if self.is_v2 else V1_RESULTS, *[str(p) for p in parts])
+
+    def cache(self, *parts: str) -> str:
+        """A working folder: ``cache/...`` in ``v2``; ``v1`` keeps none and
+        gives the project folder joined with ``parts``."""
+        if self.is_v2:
+            return self._at(CACHE, *[str(p) for p in parts])
+        return self._at(*[str(p) for p in parts])
+
+    def decode_cache(self) -> str:
+        """The decode field cache store: ``decode_cache.zarr`` or ``cache/decode.zarr``."""
+        return self._at(CACHE, "decode.zarr") if self.is_v2 else self._at(V1_DECODE_CACHE)
+
+    def tile_index(self) -> str:
+        """The tile index cache of an OPS run."""
+        return self._at(CACHE, "tile_index") if self.is_v2 else self._at(V1_TILE_INDEX)
+
+    def well_folder(self, well: str) -> str:
+        """The per-well working folder of an OPS run (``v1``), or its cache folder (``v2``)."""
+        return self._at(CACHE, "wells", str(well)) if self.is_v2 else self._at(str(well))
+
+
+def project_of_db(db: Any) -> str:
+    """The project folder of a measurements locator.
+
+    :param db: ``<project>/measurements.db``, ``<project>/measurements/measurements.db``,
+        ``<project>/measurements/spacr.duckdb``, the measurements folder, or
+        the project folder itself.
+    :returns: the project folder, absolute.
+    """
+    path = _norm(db)
+    if os.path.basename(path) in ("measurements.db", "spacr.duckdb") or path.endswith(".db"):
+        path = os.path.dirname(path)
+    if os.path.basename(path) == MEASUREMENTS:
+        path = os.path.dirname(path)
+    return path
+
+
+def layout_of(project: Any, default: Optional[str] = None) -> Layout:
+    """:meth:`Layout.of`, as a function."""
+    return Layout.of(project, default)
+
+
+def _match(relative: str) -> Optional[Tuple[str, str, str]]:
+    """The first :data:`LEGACY_MAP` entry whose pattern matches ``relative``."""
+    for pattern, target, kind in LEGACY_MAP:
+        if fnmatch.fnmatchcase(relative, pattern):
+            return pattern, target, kind
+    return None
+
+
+def _target(target: str, relative: str) -> str:
+    """``target`` with ``{name}``, ``{first}`` and ``{stem}`` filled in (:data:`LEGACY_MAP`)."""
+    base = relative.split("/")[-1]
+    first = relative.split("/")[0]
+    stem = base[:-len(".parquet")] if base.endswith(".parquet") else base
+    if stem.startswith("ops_") and "_" in stem[4:]:
+        stem = stem.rsplit("_", 1)[0]
+    return target.replace("{name}", base).replace("{first}", first).replace("{stem}", stem)
+
+
+def _md5(path: str) -> str:
+    """The MD5 of one file, read in 1 MiB blocks."""
+    digest = hashlib.md5()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _files(path: str) -> Iterator[str]:
+    """Every file below ``path`` (or ``path`` itself), sorted, links skipped."""
+    if os.path.isfile(path):
+        yield path
+        return
+    for folder, dirs, names in os.walk(path):
+        dirs.sort()
+        for name in sorted(names):
+            full = os.path.join(folder, name)
+            if not os.path.islink(full):
+                yield full
+
+
+#: The working folders inside the per-well folder of a ``v1`` OPS run.
+_WELL_FOLDERS = ("phenotype_masks", "phenotype_cells", "phenotype_maskpass",
+                 "phenotype_rescue", "decode_cache")
+
+
+def _is_well_folder(path: str) -> bool:
+    """True for the per-well folder of a ``v1`` OPS run."""
+    if not os.path.isdir(path):
+        return False
+    return (os.path.isfile(os.path.join(path, "ops_report.json"))
+            or any(os.path.isdir(os.path.join(path, c)) for c in _WELL_FOLDERS))
+
+
+def _entries(project: str) -> Iterator[str]:
+    """The relative paths the plan places: top-level entries and the files
+    and stores inside the per-well OPS folders and ``flatfield/``."""
+    for name in sorted(os.listdir(project)):
+        full = os.path.join(project, name)
+        if name in (V1_FLATFIELD, V1_SBS_FOLDER, V1_SBS_MASKS, "illumination") and os.path.isdir(full):
+            for child in sorted(os.listdir(full)):
+                yield f"{name}/{child}"
+            continue
+        if _is_well_folder(full):
+            for child in sorted(os.listdir(full)):
+                inner = os.path.join(full, child)
+                if os.path.isdir(inner) and child.startswith("phenotype_"):
+                    for leaf in sorted(os.listdir(inner)):
+                        yield f"{name}/{child}/{leaf}"
+                else:
+                    yield f"{name}/{child}"
+            continue
+        yield name
+
+
+def move_plan(project: Any, *, checksums: bool = True) -> List[Dict[str, Any]]:
+    """The plan that moves a ``v1`` project to ``v2``, in place.
+
+    Nothing is moved or written. Each entry of the project is placed by
+    :data:`LEGACY_MAP`; an entry no pattern names is listed with kind
+    ``unplaced`` so the plan never hides a file.
+
+    :param project: the project folder.
+    :param checksums: compute the MD5 of every file the plan names.
+    :returns: one row per entry: ``source`` (relative), ``target``,
+        ``kind``, ``files``, ``bytes`` and ``md5`` (MD5 of the sorted
+        ``relative-path md5`` lines of its files, or None).
+    :raises FileNotFoundError: when ``project`` is not a folder.
+    """
+    root = _norm(project)
+    if not os.path.isdir(root):
+        raise FileNotFoundError(f"no project folder at {root}")
+    rows: List[Dict[str, Any]] = []
+    for relative in _entries(root):
+        full = os.path.join(root, *relative.split("/"))
+        if not os.path.exists(full):
+            continue
+        found = _match(relative)
+        if found is None:
+            target, kind = "", "unplaced"
+        else:
+            target, kind = _target(found[1], relative), found[2]
+        files = list(_files(full))
+        size = 0
+        lines = []
+        for path in files:
+            size += os.path.getsize(path)
+            if checksums:
+                lines.append(f"{os.path.relpath(path, root)} {_md5(path)}")
+        md5 = (hashlib.md5("\n".join(lines).encode("utf-8")).hexdigest()
+               if checksums else None)
+        rows.append({"source": relative, "target": target, "kind": kind,
+                     "files": len(files), "bytes": size, "md5": md5})
+    return rows
+
+
+def format_plan(rows: List[Dict[str, Any]]) -> str:
+    """The plan as text, one line per entry and a total per kind.
+
+    :param rows: from :func:`move_plan`.
+    """
+    lines = [f"{'kind':<9} {'files':>7} {'bytes':>14}  {'md5':<32}  source -> target"]
+    totals: Dict[str, List[int]] = {}
+    for row in rows:
+        lines.append(f"{row['kind']:<9} {row['files']:>7} {row['bytes']:>14}  "
+                     f"{row['md5'] or '-':<32}  {row['source']} -> {row['target'] or '?'}")
+        total = totals.setdefault(row["kind"], [0, 0, 0])
+        total[0] += 1
+        total[1] += row["files"]
+        total[2] += row["bytes"]
+    lines.append("")
+    for kind in sorted(totals):
+        entries, files, size = totals[kind]
+        lines.append(f"{kind:<9} {entries} entries, {files} files, {size} bytes")
+    return "\n".join(lines)

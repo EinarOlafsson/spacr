@@ -181,7 +181,35 @@ def build_parser() -> argparse.ArgumentParser:
                         help="keep the checkout of the commit afterwards")
     repair.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
+    reorganize = commands.add_parser(
+        "reorganize",
+        help="move a project to the images/ + measurements/ layout, in place")
+    reorganize.add_argument("project", help="the project (run) folder")
+    reorganize.add_argument("--dry-run", action="store_true",
+                            help="print the full move plan with checksums; "
+                                 "move nothing")
+    reorganize.add_argument("--no-checksums", action="store_true",
+                            help="list the plan without hashing the files")
+    reorganize.add_argument("--json", action="store_true",
+                            help="print one machine-readable JSON document")
     return parser
+
+
+def _reorganize(args) -> int:
+    """``spacr store reorganize``: the move plan of :mod:`spacr.project_layout`."""
+    from .project_layout import format_plan, move_plan
+
+    if not args.dry_run:
+        print("spacr store reorganize moves files only with --dry-run in this "
+              "version: run it with --dry-run to see the plan. The move itself "
+              "comes in spaCR 1.6.0.2.", file=sys.stderr)
+        return 2
+    try:
+        rows = move_plan(args.project, checksums=not args.no_checksums)
+    except Exception as exc:
+        return _fail(args, "reorganize", exc)
+    return _emit(args, {"ok": True, "dry_run": True, "plan": rows},
+                 format_plan(rows).splitlines())
 
 
 def _emit(args, payload, lines) -> int:
@@ -215,6 +243,8 @@ def _run_other(args) -> int:
     from .qt.i18n import tr
 
     command = args.command
+    if command == "reorganize":
+        return _reorganize(args)
     try:
         with contextlib.redirect_stdout(sys.stderr):
             if command == "compact":

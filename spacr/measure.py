@@ -15937,8 +15937,12 @@ def _measure_native_source(path, settings):
         return None
     from .image_store import field_key, split_field_name
 
+    from .project_layout import Layout
+
     plate, well, field = split_field_name(os.path.basename(path))
-    store = os.path.join(os.path.dirname(os.path.dirname(path)), 'images', f'{plate}.ome.zarr')
+    layout = Layout.of(os.path.dirname(os.path.dirname(path)))
+    store = (layout.image_store('fov') if layout.is_v2
+             else layout.plate_image_store(plate))
     ledger = os.path.join(store, 'spacr_commits.jsonl')
     try:
         stat = os.stat(ledger)
@@ -16013,10 +16017,12 @@ def _measure_plan_loader(settings):
     from functools import partial
 
     from .image_store import _is_merged_store
-    images = os.path.join(os.path.dirname(os.path.normpath(settings['src'])), 'images')
+    from .project_layout import Layout
+
+    layout = Layout.of(os.path.dirname(os.path.normpath(settings['src'])))
     if _is_merged_store(settings['src']) or (
             str(settings.get('mask_image_format') or 'ome-zarr').strip().lower() == 'ome-zarr'
-            and os.path.isdir(images)):
+            and os.path.isdir(layout.images_folder())):
         return {'load_field': partial(_read_measure_field, settings=settings, mmap_mode='r')}
     return {}
 

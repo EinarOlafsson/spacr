@@ -856,7 +856,10 @@ def run_auto_genotype_plate(db: str, plate: str, wells: Sequence[str], settings:
 
     resolved = _replay_settings(settings)
     destination = os.path.dirname(os.path.abspath(db))
-    store = os.path.join(destination, "sbs", "fov.ome.zarr")
+    from .image_store import _merged_store_path
+    from .ops_engine import _sbs_cells_folder
+
+    store = str(_merged_store_path(_sbs_cells_folder(db)))
     folder = results_folder(db, "ops_auto_genotype")
     report: Dict[str, Any] = {}
     for well in sorted(wells):

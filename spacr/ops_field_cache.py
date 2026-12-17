@@ -35,7 +35,12 @@ def cache_location(folder: str) -> Tuple[str, str]:
     """
     folder = os.path.abspath(folder)
     if os.path.basename(folder) == "decode_cache":
+        from .project_layout import Layout
+
         well_dir = os.path.dirname(folder)
+        layout = Layout.of(os.path.dirname(well_dir))
+        if layout.is_v2:
+            return layout.decode_cache(), os.path.basename(well_dir)
         return os.path.join(os.path.dirname(well_dir), CACHE_STORE), os.path.basename(well_dir)
     return os.path.join(folder, CACHE_STORE), ""
 

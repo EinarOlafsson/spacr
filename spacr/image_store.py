@@ -1288,8 +1288,15 @@ MERGED_STORE_NAME = "fov.ome.zarr"
 
 
 def _merged_store_path(project: Any) -> Path:
-    """``<project>/fov.ome.zarr``."""
-    return Path(project) / MERGED_STORE_NAME
+    """The main image store of a project: ``<project>/fov.ome.zarr``, or
+    ``<project>/images/fov.ome.zarr`` in the ``v2`` layout
+    (:meth:`spacr.project_layout.Layout.image_store`). A path that already
+    names a ``.ome.zarr`` store is that store."""
+    from .project_layout import Layout
+
+    if os.fspath(project).rstrip("/\\").endswith(".ome.zarr"):
+        return Path(project)
+    return Path(Layout.of(project).image_store("fov"))
 
 
 def _compact_labels(mask: np.ndarray) -> np.ndarray:

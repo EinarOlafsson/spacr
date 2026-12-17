@@ -110,6 +110,10 @@ def plate_store_path(destination: str) -> str:
     :param destination: the run folder.
     :returns: the store path.
     """
+    from .project_layout import Layout
+
+    if Layout.of(destination).is_v2:
+        return Layout.of(destination).image_store("fov")
     return os.path.join(destination, _STORE_NAME)
 
 

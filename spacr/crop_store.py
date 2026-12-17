@@ -79,7 +79,8 @@ _LEGACY_CROP_ROOT = "crops"
 #: well folders: ``crop.ome.zarr`` (0aj), ``crops.ome.zarr`` (the first 0aj
 #: commits) and ``crops/`` (items 983/984). Readers look in all of them.
 _CROP_ROOTS: Tuple[Tuple[str, str], ...] = (
-    (CROP_STORE_NAME, ""), ("crops.ome.zarr", ""), (_LEGACY_CROP_ROOT, ".zarr"))
+    (CROP_STORE_NAME, ""), ("crops.ome.zarr", ""), (_LEGACY_CROP_ROOT, ".zarr"),
+    ("images/crops.ome.zarr", ""))
 
 
 #: Crops per chunk inside a shard.
