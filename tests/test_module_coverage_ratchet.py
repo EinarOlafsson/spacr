@@ -1309,7 +1309,7 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # 767 -> 768 on 2026-12-16: 1.6.0.1 output layout, spacr/project_layout.py;
     # the workflow's --expected-file-count moves to 768 at landing.
     assert len(ratchet.discover_shipped_python_files(ROOT)) == 768
-    assert "--expected-file-count 767" in combine_script
+    assert "--expected-file-count 768" in combine_script
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script
     assert "module-coverage-ratchet.txt" in combine_script
