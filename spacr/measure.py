@@ -15940,9 +15940,9 @@ def _measure_native_source(path, settings):
     from .project_layout import Layout
 
     plate, well, field = split_field_name(os.path.basename(path))
-    layout = Layout.of(os.path.dirname(os.path.dirname(path)))
-    store = (layout.image_store('fov') if layout.is_v2
-             else layout.plate_image_store(plate))
+    paths = Layout.of(os.path.dirname(os.path.dirname(path)))
+    store = (paths.image_store('fov') if paths.is_v2
+             else paths.plate_image_store(plate))
     ledger = os.path.join(store, 'spacr_commits.jsonl')
     try:
         stat = os.stat(ledger)

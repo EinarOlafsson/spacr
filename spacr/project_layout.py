@@ -173,8 +173,10 @@ def _is_v2_images(folder: str) -> bool:
 class Layout:
     """The paths of one project in one layout.
 
-    :ivar project: the project folder, absolute.
-    :ivar version: :data:`V1` or :data:`V2`.
+    Build it with :meth:`of`, which reads the layout from the project.
+
+    :param project: the project folder, absolute.
+    :param version: :data:`V1` or :data:`V2`.
     """
 
     project: str
@@ -347,7 +349,10 @@ class Layout:
         return self._at(CACHE, "tile_index") if self.is_v2 else self._at(V1_TILE_INDEX)
 
     def well_folder(self, well: str) -> str:
-        """The per-well working folder of an OPS run (``v1``), or its cache folder (``v2``)."""
+        """The per-well working folder of an OPS run (``v1``), or its cache folder (``v2``).
+
+        :param well: the well name.
+        """
         return self._at(CACHE, "wells", str(well)) if self.is_v2 else self._at(str(well))
 
 
@@ -368,7 +373,11 @@ def project_of_db(db: Any) -> str:
 
 
 def layout_of(project: Any, default: Optional[str] = None) -> Layout:
-    """:meth:`Layout.of`, as a function."""
+    """:meth:`Layout.of`, as a function.
+
+    :param project: the project folder.
+    :param default: the layout of a project that holds neither layout.
+    """
     return Layout.of(project, default)
 
 
