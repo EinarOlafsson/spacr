@@ -186,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="move a project to the images/ + measurements/ layout, in place")
     reorganize.add_argument("project", help="the project (run) folder")
     reorganize.add_argument("--dry-run", action="store_true",
-                            help="print the full move plan with checksums; "
+                            help="print the full move plan with the MD5 of each file; "
                                  "move nothing")
     reorganize.add_argument("--no-checksums", action="store_true",
                             help="list the plan without hashing the files")
@@ -205,7 +205,7 @@ def _reorganize(args) -> int:
               "comes in spaCR 1.6.0.2.", file=sys.stderr)
         return 2
     try:
-        rows = move_plan(args.project, checksums=not args.no_checksums)
+        rows = move_plan(args.project, md5=not args.no_checksums)
     except Exception as exc:
         return _fail(args, "reorganize", exc)
     return _emit(args, {"ok": True, "dry_run": True, "plan": rows},

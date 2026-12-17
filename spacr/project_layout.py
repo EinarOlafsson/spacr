@@ -455,7 +455,7 @@ def _entries(project: str) -> Iterator[str]:
         yield name
 
 
-def move_plan(project: Any, *, checksums: bool = True) -> List[Dict[str, Any]]:
+def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
     """The plan that moves a ``v1`` project to ``v2``, in place.
 
     Nothing is moved or written. Each entry of the project is placed by
@@ -463,7 +463,7 @@ def move_plan(project: Any, *, checksums: bool = True) -> List[Dict[str, Any]]:
     ``unplaced`` so the plan never hides a file.
 
     :param project: the project folder.
-    :param checksums: compute the MD5 of every file the plan names.
+    :param md5: compute the MD5 of every file the plan names.
     :returns: one row per entry: ``source`` (relative), ``target``,
         ``kind``, ``files``, ``bytes`` and ``md5`` (MD5 of the sorted
         ``relative-path md5`` lines of its files, or None).
@@ -487,10 +487,10 @@ def move_plan(project: Any, *, checksums: bool = True) -> List[Dict[str, Any]]:
         lines = []
         for path in files:
             size += os.path.getsize(path)
-            if checksums:
+            if md5:
                 lines.append(f"{os.path.relpath(path, root)} {_md5(path)}")
         md5 = (hashlib.md5("\n".join(lines).encode("utf-8")).hexdigest()
-               if checksums else None)
+               if md5 else None)
         rows.append({"source": relative, "target": target, "kind": kind,
                      "files": len(files), "bytes": size, "md5": md5})
     return rows
