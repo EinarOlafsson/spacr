@@ -43,7 +43,7 @@ __all__ = [
     "V1", "V2", "LAYOUTS", "IMAGES", "MEASUREMENTS", "SETTINGS", "LOGS",
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
-    "requested", "start",
+    "requested", "start", "finish", "KEEP_CACHE_SETTING",
 ]
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
@@ -208,6 +208,45 @@ def requested(settings: Any) -> str:
     if value not in LAYOUTS:
         raise ValueError(f"{LAYOUT_SETTING} must be one of {LAYOUTS}; got {value!r}")
     return value
+
+
+#: The setting that keeps ``cache/`` after a successful run.
+KEEP_CACHE_SETTING = "keep_cache"
+
+
+def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
+    """Remove the working files of a successful run: ``cache/`` of a ``v2`` project.
+
+    Called only when a run ends without error, so a failed run keeps its
+    cache for the next attempt. Nothing is removed in a ``v1`` project, with
+    :data:`KEEP_CACHE_SETTING` true, or for the entries ``keep`` names.
+
+    :param project: the project folder.
+    :param settings: the run settings, or None.
+    :param keep: names directly under ``cache/`` to leave in place.
+    :returns: the paths removed.
+    """
+    import shutil
+
+    layout = Layout.of(project)
+    folder = os.path.join(layout.project, CACHE)
+    flag = (settings or {}).get(KEEP_CACHE_SETTING) if hasattr(settings or {}, "get") else None
+    if not layout.is_v2 or bool(flag) or not os.path.isdir(folder):
+        return []
+    removed = []
+    kept = {str(k) for k in keep}
+    for name in sorted(os.listdir(folder)):
+        if name in kept:
+            continue
+        path = os.path.join(folder, name)
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+        removed.append(path)
+    if not os.listdir(folder):
+        os.rmdir(folder)
+    return removed
 
 
 def start(project: Any, settings: Any = None) -> "Layout":
@@ -438,6 +477,10 @@ class Layout:
     def decode_cache(self) -> str:
         """The decode field cache store: ``decode_cache.zarr`` or ``cache/decode.zarr``."""
         return self._at(CACHE, "decode.zarr") if self.is_v2 else self._at(V1_DECODE_CACHE)
+
+    def spill(self) -> str:
+        """The folder of a run's temporary spill files: the project in ``v1``, ``cache/`` in ``v2``."""
+        return self._at(CACHE) if self.is_v2 else self.project
 
     def tile_index(self) -> str:
         """The tile index cache of an OPS run."""

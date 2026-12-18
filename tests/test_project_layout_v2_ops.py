@@ -34,10 +34,10 @@ V1_IMAGE_ENTRIES = ("fov.ome.zarr", "crop.ome.zarr", "crops.ome.zarr", "sbs",
                     "sbs_masks", "flatfield")
 
 
-def _run(root, layout):
+def _run(root, layout, **extra):
     root.mkdir()
     settings = {**defaults._settings(root, False, True), "save_png": True,
-                "output_layout": layout}
+                "output_layout": layout, **extra}
     settings.pop("ops_merged_root")
     fixture._write_tiles(root / "tiles", sites=(0, 1))
     run = root / "run"
@@ -87,6 +87,7 @@ def _images_under_images(runs):
     v1, v2 = runs
     assert Layout.of(v1).version == "v1" and Layout.of(v2).version == "v2"
     assert (v1 / "fov.ome.zarr").is_dir()
+    assert not (v2 / "cache").exists() and not (v2 / ".ops_tile_index").exists()
     assert not [name for name in V1_IMAGE_ENTRIES if (v2 / name).exists()]
     assert (v2 / "images" / "fov.ome.zarr" / "zarr.json").is_file()
     assert (v2 / "images" / "crops.ome.zarr").is_dir()
@@ -122,3 +123,30 @@ def _saved_crops_identical(runs):
                if r.get("crop_store"))
     for (p1, m1), (p2, m2) in zip(read_crops(str(v1), rows1), read_crops(str(v2), rows2)):
         assert np.array_equal(p1, p2) and np.array_equal(m1, m2)
+
+
+def test_keep_cache_keeps_the_working_files(tmp_path, models):
+    """With keep_cache the v2 run leaves its tile index under cache/."""
+    run = _run(tmp_path / "keep", "v2", keep_cache=True)
+    assert (run / "cache" / "tile_index").is_dir()
+    assert not (run / ".ops_tile_index").exists()
+
+
+def test_finish_removes_cache_only_after_success_and_keeps_what_is_named(tmp_path):
+    """finish runs only at a successful end; a failed run never calls it, so its cache stays."""
+    from spacr.project_layout import finish, start
+
+    project = tmp_path / "p"
+    start(project, {"output_layout": "v2"})
+    for name in ("tile_index", "decode.zarr", "flatfield_build"):
+        (project / "cache" / name).mkdir(parents=True)
+    assert finish(project, {"keep_cache": True}) == []
+    removed = finish(project, {}, keep=("decode.zarr",))
+    assert sorted(os.path.basename(p) for p in removed) == ["flatfield_build", "tile_index"]
+    assert (project / "cache" / "decode.zarr").is_dir()
+    finish(project, {})
+    assert not (project / "cache").exists()
+    v1 = tmp_path / "v1"
+    (v1 / "fov.ome.zarr").mkdir(parents=True)
+    (v1 / "cache").mkdir()
+    assert finish(v1, {}) == [] and (v1 / "cache").is_dir()

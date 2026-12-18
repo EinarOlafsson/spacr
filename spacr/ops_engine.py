@@ -581,7 +581,10 @@ def _tile_index_cache_folder(destination: str, root: str) -> str:
         base = (os.environ.get("XDG_CACHE_HOME")
                 or os.path.join(os.path.expanduser("~"), ".cache"))
         return os.path.join(base, "spacr", "ops_tile_index")
-    return os.path.join(folder, _TILE_INDEX_CACHE)
+    from .project_layout import Layout
+
+    layout = Layout.of(folder)
+    return layout.tile_index() if layout.is_v2 else os.path.join(folder, _TILE_INDEX_CACHE)
 
 
 def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
@@ -7394,8 +7397,13 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             len(first) * _array_file_nbytes(first[0]) if first else 0,
             settings=settings)
     results = []
+    from .project_layout import Layout as _Layout
+
+    _spill_dir = _Layout.of_db(db).spill()
+    if rule_a is not None and rule_a.get("auto"):
+        os.makedirs(_spill_dir, exist_ok=True)
     spill = (tempfile.TemporaryDirectory(prefix=f".decode_candidates_{well}_",
-                                         dir=os.path.dirname(os.path.abspath(db)))
+                                         dir=_spill_dir)
              if rule_a is not None and rule_a.get("auto") else None)
     try:
         if workers == 1:
@@ -10878,7 +10886,10 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
                     "segmented a second time, corrected. Later runs on {folder} use these maps",
                     plate=plate, fields=len(fields), available=len(pool), wells=len(by_well),
                     folder=destination))
-            build = os.path.join(folder, "build")
+            from .project_layout import Layout
+
+            build = (Layout.of(destination).cache("flatfield_build")
+                     if Layout.of(destination).is_v2 else os.path.join(folder, "build"))
             store = run_db_path(build)
             raw = {**settings, "ops_ph_segment_flatfield": False,
                    "ops_ph_sites": None, "ops_retry_missing": False, "ops_ph_pipeline": False,
@@ -28051,7 +28062,9 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
         from .ops_field_cache import cache_folder_exists
 
         names = set(os.listdir(destination)) if os.path.isdir(destination) else set()
-        store = os.path.join(destination, "decode_cache.zarr")
+        from .project_layout import Layout
+
+        store = Layout.of(destination).decode_cache()
         if os.path.isdir(store):
             names |= {n for n in os.listdir(store) if os.path.isdir(os.path.join(store, n))}
         chosen = sorted(n for n in names
@@ -28871,6 +28884,10 @@ def run_ops(settings: Mapping[str, Any], *,
             with open(os.path.join(destination, f"ops_{phase}_{plate}.json"),
                       "w", encoding="utf-8") as handle:
                 json.dump(out[phase], handle, indent=1, default=str)
+    from .project_layout import finish as _finish_layout
+
+    _finish_layout(destination, settings,
+                   keep=("decode.zarr",) if ops_setting(settings, "ops_store_field_cache") else ())
     return out
 
 
