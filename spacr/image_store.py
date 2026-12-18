@@ -2301,7 +2301,8 @@ def _stack_writer(project: Any, plate: str, *, pixel_size_um: Any = None,
 
 
 def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
-                       channels: Sequence[Any]) -> str:
+                       channels: Sequence[Any],
+                       labels: Optional[Mapping[str, np.ndarray]] = None) -> str:
     """Write one field stack ``(Y, X, C)`` into fov.ome.zarr and commit it (item 0aj P1c).
 
     The channels are stored as one ``(C, Y, X)`` image exactly as acquired
@@ -2313,6 +2314,8 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
     :param name: ``<plate>_<well>_<field>_<time>.npy``.
     :param stack: the field's channels ``(Y, X, C)``.
     :param channels: the channel id of each plane.
+    :param labels: label images to keep with the field, such as those an
+        earlier phase wrote into it; the field is written whole.
     :returns: the field's store key.
     """
     stack = np.asarray(stack)
@@ -2320,7 +2323,7 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
         raise ValueError(f"{name}: a field stack is (Y, X, channels), not {stack.shape}")
     image = np.ascontiguousarray(np.moveaxis(stack, -1, 0))
     _plate, well, field = split_field_name(name)
-    return writer.write_field(well, field, image, None, record={
+    return writer.write_field(well, field, image, labels or None, record={
         "name": os.path.basename(str(name)), "image_planes": STACK_PLANES,
         "stack_dtype": stack.dtype.str, "stack_shape": [int(v) for v in stack.shape],
         "image_dtype": image.dtype.str, "plane_sha256": _plane_hashes(image),

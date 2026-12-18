@@ -5374,7 +5374,7 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
     :raises ValueError: when a written field does not match its checksums.
     """
     from .image_store import (_merged_store_path, _stack_writer, _write_stack_field,
-                              field_key, verify_store)
+                              field_key, read_labels, verify_store)
     from .qt.i18n import tr
 
     if not bool(ops_setting(settings, "ops_sbs_store_pixels")):
@@ -5399,7 +5399,10 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
         if result["frame"] is None:
             continue
         name = _ph_field_name(plate, well, site)
-        _write_stack_field(writer, name, np.moveaxis(result["frame"], 0, -1), names)
+        kept = {label: np.asarray(read_labels(store, label, key=field_key(well, site)))
+                for label in entry.get("labels") or ()}
+        _write_stack_field(writer, name, np.moveaxis(result["frame"], 0, -1), names,
+                           labels=kept)
         written.append(name)
     if written:
         check = verify_store(store, names=written)
@@ -5641,7 +5644,7 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
     """
     import pandas as pd
 
-    from .image_store import PlateWriter, _compact_labels, _merged_store_path
+    from .image_store import PlateWriter, _compact_labels, _merged_store_path, field_key
 
     folder = _sbs_cells_folder(db)
     writer = PlateWriter(folder, plate, store_path=_merged_store_path(folder), shards=True)
@@ -5656,9 +5659,12 @@ def _sbs_store_cells(db: str, plate: str, well: str, options: Mapping[str, Any],
         ids = np.asarray(task["ids"], np.int64).reshape(-1)
         owned = np.asarray(task["owned"], bool).reshape(-1)
         lut = np.concatenate([np.zeros(1, np.int64), ids])
-        writer.write_field(well, site, None, {
-            "sbs_cell": _compact_labels(lut[field["cells"]]),
-            "sbs_nucleus": _compact_labels(lut[field["seeds"]])})
+        masks = {"sbs_cell": _compact_labels(lut[field["cells"]]),
+                 "sbs_nucleus": _compact_labels(lut[field["seeds"]])}
+        if (writer._committed.get(field_key(well, site)) or {}).get("image"):
+            writer.write_labels(well, site, masks, keep_others=False)
+        else:
+            writer.write_field(well, site, None, masks)
         fields += 1
         rows.extend((plate, well, site, int(label), bool(has), int(area), bool(own))
                     for label, has, area, own in zip(ids, field["has_cell"],

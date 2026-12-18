@@ -1875,9 +1875,9 @@ def _patched_rows(data, patches, start: int, path: str):
             continue
         if (name not in data.column_names
                 or not pa.types.is_floating(data.column(name).type)):
-            raise StoreError(f"{path}: {name} is not a float or text column "
-                             "of the part; only float and text values are "
-                             "patched")
+            raise StoreError(f"{path}: {name} is not a float column (nor a "
+                             "text column) of the part; only float and text "
+                             "values are patched")
         column = data.column(name)
         kind = column.type
         array = np.array(column.to_numpy(), dtype="float64")

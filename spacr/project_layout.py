@@ -937,7 +937,9 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
         if parent != root and os.path.isdir(parent):
             _prune(parent, root)
     patched = _rewrite_path_columns(root, _path_rewrites(root, moving))
-    swaps = _restamp_cuts(root, [r for r in records if r[0] in intact]) if patched else {}
+    moved_records = [(plan.get(path, path),) + tuple(rest) for path, *rest in records
+                     if path in intact]
+    swaps = _restamp_cuts(root, moved_records) if patched else {}
     relinked = _rewrite_records(root, plan, _path_rewrites(root, moving, relative=False),
                                 swaps)
     start(root, {LAYOUT_SETTING: V2})
