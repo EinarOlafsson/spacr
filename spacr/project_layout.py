@@ -42,7 +42,8 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 __all__ = [
     "V1", "V2", "LAYOUTS", "IMAGES", "MEASUREMENTS", "SETTINGS", "LOGS",
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
-    "layout_of", "move_plan", "format_plan",
+    "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
+    "requested", "start",
 ]
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
@@ -82,6 +83,10 @@ V2_IMAGE_STORES: Dict[str, str] = {
     "crops": "crops.ome.zarr",
     "illumination": "illumination.ome.zarr",
 }
+
+#: Folder names a ``v2`` project keeps beside its images; an image scan of
+#: the project folder skips them.
+V2_RESERVED = ("images", "measurements", "settings", "logs", "reports", "cache")
 
 #: The top-level entries a ``v2`` project may hold.
 V2_TOP_LEVEL = (IMAGES, MEASUREMENTS, SETTINGS, LOGS, REPORTS, CACHE)
@@ -123,7 +128,7 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("images", IMAGES, KEEP),
     ("fov.ome.zarr", "images/fov.ome.zarr", MOVE),
     ("sbs/fov.ome.zarr", "images/sbs.ome.zarr", MOVE),
-    ("sbs_masks/*.ome.zarr", "images/sbs.ome.zarr", LABELS),
+    ("sbs_masks/*.ome.zarr", "images/labels/sbs_windows/{name}", MOVE),
     ("crop.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("crops.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("flatfield/build", "cache/flatfield_build", CACHE_KIND),
@@ -134,7 +139,7 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("decode_cache.zarr", "cache/decode.zarr", CACHE_KIND),
     (".ops_tile_index", "cache/tile_index", CACHE_KIND),
     ("*/phenotype_masks/*.ome.zarr", "images/fov.ome.zarr", LABELS),
-    ("*/phenotype_rescue/rescue.ome.zarr", "images/fov.ome.zarr", LABELS),
+    ("*/phenotype_rescue/rescue.ome.zarr", "images/labels/rescue/{first}.ome.zarr", MOVE),
     ("*/phenotype_cells/site-*.parquet", "measurements:ops_ph_cells_site", TABLE),
     ("*/phenotype_maskpass/site-*.parquet", "measurements:ops_maskpass_site", TABLE),
     ("*/phenotype_masks/nuclei_per_cell_site-*.parquet",
@@ -164,9 +169,75 @@ def _norm(path: Any) -> str:
 
 
 def _is_v2_images(folder: str) -> bool:
-    """True when ``folder`` holds one of the ``v2`` store names."""
+    """True when ``folder`` is the ``images/`` group of a ``v2`` project
+    (:func:`start` marked it) or holds one of the ``v2`` store names."""
+    if _marked_v2(folder):
+        return True
     return any(os.path.isdir(os.path.join(folder, name))
                for name in V2_IMAGE_STORES.values())
+
+
+def _marked_v2(folder: str) -> bool:
+    """True when ``folder/zarr.json`` is the group :func:`start` writes."""
+    import json
+
+    try:
+        with open(os.path.join(folder, "zarr.json"), encoding="utf-8") as handle:
+            attributes = json.load(handle).get("attributes") or {}
+    except (OSError, ValueError):
+        return False
+    return (attributes.get("spacr") or {}).get("layout") == V2
+
+
+#: The setting that chooses the layout of a new project.
+LAYOUT_SETTING = "output_layout"
+
+#: The layout a new project gets when :data:`LAYOUT_SETTING` is not set.
+DEFAULT_NEW = V1
+
+
+def requested(settings: Any) -> str:
+    """The layout ``settings`` asks a new project to have.
+
+    :param settings: a settings mapping, or None.
+    :returns: :data:`V1` or :data:`V2`.
+    :raises ValueError: for another value.
+    """
+    value = (settings or {}).get(LAYOUT_SETTING) if hasattr(settings or {}, "get") else None
+    value = str(value or DEFAULT_NEW).strip().lower()
+    if value not in LAYOUTS:
+        raise ValueError(f"{LAYOUT_SETTING} must be one of {LAYOUTS}; got {value!r}")
+    return value
+
+
+def start(project: Any, settings: Any = None) -> "Layout":
+    """Fix the layout of a project a run is about to write.
+
+    A project that already holds a layout keeps it, so a resumed run writes
+    where the first one did. A new project gets the layout ``settings``
+    asks for (:data:`LAYOUT_SETTING`, :data:`DEFAULT_NEW` when unset); a
+    ``v2`` project is marked by ``images/zarr.json``, an empty OME-Zarr group
+    whose ``spacr.layout`` attribute is ``v2``.
+
+    :param project: the project folder; created when missing.
+    :param settings: the run settings, or None.
+    :returns: the project's :class:`Layout`.
+    """
+    import json
+
+    wanted = requested(settings)
+    layout = Layout.of(project, wanted)
+    os.makedirs(layout.project, exist_ok=True)
+    if layout.is_v2 and not _marked_v2(layout.images_folder()):
+        folder = layout.images_folder()
+        os.makedirs(folder, exist_ok=True)
+        record = {"zarr_format": 3, "node_type": "group",
+                  "attributes": {"spacr": {"layout": V2}}}
+        temporary = os.path.join(folder, ".zarr.json.tmp")
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, indent=1)
+        os.replace(temporary, os.path.join(folder, "zarr.json"))
+    return layout
 
 
 @dataclass(frozen=True)
@@ -263,13 +334,37 @@ class Layout:
         """
         return self._at(V1_SBS_FOLDER) if not self.is_v2 else self._at(IMAGES)
 
-    def sbs_raw_masks(self) -> str:
-        """The folder of the SBS raw window-mask store (``v1``: ``sbs_masks``).
+    def labels_stores(self, *parts: str) -> str:
+        """The folder of labels-only stores (masks without images of their own):
+        ``images/labels/...`` in ``v2``.
 
-        In ``v2`` the raw masks are labels of :meth:`image_store` ``('sbs')``
-        and this is its folder.
+        :param parts: the subfolders.
         """
-        return self._at(IMAGES) if self.is_v2 else self._at(V1_SBS_MASKS)
+        return self._at(IMAGES, "labels", *[str(p) for p in parts])
+
+    def sbs_raw_masks(self) -> str:
+        """The folder of the SBS raw window-mask stores, one ``<plate>.ome.zarr``
+        each: ``sbs_masks`` in ``v1``, ``images/labels/sbs_windows`` in ``v2``."""
+        return self.labels_stores("sbs_windows") if self.is_v2 else self._at(V1_SBS_MASKS)
+
+    def rescue_store(self, well: str) -> Tuple[str, str]:
+        """``(folder, store name)`` of the labels-only store of one well's rescued cells.
+
+        :param well: the well name.
+        :returns: ``(<well>/phenotype_rescue, 'rescue')`` in ``v1``;
+            ``(images/labels/rescue, <well>)`` in ``v2``. The store is
+            ``<folder>/<name>.ome.zarr``.
+        """
+        if self.is_v2:
+            return self.labels_stores("rescue"), str(well)
+        return self._at(str(well), "phenotype_rescue"), "rescue"
+
+    def illumination_model_folder(self) -> str:
+        """The folder of a Make Masks illumination model:
+        ``illumination`` in ``v1``, ``images/illumination.ome.zarr/model`` in ``v2``."""
+        if self.is_v2:
+            return self._at(IMAGES, V2_IMAGE_STORES["illumination"], "model")
+        return self._at("illumination")
 
     def plate_image_store(self, plate: str) -> str:
         """The per-plate store of the older Measure layout, ``images/<plate>.ome.zarr``.

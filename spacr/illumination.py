@@ -188,6 +188,14 @@ __all__ = [
 #: Settings key namespace and :func:`spacr.settings.register_defaults` key.
 APP_KEY = 'illumination'
 
+
+def _model_folder(project: str) -> str:
+    """The folder a project's illumination model is saved in
+    (:meth:`spacr.project_layout.Layout.illumination_model_folder`)."""
+    from .project_layout import Layout
+
+    return Layout.of(project).illumination_model_folder()
+
 #: Registry key the correction is registered under. Fixed, and always passed
 #: explicitly: the parent process and a spawned worker both register the same
 #: name, and :mod:`spacr.measure_hooks` replaces rather than appends, so a
@@ -3102,8 +3110,7 @@ def enable_illumination_correction(model, *, path: Optional[str] = None,
     else:
         if path is None:
             sources = model.meta.get('src') or []
-            base = (os.path.join(os.path.dirname(str(sources[0])),
-                                 'illumination')
+            base = (_model_folder(os.path.dirname(str(sources[0])))
                     if sources else os.path.join(os.getcwd(), 'illumination'))
             path = os.path.join(base, MODEL_NAME)
         model_path = model.save(path)
@@ -3283,7 +3290,11 @@ def illumination_qc(model: IlluminationModel, src, *,
                                for path in paths]}
     if save_dir is None:
         sources = _source_folders(src)
-        save_dir = os.path.join(os.path.dirname(sources[0]), 'illumination')
+        from .project_layout import Layout
+
+        save_dir = Layout.of(os.path.dirname(sources[0])).reports('illumination')
+        if not Layout.of(os.path.dirname(sources[0])).is_v2:
+            save_dir = os.path.join(os.path.dirname(sources[0]), 'illumination')
 
     report: Dict[str, Any] = {}
     stage = str(stage or '').strip() or None
@@ -3519,8 +3530,7 @@ def prepare_illumination_model(
             "there is nothing to estimate the illumination field from.")
     wanted = (list(channels) if channels is not None
               else list(settings.get('channels') or []))
-    folder = os.path.join(
-        os.path.dirname(_source_folders(source)[0]), 'illumination')
+    folder = _model_folder(os.path.dirname(_source_folders(source)[0]))
     existing = str(settings.get('illumination_model', '') or '').strip()
     vendor = str(settings.get('illumination_vendor_profile', '') or '').strip()
     if existing:

@@ -554,7 +554,9 @@ def _verify_catalog(args):
             held.close()
     except Exception as exc:
         return _fail(args, "verify", exc)
-    images = os.path.isdir(os.path.join(path, "fov.ome.zarr"))
+    from .image_store import _merged_store_path
+
+    images = os.path.isdir(str(_merged_store_path(path)))
     if args.json and not images:
         print(json.dumps({"ok": True, "catalog_files": files}))
     elif not args.json:

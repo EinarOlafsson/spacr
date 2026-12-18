@@ -1450,7 +1450,8 @@ def _split_plates(src, plan, printer=print):
     for line in _describe_plate_split(plan):
         printer(line)
     reserved = {'orig', 'stack', 'masks', 'merged', 'settings', 'measurements', 'qc',
-                'fov.ome.zarr', 'crop.ome.zarr', 'datasets', 'test'}
+                'fov.ome.zarr', 'crop.ome.zarr', 'datasets', 'test',
+                'images', 'logs', 'reports', 'cache'}
     for plate in plan['plates']:
         if (not plate or plate in ('.', '..') or os.sep in plate or '/' in plate
                 or plate in reserved):
@@ -4700,7 +4701,10 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
         if key in recipe_keys or key.startswith(recipe_prefixes)}, default=str))
     stack_path = os.path.join(src, 'stack')
     in_store = _store_settles_originals(settings)
-    receipt_path = os.path.join(src, 'fov.ome.zarr' if in_store else 'stack',
+    from .image_store import _merged_store_path
+
+    receipt_path = os.path.join(str(_merged_store_path(src)) if in_store
+                                else os.path.join(src, 'stack'),
                                 '.spacr_volume_ingest.json')
     existing = _stack_field_stems(stack_path)
     if in_store and os.path.isfile(receipt_path):

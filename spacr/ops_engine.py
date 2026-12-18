@@ -3829,12 +3829,7 @@ def _recorded_cellpose_versions(destination: str) -> Dict[str, str]:
             if version:
                 found[held] = str(version)
     stores = glob.glob(os.path.join(destination, "*", "phenotype_masks", "*.ome.zarr"))
-    from .project_layout import Layout
-
-    if Layout.of(destination).is_v2:
-        stores += [s for s in [Layout.of(destination).image_store("sbs")] if os.path.isdir(s)]
-    else:
-        stores += glob.glob(os.path.join(_objects_raw_folder_in(destination), "*.ome.zarr"))
+    stores += glob.glob(os.path.join(_objects_raw_folder_in(destination), "*.ome.zarr"))
     for store in sorted(stores):
         version = (_store_spacr_attrs(store).get("software") or {}).get("cellpose")
         if version:
@@ -4500,13 +4495,8 @@ def _objects_raw_folder_in(destination: str) -> str:
 
 
 def _objects_raw_store(db: str, plate: str) -> str:
-    """The SBS raw window mask store of one plate: ``sbs_masks/<plate>.ome.zarr``,
-    or ``images/sbs.ome.zarr`` in the ``v2`` layout."""
-    from .project_layout import Layout
-
-    layout = Layout.of_db(db)
-    if layout.is_v2:
-        return layout.image_store("sbs")
+    """The SBS raw window mask store of one plate: ``<raw folder>/<plate>.ome.zarr``
+    (:meth:`spacr.project_layout.Layout.sbs_raw_masks`)."""
     return os.path.join(_objects_raw_folder(db), f"{plate}.ome.zarr")
 
 
@@ -23273,8 +23263,11 @@ def _ph_rescue_path(destination: str, well: str, site: int) -> str:
     from .ops_field_store import holds_labels
     from .well_relocation import resolve_well_path
 
+    from .project_layout import Layout
+
+    store_folder, name = Layout.of(destination).rescue_store(well)
     folder = os.path.join(destination, str(well), "phenotype_rescue")
-    stored = os.path.join(folder, f"{_PH_RESCUE_STORE}.ome.zarr", field_key(well, site))
+    stored = os.path.join(store_folder, f"{name}.ome.zarr", field_key(well, site))
     found = resolve_well_path(destination, str(well), stored)
     if holds_labels(found):
         return found
@@ -23765,8 +23758,11 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                                      & (masks["nuclei"][window] == 0))
                         masks["nuclei"][window][free_here] = top + 1 + len(chosen) + index
                 if rescue_writer is None:
-                    rescue_writer = label_store_writer(rescue_folder, plate, settings,
-                                                       _PH_RESCUE_STORE)
+                    from .project_layout import Layout
+
+                    rescue_writer = label_store_writer(
+                        *Layout.of(destination).rescue_store(well)[:1], plate, settings,
+                        Layout.of(destination).rescue_store(well)[1])
                 path = write_label_field(rescue_writer, well, target, masks)
                 del masks
                 tasks[target] = _ph_measure_task(
@@ -28132,6 +28128,9 @@ def run_ops(settings: Mapping[str, Any], *,
             "the phenotype phases need dst_root, the folder holding the "
             "run's spaCR store (measurements/)"))
     os.makedirs(destination, exist_ok=True)
+    from .project_layout import start as _start_layout
+
+    _start_layout(destination, settings)
     from .ports import run_db_path
 
     db = run_db_path(destination)
@@ -31179,7 +31178,9 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
     if image_format == "ome-zarr":
         from .image_store import _merged_writer, _write_merged_field
 
-        merged_store = os.path.join(dst, "fov.ome.zarr")
+        from .image_store import _merged_store_path
+
+        merged_store = str(_merged_store_path(dst))
         if os.path.isdir(merged_store):
             shutil.rmtree(merged_store)
         store_writer = _merged_writer(dst, sample, layout)

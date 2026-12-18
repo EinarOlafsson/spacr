@@ -724,7 +724,7 @@ class CropPoolWriter:
                  mask_dtype: Any = np.bool_,
                  crops_per_shard: int = DEFAULT_CROPS_PER_SHARD,
                  attributes: Optional[Mapping[str, Any]] = None,
-                 store_name: Any = CROP_STORE_NAME):
+                 store_name: Any = None):
         """Open the well's crop store and start an empty shard buffer."""
         from .ome_zarr import require_zarr
         from .store import _encoded
@@ -740,6 +740,8 @@ class CropPoolWriter:
             from .qt.i18n import tr
             raise ValueError(tr("Crop mask_dtype must be bool or uint8."))
         self.crops_per_shard = max(1, int(crops_per_shard))
+        if store_name is None:
+            store_name = _new_crop_store_name(project)
         self.relative = (Path(store_name) / f"plate={_encoded(plate)}"
                          / f"well={_encoded(well)}")
         self.path = self.project / self.relative
@@ -1497,7 +1499,17 @@ def class_dir(project: Any, plate: str, well: str, object_type: str) -> Path:
     found = [Path(project) / root / f"plate={_encoded(plate)}"
              / f"well={_encoded(well)}{suffix}" / str(object_type)
              for root, suffix in _CROP_ROOTS]
-    return next((path for path in found if path.exists()), found[0])
+    fallback = (Path(project) / _new_crop_store_name(project) / f"plate={_encoded(plate)}"
+                / f"well={_encoded(well)}" / str(object_type))
+    return next((path for path in found if path.exists()), fallback)
+
+
+def _new_crop_store_name(project: Any) -> str:
+    """The crop store new crops of ``project`` go to, relative to it:
+    ``crop.ome.zarr``, or ``images/crops.ome.zarr`` in the ``v2`` layout."""
+    from .project_layout import Layout
+
+    return Layout.of(project).crop_store_name()
 
 
 #: The former private name, kept for existing callers.

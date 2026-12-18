@@ -565,6 +565,13 @@ def preprocess_generate_masks(settings):
     if settings.get('dry_run', False):
         from .validate import run_preflight
         return run_preflight(settings, 'mask')
+    from .project_layout import requested as _requested_layout, start as _start_layout
+
+    if _requested_layout(settings) != 'v1':
+        for _project in (settings['src'] if isinstance(settings.get('src'), list)
+                         else [settings.get('src')]):
+            if _project and os.path.isdir(str(_project)):
+                _start_layout(str(_project), settings)
 
     from .object import (_eval_diameter, generate_organelle_masks_sam,
                          generate_cellpose_masks_sam)
@@ -1276,7 +1283,8 @@ _WATCH_KEY_GROUPS = ('plateID', 'wellID', 'timeID', 'fieldID')
 _WATCH_OUTPUT_DIRS = frozenset({_WATCH_DIR, 'orig', 'stack', 'masks', 'merged',
                                'measurements', 'results', 'test',
                                'fov.ome.zarr', 'crop.ome.zarr',
-                               'crops.ome.zarr', 'datasets'})
+                               'crops.ome.zarr', 'datasets', 'images', 'settings',
+                               'logs', 'reports', 'cache'})
 
 
 from .settings_replay import (  # noqa: E402  item 1119: no torch for settings replay
