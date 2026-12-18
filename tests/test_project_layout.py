@@ -89,7 +89,8 @@ def test_v2_project_resolves_to_images_measurements_and_cache(tmp_path):
     sbs = os.path.join(p, "images", "sbs.ome.zarr")
     assert oe._sbs_cells_folder(db) == sbs
     assert str(_merged_store_path(oe._sbs_cells_folder(db))) == sbs
-    assert oe._objects_raw_store(db, "P1") == sbs
+    assert oe._objects_raw_store(db, "P1") == os.path.join(
+        p, "images", "labels", "sbs_windows", "P1.ome.zarr")
     assert results_folder(db, "ops_decode") == os.path.join(p, "reports", "ops_decode")
     assert layout.crop_store() == os.path.join(p, "images", "crops.ome.zarr")
     assert layout.measurements() == os.path.join(p, "measurements")
@@ -161,7 +162,7 @@ def test_move_plan_places_every_entry_and_moves_nothing(tmp_path):
     rows = {r["source"]: r for r in pl.move_plan(root)}
     assert rows["fov.ome.zarr"]["target"] == "images/fov.ome.zarr"
     assert rows["sbs/fov.ome.zarr"]["target"] == "images/sbs.ome.zarr"
-    assert rows["sbs_masks/P1.ome.zarr"]["kind"] == pl.LABELS
+    assert rows["sbs_masks/P1.ome.zarr"]["target"] == "images/labels/sbs_windows/P1.ome.zarr"
     assert rows["crop.ome.zarr"]["target"] == "images/crops.ome.zarr"
     assert rows["decode_cache.zarr"]["target"] == "cache/decode.zarr"
     assert rows["flatfield/flat_maps.zarr"] == dict(
@@ -169,7 +170,7 @@ def test_move_plan_places_every_entry_and_moves_nothing(tmp_path):
         target="images/illumination.ome.zarr/flatfield/flat_maps.zarr", kind=pl.MOVE)
     assert rows["flatfield/build"]["kind"] == pl.CACHE_KIND
     assert rows["A1/phenotype_cells/site-1.parquet"]["target"] == "measurements:ops_ph_cells_site"
-    assert rows["A1/phenotype_rescue/rescue.ome.zarr"]["kind"] == pl.LABELS
+    assert rows["A1/phenotype_rescue/rescue.ome.zarr"]["target"] == "images/labels/rescue/A1.ome.zarr"
     assert rows["ops_phenotype_cells_A1.parquet"]["target"] == "measurements:ops_phenotype_cells"
     assert rows["ops_genes_P1.csv"]["kind"] == pl.REPORT
     assert rows["results"]["target"] == "reports"

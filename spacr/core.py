@@ -1283,8 +1283,7 @@ _WATCH_KEY_GROUPS = ('plateID', 'wellID', 'timeID', 'fieldID')
 _WATCH_OUTPUT_DIRS = frozenset({_WATCH_DIR, 'orig', 'stack', 'masks', 'merged',
                                'measurements', 'results', 'test',
                                'fov.ome.zarr', 'crop.ome.zarr',
-                               'crops.ome.zarr', 'datasets', 'images', 'settings',
-                               'logs', 'reports', 'cache'})
+                               'crops.ome.zarr', 'datasets'})
 
 
 from .settings_replay import (  # noqa: E402  item 1119: no torch for settings replay
