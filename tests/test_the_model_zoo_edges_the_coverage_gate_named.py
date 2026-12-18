@@ -13,6 +13,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import shutil
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -187,6 +189,12 @@ def _two_class_stand_in(tmp_path):
                                            x.shape[3])}
 
     path = tmp_path / "two_class.pt"
+    if not hasattr(torch.jit, "script"):
+        # torch 2.16 removed torch.jit.script but still loads TorchScript:
+        # use the same module, saved by an older torch.
+        shutil.copyfile(Path(__file__).parent / "data" / "torchscript_standins_691"
+                        / "two_class_standin.pt", path)
+        return path
     torch.jit.script(Net()).save(str(path))
     return path
 

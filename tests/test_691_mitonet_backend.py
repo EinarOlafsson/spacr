@@ -5,6 +5,7 @@ an opener that never touches the network, and the network on a tiny
 TorchScript stand-in with MitoNet's three outputs.
 """
 import hashlib
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -125,6 +126,12 @@ def _stand_in(tmp_path):
                                            x.shape[3])}
 
     path = tmp_path / "standin.pt"
+    if not hasattr(torch.jit, "script"):
+        # torch 2.16 removed torch.jit.script but still loads TorchScript:
+        # use the same module, saved by an older torch.
+        shutil.copyfile(Path(__file__).parent / "data" / "torchscript_standins_691"
+                        / "mitonet_standin.pt", path)
+        return path
     torch.jit.script(Net()).save(str(path))
     return path
 
