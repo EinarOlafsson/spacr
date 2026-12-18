@@ -86,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(store_diff_main(arguments[1:]))
 
+    if arguments[:2] == ["convert", "sbs-to-zarr"]:
+        from .ops_engine import sbs_to_zarr_main
+
+        return int(sbs_to_zarr_main(arguments[2:]))
+
     if arguments[:1] == ["crops"]:
         from .crops import crops_main
 

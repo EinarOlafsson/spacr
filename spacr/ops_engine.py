@@ -1799,6 +1799,18 @@ def _read_plane(source: Optional[Tuple[str, Optional[int]]],
     queued plate runs record the other three's sharpness so that stays a
     choice somebody made rather than one nobody noticed.
     """
+    array = _read_plane_raw(source, unreadable)
+    return None if array is None else array.astype(np.float32)
+
+
+def _read_plane_raw(source: Optional[Tuple[str, Optional[int]]],
+                    unreadable: Optional[list] = None) -> Optional[np.ndarray]:
+    """One 2-D plane as :func:`_read_plane` reads it, in the dtype the file stores.
+
+    :param source: ``(path, plane)`` from :func:`_plane_sources`, or None.
+    :param unreadable: a list to append ``(path, reason)`` to on failure.
+    :returns: the plane, or None.
+    """
     if source is None:
         return None
     path, plane = source
@@ -1821,7 +1833,7 @@ def _read_plane(source: Optional[Tuple[str, Optional[int]]],
         array = np.take(array, plane, axis=axis)
     while array.ndim > 2:
         array = array[0]
-    return array.astype(np.float32)
+    return np.ascontiguousarray(array)
 
 
 def _largest_component(edges: Mapping[Tuple[int, int], object],
@@ -5305,6 +5317,228 @@ def _sbs_reused_report(db: str, plate: str, well: str, options: Mapping[str, Any
             "nuclei_with_cell": int(kept["has_cell"].sum())}
 
 
+def _sbs_channel_names(cycle_files: Mapping[int, Any], site: int) -> List[Tuple[int, str]]:
+    """``(cycle, channel)`` of every SBS plane of one site, cycle then channel name order."""
+    out = []
+    for cycle in sorted(int(c) for c in cycle_files):
+        for name in sorted(_plane_sources(cycle_files[cycle].get(site, {}) or {})):
+            out.append((cycle, name))
+    return out
+
+
+def _sbs_field_frame(task: Mapping[str, Any]) -> Dict[str, Any]:
+    """The SBS planes of one site, each exactly as its tile holds it: ``(C, Y, X)``.
+
+    :param task: ``site`` and ``files`` (``[(cycle, channel, (path, plane))]``).
+    :returns: ``site``, ``unreadable`` and ``frame`` (None when a plane is
+        missing or unreadable, or the planes differ in size or dtype).
+    """
+    unreadable: list = []
+    planes = []
+    for _cycle, _channel, source in task["files"]:
+        plane = _read_plane_raw(source, unreadable)
+        if plane is None:
+            return {"site": task["site"], "frame": None, "unreadable": unreadable}
+        planes.append(plane)
+    if not planes or len({(p.shape, p.dtype.str) for p in planes}) != 1:
+        unreadable.append((str(task["files"][0][2][0]) if task["files"] else "",
+                           "SBS planes differ in size or dtype"))
+        return {"site": task["site"], "frame": None, "unreadable": unreadable}
+    return {"site": task["site"], "frame": np.stack(planes), "unreadable": unreadable}
+
+
+def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, Any],
+                      settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """Write every SBS cycle x channel plane of a well into the SBS image store.
+
+    The store is the one the SBS cell masks go to (:func:`_sbs_cells_folder`:
+    ``sbs/fov.ome.zarr``, or ``images/sbs.ome.zarr`` in the ``v2`` layout),
+    through the writer the phenotype fields use
+    (:func:`spacr.image_store._write_stack_field`): one field per site, its
+    channels named ``c<cycle>_<channel>``, every plane stored exactly as the
+    tile holds it (values and dtype) with its sha256 recorded and checked
+    after the write. A field already stored with the same channels is not
+    read again. The tiles are kept; with ``ops_sbs_keep_raw`` False the run
+    deletes them after the well's decode (:func:`_sbs_release_raw`).
+
+    :param db: the run's measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param cycle_files: ``cycle -> site -> {channel token: path}``.
+    :param settings: read for ``ops_sbs_store_pixels``.
+    :returns: ``store``, ``written``, ``skipped``, ``unreadable``; empty
+        when ``ops_sbs_store_pixels`` is off.
+    :raises ValueError: when a written field does not match its checksums.
+    """
+    from .image_store import (_merged_store_path, _stack_writer, _write_stack_field,
+                              field_key, verify_store)
+    from .qt.i18n import tr
+
+    if not bool(ops_setting(settings, "ops_sbs_store_pixels")):
+        return {}
+    project = _sbs_cells_folder(db)
+    writer = _stack_writer(project, plate)
+    store = str(_merged_store_path(project))
+    sites = sorted({int(s) for files in cycle_files.values() for s in (files or {})})
+    report: Dict[str, Any] = {"store": store, "written": 0, "skipped": 0, "unreadable": []}
+    written = []
+    for site in sites:
+        order = _sbs_channel_names(cycle_files, site)
+        names = [f"c{cycle}_{channel}" for cycle, channel in order]
+        entry = writer._committed.get(field_key(well, site)) or {}
+        if entry.get("image") and entry.get("source_channels") == names:
+            report["skipped"] += 1
+            continue
+        files = [(cycle, channel, _plane_sources(cycle_files[cycle].get(site, {}))[channel])
+                 for cycle, channel in order]
+        result = _sbs_field_frame({"site": site, "files": files})
+        report["unreadable"].extend(result["unreadable"])
+        if result["frame"] is None:
+            continue
+        name = _ph_field_name(plate, well, site)
+        _write_stack_field(writer, name, np.moveaxis(result["frame"], 0, -1), names)
+        written.append(name)
+    if written:
+        check = verify_store(store, names=written)
+        problems = check["mismatches"] + check["unrecorded"]
+        if problems:
+            raise ValueError(tr("{store}: the SBS fields written do not match their "
+                                "checksums: {problems}", store=store, problems=problems[:5]))
+    report["written"] = len(written)
+    return report
+
+
+def _sbs_release_raw(db: str, plate: str, well: str, cycle_files: Mapping[int, Any],
+                     settings: Mapping[str, Any]) -> int:
+    """Delete the SBS tiles of a decoded well whose fields the SBS store holds whole.
+
+    Only with ``ops_sbs_store_pixels`` on and ``ops_sbs_keep_raw`` off, and
+    only for a field whose stored planes match their recorded checksums and
+    whose channels are the tiles' channels; a later decode of the well then
+    needs the tiles again.
+
+    :returns: the number of tiles deleted.
+    """
+    from .image_store import _merged_store_path, _stack_writer, field_key, verify_store
+
+    if (not bool(ops_setting(settings, "ops_sbs_store_pixels"))
+            or bool(ops_setting(settings, "ops_sbs_keep_raw"))):
+        return 0
+    project = _sbs_cells_folder(db)
+    writer = _stack_writer(project, plate)
+    store = str(_merged_store_path(project))
+    deleted = 0
+    sites = sorted({int(s) for files in cycle_files.values() for s in (files or {})})
+    for site in sites:
+        order = _sbs_channel_names(cycle_files, site)
+        entry = writer._committed.get(field_key(well, site)) or {}
+        if not (entry.get("image") and entry.get("source_channels")
+                == [f"c{cycle}_{channel}" for cycle, channel in order]):
+            continue
+        check = verify_store(store, names=[_ph_field_name(plate, well, site)])
+        if check["mismatches"] or check["unrecorded"]:
+            continue
+        for path in sorted({_plane_sources(cycle_files[c].get(site, {}))[n][0]
+                            for c, n in order}):
+            if os.path.isfile(path):
+                os.remove(path)
+                deleted += 1
+    return deleted
+
+
+def sbs_to_zarr(project: str, *, wells: Optional[Sequence[str]] = None,
+                settings: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Store the SBS pixels of an OPS run that was processed without them.
+
+    Reads the run's settings (``ops_run_record.json``, or ``settings``), the
+    sequencing tiles it used (``genotype_source``) and writes them with
+    :func:`_sbs_store_fields`. The raw tiles are kept. Every stored field is
+    then read back and compared, plane for plane, with its tile.
+
+    :param project: the OPS run folder (``dst_root``).
+    :param wells: the wells to store; every well of the tiles when None.
+    :param settings: the run settings; the run record's when None.
+    :returns: ``wells`` (per well the :func:`_sbs_store_fields` report and
+        ``compared``, the planes found identical) and ``store``.
+    :raises ValueError: without settings or tiles, or when a stored plane
+        differs from its tile.
+    """
+    from .image_store import field_key
+    from .ome_zarr import require_zarr
+    from .ports import run_db_path
+    from .qt.i18n import tr
+
+    zarr = require_zarr()
+
+    if settings is None:
+        runs = list((read_run_record(project) or {}).get("runs") or [])
+        if not runs:
+            raise ValueError(tr("{path} has no {record}; pass the run settings",
+                                path=project, record=RUN_RECORD))
+        settings = dict(runs[-1].get("settings") or {})
+    settings = {**dict(settings), "ops_sbs_store_pixels": True, "ops_sbs_keep_raw": True}
+    root = settings.get("genotype_source")
+    if not root or not os.path.isdir(str(root)):
+        raise ValueError(tr("genotype_source of {path} is not a folder: {root}",
+                            path=project, root=root))
+    index = _index_tiles(str(root), "cycled")
+    if not index:
+        raise ValueError(tr("no SBS tiles under {root}", root=root))
+    plate = str(settings.get("plate") or os.path.basename(os.path.normpath(str(root))))
+    db = run_db_path(project)
+    out: Dict[str, Any] = {"wells": {}}
+    for well in sorted(index) if wells is None else [str(w) for w in wells]:
+        cycle_files = index[well]
+        report = _sbs_store_fields(db, plate, well, cycle_files, settings)
+        compared = 0
+        for site in sorted({int(s) for f in cycle_files.values() for s in f}):
+            order = _sbs_channel_names(cycle_files, site)
+            files = [(c, n, _plane_sources(cycle_files[c].get(site, {}))[n]) for c, n in order]
+            raw = _sbs_field_frame({"site": site, "files": files})["frame"]
+            if raw is None:
+                continue
+            stored = np.asarray(zarr.open_array(
+                os.path.join(report["store"], field_key(well, site), "0"), mode="r")[...])
+            if stored.size == raw.size:
+                stored = stored.reshape(raw.shape)
+            if stored.dtype != raw.dtype or not np.array_equal(stored, raw):
+                raise ValueError(tr("{well} site {site}: the stored SBS planes differ from "
+                                    "the tiles", well=well, site=site))
+            compared += raw.shape[0]
+        out["wells"][well] = {**report, "compared": compared}
+        out["store"] = report["store"]
+    return out
+
+
+def sbs_to_zarr_main(argv: Optional[Sequence[str]] = None) -> int:
+    """``spacr convert sbs-to-zarr <project> [--wells A1,B2]``: :func:`sbs_to_zarr`.
+
+    :param argv: the arguments after ``sbs-to-zarr``.
+    :returns: 0 when every stored plane equals its tile, 2 otherwise.
+    """
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        prog="spacr convert sbs-to-zarr",
+        description="Store the SBS pixels of a processed OPS run in its SBS image "
+                    "store, byte-identical to the tiles, which are kept.")
+    parser.add_argument("project", help="the OPS run folder (dst_root)")
+    parser.add_argument("--wells", default=None, help="wells, comma separated (default: all)")
+    args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    wells = [w for w in (args.wells or "").split(",") if w] or None
+    try:
+        report = sbs_to_zarr(args.project, wells=wells)
+    except (ValueError, OSError) as error:
+        print(f"spacr convert sbs-to-zarr: {error}", file=sys.stderr)
+        return 2
+    for well, entry in report["wells"].items():
+        print(f"{well}: {entry.get('written', 0)} fields written, "
+              f"{entry.get('skipped', 0)} already stored, {entry['compared']} planes "
+              "identical to their tiles")
+    return 0
+
+
 def _sbs_cells_folder(db: str) -> str:
     """The project folder whose ``fov.ome.zarr`` holds the SBS cell masks, or
     the SBS store itself, ``images/sbs.ome.zarr``, in the ``v2`` layout."""
@@ -6925,6 +7159,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     gate = objects_ready(db)
     if not gate:
         raise ValueError(gate.reason)
+    if not cells_only and not ops_setting(settings, "ops_decode_revote"):
+        _sbs_store_fields(db, plate, well, cycle_files, settings)
     placements, shape = _placements(db, plate, well)
     origin_rule = tile_origin_rule(ops_setting(settings, "ops_tile_origin"))
     skipped_sites = unplaced_sites(cycle_files, placements)
@@ -28431,6 +28667,7 @@ def run_ops(settings: Mapping[str, Any], *,
             report["decode"] = _decode(db, plate, well, cycle_files, reference,
                                        settings, gpu, barcodes,
                                        cells_stored="sbs_cells" in phases)
+            _sbs_release_raw(db, plate, well, cycle_files, settings)
             if "ops_sites" in report:
                 _name_sites_in_reports(report["decode"], report["ops_sites"])
         segment, measure = "ph_segment" in phases, "ph_measure" in phases

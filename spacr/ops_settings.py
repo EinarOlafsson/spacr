@@ -389,6 +389,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_never_barcode_sets": "n1_n2",
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
+    "ops_sbs_store_pixels": True,
+    "ops_sbs_keep_raw": True,
     "ops_decode_revote": False,
     "ops_store_values_raw": False,
     "ops_read_cache_floor": 100.0,
@@ -1160,6 +1162,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_never_barcode_sets": str,
     "ops_decode_skip_unplaced_sites": bool,
     "ops_store_field_cache": bool,
+    "ops_sbs_store_pixels": bool,
+    "ops_sbs_keep_raw": bool,
     "ops_decode_revote": bool,
     "ops_store_values_raw": bool,
     "ops_read_cache_floor": (float, int),
@@ -1626,6 +1630,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
         "ops_store_field_cache", "ops_store_values_raw", "ops_read_cache_floor",
+        "ops_sbs_store_pixels", "ops_sbs_keep_raw",
         "ops_decode_revote",
     ],
     "Base calling": [
@@ -5119,6 +5124,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Decode only the sites the stitch placed and list the "
         "others in the decode and FDR reports. Off stops the well with an "
         "error when a site was not placed. Default True.",
+    "ops_sbs_store_pixels":
+        "(bool) - Write every SBS cycle and channel plane of each field into "
+        "the SBS image store (sbs/fov.ome.zarr, or images/sbs.ome.zarr in the "
+        "v2 layout), exactly as the tiles hold it, beside the SBS masks. "
+        "Default True.",
+    "ops_sbs_keep_raw":
+        "(bool) - Keep the SBS tiles after their planes are stored and checked. "
+        "Off deletes the tiles of each field after the well is decoded, once the "
+        "stored field matches its checksums; a later decode then needs them back. "
+        "Default True.",
     "ops_store_field_cache":
         "(bool) - Under the new decode rules, write each field's decode "
         "evidence -- every spot, its intensities, its two nearest nuclei "
