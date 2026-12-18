@@ -783,7 +783,7 @@ def _rewrite_path_columns(root: str, pairs: List[Tuple[str, str]]) -> List[str]:
     store_root = os.path.join(root, MEASUREMENTS)
     from . import store
 
-    if not os.path.isfile(os.path.join(store_root, store.CATALOG)):
+    if not _has_catalog(root):
         return []
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -831,12 +831,19 @@ def _cut_records(root: str) -> List[Tuple[str, str, str, Dict[str, Any]]]:
     return found
 
 
+def _has_catalog(root: str) -> bool:
+    """True when the project's measurement store has its catalog."""
+    from .store import CATALOG
+
+    return os.path.isfile(os.path.join(root, MEASUREMENTS, CATALOG))
+
+
 def _cut_matches(root: str, plate: str, well: str, done: Mapping[str, Any]) -> bool:
     """True when a cut record's ``index_sha256`` is that of the rows in the store now."""
     from .crops import _cut_identity
 
     recorded = done.get("index_sha256")
-    if recorded is None:
+    if recorded is None or not _has_catalog(root):
         return False
     found = _cut_identity(os.path.join(root, MEASUREMENTS), plate, well,
                           done.get("options") or {})
@@ -903,6 +910,9 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
     if taken or clashes:
         raise FileExistsError(f"reorganize would overwrite {(taken or clashes)[0]}; "
                               "nothing was moved")
+    records = _cut_records(root)
+    intact = [path for path, plate, well, done in records
+              if _cut_matches(root, plate, well, done)]
     before = {src: _md5(src) for src in plan}
     for row in moving:
         full = os.path.join(root, *row["source"].split("/"))
@@ -926,9 +936,6 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
         parent = os.path.dirname(os.path.join(root, *row["source"].split("/")))
         if parent != root and os.path.isdir(parent):
             _prune(parent, root)
-    records = _cut_records(root)
-    intact = [path for path, plate, well, done in records
-              if _cut_matches(root, plate, well, done)]
     patched = _rewrite_path_columns(root, _path_rewrites(root, moving))
     swaps = _restamp_cuts(root, [r for r in records if r[0] in intact]) if patched else {}
     relinked = _rewrite_records(root, plan, _path_rewrites(root, moving, relative=False),

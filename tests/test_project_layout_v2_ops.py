@@ -198,7 +198,7 @@ def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
 
     records = _cut_records(str(old))
     assert records and all(
-        _crops_intact(str(old / "images" / "crops.ome.zarr"), plate, well,
+        _crops_intact(str(old), plate, well,
                       str(old / "measurements"), done)
         for _path, plate, well, done in records)
     assert reorganize(old)["moved"] == 0

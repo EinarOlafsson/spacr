@@ -197,8 +197,25 @@ def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     assert pl.Layout.of(root).version == pl.V2
     assert (root / "images" / "fov.ome.zarr").is_dir() and not (root / "fov.ome.zarr").exists()
     assert all((root / s).exists() for s in staying)
+    layout = pl.Layout.of(root)
+    assert os.path.isfile(os.path.join(layout.illumination(), "flat_info.json"))
+    assert os.path.isfile(os.path.join(layout.illumination(), "flat_maps.zarr", "zarr.json"))
+    assert (root / "images" / "sbs.ome.zarr" / "zarr.json").is_file()
+    assert (root / "images" / "labels" / "sbs_windows" / "P1.ome.zarr").is_dir()
+    assert (root / "images" / "labels" / "rescue" / "A1.ome.zarr").is_dir()
+    assert (root / "cache" / "flatfield_build").is_dir() and (root / "reports" / "ops_report").is_dir()
+    assert not any((root / n).exists() for n in ("sbs", "sbs_masks", "flatfield", "results"))
     assert main(["reorganize", str(root), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["moved"] == 0
+
+
+def test_reorganize_refuses_to_overwrite_and_moves_nothing(tmp_path):
+    root = _v1_ops_run(tmp_path / "run")
+    (root / "images" / "crops.ome.zarr").mkdir(parents=True)
+    (root / "images" / "crops.ome.zarr" / "zarr.json").write_bytes(b"{}")
+    with pytest.raises(FileExistsError):
+        pl.reorganize(root)
+    assert (root / "fov.ome.zarr").is_dir() and (root / "crop.ome.zarr").is_dir()
 
 
 #: Path joins naming a layout folder literally, per module, when
