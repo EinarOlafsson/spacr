@@ -1850,8 +1850,10 @@ def _patched_rows(data, patches, start: int, path: str):
     :param patches: ``column -> (rows, values)``, part rows and values.
     :param start: the part row of ``data``'s first row.
     :param path: the part, for the message.
-    :raises StoreError: when a patched column is not a float column of the
-        part, or a value is beyond the range of its type.
+    :raises StoreError: when a patched column is neither a float nor a text
+        column of the part, or a value is beyond the range of its type. A
+        text column takes the values as given (``spacr store reorganize``
+        rewrites path columns this way).
     """
     pa = _require("pyarrow")
     for name, (rows, values) in patches.items():
@@ -1859,10 +1861,23 @@ def _patched_rows(data, patches, start: int, path: str):
         here = (rows >= start) & (rows < start + data.num_rows)
         if not here.any():
             continue
+        if name in data.column_names and (
+                pa.types.is_string(data.column(name).type)
+                or pa.types.is_large_string(data.column(name).type)):
+            column = data.column(name)
+            texts = column.to_pylist()
+            for row, value in zip(rows[here] - start,
+                                  np.asarray(values, dtype=object)[here]):
+                texts[int(row)] = None if value is None else str(value)
+            data = data.set_column(data.schema.get_field_index(name),
+                                   data.schema.field(name),
+                                   pa.array(texts, column.type))
+            continue
         if (name not in data.column_names
                 or not pa.types.is_floating(data.column(name).type)):
-            raise StoreError(f"{path}: {name} is not a float column of the "
-                             "part; only float values are patched")
+            raise StoreError(f"{path}: {name} is not a float or text column "
+                             "of the part; only float and text values are "
+                             "patched")
         column = data.column(name)
         kind = column.type
         array = np.array(column.to_numpy(), dtype="float64")

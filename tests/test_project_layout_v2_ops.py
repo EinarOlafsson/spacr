@@ -11,6 +11,7 @@ back bit-identical.
 from __future__ import annotations
 
 import glob
+import re
 import os
 
 import numpy as np
@@ -150,3 +151,96 @@ def test_finish_removes_cache_only_after_success_and_keeps_what_is_named(tmp_pat
     (v1 / "fov.ome.zarr").mkdir(parents=True)
     (v1 / "cache").mkdir()
     assert finish(v1, {}) == [] and (v1 / "cache").is_dir()
+
+
+def _file_md5s(folder):
+    import hashlib
+
+    found = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file():
+            found[str(path.relative_to(folder))] = hashlib.md5(path.read_bytes()).hexdigest()
+    return found
+
+
+def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
+    """A v1 run moved by ``spacr store reorganize`` holds what a v2 run writes:
+    the same files outside measurements/ and cache/, byte for byte, the same
+    store tables with no path left to strip, and the same saved crops."""
+    from spacr.project_layout import reorganize
+
+    old, native = _run(tmp_path / "v1", "v1"), _run(tmp_path / "v2", "v2")
+    images_before = _file_md5s(old / "fov.ome.zarr")
+    done = reorganize(old)
+    assert done["moved"] > 0 and done["patched"]
+    assert Layout.of(old).version == "v2"
+    assert _file_md5s(old / "images" / "fov.ome.zarr") == images_before
+    assert (old / "cache" / "tile_index").exists() and not (old / ".ops_tile_index").exists()
+    skip = ("measurements", "cache")
+    mine = {k: v for k, v in _file_md5s(old).items() if k.split("/")[0] not in skip}
+    theirs = {k: v for k, v in _file_md5s(native).items() if k.split("/")[0] not in skip}
+    assert sorted(mine) == sorted(theirs)
+    differ = sorted(k for k in mine if mine[k] != theirs[k])
+    assert all(k.endswith(".json") for k in differ), differ
+    for key in differ:
+        a, b = _flat(_record(old / key, old)), _flat(_record(native / key, native))
+        assert a == b, (key, {k: (a.get(k), b.get(k)) for k in set(a) | set(b)
+                              if a.get(k) != b.get(k)})
+    first, second = _tables(old), _tables(native)
+    raw = {name: store_read(old, name) for name in first}
+    assert sorted(first) == sorted(second)
+    for name in first:
+        pd.testing.assert_frame_equal(raw[name], store_read(native, name), check_exact=True,
+                                      obj=name)
+    _saved_crops_identical((native, old))
+    from spacr.crops import _crops_intact
+    from spacr.project_layout import _cut_records
+
+    records = _cut_records(str(old))
+    assert records and all(
+        _crops_intact(str(old / "images" / "crops.ome.zarr"), plate, well,
+                      str(old / "measurements"), done)
+        for _path, plate, well, done in records)
+    assert reorganize(old)["moved"] == 0
+
+
+#: Record fields that differ between any two runs (clocks, timings, hosts)
+#: and the layout setting itself.
+_VOLATILE = re.compile(r"(time|_at$|^at$|elapsed|seconds|duration|pid|host|started|finished|date|stamp|wall|commit|version|rss|memory|_gb$|^run_id$|^output_layout$)", re.I)
+
+
+def _record(path, run):
+    """A JSON record with its clock fields dropped and the run folder written as ``<run>``."""
+    import json
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {k: clean(v) for k, v in value.items() if not _VOLATILE.search(str(k))}
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        if isinstance(value, str):
+            return value.replace(str(run.parent), "<run>")
+        return value
+
+    return clean(json.loads(path.read_text()))
+
+
+def _flat(value, prefix=""):
+    """A nested record as ``{dotted key: leaf}``."""
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            out.update(_flat(v, f"{prefix}{k}."))
+        return out
+    if isinstance(value, list):
+        out = {}
+        for i, v in enumerate(value):
+            out.update(_flat(v, f"{prefix}{i}."))
+        return out
+    return {prefix.rstrip("."): repr(value)}
+
+
+def store_read(run, name):
+    from spacr import store
+
+    return store.read_frame(str(run / "measurements"), table=name)

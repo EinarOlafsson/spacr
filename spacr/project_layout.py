@@ -33,17 +33,18 @@ alone is that older layout and is read as ``v1``
 """
 from __future__ import annotations
 
+import glob
 import fnmatch
 import hashlib
 import os
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
 
 __all__ = [
     "V1", "V2", "LAYOUTS", "IMAGES", "MEASUREMENTS", "SETTINGS", "LOGS",
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
-    "requested", "start", "finish", "KEEP_CACHE_SETTING",
+    "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize",
 ]
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
@@ -627,11 +628,313 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
             size += os.path.getsize(path)
             if md5:
                 lines.append(f"{os.path.relpath(path, root)} {_md5(path)}")
-        md5 = (hashlib.md5("\n".join(lines).encode("utf-8")).hexdigest()
-               if md5 else None)
+        digest = (hashlib.md5("\n".join(lines).encode("utf-8")).hexdigest()
+                  if md5 else None)
         rows.append({"source": relative, "target": target, "kind": kind,
-                     "files": len(files), "bytes": size, "md5": md5})
+                     "files": len(files), "bytes": size, "md5": digest,
+                     "action": "move" if _moves(relative, target, kind) else "stay"})
     return rows
+
+
+def _moves(source: str, target: str, kind: str) -> bool:
+    """True for a plan entry :func:`reorganize` moves now.
+
+    Image stores, flat maps and labels-only stores (``move``), working files
+    (``cache``, except lock files and the per-well decode folders a ``v2``
+    run still keeps in the well folder) and the ``results`` and
+    ``illumination`` report folders move. Tables, per-well working files,
+    root records and exports stay where a ``v2`` run of this version writes
+    them too.
+    """
+    if not target or target.startswith(MEASUREMENTS + ":"):
+        return False
+    if kind == MOVE:
+        return True
+    if kind == CACHE_KIND:
+        return not (source.endswith(".lock") or fnmatch.fnmatchcase(source, "*/decode_cache"))
+    if kind == REPORT:
+        return source == V1_RESULTS or source.startswith("illumination/")
+    return False
+
+
+def _destinations(root: str, source: str, target: str) -> Dict[str, str]:
+    """``source file -> destination file`` of one moved entry, both absolute."""
+    full = os.path.join(root, *source.split("/"))
+    goal = os.path.join(root, *target.split("/"))
+    if os.path.isfile(full):
+        return {full: goal}
+    return {path: os.path.join(goal, os.path.relpath(path, full))
+            for path in _files(full)}
+
+
+def _prune(folder: str, stop: str) -> None:
+    """Remove ``folder`` and its empty parents up to ``stop``, when empty."""
+    for current, dirs, names in os.walk(folder, topdown=False):
+        if not os.listdir(current):
+            os.rmdir(current)
+    parent = os.path.dirname(folder)
+    while parent.startswith(stop + os.sep) and os.path.isdir(parent) and not os.listdir(parent):
+        os.rmdir(parent)
+        parent = os.path.dirname(parent)
+
+
+def _path_rewrites(root: str, moved: List[Dict[str, Any]], *,
+                   relative: bool = True) -> List[Tuple[str, str]]:
+    """``(old prefix, new prefix)`` pairs for path values, longest first:
+    each moved image entry, relative (when ``relative``) and absolute."""
+    pairs = []
+    for row in moved:
+        if row["kind"] != MOVE:
+            continue
+        if relative:
+            pairs.append((row["source"], row["target"]))
+        pairs.append((os.path.join(root, *row["source"].split("/")),
+                      os.path.join(root, *row["target"].split("/"))))
+    return sorted(pairs, key=lambda pair: -len(pair[0]))
+
+
+def _rewritten(value: Any, pairs: List[Tuple[str, str]]) -> Optional[str]:
+    """``value`` with its moved prefix replaced, or None when it names no moved entry."""
+    if not isinstance(value, str):
+        return None
+    for old, new in pairs:
+        if value == old:
+            return new
+        if value.startswith(old + "/"):
+            return new + value[len(old):]
+    return None
+
+
+def _json_records(root: str, plan: Mapping[str, str]) -> List[str]:
+    """The JSON records a reorganize may need to rewrite: every ``*.json``
+    outside Zarr folders, and the moved ones."""
+    found = set(t for t in plan.values() if t.endswith(".json"))
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.endswith(".zarr"))
+        found.update(os.path.join(folder, n) for n in names if n.endswith(".json"))
+    return sorted(found)
+
+
+def _rewrite_records(root: str, plan: Mapping[str, str], pairs: List[Tuple[str, str]],
+                     swaps: Mapping[str, str]) -> List[str]:
+    """Rewrite the paths and cut names inside the project's JSON records.
+
+    An absolute path into a moved entry is given its new place; a relative
+    path (``../...``) inside a moved record is written again so it names
+    what it named from the old place (a crop store's ``spacr_commit.json``
+    names its index store this way); a value of ``swaps`` (an old
+    ``cut_id`` or ``index_sha256``) becomes the new one.
+
+    :param root: the project folder.
+    :param plan: ``source file -> destination file`` of the move.
+    :param pairs: absolute ``(old prefix, new prefix)`` of the moved entries.
+    :param swaps: ``old value -> new value``.
+    :returns: the records rewritten.
+    """
+    import json
+
+    from .ops_engine import _atomic_json
+
+    origin = {target: source for source, target in plan.items()}
+    done = []
+    for path in _json_records(root, plan):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                record = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        source = origin.get(path)
+        changed = []
+
+        def fixed(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {k: fixed(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [fixed(v) for v in value]
+            if not isinstance(value, str):
+                return value
+            new = swaps.get(value)
+            if new is None and os.path.isabs(value):
+                new = _rewritten(value, pairs)
+            if new is None and source is not None and value.startswith("../"):
+                named = os.path.normpath(os.path.join(os.path.dirname(source), value))
+                new = os.path.relpath(_rewritten(named, pairs) or named,
+                                      os.path.dirname(path)).replace(os.sep, "/")
+            if new is not None and new != value:
+                changed.append(value)
+                return new
+            return value
+
+        record = fixed(record)
+        if changed:
+            _atomic_json(path, record)
+            done.append(path)
+    return done
+
+
+def _rewrite_path_columns(root: str, pairs: List[Tuple[str, str]]) -> List[str]:
+    """Rewrite every text value of the measurement store that names a moved
+    entry, in one store transaction (:func:`spacr.store.patch_values`).
+
+    :returns: the parts rewritten.
+    """
+    if not pairs:
+        return []
+    store_root = os.path.join(root, MEASUREMENTS)
+    from . import store
+
+    if not os.path.isfile(os.path.join(store_root, store.CATALOG)):
+        return []
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    patches: Dict[str, Dict[str, tuple]] = {}
+    for rel in sorted(store._part_index(store_root)):
+        part = pq.ParquetFile(os.path.join(store_root, rel))
+        names = [f.name for f in part.schema_arrow
+                 if pa.types.is_string(f.type) or pa.types.is_large_string(f.type)]
+        if not names:
+            continue
+        found: Dict[str, Tuple[List[int], List[str]]] = {}
+        for name in names:
+            values = part.read(columns=[name]).column(name).to_pylist()
+            for row, value in enumerate(values):
+                new = _rewritten(value, pairs)
+                if new is not None:
+                    found.setdefault(name, ([], []))
+                    found[name][0].append(row)
+                    found[name][1].append(new)
+        if found:
+            patches[rel] = {name: (rows, values) for name, (rows, values) in found.items()}
+    if not patches:
+        return []
+    return list(store.patch_values(store_root, patches)["patched"])
+
+
+def _cut_records(root: str) -> List[Tuple[str, str, str, Dict[str, Any]]]:
+    """``(path, plate, well, record)`` of every ``CROPS_DONE.json`` of the
+    project's crop stores."""
+    import json
+
+    found = []
+    for store_name, _suffix in Layout(root, V2).crop_roots():
+        pattern = os.path.join(root, *store_name.split("/"), "plate=*", "well=*", "*",
+                               "CROPS_DONE.json")
+        for path in sorted(glob.glob(pattern)):
+            bits = path.split(os.sep)
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    done = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            found.append((path, bits[-4][len("plate="):], bits[-3][len("well="):], done))
+    return found
+
+
+def _cut_matches(root: str, plate: str, well: str, done: Mapping[str, Any]) -> bool:
+    """True when a cut record's ``index_sha256`` is that of the rows in the store now."""
+    from .crops import _cut_identity
+
+    recorded = done.get("index_sha256")
+    if recorded is None:
+        return False
+    found = _cut_identity(os.path.join(root, MEASUREMENTS), plate, well,
+                          done.get("options") or {})
+    return found["index_sha256"] == recorded
+
+
+def _restamp_cuts(root: str, records) -> Dict[str, str]:
+    """Write ``cut_id`` and ``index_sha256`` again in cut records that matched
+    their rows before the path columns were rewritten, so a resumed run
+    still finds the crops whole (identity risk: path-valued columns).
+
+    :returns: ``old value -> new value`` of the names that changed, for the
+        run records that repeat them.
+    """
+    from .crops import _cut_identity
+    from .ops_engine import _atomic_json
+
+    swaps: Dict[str, str] = {}
+    for path, plate, well, done in records:
+        updated = dict(done)
+        found = _cut_identity(os.path.join(root, MEASUREMENTS), plate, well,
+                              done.get("options") or {})
+        updated.update(found)
+        _atomic_json(path, updated)
+        for name in ("cut_id", "index_sha256"):
+            if done.get(name) and done[name] != found[name]:
+                swaps[str(done[name])] = found[name]
+    return swaps
+
+
+def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
+    """Move a ``v1`` project to ``v2``, in place.
+
+    Entries move with a rename on the same disk, never a copy: image
+    stores into ``images/``, flat maps into the illumination store (moved,
+    never rebuilt), working files into ``cache/`` and report folders into
+    ``reports/``. The MD5 of every moved file is taken before and checked
+    after; then the paths inside the project's JSON records are rewritten
+    to name what they named before (``relinked``, :func:`_rewrite_records`). Text values of the measurement store that name a moved store
+    (``crop_store`` of the crop rows, and any other path column) are
+    rewritten in one store transaction. ``images/zarr.json`` marks the
+    project ``v2`` last. Nothing is deleted: entries that stay (tables,
+    per-well working files, records, exports) are listed with action
+    ``stay``. A second call finishes an interrupted one.
+
+    :param project: the project folder.
+    :param dry_run: only return the plan.
+    :returns: ``{"plan": rows, "moved": files, "patched": parts,
+        "relinked": records}``.
+    :raises FileExistsError: when a destination file exists already;
+        nothing is moved then.
+    :raises OSError: when a moved file's MD5 changed.
+    """
+    root = _norm(project)
+    rows = move_plan(root, md5=not dry_run)
+    moving = [r for r in rows if r["action"] == "move"]
+    if dry_run:
+        return {"plan": rows, "moved": 0, "patched": [], "relinked": []}
+    plan: Dict[str, str] = {}
+    for row in moving:
+        plan.update(_destinations(root, row["source"], row["target"]))
+    taken = sorted(dst for dst in plan.values() if os.path.lexists(dst))
+    clashes = sorted({d for d in plan.values() if list(plan.values()).count(d) > 1})
+    if taken or clashes:
+        raise FileExistsError(f"reorganize would overwrite {(taken or clashes)[0]}; "
+                              "nothing was moved")
+    before = {src: _md5(src) for src in plan}
+    for row in moving:
+        full = os.path.join(root, *row["source"].split("/"))
+        goal = os.path.join(root, *row["target"].split("/"))
+        os.makedirs(os.path.dirname(goal), exist_ok=True)
+        if not os.path.lexists(goal):
+            os.rename(full, goal)
+            continue
+        for src, dst in _destinations(root, row["source"], row["target"]).items():
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            os.rename(src, dst)
+        _prune(full, root)
+    changed = [dst for src, dst in plan.items() if _md5(dst) != before[src]]
+    if changed:
+        raise OSError(f"MD5 of {changed[0]} changed in the move")
+    for name in (V1_SBS_FOLDER, V1_SBS_MASKS, V1_FLATFIELD, "illumination"):
+        folder = os.path.join(root, name)
+        if os.path.isdir(folder) and not any(_files(folder)):
+            _prune(folder, root)
+    for row in moving:
+        parent = os.path.dirname(os.path.join(root, *row["source"].split("/")))
+        if parent != root and os.path.isdir(parent):
+            _prune(parent, root)
+    records = _cut_records(root)
+    intact = [path for path, plate, well, done in records
+              if _cut_matches(root, plate, well, done)]
+    patched = _rewrite_path_columns(root, _path_rewrites(root, moving))
+    swaps = _restamp_cuts(root, [r for r in records if r[0] in intact]) if patched else {}
+    relinked = _rewrite_records(root, plan, _path_rewrites(root, moving, relative=False),
+                                swaps)
+    start(root, {LAYOUT_SETTING: V2})
+    return {"plan": rows, "moved": len(plan), "patched": patched, "relinked": relinked}
 
 
 def format_plan(rows: List[Dict[str, Any]]) -> str:

@@ -140,7 +140,7 @@ def _v1_ops_run(root):
     put("flatfield/flat_maps.zarr/zarr.json", b"{}")
     put("flatfield/flat_info.json", b"{}")
     put("flatfield/build/A1/phenotype_masks_raw/site-1.parquet")
-    put("measurements/spacr.duckdb")
+    put("measurements/STORE_VERSION")
     put("results/ops_report/a.png")
     put("A1/ops_report.json", b"{}")
     put("A1/phenotype_cells/site-1.parquet", b"cells")
@@ -182,16 +182,23 @@ def test_move_plan_places_every_entry_and_moves_nothing(tmp_path):
     assert "fov.ome.zarr -> images/fov.ome.zarr" in text
 
 
-def test_reorganize_cli_dry_run_and_refusal(tmp_path, capsys):
+def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     from spacr.cli_store import main
 
     root = _v1_ops_run(tmp_path / "run")
-    assert main(["reorganize", str(root)]) == 2
-    assert "--dry-run" in capsys.readouterr().err
     assert main(["reorganize", str(root), "--dry-run", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] and any(r["source"] == "fov.ome.zarr" for r in payload["plan"])
     assert (root / "fov.ome.zarr").is_dir() and not (root / "images").exists()
+    staying = {r["source"] for r in payload["plan"] if r["action"] == "stay"}
+    assert main(["reorganize", str(root), "--json"]) == 0
+    done = json.loads(capsys.readouterr().out)
+    assert done["moved"] > 0 and not done["dry_run"]
+    assert pl.Layout.of(root).version == pl.V2
+    assert (root / "images" / "fov.ome.zarr").is_dir() and not (root / "fov.ome.zarr").exists()
+    assert all((root / s).exists() for s in staying)
+    assert main(["reorganize", str(root), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["moved"] == 0
 
 
 #: Path joins naming a layout folder literally, per module, when

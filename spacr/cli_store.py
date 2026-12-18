@@ -196,20 +196,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _reorganize(args) -> int:
-    """``spacr store reorganize``: the move plan of :mod:`spacr.project_layout`."""
-    from .project_layout import format_plan, move_plan
+    """``spacr store reorganize``: move a project to the ``v2`` layout
+    (:func:`spacr.project_layout.reorganize`), or show the plan with ``--dry-run``."""
+    from .project_layout import format_plan, move_plan, reorganize
 
-    if not args.dry_run:
-        print("spacr store reorganize moves files only with --dry-run in this "
-              "version: run it with --dry-run to see the plan. The move itself "
-              "comes in spaCR 1.6.0.2.", file=sys.stderr)
-        return 2
     try:
-        rows = move_plan(args.project, md5=not args.no_checksums)
+        if args.dry_run:
+            rows = move_plan(args.project, md5=not args.no_checksums)
+            return _emit(args, {"ok": True, "dry_run": True, "plan": rows},
+                         format_plan(rows).splitlines())
+        done = reorganize(args.project)
     except Exception as exc:
         return _fail(args, "reorganize", exc)
-    return _emit(args, {"ok": True, "dry_run": True, "plan": rows},
-                 format_plan(rows).splitlines())
+    lines = format_plan(done["plan"]).splitlines() + [
+        "", f"moved {done['moved']} files; rewrote {len(done['patched'])} store parts"]
+    return _emit(args, {"ok": True, "dry_run": False, **done}, lines)
 
 
 def _emit(args, payload, lines) -> int:
