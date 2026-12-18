@@ -103175,7 +103175,7 @@ Read by ``_cross_validate_model``, ``_inner_loader``, ``train_test_model``, ``__
 pipeline_style
 --------------
 
-(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; the fields go to fov.ome.zarr (NGFF 0.6) with each mask as an OME-Zarr label image, and the tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/\*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack\_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.
+(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; fields go to fov.ome.zarr (NGFF 0.6, masks as label images), tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/\*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack\_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
