@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "label": "tests",
-  "message": "91698/91709, 1112 skipped",
+  "message": "91697/91709, 1112 skipped",
   "color": "green",
-  "passed": 91698,
+  "passed": 91697,
   "total": 91709,
   "skipped": 1112,
   "run_id": "50137653493",
