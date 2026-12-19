@@ -157,6 +157,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import sqlite3
 from dataclasses import dataclass, field as dc_field
@@ -2294,7 +2295,7 @@ def _build_merged(dst: str, plan: ImportPlan) -> List[str]:
         dst, None,
         cell_chann_dim=None, nucleus_chann_dim=None,
         pathogen_chann_dim=None, organelle_chann_dim=None, resume=False)
-    folder = os.path.join(dst, 'merged')
+    folder = _layout_merged_dir(dst)
     if not os.path.isdir(folder):
         return []
     return sorted(os.path.join(folder, name)
@@ -3135,7 +3136,7 @@ def _cut_crops(dst: str, plan: ImportPlan, frame: 'pd.DataFrame',
 
     written: List[str] = []
     for stem, group in frame.groupby('file_name', sort=True):
-        merged_path = os.path.join(dst, 'merged', f'{stem}.npy')
+        merged_path = os.path.join(_layout_merged_dir(dst), f'{stem}.npy')
         if not os.path.isfile(merged_path):
             continue
         rows = list(group.itertuples(index=False))
@@ -3305,7 +3306,7 @@ def run_import(plan: ImportPlan, dst: str, *,
     _populate_conversion_map(db_path, result.conversion.map_path)
 
     frame = _foreign_frame(plan, sorted(merged_stems),
-                           os.path.join(dst, 'merged'))
+                           _layout_merged_dir(dst))
     table = f'{FOREIGN_PREFIX}{object_type}'
     connection = sqlite3.connect(db_path, timeout=30)
     connection.isolation_level = None

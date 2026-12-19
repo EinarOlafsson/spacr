@@ -61,6 +61,7 @@ as a parameter, so the logic is testable without them.
 from __future__ import annotations
 
 import hashlib
+from .project_layout import reports_dir as _layout_reports_dir
 import io
 import json
 import logging
@@ -4006,7 +4007,7 @@ def run_figure_scoring(settings) -> Dict[str, Any]:
     import pandas as pd
 
     result = merge_figure_wells(settings['src'], settings)
-    out = os.path.join(settings['src'], 'results', 'figure_merge')
+    out = os.path.join(_layout_reports_dir(settings['src']), 'figure_merge')
     os.makedirs(out, exist_ok=True)
     for name in ('wells_all', 'wells_toxo', 'reported_values_all', 'reported_effects_toxo'):
         write_table(pd.DataFrame(result[name]), os.path.join(out, f'{name}.csv'), canonicalise=False)

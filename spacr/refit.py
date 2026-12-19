@@ -27,6 +27,7 @@ including reset backend-specific parameters.
 from __future__ import annotations
 
 import os
+from .project_layout import reports_dir as _layout_reports_dir
 from typing import Dict, List, Optional, Sequence, Tuple
 
 #: What a re-fit is allowed to change. Deliberately short: this is "the same
@@ -266,7 +267,7 @@ def destination(settings: dict) -> Optional[str]:
             if settings.get("analysis_mode") == "guide_permutation"
             else settings.get("regression_type") or "auto")
     try:
-        return _next_results_folder(os.path.join(src, "results"), str(kind))
+        return _next_results_folder(_layout_reports_dir(src), str(kind))
     except OSError:
         return None
 

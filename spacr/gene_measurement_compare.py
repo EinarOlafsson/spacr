@@ -7,6 +7,7 @@ individual cells as observations and do not account for cells that share a
 well; use the well level when wells are the experimental units.
 """
 from dataclasses import dataclass, field
+from .project_layout import reports_dir as _layout_reports_dir
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -5790,7 +5791,7 @@ def etest_phase(settings: Mapping[str, Any], cells_folder: str, destination: str
                       workers=int(settings.get("ops_etest_workers") or 0),
                       mode=str(settings.get("ops_etest_mode") or "guide_null"),
                       permutations=int(settings.get("ops_etest_permutations") or 1000))
-    folder = os.path.join(destination, "results", "ops_etest")
+    folder = os.path.join(_layout_reports_dir(destination), "ops_etest")
     os.makedirs(folder, exist_ok=True)
     outputs: Dict[str, str] = {}
     dropped = [] if metric == "both" else [m for m in ETEST_METRICS if m != metric]

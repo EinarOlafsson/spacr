@@ -171,6 +171,7 @@ sentence (:exc:`AnnDataExtraMissing`) rather than an import traceback.
 from __future__ import annotations
 
 import os
+from ..project_layout import reports_dir as _layout_reports_dir
 import sqlite3
 import sys
 import tempfile
@@ -2431,7 +2432,7 @@ def _default_tables_dir(src: Union[str, os.PathLike],
     name = os.path.basename(root.rstrip(os.sep)) or "spacr"
     if single_table:
         name = f"{name}_{single_table}"
-    return os.path.join(root, "results", f"{name}_tables")
+    return os.path.join(_layout_reports_dir(root), f"{name}_tables")
 
 
 def anndata_export_settings(settings: Optional[Mapping[str, Any]] = None
@@ -2494,7 +2495,7 @@ def default_out_path(src: Union[str, os.PathLike],
     name = os.path.basename(root.rstrip(os.sep)) or "spacr"
     if single_table:
         name = f"{name}_{single_table}"
-    return os.path.join(root, "results", f"{name}.h5ad")
+    return os.path.join(_layout_reports_dir(root), f"{name}.h5ad")
 
 
 def run_anndata_export(settings: Optional[Mapping[str, Any]] = None

@@ -65,6 +65,8 @@ acquisition metadata that defines that scale.
 
 import seaborn as sns
 import os, random, sqlite3, re, time, shutil, itertools, logging
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 import pandas as pd
 import numpy as np
 import torch
@@ -717,7 +719,7 @@ def test_cellpose_model(settings):
     save_settings(settings, name='test_cellpose_model')
     test_image_folder = os.path.join(settings['src'], 'test', 'images')
     test_label_folder = os.path.join(settings['src'], 'test', 'masks')
-    results_dir = os.path.join(settings['src'], 'results')
+    results_dir = _layout_reports_dir(settings['src'])
     os.makedirs(results_dir, exist_ok=True)
     
     print(f"Results will be saved in: {results_dir}")
@@ -930,7 +932,7 @@ def apply_cellpose_model(settings):
     save_settings(settings, name='apply_cellpose_model')
 
     image_folder = os.path.join(settings['src'])
-    results_dir = os.path.join(settings['src'], 'results')
+    results_dir = _layout_reports_dir(settings['src'])
     os.makedirs(results_dir, exist_ok=True)
     print(f"Results will be saved in: {results_dir}")
 
@@ -1838,7 +1840,7 @@ def _recruitment_tile_config(df, settings, channels=None):
     from .assay_report import resolve_mask_dims
     coi = settings['channel_of_interest']
     channels = channels or [int(c) for c in (settings.get('channel_dims') or []) if c is not None]
-    merged_dir = settings.get('merged_dir') or os.path.join(settings['src'], 'merged')
+    merged_dir = settings.get('merged_dir') or _layout_merged_dir(settings['src'])
     if not (os.path.isdir(merged_dir) and settings.get('cell_chann_dim') is not None and len(df)):
         return None
     names = [n for n, c in (('cell', settings.get('cell_chann_dim')),
@@ -1943,7 +1945,7 @@ def _recruitment_report_impl(df_unfiltered, df, settings, results_dir, filter_lo
     axis_labels.update(labels or {})
     if tiles is None:
         intro.append(f"No representative tiles or crops: merged arrays not found in "
-                     f"{settings.get('merged_dir') or os.path.join(settings['src'], 'merged')} "
+                     f"{settings.get('merged_dir') or _layout_merged_dir(settings['src'])} "
                      f"(set merged_dir) or no cell mask (cell_chann_dim).")
     shown = '; '.join(f"{i}. {labels.get(g, g)}" for i, g in enumerate(order, start=1))
     intro.insert(0, f"Recruitment report for {settings['src']} ({datetime.date.today().isoformat()}). "
@@ -2061,7 +2063,7 @@ def _object_quality_filters(frame, settings, compartment, project_dir, log, resu
         if 'file_name' not in frame.columns:
             raise KeyError("background_filters need a 'file_name' column (spaCR object rows)")
         channels = sorted({int(r['channel']) for r in rules})
-        merged_dir = settings.get('merged_dir') or os.path.join(project_dir, 'merged')
+        merged_dir = settings.get('merged_dir') or _layout_merged_dir(project_dir)
         from .measure import _image_table_background
         names = [str(name) for name in frame['file_name'].unique()]
         bg = _image_table_background(os.path.join(project_dir, 'measurements', 'measurements.db'),
@@ -2074,7 +2076,7 @@ def _object_quality_filters(frame, settings, compartment, project_dir, log, resu
             merged = _field_background(
                 merged_dir, missing, channels,
                 mask_channel=settings.get('background_mask_channel', -1),
-                cache_path=os.path.join(project_dir, 'results', results_subdir, 'field_background.csv'))
+                cache_path=os.path.join(_layout_reports_dir(project_dir), results_subdir, 'field_background.csv'))
             bg = bg.combine_first(merged.set_index('file_name'))
         frame = frame.copy()
         for col in bg.columns:
@@ -2304,7 +2306,7 @@ def _replication_tile_config(df, settings):
     import json
     from .crops import MERGED_LAYOUT_SIDECAR
     src = settings['src'][0] if isinstance(settings['src'], (list, tuple)) else settings['src']
-    merged_dir = settings.get('merged_dir') or os.path.join(src, 'merged')
+    merged_dir = settings.get('merged_dir') or _layout_merged_dir(src)
     compartment = settings.get('compartment', 'pathogen')
     if not ({'file_name', 'object_label'} <= set(df.columns)) or not os.path.isdir(merged_dir) or not len(df):
         return None, ("the rows are not single mask objects (no object_label)"
@@ -2629,7 +2631,7 @@ def analyze_recruitment(settings):
         settings['pathogen_size_range'] = [0,_max]
 
     if settings['plot']:
-        merged_path = os.path.join(settings['src'],'merged')
+        merged_path = _layout_merged_dir(settings['src'])
         if os.path.exists(merged_path):
             try:
                 for idx, file in enumerate(os.listdir(merged_path)):
@@ -2667,7 +2669,7 @@ def analyze_recruitment(settings):
     
     _df_unfiltered = df if settings.get('report') else None
     _pre_steps = []
-    _results_dir = os.path.join(settings['src'], 'results')
+    _results_dir = _layout_reports_dir(settings['src'])
     _well_qc = None
     if settings.get('well_qc') or settings.get('object_qc'):
         df, _pre_steps, _qc_tables = _qc_filters(df, settings, 'cell')
@@ -2678,7 +2680,7 @@ def analyze_recruitment(settings):
     _field_cols = ['n_cells_field', 'n_pathogens_field', 'pathogens_per_cell_field']
     _screen = list(settings.get('confounder_covariates') or [])
     _adjust = list(settings.get('adjust_covariates') or [])
-    _results_dir = os.path.join(settings['src'], 'results')
+    _results_dir = _layout_reports_dir(settings['src'])
     _fqc_counts = None
     if settings.get('field_qc') or any(c in _field_cols for c in _screen + _adjust):
         from .recruitment_confounders import field_density, flag_crowded_fields, apply_field_qc
@@ -4357,7 +4359,7 @@ def interpret_vision_model(settings=None):
         output['shap'] = shap_df
         
     if settings['save']:
-        dst = os.path.join(settings['src'], 'results')
+        dst = _layout_reports_dir(settings['src'])
         os.makedirs(dst, exist_ok=True)
         for key, df in output.items(): 
             save_path = os.path.join(dst, f"{key}.csv")
@@ -4611,7 +4613,7 @@ def analyze_endodyogeny(settings):
     output['chi_squared'] = results_df
 
     if settings['save']:
-        output_dir = os.path.join(settings['src'][0], 'results', 'analyze_endodyogeny')
+        output_dir = os.path.join(_layout_reports_dir(settings['src'][0]), 'analyze_endodyogeny')
         os.makedirs(output_dir, exist_ok=True)
         save_figure(fig, os.path.join(output_dir, 'chi_squared_results'),
                     bbox_inches='tight')
@@ -5524,7 +5526,7 @@ def analyze_replication(settings):
         output = analyze_endodyogeny(dict(settings))
         output['replication_method'] = method
         _src = settings['src'][0] if isinstance(settings['src'], list) else settings['src']
-        output_dir = os.path.join(_src, 'results', 'analyze_replication')
+        output_dir = os.path.join(_layout_reports_dir(_src), 'analyze_replication')
         data = output['data']
         group_column = 'new_condition' if settings.get('group_by_class') else settings.get('group_column', 'condition')
         if output.get('filter_log') is not None:
@@ -5794,7 +5796,7 @@ def analyze_replication(settings):
         'figures': {'per_well': well_fig, 'by_condition': group_fig},
     }
 
-    output_dir = os.path.join(settings['src'][0], 'results', 'analyze_replication')
+    output_dir = os.path.join(_layout_reports_dir(settings['src'][0]), 'analyze_replication')
     if filter_log is not None:
         output['filter_summary'] = filter_log.frame()
         _write_filter_outputs(output_dir, filter_log, field_flags, vacuoles, group_column)
@@ -5815,7 +5817,7 @@ def analyze_replication(settings):
             method='direct_count (parasites per vacuole)', bin_name='replication bucket')
 
     if settings['save']:
-        output_dir = os.path.join(settings['src'][0], 'results',
+        output_dir = os.path.join(_layout_reports_dir(settings['src'][0]),
                                   'analyze_replication')
         os.makedirs(output_dir, exist_ok=True)
         vacuoles.to_csv(os.path.join(output_dir, 'vacuole_counts.csv'), index=False)
@@ -7344,7 +7346,7 @@ def analyze_invasion(settings):
     }
 
     if settings['save']:
-        output_dir = os.path.join(settings['src'][0], 'results',
+        output_dir = os.path.join(_layout_reports_dir(settings['src'][0]),
                                   'analyze_invasion')
         os.makedirs(output_dir, exist_ok=True)
         parasites.to_csv(os.path.join(output_dir, 'parasite_calls.csv'),
@@ -7463,7 +7465,7 @@ def analyze_class_proportion(settings):
     output['chi_squared'] = results_df
     
     if settings['save']:
-        output_dir = os.path.join(settings['src'][0], 'results', 'analyze_class_proportion')
+        output_dir = os.path.join(_layout_reports_dir(settings['src'][0]), 'analyze_class_proportion')
         os.makedirs(output_dir, exist_ok=True)
         output_path_chi = os.path.join(output_dir, 'class_chi_squared_results.csv')
         output_path_chi_pairwise = os.path.join(output_dir, 'class_frequency_test.csv')

@@ -31,6 +31,7 @@ either spelling. Everything written out uses the canonical name, so the
 from __future__ import annotations
 
 import logging
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import sqlite3
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -826,7 +827,7 @@ def _write_object_relationships(src: str, *,
 
     from .image_store import _is_merged_store, _merged_store_path
 
-    merged_dir = os.path.join(src, "merged")
+    merged_dir = _layout_merged_dir(src)
     if (not os.path.isfile(os.path.join(merged_dir, MERGED_LAYOUT_SIDECAR))
             and _is_merged_store(_merged_store_path(src))):
         merged_dir = os.fspath(_merged_store_path(src))

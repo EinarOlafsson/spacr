@@ -1,6 +1,8 @@
 """Shared image, model, database, statistics, and pipeline utilities."""
 
 import os, re, sqlite3, torch, torchvision, random, shutil, cv2, tarfile, glob, psutil, platform, gzip, subprocess, time, requests, ast, traceback, logging
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 
 import numpy as np
 
@@ -10514,7 +10516,7 @@ def get_ml_results_paths(src, model_type='xgboost', channel_of_interest=1):
     """
     feature_string = feature_folder_name(channel_of_interest)
 
-    res_fldr = os.path.join(src, 'results', model_type, feature_string)
+    res_fldr = os.path.join(_layout_reports_dir(src), model_type, feature_string)
     print(f'Saving results to {res_fldr}')
     os.makedirs(res_fldr, exist_ok=True)
     data_path = os.path.join(res_fldr, 'results.csv')
@@ -11164,7 +11166,7 @@ def cleanup_pipeline_folders(src, keep_intermediate=False, keep_original=False,
     import shutil
     from .io import _listdir_visible
 
-    merged = os.path.join(src, 'merged')
+    merged = _layout_merged_dir(src)
     stack = os.path.join(src, 'stack')
     masks = os.path.join(src, 'masks')
     orig = os.path.join(src, 'orig')
@@ -11292,7 +11294,7 @@ def delete_intermedeate_files(settings):
     """
     path_orig = os.path.join(settings['src'], 'orig')
     path_stack = os.path.join(settings['src'], 'stack')
-    merged_stack = os.path.join(settings['src'], 'merged')
+    merged_stack = _layout_merged_dir(settings['src'])
     path_norm_chan_stack = os.path.join(settings['src'], 'masks')
     path_1 = os.path.join(settings['src'], '1')
     path_2 = os.path.join(settings['src'], '2')

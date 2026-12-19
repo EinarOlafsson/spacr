@@ -64,6 +64,8 @@ visible embedding aligned rather than silently returning different samples.
 """
 
 import os, torch, time, random
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 
 from . import _gc as gc
 import numpy as np
@@ -1180,7 +1182,7 @@ def preprocess_generate_masks(settings):
 
                                 plot_ledger.finalize()
                             else:
-                                plot_arrays(src=os.path.join(src,'merged'), figuresize=settings['figuresize'], cmap=settings['cmap'], nr=settings['examples_to_plot'], normalize=settings['normalize'], q1=1, q2=99)
+                                plot_arrays(src=_layout_merged_dir(src), figuresize=settings['figuresize'], cmap=settings['cmap'], nr=settings['examples_to_plot'], normalize=settings['normalize'], q1=1, q2=99)
 
                     _save_resolved_mask_settings(settings, source_folder)
 
@@ -3095,7 +3097,7 @@ def _watch_analyse_field(field_dir, settings):
     if _watch_truthy(run.get('t_stack', False)):
         run.update(keep_intermediate=True, delete_intermediate=False)
     preprocess_generate_masks(run)
-    merged = os.path.join(field_dir, 'merged')
+    merged = _layout_merged_dir(field_dir)
     if image_format == 'ome-zarr':
         from .image_store import _list_fields
 
@@ -3470,9 +3472,9 @@ def _watch_collect(field_dir, work, key, database_snapshot=None):
     """
     if os.path.isfile(os.path.join(field_dir, 'fov.ome.zarr', 'spacr_commits.jsonl')):
         _watch_collect_fields(field_dir, work)
-    merged = os.path.join(field_dir, 'merged')
+    merged = _layout_merged_dir(field_dir)
     if os.path.isdir(merged):
-        target = os.path.join(work, 'merged')
+        target = _layout_merged_dir(work)
         os.makedirs(target, exist_ok=True)
         for name in sorted(os.listdir(merged)):
             source = os.path.join(merged, name)
@@ -3655,7 +3657,7 @@ def _watch_collection_artifacts(field_dir, *, volume_plan=None,
                 != artifacts[f"masks/{native_series_plan['archive']}"]):
             raise ValueError('Collection native series receipt outputs changed.')
     input_count = len(artifacts)
-    merged = os.path.join(field_dir, 'merged')
+    merged = _layout_merged_dir(field_dir)
     if os.path.isdir(merged):
         for name in sorted(os.listdir(merged)):
             relative = f'merged/{name}'
@@ -4719,7 +4721,7 @@ def _microscope_events(field_dir, settings):
     table = str(settings.get('microscope_event_table') or 'cell')
     merged = os.path.join(field_dir, 'fov.ome.zarr')
     if not _is_merged_store(merged):
-        merged = os.path.join(field_dir, 'merged')
+        merged = _layout_merged_dir(field_dir)
     stacks = sorted(_list_fields(merged)) if os.path.isdir(merged) else []
     if not stacks:
         raise ValueError('The field has no merged stack to size events by.')
@@ -5042,7 +5044,7 @@ def _watch_run_closed_pool(key, members, signature, context):
             raise ValueError('Closed normalization cohort inputs changed during '
                              'analysis; outputs are not published.')
         expected = set(spec['merged_filenames'].values())
-        merged = os.path.join(directory, 'merged')
+        merged = _layout_merged_dir(directory)
         if not os.path.isdir(merged) or set(_overlay_candidates(merged)) != expected:
             raise RuntimeError('Closed normalization cohort did not produce every '
                                'declared merged field; partial outputs are not published.')
@@ -5899,7 +5901,7 @@ def generate_image_umap(settings=None, return_fig=False):
         grid_plt = plot_clusters_grid(embedding, plot_labels, settings['image_nr'], image_paths, colors, settings['figuresize'], settings['black_background'], settings['verbose'], theme_colors=theme_colors)
     
     if settings['save_figure']:
-        results_dir = os.path.join(settings['src'][0], 'results')
+        results_dir = _layout_reports_dir(settings['src'][0])
         os.makedirs(results_dir, exist_ok=True)
         reduction_method = settings['reduction_method'].upper()
         embedding_path = os.path.join(results_dir, f'{reduction_method}_embedding.pdf')
@@ -5918,7 +5920,7 @@ def generate_image_umap(settings=None, return_fig=False):
         columns=['_spacr_umap_db_path', '_spacr_umap_db_png_path'],
         errors='ignore')
 
-    results_dir = os.path.join(settings['src'][0], 'results')
+    results_dir = _layout_reports_dir(settings['src'][0])
     results_csv = os.path.join(results_dir,'embedding_results.csv')
     os.makedirs(results_dir, exist_ok=True)
     all_df.to_csv(results_csv, index=False)
@@ -5926,7 +5928,7 @@ def generate_image_umap(settings=None, return_fig=False):
 
     if settings['analyze_clusters'] and all_df['cluster'].nunique(dropna=True) >= 2:
         combined_results = cluster_feature_analysis(all_df)
-        results_dir = os.path.join(settings['src'][0], 'results')
+        results_dir = _layout_reports_dir(settings['src'][0])
         cluster_results_csv = os.path.join(results_dir,'cluster_results.csv')
         os.makedirs(results_dir, exist_ok=True)
         combined_results.to_csv(cluster_results_csv, index=False)
@@ -6136,7 +6138,7 @@ def reducer_hyperparameter_search(settings=None, reduction_params=None, dbscan_p
 
         plt.tight_layout()
         if save:
-            results_dir = os.path.join(settings['src'], 'results')
+            results_dir = _layout_reports_dir(settings['src'])
             os.makedirs(results_dir, exist_ok=True)
             save_figure(plt.gcf(),
                         os.path.join(results_dir, 'hyperparameter_search'))
@@ -6248,7 +6250,7 @@ def generate_screen_graphs(settings):
         else:
             source = srcs[0]
 
-        dst = os.path.join(source, 'results')
+        dst = _layout_reports_dir(source)
         print(f"Savings results to {dst}")
         os.makedirs(dst, exist_ok=True)
         

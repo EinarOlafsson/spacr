@@ -61,6 +61,7 @@ completed run.
 import functools
 import logging
 import os, sys, re
+from .project_layout import reports_dir as _layout_reports_dir
 import pandas as pd
 import numpy as np
 from scipy import stats
@@ -648,7 +649,7 @@ def _screen_figure_folders(settings):
     folders = []
     for path in (settings.get('count_data') or []):
         base = os.path.dirname(str(path))
-        for candidate in (base, os.path.join(base, 'results')):
+        for candidate in (base, _layout_reports_dir(base)):
             if candidate and candidate not in folders:
                 folders.append(candidate)
     return folders
@@ -6730,7 +6731,7 @@ def _perform_regression_set_paths(settings):
         print(how)
 
     kind = results_folder_kind(settings)
-    res_folder = _next_results_folder(os.path.join(src, 'results'), kind)
+    res_folder = _next_results_folder(_layout_reports_dir(src), kind)
     _stage(settings, "placing the results folder")
     settings["_regression_folder"] = res_folder
 
@@ -7572,7 +7573,7 @@ def _perform_drug_screen_regression(settings):
         settings.get('src'), os.path.dirname(os.path.abspath(str(settings['drug_data']))))
     if where != 'automatic':
         print(where)
-    res_folder = os.path.join(base, 'results', _DRUG_SCREEN_MODE,
+    res_folder = os.path.join(_layout_reports_dir(base), _DRUG_SCREEN_MODE,
                               str(settings['dependent_variable']))
     os.makedirs(res_folder, exist_ok=True)
     settings['_regression_folder'] = res_folder
@@ -10103,7 +10104,7 @@ def run_ml_evaluation(settings, df=None, features=None):
         raise ValueError(f'ml_eval_features not found in the objects: {missing or features}')
     metrics = evaluate_classifier(df.reset_index(drop=True), list(features), settings)
     src = settings['src'][0] if isinstance(settings['src'], (list, tuple)) else settings['src']
-    out_dir = os.path.join(src, 'results', 'ml_eval')
+    out_dir = os.path.join(_layout_reports_dir(src), 'ml_eval')
     os.makedirs(out_dir, exist_ok=True)
     path = tabular.write_table(metrics, os.path.join(out_dir, 'metrics.csv'), canonicalise=False)
     pooled = metrics[metrics['fold'] == 'pooled']
@@ -11569,7 +11570,7 @@ def _save_importance_csv(df, src, filename):
     :param filename: Basename of the CSV to write.
     :returns: The full path written.
     """
-    results_loc = os.path.join(src, 'results')
+    results_loc = _layout_reports_dir(src)
     os.makedirs(results_loc, exist_ok=True)
     out_path = os.path.join(results_loc, filename)
     df.to_csv(out_path, index=False)

@@ -43,6 +43,7 @@ import hashlib
 import json
 import logging
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import shutil
 import sqlite3
 import sys
@@ -341,7 +342,7 @@ def audit_set(entry: Mapping[str, Any], *, merged: Optional[str] = None,
     """
     options = dict(options or {})
     geometry = _geometry(options)
-    merged = merged or os.path.join(entry["project"], "merged")
+    merged = merged or _layout_merged_dir(entry["project"])
     work = tempfile.mkdtemp(prefix="spacr_audit_")
     try:
         if entry["kind"] == "annotation":

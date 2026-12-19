@@ -33,6 +33,7 @@ import ast
 import hashlib
 import json
 import os
+from .project_layout import reports_dir as _layout_reports_dir
 from collections import defaultdict
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
@@ -1085,7 +1086,7 @@ def run_gene_classes(settings: Mapping[str, Any],
             built = build_gene_classes(json.load(handle), s, tables)
     if built is not None:
         say(f"gene classes: {built['kept']} kept in {tables}")
-    dst = str(s["gene_class_dst"] or os.path.join(tables, "results", "gene_classes"))
+    dst = str(s["gene_class_dst"] or os.path.join(_layout_reports_dir(tables), "gene_classes"))
     seed = int(s["train_seed"])
     if s["ml_model"] == "image":
         from .gene_class_images import run_gene_class_images

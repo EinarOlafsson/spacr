@@ -3,6 +3,8 @@
 from __future__ import annotations
 import contextlib
 import os, random, cv2, glob, math, torch, itertools
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 
 from typing import Optional, Tuple, Union
 
@@ -6331,7 +6333,7 @@ def visualize_cellpose_masks(masks, titles=None, filename=None, save=False, src=
     if save:
         if src is None:
             src = os.getcwd()
-        results_dir = os.path.join(src, 'results')
+        results_dir = _layout_reports_dir(src)
         os.makedirs(results_dir, exist_ok=True)
         stem = 'masks_comparison' if filename is None else filename
         fig_path = os.path.join(results_dir, f'{stem}.pdf')
@@ -8731,7 +8733,7 @@ def plot_data_from_db(settings):
     if isinstance(settings['database'], str):
         settings['database'] = [settings['database'] for _ in range(len(srcs))]
     
-    settings['dst'] = os.path.join(srcs[0], 'results')
+    settings['dst'] = _layout_reports_dir(srcs[0])
     
     save_settings(settings, name=f"{settings['graph_name']}_plot_settings_db", show=True)
 
@@ -8807,7 +8809,7 @@ def plot_data_from_db(settings):
     df = df.dropna(subset=settings['grouping_column'])
 
     src = srcs[0] 
-    dst = os.path.join(src, 'results', settings['graph_name'])
+    dst = os.path.join(_layout_reports_dir(src), settings['graph_name'])
     os.makedirs(dst, exist_ok=True)
     
     spacr_graph = spacrGraph(
@@ -8990,7 +8992,7 @@ def plot_region(settings):
 
     from .io import _read_db
     from .utils import correct_paths
-    fov_path = os.path.join(settings['src'], 'merged', settings['name'])
+    fov_path = os.path.join(_layout_merged_dir(settings['src']), settings['name'])
     name = os.path.splitext(settings['name'])[0]
     
     db_path = os.path.join(settings['src'], 'measurements', 'measurements.db')
@@ -9034,7 +9036,7 @@ def plot_region(settings):
                                     mode=settings['mode'],
                                     export_tiffs=settings['export_tiffs'])
     
-    dst = os.path.join(settings['src'], 'results', name)
+    dst = os.path.join(_layout_reports_dir(settings['src']), name)
     
     if not fig_1 == None:
         save_figure_as_pdf(fig_1, os.path.join(dst, f"{name}_mask_overlay.pdf"))

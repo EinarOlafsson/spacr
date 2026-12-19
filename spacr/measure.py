@@ -62,6 +62,8 @@ are, so an ordinary run is byte-identical to one from before they existed.
 """
 
 import os, cv2, time, sqlite3, threading, traceback, shutil, inspect, contextlib, contextvars
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 import json
 from functools import lru_cache, partial
 import re
@@ -12153,7 +12155,7 @@ def _write_nucleus_crops(root, nuclei, measured, settings, *, channel,
     os.makedirs(folder, exist_ok=True)
     mask_dim = settings.get('nucleus_mask_dim')
     if mask_dim is None:
-        layout = read_merged_plane_layout(os.path.join(root, 'merged'))
+        layout = read_merged_plane_layout(_layout_merged_dir(root))
         mask_dim = dict((layout or {}).get('mask_dims')
                         or DEFAULT_MASK_DIMS).get('nucleus')
     mask_dim = int(mask_dim)
@@ -12165,7 +12167,7 @@ def _write_nucleus_crops(root, nuclei, measured, settings, *, channel,
         top = float(np.percentile(peak, 99.5)) * 2.0 if len(peak) else 1.0
         for i in index:
             scale[i] = top if top > 0 else 1.0
-    merged_dir = os.path.join(root, 'merged')
+    merged_dir = _layout_merged_dir(root)
     for path_name, block in nuclei.groupby('path_name', sort=False):
         resolved = _resolve_merged_path(path_name, merged_dir)
         if resolved is None:
@@ -12793,8 +12795,7 @@ def _classify_cell_cycle(db_path, settings, *, plot=None):
             fig = _dna_histogram_figure(
                 table.loc[index, 'dna_c'], fit, label,
                 table.loc[index, 'cell_cycle_phase'])
-            save_figure(fig, os.path.join(
-                root, 'results', 'cell_cycle', f'dna_content_{label}.pdf'),
+            save_figure(fig, os.path.join(_layout_reports_dir(root), 'cell_cycle', f'dna_content_{label}.pdf'),
                 close=True)
     return table, report
 _WOUND_SOURCES = ('texture', 'intensity', 'masks')
@@ -14260,7 +14261,7 @@ def _run_wound_closure(merged_dir, settings):
 
     root = os.path.dirname(os.path.abspath(merged_dir))
     db_path = os.path.join(root, 'measurements', 'measurements.db')
-    out_dir = os.path.join(root, 'results', 'wound_closure')
+    out_dir = os.path.join(_layout_reports_dir(root), 'wound_closure')
     edge_figures = {} if settings.get('plot') else None
     fields = _wound_closure_tables(merged_dir, settings, edge_figures)
     if fields.empty:
@@ -15571,7 +15572,7 @@ def _save_viability_figures(db_path, table, wells, qc, cuts, fits):
     from .plot import save_figure
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(db_path)))
-    folder = os.path.join(root, 'results', 'viability')
+    folder = os.path.join(_layout_reports_dir(root), 'viability')
     written = []
 
     def _keep(fig, name):
@@ -20360,7 +20361,7 @@ def _time_to_event(db_path, settings, *, plot=True, engine=None):
         from .plot import save_figure
 
         root = os.path.dirname(os.path.dirname(os.path.abspath(db_path)))
-        folder = os.path.join(root, 'results', 'time_to_event')
+        folder = os.path.join(_layout_reports_dir(root), 'time_to_event')
         label = f"{config['time_to_event_object']}: {config['time_to_event_mode']}"
         figures.append(save_figure(
             _time_to_event_figure(result['curves'], result['summary'],
@@ -20962,7 +20963,7 @@ def generate_object_dataset(
         raise FileNotFoundError(f"measurements database not found: {db_path}")
 
     if mask_dims is None:
-        layout = read_merged_plane_layout(os.path.join(root, 'merged'))
+        layout = read_merged_plane_layout(_layout_merged_dir(root))
         mask_dims = dict((layout or {}).get('mask_dims') or DEFAULT_MASK_DIMS)
     if object_type not in mask_dims:
         raise ValueError(
@@ -21033,7 +21034,7 @@ def generate_object_dataset(
     manifest = []
     _array_cache = {}
     saved = 0
-    merged_dir = os.path.join(root, 'merged')
+    merged_dir = _layout_merged_dir(root)
     for row in selected:
         path_name = row["path_name"]
         label = int(row["object_label"])
@@ -21910,7 +21911,7 @@ def write_field_table_project(table, dst, image_format='ome-zarr'):
     if image_format == 'ome-zarr':
         return _write_field_table_store(table, dst)
     roles = table.ordered_roles()
-    merged_dir = os.path.join(dst, 'merged')
+    merged_dir = _layout_merged_dir(dst)
     stack_dir = os.path.join(dst, 'stack')
     os.makedirs(merged_dir, exist_ok=True)
     os.makedirs(stack_dir, exist_ok=True)

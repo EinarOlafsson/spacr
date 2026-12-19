@@ -3,6 +3,7 @@
 import readlif.reader
 import sys
 import os, re, json, sqlite3, torch, time, random, shutil, cv2, tarfile, glob, queue, threading, tifffile, czifile, atexit, readlif, tempfile, logging, warnings
+from .project_layout import merged_dir as _layout_merged_dir
 
 from . import _gc as gc
 import numpy as np
@@ -2981,7 +2982,7 @@ def _invalidate_v1_segmentation_outputs(src):
     removed_masks = (
         _invalidate_v1_object_masks(masks_dir)
         if os.path.isdir(masks_dir) else ())
-    merged_dir = os.path.join(src, 'merged')
+    merged_dir = _layout_merged_dir(src)
     removed_merged = os.path.isdir(merged_dir)
     if removed_merged:
         shutil.rmtree(merged_dir)
@@ -2995,7 +2996,7 @@ def _preserve_v1_segmentation_outputs(src):
     folders = _mask_folders(masks_dir)
     paths = [path for path in folders.values() if os.path.isdir(path)]
     in_store = [path for path in folders.values() if not os.path.isdir(path)]
-    merged_dir = os.path.join(src, 'merged')
+    merged_dir = _layout_merged_dir(src)
     if os.path.isdir(merged_dir):
         paths.append(merged_dir)
     if not paths and not in_store:
@@ -3040,9 +3041,9 @@ def _restore_v1_segmentation_outputs(src, backup):
                                np.load(os.path.join(saved_masks, name, field)))
                 continue
             os.replace(os.path.join(saved_masks, name), target)
-    saved_merged = os.path.join(backup, 'merged')
+    saved_merged = _layout_merged_dir(backup)
     if os.path.isdir(saved_merged):
-        os.replace(saved_merged, os.path.join(src, 'merged'))
+        os.replace(saved_merged, _layout_merged_dir(src))
     shutil.rmtree(backup)
 
 
@@ -4937,7 +4938,7 @@ def _preprocess_mapped_volume_series(settings):
                         _volume_file_hash(os.path.join(folder, name)) != digest):
                     raise ValueError(f'Native T-by-Z output changed: {name}')
     elif any(os.path.lexists(_long_path(path)) for path in (stack_path, masks_path,
-                                                           os.path.join(src, 'merged'))):
+                                                           _layout_merged_dir(src))):
         raise ValueError('Existing outputs have no native T-by-Z source receipt; '
                          'use a fresh output folder.')
     else:
@@ -6963,7 +6964,7 @@ def _export_vvvv_merged(src, *, pixel_size=None):
     """
     from .image_store import (_is_merged_store, _merged_store_path, _read_field,
                               _list_fields, _store_layout)
-    merged = os.path.join(src, 'merged')
+    merged = _layout_merged_dir(src)
     layout_path = os.path.join(merged, MERGED_LAYOUT_SIDECAR)
     store = os.fspath(_merged_store_path(src))
     if not os.path.isfile(layout_path) and _is_merged_store(store):

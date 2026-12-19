@@ -36,6 +36,7 @@ import itertools
 import json
 import math
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -349,9 +350,9 @@ def _default_points(settings: Mapping[str, Any], tiles: Sequence[Tuple[str, str,
     root = str(settings.get("dst_root") or "")
     for plate, well, well_id in wells:
         dst = os.path.join(folder, "default_run", f"{plate}_{well_id}")
-        merged = os.path.join(root, "merged")
+        merged = _layout_merged_dir(root)
         os.makedirs(dst, exist_ok=True)
-        link = os.path.join(dst, "merged")
+        link = _layout_merged_dir(dst)
         if root and os.path.isdir(merged) and not os.path.exists(link):
             os.symlink(os.path.abspath(merged), link)
         sites = sorted(s for p, w, _wid, s in tiles if (p, w) == (plate, well))

@@ -60,6 +60,7 @@ disable ``save_h5`` unless those individual annotations are needed.
 
 import logging
 import os, gzip, re, time
+from .project_layout import reports_dir as _layout_reports_dir
 from collections.abc import Mapping
 import pandas as pd
 from multiprocessing import cpu_count, Queue, Process
@@ -1856,7 +1857,7 @@ def graph_sequencing_stats(settings):
         external_legend(fig, axes=[ax])
         ensure_reference_contrast(ax)
 
-        fig_path = os.path.join(dst, 'results')
+        fig_path = _layout_reports_dir(dst)
         os.makedirs(fig_path, exist_ok=True)
         fig_file_path = os.path.join(fig_path, 'fraction_threshold.pdf')
         from .plot import save_figure

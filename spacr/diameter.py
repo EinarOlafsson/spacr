@@ -114,6 +114,7 @@ from __future__ import annotations
 
 import math
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 from dataclasses import dataclass
 from dataclasses import field as _dc_field
@@ -305,7 +306,7 @@ def _array_dirs(root: str) -> Iterable[str]:
     """
     yield os.path.join(root, "stack")
     yield root
-    yield os.path.join(root, "merged")
+    yield _layout_merged_dir(root)
 
 
 def _discover_arrays(roots: Sequence[str]) -> _Source:

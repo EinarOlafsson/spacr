@@ -25,6 +25,7 @@ import hashlib
 import json
 import logging
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import shutil
 import time
@@ -5411,8 +5412,8 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
         check = verify_store(store, names=written)
         problems = check["mismatches"] + check["unrecorded"]
         if problems:
-            raise ValueError(tr("{store}: the SBS fields written do not match their "
-                                "checksums: {problems}", store=store, problems=problems[:5]))
+            raise ValueError(tr("{store}: the SBS fields written differ from the tiles read: "
+                                "{problems}", store=store, problems=problems[:5]))
     report["written"] = len(written)
     return report
 
@@ -18508,9 +18509,9 @@ def _ph_merged_path(root: str, plate: str, well: str, site: int,
     if image_format == "ome-zarr":
         from .image_store import field_key
 
-        return os.path.join(root, "merged", "phenotype", f"{plate}.ome.zarr",
+        return os.path.join(_layout_merged_dir(root), "phenotype", f"{plate}.ome.zarr",
                             field_key(well, site))
-    return os.path.join(root, "merged", "phenotype", str(plate), str(well),
+    return os.path.join(_layout_merged_dir(root), "phenotype", str(plate), str(well),
                         f"{int(site)}.npz")
 
 
@@ -18529,7 +18530,7 @@ def _ph_merged_paths(root: str, plate: str, well: str,
                for name in os.listdir(folder) if re.fullmatch(r"\d+\.npz", name)}
               if os.path.isdir(folder) else {})
     native = {site: path for site, path in _ph_committed_fields(
-        os.path.join(root, "merged", "phenotype"), plate, well).items()
+        os.path.join(_layout_merged_dir(root), "phenotype"), plate, well).items()
         if os.path.isfile(os.path.join(path, "ops_field.json"))}
     return ({**legacy, **native} if _ph_image_format(settings) == "ome-zarr"
             else {**native, **legacy})
@@ -18711,7 +18712,7 @@ def _ph_merged_layout(root: str) -> Optional[Dict[str, Any]]:
         (:data:`_PH_MERGED_LAYOUT`), else None -- the Measure module's
         one-``.npy``-per-field layout has no such record.
     """
-    path = os.path.join(root, "merged", "LAYOUT.json")
+    path = os.path.join(_layout_merged_dir(root), "LAYOUT.json")
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
@@ -18817,8 +18818,8 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
         os.makedirs(out_dir, exist_ok=True)
         completed = _ph_merged_paths(root, plate, well, settings)
         _ph_options_marker(out_dir, options, existing_parts=bool(completed))
-        os.makedirs(os.path.join(root, "merged"), exist_ok=True)
-    layout_path = os.path.join(root, "merged", "LAYOUT.json")
+        os.makedirs(_layout_merged_dir(root), exist_ok=True)
+    layout_path = os.path.join(_layout_merged_dir(root), "LAYOUT.json")
     if export:
         _atomic_json(
             layout_path,
@@ -18843,7 +18844,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     if export and image_format == "ome-zarr":
         from .image_store import PlateWriter
 
-        writer = PlateWriter(os.path.join(root, "merged", "phenotype"), plate,
+        writer = PlateWriter(os.path.join(_layout_merged_dir(root), "phenotype"), plate,
                               channel_names=channels,
                               ngff_version=_ph_ngff_version(settings),
                               registration=(by_site if settings.get("ome_zarr_store_registration")
@@ -31488,7 +31489,7 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
             _write_merged_field(store_writer, f"{stem}.npy", merged_field, layout,
                                 image_dtype=stack.dtype)
         else:
-            np.save(os.path.join(dst, "merged", f"{stem}.npy"), merged_field)
+            np.save(os.path.join(_layout_merged_dir(dst), f"{stem}.npy"), merged_field)
         piece = by_offset[offset]
         prcf = parse_field_stem(stem).prcf
         field_rows.append({
@@ -31515,13 +31516,13 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
     shutil.rmtree(scratch, ignore_errors=True)
     image_report = None
     if store_writer is None:
-        with open(os.path.join(dst, "merged", MERGED_LAYOUT_SIDECAR), "w",
+        with open(os.path.join(_layout_merged_dir(dst), MERGED_LAYOUT_SIDECAR), "w",
                   encoding="utf-8") as handle:
             json.dump(layout, handle, indent=2, sort_keys=True)
             handle.write("\n")
     else:
         image_report = {sample: {"written": len(store_writer._committed)}}
-        merged_dir = os.path.join(dst, "merged")
+        merged_dir = _layout_merged_dir(dst)
         if os.path.isdir(merged_dir) and not os.listdir(merged_dir):
             os.rmdir(merged_dir)
     if image_format == "tiff":
@@ -31549,7 +31550,7 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
         "empty_windows": empty, "observations": len(observations),
         "objects": len(objects), "unseen_objects": unseen,
         "fields": len(field_rows), "channels": channels,
-        "measure": {"src": os.path.join(dst, "merged"),
+        "measure": {"src": _layout_merged_dir(dst),
                     "channels": list(range(channels)),
                     "cell_mask_dim": channels,
                     "nucleus_mask_dim": channels + 1},
@@ -31683,7 +31684,7 @@ def run_spatial_map(settings: Mapping[str, Any]) -> Dict[str, Any]:
     fields = fields.reset_index(drop=True)
     if not len(fields):
         raise ValueError(f"{masks_dir} holds no fields.")
-    merged = os.path.join(masks_dir, "merged")
+    merged = _layout_merged_dir(masks_dir)
     layout = read_merged_plane_layout(merged) or {}
     dims = dict(layout.get("mask_dims") or {"cell": int(fields["channels"]
                                                         .iloc[0]),

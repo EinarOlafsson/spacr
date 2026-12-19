@@ -93928,7 +93928,7 @@ Read by ``prefix_settings``, ``ops_defaults``.
 ops_sbs_keep_raw
 ----------------
 
-(bool) - Keep the SBS tiles after their planes are stored and checked. Off deletes the tiles of each field after the well is decoded, once the stored field matches its checksums; a later decode then needs them back. Default True.
+(bool) - Keep the SBS tiles after their planes are stored and checked. Off deletes the tiles of each field after the well is decoded, once the field is stored; a later decode then needs them back. Default True.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

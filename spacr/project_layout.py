@@ -45,7 +45,7 @@ __all__ = [
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
     "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize",
-    "well_dir", "wells_dir", "WELLS", "run_file", "RUN_FOLDER", "REPORT_SUFFIXES", "reports_dir",
+    "merged_dir", "MERGED", "well_dir", "wells_dir", "WELLS", "run_file", "RUN_FOLDER", "REPORT_SUFFIXES", "reports_dir",
 ]
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
@@ -131,6 +131,7 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("fov.ome.zarr", "images/fov.ome.zarr", MOVE),
     ("sbs/fov.ome.zarr", "images/sbs.ome.zarr", MOVE),
     ("sbs_masks/*.ome.zarr", "images/labels/sbs_windows/{name}", MOVE),
+    ("merged", "images/merged", MOVE),
     ("crop.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("crops.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("flatfield/build", "cache/flatfield_build", CACHE_KIND),
@@ -215,9 +216,38 @@ def reports_dir(project: Any) -> str:
     """The report folder of a project (:meth:`Layout.reports`): ``results``
     in ``v1``, ``reports`` in ``v2``.
 
+    An existing ``<project>/results`` is used where it is (an older
+    project). The path is joined to ``project`` as given, not normalised.
+
     :param project: the project or run folder.
     """
-    return Layout.of(project).reports()
+    root = os.fspath(project)
+    old = os.path.join(root, V1_RESULTS)
+    if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
+        return old
+    return os.path.join(root, REPORTS)
+
+
+#: The opt-in per-field ``.npy`` folder: ``merged`` at the project root in
+#: ``v1``, ``images/merged`` in ``v2``.
+MERGED = "merged"
+
+
+def merged_dir(project: Any) -> str:
+    """The per-field ``.npy`` folder of a project (:meth:`Layout.merged`).
+
+    An existing ``<project>/merged`` is read where it is (an older
+    project); otherwise ``images/merged`` in a ``v2`` project and
+    ``merged`` at the root in a ``v1`` one. The path is joined to
+    ``project`` as given, not normalised.
+
+    :param project: the project folder.
+    """
+    root = os.fspath(project)
+    old = os.path.join(root, MERGED)
+    if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
+        return old
+    return os.path.join(root, IMAGES, MERGED)
 
 
 def well_dir(project: Any, well: Any) -> str:
@@ -504,6 +534,10 @@ class Layout:
         if self.is_v2:
             return self._at(IMAGES, V2_IMAGE_STORES["illumination"])
         return self._at(V1_FLATFIELD)
+
+    def merged(self) -> str:
+        """The per-field ``.npy`` folder: ``images/merged`` in ``v2``, ``merged`` in ``v1``."""
+        return self._at(IMAGES, MERGED) if self.is_v2 else self._at(MERGED)
 
     def measurements(self) -> str:
         """The measurement catalog folder, ``measurements/``, in both layouts."""

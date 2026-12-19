@@ -43,6 +43,7 @@ from __future__ import annotations
 import csv
 import difflib
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import shutil
 import tempfile
@@ -1242,7 +1243,7 @@ class SortPlan:
         lines = [f"Move {len(self.rows)} image(s) and {masks} mask(s) into "
                  f"{len(self.channels)} channel folder(s) under {self.dest}, "
                  f"as {self.n_sets} set(s) in Yokogawa naming, and merge them "
-                 f"into {os.path.join(self.dest, 'merged')}."]
+                 f"into {_layout_merged_dir(self.dest)}."]
         if self.mask_roles:
             lines.append("Mask planes: " + ", ".join(
                 f"channel {c} -> {role}"
@@ -1747,7 +1748,7 @@ def merge_sorted(dest: str, mask_roles: Dict[int, str], *,
     if not any(role in MASK_ROLES for role in mask_roles.values()):
         return stacks, []
     _load_and_concatenate_arrays(dest, None, None, None, None, None)
-    merged_dir = os.path.join(dest, "merged")
+    merged_dir = _layout_merged_dir(dest)
     merged = sorted(os.path.join(merged_dir, n) for n in os.listdir(merged_dir)
                     if n.endswith(".npy")) if os.path.isdir(merged_dir) else []
     say(f"Wrote {len(merged)} merged array(s) to {merged_dir}.")

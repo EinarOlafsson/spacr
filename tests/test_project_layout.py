@@ -303,3 +303,30 @@ def test_no_new_layout_folder_joins_outside_project_layout():
             grown[rel] = (LAYOUT_JOIN_ALLOWLIST.get(rel, 0), found)
     assert not grown, ("new layout folder joins; ask spacr.project_layout.Layout "
                        f"for the path instead: {grown}")
+
+
+def test_merged_folder_is_images_merged_in_v2_and_read_in_place_in_old_projects(tmp_path):
+    from spacr import project_layout as pl
+
+    v1 = tmp_path / "v1"
+    v1.mkdir()
+    assert pl.merged_dir(str(v1)) == os.path.join(str(v1), "merged")
+    v2 = tmp_path / "v2"
+    pl.start(str(v2), {pl.LAYOUT_SETTING: pl.V2})
+    assert pl.merged_dir(str(v2)) == os.path.join(str(v2), "images", "merged")
+    assert pl.Layout.of(str(v2)).merged() == pl.merged_dir(str(v2))
+    (v2 / "merged").mkdir()
+    assert pl.merged_dir(str(v2)) == os.path.join(str(v2), "merged")
+
+
+def test_reorganize_moves_merged_under_images(tmp_path):
+    from spacr import project_layout as pl
+
+    old = tmp_path / "old"
+    (old / "merged").mkdir(parents=True)
+    (old / "merged" / "p_A1_1.npy").write_bytes(b"x")
+    (old / "fov.ome.zarr").mkdir()
+    pl.reorganize(str(old))
+    assert (old / "images" / "merged" / "p_A1_1.npy").read_bytes() == b"x"
+    assert not (old / "merged").exists()
+    assert pl.merged_dir(str(old)) == os.path.join(str(old), "images", "merged")

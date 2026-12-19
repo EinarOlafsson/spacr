@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import difflib
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import shutil
 import sys
@@ -392,7 +393,7 @@ def _resolve_merged_dir(src: str) -> str:
     """
     if os.path.basename(os.path.normpath(src)).endswith("merged"):
         return src
-    return os.path.join(src, "merged")
+    return _layout_merged_dir(src)
 
 
 _PLATE_OUTPUT_FOLDERS = frozenset({
@@ -2705,7 +2706,7 @@ def _describe_outputs(settings: Dict[str, Any], app: str, inv: _Inventory) -> Li
     rows: List[Tuple[str, str]] = []
     if app == "mask":
         rows.append(("would write", os.path.join(src, "masks") + os.sep))
-        rows.append(("", os.path.join(src, "merged") + os.sep))
+        rows.append(("", _layout_merged_dir(src) + os.sep))
         rows.append(("", os.path.join(src, "settings", "gen_mask_settings.csv")))
     elif app == "measure":
         root = os.path.dirname(os.path.normpath(inv.merged_dir or src))

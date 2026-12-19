@@ -32,6 +32,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -337,7 +338,7 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
     source = str(settings.get("stream_source") or "array").lower()
     src = str(settings.get("src") or "")
-    merged = str(settings.get("merged_folder") or os.path.join(src, "merged"))
+    merged = str(settings.get("merged_folder") or _layout_merged_dir(src))
     database = str(settings.get("database")
                    or measurements_db_path(src))
     object_type = str(settings.get("object_array") or "cell")

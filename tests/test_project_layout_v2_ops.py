@@ -99,7 +99,8 @@ def _images_under_images(runs):
     assert (v1 / "A1" / "ops_report.json").is_file() and not (v2 / "A1").exists()
     assert (v2 / "measurements" / "wells" / "A1" / "ops_report.json").is_file()
     six = {"images", "measurements", "settings", "logs", "reports", "cache"}
-    assert set(os.listdir(v2)) - six == {"merged"}, sorted(os.listdir(v2))
+    assert set(os.listdir(v2)) <= six - {"cache"}, sorted(os.listdir(v2))
+    assert (v1 / "merged").is_dir() == (v2 / "images" / "merged").is_dir()
     assert not glob.glob(str(v2 / "*.ome.zarr"))
     assert not glob.glob(str(v2 / "[!i]*" / "*.ome.zarr"))
 

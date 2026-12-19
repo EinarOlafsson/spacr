@@ -76,6 +76,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import subprocess
 import sys
@@ -2666,7 +2667,7 @@ def suggested_module(folder: Any) -> str:
     root = _normalised_source(folder)
     if _raw_image_names(root)[1]:
         return 'mask'
-    if os.path.isdir(os.path.join(root, 'merged')):
+    if os.path.isdir(_layout_merged_dir(root)):
         return 'measure'
     from .ports import measurements_db_path
 

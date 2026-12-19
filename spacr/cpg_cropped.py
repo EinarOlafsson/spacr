@@ -37,6 +37,7 @@ import hashlib
 import json
 import logging
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
@@ -800,7 +801,7 @@ def merged_path(root: str, plate: str, well_id: str, site: int) -> str:
     :param site: the site.
     :returns: the path.
     """
-    return os.path.join(root, "merged", "phenotype", str(plate), str(well_id),
+    return os.path.join(_layout_merged_dir(root), "phenotype", str(plate), str(well_id),
                         f"{int(site)}.npz")
 
 
@@ -1037,8 +1038,8 @@ def run_cpg_phases(settings: Mapping[str, Any], phases: Sequence[str] = CPG_PHAS
                           "well_id": row.well_id, "site": int(row.site),
                           "channels": pinned["cpg_phenotype_channels"],
                           "out_path": out_path, "version": __version__})
-        os.makedirs(os.path.join(destination, "merged"), exist_ok=True)
-        _write_json(os.path.join(destination, "merged", "LAYOUT.json"), {
+        os.makedirs(_layout_merged_dir(destination), exist_ok=True)
+        _write_json(os.path.join(_layout_merged_dir(destination), "LAYOUT.json"), {
             "layout": "ops_merged_v1", "source": "cpg_cropped",
             "channels": pinned["cpg_phenotype_channels"], "masks": [],
             "dtype": "as stored", "axes": "CYX"})

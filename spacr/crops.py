@@ -4489,7 +4489,9 @@ def resolve_crop_source(
         raise CropError("no 'src' to resolve a crop source from")
 
     root = _looks_like_experiment_root(str(src))
-    merged_dir = os.path.join(root, "merged")
+    from .project_layout import merged_dir as _layout_merged_dir
+
+    merged_dir = _layout_merged_dir(root)
     db_path = os.path.join(root, "measurements", "measurements.db")
 
     choice = prefer or settings.get("crop_source") or "auto"

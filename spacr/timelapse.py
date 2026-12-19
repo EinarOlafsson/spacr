@@ -1,6 +1,8 @@
 """Time-series tracking, motility analysis, and trajectory utilities."""
 
 import cv2, os, re, glob, random, sqlite3, hashlib
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 import numpy as np
 import pandas as pd
 from collections import defaultdict
@@ -3417,8 +3419,7 @@ def _correct_timelapse_bleaching(db_path, method, *, plot=True,
         if plot and not fits.empty:
             root = os.path.dirname(os.path.dirname(os.path.abspath(db_path)))
             fig = _bleach_decay_figure(df, corrected, fits, table, time_key)
-            save_figure_to_path(fig, os.path.join(
-                root, 'results', 'bleach_correction', f'{table}.pdf'),
+            save_figure_to_path(fig, os.path.join(_layout_reports_dir(root), 'bleach_correction', f'{table}.pdf'),
                 close=True)
     if not all_fits:
         raise ValueError(
@@ -3533,7 +3534,7 @@ def save_figure(fig, src, figure_number):
     :returns: None; the written path is printed.
     """
     source = os.path.dirname(src)
-    results_fldr = os.path.join(source,'results')
+    results_fldr = _layout_reports_dir(source)
     os.makedirs(results_fldr, exist_ok=True)
     fig_loc = os.path.join(results_fldr, f'figure_{figure_number}.pdf')
     fig_loc = save_figure_to_path(fig, fig_loc)
@@ -3548,7 +3549,7 @@ def save_results_dataframe(df, src, results_name):
     :returns: None.
     """
     source = os.path.dirname(src)
-    results_fldr = os.path.join(source,'results')
+    results_fldr = _layout_reports_dir(source)
     os.makedirs(results_fldr, exist_ok=True)
     csv_loc = os.path.join(results_fldr, f'{results_name}.csv')
     df.to_csv(csv_loc, index=True)
@@ -6040,7 +6041,7 @@ def _debug_plot_merged_planes(src, sample_filename, n_channels, nucleus_chan, pa
     import matplotlib.pyplot as plt
     import matplotlib as mpl
 
-    merged_path = os.path.join(src, "merged", sample_filename)
+    merged_path = os.path.join(_layout_merged_dir(src), sample_filename)
     if not os.path.isfile(merged_path):
         print(f"[_debug_plot_merged_planes] File not found: {merged_path}")
         return

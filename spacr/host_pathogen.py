@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import merged_dir as _layout_merged_dir
 import math
 from pathlib import Path
 
@@ -745,7 +747,7 @@ def analyze_titration(settings=None):
     result = {'vacuoles': vacuoles, 'wells': wells, 'conditions': conditions,
               'calibration': calibration, 'floor': floor, 'cv': cv}
     if config.get('save', True):
-        out = os.path.join(config['src'], 'results', 'titration')
+        out = os.path.join(_layout_reports_dir(config['src']), 'titration')
         os.makedirs(out, exist_ok=True)
         write_table(vacuoles, os.path.join(out, 'titration_vacuoles.csv'), canonicalise=False)
         write_table(wells, os.path.join(out, 'titration_per_well.csv'), canonicalise=False)
@@ -1479,7 +1481,7 @@ def nuclear_translocation(settings=None):
     from .tabular import read_table, write_table
 
     config = {**TITRATION_DEFAULTS, **TRANSLOCATION_DEFAULTS, **(settings or {})}
-    folder = config['translocation_merged_folder'] or os.path.join(config['src'], 'merged')
+    folder = config['translocation_merged_folder'] or _layout_merged_dir(config['src'])
     from .crops import read_merged_plane_layout
 
     layout = read_merged_plane_layout(folder) or {}

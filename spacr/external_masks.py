@@ -30,6 +30,7 @@ from .schema import object_type_summary
 
 import json
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -907,13 +908,13 @@ def run_external_masks(plan: ExternalMaskPlan,
             _save_npy(os.path.join(dst, "stack", f"{stem}.npy"),
                       np.stack(image_planes, axis=-1))
             merged_paths.append(_save_npy(
-                os.path.join(dst, "merged", f"{stem}.npy"),
+                os.path.join(_layout_merged_dir(dst), f"{stem}.npy"),
                 merged_array(image_planes, mask_planes)))
-        with open(os.path.join(dst, "merged", crops.MERGED_LAYOUT_SIDECAR),
+        with open(os.path.join(_layout_merged_dir(dst), crops.MERGED_LAYOUT_SIDECAR),
                   "w", encoding="utf-8") as handle:
             json.dump(plane_layout, handle, indent=2, sort_keys=True)
             handle.write("\n")
-        measure_src = os.path.join(dst, "merged")
+        measure_src = _layout_merged_dir(dst)
 
     manifest = {
         "module": "external_masks",
@@ -1371,7 +1372,7 @@ def _label_import_signature(plan: Mapping[str, Any]) -> Dict[str, Any]:
 
 def _label_import_existing_arrays(src: str) -> List[str]:
     """Arrays already in the folders the import writes, which it must not mix."""
-    folders = [os.path.join(src, "stack"), os.path.join(src, "merged")]
+    folders = [os.path.join(src, "stack"), _layout_merged_dir(src)]
     masks = os.path.join(src, "masks")
     if os.path.isdir(masks):
         folders.extend(os.path.join(masks, name)
@@ -1416,7 +1417,7 @@ def _write_label_import(plan: Mapping[str, Any]) -> Dict[str, Any]:
         with open(manifest_path, "r", encoding="utf-8") as handle:
             previous = json.load(handle)
     stems = [stem for stem, _images, _labels in plan["fields"]]
-    merged_dir = os.path.join(src, "merged")
+    merged_dir = _layout_merged_dir(src)
     if previous and previous.get("signature") == signature and all(
             os.path.isfile(os.path.join(merged_dir, f"{stem}.npy"))
             for stem in stems):
@@ -1475,7 +1476,7 @@ def _write_label_import(plan: Mapping[str, Any]) -> Dict[str, Any]:
         raise ConfigurationError(
             f"The merge wrote no merged array for {len(missing)} field(s), "
             f"starting with {missing[0]}.")
-    written.extend(os.path.join("merged", f"{stem}.npy") for stem in stems)
+    written.extend(os.path.relpath(os.path.join(merged_dir, f"{stem}.npy"), src) for stem in stems)
     manifest = {
         "module": "measure label-image import (item 790)",
         "spacr_version": __version__,

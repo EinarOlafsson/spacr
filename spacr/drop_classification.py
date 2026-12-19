@@ -34,6 +34,7 @@ empty folder, a mask no image claims -- is in :attr:`unrecognised` or
 from __future__ import annotations
 
 import os
+from .project_layout import merged_dir as _layout_merged_dir
 import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence
@@ -336,7 +337,7 @@ def _spacr_output(folder: str) -> Optional[DropClassification]:
     if base == "merged" and npys(folder) and not list_folder_images(folder):
         parent = os.path.dirname(os.path.normpath(folder))
         return _spacr_output_of(parent, merged=folder)
-    merged = os.path.join(folder, "merged")
+    merged = _layout_merged_dir(folder)
     if os.path.isdir(merged) and npys(merged):
         return _spacr_output_of(folder, merged=merged)
     return None

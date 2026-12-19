@@ -40,6 +40,7 @@ import itertools
 import hashlib
 import math
 import os
+from .project_layout import reports_dir as _layout_reports_dir
 import random
 import statistics
 import tempfile
@@ -598,8 +599,7 @@ def umap_checkpoint_path(settings: Mapping[str, Any]) -> Optional[str]:
         path = os.path.dirname(path)
     if os.path.basename(path).lower() == "measurements":
         path = os.path.dirname(path)
-    return os.path.join(
-        path, "results", ".spacr_checkpoints", "umap_search.json")
+    return os.path.join(_layout_reports_dir(path), ".spacr_checkpoints", "umap_search.json")
 
 
 def _array_fingerprint(value: Any) -> str:
