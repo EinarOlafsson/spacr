@@ -66,7 +66,6 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from .project_layout import well_dir as _well_dir
 
 __all__ = ["repair_inf", "remeasure_fields", "inf_counts"]
 
@@ -609,6 +608,14 @@ def _measure_task(engine, settings: Mapping[str, Any],
                else {})}
 
 
+def _engine_well_dir(engine, destination: str, well: str) -> str:
+    """The per-well folder of a run as ``engine`` places it: its own
+    ``_well_dir`` (layout aware), or ``<destination>/<well>`` in an engine
+    from before the project layout."""
+    place = getattr(engine, "_well_dir", None)
+    return place(destination, well) if place else os.path.join(destination, str(well))
+
+
 def _mask_path(engine, settings: Mapping[str, Any], destination: str,
                plate: str, well: str, site: int, plate_store: str) -> str:
     """The phenotype masks of one field, where the commit's ``ph_measure`` phase read them.
@@ -638,7 +645,8 @@ def _mask_path(engine, settings: Mapping[str, Any], destination: str,
         from spacr.image_store import field_key
     except ImportError:
         field_key = None
-    npz = os.path.join(_well_dir(destination, well), "phenotype_masks", f"site-{site}.npz")
+    npz = os.path.join(_engine_well_dir(engine, destination, well), "phenotype_masks",
+                       f"site-{site}.npz")
     if field_key is not None:
         in_store = os.path.join(plate_store, field_key(well, site))
         if os.path.exists(in_store) or not os.path.isfile(npz):
@@ -928,7 +936,7 @@ def remeasure_fields(job_path: str) -> None:
                    if "_ph_pairing_options" in has else None)
         roles = (engine._ph_object_roles(settings)
                  if "_ph_object_roles" in has else None)
-        mask_dir = os.path.join(_well_dir(destination, well), "phenotype_masks")
+        mask_dir = os.path.join(_engine_well_dir(engine, destination, well), "phenotype_masks")
         task = _measure_task(
             engine, settings, options, site=site, files=files.get(site),
             channels=channels, mask_path=mask_path,
