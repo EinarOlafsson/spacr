@@ -47,6 +47,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from .project_layout import well_dir as _well_dir
 
 #: The archive verification modes ``ops_archive_verify`` may name.
 ARCHIVE_VERIFY_MODES = ("md5", "size")
@@ -308,7 +309,7 @@ def well_outputs(destination: str, well: str) -> List[str]:
         files (``.part``) are left out.
     """
     found: List[str] = []
-    folder = os.path.join(destination, str(well))
+    folder = _well_dir(destination, str(well))
     if os.path.isdir(folder):
         for here, _folders, files in os.walk(folder):
             for name in files:
@@ -409,7 +410,7 @@ def archive_well(destination: str, archive_root: str, plate: str, well: str, *,
         for entry in manifest:
             os.remove(os.path.join(destination, entry["path"]))
             deleted += 1
-        folder = os.path.join(destination, str(well))
+        folder = _well_dir(destination, str(well))
         for here, _folders, _files in sorted(os.walk(folder), reverse=True):
             if not os.listdir(here):
                 os.rmdir(here)
@@ -935,12 +936,12 @@ def _paths(destination: str, well: str) -> Dict[str, str]:
                 destination, f"ops_cross_field_edges_{well}.parquet"),
             "cross_field_placements": engine._ph_owner_placements_path(destination, well),
             "missing": engine._ph_missing_path(destination, well),
-            "report": os.path.join(destination, well, "ops_report.json")}
+            "report": os.path.join(_well_dir(destination, well), "ops_report.json")}
 
 
 def _cell_part(destination: str, well: str, site: int) -> str:
     """One phenotype field's cell table."""
-    return os.path.join(destination, well, "phenotype_cells", f"site-{int(site)}.parquet")
+    return os.path.join(_well_dir(destination, well), "phenotype_cells", f"site-{int(site)}.parquet")
 
 
 def _site_counts(path: str, column: str = "site") -> Dict[int, int]:
@@ -1187,7 +1188,7 @@ def _made_paths(destination: str, well: str, fields: Sequence[int]) -> List[str]
     out = []
     for site in fields:
         for path in (_cell_part(destination, well, site),
-                     os.path.join(destination, well, "phenotype_masks", f"site-{int(site)}.npz")):
+                     os.path.join(_well_dir(destination, well), "phenotype_masks", f"site-{int(site)}.npz")):
             if not os.path.exists(path):
                 out.append(path)
     return out
@@ -1295,7 +1296,7 @@ def reconstruct_run_entry(destination: str, well: str, *, settings_path=None,
         stamp, stamp_source = journal["code_stamp"], f"run journal {journal['folder']}"
     else:
         stamp, stamp_source = None, "none recorded"
-        path = os.path.join(destination, well, "ops_report.json")
+        path = os.path.join(_well_dir(destination, well), "ops_report.json")
         if os.path.isfile(path):
             with open(path, encoding="utf-8") as handle:
                 version = (((json.load(handle) or {}).get("provenance") or {})

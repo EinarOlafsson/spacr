@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from .project_layout import well_dir as _well_dir
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 __all__ = ["well_outputs", "drop_well_outputs", "WELL_OUTPUT_KINDS"]
@@ -112,7 +113,7 @@ def _mask_locations(dst: str, plate: str, well: str) -> List[str]:
 
     found = []
     for name in _MASK_FOLDERS:
-        folder = os.path.join(dst, str(well), name)
+        folder = os.path.join(_well_dir(dst, str(well)), name)
         if not os.path.isdir(folder):
             continue
         npz = any(f.startswith("site-") and f.endswith(".npz") for f in os.listdir(folder))

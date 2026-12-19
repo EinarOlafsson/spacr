@@ -66,6 +66,7 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from .project_layout import well_dir as _well_dir
 
 __all__ = ["repair_inf", "remeasure_fields", "inf_counts"]
 
@@ -637,7 +638,7 @@ def _mask_path(engine, settings: Mapping[str, Any], destination: str,
         from spacr.image_store import field_key
     except ImportError:
         field_key = None
-    npz = os.path.join(destination, well, "phenotype_masks", f"site-{site}.npz")
+    npz = os.path.join(_well_dir(destination, well), "phenotype_masks", f"site-{site}.npz")
     if field_key is not None:
         in_store = os.path.join(plate_store, field_key(well, site))
         if os.path.exists(in_store) or not os.path.isfile(npz):
@@ -927,7 +928,7 @@ def remeasure_fields(job_path: str) -> None:
                    if "_ph_pairing_options" in has else None)
         roles = (engine._ph_object_roles(settings)
                  if "_ph_object_roles" in has else None)
-        mask_dir = os.path.join(destination, well, "phenotype_masks")
+        mask_dir = os.path.join(_well_dir(destination, well), "phenotype_masks")
         task = _measure_task(
             engine, settings, options, site=site, files=files.get(site),
             channels=channels, mask_path=mask_path,

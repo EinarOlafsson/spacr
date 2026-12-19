@@ -54,6 +54,7 @@ import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from .project_layout import well_dir as _well_dir
 
 #: Errors in the order of the settings they are measured along (Q, T, M or R).
 ERRORS = ("decoy", "split", "silver")
@@ -863,7 +864,7 @@ def run_auto_genotype_plate(db: str, plate: str, wells: Sequence[str], settings:
     folder = results_folder(db, "ops_auto_genotype")
     report: Dict[str, Any] = {}
     for well in sorted(wells):
-        cache = os.path.join(destination, well, "decode_cache")
+        cache = os.path.join(_well_dir(destination, well), "decode_cache")
         if not cache_folder_exists(cache):
             raise ValueError(f"ops_genotype_auto needs the field caches of well {well}; decode "
                              "again with ops_store_field_cache on")

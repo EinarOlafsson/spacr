@@ -36,6 +36,7 @@ import re
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from .project_layout import well_dir as _well_dir
 
 SPLIT = "split"
 PLATE = "plate"
@@ -286,7 +287,7 @@ def _split_paths(destination: str, plate: str, well: str, settings: Mapping[str,
     from .well_relocation import resolve_well_path
 
     folder = resolve_well_path(destination, str(well),
-                               os.path.join(destination, str(well), mask_folder))
+                               os.path.join(_well_dir(destination, str(well)), mask_folder))
     legacy = {}
     if os.path.isdir(folder):
         legacy = {int(name[5:-4]): os.path.join(folder, name)

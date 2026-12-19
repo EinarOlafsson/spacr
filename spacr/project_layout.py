@@ -45,6 +45,7 @@ __all__ = [
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
     "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize",
+    "well_dir", "wells_dir", "WELLS",
 ]
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
@@ -188,6 +189,27 @@ def _marked_v2(folder: str) -> bool:
     except (OSError, ValueError):
         return False
     return (attributes.get("spacr") or {}).get("layout") == V2
+
+
+#: The folder of the per-well folders under ``measurements/`` in ``v2``.
+WELLS = "wells"
+
+
+def well_dir(project: Any, well: Any) -> str:
+    """The per-well folder of an OPS run (:meth:`Layout.well_folder`).
+
+    :param project: the run folder.
+    :param well: the well name.
+    """
+    return Layout.of(project).well_folder(str(well))
+
+
+def wells_dir(project: Any) -> str:
+    """The folder holding the per-well folders of an OPS run (:meth:`Layout.wells_folder`).
+
+    :param project: the run folder.
+    """
+    return Layout.of(project).wells_folder()
 
 
 #: The setting that chooses the layout of a new project.
@@ -488,11 +510,23 @@ class Layout:
         return self._at(CACHE, "tile_index") if self.is_v2 else self._at(V1_TILE_INDEX)
 
     def well_folder(self, well: str) -> str:
-        """The per-well working folder of an OPS run (``v1``), or its cache folder (``v2``).
+        """The per-well folder of an OPS run: its per-site tables, records and
+        working files. ``<well>`` in ``v1``; ``measurements/wells/<well>`` in
+        ``v2``, where the measurement data of the run is kept.
 
         :param well: the well name.
         """
-        return self._at(CACHE, "wells", str(well)) if self.is_v2 else self._at(str(well))
+        return self._at(*self.wells_folder_parts(), str(well))
+
+    def wells_folder_parts(self) -> Tuple[str, ...]:
+        """The folder holding the per-well folders, relative: none in ``v1``,
+        ``measurements/wells`` in ``v2``."""
+        return (MEASUREMENTS, WELLS) if self.is_v2 else ()
+
+    def wells_folder(self) -> str:
+        """The folder holding the per-well folders: the project in ``v1``,
+        ``measurements/wells`` in ``v2``."""
+        return self._at(*self.wells_folder_parts())
 
 
 def project_of_db(db: Any) -> str:
@@ -612,6 +646,8 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
     if not os.path.isdir(root):
         raise FileNotFoundError(f"no project folder at {root}")
     rows: List[Dict[str, Any]] = []
+    wells = {name for name in os.listdir(root)
+             if _is_well_folder(os.path.join(root, name))}
     for relative in _entries(root):
         full = os.path.join(root, *relative.split("/"))
         if not os.path.exists(full):
@@ -630,9 +666,13 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
                 lines.append(f"{os.path.relpath(path, root)} {_md5(path)}")
         digest = (hashlib.md5("\n".join(lines).encode("utf-8")).hexdigest()
                   if md5 else None)
+        action = "move" if _moves(relative, target, kind) else "stay"
+        first = relative.split("/")[0]
+        if action == "stay" and "/" in relative and first in wells:
+            target, action = "/".join((MEASUREMENTS, WELLS, relative)), "move"
         rows.append({"source": relative, "target": target, "kind": kind,
                      "files": len(files), "bytes": size, "md5": digest,
-                     "action": "move" if _moves(relative, target, kind) else "stay"})
+                     "action": action})
     return rows
 
 
@@ -641,10 +681,10 @@ def _moves(source: str, target: str, kind: str) -> bool:
 
     Image stores, flat maps and labels-only stores (``move``), working files
     (``cache``, except lock files and the per-well decode folders a ``v2``
-    run still keeps in the well folder) and the ``results`` and
-    ``illumination`` report folders move. Tables, per-well working files,
-    root records and exports stay where a ``v2`` run of this version writes
-    them too.
+    run keeps in the well folder) and the ``results`` and ``illumination``
+    report folders move. :func:`move_plan` also moves everything else in a
+    per-well folder to ``measurements/wells/<well>/``. Root tables, records
+    and exports stay where a ``v2`` run of this version writes them too.
     """
     if not target or target.startswith(MEASUREMENTS + ":"):
         return False
@@ -681,10 +721,11 @@ def _prune(folder: str, stop: str) -> None:
 def _path_rewrites(root: str, moved: List[Dict[str, Any]], *,
                    relative: bool = True) -> List[Tuple[str, str]]:
     """``(old prefix, new prefix)`` pairs for path values, longest first:
-    each moved image entry, relative (when ``relative``) and absolute."""
+    each moved image entry relative (when ``relative``), and every moved
+    entry absolute."""
     pairs = []
     for row in moved:
-        if row["kind"] != MOVE:
+        if row["kind"] != MOVE and relative:
             continue
         if relative:
             pairs.append((row["source"], row["target"]))
@@ -934,8 +975,9 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
             _prune(folder, root)
     for row in moving:
         parent = os.path.dirname(os.path.join(root, *row["source"].split("/")))
-        if parent != root and os.path.isdir(parent):
+        while parent != root and os.path.isdir(parent) and not any(_files(parent)):
             _prune(parent, root)
+            parent = os.path.dirname(parent)
     patched = _rewrite_path_columns(root, _path_rewrites(root, moving))
     moved_records = [(plan.get(path, path),) + tuple(rest) for path, *rest in records
                      if path in intact]

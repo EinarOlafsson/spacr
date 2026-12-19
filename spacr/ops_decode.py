@@ -37,6 +37,7 @@ from .checkpoint import _atomic_json
 from .ops_field_cache import (cache_folder_exists, field_cache_sites,
                               load_field_cache)
 from .point_ownership import cell_ids, ownership_of
+from .project_layout import well_dir as _well_dir
 
 #: The settings that reproduce "rule (a) + S2", the final decode rule of the
 #: decode-yield study (2026-11-07): 74.43 % of plate A's nuclei assigned at a
@@ -7183,7 +7184,7 @@ def _cached_fields(destination: str, plate: str, wells: Sequence[str]):
     """
     fields = []
     for well in sorted(wells):
-        folder = os.path.join(destination, well, "decode_cache")
+        folder = os.path.join(_well_dir(destination, well), "decode_cache")
         if not cache_folder_exists(folder):
             continue
         for site in field_cache_sites(folder):

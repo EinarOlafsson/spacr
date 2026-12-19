@@ -169,7 +169,8 @@ def test_move_plan_places_every_entry_and_moves_nothing(tmp_path):
         rows["flatfield/flat_maps.zarr"],
         target="images/illumination.ome.zarr/flatfield/flat_maps.zarr", kind=pl.MOVE)
     assert rows["flatfield/build"]["kind"] == pl.CACHE_KIND
-    assert rows["A1/phenotype_cells/site-1.parquet"]["target"] == "measurements:ops_ph_cells_site"
+    assert rows["A1/phenotype_cells/site-1.parquet"]["target"] == "measurements/wells/A1/phenotype_cells/site-1.parquet"
+    assert rows["A1/ops_report.json"]["target"] == "measurements/wells/A1/ops_report.json"
     assert rows["A1/phenotype_rescue/rescue.ome.zarr"]["target"] == "images/labels/rescue/A1.ome.zarr"
     assert rows["ops_phenotype_cells_A1.parquet"]["target"] == "measurements:ops_phenotype_cells"
     assert rows["ops_genes_P1.csv"]["kind"] == pl.REPORT
@@ -204,7 +205,8 @@ def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     assert (root / "images" / "labels" / "sbs_windows" / "P1.ome.zarr").is_dir()
     assert (root / "images" / "labels" / "rescue" / "A1.ome.zarr").is_dir()
     assert (root / "cache" / "flatfield_build").is_dir() and (root / "reports" / "ops_report").is_dir()
-    assert not any((root / n).exists() for n in ("sbs", "sbs_masks", "flatfield", "results"))
+    assert not any((root / n).exists() for n in ("sbs", "sbs_masks", "flatfield", "results", "A1"))
+    assert (root / "measurements" / "wells" / "A1" / "phenotype_cells" / "site-1.parquet").is_file()
     assert main(["reorganize", str(root), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["moved"] == 0
 

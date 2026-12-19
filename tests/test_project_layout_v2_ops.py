@@ -92,6 +92,8 @@ def _images_under_images(runs):
     assert not [name for name in V1_IMAGE_ENTRIES if (v2 / name).exists()]
     assert (v2 / "images" / "fov.ome.zarr" / "zarr.json").is_file()
     assert (v2 / "images" / "crops.ome.zarr").is_dir()
+    assert (v1 / "A1" / "ops_report.json").is_file() and not (v2 / "A1").exists()
+    assert (v2 / "measurements" / "wells" / "A1" / "ops_report.json").is_file()
     assert not glob.glob(str(v2 / "*.ome.zarr"))
     assert not glob.glob(str(v2 / "[!i]*" / "*.ome.zarr"))
 

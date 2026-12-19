@@ -39,6 +39,7 @@ from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
                     Optional, Sequence, Tuple)
 
 import numpy as np
+from .project_layout import well_dir as _well_dir, wells_dir as _wells_dir
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -2516,7 +2517,7 @@ def _export_placement_seed(db: str, plate: str, well: str, reference: int,
     """
     from .stitch_core import write_placement_seed
 
-    folder = os.path.join(os.path.dirname(os.path.abspath(db)), str(well))
+    folder = _well_dir(os.path.dirname(os.path.abspath(db)), str(well))
     path = os.path.join(folder, f"{plate}_{well}.ops_placement.json")
     try:
         return write_placement_seed(
@@ -3636,7 +3637,7 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
     :returns: ``(record or None, source)``; the report ``provenance`` is read
         first, then, for the SBS nuclei, the attributes of the raw window store.
     """
-    path = os.path.join(destination, well, "ops_report.json")
+    path = os.path.join(_well_dir(destination, well), "ops_report.json")
     try:
         with open(path, encoding="utf-8") as handle:
             record = (((json.load(handle) or {}).get("provenance") or {})
@@ -3661,7 +3662,7 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
         if role == "sbs_cells":
             stores.append(str(_merged_store_path(_sbs_cells_folder(db))))
     else:
-        stores = [os.path.join(destination, well, "phenotype_masks", f"{plate}.ome.zarr")]
+        stores = [os.path.join(_well_dir(destination, well), "phenotype_masks", f"{plate}.ome.zarr")]
     for store in stores:
         if os.path.isdir(store):
             record = (_store_spacr_attrs(store).get("cellpose_models") or {}).get(role)
@@ -3827,7 +3828,7 @@ def _recorded_cellpose_versions(destination: str) -> Dict[str, str]:
     from .image_store import _store_spacr_attrs
 
     found: Dict[str, str] = {}
-    for path in sorted(glob.glob(os.path.join(destination, "*", "ops_report.json"))):
+    for path in sorted(glob.glob(os.path.join(_wells_dir(destination), "*", "ops_report.json"))):
         try:
             with open(path, encoding="utf-8") as handle:
                 software = ((json.load(handle) or {}).get("provenance") or {}).get("software")
@@ -3843,7 +3844,7 @@ def _recorded_cellpose_versions(destination: str) -> Dict[str, str]:
             version = (well_provenance.get("software") or {}).get("cellpose")
             if version:
                 found[held] = str(version)
-    stores = glob.glob(os.path.join(destination, "*", "phenotype_masks", "*.ome.zarr"))
+    stores = glob.glob(os.path.join(_wells_dir(destination), "*", "phenotype_masks", "*.ome.zarr"))
     stores += glob.glob(os.path.join(_objects_raw_folder_in(destination), "*.ome.zarr"))
     for store in sorted(stores):
         version = (_store_spacr_attrs(store).get("software") or {}).get("cellpose")
@@ -7694,7 +7695,7 @@ def _ph_transforms(db: str, plate: str, well: str, destination: str,
     if set(_PH_TRANSFORM_COLUMNS) <= have and frame["scale"].notna().all() \
             and frame["offset_y"].notna().all():
         return frame
-    report_path = os.path.join(destination, well, "ops_report.json")
+    report_path = os.path.join(_well_dir(destination, well), "ops_report.json")
     placed: Dict[str, Any] = {}
     if os.path.isfile(report_path):
         with open(report_path, encoding="utf-8") as handle:
@@ -9772,7 +9773,7 @@ def _require_ph_masks(destination: str, plate: str, well: str,
             "{phase} of well {well} needs phenotype masks in {folder}, but "
             "{count} of {total} fields have none; run ph_segment first",
             phase=phase, well=well,
-            folder=os.path.join(destination, str(well), mask_folder),
+            folder=os.path.join(_well_dir(destination, str(well)), mask_folder),
             count=len(missing) if sites is not None else 1,
             total=len(wanted) if sites is not None else 1))
     return found
@@ -11028,7 +11029,7 @@ def _ph_build_final_maps(plate: str, phenotype_index, settings: Mapping[str, Any
             fields += [(well, s) for s in made]
             files = phenotype_index[well].get(min(phenotype_index[well]), {})
             reads = _ph_field_reads(db, plate, well, settings, files)
-            _ph_digest_check(os.path.join(destination, well, "phenotype_masks"), well,
+            _ph_digest_check(os.path.join(_well_dir(destination, well), "phenotype_masks"), well,
                              {s: reads.get(s) for s in made})
         source = segmentation.get("built_from") or {}
         reasons = {well: _ph_unfinished_well(db, plate, well, phenotype_index[well], settings,
@@ -11951,7 +11952,7 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
 
     started = time.perf_counter()
     channels = _ph_channels(settings)
-    mask_dir = os.path.join(destination, well, "phenotype_masks")
+    mask_dir = os.path.join(_well_dir(destination, well), "phenotype_masks")
     if not os.path.isdir(mask_dir):
         raise ValueError(tr(
             "well {well} has no masks in {folder}; run ph_segment first",
@@ -11971,7 +11972,7 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
         flat_info = load_flat_maps(flat_folder, channels)[2]
         record_flat_md5(destination, flat_info)
         options["flatfield"] = flat_info["md5"]
-    part_dir = os.path.join(destination, well, "phenotype_maskpass")
+    part_dir = os.path.join(_well_dir(destination, well), "phenotype_maskpass")
     os.makedirs(part_dir, exist_ok=True)
     _ph_options_marker(part_dir, options)
 
@@ -12693,8 +12694,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     if measure and not segment:
         _require_ph_masks(destination, plate, well, settings, sites,
                           phase="ph_measure", mask_folder=mask_folder)
-    mask_dir = os.path.join(destination, well, mask_folder)
-    cell_dir = os.path.join(destination, well, "phenotype_cells")
+    mask_dir = os.path.join(_well_dir(destination, well), mask_folder)
+    cell_dir = os.path.join(_well_dir(destination, well), "phenotype_cells")
     os.makedirs(mask_dir, exist_ok=True)
     os.makedirs(cell_dir, exist_ok=True)
     _ph_image_format(settings)
@@ -18042,7 +18043,7 @@ def _ph_registered_or_reported(db: str, plate: str, well: str, phenotype_files,
         return report
     except PhenotypeRegistrationError as failure:
         _ph_record_exclusions(db, plate, well, destination, failure.report)
-        folder = os.path.join(destination, well)
+        folder = _well_dir(destination, well)
         os.makedirs(folder, exist_ok=True)
         _write_well_report(os.path.join(folder, "ops_report.json"),
                            {"ph_secondary": failure.report}, merge=True)
@@ -18775,7 +18776,7 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
             value=dtype))
     from . import ops_field_store as field_store
 
-    mask_dir = os.path.join(destination, well, "phenotype_masks")
+    mask_dir = os.path.join(_well_dir(destination, well), "phenotype_masks")
     layout = field_store.detect_layout(destination, plate, well, settings)
     plate_layout = layout in (field_store.PLATE, field_store.FIELD)
     export = (not plate_layout) or bool(settings.get("ops_ph_merged_export", False))
@@ -19574,7 +19575,7 @@ def _ph_main_chunks(destination: str, well: str, cell_path: str, sites,
         starts = np.concatenate([[0], breaks])
         order = [int(sites[s]) for s in starts]
         counts = np.diff(np.concatenate([starts, [len(sites)]])).tolist()
-    folder = os.path.join(destination, well, "phenotype_cells")
+    folder = os.path.join(_well_dir(destination, well), "phenotype_cells")
     paths = [os.path.join(folder, f"site-{site}.parquet") for site in order]
     per_field = len(set(order)) == len(order) and all(
         os.path.isfile(p) for p in paths)
@@ -23519,7 +23520,7 @@ def _ph_rescue_path(destination: str, well: str, site: int) -> str:
     from .project_layout import Layout
 
     store_folder, name = Layout.of(destination).rescue_store(well)
-    folder = os.path.join(destination, str(well), "phenotype_rescue")
+    folder = os.path.join(_well_dir(destination, str(well)), "phenotype_rescue")
     stored = os.path.join(store_folder, f"{name}.ome.zarr", field_key(well, site))
     found = resolve_well_path(destination, str(well), stored)
     if holds_labels(found):
@@ -23553,7 +23554,7 @@ def _ph_rescue_lock(destination: str, well: str, *, active: bool = True):
     except ImportError:
         yield
         return
-    folder = os.path.join(destination, str(well))
+    folder = _well_dir(destination, str(well))
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, ".phenotype_rescue.lock"), "a",
               encoding="utf-8") as handle:
@@ -23963,7 +23964,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     tasks: Dict[int, Dict[str, Any]] = {}
     from .ops_field_store import label_store_writer, write_label_field
 
-    rescue_folder = os.path.join(destination, str(well), "phenotype_rescue")
+    rescue_folder = os.path.join(_well_dir(destination, str(well)), "phenotype_rescue")
     rescue_writer = None
     with _ph_rescue_lock(destination, well, active=not dry_run):
         for target in sorted(plans):
@@ -28080,7 +28081,7 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
             f"ops_decode_revote found no <well>/decode_cache folder under {destination}")
     index: Dict[str, Any] = {}
     for well in chosen:
-        folder = os.path.join(destination, well, "decode_cache")
+        folder = os.path.join(_well_dir(destination, well), "decode_cache")
         from .ops_field_cache import field_cache_sites
 
         sites = field_cache_sites(folder)
@@ -28097,7 +28098,7 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
 
 def _revote_report_json(destination: str, well: str) -> Dict[str, Any]:
     """The well report the earlier decode wrote, or {}."""
-    path = os.path.join(destination, well, "ops_report.json")
+    path = os.path.join(_well_dir(destination, well), "ops_report.json")
     try:
         with open(path, encoding="utf-8") as handle:
             return json.load(handle) or {}
@@ -28563,7 +28564,7 @@ def run_ops(settings: Mapping[str, Any], *,
             for well in chosen:
                 if well not in phenotype_index:
                     continue
-                os.makedirs(os.path.join(destination, well), exist_ok=True)
+                os.makedirs(_well_dir(destination, well), exist_ok=True)
                 if _ph_registration_wanted(settings):
                     _ph_registered_or_reported(db, plate, well, phenotype_index[well],
                                                settings, destination)
@@ -28593,7 +28594,7 @@ def run_ops(settings: Mapping[str, Any], *,
     if not well_phases and phenotype_index and not sequencing:
         well_list = [w for w in well_list if w in phenotype_index]
     for well_number, well in enumerate(well_list, start=1):
-        folder = os.path.join(destination, well)
+        folder = _well_dir(destination, well)
         report_path = os.path.join(folder, "ops_report.json")
         if settings.get("ops_gpu_admission") and os.path.exists(
                 os.path.join(destination, "STOP")):
@@ -29135,8 +29136,8 @@ def _dataset_thresholds(db: str, plate: str, wells: Sequence[str], index: Mappin
         return {"skipped": reason}
     from .ops_field_cache import cache_folder_exists
 
-    caches = {well: os.path.join(destination, well, "decode_cache") for well in wells
-              if cache_folder_exists(os.path.join(destination, well, "decode_cache"))}
+    caches = {well: os.path.join(_well_dir(destination, well), "decode_cache") for well in wells
+              if cache_folder_exists(os.path.join(_well_dir(destination, well), "decode_cache"))}
     if not caches:
         reason = "no well of this run stored its field caches"
         _say(f"{plate}: ops_decode_threshold_mode 'dataset': {reason}")
@@ -29162,7 +29163,7 @@ def _dataset_thresholds(db: str, plate: str, wells: Sequence[str], index: Mappin
             report["decode"] = _decode(db, plate, well, index[well], report["reference_cycle"],
                                        manual, gpu, library)
         report["decode"]["dataset_thresholds"] = summary
-        _atomic_json(os.path.join(destination, well, "ops_report.json"), report, indent=1,
+        _atomic_json(os.path.join(_well_dir(destination, well), "ops_report.json"), report, indent=1,
                      sort_keys=False, default=str, normalize=False, ensure_ascii=True,
                      newline=False)
     return result
