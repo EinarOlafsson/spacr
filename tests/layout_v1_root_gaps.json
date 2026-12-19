@@ -3,7 +3,6 @@
   "chaining"
  ],
  "spacr/core.py": [
-  "consolidated",
   "illumination",
   "spacr_commits.jsonl",
   "zarr.json"
@@ -24,14 +23,8 @@
   "train_test_leakage_audit.json",
   "train_validation_leakage_audit.json"
  ],
- "spacr/diameter.py": [
-  "consolidated"
- ],
  "spacr/external_masks.py": [
   "external_mask_import.json"
- ],
- "spacr/foreign.py": [
-  "crops"
  ],
  "spacr/gene_measurement_compare.py": [
   "cells_E.npy",
@@ -39,7 +32,6 @@
  ],
  "spacr/io.py": [
   ".spacr_split.json",
-  "channel_stack",
   "crop_index.csv",
   "crop_scales.json",
   "illumination",
@@ -66,19 +58,14 @@
   "results_grna.csv",
   "results_significant.csv"
  ],
- "spacr/object_classifier.py": [
-  "qc"
- ],
  "spacr/ops_cell_cycle.py": [
   "cell_cycle_labels"
  ],
  "spacr/ops_engine.py": [
   "STOP",
-  "masks",
   "merge_strategy_report.csv",
   "spatial",
-  "spatial_mask_report.json",
-  "stack"
+  "spatial_mask_report.json"
  ],
  "spacr/ops_feature_info.py": [
   "feature_information.csv",
@@ -90,7 +77,6 @@
   "cluster_hierarchy.csv",
   "cluster_medoids.csv",
   "clusters.csv",
-  "crops",
   "crops_display.json",
   "enrichment_control.json",
   "layout_stability.csv",
@@ -133,9 +119,6 @@
   "parquet",
   "tables"
  ],
- "spacr/seg_qc.py": [
-  "qc"
- ],
  "spacr/sequencing.py": [
   "annotated_reads.h5",
   "barcode_qc",
@@ -157,7 +140,6 @@
  ],
  "spacr/submodules.py": [
   "colonies",
-  "masks",
   "models",
   "plaque_figures",
   "rename_log.csv",
@@ -190,8 +172,5 @@
   "aug_pc",
   "sequencing",
   "test"
- ],
- "spacr/validate.py": [
-  "consolidated"
  ]
 }

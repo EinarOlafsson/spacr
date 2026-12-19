@@ -135,6 +135,10 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("masks", "images/labels/masks", MOVE),
     ("stack", "images/stack", MOVE),
     ("orig", "images/orig", MOVE),
+    ("consolidated", "images/consolidated", MOVE),
+    ("channel_stack", "images/channel_stack", MOVE),
+    ("crops", "images/crops", MOVE),
+    ("qc", "reports/qc", MOVE),
     ("data", "measurements/data", MOVE),
     ("datasets", "measurements/datasets", MOVE),
     ("crop.ome.zarr", "images/crops.ome.zarr", MOVE),
@@ -267,6 +271,7 @@ CLASSIC_FOLDERS: Dict[str, Tuple[str, ...]] = {
     "consolidated": (IMAGES, "consolidated"),
     "channel_stack": (IMAGES, "channel_stack"),
     "crops": (IMAGES, "crops"),
+    "qc": (REPORTS, "qc"),
     "data": (MEASUREMENTS, "data"),
     "datasets": (MEASUREMENTS, "datasets"),
 }
@@ -821,6 +826,8 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
         if not os.path.exists(full):
             continue
         found = _match(relative)
+        if relative == "crops" and any(n.startswith("plate=") for n in os.listdir(full)):
+            found = ("crops", "crops", KEEP)  # the older crop root, read where it is
         if found is None:
             target, kind = "", "unplaced"
         else:

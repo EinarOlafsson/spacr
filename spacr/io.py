@@ -2230,7 +2230,7 @@ def _concatenate_channel(src, channels, randomize=True, timelapse=False, batch_s
     channels = [item for item in channels if item is not None]
     paths = []
     time_ls = []
-    channel_stack_loc = os.path.join(_layout_project(src), 'channel_stack')
+    channel_stack_loc = _layout_sibling(src, 'channel_stack')
     os.makedirs(channel_stack_loc, exist_ok=True)
     if timelapse:
         try:
@@ -5276,7 +5276,7 @@ def preprocess_img_data(settings):
         
         if os.path.exists(_layout_dir(src, 'stack')):
             print('Found existing stack folder.')
-        if os.path.exists(os.path.join(src,'channel_stack')):
+        if os.path.exists(_layout_dir(src, 'channel_stack')):
             print('Found existing channel_stack folder.')
         from ._mask_batches import _plan_file
         earlier_masks = (os.path.exists(_layout_dir(src, 'masks')) or

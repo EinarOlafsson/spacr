@@ -31428,7 +31428,7 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
             empty += 1
             continue
         stem = _st_field_stem(plate, index)
-        np.save(os.path.join(dst, "stack", f"{stem}.npy"),
+        np.save(os.path.join(_layout_dir(dst, "stack"), f"{stem}.npy"),
                 stack.astype(np.uint16))
         np.save(os.path.join(scratch, f"{stem}_cells.npy"), cells)
         np.save(os.path.join(scratch, f"{stem}_nuclei.npy"), nuclei)
@@ -31464,7 +31464,7 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
     for offset, (index, stem) in sorted(stems.items(),
                                         key=lambda item: item[1][0]):
         kept = sorted(owned.get(offset, ()), key=lambda one: one.object_id)
-        stack_path = os.path.join(dst, "stack", f"{stem}.npy")
+        stack_path = os.path.join(_layout_dir(dst, "stack"), f"{stem}.npy")
         if not kept:
             os.remove(stack_path)
             continue
@@ -31481,9 +31481,9 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
         cell_plane, nucleus_plane = lookup[cells], lookup[nuclei]
         stack = np.load(stack_path)
         if masks_as_files:
-            np.save(os.path.join(dst, "masks", "cell_mask_stack", f"{stem}.npy"),
+            np.save(os.path.join(_layout_dir(dst, "masks"), "cell_mask_stack", f"{stem}.npy"),
                     cell_plane)
-            np.save(os.path.join(dst, "masks", "nucleus_mask_stack",
+            np.save(os.path.join(_layout_dir(dst, "masks"), "nucleus_mask_stack",
                                  f"{stem}.npy"), nucleus_plane)
         merged_field = np.dstack([stack, cell_plane, nucleus_plane]).astype(np.uint16)
         if store_writer is not None:

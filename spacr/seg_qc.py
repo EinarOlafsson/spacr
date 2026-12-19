@@ -164,6 +164,7 @@ import csv
 import json
 import math
 import os
+from .project_layout import classic_dir as _layout_dir
 import re
 import time
 from dataclasses import dataclass
@@ -1059,7 +1060,7 @@ def write_scorecard(
     """
     if not field_qcs:
         return None
-    qc_dir = os.path.join(dst, "qc")
+    qc_dir = _layout_dir(dst, "qc")
     os.makedirs(qc_dir, exist_ok=True)
     path = os.path.join(qc_dir, f"segmentation_qc_{object_type}.csv")
 
@@ -1131,7 +1132,7 @@ def run_segmentation_qc(
     if dst and field_qcs:
         csv_path = write_scorecard(field_qcs, dst, object_type)
         if mode in ("flag", "stop"):
-            flags_path = os.path.join(dst, "qc", f"segmentation_qc_{object_type}_flags.json")
+            flags_path = os.path.join(_layout_dir(dst, "qc"), f"segmentation_qc_{object_type}_flags.json")
             with open(flags_path, "w", encoding="utf-8") as handle:
                 json.dump(
                     {

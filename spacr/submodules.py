@@ -66,6 +66,7 @@ acquisition metadata that defines that scale.
 import seaborn as sns
 import os, random, sqlite3, re, time, shutil, itertools, logging
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
 from .project_layout import classic_project as _layout_project
 from .project_layout import merged_dir as _layout_merged_dir
 import pandas as pd
@@ -3266,7 +3267,7 @@ def analyze_plaques(settings):
     if settings.get('well_detection'):
         settings['src'] = split_wells(settings)
 
-    settings['dst'] = os.path.join(settings['src'], 'masks')
+    settings['dst'] = _layout_dir(settings['src'], 'masks')
 
     if settings['masks']:
         _segment_plaque_folder(settings, model_path)

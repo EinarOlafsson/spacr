@@ -45,7 +45,7 @@ def _build(project, layout):
         np.save(os.path.join(masks, "nucleus_mask_stack", f"{name}.npy"), nucleus)
 
 
-def _measure(project):
+def _measure(project, **over):
     from spacr.measure import measure_crop
     from spacr.project_layout import Layout
     from spacr.settings import get_measure_crop_settings
@@ -60,6 +60,7 @@ def _measure(project):
         "crop_mode": ["cell", "nucleus"], "save_arrays": False, "plot": False,
         "verbose": False, "n_jobs": 1, "crop_margin_px": 3,
     })
+    settings.update(over)
     measure_crop(settings)
 
 
@@ -87,3 +88,40 @@ def test_v1_reorganized_and_native_v2_measure_are_identical(tmp_path):
                                pl.Layout.of(other).image_store("fov"))
         assert_tables_identical(one, other)
     assert os.listdir(classic_dir(one, "data"))
+
+
+def test_v1_reorganized_and_native_v2_stored_crops_are_identical(tmp_path):
+    """The crops Measure saves to its crop store: same index rows, same pixels and masks."""
+    from spacr import project_layout as pl
+    from spacr.crop_store import _read_crop_index, read_crop
+
+    one, two, three = (tmp_path / n for n in ("v1", "re", "v2"))
+    _build(one, "v1")
+    _build(two, "v1")
+    _build(three, "v2")
+    for project in (one, two, three):
+        _merge(project, "ome-zarr")
+        if project is not two:
+            _measure(project, crop_image_format="ome-zarr")
+    _measure(two, crop_image_format="ome-zarr")
+    pl.reorganize(two)
+    assert not (two / "crop.ome.zarr").exists()
+    assert (three / "images" / "crops.ome.zarr").is_dir()
+    assert (two / "images" / "crops.ome.zarr").is_dir()
+
+    def rows(project):
+        frame = _read_crop_index(project)
+        keep = [c for c in frame.columns if c not in ("crop_store", "crop_array")
+                and not frame[c].map(lambda v: isinstance(v, str) and str(project) in v).any()]
+        return frame, keep
+
+    base, keep = rows(one)
+    assert len(base) >= 4
+    for other in (two, three):
+        frame, _ = rows(other)
+        assert list(frame["crop_key"]) == list(base["crop_key"])
+        assert frame[keep].astype(str).equals(base[keep].astype(str))
+        for a, b in zip(base.to_dict("records"), frame.to_dict("records")):
+            (p1, m1), (p2, m2) = read_crop(one, a), read_crop(other, b)
+            assert p1.dtype == p2.dtype and np.array_equal(p1, p2)
+            assert np.array_equal(m1, m2)

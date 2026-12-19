@@ -511,7 +511,7 @@ def _raw_image_names(src: str) -> Tuple[str, List[str]]:
     :returns: ``(folder, names)``; ``("", [])`` when none holds an image.
     """
     for directory in (src, _layout_dir(src, "orig"),
-                      os.path.join(src, "consolidated")):
+                      _layout_dir(src, "consolidated")):
         found = [f for f in _listdir(directory) if f.lower().endswith(IMAGE_EXTENSIONS)]
         if found:
             return directory, found

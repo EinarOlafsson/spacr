@@ -11533,7 +11533,7 @@ def copy_images_to_consolidated(image_path_map, root_folder):
         root_folder (str): The root directory where the 'consolidated' folder will be created.
     """
     
-    consolidated_folder = os.path.join(root_folder, "consolidated")
+    consolidated_folder = _layout_dir(root_folder, "consolidated")
     os.makedirs(consolidated_folder, exist_ok=True)
     files_processed = 0
     files_to_process = len(image_path_map)

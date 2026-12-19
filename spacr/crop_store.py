@@ -3082,7 +3082,8 @@ def record_measure_field_crops(settings: Mapping[str, Any], file_name: str,
 
     plate, well, field = _field_parts(file_name)
     identity = {"field": field, "timepoint": None}
-    project = os.path.dirname(os.fspath(settings["src"]))
+    from .project_layout import classic_project
+    project = classic_project(settings["src"])
     source = {"source_field": f"{_plan_key(file_name)}.npy",
               "source_channels": ",".join(str(int(c)) for c in settings["channels"]),
               "zero_outside": bool(settings.get("crop_zero_outside", False))}

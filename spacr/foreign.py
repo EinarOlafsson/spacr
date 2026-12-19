@@ -3132,7 +3132,7 @@ def _cut_crops(dst: str, plan: ImportPlan, frame: 'pd.DataFrame',
     if channels is None:
         channels = tuple(range(min(3, max(plan.n_channels, 1))))
     channels = tuple(int(c) for c in channels)
-    out_dir = os.path.join(dst, 'crops', object_type)
+    out_dir = os.path.join(_layout_dir(dst, 'crops'), object_type)
     os.makedirs(out_dir, exist_ok=True)
 
     written: List[str] = []

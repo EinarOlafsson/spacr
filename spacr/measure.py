@@ -12247,7 +12247,7 @@ def _phases_by_torch(root, nuclei, measured, labels, settings, *, channel,
     from .deep_spacr import apply_model, train_test_model
 
     size = _nucleus_crop_size(nuclei)
-    crops = os.path.join(work, 'crops')
+    crops = _layout_dir(work, 'crops')
     if os.path.isdir(crops):
         shutil.rmtree(crops)
     paths = _write_nucleus_crops(root, nuclei, measured, settings,
@@ -16022,7 +16022,7 @@ def _measure_plan_loader(settings):
     from .image_store import _is_merged_store
     from .project_layout import Layout
 
-    layout = Layout.of(os.path.dirname(os.path.normpath(settings['src'])))
+    layout = Layout.of(_layout_project(settings['src']))
     if _is_merged_store(settings['src']) or (
             str(settings.get('mask_image_format') or 'ome-zarr').strip().lower() == 'ome-zarr'
             and os.path.isdir(layout.images_folder())):
@@ -18125,7 +18125,7 @@ def _measurement_run_locks(sources):
 
     handles = []
     try:
-        roots = sorted({os.path.realpath(os.path.dirname(_resolve_measure_src(
+        roots = sorted({os.path.realpath(_layout_project(_resolve_measure_src(
             os.fspath(source))[0])) for source in sources})
         for root in roots:
             handle = open(os.path.join(root, '.spacr-measure-run.lock'), 'a+b')

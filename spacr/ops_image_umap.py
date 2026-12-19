@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+from .project_layout import classic_dir as _layout_dir
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -634,7 +635,7 @@ def read_medoid_crops(dst: str, group: Any = None) -> Dict[Any, List[Tuple[str, 
         found.setdefault(g, []).append((str(row["cell_id"]), pixels.transpose(1, 2, 0)))
     if found:
         return found
-    for path in sorted(glob.glob(os.path.join(dst, "crops", "g*_*.npy"))):
+    for path in sorted(glob.glob(os.path.join(_layout_dir(dst, "crops"), "g*_*.npy"))):
         match = re.match(r"g(.+?)_(.+)\.npy$", os.path.basename(path))
         if match and (group is None or str(group) == match.group(1)):
             found.setdefault(match.group(1), []).append((match.group(2), np.load(path)))

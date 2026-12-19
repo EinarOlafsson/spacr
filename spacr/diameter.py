@@ -341,7 +341,7 @@ def _raw_dirs(root: str) -> Iterable[str]:
     """
     yield root
     yield _layout_dir(root, "orig")
-    yield os.path.join(root, "consolidated")
+    yield _layout_dir(root, "consolidated")
 
 
 def _discover_raw(roots: Sequence[str], metadata_type: Any, custom_regex: Any) -> _Source:

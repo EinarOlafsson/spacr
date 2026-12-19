@@ -785,7 +785,7 @@ def _drop_unreal_objects(src: str, settings: Mapping[str, Any]) -> Dict[str, int
             del image, mask, crops
         removed_counts[object_type] = sum(row["class"] == "not real" for row in rows)
         write_table(pd.DataFrame(rows, columns=["field", "label", "class", "probability"]),
-                    os.path.join(src, "qc", f"real_object_filter_{object_type}.csv"))
+                    os.path.join(_layout_dir(src, "qc"), f"real_object_filter_{object_type}.csv"))
         print(f"Real / not-real classifier removed {removed_counts[object_type]} "
               f"of {len(rows)} {object_type} objects.")
     return removed_counts

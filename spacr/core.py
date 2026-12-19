@@ -743,7 +743,7 @@ def preprocess_generate_masks(settings):
         for source in sources:
             image_map = generate_image_path_map(source)
             copy_images_to_consolidated(image_map, source)
-            consolidated_sources.append(os.path.join(source, 'consolidated'))
+            consolidated_sources.append(_layout_dir(source, 'consolidated'))
         settings['src'] = consolidated_sources
 
     if isinstance(settings['src'], str):
