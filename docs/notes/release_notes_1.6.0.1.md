@@ -45,6 +45,7 @@ Desktop installers are listed under **Assets** below.
 - **Debian package**: The package builds with CPython 3.12 when the system Python is older than 3.11.
 - **Container and installer checks**: The container smoke test and the startup benchmark read the measurement store instead of `measurements.db`, which 1.6.0.0 no longer writes.
 - **README**: The website badge is removed. The repository page links the website.
+- **Newer PyTorch**: Saved TorchScript models load through one spaCR loader, so MitoNet and other TorchScript models still load on PyTorch versions that no longer offer `torch.jit.load` and `torch.jit.script` publicly.
 
 ### Known limitations
 
