@@ -115,6 +115,7 @@ from __future__ import annotations
 import math
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_dir as _layout_dir
 import re
 from dataclasses import dataclass
 from dataclasses import field as _dc_field
@@ -304,7 +305,7 @@ def _array_dirs(root: str) -> Iterable[str]:
     that already points at a stack folder, and ``merged/`` is the post-mask
     product whose leading planes are still the raw channels.
     """
-    yield os.path.join(root, "stack")
+    yield _layout_dir(root, "stack")
     yield root
     yield _layout_merged_dir(root)
 
@@ -339,7 +340,7 @@ def _raw_dirs(root: str) -> Iterable[str]:
     ``save_original_images=True`` the raw files have been moved into ``orig/``.
     """
     yield root
-    yield os.path.join(root, "orig")
+    yield _layout_dir(root, "orig")
     yield os.path.join(root, "consolidated")
 
 

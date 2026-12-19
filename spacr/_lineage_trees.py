@@ -4,6 +4,7 @@ Division events are read from explicit parent columns or inferred from
 nearby track starts, then drawn as tree figures, written as Newick text
 and summarised as per-lineage statistics, optionally calibrated to hours.
 """
+from .project_layout import classic_project as _layout_project
 import os
 
 import numpy as np
@@ -980,7 +981,7 @@ def _run_lineage_step(src, name, object_type, mode, settings, *,
     :returns: the result of :func:`_lineage_trees_from_tracks`, or None.
     """
     prefix = 'trackpy' if mode == 'iou' else mode
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks',
+    tracks_path = os.path.join(_layout_project(src), 'tracks',
                                f'{prefix}_tracks_{object_type}_{name}.csv')
     if not os.path.isfile(tracks_path):
         print(f"Lineage trees skipped: no tracks table at {tracks_path}")

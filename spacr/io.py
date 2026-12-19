@@ -4,6 +4,9 @@ import readlif.reader
 import sys
 import os, re, json, sqlite3, torch, time, random, shutil, cv2, tarfile, glob, queue, threading, tifffile, czifile, atexit, readlif, tempfile, logging, warnings
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_project as _layout_project
+from .project_layout import classic_dir as _layout_dir
+from .project_layout import classic_sibling as _layout_sibling
 
 from . import _gc as gc
 import numpy as np
@@ -1259,7 +1262,7 @@ def _raw_images_by_key(src, regular_expression, metadata_type, img_format, *,
 
     if isinstance(img_format, str):
         img_format = [img_format]
-    orig_path = os.path.join(src, 'orig')
+    orig_path = _layout_dir(src, 'orig')
     src_filenames = _raw_image_names(src, img_format)
     in_src = set(src_filenames)
     orig_filenames = [name for name in _raw_image_names(orig_path, img_format)
@@ -1308,7 +1311,7 @@ def _mask_filename_pattern(src, settings):
     metadata_type = settings.get('metadata_type')
     if not metadata_type or metadata_type == 'auto':
         return None
-    names = (_raw_image_names(src) + _raw_image_names(os.path.join(src, 'orig')))
+    names = (_raw_image_names(src) + _raw_image_names(_layout_dir(src, 'orig')))
     if not names:
         return None
     ext = Counter(name.rsplit('.', 1)[-1].lower() for name in names).most_common(1)[0][0]
@@ -1818,8 +1821,8 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
     from .utils import print_progress
 
     regular_expression = re.compile(regex)
-    stack_path = os.path.join(src, 'stack')
-    orig_path = os.path.join(src, 'orig')
+    stack_path = _layout_dir(src, 'stack')
+    orig_path = _layout_dir(src, 'orig')
     files_processed = 0
     channels_seen = set()
 
@@ -2062,7 +2065,7 @@ def _move_to_chan_folder(src, regex, timelapse=False, metadata_type=''):
     valid_exts = ['.tif', '.png']
 
     ledger = RunLedger('_move_to_chan_folder')
-    if not (src / 'stack').exists():
+    if not Path(_layout_dir(src, 'stack')).exists():
         for file in src.iterdir():
             if file.is_file():
                 name, ext = file.stem, file.suffix
@@ -2108,7 +2111,7 @@ def _move_to_chan_folder(src, regex, timelapse=False, metadata_type=''):
                             shutil.copy(file, move)
 
         valid_exts = ['.tif', '.png']
-        newpath = os.path.join(src_path, 'orig')
+        newpath = _layout_dir(src_path, 'orig')
         os.makedirs(newpath, exist_ok=True)
         for filename in os.listdir(src_path):
             if os.path.splitext(filename)[1].lower() in valid_exts:
@@ -2153,7 +2156,7 @@ def _merge_channels(src, plot=False):
     from .plot import plot_arrays
     from .utils import print_progress
 
-    stack_dir = os.path.join(src, 'stack')
+    stack_dir = _layout_dir(src, 'stack')
     print(f'generated stack dir at {stack_dir}')
 
     chan_dirs = _channel_folders(src)
@@ -2203,7 +2206,7 @@ def _merge_channels(src, plot=False):
             print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type='Merging channels into npy stacks')
 
     if plot:
-        plot_arrays(os.path.join(src, 'stack'))
+        plot_arrays(_layout_dir(src, 'stack'))
 
     return num_matching_folders
 
@@ -2227,7 +2230,7 @@ def _concatenate_channel(src, channels, randomize=True, timelapse=False, batch_s
     channels = [item for item in channels if item is not None]
     paths = []
     time_ls = []
-    channel_stack_loc = os.path.join(os.path.dirname(src), 'channel_stack')
+    channel_stack_loc = os.path.join(_layout_project(src), 'channel_stack')
     os.makedirs(channel_stack_loc, exist_ok=True)
     if timelapse:
         try:
@@ -2978,7 +2981,7 @@ def _invalidate_v1_segmentation_outputs(src):
     shorter rerun must not leave an old field that is absent from the new raw
     stack but would otherwise still be measured later.
     """
-    masks_dir = os.path.join(src, 'masks')
+    masks_dir = _layout_dir(src, 'masks')
     removed_masks = (
         _invalidate_v1_object_masks(masks_dir)
         if os.path.isdir(masks_dir) else ())
@@ -2992,7 +2995,7 @@ def _invalidate_v1_segmentation_outputs(src):
 def _preserve_v1_segmentation_outputs(src):
     """Move superseded channel-order evidence outside the active output paths."""
     from .image_store import _mask_folders, _mask_names, _read_mask, _remove_mask_folder
-    masks_dir = os.path.join(src, 'masks')
+    masks_dir = _layout_dir(src, 'masks')
     folders = _mask_folders(masks_dir)
     paths = [path for path in folders.values() if os.path.isdir(path)]
     in_store = [path for path in folders.values() if not os.path.isdir(path)]
@@ -3031,10 +3034,10 @@ def _restore_v1_segmentation_outputs(src, backup):
     if backup is None:
         return
     from .image_store import _masks_in_store, _write_mask
-    saved_masks = os.path.join(backup, 'masks')
+    saved_masks = _layout_dir(backup, 'masks')
     if os.path.isdir(saved_masks):
         for name in sorted(os.listdir(saved_masks)):
-            target = os.path.join(src, 'masks', name)
+            target = os.path.join(_layout_dir(src, 'masks'), name)
             if not os.path.exists(target) and _masks_in_store(target):
                 for field in sorted(os.listdir(os.path.join(saved_masks, name))):
                     _write_mask(os.path.join(target, field),
@@ -3174,7 +3177,7 @@ def _concatenate_and_normalize_impl(
 
     paths = []
     time_ls = []
-    output_fldr = os.path.join(os.path.dirname(src), 'masks')
+    output_fldr = _layout_sibling(src, 'masks')
     archive_output_fldr = archive_output_fldr or output_fldr
     ledger = RunLedger('concatenate_and_normalize')
     intended_fields = []
@@ -3402,15 +3405,15 @@ def _concatenate_and_normalize_impl(
             checkpoint()
         previous_outputs = None
         if preserve_previous_segmentation:
-            previous_outputs = _preserve_v1_segmentation_outputs(os.path.dirname(src))
+            previous_outputs = _preserve_v1_segmentation_outputs(_layout_project(src))
         try:
             _publish_v1_normalized_archives(
                 archive_output_fldr, output_fldr)
         except BaseException:
-            _restore_v1_segmentation_outputs(os.path.dirname(src), previous_outputs)
+            _restore_v1_segmentation_outputs(_layout_project(src), previous_outputs)
             raise
         if not preserve_previous_segmentation:
-            _invalidate_v1_segmentation_outputs(os.path.dirname(src))
+            _invalidate_v1_segmentation_outputs(_layout_project(src))
         settings['resume'] = False
         for session in (illumination_session, psf_session):
             if session is not None:
@@ -3439,7 +3442,7 @@ def concatenate_and_normalize(
         provenance incomplete and prevents reuse of partially processed data.
     :returns: the ``masks/`` folder. An ordinary run (plotting included) leaves a small ``batch_plan.json`` (in ``fov.ome.zarr/.spacr_mask_run`` when the fields live in fov.ome.zarr, so no ``masks/`` folder is created) and builds each normalised batch in memory when an object is segmented; a timelapse, volumetric, illumination or PSF run writes ``stack_<n>_norm.npz`` archives.
     """
-    output_fldr = os.path.join(os.path.dirname(src), 'masks')
+    output_fldr = _layout_sibling(src, 'masks')
     replacing_archives = (os.path.isdir(output_fldr) and
                           any(name.endswith('.npz') for name in _listdir_visible(output_fldr)))
     incompatible_provenance = False
@@ -3527,7 +3530,7 @@ def _normalize_stack(src, backgrounds=None, remove_backgrounds=None, lower_perce
     if signal_thresholds is None:
         signal_thresholds = [1000, 1000, 1000]
     paths = [os.path.join(src, file) for file in os.listdir(src) if file.endswith('.npz')]
-    output_fldr = os.path.join(os.path.dirname(src), 'masks')
+    output_fldr = _layout_sibling(src, 'masks')
     os.makedirs(output_fldr, exist_ok=True)
     time_ls = []
     
@@ -3626,7 +3629,7 @@ def _create_movies_from_npy_per_channel(src, fps=10):
     
     from .timelapse import _npz_to_movie
     
-    master_path = os.path.dirname(src)
+    master_path = _layout_project(src)
     save_path = os.path.join(master_path,'movies')
     os.makedirs(save_path, exist_ok=True)
     from .image_store import _read_stack, _stack_names
@@ -4144,8 +4147,8 @@ def _check_archives_without_preprocessing(src, settings=None):
     :returns: the names of the whole archives.
     :raises FileNotFoundError: when an archive is damaged.
     """
-    masks_path = os.path.join(src, 'masks')
-    stack_path = os.path.join(src, 'stack')
+    masks_path = _layout_dir(src, 'masks')
+    stack_path = _layout_dir(src, 'stack')
     checked = _check_normalized_archives(masks_path)
     stack_fields = _stack_field_stems(stack_path)
     earlier = set(checked['earlier']) - set(checked['archives'])
@@ -4155,7 +4158,7 @@ def _check_archives_without_preprocessing(src, settings=None):
     damaged = sorted({name for name, _ in checked['damaged']} | earlier)
     if damaged:
         raw = (_raw_image_names(src) or
-               _raw_image_names(os.path.join(src, 'orig')) or
+               _raw_image_names(_layout_dir(src, 'orig')) or
                _channel_folders(src))
         if stack_fields:
             way_out = (f' Turn preprocess on and run again: the fields they '
@@ -4219,7 +4222,7 @@ def _rebuild_stacks_from_raw(settings, src, metadata_well_map=None):
     from .utils import _get_regex
 
     raw = (_raw_image_names(src) or
-           _raw_image_names(os.path.join(src, 'orig')))
+           _raw_image_names(_layout_dir(src, 'orig')))
     if not raw:
         return 0
     image_format = Counter(
@@ -4227,7 +4230,7 @@ def _rebuild_stacks_from_raw(settings, src, metadata_well_map=None):
     metadata_type = settings.get('metadata_type', 'cellvoyager')
     regex = _get_regex(metadata_type, image_format,
                        settings.get('custom_regex'))
-    stack_path = os.path.join(src, 'stack')
+    stack_path = _layout_dir(src, 'stack')
     before = len(_stack_field_stems(stack_path))
     _rename_and_organize_image_files(
         src, regex, int(settings.get('batch_size') or 50), metadata_type,
@@ -4236,7 +4239,7 @@ def _rebuild_stacks_from_raw(settings, src, metadata_well_map=None):
         defer_originals=_ORIGINALS_WAIT.get() and _store_settles_originals(settings),
         metadata_well_map=(metadata_well_map if metadata_well_map is not None
                            else settings.get('metadata_well_map')),
-        source_plate=os.path.basename(os.path.dirname(src)
+        source_plate=os.path.basename(_layout_project(src)
                      if settings.get('test_mode') and os.path.basename(src) == 'test'
                      else os.path.normpath(src)))
     return len(_stack_field_stems(stack_path)) - before
@@ -4268,8 +4271,8 @@ def _resume_normalized_archives(settings, src, mask_channels, metadata_well_map=
         damaged, by this run or an earlier one, and ``stack/`` holds no field
         to rebuild it from.
     """
-    stack_path = os.path.join(src, 'stack')
-    masks_path = os.path.join(src, 'masks')
+    stack_path = _layout_dir(src, 'stack')
+    masks_path = _layout_dir(src, 'masks')
     from zipfile import BadZipFile
     from .psf_pipeline import (validate_psf_resume, _record_path,
                                processing_requested)
@@ -4390,7 +4393,7 @@ def _sample_stacks_for_test_mode(source, test_folder, test_images,
     :returns: the names copied; empty when ``source/stack/`` holds no whole
         field stack.
     """
-    stack_path = os.path.join(source, 'stack')
+    stack_path = _layout_dir(source, 'stack')
     names = sorted(name for name in _stack_field_stems(stack_path)
                    if _npy_is_whole(os.path.join(stack_path, name + '.npy'))[0])
     if not names:
@@ -4398,7 +4401,7 @@ def _sample_stacks_for_test_mode(source, test_folder, test_images,
     if random_test:
         random.Random(42).shuffle(names)
     chosen = names[:max(int(test_images or 1), 1)]
-    destination = os.path.join(test_folder, 'stack')
+    destination = _layout_dir(test_folder, 'stack')
     for name in chosen:
         with open(os.path.join(stack_path, name + '.npy'), 'rb') as original:
             _replace_atomically(
@@ -4500,7 +4503,7 @@ def _no_stacks_error(src, requested_src, regex, metadata_type):
     if summary:
         hint += (f' {subject} is a folder spaCR has already processed, not a '
                  f'folder of plates: {summary}.{advice}')
-    if subject_images or _raw_image_names(os.path.join(subject, 'orig')):
+    if subject_images or _raw_image_names(_layout_dir(subject, 'orig')):
         hint += (f' None of the image files in {subject} or its orig/ could '
                  f'be read as a field: spaCR reads files ending in '
                  f'{", ".join(_RAW_IMAGE_SUFFIXES)} whose names match the '
@@ -4700,12 +4703,12 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
     recipe = json.loads(json.dumps({
         key: value for key, value in settings.items()
         if key in recipe_keys or key.startswith(recipe_prefixes)}, default=str))
-    stack_path = os.path.join(src, 'stack')
+    stack_path = _layout_dir(src, 'stack')
     in_store = _store_settles_originals(settings)
     from .image_store import _merged_store_path
 
     receipt_path = os.path.join(str(_merged_store_path(src)) if in_store
-                                else os.path.join(src, 'stack'),
+                                else _layout_dir(src, 'stack'),
                                 '.spacr_volume_ingest.json')
     existing = _stack_field_stems(stack_path)
     if in_store and os.path.isfile(receipt_path):
@@ -4722,8 +4725,8 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
             if _volume_array_hash(_read_stack(os.path.join(stack_path, name))) != digest:
                 raise ValueError(f'Volumetric stack changed: {name}')
     elif in_store:
-        if existing or os.path.isdir(os.path.join(src, 'stack')) or any(
-                os.path.exists(os.path.join(src, name)) for name in ('masks', 'merged')):
+        if existing or os.path.isdir(_layout_dir(src, 'stack')) or any(
+                os.path.exists(path) for path in (_layout_dir(src, 'masks'), _layout_merged_dir(src))):
             raise ValueError('Existing outputs have no volumetric source receipt; use a fresh output folder')
         _stage_volumes_in_store(src, settings, fields, channels, inputs, recipe, receipt_path)
     elif os.path.isfile(receipt_path):
@@ -4744,7 +4747,7 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
         for name, digest in receipt['stacks'].items():
             if _volume_file_hash(os.path.join(stack_path, name)) != digest:
                 raise ValueError(f'Volumetric stack changed: {name}')
-    elif existing or any(os.path.exists(os.path.join(src, name)) for name in ('masks', 'merged')):
+    elif existing or any(os.path.exists(_layout_dir(src, name)) for name in ('masks',)) or os.path.exists(_layout_merged_dir(src)):
         raise ValueError('Existing outputs have no volumetric source receipt; use a fresh output folder')
     else:
         staging = tempfile.mkdtemp(prefix='.spacr-volume-', dir=src)
@@ -4900,8 +4903,8 @@ def _preprocess_mapped_volume_series(settings):
         if core._watch_file_identity(path) != identity:
             raise ValueError(f'Native T-by-Z input changed during preflight: {name}')
 
-    stack_path = os.path.join(src, 'stack')
-    masks_path = os.path.join(src, 'masks')
+    stack_path = _layout_dir(src, 'stack')
+    masks_path = _layout_dir(src, 'masks')
     receipt_path = os.path.join(stack_path, '.spacr_volume_series_ingest.json')
     expected_stack_names = {
         _escaped_field_stem(*field, time) + '.npy'
@@ -4944,8 +4947,8 @@ def _preprocess_mapped_volume_series(settings):
     else:
         with _native_map_workspace(prefix='.spacr-volume-series-', dir=src) as stage_owner:
             stage = stage_owner['name']
-            stage_stack = os.path.join(stage, 'stack')
-            stage_masks = os.path.join(stage, 'masks')
+            stage_stack = _layout_dir(stage, 'stack')
+            stage_masks = _layout_dir(stage, 'masks')
             os.mkdir(_long_path(stage_stack))
             os.mkdir(_long_path(stage_masks))
             stacks, archives = {}, {}
@@ -5215,7 +5218,7 @@ def preprocess_img_data(settings):
         from .utils import _get_regex
         source = os.fspath(settings['src'])
         names = (_raw_image_names(source) +
-                 _raw_image_names(os.path.join(source, 'orig')))
+                 _raw_image_names(_layout_dir(source, 'orig')))
         pattern = re.compile(_get_regex('scanr_indexed', 'tif'))
         matches = [pattern.fullmatch(name) for name in names]
         metadata_well_map = _indexed_well_map(
@@ -5271,13 +5274,13 @@ def preprocess_img_data(settings):
         print(f"{files} in {src}")
         print(f"Please check the folder and try again")
         
-        if os.path.exists(os.path.join(src,'stack')):
+        if os.path.exists(_layout_dir(src, 'stack')):
             print('Found existing stack folder.')
         if os.path.exists(os.path.join(src,'channel_stack')):
             print('Found existing channel_stack folder.')
         from ._mask_batches import _plan_file
-        earlier_masks = (os.path.exists(os.path.join(src, 'masks')) or
-                         os.path.isfile(_plan_file(os.path.join(src, 'masks'))))
+        earlier_masks = (os.path.exists(_layout_dir(src, 'masks')) or
+                         os.path.isfile(_plan_file(_layout_dir(src, 'masks'))))
         if earlier_masks and settings.get('test_mode', False):
             print('Found existing masks folder; test mode works on a sample '
                   'in test/ and does not reuse it.')
@@ -5290,7 +5293,7 @@ def preprocess_img_data(settings):
                 from .illumination import (
                     load_segmentation_illumination_resume,
                 )
-                mask_src = os.path.join(src, 'masks')
+                mask_src = _layout_dir(src, 'masks')
                 load_segmentation_illumination_resume(
                     settings,
                     provenance_path=os.path.join(
@@ -5309,7 +5312,7 @@ def preprocess_img_data(settings):
 
     regex_format = img_format
     if regex_format is None:
-        set_aside = _raw_image_names(os.path.join(src, 'orig'))
+        set_aside = _raw_image_names(_layout_dir(src, 'orig'))
         if set_aside:
             regex_format = Counter(
                 name.rsplit('.', 1)[-1].lower() for name in set_aside
@@ -5331,12 +5334,12 @@ def preprocess_img_data(settings):
         src = _run_test_mode(settings['src'], regex, settings['timelapse'], settings['test_images'], settings['random_test'])
         settings['src'] = src
         if (not settings['timelapse'] and not _raw_image_names(src) and
-                not _stack_field_stems(os.path.join(src, 'stack'))):
+                not _stack_field_stems(_layout_dir(src, 'stack'))):
             _sample_stacks_for_test_mode(
                 requested_src, src, settings['test_images'],
                 settings['random_test'])
     
-    stack_path = os.path.join(src, 'stack')
+    stack_path = _layout_dir(src, 'stack')
     from .image_store import _stack_exists, _stack_names
     _set_aside_damaged_stacks(stack_path)
     if img_format == None:
@@ -5346,7 +5349,7 @@ def preprocess_img_data(settings):
     resuming = _stack_exists(stack_path)
     store_fields = bool(_ORIGINALS_WAIT.get() and _store_settles_originals(settings))
     raw_waiting = bool(_raw_image_names(src) or
-                       _raw_image_names(os.path.join(src, 'orig')))
+                       _raw_image_names(_layout_dir(src, 'orig')))
     if not resuming or raw_waiting:
         stacks_before = len(_stack_field_stems(stack_path))
         try:
@@ -5565,7 +5568,7 @@ def _save_figure(fig, src, text, dpi=None, i=1, all_folders=1):
     """
     from .utils import print_progress
 
-    save_folder = os.path.dirname(src)
+    save_folder = _layout_project(src)
     obj_type = os.path.basename(src)
     name = os.path.basename(save_folder)
     save_folder = os.path.join(save_folder, 'figure')
@@ -6619,10 +6622,10 @@ def _load_and_concatenate_arrays(
     for role, folder in overrides.items():
         if not _mask_folder_exists(folder):
             raise ValueError(f'Mask folder override for {role} is not a directory: {folder}')
-    folder_paths = [os.path.join(src+'/stack')]
+    folder_paths = [_layout_dir(src, 'stack')]
     mask_roles = []
 
-    _mask_stacks = set(_mask_folders(os.path.join(src, 'masks')))
+    _mask_stacks = set(_mask_folders(_layout_dir(src, 'masks')))
 
     def add_mask_folder(role, enabled):
         """Queue one object's mask stack, if this run has that object.
@@ -6635,7 +6638,7 @@ def _load_and_concatenate_arrays(
         :param role: the object, e.g. ``'cell'``.
         :param enabled: that object's channel dimension, or None.
         """
-        folder = overrides.get(role, os.path.join(src, 'masks', f'{role}_mask_stack'))
+        folder = overrides.get(role, os.path.join(_layout_dir(src, 'masks'), f'{role}_mask_stack'))
         if enabled is not None or role in overrides or f'{role}_mask_stack' in _mask_stacks:
             folder_paths.append(folder)
             mask_roles.append(role)
@@ -7759,7 +7762,7 @@ def generate_cellpose_train_test(src, test_split=0.1):
         Default ``0.1``.
     :returns: None
     """
-    mask_src = os.path.join(src, 'masks')
+    mask_src = _layout_dir(src, 'masks')
     img_filenames = [name for name in os.listdir(src)
                      if name.lower().endswith('.tif')
                      and os.path.isfile(os.path.join(src, name))]
@@ -7773,10 +7776,10 @@ def generate_cellpose_train_test(src, test_split=0.1):
     list_of_lists = [test_files, train_files]
     print(f'Split dataset into Train {len(train_files)} and Test {len(test_files)} files')
     
-    train_dir = os.path.join(os.path.dirname(src), 'train')
-    train_dir_masks = os.path.join(train_dir, 'masks')
-    test_dir = os.path.join(os.path.dirname(src), 'test')
-    test_dir_masks = os.path.join(test_dir, 'masks')
+    train_dir = os.path.join(_layout_project(src), 'train')
+    train_dir_masks = _layout_dir(train_dir, 'masks')
+    test_dir = os.path.join(_layout_project(src), 'test')
+    test_dir_masks = _layout_dir(test_dir, 'masks')
     
     os.makedirs(train_dir, exist_ok=True)
     os.makedirs(train_dir_masks, exist_ok=True)
@@ -11509,7 +11512,7 @@ def prepare_cellpose_dataset(input_root, augment_data=False, train_fraction=0.8,
             image whose mask is absent is dropped without a message — so a
             short pair count here means missing or renamed masks.
         """
-        mask_dir = os.path.join(dataset_path, "masks")
+        mask_dir = _layout_dir(dataset_path, "masks")
         pairs = []
         for fname in os.listdir(dataset_path):
             if fname.lower().endswith((".tif", ".tiff")):
@@ -11536,7 +11539,7 @@ def prepare_cellpose_dataset(input_root, augment_data=False, train_fraction=0.8,
     datasets = []
     for subdir in os.listdir(input_root):
         dataset_path = os.path.join(input_root, subdir)
-        if os.path.isdir(dataset_path) and os.path.isdir(os.path.join(dataset_path, "masks")):
+        if os.path.isdir(dataset_path) and os.path.isdir(_layout_dir(dataset_path, "masks")):
             pairs = find_image_mask_pairs(dataset_path)
             if pairs:
                 datasets.append(pairs)

@@ -23,6 +23,7 @@ import json
 import logging
 import multiprocessing
 import os
+from .project_layout import classic_dir as _layout_dir
 import re
 import shutil
 import threading
@@ -1586,7 +1587,7 @@ def _original_files(project: Any, settings: Optional[Mapping[str, Any]] = None,
     project = Path(project)
     settings = dict(settings if settings is not None else _mask_settings_of(project))
     names = (_raw_image_names(project, _RAW_IMAGE_SUFFIXES)
-             + _raw_image_names(project / "orig", _RAW_IMAGE_SUFFIXES))
+             + _raw_image_names(Path(_layout_dir(project, "orig")), _RAW_IMAGE_SUFFIXES))
     if not names:
         return {}, [], []
     if not settings.get("metadata_type"):
@@ -1846,7 +1847,7 @@ def _settle_originals(project: Any, *, keep: bool = True,
     wanted = None if names is None else {os.path.basename(str(n)) for n in names}
     files, found_channels, _notes = _original_files(project, settings, source_plate)
     layout = _store_layout(store) or {}
-    orig = project / "orig"
+    orig = Path(_layout_dir(project, "orig"))
     for name, entry in sorted(entries.items()):
         if wanted is not None and name not in wanted:
             continue
@@ -2784,7 +2785,7 @@ def _project_keeps_masks_in_store(project: Any) -> bool:
     """
     store = _merged_store_path(project)
     return bool((store / _LEDGER).is_file() and _field_mask_entries(_image_entries(store))
-                and not _stack_folder_names(Path(project) / "stack"))
+                and not _stack_folder_names(Path(_layout_dir(project, "stack"))))
 
 
 #: The one folder of small Mask run records (the batch plan with its

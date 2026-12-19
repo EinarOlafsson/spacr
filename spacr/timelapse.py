@@ -2,6 +2,7 @@
 
 import cv2, os, re, glob, random, sqlite3, hashlib
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_project as _layout_project
 from .project_layout import merged_dir as _layout_merged_dir
 import numpy as np
 import pandas as pd
@@ -554,7 +555,7 @@ def _trackpy_track_cells(src, name, batch_filenames, object_type, masks, timelap
         tracks_df_filter = tracks_df_filter.rename(columns={'particle': 'track_id'})
         print(f'Removed {len(tracks_df)-len(tracks_df_filter)} objects that were not present in all frames')
         masks = _relabel_masks_based_on_tracks(masks, tracks_df_filter)
-        tracks_path = os.path.join(os.path.dirname(src), 'tracks')
+        tracks_path = os.path.join(_layout_project(src), 'tracks')
         os.makedirs(tracks_path, exist_ok=True)
         tracks_df_filter.to_csv(os.path.join(tracks_path, f'trackpy_tracks_{object_type}_{name}.csv'), index=False)
         if plot or save:
@@ -640,7 +641,7 @@ def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, imag
         print(f'Removed {before - len(tracks_df)} objects that were not present in all frames')
         masks_tracked = _relabel_masks_based_on_tracks(masks_tracked, tracks_df)
 
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks')
+    tracks_path = os.path.join(_layout_project(src), 'tracks')
     os.makedirs(tracks_path, exist_ok=True)
     tracks_df.to_csv(
         os.path.join(tracks_path, f'trackastra_tracks_{object_type}_{name}.csv'),
@@ -776,7 +777,7 @@ def _timepose_track_cells(src, name, batch_filenames, object_type, masks, images
                  count=before - len(tracks_df)))
         masks_tracked = _relabel_masks_based_on_tracks(masks_tracked, tracks_df)
 
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks')
+    tracks_path = os.path.join(_layout_project(src), 'tracks')
     os.makedirs(tracks_path, exist_ok=True)
     tracks_df.to_csv(os.path.join(tracks_path, f'{mode}_tracks_{object_type}_{name}.csv'),
                      index=False)
@@ -868,7 +869,7 @@ def _timeflows_track_cells(src, name, batch_filenames, object_type, masks, image
                  count=before - len(tracks_df)))
         masks_tracked = np.where(np.isin(masks_tracked, list(kept_ids)), masks_tracked, 0)
 
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks')
+    tracks_path = os.path.join(_layout_project(src), 'tracks')
     os.makedirs(tracks_path, exist_ok=True)
     from .tabular import write_table
 
@@ -1018,7 +1019,7 @@ def _sam2_track_cells(src, name, batch_filenames, object_type, masks, images=Non
                  count=before - len(tracks_df)))
         masks_tracked = np.where(np.isin(masks_tracked, list(kept_ids)), masks_tracked, 0)
 
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks')
+    tracks_path = os.path.join(_layout_project(src), 'tracks')
     os.makedirs(tracks_path, exist_ok=True)
     from .tabular import write_table
 
@@ -1364,7 +1365,7 @@ def _ultrack_track_cells(src, name, batch_filenames, object_type, masks, images=
             tracks_df, {int(t): parents.get(int(t), [])
                         for t in tracks_df['track_id'].unique()}, 'ultrack')
 
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks')
+    tracks_path = os.path.join(_layout_project(src), 'tracks')
     os.makedirs(tracks_path, exist_ok=True)
     tracks_df.to_csv(
         os.path.join(tracks_path, f'ultrack_tracks_{object_type}_{name}.csv'),
@@ -1643,7 +1644,7 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
         })
         masks = [np.zeros_like(frame) for frame in masks_3D]
 
-        tracks_path = os.path.join(os.path.dirname(src), "tracks")
+        tracks_path = os.path.join(_layout_project(src), "tracks")
         os.makedirs(tracks_path, exist_ok=True)
         out_csv = os.path.join(
             tracks_path, f"btrack_tracks_{object_type}_{name}.csv")
@@ -1810,7 +1811,7 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     logger.debug("Relabelling masks based on tracks...")
     masks = _relabel_masks_based_on_tracks(masks_3D, final_df)
 
-    tracks_path = os.path.join(os.path.dirname(src), "tracks")
+    tracks_path = os.path.join(_layout_project(src), "tracks")
     os.makedirs(tracks_path, exist_ok=True)
     out_csv = os.path.join(tracks_path, f"btrack_tracks_{object_type}_{name}.csv")
     logger.debug("Saving track table to %s", out_csv)
@@ -2877,7 +2878,7 @@ def _run_event_features_step(src, name, object_type, mask_stack, images, mode, s
     from .tabular import write_table
 
     prefix = 'trackpy' if mode == 'iou' else mode
-    out = os.path.join(os.path.dirname(src), 'tracks', 'events')
+    out = os.path.join(_layout_project(src), 'tracks', 'events')
     stem = f'{prefix}_tracks_{object_type}_{name}'
     try:
         os.makedirs(out, exist_ok=True)
@@ -3533,7 +3534,7 @@ def save_figure(fig, src, figure_number):
     :param figure_number: integer/string suffix embedded in the filename.
     :returns: None; the written path is printed.
     """
-    source = os.path.dirname(src)
+    source = _layout_project(src)
     results_fldr = _layout_reports_dir(source)
     os.makedirs(results_fldr, exist_ok=True)
     fig_loc = os.path.join(results_fldr, f'figure_{figure_number}.pdf')
@@ -3548,7 +3549,7 @@ def save_results_dataframe(df, src, results_name):
     :param results_name: filename stem (no extension).
     :returns: None.
     """
-    source = os.path.dirname(src)
+    source = _layout_project(src)
     results_fldr = _layout_reports_dir(source)
     os.makedirs(results_fldr, exist_ok=True)
     csv_loc = os.path.join(results_fldr, f'{results_name}.csv')

@@ -150,6 +150,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import os
+from .project_layout import classic_project as _layout_project
 import sqlite3
 from dataclasses import dataclass, field as _dc_field
 from typing import (Any, Dict, Iterable, List, Mapping, Optional, Sequence,
@@ -2005,7 +2006,7 @@ def measurements_db_path(settings: Mapping[str, Any]) -> str:
     ``_measure_crop_core`` and ``_save_settings_to_db`` make.
     """
     src = str(settings.get('src', ''))
-    return os.path.join(os.path.dirname(src), 'measurements', 'measurements.db')
+    return os.path.join(_layout_project(src), 'measurements', 'measurements.db')
 
 
 def plan_measure_resume(settings: Any,

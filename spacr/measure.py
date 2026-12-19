@@ -63,6 +63,7 @@ are, so an ordinary run is byte-identical to one from before they existed.
 
 import os, cv2, time, sqlite3, threading, traceback, shutil, inspect, contextlib, contextvars
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
 from .project_layout import merged_dir as _layout_merged_dir
 import json
 from functools import lru_cache, partial
@@ -20655,20 +20656,20 @@ def generate_cellpose_train_set(folders, dst, min_objects=5):
         reported.
     """
     os.makedirs(dst, exist_ok=True)
-    os.makedirs(os.path.join(dst,'masks'), exist_ok=True)
+    os.makedirs(_layout_dir(dst, 'masks'), exist_ok=True)
     os.makedirs(os.path.join(dst,'imgs'), exist_ok=True)
 
     from .io import _listdir_visible
 
     ledger = RunLedger('generate_cellpose_train_set')
     for folder in folders:
-        mask_folder = os.path.join(folder, 'masks')
+        mask_folder = _layout_dir(folder, 'masks')
         experiment_id = os.path.basename(folder)
         for filename in _listdir_visible(mask_folder):
             path = os.path.join(mask_folder, filename)
             img_path = os.path.join(folder, filename)
             newname = experiment_id + '_' + filename
-            new_mask = os.path.join(dst, 'masks', newname)
+            new_mask = os.path.join(_layout_dir(dst, 'masks'), newname)
             new_img = os.path.join(dst, 'imgs', newname)
 
             mask = cv2.imread(path, cv2.IMREAD_UNCHANGED)
@@ -21912,7 +21913,7 @@ def write_field_table_project(table, dst, image_format='ome-zarr'):
         return _write_field_table_store(table, dst)
     roles = table.ordered_roles()
     merged_dir = _layout_merged_dir(dst)
-    stack_dir = os.path.join(dst, 'stack')
+    stack_dir = _layout_dir(dst, 'stack')
     os.makedirs(merged_dir, exist_ok=True)
     os.makedirs(stack_dir, exist_ok=True)
 
@@ -21924,7 +21925,7 @@ def write_field_table_project(table, dst, image_format='ome-zarr'):
         stem, planes, labels = _field_table_planes(table, row, roles)
         stems.append(stem)
         for role, label in zip(roles, labels):
-            role_dir = os.path.join(dst, 'masks', f'{role}_mask_stack')
+            role_dir = os.path.join(_layout_dir(dst, 'masks'), f'{role}_mask_stack')
             os.makedirs(role_dir, exist_ok=True)
             role_path = os.path.join(role_dir, f'{stem}.npy')
             np.save(role_path, label)

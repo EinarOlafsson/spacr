@@ -43,6 +43,7 @@ converts; the module never guesses a frame interval.
 """
 from __future__ import annotations
 
+from .project_layout import classic_project as _layout_project
 import math
 from typing import Iterable, Optional, Sequence
 
@@ -2268,7 +2269,7 @@ def _run_division_step(src, name, object_type, tracker, settings, *,
     from .tabular import read_table, write_table
 
     prefix = 'trackpy' if tracker == 'iou' else tracker
-    tracks_path = os.path.join(os.path.dirname(src), 'tracks',
+    tracks_path = os.path.join(_layout_project(src), 'tracks',
                                f'{prefix}_tracks_{object_type}_{name}.csv')
     if not os.path.isfile(tracks_path):
         print(f'Division analysis skipped: no tracks table at {tracks_path}')

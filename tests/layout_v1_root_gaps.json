@@ -5,10 +5,7 @@
  "spacr/core.py": [
   "consolidated",
   "illumination",
-  "masks",
-  "orig",
   "spacr_commits.jsonl",
-  "stack",
   "zarr.json"
  ],
  "spacr/cpg_cropped.py": [
@@ -31,20 +28,14 @@
   "train_validation_leakage_audit.json"
  ],
  "spacr/diameter.py": [
-  "consolidated",
-  "orig",
-  "stack"
+  "consolidated"
  ],
  "spacr/external_masks.py": [
   "data",
-  "external_mask_import.json",
-  "masks",
-  "stack"
+  "external_mask_import.json"
  ],
  "spacr/foreign.py": [
-  "crops",
-  "masks",
-  "stack"
+  "crops"
  ],
  "spacr/gene_measurement_compare.py": [
   "cells_E.npy",
@@ -57,10 +48,7 @@
   "crop_scales.json",
   "datasets",
   "illumination",
-  "masks",
-  "orig",
   "spacr_plate_split_plan.tsv",
-  "stack",
   "temp_tars",
   "test",
   "train",
@@ -72,10 +60,8 @@
   "cell_cycle",
   "data",
   "imgs",
-  "masks",
   "nvidia",
-  "object_dataset",
-  "stack"
+  "object_dataset"
  ],
  "spacr/ml.py": [
   "cell_min_threshold.pdf",
@@ -87,9 +73,7 @@
   "results_significant.csv"
  ],
  "spacr/object_classifier.py": [
-  "masks",
-  "qc",
-  "stack"
+  "qc"
  ],
  "spacr/ops_cell_cycle.py": [
   "cell_cycle_labels"
@@ -150,8 +134,7 @@
   "vlm_index_all"
  ],
  "spacr/plot.py": [
-  "datasets",
-  "masks"
+  "datasets"
  ],
  "spacr/plugins.py": [
   "recipes",
@@ -182,9 +165,6 @@
  ],
  "spacr/sim.py": [
   "simulations.db"
- ],
- "spacr/spacr_cellpose.py": [
-  "masks"
  ],
  "spacr/submodules.py": [
   "colonies",
@@ -219,17 +199,11 @@
   "aug",
   "aug_nc",
   "aug_pc",
-  "masks",
-  "orig",
   "sequencing",
-  "stack",
   "test"
  ],
  "spacr/validate.py": [
   "consolidated",
-  "data",
-  "masks",
-  "orig",
-  "stack"
+  "data"
  ]
 }

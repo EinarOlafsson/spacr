@@ -37,6 +37,7 @@ import logging
 import math
 import operator
 import os
+from .project_layout import classic_dir as _layout_dir
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -746,7 +747,7 @@ def _drop_unreal_objects(src: str, settings: Mapping[str, Any]) -> Dict[str, int
     threshold = float(settings.get("real_object_threshold", 0.5))
     removed_counts: Dict[str, int] = {}
     for object_type, bundle in bundles.items():
-        folder = os.path.join(src, "masks", f"{object_type}_mask_stack")
+        folder = os.path.join(_layout_dir(src, "masks"), f"{object_type}_mask_stack")
         planes = [settings.get(f"{role}_channel") for role in bundle["roles"]]
         if not _mask_folder_exists(folder):
             print(f"No {object_type} masks; its real / not-real classifier is skipped.")
@@ -758,7 +759,7 @@ def _drop_unreal_objects(src: str, settings: Mapping[str, Any]) -> Dict[str, int
         head = _RealObjectHead(bundle, threshold)
         rows: List[Dict[str, Any]] = []
         for name in [f for f in _mask_names(folder) if f.endswith(".npy")]:
-            image_path = os.path.join(src, "stack", name)
+            image_path = os.path.join(_layout_dir(src, "stack"), name)
             mask_path = os.path.join(folder, name)
             mask = _read_mask(mask_path)
             if mask.ndim != 2 or not (os.path.isfile(image_path)

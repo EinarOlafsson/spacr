@@ -22,7 +22,7 @@ def _masks_block():
     from spacr import core
 
     source = inspect.getsource(core.preprocess_generate_masks)
-    marker = "mask_src = os.path.join(src, 'masks')"
+    marker = "mask_src = _layout_dir(src, 'masks')"
     assert marker in source, "the mask source is built differently now"
     start = source.index(marker)
     # TO THE END, not a fixed number of characters. This used to take the

@@ -46,6 +46,7 @@ import tempfile
 
 import numpy as np
 from .image_store import _read_stack
+from .project_layout import classic_dir as _layout_dir
 
 from .point_spread import (PSF, apply_psf, describe_optics, fill_psf_settings,
                            gaussian_psf, load_psf, _spacing)
@@ -1594,7 +1595,7 @@ def _prepare_n2v(settings, root, channels, *, stack_dir=None, load=None,
         if record is None:
             if train is None:
                 from ._segmentation_backends import _n2v_train as train
-            source = stack_dir if stack_dir is not None else Path(root) / 'stack'
+            source = stack_dir if stack_dir is not None else Path(_layout_dir(root, 'stack'))
             planes, stems = _n2v_training_planes(source, channel, load)
             print(f'Noise2Void: training channel {channel} on {len(planes)} '
                   f'planes of {len(stems)} fields for {epochs} epochs')
@@ -1734,7 +1735,7 @@ def validate_psf_resume(settings, root, channels, *, expected_fields):
     fill_psf_settings(settings, root)
     plan = prepare_psf(settings)
     chain = prepare_chain(settings, plan)
-    unmix = _prepare_unmixing(settings, Path(root) / 'stack')
+    unmix = _prepare_unmixing(settings, Path(_layout_dir(root, 'stack')))
     n2v = _prepare_n2v(settings, root, channels)
     path = _record_path(root)
     if (plan is None and chain is None and unmix is None and n2v is None
@@ -1750,7 +1751,7 @@ def validate_psf_resume(settings, root, channels, *, expected_fields):
                 or not record['complete']
                 or set(record['fields']) != set(expected_fields)):
             raise ValueError(message)
-        archives = sorted((Path(root) / 'masks').glob('*.npz'))
+        archives = sorted(Path(_layout_dir(root, 'masks')).glob('*.npz'))
         if {p.name: _digest(p) for p in archives} != record['archives']:
             raise ValueError(message)
     except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
@@ -1917,7 +1918,7 @@ class _SegmentationPSFSession:
         archives = {}
         if complete and self.pipeline_style == 'v1':
             archives = {p.name: _digest(p) for p in
-                        sorted((self.root / 'masks').glob('*.npz'))}
+                        sorted(Path(_layout_dir(self.root, 'masks')).glob('*.npz'))}
         record = {'configuration': self.configuration, 'complete': complete,
                   'fields': sorted(self.fields), 'archives': archives}
         if self.calibrated:
@@ -2023,7 +2024,7 @@ def _prepare_segmentation_psf(settings, root, channels, *, pipeline_style='v1',
         _publish_resolved_settings(settings)
     chain = prepare_chain(settings, plan)
     unmix = _prepare_unmixing(
-        settings, stack_dir if stack_dir is not None else Path(root) / 'stack',
+        settings, stack_dir if stack_dir is not None else Path(_layout_dir(root, 'stack')),
         load=load)
     if unmix is not None:
         _describe_unmixing(unmix)

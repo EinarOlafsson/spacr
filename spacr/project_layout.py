@@ -132,6 +132,9 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("sbs/fov.ome.zarr", "images/sbs.ome.zarr", MOVE),
     ("sbs_masks/*.ome.zarr", "images/labels/sbs_windows/{name}", MOVE),
     ("merged", "images/merged", MOVE),
+    ("masks", "images/labels/masks", MOVE),
+    ("stack", "images/stack", MOVE),
+    ("orig", "images/orig", MOVE),
     ("crop.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("crops.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("flatfield/build", "cache/flatfield_build", CACHE_KIND),
@@ -248,6 +251,66 @@ def merged_dir(project: Any) -> str:
     if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
         return old
     return os.path.join(root, IMAGES, MERGED)
+
+
+#: The working folders of the classic modules (Mask, Measure, Crops and the
+#: rest): the folder name at the project root in ``v1``, and its place in
+#: ``v2``. Label masks are images, so they go under ``images/labels``; the
+#: measurement tables and the training sets cut from them go under
+#: ``measurements``.
+CLASSIC_FOLDERS: Dict[str, Tuple[str, ...]] = {
+    "masks": (IMAGES, "labels", "masks"),
+    "stack": (IMAGES, "stack"),
+    "orig": (IMAGES, "orig"),
+    "consolidated": (IMAGES, "consolidated"),
+    "channel_stack": (IMAGES, "channel_stack"),
+    "crops": (IMAGES, "crops"),
+    "data": (MEASUREMENTS, "data"),
+    "datasets": (MEASUREMENTS, "datasets"),
+}
+
+
+def classic_dir(project: Any, name: str) -> str:
+    """A working folder of a classic module (:data:`CLASSIC_FOLDERS`).
+
+    An existing ``<project>/<name>`` is used where it is (an older project);
+    otherwise the ``v2`` place in a ``v2`` project and ``<project>/<name>``
+    in a ``v1`` one. The path is joined to ``project`` as given, not
+    normalised; extra path parts are joined by the caller.
+
+    :param project: the project folder.
+    :param name: a key of :data:`CLASSIC_FOLDERS`.
+    :raises KeyError: for another name.
+    """
+    parts = CLASSIC_FOLDERS[name]
+    root = os.fspath(project)
+    old = os.path.join(root, name)
+    if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
+        return old
+    return os.path.join(root, *parts)
+
+
+def classic_project(folder: Any) -> str:
+    """The project that holds one of its classic working folders.
+
+    :param folder: such a folder (``<project>/stack``, ``<project>/images/stack``).
+    :returns: the project folder, as ``folder`` spells it.
+    """
+    parent = os.path.dirname(os.path.normpath(os.fspath(folder)))
+    if os.path.basename(parent) == IMAGES and _is_v2_images(parent):
+        return os.path.dirname(parent)
+    if (os.path.basename(parent) == "labels"
+            and os.path.basename(os.path.dirname(parent)) == IMAGES):
+        return os.path.dirname(os.path.dirname(parent))
+    if os.path.basename(parent) == MEASUREMENTS:
+        return os.path.dirname(parent)
+    return parent
+
+
+def classic_sibling(folder: Any, name: str) -> str:
+    """The classic folder ``name`` of the project that holds ``folder``
+    (``stack`` -> ``masks``): :func:`classic_dir` of :func:`classic_project`."""
+    return classic_dir(classic_project(folder), name)
 
 
 def well_dir(project: Any, well: Any) -> str:

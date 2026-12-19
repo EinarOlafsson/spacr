@@ -44,6 +44,7 @@ import csv
 import difflib
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_dir as _layout_dir
 import re
 import shutil
 import tempfile
@@ -128,7 +129,7 @@ def masks_folder(folder: str, masks_dir: Optional[str] = None) -> str:
     :param folder: the image folder.
     :param masks_dir: an explicit masks folder, when not ``<folder>/masks``.
     """
-    return os.fspath(masks_dir) if masks_dir else os.path.join(folder, "masks")
+    return os.fspath(masks_dir) if masks_dir else _layout_dir(folder, "masks")
 
 
 def mask_for(folder: str, name: str,
@@ -1479,8 +1480,7 @@ def build_plan(folder: str, sets: Dict[SetKey, Dict[int, str]], *,
             mask = _plan_mask(folder, image, masks_dir, masks)
             if mask:
                 row.source_mask = mask
-                row.target_mask = os.path.join(
-                    channel_dir, "masks",
+                row.target_mask = os.path.join(_layout_dir(channel_dir, "masks"),
                     split_extension(os.path.basename(target))[0] + ".tif")
                 ledger = mask + ".curation.json"
                 if os.path.isfile(ledger):
@@ -1717,7 +1717,7 @@ def merge_sorted(dest: str, mask_roles: Dict[int, str], *,
                 stem = _escaped_field_stem(key[0], key[1], key[2], key[4])
                 fields[stem][int(key[3])] = paths[0]
 
-    stack_dir = os.path.join(dest, "stack")
+    stack_dir = _layout_dir(dest, "stack")
     os.makedirs(stack_dir, exist_ok=True)
     stacks: List[str] = []
     for stem in sorted(fields, key=natural_key):
@@ -1740,7 +1740,7 @@ def merge_sorted(dest: str, mask_roles: Dict[int, str], *,
                                 split_extension(os.path.basename(image_path))[0]
                                 + ".tif")
             if os.path.isfile(mask):
-                target = os.path.join(dest, "masks", f"{role}_mask_stack",
+                target = os.path.join(_layout_dir(dest, "masks"), f"{role}_mask_stack",
                                       stem + ".tif")
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 shutil.copy2(mask, target)

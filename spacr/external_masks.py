@@ -31,6 +31,7 @@ from .schema import object_type_summary
 import json
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_dir as _layout_dir
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -902,10 +903,9 @@ def run_external_masks(plan: ExternalMaskPlan,
         merged_paths = []
         for stem, image_planes, mask_planes in fields():
             for object_type, integer in zip(plan.object_types, mask_planes):
-                _save_npy(os.path.join(
-                    dst, "masks", f"{object_type}_mask_stack", f"{stem}.npy"),
+                _save_npy(os.path.join(_layout_dir(dst, "masks"), f"{object_type}_mask_stack", f"{stem}.npy"),
                     integer)
-            _save_npy(os.path.join(dst, "stack", f"{stem}.npy"),
+            _save_npy(os.path.join(_layout_dir(dst, "stack"), f"{stem}.npy"),
                       np.stack(image_planes, axis=-1))
             merged_paths.append(_save_npy(
                 os.path.join(_layout_merged_dir(dst), f"{stem}.npy"),
@@ -1372,8 +1372,8 @@ def _label_import_signature(plan: Mapping[str, Any]) -> Dict[str, Any]:
 
 def _label_import_existing_arrays(src: str) -> List[str]:
     """Arrays already in the folders the import writes, which it must not mix."""
-    folders = [os.path.join(src, "stack"), _layout_merged_dir(src)]
-    masks = os.path.join(src, "masks")
+    folders = [_layout_dir(src, "stack"), _layout_merged_dir(src)]
+    masks = _layout_dir(src, "masks")
     if os.path.isdir(masks):
         folders.extend(os.path.join(masks, name)
                        for name in sorted(os.listdir(masks))
@@ -1453,7 +1453,7 @@ def _write_label_import(plan: Mapping[str, Any]) -> Dict[str, Any]:
             raise ConfigurationError(
                 f"{stem}: intensity channels have inconsistent shapes "
                 f"({', '.join(str(plane.shape) for plane in planes)}).")
-        _save_array_atomic(os.path.join(src, "stack", f"{stem}.npy"),
+        _save_array_atomic(os.path.join(_layout_dir(src, "stack"), f"{stem}.npy"),
                            np.stack(planes, axis=-1))
         written.append(os.path.join("stack", f"{stem}.npy"))
         for name in objects:
@@ -1577,7 +1577,7 @@ def _write_label_import_store(plan: Mapping[str, Any], signature: Dict[str, Any]
         _write_stack_field(writer, f"{stem}.npy", np.stack(planes, axis=-1),
                            list(plan["channels"]))
         for name, mask in labels.items():
-            _write_mask(os.path.join(src, "masks", f"{name}_mask_stack",
+            _write_mask(os.path.join(_layout_dir(src, "masks"), f"{name}_mask_stack",
                                      f"{stem}.npy"), mask)
     mask_dims = {name: n_channels + index
                  for index, name in enumerate(objects)}

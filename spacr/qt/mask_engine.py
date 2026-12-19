@@ -66,6 +66,7 @@ import hashlib
 import json
 import math
 import os
+from ..project_layout import classic_dir as _layout_dir
 import stat
 import tempfile
 from collections import deque
@@ -2153,7 +2154,7 @@ def masks_folder(folder: str, masks_dir: Optional[str] = None) -> str:
     """
     if masks_dir:
         return os.fspath(masks_dir)
-    return os.path.join(folder, "masks")
+    return _layout_dir(folder, "masks")
 
 
 def _as_field_image(image: np.ndarray, image_path: str) -> np.ndarray:
@@ -8233,7 +8234,7 @@ def recrop_child_name(folder: str, filename: str, ext: str = ".tif",
     while True:
         stem = f"{base}{RECROP_INFIX}{index:02d}"
         taken = [os.path.join(masks, stem + ".tif"),
-                 os.path.join(archive, "masks", stem + ".tif")]
+                 os.path.join(_layout_dir(archive, "masks"), stem + ".tif")]
         taken += [os.path.join(d, stem + e)
                   for d in (folder, archive)
                   for e in IMAGE_EXTS + (SEG_SUFFIX,)]
@@ -8352,10 +8353,10 @@ def retire_recropped_original(folder: str, filename: str, *,
         moves = [
             (os.path.join(folder, filename),
              os.path.join(archive, name)),
-            (mask_path, os.path.join(archive, "masks",
+            (mask_path, os.path.join(_layout_dir(archive, "masks"),
                                      os.path.basename(mask_path))),
             (mask_path + LOG_SUFFIX,
-             os.path.join(archive, "masks",
+             os.path.join(_layout_dir(archive, "masks"),
                           os.path.basename(mask_path) + LOG_SUFFIX)),
         ]
     moved = []

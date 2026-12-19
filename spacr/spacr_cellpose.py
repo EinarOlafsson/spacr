@@ -2,6 +2,7 @@
 
 import os, torch, time, random
 
+from .project_layout import classic_dir as _layout_dir
 from . import _gc as gc
 import numpy as np
 import pandas as pd
@@ -186,7 +187,7 @@ def identify_masks_finetune(settings):
 
     settings = get_identify_masks_finetune_default_settings(settings)
     save_settings(settings, name='generate_cellpose_masks', show=True)
-    dst = os.path.join(settings['src'], 'masks')
+    dst = _layout_dir(settings['src'], 'masks')
     os.makedirs(dst, exist_ok=True)
 
     from .accelerator import cellpose_gpu, describe
@@ -218,7 +219,7 @@ def identify_masks_finetune(settings):
         print(f"Cellpose settings: Model: {pretrained}, channels: {channels}, normalisation: {how}, diameter:{settings['diameter']}, flow_threshold:{settings['flow_threshold']}, cellprob_threshold:{settings['CP_prob']}")
 
     image_files = [os.path.join(settings['src'], f) for f in os.listdir(settings['src']) if f.lower().endswith('.tif')]
-    mask_files = set(os.listdir(os.path.join(settings['src'], 'masks')))
+    mask_files = set(os.listdir(_layout_dir(settings['src'], 'masks')))
     all_image_files = [f for f in image_files if os.path.basename(f) not in mask_files]
     random.shuffle(all_image_files)
 

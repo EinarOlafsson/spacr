@@ -1,6 +1,8 @@
 """Object segmentation, filtering, mask generation, and post-processing."""
 
+from .project_layout import classic_dir as _layout_dir
 import os, torch, time
+from .project_layout import classic_project as _layout_project
 import contextvars
 import threading
 
@@ -806,7 +808,7 @@ def _run_seg_qc(src, settings, object_type, *, mask_folder=None):
 
         if mask_folder is None:
             mask_folder = os.path.join(src, f'{object_type}_mask_stack')
-        dst = os.path.dirname(src) or src
+        dst = _layout_project(src) or src
         result = run_segmentation_qc(
             mask_folder,
             object_type=object_type,
@@ -1356,7 +1358,7 @@ def _raw_filter_images(src, filenames, model_inputs, masks, channel, *,
         filename = str(filename)
         if os.path.basename(filename) != filename:
             raise ValueError("Raw intensity filenames must be field basenames")
-        raw = np.load(os.path.join(os.path.dirname(src), 'stack', filename))
+        raw = np.load(os.path.join(_layout_dir(_layout_project(src), 'stack'), filename))
         canvas = np.shape(model_input)[:-1]
         if raw.ndim == len(canvas) and int(channel) == 0:
             plane = raw
@@ -2185,8 +2187,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
         settings, object_type, z_plan=z_plan, t_plan=t_plan,
         channel_configuration=(channels_to_extract, channels))
     _note_the_diameter(settings, object_type)
-    count_loc = os.path.join(os.path.dirname(src), 'measurements', 'measurements.db')
-    os.makedirs(os.path.dirname(src)+'/measurements', exist_ok=True)
+    count_loc = os.path.join(_layout_project(src), 'measurements', 'measurements.db')
+    os.makedirs(_layout_project(src)+'/measurements', exist_ok=True)
     from .measurement_store import ensure_store
     ensure_store(count_loc)
 
@@ -2285,7 +2287,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                     stages['fields'] += len(batch_list)
 
                     if timelapse:
-                        movie_path = os.path.join(os.path.dirname(src), 'movies')
+                        movie_path = os.path.join(_layout_project(src), 'movies')
                         os.makedirs(movie_path, exist_ok=True)
                         save_path = os.path.join(movie_path, f'timelapse_{object_type}_{name}.mp4')
                         _npz_to_movie(cp_batch, batch_filenames, save_path, fps=2)
@@ -2584,7 +2586,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                         for mask_index, mask in enumerate(mask_stack):
                             output_filename = os.path.join(output_folder, batch_filenames[mask_index])
                             _write_mask(output_filename, mask)
-                        _record_field_tiles(os.path.dirname(src), batch_filenames,
+                        _record_field_tiles(_layout_project(src), batch_filenames,
                                             {object_type: tiles})
                         mask_stack = []
                         batch_filenames = []
@@ -2724,8 +2726,8 @@ def generate_cellpose_masks(src, settings, object_type):
         except Exception as error:
             print(f"mask provenance not recorded in fov.ome.zarr: {error}")
 
-    count_loc = os.path.join(os.path.dirname(src), 'measurements', 'measurements.db')
-    os.makedirs(os.path.dirname(src)+'/measurements', exist_ok=True)
+    count_loc = os.path.join(_layout_project(src), 'measurements', 'measurements.db')
+    os.makedirs(_layout_project(src)+'/measurements', exist_ok=True)
     from .measurement_store import ensure_store
     ensure_store(count_loc)
     
@@ -2791,7 +2793,7 @@ def generate_cellpose_masks(src, settings, object_type):
             batch_list = [batch[i] for i in range(batch.shape[0])]
 
             if timelapse:
-                movie_path = os.path.join(os.path.dirname(src), 'movies')
+                movie_path = os.path.join(_layout_project(src), 'movies')
                 os.makedirs(movie_path, exist_ok=True)
                 save_path = os.path.join(movie_path, f'timelapse_{object_type}_{name}.mp4')
                 _npz_to_movie(batch, batch_filenames, save_path, fps=2)
@@ -3027,7 +3029,7 @@ def generate_organelle_masks_sam(src, settings, object_type):
         print(f'No .npz files found in {src}')
         return
 
-    count_loc = os.path.join(os.path.dirname(src), 'measurements', 'measurements.db')
+    count_loc = os.path.join(_layout_project(src), 'measurements', 'measurements.db')
     os.makedirs(os.path.dirname(count_loc), exist_ok=True)
     from .measurement_store import ensure_store
     ensure_store(count_loc)
@@ -3044,7 +3046,7 @@ def generate_organelle_masks_sam(src, settings, object_type):
 
     cell_mask_folder = None
     if settings.get('organelle_mask_within_cells', False):
-        candidate = os.path.join(os.path.dirname(src), 'cell_mask_stack')
+        candidate = os.path.join(_layout_project(src), 'cell_mask_stack')
         if _mask_folder_exists(candidate):
             cell_mask_folder = candidate
             print(f'Per-cell masking enabled, using cell masks from {candidate}')
@@ -3149,7 +3151,7 @@ def generate_organelle_masks_sam(src, settings, object_type):
                 for mask_idx, mask in enumerate(mask_stack):
                     out_path = os.path.join(output_folder, batch_filenames[mask_idx])
                     _write_mask(out_path, mask)
-                _record_field_tiles(os.path.dirname(src), batch_filenames,
+                _record_field_tiles(_layout_project(src), batch_filenames,
                                     {object_type: tiles})
                 mask_stack = []
                 batch_filenames = []

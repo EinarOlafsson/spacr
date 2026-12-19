@@ -158,6 +158,7 @@ import csv
 import json
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_dir as _layout_dir
 import re
 import sqlite3
 from dataclasses import dataclass, field as dc_field
@@ -3253,7 +3254,7 @@ def run_import(plan: ImportPlan, dst: str, *,
     written |= {m.target for m in result.conversion.existing}
 
     _step(2, 'writing stacks')
-    stack_dir = os.path.join(dst, 'stack')
+    stack_dir = _layout_dir(dst, 'stack')
     os.makedirs(stack_dir, exist_ok=True)
     by_stem: Dict[str, Dict[int, 'cv.Mapping']] = {}
     for mapping in plan.images.mappings:
@@ -3281,11 +3282,11 @@ def run_import(plan: ImportPlan, dst: str, *,
 
     _step(3, 'writing masks')
     for mask_type in plan.object_types:
-        os.makedirs(os.path.join(dst, 'masks', f'{mask_type}_mask_stack'),
+        os.makedirs(os.path.join(_layout_dir(dst, 'masks'), f'{mask_type}_mask_stack'),
                     exist_ok=True)
     for stem in usable:
         for mask_type, mask in plan.masks.fields[stem].items():
-            folder = os.path.join(dst, 'masks', f'{mask_type}_mask_stack')
+            folder = os.path.join(_layout_dir(dst, 'masks'), f'{mask_type}_mask_stack')
             with run.item(f'{stem}:{mask_type}', stage='mask'):
                 array = _read_mask(mask.source).astype(np.uint16, copy=False)
                 result.mask_files.append(_save_npy(

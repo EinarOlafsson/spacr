@@ -4,6 +4,8 @@ from __future__ import annotations
 import contextlib
 import os, random, cv2, glob, math, torch, itertools
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_project as _layout_project
+from .project_layout import classic_dir as _layout_dir
 from .project_layout import merged_dir as _layout_merged_dir
 
 from typing import Optional, Tuple, Union
@@ -5361,7 +5363,7 @@ def _visualize_and_save_timelapse_stack_with_tracks(masks, tracks_df, save, src,
             interact(_view_frame_with_tracks, frame=IntSlider(min=0, max=len(masks)-1, step=1, value=0))
 
     if save:
-        gif_path = os.path.join(os.path.dirname(src), 'movies', 'gif')
+        gif_path = os.path.join(_layout_project(src), 'movies', 'gif')
         os.makedirs(gif_path, exist_ok=True)
         save_path_gif = os.path.join(gif_path, f'timelapse_masks_{object_type}_{name}.gif')
         _save_mask_timelapse_as_gif(masks, tracks_df, save_path_gif, cmap, norm, filenames)
@@ -6409,7 +6411,7 @@ def plot_object_outlines(src, objects=None, channels=None, max_nr=10):
     if channels is None:
         channels = [0,1,2]
     for object_, channel in zip(objects, channels):
-        folders = [os.path.join(src, 'masks', f'{object_}_mask_stack'),
+        folders = [os.path.join(_layout_dir(src, 'masks'), f'{object_}_mask_stack'),
                    os.path.join(src,f'{channel+1}')]
         print(folders)
         plot_images_and_arrays(folders,
@@ -8922,7 +8924,7 @@ def plot_data_from_csv(settings):
     df = df.dropna(subset=settings['data_column'])
     df = df.dropna(subset=settings['grouping_column'])
     src = srcs[0] 
-    dst = os.path.join(os.path.dirname(src), 'results', settings['graph_name'])
+    dst = os.path.join(_layout_project(src), 'results', settings['graph_name'])
     os.makedirs(dst, exist_ok=True)
     
     
@@ -9147,7 +9149,7 @@ def overlay_masks_on_images(img_folder, normalize=True, resize=True, save=False,
         return (image * 255).astype(np.uint8)
 
     
-    mask_folder = os.path.join(img_folder,'masks')    
+    mask_folder = _layout_dir(img_folder, 'masks')    
     overlay_folder = os.path.join(img_folder, "overlay")
     if save and not os.path.exists(overlay_folder):
         os.makedirs(overlay_folder)

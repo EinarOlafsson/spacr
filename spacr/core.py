@@ -65,6 +65,8 @@ visible embedding aligned rather than silently returning different samples.
 
 import os, torch, time, random
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
+from .project_layout import classic_project as _layout_project
 from .project_layout import merged_dir as _layout_merged_dir
 
 from . import _gc as gc
@@ -220,11 +222,11 @@ def _settle_run_originals(src, settings, merge_format, source_plate=None):
     if not _store_settles_originals(settings):
         return None
     if not _image_entries(_merged_store_path(src)) or merge_format != 'ome-zarr':
-        if os.path.exists(os.path.join(src, 'stack', '.spacr_volume_ingest.json')):
+        if os.path.exists(os.path.join(_layout_dir(src, 'stack'), '.spacr_volume_ingest.json')):
             return None
         from .io import _RAW_IMAGE_SUFFIXES, _raw_image_names
         from .image_store import _move_without_overwrite
-        orig = os.path.join(src, 'orig')
+        orig = _layout_dir(src, 'orig')
         for name in _raw_image_names(src, _RAW_IMAGE_SUFFIXES):
             _move_without_overwrite(os.path.join(src, name), os.path.join(orig, name))
         return None
@@ -364,7 +366,7 @@ def _report_mask_tiles(mask_src):
     from .io import _normalized_npz_field_ids
     from .run_journal import _record_tile_batches
 
-    plate = os.path.dirname(os.path.normpath(mask_src))
+    plate = _layout_project(mask_src)
     records = _read_field_tiles(plate)
     if not records:
         return {}
@@ -875,7 +877,7 @@ def preprocess_generate_masks(settings):
                     files_processed = 0
 
                     if settings['masks']:
-                        mask_src = os.path.join(src, 'masks')
+                        mask_src = _layout_dir(src, 'masks')
                         from .image_store import _mask_run_dir
                         if _mask_run_dir(mask_src) == mask_src:
                             os.makedirs(mask_src, exist_ok=True)
@@ -900,7 +902,7 @@ def preprocess_generate_masks(settings):
                         from .image_quality import screen_fields
                         quality_paths = None
                         if settings.get('image_qc_mode', 'off') != 'off':
-                            quality_paths = [os.path.join(src, 'stack', field + '.npy')
+                            quality_paths = [os.path.join(_layout_dir(src, 'stack'), field + '.npy')
                                              for field in _normalized_npz_field_ids(mask_src)]
                         settings['image_qc_excluded_fields'] = screen_fields(src, settings, quality_paths)
                         if quality_paths and len(settings['image_qc_excluded_fields']) == len(quality_paths):
@@ -3636,7 +3638,7 @@ def _watch_collection_artifacts(field_dir, *, volume_plan=None,
                     path = os.path.join(root, name)
                     relative = os.path.relpath(path, field_dir).replace(os.sep, '/')
                     artifacts[relative] = _watch_artifact_sha256(path)
-        receipt_path = os.path.join(field_dir, 'stack',
+        receipt_path = os.path.join(_layout_dir(field_dir, 'stack'),
                                     '.spacr_volume_series_ingest.json')
         with open(receipt_path, encoding='utf-8') as handle:
             content = handle.read(16 * 1024 * 1024 + 1)

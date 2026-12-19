@@ -17,6 +17,7 @@ from functools import partial
 from html import escape
 import logging
 import os
+from ...project_layout import classic_dir as _layout_dir
 import sys
 import textwrap
 import threading
@@ -9563,7 +9564,7 @@ class _FolderScanWorker(QObject):
         from spacr.validate import IMAGE_EXTENSIONS
 
         folder = self._folder
-        originals = os.path.join(folder, "orig")
+        originals = _layout_dir(folder, "orig")
         if os.path.isdir(originals):
             folder = originals
         names = []

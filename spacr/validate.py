@@ -32,6 +32,7 @@ from __future__ import annotations
 import difflib
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_dir as _layout_dir
 import re
 import shutil
 import sys
@@ -509,7 +510,7 @@ def _raw_image_names(src: str) -> Tuple[str, List[str]]:
     :param src: the plate folder.
     :returns: ``(folder, names)``; ``("", [])`` when none holds an image.
     """
-    for directory in (src, os.path.join(src, "orig"),
+    for directory in (src, _layout_dir(src, "orig"),
                       os.path.join(src, "consolidated")):
         found = [f for f in _listdir(directory) if f.lower().endswith(IMAGE_EXTENSIONS)]
         if found:
@@ -637,7 +638,7 @@ def _inventory(src: Any, settings: Dict[str, Any], app: str) -> _Inventory:
             inv.array_planes = planes
             inv.array_source = os.path.join(os.path.basename(inv.merged_dir), example)
 
-    inv.stack_dir = os.path.join(src, "stack")
+    inv.stack_dir = _layout_dir(src, "stack")
     from .image_store import _stack_exists
     if _stack_exists(inv.stack_dir):
         planes, example, count = _peek_planes(inv.stack_dir)
@@ -2705,7 +2706,7 @@ def _describe_outputs(settings: Dict[str, Any], app: str, inv: _Inventory) -> Li
         return []
     rows: List[Tuple[str, str]] = []
     if app == "mask":
-        rows.append(("would write", os.path.join(src, "masks") + os.sep))
+        rows.append(("would write", _layout_dir(src, "masks") + os.sep))
         rows.append(("", _layout_merged_dir(src) + os.sep))
         rows.append(("", os.path.join(src, "settings", "gen_mask_settings.csv")))
     elif app == "measure":

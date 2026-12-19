@@ -2,6 +2,7 @@
 
 import os, re, sqlite3, torch, torchvision, random, shutil, cv2, tarfile, glob, psutil, platform, gzip, subprocess, time, requests, ast, traceback, logging
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
 from .project_layout import merged_dir as _layout_merged_dir
 
 import numpy as np
@@ -1879,8 +1880,8 @@ def check_mask_folder(src, mask_fldr, resume=False):
     from .io import _listdir_visible
     from .resume import validate_merged_field
 
-    mask_folder = os.path.join(src,'masks',mask_fldr)
-    stack_folder = os.path.join(src,'stack')
+    mask_folder = os.path.join(_layout_dir(src, 'masks'),mask_fldr)
+    stack_folder = _layout_dir(src, 'stack')
 
     from .image_store import _stack_names, _mask_folder_exists, _mask_valid
     if not _mask_folder_exists(mask_folder):
@@ -6849,8 +6850,8 @@ def _run_test_mode(src, regex, timelapse=False, test_images=10, random_test=True
     regular_expression = re.compile(regex)
 
     folders = [src]
-    if os.path.isdir(os.path.join(src, 'orig')):
-        folders = [os.path.join(src, 'orig'), src]
+    if os.path.isdir(_layout_dir(src, 'orig')):
+        folders = [_layout_dir(src, 'orig'), src]
     found_in = {}
     for folder in folders:
         listed = [filename for filename in _listdir_visible(folder) if regular_expression.match(filename)]
@@ -10659,7 +10660,7 @@ def correct_masks(src):
     """
     from .io import _load_and_concatenate_arrays
 
-    cell_path = os.path.join(src,'masks', 'cell_mask_stack')
+    cell_path = os.path.join(_layout_dir(src, 'masks'), 'cell_mask_stack')
     convert_and_relabel_masks(cell_path)
     _load_and_concatenate_arrays(src, [0,1,2,3], 1, 0, 2)
 
@@ -11167,9 +11168,9 @@ def cleanup_pipeline_folders(src, keep_intermediate=False, keep_original=False,
     from .io import _listdir_visible
 
     merged = _layout_merged_dir(src)
-    stack = os.path.join(src, 'stack')
-    masks = os.path.join(src, 'masks')
-    orig = os.path.join(src, 'orig')
+    stack = _layout_dir(src, 'stack')
+    masks = _layout_dir(src, 'masks')
+    orig = _layout_dir(src, 'orig')
     deleted = []
 
     from .image_store import _is_merged_store, _merged_store_path, _store_entries
@@ -11292,10 +11293,10 @@ def delete_intermedeate_files(settings):
     :param settings: Dict with an ``'src'`` key naming the run's root folder.
     :returns: None.
     """
-    path_orig = os.path.join(settings['src'], 'orig')
-    path_stack = os.path.join(settings['src'], 'stack')
+    path_orig = _layout_dir(settings['src'], 'orig')
+    path_stack = _layout_dir(settings['src'], 'stack')
     merged_stack = _layout_merged_dir(settings['src'])
-    path_norm_chan_stack = os.path.join(settings['src'], 'masks')
+    path_norm_chan_stack = _layout_dir(settings['src'], 'masks')
     path_1 = os.path.join(settings['src'], '1')
     path_2 = os.path.join(settings['src'], '2')
     path_3 = os.path.join(settings['src'], '3')

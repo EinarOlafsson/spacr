@@ -34,6 +34,7 @@ boosting otherwise. Nothing here reads images or needs a GPU.
 """
 from __future__ import annotations
 
+from .project_layout import classic_project as _layout_project
 from typing import Optional, Sequence
 
 import numpy as np
@@ -1014,7 +1015,7 @@ def _predict_after_run(src, object_type, tracker, settings):
     import os
 
     prefix = 'trackpy' if tracker == 'iou' else tracker
-    division_dir = os.path.join(os.path.dirname(src), 'tracks', 'division')
+    division_dir = os.path.join(_layout_project(src), 'tracks', 'division')
     if not os.path.isdir(division_dir):
         return None
     return _run_prediction_step(division_dir, f'{prefix}_tracks_{object_type}_', settings)
