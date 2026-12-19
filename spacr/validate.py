@@ -2715,7 +2715,7 @@ def _describe_outputs(settings: Dict[str, Any], app: str, inv: _Inventory) -> Li
         crop_mode = settings.get("crop_mode")
         if settings.get("save_png") and isinstance(crop_mode, (list, tuple)):
             for mode in crop_mode:
-                rows.append(("", os.path.join(root, "data", "...", f"{mode}_png") + os.sep))
+                rows.append(("", os.path.join(_layout_dir(root, "data"), "...", f"{mode}_png") + os.sep))
     elif app in DB_APPS:
         rows.append(("would read", inv.db_path or os.path.join(src, "measurements", "measurements.db")))
     return rows

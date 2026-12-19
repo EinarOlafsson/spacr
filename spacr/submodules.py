@@ -66,6 +66,7 @@ acquisition metadata that defines that scale.
 import seaborn as sns
 import os, random, sqlite3, re, time, shutil, itertools, logging
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_project as _layout_project
 from .project_layout import merged_dir as _layout_merged_dir
 import pandas as pd
 import numpy as np
@@ -2579,9 +2580,9 @@ def analyze_recruitment(settings):
     
     if settings['src'].replace('\\', '/').endswith('/measurements.db'):
         src_orig = settings['src']
-        settings['src'] = os.path.dirname(settings['src'])
+        settings['src'] = _layout_project(settings['src'])
         if settings['src'].replace('\\', '/').endswith('/measurements'):
-            settings['src'] = os.path.dirname(settings['src'])
+            settings['src'] = _layout_project(settings['src'])
         else:
             src_mes = os.path.join(settings['src'], 'measurements')
             if not os.path.exists(src_mes):
@@ -3746,7 +3747,7 @@ def count_phenotypes(settings):
 
     pivot_df.index = pivot_df.index.map(lambda x: f"{x[0]}_{x[1]}_{x[2]}")
 
-    output_dir = os.path.dirname(settings['src'])
+    output_dir = _layout_project(settings['src'])
     output_path = os.path.join(output_dir, 'phenotype_counts.csv')
 
     pivot_df.to_csv(output_path)

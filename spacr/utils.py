@@ -2,6 +2,7 @@
 
 import os, re, sqlite3, torch, torchvision, random, shutil, cv2, tarfile, glob, psutil, platform, gzip, subprocess, time, requests, ast, traceback, logging
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_project as _layout_project
 from .project_layout import classic_dir as _layout_dir
 from .project_layout import merged_dir as _layout_merged_dir
 
@@ -2372,7 +2373,7 @@ def _generate_names(file_name, cell_id, cell_nucleus_ids, cell_pathogen_ids,
                  dtype=bool)]
     object_id_str = ("multi" if object_ids.size > 1 else
                      str(object_ids[0]) if object_ids.size == 1 else "none")
-    fldr = f"{source_folder}/data/"
+    fldr = _layout_dir(source_folder, "data") + "/"
     img_name = ""
     if crop_mode == 'nucleus':
         img_name = f"{file_name}_{cell_id_str}_{cell_nucleus_id_str}.png"
@@ -9085,7 +9086,7 @@ def measure_test_mode(settings):
                       f"measuring all {n_test}.")
             random_files = random.sample(all_files, n_test)
 
-            src = os.path.join(os.path.dirname(settings['src']),'test', 'merged')
+            src = os.path.join(_layout_project(settings['src']),'test', 'merged')
             if os.path.exists(src):
                 delete_folder(src)
             os.makedirs(src, exist_ok=True)

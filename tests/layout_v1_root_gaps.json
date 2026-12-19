@@ -13,9 +13,6 @@
   "cpg_index.csv",
   "cpg_missing.csv"
  ],
- "spacr/crops.py": [
-  "data"
- ],
  "spacr/deep_spacr.py": [
   "evaluation",
   "ml_eval",
@@ -31,7 +28,6 @@
   "consolidated"
  ],
  "spacr/external_masks.py": [
-  "data",
   "external_mask_import.json"
  ],
  "spacr/foreign.py": [
@@ -46,7 +42,6 @@
   "channel_stack",
   "crop_index.csv",
   "crop_scales.json",
-  "datasets",
   "illumination",
   "spacr_plate_split_plan.tsv",
   "temp_tars",
@@ -58,7 +53,6 @@
  ],
  "spacr/measure.py": [
   "cell_cycle",
-  "data",
   "imgs",
   "nvidia",
   "object_dataset"
@@ -80,7 +74,6 @@
  ],
  "spacr/ops_engine.py": [
   "STOP",
-  "data",
   "masks",
   "merge_strategy_report.csv",
   "spatial",
@@ -122,7 +115,6 @@
   "modules"
  ],
  "spacr/ops_run_infra.py": [
-  "data",
   "streamed"
  ],
  "spacr/parameter_sweep.py": [
@@ -132,9 +124,6 @@
  "spacr/plaque_papers.py": [
   "heldout",
   "vlm_index_all"
- ],
- "spacr/plot.py": [
-  "datasets"
  ],
  "spacr/plugins.py": [
   "recipes",
@@ -203,7 +192,6 @@
   "test"
  ],
  "spacr/validate.py": [
-  "consolidated",
-  "data"
+  "consolidated"
  ]
 }

@@ -135,6 +135,8 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("masks", "images/labels/masks", MOVE),
     ("stack", "images/stack", MOVE),
     ("orig", "images/orig", MOVE),
+    ("data", "measurements/data", MOVE),
+    ("datasets", "measurements/datasets", MOVE),
     ("crop.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("crops.ome.zarr", "images/crops.ome.zarr", MOVE),
     ("flatfield/build", "cache/flatfield_build", CACHE_KIND),

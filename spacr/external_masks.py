@@ -979,7 +979,7 @@ def run_external_masks(plan: ExternalMaskPlan,
             + ", ".join(missing))
     return ExternalMaskResult(
         destination=dst, merged=merged_paths, db_path=db_path,
-        tables=tables, data_dir=os.path.join(dst, "data"), plan=plan)
+        tables=tables, data_dir=_layout_dir(dst, "data"), plan=plan)
 
 
 def prepare_external_masks(settings: Optional[Mapping[str, Any]] = None

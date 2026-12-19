@@ -9006,7 +9006,7 @@ def plot_region(settings):
     activation_db_path = os.path.join(settings['src'], 'measurements', settings['activation_db'])
     activation_paths_df = _read_db(activation_db_path, tables=[activation_mode])[0]
     activation_db = os.path.splitext(settings['activation_db'])[0]
-    base_path=os.path.join(settings['src'], 'datasets',activation_db) 
+    base_path=os.path.join(_layout_dir(settings['src'], 'datasets'), activation_db) 
     activation_paths_df, _ = correct_paths(df=activation_paths_df, base_path=base_path, folder=settings['activation_mode'])
     activation_paths_df = activation_paths_df[activation_paths_df['png_path'].str.contains(name, na=False)]
 

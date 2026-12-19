@@ -19,12 +19,14 @@ _PATH_SWAPS = (("images/crops.ome.zarr", "crop.ome.zarr"),
                ("measurements/datasets", "datasets"), ("images/merged", "merged"))
 
 
-def unprefixed(frame):
+def unprefixed(frame, project=None):
     out = frame.copy()
     for column in out.columns:
         if out[column].dtype == object:
             def swap(value):
                 if isinstance(value, str):
+                    if project is not None:
+                        value = value.replace(str(project), "<project>")
                     for new, old in _PATH_SWAPS:
                         value = value.replace(new, old)
                 return value
@@ -48,11 +50,18 @@ def store_tables(project):
     folder = str(Path(project) / "measurements")
     with store.open(folder) as opened:
         names = sorted(n for n in opened.tables() if not n.endswith(("__keys", "__rows")))
-    return {name: unprefixed(store.read_frame(folder, table=name)) for name in names}
+    return {name: unprefixed(store.read_frame(folder, table=name), project) for name in names}
+
+
+#: Run provenance (ids, clocks, settings echoes) differs between any two runs.
+PROVENANCE = ("settings_history", "run_history", "runs", "run_log", "run_records")
 
 
 def assert_tables_identical(a, b):
     first, second = store_tables(a), store_tables(b)
+    for name in PROVENANCE:
+        first.pop(name, None)
+        second.pop(name, None)
     assert sorted(first) == sorted(second)
     for name in first:
         pd.testing.assert_frame_equal(first[name], second[name], check_exact=True, obj=name)

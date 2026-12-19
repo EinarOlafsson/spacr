@@ -63,6 +63,7 @@ are, so an ordinary run is byte-identical to one from before they existed.
 
 import os, cv2, time, sqlite3, threading, traceback, shutil, inspect, contextlib, contextvars
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_project as _layout_project
 from .project_layout import classic_dir as _layout_dir
 from .project_layout import merged_dir as _layout_merged_dir
 import json
@@ -16325,7 +16326,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
     grid = []
     start = time.time() 
     try:
-        source_folder = os.path.dirname(settings['src'])
+        source_folder = _layout_project(settings['src'])
 
         file_name = os.path.splitext(file)[0]
         data = _read_measure_field(os.path.join(settings['src'], file), settings)
@@ -16858,7 +16859,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     crop_output = settings.get('_measurement_crop_output_dir')
                     if crop_output:
                         fldr = os.path.join(crop_output, os.path.relpath(
-                            fldr, os.path.join(source_folder, 'data')))
+                            fldr, _layout_dir(source_folder, 'data')))
 
                     if dialate_png:
                         region_area = np.count_nonzero(region)
@@ -18033,7 +18034,7 @@ def _measurement_store_archive_plan(settings):
     if (resume_enabled(settings) or settings.get('dry_run')
             or not (settings.get('save_measurements', True) or settings.get('save_png'))):
         return []
-    db_path = os.path.realpath(os.path.join(os.path.dirname(settings['src']),
+    db_path = os.path.realpath(os.path.join(_layout_project(settings['src']),
                                             'measurements', 'measurements.db'))
     if legacy_database(db_path) is not None:
         return []
@@ -18176,8 +18177,8 @@ def _prepare_measurement_crop_output(settings, archive_plan):
 
     key = '_measurement_crop_output_dir'
     settings.pop(key, None)
-    project = os.path.realpath(os.path.dirname(settings['src']))
-    data = os.path.realpath(os.path.join(project, 'data'))
+    project = os.path.realpath(_layout_project(settings['src']))
+    data = os.path.realpath(_layout_dir(project, 'data'))
     database = os.path.join(project, 'measurements', 'measurements.db')
     recorded = read_recorded_settings(database)
     if resume_enabled(settings):
@@ -18387,7 +18388,7 @@ def measure_crop(settings):
 
                 from .database_concurrency import enable_wal_where_safe
                 _measurements_dir = os.path.join(
-                    os.path.dirname(settings['src']), 'measurements')
+                    _layout_project(settings['src']), 'measurements')
                 from .image_store import _is_merged_store, _list_fields
                 files = _list_fields(settings['src'])
                 from .qt.i18n import tr
@@ -18403,8 +18404,8 @@ def measure_crop(settings):
                         raise ConfigurationError(tr(
                             "Measure needs the retained merged field files and plane layout beside the OME-Zarr image stores. Restore merged/ from the Mask Generation output."))
                 from .image_quality import excluded_fields, ensure_no_retained_measurements
-                rejected_quality = excluded_fields(os.path.dirname(settings['src']))
-                ensure_no_retained_measurements(os.path.dirname(settings['src']), rejected_quality)
+                rejected_quality = excluded_fields(_layout_project(settings['src']))
+                ensure_no_retained_measurements(_layout_project(settings['src']), rejected_quality)
                 files = [name for name in files if name not in rejected_quality]
                 _check_measure_field_names(files, settings)
                 if _measure_plan_loader(settings) and not _is_merged_store(settings['src']):
@@ -18458,7 +18459,7 @@ def measure_crop(settings):
                 settings['n_jobs'] = resolve_n_jobs(settings['n_jobs'])
 
                 settings_save = settings.copy()
-                settings_save['src'] = os.path.dirname(settings['src'])
+                settings_save['src'] = _layout_project(settings['src'])
                 save_settings(settings_save, name='measure_crop_settings', show=True)
 
                 if settings['timelapse_objects'] == 'nucleus':
@@ -18567,7 +18568,7 @@ def measure_crop(settings):
                     from .crop_store import open_measure_sink
                     files = sorted(files)
                     open_measure_sink(
-                        os.path.dirname(settings['src']), files,
+                        _layout_project(settings['src']), files,
                         crops_per_shard=_crops_per_shard(settings))
                 n_jobs = settings['n_jobs']
                 print(f'using {n_jobs} cpu cores')
@@ -18670,7 +18671,7 @@ def measure_crop(settings):
                 pool_jobs = _clamp_workers_to_ram(settings, pool_jobs, ram_plan)
                 per_worker = ram_plan['per_worker'] if ram_plan else 0
                 calibrate = ram_plan is not None and pool_jobs > 1 and len(files) > 1
-                db_path = os.path.join(os.path.dirname(settings['src']),
+                db_path = os.path.join(_layout_project(settings['src']),
                                        'measurements', 'measurements.db')
                 worker_function = (_measure_crop_queued if queued_sqlite else
                                    _measure_crop_core)
@@ -18795,7 +18796,7 @@ def measure_crop(settings):
                             ledger.record_failure(job_file, stage='measure',
                                                   exc='field produced no result')
 
-                    db_path = os.path.join(os.path.dirname(settings['src']),
+                    db_path = os.path.join(_layout_project(settings['src']),
                                            'measurements', 'measurements.db')
                     ledger.finalize(artifact=_measure_artifact(db_path))
 
@@ -18803,7 +18804,7 @@ def measure_crop(settings):
                 _report_steps_not_on_the_store(settings, db_path)
                 if crop_format != 'png':
                     from .crop_store import close_measure_sink
-                    written = close_measure_sink(os.path.dirname(settings['src']),
+                    written = close_measure_sink(_layout_project(settings['src']),
                                                  db_path)
                     from .qt.i18n import tr
                     print(tr("crops: {count} {fmt} crops indexed in the spacr store "
@@ -18943,7 +18944,7 @@ def _archive_measure_store(settings):
 
     if settings.get('dry_run'):
         return {}
-    db_path = os.path.join(os.path.dirname(settings['src']), 'measurements',
+    db_path = os.path.join(_layout_project(settings['src']), 'measurements',
                            'measurements.db')
     if (resume_enabled(settings)
             or not (settings.get('save_measurements', True)
@@ -19270,7 +19271,7 @@ def _run_plate_barcode_step(settings, fetch=None):
     except (OSError, ValueError, KeyError) as exc:
         print(f"Plate barcode linkage could not be made: {exc}")
         return None
-    out_dir = os.path.join(os.path.dirname(settings['src']), 'measurements')
+    out_dir = os.path.join(_layout_project(settings['src']), 'measurements')
     map_path = write_table(plate_map, os.path.join(out_dir,
                                                    'plate_map_lims.csv'))
     write_table(mismatches, os.path.join(out_dir,
@@ -20604,7 +20605,7 @@ def process_measure_crop_results(partial_results, settings):
         if figs is not None:
             for key, fig in figs.items():
                 part_1, part_2 = key.split('__')
-                save_dir = os.path.join(os.path.dirname(settings['src']), 'results', f"{part_1}")
+                save_dir = os.path.join(_layout_project(settings['src']), 'results', f"{part_1}")
                 os.makedirs(save_dir, exist_ok=True)
                 fig_path = os.path.join(save_dir, f"{part_2}.pdf")
                 from .plot import save_figure
@@ -20800,7 +20801,7 @@ def _resolve_merged_path(path_name, merged_dir):
 
     ``spacr.utils._merge_and_save_to_database`` records ``path_name`` as
     ``os.path.join(source_folder, file_name + '.npy')``, and ``source_folder``
-    in :func:`_measure_crop_core` is ``os.path.dirname(settings['src'])`` --
+    in :func:`_measure_crop_core` is ``_layout_project(settings['src'])`` --
     the *parent* of ``merged/``. So on every database spaCR has written, the
     recorded path is ``<root>/<field>.npy`` while the array is at
     ``<root>/merged/<field>.npy``: ``os.path.isfile(path_name)`` is False for

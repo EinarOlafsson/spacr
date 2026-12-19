@@ -48,6 +48,7 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Seque
 
 import numpy as np
 from .project_layout import well_dir as _well_dir
+from .project_layout import classic_dir as _layout_dir
 from .project_layout import run_file as _run_file
 from .project_layout import reports_dir as _reports_dir
 
@@ -516,7 +517,7 @@ def crop_index(root: str, plate: str, wells: Optional[Sequence[str]] = None):
     import pandas as pd
 
     native, native_wells = _native_crop_rows(root, plate, wells)
-    base = os.path.join(root, "data", "cell", str(plate))
+    base = os.path.join(_layout_dir(root, "data"), "cell", str(plate))
     frames = []
     if os.path.isdir(base):
         for here, _folders, files in sorted(os.walk(base)):

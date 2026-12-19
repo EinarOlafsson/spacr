@@ -26,6 +26,7 @@ import json
 import logging
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_dir as _layout_dir
 import re
 import shutil
 import time
@@ -20970,7 +20971,7 @@ def _ph_shard_folder(root: str, plate: str, well: str, shard: int,
     Each shard is two files (the tar and its index), so a well folder holds
     ``cap // 2`` shards before the next ones go to ``part-NNNN/``.
     """
-    base = os.path.join(root, "data", "cell", str(plate), str(well))
+    base = os.path.join(_layout_dir(root, "data"), "cell", str(plate), str(well))
     per_folder = max(1, int(cap) // 2)
     if shard < per_folder:
         return base
@@ -22105,7 +22106,7 @@ def _ops_store_crops(root: str, plate: str, well: str, prcfo):
 
     if _ph_crop_commit(root, plate, well, rows=False) is not None:
         return None, None, None
-    base = os.path.join(root, "data", "cell", str(plate), str(well))
+    base = os.path.join(_layout_dir(root, "data"), "cell", str(plate), str(well))
     indexes = sorted(globbing.glob(os.path.join(globbing.escape(base), "**",
                                                 "shard-*.index.parquet"),
                                    recursive=True))

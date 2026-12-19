@@ -6117,7 +6117,7 @@ def _save_settings_to_db(settings, stage=None):
 
     settings_df = pd.DataFrame(list(settings.items()), columns=['setting_key', 'setting_value'])
     settings_df['setting_value'] = settings_df['setting_value'].apply(str)
-    src = os.path.dirname(settings['src'])
+    src = _layout_project(settings['src'])
     directory = f'{src}/measurements'
     os.makedirs(directory, exist_ok=True)
     from .measurement_store import store_native, write_rows
@@ -8537,7 +8537,7 @@ def generate_dataset(settings=None):
         for i, src in enumerate(settings['src']):
             db_path = os.path.join(src, 'measurements', 'measurements.db')
             if i == 0:
-                dst = os.path.join(src, 'datasets')
+                dst = _layout_dir(src, 'datasets')
             source = open_crop_source(settings, src, object_type=object_type)
             if source is not None and getattr(source, 'kind', 'png') in ('merged', 'ome-zarr'):
                 refs = _dataset_crop_refs(db_path, source, settings, object_type)
@@ -10428,7 +10428,7 @@ def generate_training_dataset(settings):
     class_names = None
     first_src = settings['src'][0]
     dst_final = _ensure_unique_dir(os.path.join(
-        first_src, 'datasets',
+        _layout_dir(first_src, 'datasets'),
         'training_all' if len(settings['src']) > 1 else 'training'))
     crop_db_path = None
     selection_context = []

@@ -3247,7 +3247,7 @@ def find_crop_folders(root: str) -> List[str]:
     if os.path.basename(root).endswith("_png") and os.path.isdir(root):
         return [root]
     found: List[str] = []
-    for start in (os.path.join(root, "data"), root):
+    for start in (_layout_dir(root, "data"), root):
         if not os.path.isdir(start):
             continue
         for dirpath, dirnames, _files in os.walk(start):
@@ -4145,17 +4145,31 @@ class MergedCropSource(CropSource):
         return cast(List[np.ndarray], out)
 
 
+# project_layout is imported inside the functions: this module also loads
+# straight off its file with no package around it (see the standalone tests).
+def _layout_dir(project, name):
+    """A classic working folder of ``project`` (``project_layout.classic_dir``)."""
+    from .project_layout import classic_dir
+    return classic_dir(project, name)
+
+
+def _layout_project(folder):
+    """The project that holds the classic folder ``folder`` (``project_layout.classic_project``)."""
+    from .project_layout import classic_project
+    return classic_project(folder)
+
+
 def _looks_like_experiment_root(src: str) -> str:
     """Return the experiment root for ``src`` (which may be the merged folder or fov.ome.zarr)."""
     src = os.path.abspath(os.fspath(src).rstrip(os.sep))
     if os.path.basename(src) in ("merged", "fov.ome.zarr"):
-        return os.path.dirname(src)
+        return _layout_project(src)
     return src
 
 
 def _has_png_folder(root: str) -> bool:
     """Return True if ``<root>/data`` holds at least one ``*_png`` crop folder."""
-    data = os.path.join(root, "data")
+    data = _layout_dir(root, "data")
     if not os.path.isdir(data):
         return False
     for dirpath, dirnames, _files in os.walk(data):
@@ -4524,7 +4538,7 @@ def resolve_crop_source(
         return PngCropSource(
             root=root,
             reason=fallback + f"{LOAD_IMAGES_LABEL}: pre-generated crops found under "
-                   f"{os.path.join(root, 'data')}")
+                   f"{_layout_dir(root, 'data')}")
 
     if not has_merged:
         if choice == "merged" and has_png:
@@ -4563,7 +4577,7 @@ def resolve_crop_source(
         reason = f"{STREAM_IMAGES_LABEL}: selected by the user"
     elif choice == "png":
         reason = (f"{LOAD_IMAGES_LABEL} was asked for and there is no "
-                  f"'*_png' folder under {os.path.join(root, 'data')}, so "
+                  f"'*_png' folder under {_layout_dir(root, 'data')}, so "
                   f"this is {STREAM_IMAGES_LABEL} instead")
     else:
         reason = (f"{STREAM_IMAGES_LABEL}: no pre-generated crops found, "
@@ -5083,7 +5097,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
 
     report: Dict[str, Any] = {"wells": {}, "options": options}
     for well in wells:
-        done_path = os.path.join(root, "data", "cell", str(plate), str(well),
+        done_path = os.path.join(_layout_dir(root, "data"), "cell", str(plate), str(well),
                                  "CROPS_DONE.json")
         native_commit = None
         if crop_format == "ome-zarr":
