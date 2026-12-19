@@ -1184,9 +1184,15 @@ class _Session:
     """
 
     def __init__(self, project: str):
-        """Open the store and make the SQL objects the old readers expect."""
-        from . import store
+        """Open the store and make the SQL objects the old readers expect.
 
+        The session reads and edits the tables through its own connection,
+        so a sealed store (:mod:`spacr.store_seal`) is unsealed first.
+        """
+        from . import store
+        from .store_seal import unseal
+
+        unseal(project)
         self.project = project
         self.store = store.open(project, verify='none')
         self.store._build_all()

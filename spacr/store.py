@@ -4469,6 +4469,8 @@ class Store:
             self._build([table])
         if table in getattr(self, "_aliased", ()):
             return None
+        if {table, keys} & set(getattr(self, "_sealed", ())):
+            return None
         if (self.legacy or keys not in self._views or table not in self._tables
                 or (isinstance(where, str) and where.lstrip().lower(
                 ).startswith(("select", "with")))):

@@ -341,9 +341,10 @@ def _empty_schema(project: str, name: str):
             return None
         from .store import _arrow_of, _ident
 
-        opened._build([name])
-        schema = _arrow_of(opened._conn,
-                           f"SELECT * FROM {_ident(name)} LIMIT 0").schema
+        with opened._sealed_read():
+            opened._build([name])
+            schema = _arrow_of(opened._conn,
+                               f"SELECT * FROM {_ident(name)} LIMIT 0").schema
     finally:
         opened.close()
     import pyarrow as pa

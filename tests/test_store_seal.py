@@ -131,3 +131,14 @@ def test_unsealed_parts_keep_their_arrow_schema(two):
         assert os.path.relpath(a, sealed) == os.path.relpath(b, plain)
         assert pq.read_schema(a).remove_metadata() == pq.read_schema(b).remove_metadata()
         assert pq.read_table(a).equals(pq.read_table(b))
+
+
+def test_key_routed_queries_read_a_sealed_table(two):
+    sealed, plain = two
+    store_seal.seal(sealed)
+    for where in (None, {'well': 'A1'}, "well = 'B2'"):
+        frames = []
+        for root in (sealed, plain):
+            with store.open(root) as opened:
+                frames.append(opened.query(where, table='cells'))
+        pd.testing.assert_frame_equal(frames[0], frames[1])

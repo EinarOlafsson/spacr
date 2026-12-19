@@ -59,6 +59,8 @@ def ops_connect(db):
     from spacr.ops_store import OPS_TABLES, _store_project
 
     opened = store.open(_store_project(str(db)))
+    sealed = opened._sealed_read()
+    sealed.__enter__()
     try:
         names = set(opened.tables())
         for table in OPS_TABLES:
@@ -75,6 +77,7 @@ def ops_connect(db):
                                  f'FROM "{name}"')
         yield _Connection(opened._conn)
     finally:
+        sealed.__exit__(None, None, None)
         opened.close()
 
 

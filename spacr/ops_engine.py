@@ -28399,9 +28399,9 @@ def run_ops(settings: Mapping[str, Any], *,
             "the phenotype phases need dst_root, the folder holding the "
             "run's spaCR store (measurements/)"))
     os.makedirs(destination, exist_ok=True)
-    from .project_layout import start as _start_layout
+    from .project_layout import DEFAULT_OPS, start as _start_layout
 
-    _start_layout(destination, settings)
+    _start_layout(destination, settings, DEFAULT_OPS)
     from .ports import run_db_path
 
     db = run_db_path(destination)

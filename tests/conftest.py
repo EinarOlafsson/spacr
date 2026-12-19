@@ -192,6 +192,10 @@ _stop_before_the_machine_does()
 # remove it in a fixture -- fixture teardown was the hole that let real issue
 # comments escape in the first place.
 os.environ["SPACR_PYTEST_SESSION"] = "1"
+# OPS runs default to the v2 layout (project_layout.DEFAULT_OPS). The suite's
+# older tests assert v1 paths, so the session keeps v1 unless a test asks for
+# v2 in its settings; test_layout_defaults.py checks the real default.
+os.environ.setdefault("SPACR_OUTPUT_LAYOUT", "v1")
 # Older tests used this process-wide escape hatch.  A child inherited it and
 # could use the developer's real ``gh`` credential, so it is intentionally
 # inert now and cleared before any test module is imported.

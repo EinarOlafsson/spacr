@@ -274,15 +274,27 @@ LAYOUT_SETTING = "output_layout"
 DEFAULT_NEW = V1
 
 
-def requested(settings: Any) -> str:
+#: The environment variable that chooses the layout of a new project whose
+#: settings do not choose one; it wins over a module's default.
+LAYOUT_ENV = "SPACR_OUTPUT_LAYOUT"
+
+#: The layout of a new OPS run when its settings do not choose one
+#: (1.6.0.1: OPS writes ``v2`` fully; the classic modules follow by 1.6.0.2).
+DEFAULT_OPS = V2
+
+
+def requested(settings: Any, default: Optional[str] = None) -> str:
     """The layout ``settings`` asks a new project to have.
 
     :param settings: a settings mapping, or None.
+    :param default: the layout when neither ``settings`` nor the
+        :data:`LAYOUT_ENV` environment variable chooses one;
+        :data:`DEFAULT_NEW` when None.
     :returns: :data:`V1` or :data:`V2`.
     :raises ValueError: for another value.
     """
     value = (settings or {}).get(LAYOUT_SETTING) if hasattr(settings or {}, "get") else None
-    value = str(value or DEFAULT_NEW).strip().lower()
+    value = str(value or os.environ.get(LAYOUT_ENV) or default or DEFAULT_NEW).strip().lower()
     if value not in LAYOUTS:
         raise ValueError(f"{LAYOUT_SETTING} must be one of {LAYOUTS}; got {value!r}")
     return value
@@ -340,7 +352,7 @@ def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
     return removed
 
 
-def start(project: Any, settings: Any = None) -> "Layout":
+def start(project: Any, settings: Any = None, default: Optional[str] = None) -> "Layout":
     """Fix the layout of a project a run is about to write.
 
     A project that already holds a layout keeps it, so a resumed run writes
@@ -351,11 +363,13 @@ def start(project: Any, settings: Any = None) -> "Layout":
 
     :param project: the project folder; created when missing.
     :param settings: the run settings, or None.
+    :param default: the layout of a new project whose settings do not
+        choose one (:func:`requested`).
     :returns: the project's :class:`Layout`.
     """
     import json
 
-    wanted = requested(settings)
+    wanted = requested(settings, default)
     layout = Layout.of(project, wanted)
     os.makedirs(layout.project, exist_ok=True)
     if layout.is_v2 and not _marked_v2(layout.images_folder()):
