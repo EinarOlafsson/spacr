@@ -2392,7 +2392,12 @@ def store_well_parts(project: Any, table: str = "cells", wells: Optional[Sequenc
     :raises ValueError: when the table has no registered parts, or a well asked for has none.
     """
     from . import store as spacr_store
+    from .store_seal import unseal
 
+    if isinstance(project, spacr_store.Store) and table in getattr(project, "_sealed", ()):
+        project = project.project
+    if not isinstance(project, spacr_store.Store):
+        unseal(project, [table])
     opened = project if isinstance(project, spacr_store.Store) else spacr_store.open(project)
     try:
         files = [f for f in opened._files if f["table_name"] == table and f["kind"] == "parquet"]

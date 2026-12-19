@@ -262,8 +262,19 @@ def requested(settings: Any) -> str:
 KEEP_CACHE_SETTING = "keep_cache"
 
 
+def _seal(layout: "Layout") -> None:
+    """Seal the store of a ``v2`` project into ``spacr.duckdb``, when it has one."""
+    if os.path.isfile(os.path.join(layout.measurements(), "spacr.duckdb")):
+        from .store_seal import seal
+
+        seal(layout.measurements())
+
+
 def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
-    """Remove the working files of a successful run: ``cache/`` of a ``v2`` project.
+    """End a successful ``v2`` run: seal its store and remove ``cache/``.
+
+    The measurement tables are sealed into ``spacr.duckdb``
+    (:func:`spacr.store_seal.seal`).
 
     Called only when a run ends without error, so a failed run keeps its
     cache for the next attempt. Nothing is removed in a ``v1`` project, with
@@ -277,6 +288,8 @@ def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
     import shutil
 
     layout = Layout.of(project)
+    if layout.is_v2:
+        _seal(layout)
     folder = os.path.join(layout.project, CACHE)
     flag = (settings or {}).get(KEEP_CACHE_SETTING) if hasattr(settings or {}, "get") else None
     if not layout.is_v2 or bool(flag) or not os.path.isdir(folder):
@@ -846,6 +859,7 @@ def _rewrite_records(root: str, plan: Mapping[str, str], pairs: List[Tuple[str, 
         changed = []
 
         def fixed(value: Any) -> Any:
+            """``value`` with its moved paths and cut identities rewritten."""
             if isinstance(value, dict):
                 return {k: fixed(v) for k, v in value.items()}
             if isinstance(value, list):
@@ -1043,6 +1057,7 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
     relinked = _rewrite_records(root, plan, _path_rewrites(root, moving, relative=False),
                                 swaps)
     start(root, {LAYOUT_SETTING: V2})
+    _seal(Layout.of(root))
     return {"plan": rows, "moved": len(plan), "patched": patched, "relinked": relinked}
 
 

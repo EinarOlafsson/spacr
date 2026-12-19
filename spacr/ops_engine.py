@@ -5472,12 +5472,10 @@ def sbs_to_zarr(project: str, *, wells: Optional[Sequence[str]] = None,
     :raises ValueError: without settings or tiles, or when a stored plane
         differs from its tile.
     """
-    from .image_store import field_key
-    from .ome_zarr import require_zarr
+    from .image_store import field_key, read_image
     from .ports import run_db_path
     from .qt.i18n import tr
 
-    zarr = require_zarr()
 
     if settings is None:
         runs = list((read_run_record(project) or {}).get("runs") or [])
@@ -5506,8 +5504,7 @@ def sbs_to_zarr(project: str, *, wells: Optional[Sequence[str]] = None,
             raw = _sbs_field_frame({"site": site, "files": files})["frame"]
             if raw is None:
                 continue
-            stored = np.asarray(zarr.open_array(
-                os.path.join(report["store"], field_key(well, site), "0"), mode="r")[...])
+            stored = np.asarray(read_image(report["store"], key=field_key(well, site)))
             if stored.size == raw.size:
                 stored = stored.reshape(raw.shape)
             if stored.dtype != raw.dtype or not np.array_equal(stored, raw):
@@ -19946,6 +19943,18 @@ def _ph_clear_mitotic_scale(destination: str, well: str) -> bool:
     return True
 
 
+def _unseal_store(project: str) -> None:
+    """Put a sealed store's tables back as parts before a run reads them by path.
+
+    A finished ``v2`` run seals its store (:func:`spacr.store_seal.seal`);
+    a resumed run that reads or replaces parts by path unseals it first,
+    and its own end seals it again.
+    """
+    from .store_seal import unseal
+
+    unseal(project)
+
+
 def _ph_stored_mitotic(project: str, plate: str, well: str):
     """``object_key, mitotic`` of one well's stored ``cell`` part, or None (item 1207).
 
@@ -19964,6 +19973,7 @@ def _ph_stored_mitotic(project: str, plate: str, well: str):
     catalog = os.path.join(project, store.CATALOG)
     if not os.path.isfile(catalog):
         return None
+    _unseal_store(project)
     conn = store._connect(catalog, read_only=True)
     try:
         paths = [str(p) for (p,) in conn.execute(
@@ -20152,6 +20162,7 @@ def _ph_prior_values(project: str, plate: str, well: str
     catalog = os.path.join(project, store.CATALOG)
     if not os.path.isfile(catalog):
         return {}
+    _unseal_store(project)
     conn = store._connect(catalog, read_only=True)
     try:
         try:
@@ -25072,6 +25083,7 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
     catalog = os.path.join(folder, store.CATALOG)
     if not os.path.isfile(catalog):
         return {"skipped": f"no store at {folder}"}
+    _unseal_store(folder)
     conn = store._connect(catalog, read_only=True)
     try:
         parts = conn.execute(
@@ -31994,6 +32006,7 @@ def _recover_registered_parts(project: str, table: str, plate: Optional[str],
     """The registered parts of the live store (never an unregistered file)."""
     from . import store
 
+    _unseal_store(project)
     conn = store._connect(os.path.join(project, store.CATALOG),
                           read_only=True)
     try:

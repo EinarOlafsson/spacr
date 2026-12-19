@@ -74,6 +74,7 @@ def _kind_of_table(name: str) -> Optional[str]:
 def _well_tables(project: str, plate: str, well: str) -> Dict[str, str]:
     """``{store table: kind}`` of the tables with a part of this plate and well."""
     from .ops_store import _open
+    from .store import _DATA_KINDS
 
     if not os.path.isdir(project):
         return {}
@@ -82,7 +83,7 @@ def _well_tables(project: str, plate: str, well: str) -> Dict[str, str]:
         return {}
     try:
         names = {str(f["table_name"]) for f in opened._files
-                 if f["kind"] == "parquet" and str(f["plate"]) == str(plate)
+                 if f["kind"] in _DATA_KINDS and str(f["plate"]) == str(plate)
                  and str(f["well"]) == str(well)}
     finally:
         opened.close()

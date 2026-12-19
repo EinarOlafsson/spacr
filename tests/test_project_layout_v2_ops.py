@@ -70,14 +70,18 @@ def _tables(run):
     from spacr import store
 
     project = run / "measurements"
-    names = sorted(p.name for p in (project / "tables").iterdir()
-                   if p.is_dir() and not p.name.endswith("__keys"))
+    with store.open(str(project)) as opened:
+        names = sorted(n for n in opened.tables() if not n.endswith(("__keys", "__rows")))
     return {name: _unprefixed(store.read_frame(str(project), table=name)) for name in names}
 
 
 def test_v1_and_v2_runs_differ_only_in_paths(tmp_path, models):
     """One v1 and one v2 run of the fixture: the checks below, in order."""
     runs = (_run(tmp_path / "v1", "v1"), _run(tmp_path / "v2", "v2"))
+    from spacr.store_seal import is_sealed
+
+    assert is_sealed(str(runs[1] / "measurements"))
+    assert not is_sealed(str(runs[0] / "measurements"))
     _images_under_images(runs)
     _store_tables_identical(runs)
     _run_folder_tables_identical(runs)
@@ -180,6 +184,9 @@ def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
     old, native = _run(tmp_path / "v1", "v1"), _run(tmp_path / "v2", "v2")
     images_before = _file_md5s(old / "fov.ome.zarr")
     done = reorganize(old)
+    from spacr.store_seal import is_sealed
+
+    assert is_sealed(str(old / "measurements"))
     assert done["moved"] > 0 and done["patched"]
     assert Layout.of(old).version == "v2"
     assert _file_md5s(old / "images" / "fov.ome.zarr") == images_before

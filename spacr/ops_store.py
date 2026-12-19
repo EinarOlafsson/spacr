@@ -172,9 +172,11 @@ def _stored(project: str, name: str) -> Optional[Dict[Tuple[str, str], int]]:
     opened = _open(project)
     if opened is None:
         return None
+    from .store import _DATA_KINDS
+
     try:
         parts = [f for f in opened._files if f["table_name"] == name
-                 and f["kind"] == "parquet"]
+                 and f["kind"] in _DATA_KINDS]
         if name not in opened.tables() or not parts:
             return None
         found: Dict[Tuple[str, str], int] = {}

@@ -305,6 +305,37 @@ def _row_group_rows(schema, requested: Optional[int]) -> int:
     return max(1024, min(rows, _ROW_GROUP_BYTES // max(1, width)))
 
 
+#: ``spacr_files.kind`` of a table sealed into the catalog (:mod:`spacr.store_seal`).
+_SEALED = "sealed"
+
+#: ``spacr_files.kind`` of the rows that hold a table's data.
+_DATA_KINDS = ("parquet", _SEALED)
+
+
+def _attach_read_only(conn, catalog: str, alias: str, wait: float = 120.0) -> None:
+    """ATTACH ``catalog`` read-only as ``alias``, retrying while a writer holds it."""
+    deadline = time.monotonic() + wait
+    delay = 0.02
+    while True:
+        try:
+            conn.execute(f"ATTACH {_literal(catalog)} AS {_ident(alias)} (READ_ONLY)")
+            return
+        except Exception as error:
+            if not _lock_conflict(error) or time.monotonic() > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.5)
+
+
+def _write_parquet_file(path: str, table) -> None:
+    """Write one Arrow table as a part file with the store's encodings
+    (:func:`_writer_options`); :func:`spacr.store_seal.unseal` writes parts
+    back this way."""
+    pq = _require("pyarrow.parquet")
+    pq.write_table(table, path, **_writer_options(table.schema))
+    _fsync(path)
+
+
 def _writer_options(schema) -> Dict[str, Any]:
     """The Parquet encodings of a part: zstd, dictionaries, byte-stream split.
 
@@ -1611,6 +1642,12 @@ def _rebuild_views(conn, project: str, tables: Sequence[str]) -> None:
             conn.execute(
                 f"CREATE OR REPLACE VIEW {_ident(name)} AS SELECT * FROM "
                 f"{_source([r[0] for r in rows], uniform=same)}")
+        elif conn.execute("SELECT 1 FROM spacr_files WHERE table_name = ? AND "
+                          "kind = ? LIMIT 1", [name, _SEALED]).fetchone():
+            from .store_seal import native_select
+
+            conn.execute(f"CREATE OR REPLACE VIEW {_ident(name)} AS "
+                         f"{native_select(name)}")
         else:
             conn.execute(f"DROP VIEW IF EXISTS {_ident(name)}")
 
@@ -2603,6 +2640,10 @@ def _register_locked(project: str, run, accept_changes: bool,
         manifests.append((path, manifest))
     tables = sorted({e.get("table", m["table"]) for _p, m in manifests
                      for e in m["files"]} | {m["table"] for _p, m in manifests})
+    if tables:
+        from .store_seal import unseal_locked
+
+        unseal_locked(project, tables)
     try:
         return _commit_manifests(project, run, manifests, tables,
                                  allow_nulled)
@@ -3047,6 +3088,7 @@ def fill_key_column(project, column: str, values_of, *,
     catalog = os.path.join(project, CATALOG)
     if not os.path.isfile(catalog):
         raise StoreError(f"{project} holds no {CATALOG}")
+    _unsealed(project)
     conn = _connect(catalog, read_only=True)
     try:
         names = [str(t) for t in tables]
@@ -3341,6 +3383,9 @@ def _gone_path(error: BaseException) -> Optional[str]:
     if isinstance(error, FileNotFoundError):
         return str(error.filename or "")
     duckdb = sys.modules.get("duckdb")
+    if duckdb is not None and "spacr_sealed__" in str(error) and (
+            "does not exist" in str(error)):
+        return ""
     if duckdb is not None and isinstance(error, duckdb.IOException):
         text = str(error)
         if any(mark in text for mark in ("No files found", "No such file",
@@ -3405,6 +3450,8 @@ def _check_files(project: str, entries, *, full: bool) -> int:
     """
     changed, missing, drifted = [], [], []
     for entry in entries:
+        if entry.get("kind") == _SEALED:
+            continue
         path = os.path.join(project, entry["path"])
         found = _stat(path)
         if found is None:
@@ -3459,8 +3506,9 @@ def _tolerant(method):
         for attempt in range(_READ_RETRIES + 1):
             self._depth += 1
             try:
-                self._touch(self._read_names(signature, args, kwargs))
-                return method(self, *args, **kwargs)
+                with self._sealed_read():
+                    self._touch(self._read_names(signature, args, kwargs))
+                    return method(self, *args, **kwargs)
             except Exception as error:
                 if self.legacy is not None or _gone_path(error) is None:
                     raise
@@ -3488,21 +3536,28 @@ def _tolerant_iter(method):
             yield from method(self, *args, **kwargs)
             return
         for attempt in range(_READ_RETRIES + 1):
+            held = self._sealed_read()
+            held.__enter__()
             try:
                 self._touch(self._read_names(signature, args, kwargs))
                 stream = method(self, *args, **kwargs)
                 first = next(stream)
                 break
             except StopIteration:
+                held.__exit__(None, None, None)
                 return
             except Exception as error:
+                held.__exit__(None, None, None)
                 if self.legacy is not None or _gone_path(error) is None:
                     raise
                 failed = error
             self._recover(failed, self._read_names(signature, args, kwargs),
                           attempt)
-        yield first
-        yield from stream
+        try:
+            yield first
+            yield from stream
+        finally:
+            held.__exit__(None, None, None)
 
     return read
 
@@ -3615,7 +3670,8 @@ class Store:
         if verify == "full":
             self.verify(full=True)
         self._views = sorted({f["table_name"] for f in self._files
-                              if f["kind"] == "parquet"})
+                              if f["kind"] in _DATA_KINDS})
+        self._sealed = {f["table_name"] for f in self._files if f["kind"] == _SEALED}
         self._described = {}
         self._parts = {}
         self._alias_tables = set()
@@ -3624,7 +3680,7 @@ class Store:
         self._pending = {}
         for name in self._views:
             held = [f for f in self._files
-                    if f["table_name"] == name and f["kind"] == "parquet"]
+                    if f["table_name"] == name and f["kind"] in _DATA_KINDS]
             if held:
                 self._pending[name] = held
         self._crop_alias()
@@ -4035,7 +4091,7 @@ class Store:
         self._known(table)
         if where is None and not self.legacy:
             held = [f for f in self._files if f["table_name"] == table
-                    and f["kind"] == "parquet"]
+                    and f["kind"] in _DATA_KINDS]
             if held:
                 return int(sum(int(f["rows"]) for f in held))
         duckdb = _require("duckdb")
@@ -4111,7 +4167,7 @@ class Store:
         if order_by is None:
             wells = sorted({(f["plate"], f["well"]) for f in self._files
                             if f["table_name"] == table
-                            and f["kind"] == "parquet"})
+                            and f["kind"] in _DATA_KINDS})
             start, resume = 0, None
             if after is not None:
                 try:
@@ -4211,7 +4267,7 @@ class Store:
         """
         if not self._pending or self._duck is None:
             return
-        with _BUILD_LOCK:
+        with _BUILD_LOCK, self._sealed_read():
             self._build_locked(names)
 
     def _build_locked(self, names) -> None:
@@ -4238,9 +4294,12 @@ class Store:
                     self._make_object_join()
                     continue
                 held = self._pending[wanted]
-                paths = [os.path.join(self.project, f["path"]) for f in held]
-                same = _uniform([f.get("schema_digest") for f in held])
-                source = _source(paths, uniform=same)
+                if wanted in self._sealed:
+                    source = self._sealed_source(wanted)
+                else:
+                    paths = [os.path.join(self.project, f["path"]) for f in held]
+                    same = _uniform([f.get("schema_digest") for f in held])
+                    source = _source(paths, uniform=same)
                 try:
                     self._conn.execute(
                         f"CREATE OR REPLACE VIEW {_ident(wanted)} AS "
@@ -4253,6 +4312,41 @@ class Store:
                 self._sources[wanted] = source
                 self._pending.pop(wanted, None)
                 self._canonical_keys(wanted)
+
+    def _sealed_source(self, name: str) -> str:
+        """The FROM source of sealed table ``name``: its native table in the
+        catalog, which each read attaches (:meth:`_sealed_read`)."""
+        from .store_seal import ATTACHED, native_select
+
+        return f"({native_select(name, ATTACHED)})"
+
+    @contextmanager
+    def _sealed_read(self):
+        """Hold the catalog attached read-only for one read of a sealed store.
+
+        A store whose tables are sealed (:mod:`spacr.store_seal`) keeps their
+        rows in the catalog. The catalog is attached when the outermost read
+        starts and detached when it ends, so a reader between reads holds no
+        lock and a writer is never kept waiting by an open reader.
+        """
+        if not getattr(self, "_sealed", None) or self._duck is None:
+            yield
+            return
+        from .store_seal import ATTACHED
+
+        self._attached = getattr(self, "_attached", 0) + 1
+        try:
+            if self._attached == 1:
+                _attach_read_only(self._duck, os.path.join(self.project, CATALOG),
+                                  ATTACHED)
+            yield
+        finally:
+            self._attached -= 1
+            if self._attached == 0:
+                try:
+                    self._duck.execute(f"DETACH {_ident(ATTACHED)}")
+                except Exception:
+                    pass
 
     def _build_all(self) -> None:
         """Create every view now, for a caller that reads the DuckDB connection itself."""
@@ -4618,13 +4712,19 @@ class Store:
             raise StoreError("shuffle needs a WHERE clause or a mapping, "
                              "not a full SELECT")
         rng = np.random.default_rng(seed)
-        paths = [os.path.join(self.project, f["path"]) for f in self._files
-                 if f["table_name"] == table and f["kind"] == "parquet"]
+        if table in getattr(self, "_sealed", ()):
+            base = self._sealed_source(table)
+            paths = [f"(SELECT * FROM {base} WHERE plate = {_literal(str(f['plate']))} "
+                     f"AND well = {_literal(str(f['well']))})" for f in self._files
+                     if f["table_name"] == table and f["kind"] == _SEALED]
+        else:
+            paths = [_source([os.path.join(self.project, f["path"])]) for f in self._files
+                     if f["table_name"] == table and f["kind"] == "parquet"]
         pending: List[Any] = []
         held = 0
         for position in rng.permutation(len(paths)):
             one = sql.replace(f"FROM {_ident(table)}",
-                              f"FROM {_source([paths[position]])}", 1)
+                              f"FROM {paths[position]}", 1)
             for batch in _reader_of(self._conn, one, params, int(batch_size)):
                 pending.append(batch)
                 held += batch.num_rows
@@ -9341,6 +9441,19 @@ def _store_root(path) -> str:
                      "folder)")
 
 
+def _unsealed(path) -> str:
+    """The store folder of ``path`` with its sealed tables put back as parts.
+
+    A maintenance function reads and rewrites the Parquet parts; it calls
+    this first, so a sealed store (:mod:`spacr.store_seal`) is unsealed.
+    """
+    from .store_seal import unseal
+
+    root = _store_root(path)
+    unseal(root)
+    return root
+
+
 def _part_index(root: str) -> Dict[str, tuple]:
     """``relative path -> (table, plate, well)`` of a store's Parquet parts.
 
@@ -9518,7 +9631,7 @@ def store_diff(before, after, refilled_wells: Sequence[str] = (), *,
         [...], "violations": [...], "ok"}``.
     :raises StoreError: when ``before`` or ``after`` holds no store.
     """
-    before, after = _store_root(before), _store_root(after)
+    before, after = _unsealed(before), _unsealed(after)
     refilled = {str(w) for w in refilled_wells}
     old, absent = _reference_index(before)
     new = _part_index(after)
@@ -9742,8 +9855,8 @@ def repair_dtype_drift(project, reference, *, wells: Sequence[str] = (),
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
-    project = _store_root(project)
-    reference = _store_root(reference)
+    project = _unsealed(project)
+    reference = _unsealed(reference)
     skip = {str(w) for w in wells}
     absent = _reference_index(reference)[1]
 
@@ -9926,7 +10039,7 @@ def snapshot_parts(project, *, wells: Sequence[str] = ()) -> Dict[str, tuple]:
     :raises spacr.store.StoreError: when the folder holds no store, or a
         registered part is already missing.
     """
-    project = _store_root(project)
+    project = _unsealed(project)
     out: Dict[str, tuple] = {}
     for rel, (_table, _plate, well) in sorted(_part_index(project).items()):
         if not _in_wells(well, wells):
@@ -9991,7 +10104,7 @@ def find_inf(project, *, tables: Sequence[str] = (),
     """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
-    project = _store_root(project)
+    project = _unsealed(project)
     wanted = set(tables)
     if snapshot is None:
         snapshot = snapshot_parts(project, wells=wells)
@@ -10090,6 +10203,9 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
     done: Dict[str, Any] = {"patched": [], "widened": [], "row_copies": [],
                             "pending_conform": []}
     with _register_lock(project):
+        from .store_seal import unseal_locked
+
+        unseal_locked(project)
         _restore_widened(project)
         live = _part_index(project)
         missing = sorted(set(patches) - set(live))
