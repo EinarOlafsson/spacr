@@ -62,6 +62,8 @@ import functools
 import logging
 import os, sys, re
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
+from .project_layout import classic_file as _layout_file
 import pandas as pd
 import numpy as np
 from scipy import stats
@@ -2051,7 +2053,7 @@ def minimum_cell_simulation(settings, num_repeats=10, sample_size=100, tolerance
     mark = (elbow_point['sample_size'] if settings['min_cells_per_well'] is None
             else settings['min_cells_per_well'])
     fig_file_path = _draw_the_cell_count_sweep(
-        summary_df, mark, os.path.join(dst, 'cell_min_threshold.pdf'))
+        summary_df, mark, _layout_file(dst, 'cell_min_threshold.pdf'))
     if fig_file_path:
         print(f"Saved {fig_file_path}")
 
@@ -6578,7 +6580,7 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
                 (results['outcome'] == response)
                 & (results['minimum_wells_threshold'] == primary)]
             written = write_diagnostic_suite(
-                os.path.join(destination, 'diagnostics'),
+                _layout_dir(destination, 'diagnostics'),
                 fractions=fractions,
                 block=well_outcomes[
                     str(settings.get('guide_permutation_block', 'plateID'))],
@@ -6658,10 +6660,10 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
             gene_primary = None
 
     compatibility = {
-        'results': os.path.join(destination, 'results.csv'),
-        'results_grna': os.path.join(destination, 'results_grna.csv'),
-        'results_gene': os.path.join(destination, 'results_gene.csv'),
-        'significant': os.path.join(destination, 'results_significant.csv'),
+        'results': _layout_file(destination, 'results.csv'),
+        'results_grna': _layout_file(destination, 'results_grna.csv'),
+        'results_gene': _layout_file(destination, 'results_gene.csv'),
+        'significant': _layout_file(destination, 'results_significant.csv'),
     }
     levelled = primary_table.copy()
     levelled['level'] = 'grna'
@@ -7209,7 +7211,7 @@ def _write_regression_diagnostics(res_folder, fractions, fits, settings):
 
     if not res_folder:
         return {}
-    destination = os.path.join(res_folder, "diagnostics")
+    destination = _layout_dir(res_folder, "diagnostics")
     written: dict = {}
     try:
         model, _coef, model_type = next(iter(fits.values()))
@@ -7237,7 +7239,7 @@ def _write_regression_diagnostics(res_folder, fractions, fits, settings):
         return {}
 
     if observed is None and reason:
-        note_path = os.path.join(destination, "residual_panels_not_available.txt")
+        note_path = _layout_file(destination, "residual_panels_not_available.txt")
         try:
             with open(note_path, "w", encoding="utf-8") as handle:
                 handle.write(reason + "\n")
@@ -7272,11 +7274,11 @@ def _write_regression_panel_packages(outcome, settings):
     final_paths = {
         "grna": os.path.abspath(os.fspath(
             paths.get("results_grna")
-            or os.path.join(res_folder, "results_grna.csv")
+            or _layout_file(res_folder, "results_grna.csv")
         )),
         "gene": os.path.abspath(os.fspath(
             paths.get("results_gene")
-            or os.path.join(res_folder, "results_gene.csv")
+            or _layout_file(res_folder, "results_gene.csv")
         )),
     }
     missing = [path for path in final_paths.values() if not os.path.isfile(path)]

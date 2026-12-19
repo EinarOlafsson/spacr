@@ -41,6 +41,8 @@ the site table, so the estimate can be checked against every run.
 from __future__ import annotations
 
 import glob
+from .project_layout import classic_file as _layout_file
+from .project_layout import classic_dir as _layout_dir
 import json
 import logging
 import os
@@ -1953,7 +1955,7 @@ def _write_agreement_report(rows: List[Dict[str, Any]], dst: str,
             part = table[table["kind"] == kind]
             if len(part):
                 out.append(_pooled_row(part.reset_index(drop=True), agree))
-    write_table(pd.DataFrame(out), os.path.join(dst, "mask_agreement.csv"), canonicalise=False)
+    write_table(pd.DataFrame(out), _layout_file(dst, "mask_agreement.csv"), canonicalise=False)
     return out
 
 
@@ -1973,10 +1975,10 @@ def _score_saved_labels(settings: Mapping[str, Any], agree: Mapping[str, Any]) -
     if not dst:
         raise ValueError("seg_dst is required")
     labels_dir = agree["ops_mask_agreement_labels"]
-    if os.path.isdir(os.path.join(labels_dir, "labels")):
-        labels_dir = os.path.join(labels_dir, "labels")
+    if os.path.isdir(_layout_dir(labels_dir, "labels")):
+        labels_dir = _layout_dir(labels_dir, "labels")
     os.makedirs(dst, exist_ok=True)
-    with open(os.path.join(dst, "settings.json"), "w", encoding="utf-8") as handle:
+    with open(_layout_file(dst, "settings.json"), "w", encoding="utf-8") as handle:
         json.dump({k: (list(v) if isinstance(v, tuple) else v)
                    for k, v in _stamp_settings_version(settings).items()},
                   handle, indent=2, sort_keys=True, default=str)
@@ -2112,10 +2114,10 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
         raise ValueError("seg_sites_src and seg_dst are required")
     channels = list(settings["seg_site_channels"])
     sites = [str(s) for s in (settings.get("seg_sites") or list_sites(src, channels))]
-    os.makedirs(os.path.join(dst, "labels"), exist_ok=True)
-    os.makedirs(os.path.join(dst, "tables"), exist_ok=True)
-    os.makedirs(os.path.join(dst, "resource_log"), exist_ok=True)
-    with open(os.path.join(dst, "settings.json"), "w", encoding="utf-8") as handle:
+    os.makedirs(_layout_dir(dst, "labels"), exist_ok=True)
+    os.makedirs(_layout_dir(dst, "tables"), exist_ok=True)
+    os.makedirs(_layout_dir(dst, "resource_log"), exist_ok=True)
+    with open(_layout_file(dst, "settings.json"), "w", encoding="utf-8") as handle:
         json.dump({k: (list(v) if isinstance(v, tuple) else v)
                    for k, v in _stamp_settings_version(settings).items()},
                   handle, indent=2, sort_keys=True, default=str)
@@ -2162,11 +2164,11 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
     survey.update({"nucleus_diameter_px": diameter,
                    "nucleus_diameter_source": ("estimated" if estimate
                                                else "fixed" if diameter else "none")})
-    with open(os.path.join(dst, "nucleus_diameter.json"), "w", encoding="utf-8") as handle:
+    with open(_layout_file(dst, "nucleus_diameter.json"), "w", encoding="utf-8") as handle:
         json.dump(survey, handle, indent=2, sort_keys=True)
     rows = []
     for site in sites:
-        sampler = ResourceSampler(path=os.path.join(dst, "resource_log", f"site_{site}.jsonl"),
+        sampler = ResourceSampler(path=os.path.join(_layout_dir(dst, "resource_log"), f"site_{site}.jsonl"),
                                   level="summary", interval=1.0, label=f"site {site}")
         started = time.perf_counter()
         with sampler:
@@ -2194,7 +2196,7 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
                                                        record=control_steps, label="cells"))
                 control.update({"site": site, "region_px": side, "origin": [y0, x0],
                                 "site_nuclei": survey["objects_per_site"][site]})
-                with open(os.path.join(dst, "tiling_control.json"), "w", encoding="utf-8") as handle:
+                with open(_layout_file(dst, "tiling_control.json"), "w", encoding="utf-8") as handle:
                     json.dump(control, handle, indent=2, sort_keys=True)
             steps = site_steps.setdefault(site, [])
             nuclei, cells, paired = segment_cell_painting_site(stack, channels, local, models,
@@ -2217,12 +2219,12 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
                     table = table.merge(_cell_object_features(cells_kept, objects, stack, channels),
                                         on="label", how="left")
             sampler.sample_once()
-        np.save(os.path.join(dst, "labels", f"{site}_nuclei.npy"), nuclei_kept.astype(np.int32))
-        np.save(os.path.join(dst, "labels", f"{site}_cells.npy"), cells_kept.astype(np.int32))
+        np.save(os.path.join(_layout_dir(dst, "labels"), f"{site}_nuclei.npy"), nuclei_kept.astype(np.int32))
+        np.save(os.path.join(_layout_dir(dst, "labels"), f"{site}_cells.npy"), cells_kept.astype(np.int32))
         for role, labels in objects.items():
-            np.save(os.path.join(dst, "labels", f"{site}_{role}.npy"), labels.astype(np.int32))
+            np.save(os.path.join(_layout_dir(dst, "labels"), f"{site}_{role}.npy"), labels.astype(np.int32))
         table.insert(0, "site", site)
-        write_table(table, os.path.join(dst, "tables", f"{site}_cells.parquet"), canonicalise=False)
+        write_table(table, os.path.join(_layout_dir(dst, "tables"), f"{site}_cells.parquet"), canonicalise=False)
         row: Dict[str, Any] = {"site": site, "cells": int(table.shape[0]),
                                "edge_objects": edge["edge_objects"], "excluded_edge": edge["excluded"],
                                "nucleus_diameter_px": diameter,
@@ -2246,11 +2248,11 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
                 row.update({f"{kind.lower()}_{k}": v for k, v in score.items()})
         rows.append(row)
     frame = pd.DataFrame(rows)
-    write_table(frame, os.path.join(dst, "sites.csv"), canonicalise=False)
+    write_table(frame, _layout_file(dst, "sites.csv"), canonicalise=False)
     mask_steps = {"seg_mask_device": settings["seg_mask_device"],
                   "seg_mask_vram_gb": settings["seg_mask_vram_gb"],
                   "sites": site_steps, "survey": survey_steps, "control": control_steps}
-    with open(os.path.join(dst, "mask_step.json"), "w", encoding="utf-8") as handle:
+    with open(_layout_file(dst, "mask_step.json"), "w", encoding="utf-8") as handle:
         json.dump(mask_steps, handle, indent=2, sort_keys=True)
     if "cells_f1" in frame:
         well = {"sites_with_reference": int(frame["cells_f1"].notna().sum())}
@@ -2263,7 +2265,7 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
                 ratio = frame[f"{kind}_count_ratio"]
                 well[f"{kind}_sites_outside_10pct"] = ";".join(
                     frame.loc[(ratio - 1).abs() > 0.10, "site"].astype(str))
-        write_table(pd.DataFrame([well]), os.path.join(dst, "agreement_well.csv"),
+        write_table(pd.DataFrame([well]), _layout_file(dst, "agreement_well.csv"),
                     canonicalise=False)
     out = {"plan": plan, "sites": rows, "dst": dst, "nucleus_diameter": survey,
            "mask_steps": mask_steps}
@@ -2275,6 +2277,6 @@ def run_large_site_segmentation(settings: Mapping[str, Any], *, models: Optional
         _LOG.info(out["merge_line"])
     if agree["report"]:
         out["mask_agreement"] = _write_agreement_report(
-            _agreement_rows(os.path.join(dst, "labels"), settings["seg_report_reference"],
+            _agreement_rows(_layout_dir(dst, "labels"), settings["seg_report_reference"],
                             sites, agree), dst, agree)
     return out

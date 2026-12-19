@@ -518,15 +518,23 @@ def _record_field_tiles(folder, fields, masks):
     names = [str(name)[:-4] if str(name).endswith('.npy') else str(name) for name in fields]
     if not masks or not names:
         return
-    path = os.path.join(os.fspath(folder), _TILE_RECORD)
+    from .project_layout import classic_file
+
+    path = classic_file(folder, _TILE_RECORD)
     line = json.dumps({'fields': names, 'masks': masks}, sort_keys=True) + '\n'
-    os.makedirs(folder, exist_ok=True)
     with open(path, 'ab+') as handle:
         if handle.tell():
             handle.seek(-1, os.SEEK_END)
             if handle.read(1) != b'\n':
                 line = '\n' + line
         handle.write(line.encode('utf-8'))
+
+
+def _tile_record_path(folder):
+    """Where the tile batches of a project are recorded: ``logs/`` in v2."""
+    from .project_layout import classic_dir
+
+    return classic_dir(folder, _TILE_RECORD)
 
 
 def _read_field_tiles(folder):
@@ -538,7 +546,7 @@ def _read_field_tiles(folder):
     """
     found = {}
     try:
-        with open(os.path.join(os.fspath(folder), _TILE_RECORD), encoding='utf-8') as handle:
+        with open(_tile_record_path(folder), encoding='utf-8') as handle:
             lines = handle.readlines()
     except OSError:
         return found

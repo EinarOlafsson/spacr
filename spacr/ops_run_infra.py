@@ -492,7 +492,7 @@ def _native_crop_rows(root: str, plate: str, wells: Optional[Sequence[str]]):
                 continue
             shard = (os.path.join(root, row["crop_store"], row["crop_array"])
                      if row.get("crop_array") else
-                     os.path.join(root, "streamed", str(well), str(row.get("source_field"))))
+                     os.path.join(_layout_dir(root, "streamed"), str(well), str(row.get("source_field"))))
             rows.append({**row, "crop_format": "ome-zarr",
                          "crop_object_id": row["crop_key"],
                          "object_id": row.get("object_id"),

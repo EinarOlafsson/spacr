@@ -2,6 +2,7 @@
 
 import cv2, os, re, glob, random, sqlite3, hashlib
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
 from .project_layout import classic_project as _layout_project
 from .project_layout import merged_dir as _layout_merged_dir
 import numpy as np
@@ -2905,7 +2906,7 @@ def _run_event_detection_step(src, settings):
     """
     mode = settings.get('timelapse_mode') or 'trackastra'
     prefix = 'trackpy' if mode == 'iou' else mode
-    tracks_dir = os.path.join(src, 'tracks')
+    tracks_dir = _layout_dir(src, 'tracks')
     results = {}
     objects = list(settings.get('timelapse_objects') or ['cell'])
     for object_type in objects:
@@ -9392,7 +9393,7 @@ def automated_motility_assay(settings):
         f"pathogen_chan={pathogen_chan}"
     )
 
-    motility_dir = os.path.join(src, "motility_plots")
+    motility_dir = _layout_dir(src, "motility_plots")
     os.makedirs(motility_dir, exist_ok=True)
 
     sample_filename = sorted(all_files)[0]

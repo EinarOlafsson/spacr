@@ -158,6 +158,7 @@ import csv
 import json
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_file as _layout_file
 from .project_layout import classic_dir as _layout_dir
 import re
 import sqlite3
@@ -3337,7 +3338,7 @@ def run_import(plan: ImportPlan, dst: str, *,
 
     _write_provenance(db_path, plan, dst, sorted(set(result.rows)), mode=mode)
     result.column_map_path = str(save_column_map(
-        plan.column_maps, os.path.join(dst, COLUMN_MAP_FILENAME)))
+        plan.column_maps, _layout_file(dst, COLUMN_MAP_FILENAME)))
 
     if measure:
         _step(6, 're-extracting spaCR measurements')

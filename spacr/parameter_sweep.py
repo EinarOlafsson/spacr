@@ -33,6 +33,7 @@ an axis is adding a key.
 from __future__ import annotations
 
 import itertools
+from .project_layout import classic_file as _layout_file
 import json
 import os
 import random
@@ -1038,7 +1039,7 @@ def run_sweep_parallel(base_settings: Mapping[str, Any], destination,
     n_jobs = _guard_workers("sweep", n_jobs, int(ASSUMED_TRIAL_GIB * 1024 ** 3),
                             settings=base_settings)
     trials = build_trials(space, mode=mode, max_trials=max_trials, seed=seed)
-    with open(os.path.join(destination, "sweep_trials.json"), "w",
+    with open(_layout_file(destination, "sweep_trials.json"), "w",
               encoding="utf-8") as handle:
         json.dump(trials, handle, indent=2, default=str)
     print(f"[sweep] {len(trials)} trials across {n_jobs} workers ({reason})",
@@ -1049,7 +1050,7 @@ def run_sweep_parallel(base_settings: Mapping[str, Any], destination,
                 for trial in trials]
     rows: list[dict] = []
     started = time.time()
-    results_path = os.path.join(destination, "sweep_results.csv")
+    results_path = _layout_file(destination, "sweep_results.csv")
     context = _StaggeredContext(multiprocessing.get_context("spawn"))
     pending = list(payloads)
     deferred = []
@@ -1226,7 +1227,7 @@ def run_sweep(base_settings: Mapping[str, Any], destination,
     os.makedirs(destination, exist_ok=True)
 
     trials = build_trials(space, mode=mode, max_trials=max_trials, seed=seed)
-    manifest = os.path.join(destination, "sweep_trials.json")
+    manifest = _layout_file(destination, "sweep_trials.json")
     with open(manifest, "w", encoding="utf-8") as handle:
         json.dump(trials, handle, indent=2, default=str)
 
@@ -1281,7 +1282,7 @@ def run_sweep(base_settings: Mapping[str, Any], destination,
             if progress_every and index % progress_every == 0:
                 try:
                     pd.DataFrame(rows).to_csv(
-                        os.path.join(destination, "sweep_results.csv"),
+                        _layout_file(destination, "sweep_results.csv"),
                         index=False)
                 except OSError:
                     pass
@@ -1336,7 +1337,7 @@ def run_sweep(base_settings: Mapping[str, Any], destination,
                   flush=True)
         try:
             pd.DataFrame(rows).to_csv(
-                os.path.join(destination, "sweep_results.csv"), index=False)
+                _layout_file(destination, "sweep_results.csv"), index=False)
         except OSError:
             pass
 

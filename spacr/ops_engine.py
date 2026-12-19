@@ -26,6 +26,7 @@ import json
 import logging
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_file as _layout_file
 from .project_layout import classic_dir as _layout_dir
 import re
 import shutil
@@ -4429,7 +4430,7 @@ def _objects_windows_clear(folder: str) -> int:
     from ._mask_batches import _TILE_RECORD
 
     for name in ('mask_batch_plan.json', 'mask_batch_plan.json.part', _TILE_RECORD):
-        path = os.path.join(folder, name)
+        path = _layout_dir(folder, name) if name == _TILE_RECORD else os.path.join(folder, name)
         if os.path.isfile(path):
             os.remove(path)
     _objects_windows_rmdirs(folder)
@@ -13831,7 +13832,7 @@ def _merge_route(db: str, plate: str, well: str, settings: Mapping[str, Any],
 
 def _merge_report_path(destination: str) -> str:
     """Where the per-well merge strategy report is written (item 962)."""
-    return os.path.join(destination, "merge_strategy_report.csv")
+    return _layout_file(destination, "merge_strategy_report.csv")
 
 
 def _write_merge_report(destination: str, row: Mapping[str, Any]) -> str:
@@ -29494,7 +29495,7 @@ def _st_platform(folder: str) -> str:
         return "xenium"
     if os.path.isdir(os.path.join(folder, "binned_outputs")):
         return "visium_hd"
-    if os.path.isdir(os.path.join(folder, "spatial")):
+    if os.path.isdir(_layout_dir(folder, "spatial")):
         return "visium"
     raise FileNotFoundError(
         f"{folder} holds neither a Xenium bundle (transcripts.parquet, "
@@ -29538,7 +29539,7 @@ def _st_read_visium(folder: str, bin_um: int = 8) -> Dict[str, Any]:
         platform = "visium_hd"
         folder = os.path.join(folder, "binned_outputs",
                               f"square_{int(bin_um):03d}um")
-    spatial = os.path.join(folder, "spatial")
+    spatial = _layout_dir(folder, "spatial")
     h5 = _st_first(folder, ("filtered_feature_bc_matrix.h5",))
     if h5 is None:
         found = [n for n in sorted(os.listdir(folder))
@@ -31066,7 +31067,7 @@ def _st_slide(source: str, platform: str = "auto") -> Dict[str, Any]:
                                 "scalefactors_json.json")
                    for name in sorted(os.listdir(binned))]
                   if os.path.isdir(binned) else [])
-    candidates.append(os.path.join(folder, "spatial",
+    candidates.append(os.path.join(_layout_dir(folder, "spatial"),
                                    "scalefactors_json.json"))
     for path in candidates:
         if os.path.exists(path):
@@ -31340,7 +31341,7 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
         for name in os.listdir(target):
             if name.startswith(f"{plate}_A01_") and name.endswith(".npy"):
                 os.remove(os.path.join(target, name))
-    scratch = os.path.join(dst, "spatial", "_windows")
+    scratch = os.path.join(_layout_dir(dst, "spatial"), "_windows")
     os.makedirs(scratch, exist_ok=True)
     rgb = bool(geometry["rgb"])
     stain = str(settings.get("spatial_stain") or "auto")
@@ -31559,7 +31560,7 @@ def run_spatial_masks(settings: Mapping[str, Any], *,
         "total_seconds": round(time.perf_counter() - started, 1),
         "peak_rss_gb": _peak_rss_gb(),
     }
-    _atomic_json(os.path.join(dst, "spatial_mask_report.json"), report,
+    _atomic_json(_layout_file(dst, "spatial_mask_report.json"), report,
                  indent=1, sort_keys=False, default=str, normalize=False,
                  ensure_ascii=True, newline=False)
     _say(f"spatial masks: {len(objects)} objects in {len(field_rows)} fields "

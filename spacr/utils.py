@@ -8126,7 +8126,7 @@ def get_sequencing_paths(src):
     """
     if isinstance(src, str):
         src = [src]
-    seq_paths = [os.path.join(source, 'sequencing', 'sequencing_data.csv') for source in src]
+    seq_paths = [os.path.join(_layout_dir(source, 'sequencing'), 'sequencing_data.csv') for source in src]
     return seq_paths
 
 def load_image_paths(c, visualize):

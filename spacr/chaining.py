@@ -47,6 +47,7 @@ Public API
 from __future__ import annotations
 
 import json
+from .project_layout import classic_dir as _layout_dir
 import os
 import tempfile
 from dataclasses import dataclass, field
@@ -204,7 +205,7 @@ def state_path() -> str:
     root = (os.path.join(os.path.expanduser(xdg), "spacr")
             if xdg else
             os.path.join(os.path.expanduser("~"), ".local", "state", "spacr"))
-    return os.path.join(root, "chaining", "pins.json")
+    return os.path.join(_layout_dir(root, "chaining"), "pins.json")
 
 
 class PinStore:

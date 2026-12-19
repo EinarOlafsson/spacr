@@ -2055,14 +2055,14 @@ def qc_roots(src: Any) -> Tuple[str, ...]:
         base = os.path.basename(os.path.normpath(root))
         if base.endswith("merged") or base.endswith("_stack"):
             _add(parent)
-        if not os.path.isdir(os.path.join(root, CARD_DIR)):
+        if not os.path.isdir(_layout_dir(root, CARD_DIR)):
             try:
                 children = sorted(os.listdir(root))[:_MAX_PLATE_DIRS]
             except OSError:
                 children = []
             for child in children:
                 sub = os.path.join(root, child)
-                if os.path.isdir(os.path.join(sub, CARD_DIR)):
+                if os.path.isdir(_layout_dir(sub, CARD_DIR)):
                     _add(sub)
     return tuple(candidates)
 
@@ -2075,7 +2075,7 @@ def find_scorecards(src: Any) -> Tuple[str, ...]:
     """
     out: List[str] = []
     for root in qc_roots(src):
-        qc_dir = os.path.join(root, CARD_DIR)
+        qc_dir = _layout_dir(root, CARD_DIR)
         try:
             names = sorted(os.listdir(qc_dir))
         except OSError:
@@ -2380,7 +2380,7 @@ def score_digest(
                 continue
             path = write_scorecard(field_qcs, root, object_type) if write else ""
             cards.append(Scorecard(
-                path=path or os.path.join(root, CARD_DIR,
+                path=path or os.path.join(_layout_dir(root, CARD_DIR),
                                           f"{CARD_PREFIX}{object_type}.csv"),
                 object_type=object_type,
                 field_qcs=field_qcs,

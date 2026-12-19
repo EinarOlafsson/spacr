@@ -917,7 +917,7 @@ def preprocess_generate_masks(settings):
                             load_segmentation_illumination_resume(
                                 settings,
                                 provenance_path=os.path.join(
-                                    src, 'illumination',
+                                    _layout_dir(src, 'illumination'),
                                     'segmentation_application.json'),
                                 pipeline_style='v1',
                                 expected_fields=(

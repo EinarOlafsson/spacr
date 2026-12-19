@@ -5,6 +5,7 @@ images/ and the Mask engine's measurement store under measurements/. The
 values must not change: a v1 run, the same v1 run after
 ``spacr store reorganize``, and a native v2 run hold identical arrays.
 """
+import os
 from pathlib import Path
 
 import numpy as np
@@ -45,8 +46,18 @@ def test_v1_reorganized_and_native_v2_masks_are_identical(plate, fake_cellpose, 
     assert not (three / "images" / "labels" / "measurements").exists()
     assert (one / "orig").is_dir() and (one / "fov.ome.zarr").is_dir()
 
+    # a native v2 project holds only the six folders; the run records sit in them
+    six = {"images", "measurements", "settings", "logs", "reports", "cache"}
+    assert set(os.listdir(three)) <= six, sorted(os.listdir(three))
+    assert (three / "logs" / "segmentation_batches.jsonl").is_file()
+    assert (three / "measurements" / "artifacts.db").is_file()
+    assert (one / "segmentation_batches.jsonl").is_file() and (one / "artifacts.db").is_file()
     pl.reorganize(two)
     assert not (two / "orig").exists() and (two / "images" / "orig").is_dir()
+    assert not (two / "segmentation_batches.jsonl").exists()
+    assert not (two / "artifacts.db").exists()
+    assert (two / "logs" / "segmentation_batches.jsonl").read_text() == \
+        (one / "segmentation_batches.jsonl").read_text()
     for other in (two, three):
         assert_trees_identical(_orig(one), _orig(other))
         assert_trees_identical(_fov(one), _fov(other))

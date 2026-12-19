@@ -35,14 +35,78 @@ NOT_PROJECTS = {
 }
 
 
+#: Names joined onto a root that is not a project: a folder the user picks
+#: as the destination of an export or a training run, a program folder, or a
+#: folder of an image store. ``{file: {name: reason}}``. A name listed here
+#: is not a project output, so layout v2 does not place it.
+NOT_PROJECT_NAMES = {
+    "spacr/convert.py": {".spacr_conversion.checkpoint.json":
+                         "beside the converted raw images: the folder Mask reads, not a project"},
+    "spacr/project_layout.py": {n: "the layout implementation itself" for n in ("merged", "results")},
+    "spacr/core.py": {n: "joined onto an image store folder (fov.ome.zarr), not a project"
+                      for n in ("zarr.json", "spacr_commits.jsonl")},
+    "spacr/cpg_cropped.py": {n: "export destination chosen by the user"
+                             for n in ("cpg_channels.json", "cpg_index.csv", "cpg_missing.csv")},
+    "spacr/deep_spacr.py": {n: "training-run destination and train/test sets chosen by the user"
+                            for n in ("evaluation", "ml_eval", "model", "settings.csv",
+                                      "tensorboard", "test", "train",
+                                      "train_test_leakage_audit.json",
+                                      "train_validation_leakage_audit.json")},
+    "spacr/gene_measurement_compare.py": {n: "input files of an outside analysis"
+                                          for n in ("cells_E.npy", "cells_meta.parquet")},
+    "spacr/io.py": {n: "dataset / training-set export destination, vvvv export, a mask "
+                    "test-mode sub-project, or a user-supplied input file"
+                    for n in (".spacr_split.json", "crop_index.csv", "crop_scales.json",
+                              "spacr_plate_split.json", "spacr_plate_split_plan.tsv", "temp_tars", "test", "train",
+                              "train.csv", "validation.csv", "vvvv")},
+    "spacr/measure.py": {"nvidia": "folder of the installed CUDA libraries, not a project",
+                         "imgs": "export of images and masks for annotation (user destination)",
+                         "object_dataset": "dataset export destination chosen by the user"},
+    "spacr/ops_engine.py": {"STOP": "control file the user creates to stop a run"},
+    "spacr/ops_modules.py": {n: "input tables of the module step (user-given folder)"
+                             for n in ("genes.parquet", "guides.parquet")},
+    "spacr/plaque_papers.py": {n: "reference-set folders of a paper corpus"
+                               for n in ("heldout", "vlm_index_all")},
+    "spacr/plugins.py": {n: "plugin site and recipe folders of the program"
+                         for n in ("recipes", "site")},
+    "spacr/screen_staging.py": {n: "export folders chosen in the settings"
+                                for n in ("parquet", "tables")},
+    "spacr/sequencing_qc.py": {n: "written inside the barcode_qc report folder the sequencing module routes"
+                               for n in ("barcode_collisions.csv", "collision_summary.csv",
+                                         "position_effects.csv", "reads_per_well.csv",
+                                         "starved_wells.csv", "threshold_recommendation.txt",
+                                         "threshold_sweep.csv")},
+    "spacr/sim.py": {"simulations.db": "simulation database chosen by the user"},
+    "spacr/submodules.py": {"models": "model save folder chosen in the settings",
+                            "test": "test split of a training set"},
+    "spacr/utils.py": {**{n: "augmentation or class-split folders of a training set"
+                          for n in ("aug", "aug_nc", "aug_pc", "test")},
+                       **{str(i): "class folders of a dataset" for i in range(1, 11)}},
+}
+
+#: ``os.path.join(root, NAME)`` where NAME is a module constant holding a file name.
+JOIN_CONSTANT = re.compile(
+    r"os\.path\.join\(\s*(?:settings\[['\"](?:src|dst)['\"]\](?:\[0\])?|src|dst|source|"
+    r"root|project_dir|project|destination)\s*,\s*([A-Z][A-Z0-9_]+)\s*[,)]")
+
+
+def _joined_names(text):
+    found = set(JOIN.findall(text))
+    for constant in JOIN_CONSTANT.findall(text):
+        value = re.search(rf"^{constant}\s*=\s*['\"]([A-Za-z0-9_.]+)['\"]", text, re.M)
+        if value:
+            found.add(value.group(1))
+    return found
+
+
 def scan():
     found = {}
     for path in sorted((ROOT / "spacr").rglob("*.py")):
         rel = path.relative_to(ROOT).as_posix()
         if rel.startswith("spacr/qt/") or rel in NOT_PROJECTS:
             continue
-        names = sorted({m for m in JOIN.findall(path.read_text(encoding="utf-8"))
-                        if m not in SIX})
+        names = sorted(m for m in _joined_names(path.read_text(encoding="utf-8"))
+                       if m not in SIX and m not in NOT_PROJECT_NAMES.get(rel, ()))
         if names:
             found[rel] = names
     return found

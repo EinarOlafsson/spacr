@@ -31,6 +31,7 @@ from .schema import object_type_summary
 import json
 import os
 from .project_layout import merged_dir as _layout_merged_dir
+from .project_layout import classic_file as _layout_file
 from .project_layout import classic_dir as _layout_dir
 import re
 from dataclasses import asdict, dataclass, field
@@ -924,7 +925,7 @@ def run_external_masks(plan: ExternalMaskPlan,
         "groups": [group.to_dict() for group in plan.groups],
         "merged": [os.path.basename(path) for path in merged_paths],
     }
-    _atomic_json(os.path.join(dst, "external_mask_import.json"), manifest,
+    _atomic_json(_layout_file(dst, "external_mask_import.json"), manifest,
                  normalize=False, ensure_ascii=True, newline=False)
 
     measure_settings = dict(resolved)

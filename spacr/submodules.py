@@ -66,6 +66,7 @@ acquisition metadata that defines that scale.
 import seaborn as sns
 import os, random, sqlite3, re, time, shutil, itertools, logging
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_file as _layout_file
 from .project_layout import classic_dir as _layout_dir
 from .project_layout import classic_project as _layout_project
 from .project_layout import merged_dir as _layout_merged_dir
@@ -1168,8 +1169,8 @@ def analyze_percent_positive(settings):
     count_df['rowID'] = prc_parts.map(lambda p: p[1])
     count_df['column_name'] = prc_parts.map(lambda p: p[2])
 
-    csv_loc = os.path.join(settings['src'], 'rename_log.csv')
-    csv_out_loc = os.path.join(settings['src'], 'result.csv')
+    csv_loc = _layout_file(settings['src'], 'rename_log.csv')
+    csv_out_loc = _layout_file(settings['src'], 'result.csv')
     translate_df = translate_well_in_df(csv_loc)
     
     merged = pd.merge(count_df, translate_df, on=['rowID', 'column_name'], how='inner', validate='many_to_many')
@@ -2581,9 +2582,9 @@ def analyze_recruitment(settings):
     
     if settings['src'].replace('\\', '/').endswith('/measurements.db'):
         src_orig = settings['src']
-        settings['src'] = _layout_project(settings['src'])
+        settings['src'] = os.path.dirname(settings['src'])
         if settings['src'].replace('\\', '/').endswith('/measurements'):
-            settings['src'] = _layout_project(settings['src'])
+            settings['src'] = os.path.dirname(settings['src'])
         else:
             src_mes = os.path.join(settings['src'], 'measurements')
             if not os.path.exists(src_mes):
@@ -2876,7 +2877,7 @@ def split_wells(settings):
     if not weights:
         return src
 
-    out_dir = os.path.join(src, 'wells')
+    out_dir = _layout_dir(src, 'wells')
     os.makedirs(out_dir, exist_ok=True)
     geometry = {}
     n_images = 0
@@ -3548,7 +3549,7 @@ def _analyze_colony_plates(settings):
     settings = dict(settings)
     settings['colony_dilution'] = _load_colony_dilutions(settings.get('colony_dilution', 1))
     src = settings['src']
-    out_dir = os.path.join(src, 'colonies')
+    out_dir = _layout_dir(src, 'colonies')
     os.makedirs(out_dir, exist_ok=True)
     weights = _resolve_well_detector(settings)
     if settings.get('colony_detector'):
@@ -3679,7 +3680,7 @@ def _analyze_plaque_figures(settings, model_path):
     summary = None
     for folder in plaque_papers.figure_folders(settings['src']):
         part = plaque_papers.measure_figure_folder(
-            folder, os.path.join(settings['src'], 'plaque_figures'),
+            folder, _layout_dir(settings['src'], 'plaque_figures'),
             detector=detector,
             segmenter=model_path, segment=segment,
             imgsz=sizes or plaque_papers.DEFAULT_IMGSZ,
@@ -3748,7 +3749,7 @@ def count_phenotypes(settings):
 
     pivot_df.index = pivot_df.index.map(lambda x: f"{x[0]}_{x[1]}_{x[2]}")
 
-    output_dir = _layout_project(settings['src'])
+    output_dir = os.path.dirname(settings['src'])
     output_path = os.path.join(output_dir, 'phenotype_counts.csv')
 
     pivot_df.to_csv(output_path)

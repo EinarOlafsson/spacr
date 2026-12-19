@@ -274,27 +274,100 @@ CLASSIC_FOLDERS: Dict[str, Tuple[str, ...]] = {
     "qc": (REPORTS, "qc"),
     "data": (MEASUREMENTS, "data"),
     "datasets": (MEASUREMENTS, "datasets"),
+    # run records of Mask, and the artifact registry
+    "segmentation_batches.jsonl": (LOGS, "segmentation_batches.jsonl"),
+    "artifacts.db": (MEASUREMENTS, "artifacts.db"),
+    # outputs of the other modules whose name alone does not say where they go
+    "labels": (IMAGES, "labels", "large_sites"),
+    "tables": (MEASUREMENTS, "large_sites_tables"),
+    "resource_log": (LOGS, "resource_log"),
+    "settings.json": (SETTINGS, "large_sites_settings.json"),
+    "wells": (IMAGES, "wells"),
+    "colonies": (IMAGES, "colonies"),
+    "plaque_figures": (REPORTS, "plaque_figures"),
+    "spatial": (CACHE, "spatial"),
+    "streamed": (CACHE, "streamed"),
+    "cell_cycle": (CACHE, "cell_cycle"),
+    "illumination": (REPORTS, "illumination"),
 }
+
+#: Outputs of the other modules that follow one rule by their name: human
+#: files (``.csv``, ``.txt``, ``.pdf``, ``.png``, ``.html``) go to ``reports/``,
+#: run records (``.json``, ``.jsonl``) to ``measurements/run/``, and tables
+#: and result folders to ``measurements/``.
+ROUTED_OUTPUTS: Tuple[str, ...] = (
+    "chaining", "diagnostics", "cell_min_threshold.pdf",
+    "results.csv", "results_grna.csv", "results_gene.csv", "results_significant.csv",
+    "residual_panels_not_available.txt", "cell_cycle_labels", "merge_strategy_report.csv",
+    "spatial_mask_report.json", "feature_information.csv", "feature_information.png",
+    "feature_information.json", "umap_coords.csv", "clusters.csv", "cluster_hierarchy.csv",
+    "cluster_enrichment.csv", "cluster_medoids.csv", "layout_stability.csv",
+    "enrichment_control.json", "crops_display.json", "umap_provenance.json",
+    "mask_agreement.csv", "mask_step.json", "nucleus_diameter.json", "tiling_control.json",
+    "sites.csv", "agreement_well.csv", "modules", "sweep_trials.json", "sweep_results.csv",
+    "barcode_qc", "read_inputs.json", "annotated_reads.h5", "unique_combinations.csv",
+    "qc.csv", "threshold_sweep.csv", "reads_per_well.csv", "starved_wells.csv",
+    "position_effects.csv", "barcode_collisions.csv", "collision_summary.csv",
+    "threshold_recommendation.txt", "rename_log.csv", "result.csv", "feature_importance.csv",
+    "summary.txt", "manifest.json", "tracks", "motility_plots", "external_mask_import.json",
+    "sequencing", "column_map.csv")
+
+_HUMAN_SUFFIXES = (".csv", ".tsv", ".txt", ".pdf", ".png", ".html", ".svg")
+
+
+def _v2_parts(name: str) -> Tuple[str, ...]:
+    """The ``v2`` place of a classic folder or output file, relative to the project."""
+    if name in CLASSIC_FOLDERS:
+        return CLASSIC_FOLDERS[name]
+    if name not in ROUTED_OUTPUTS:
+        raise KeyError(name)
+    suffix = os.path.splitext(name)[1].lower()
+    if suffix in _HUMAN_SUFFIXES:
+        return (REPORTS, name)
+    if suffix in (".json", ".jsonl"):
+        return (MEASUREMENTS, RUN_FOLDER, name)
+    if name in ("diagnostics", "motility_plots", "barcode_qc"):
+        return (REPORTS, name)
+    return (MEASUREMENTS, name)
 
 
 def classic_dir(project: Any, name: str) -> str:
-    """A working folder of a classic module (:data:`CLASSIC_FOLDERS`).
+    """A working folder or output file of a classic module.
 
-    An existing ``<project>/<name>`` is used where it is (an older project);
-    otherwise the ``v2`` place in a ``v2`` project and ``<project>/<name>``
-    in a ``v1`` one. The path is joined to ``project`` as given, not
-    normalised; extra path parts are joined by the caller.
+    ``name`` is a key of :data:`CLASSIC_FOLDERS` or an entry of
+    :data:`ROUTED_OUTPUTS`. An existing ``<project>/<name>`` is used where it
+    is (an older project); otherwise the ``v2`` place in a ``v2`` project and
+    ``<project>/<name>`` in a ``v1`` one. The path is joined to ``project``
+    as given, not normalised; extra path parts are joined by the caller.
 
     :param project: the project folder.
-    :param name: a key of :data:`CLASSIC_FOLDERS`.
+    :param name: the folder or file name in a ``v1`` project.
     :raises KeyError: for another name.
     """
-    parts = CLASSIC_FOLDERS[name]
+    parts = _v2_parts(name)
     root = os.fspath(project)
     old = os.path.join(root, name)
-    if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
+    if os.path.exists(old) or not _is_v2_images(os.path.join(root, IMAGES)):
         return old
     return os.path.join(root, *parts)
+
+
+def classic_file(project: Any, name: str) -> str:
+    """:func:`classic_dir` for a file that is about to be written: the
+    folder that holds it in a ``v2`` project is made."""
+    path = classic_dir(project, name)
+    if path != os.path.join(os.fspath(project), name):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
+
+
+#: One rule for every routed name (:data:`CLASSIC_FOLDERS`, :data:`ROUTED_OUTPUTS`),
+#: ahead of the general patterns so the single table decides.
+_ROUTED_RULES: Tuple[Tuple[str, str, str], ...] = tuple(
+    (name, "/".join(_v2_parts(name)), MOVE)
+    for name in list(CLASSIC_FOLDERS) + list(ROUTED_OUTPUTS)
+    if name not in ("crops", "illumination"))
+LEGACY_MAP = _ROUTED_RULES + LEGACY_MAP
 
 
 def classic_project(folder: Any) -> str:

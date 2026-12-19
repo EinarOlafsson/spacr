@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 from .project_layout import run_file as _run_file
+from .project_layout import classic_dir as _layout_dir
 
 CLASSES = ("interphase", "g2_prophase", "prometaphase", "metaphase", "ana_telo_cyto",
            "telophase_daughters", "artefact")
@@ -1663,7 +1664,7 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
     if size > 0:
         from .tabular import write_table
 
-        folder = os.path.join(destination, "cell_cycle_labels", str(plate))
+        folder = os.path.join(_layout_dir(destination, "cell_cycle_labels"), str(plate))
         os.makedirs(folder, exist_ok=True)
         pending = build_label_queue(table.assign(model_stage=stages["model_stage"].to_numpy()),
                                     size, options["seed"])
@@ -1674,7 +1675,7 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
                   "pending": os.path.join(folder, "queue_pending.csv"),
                   "crop_root": _ph_merged_root(settings, destination),
                   "channels": settings.get("ops_cell_cycle_label_channels"),
-                  "labels": options["labels"] or os.path.join(destination, "cell_cycle_labels",
+                  "labels": options["labels"] or os.path.join(_layout_dir(destination, "cell_cycle_labels"),
                                                               "labels.csv")}
     counts = table["cell_cycle_stage"].value_counts().sort_index()
     figures = [(tr("DNA content per well, with the fitted G1, S and G2 and the gates"),

@@ -407,7 +407,8 @@ def looks_like_project(root: Any) -> bool:
     if os.path.isfile(os.path.join(project, _dm.ARCHIVE_MANIFEST_NAME)):
         return True
     from .artifacts import ARTIFACTS_DB_NAME
-    if os.path.isfile(os.path.join(project, ARTIFACTS_DB_NAME)):
+    from .project_layout import classic_dir
+    if os.path.isfile(classic_dir(project, ARTIFACTS_DB_NAME)):
         return True
     for state in module_states(project):
         if state.ran:

@@ -9,6 +9,7 @@ GPU when there is one and with the same maths on the CPU otherwise.
 from __future__ import annotations
 
 import json
+from .project_layout import classic_file as _layout_file
 import math
 import os
 import time
@@ -740,13 +741,13 @@ def _run_feature_screen(settings: Mapping[str, Any], report=None) -> Dict[str, A
     os.makedirs(destination, exist_ok=True)
     from .tabular import write_table
 
-    csv_path = os.path.join(destination, "feature_information.csv")
+    csv_path = _layout_file(destination, "feature_information.csv")
     write_table(result["table"], csv_path, canonicalise=False)
-    chart = os.path.join(destination, "feature_information.png")
+    chart = _layout_file(destination, "feature_information.png")
     _plot(result["table"], result["null"], result["items"], chart)
     summary = {**result["summary"], "greedy": result["greedy"],
                "mlp": result.get("mlp"), "table": csv_path, "chart": chart}
-    with open(os.path.join(destination, "feature_information.json"), "w",
+    with open(_layout_file(destination, "feature_information.json"), "w",
               encoding="utf-8") as handle:
         json.dump(summary, handle, indent=1, default=str)
     say(f"ops_feature_screen: {summary['new_columns']} new columns on "

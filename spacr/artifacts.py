@@ -421,7 +421,9 @@ def registry_path(project: Union[str, os.PathLike, None] = None) -> str:
             f"no project root given and {ARTIFACTS_DB_ENV} is not set, so "
             f"there is nowhere to keep the artifact registry")
     root = os.path.abspath(os.path.expanduser(os.fspath(project)))
-    return os.path.join(root, ARTIFACTS_DB_NAME)
+    from .project_layout import classic_file
+
+    return classic_file(root, ARTIFACTS_DB_NAME)
 
 
 def _artifact_id(project: str, module: str, kind: str, role: str, path: str,

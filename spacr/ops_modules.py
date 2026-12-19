@@ -40,6 +40,7 @@ with the ``clustering`` extra, ``pip install "spacr[clustering]"``.
 from __future__ import annotations
 
 import json
+from .project_layout import classic_dir as _layout_dir
 import os
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from .ops_settings import ops_setting
@@ -739,8 +740,8 @@ def run_module_phase(settings: Mapping[str, Any],
     genes = _read(os.path.join(source, "genes.parquet"))
     guides = _read(os.path.join(source, "guides.parquet"))
     columns = profile_columns(guides)
-    consensus_dir = os.path.join(source, "modules", "consensus")
-    atlas_dir = os.path.join(source, "modules", "atlas")
+    consensus_dir = os.path.join(_layout_dir(source, "modules"), "consensus")
+    atlas_dir = os.path.join(_layout_dir(source, "modules"), "atlas")
     os.makedirs(consensus_dir, exist_ok=True)
     os.makedirs(atlas_dir, exist_ok=True)
     outputs: Dict[str, str] = {}
@@ -788,4 +789,4 @@ def run_module_phase(settings: Mapping[str, Any],
     outputs["module_summary"] = target
     say(f"modules {key}: {sum(out['summary']['anchored_modules'].values())} anchored modules, "
         f"{out['summary']['stable_new_member_genes']} stable new member genes")
-    return {"folder": os.path.join(source, "modules"), "outputs": outputs, "summary": out["summary"]}
+    return {"folder": _layout_dir(source, "modules"), "outputs": outputs, "summary": out["summary"]}

@@ -61,6 +61,8 @@ disable ``save_h5`` unless those individual annotations are needed.
 import logging
 import os, gzip, re, time
 from .project_layout import reports_dir as _layout_reports_dir
+from .project_layout import classic_dir as _layout_dir
+from .project_layout import classic_file as _layout_file
 from collections.abc import Mapping
 import pandas as pd
 from multiprocessing import cpu_count, Queue, Process
@@ -1190,7 +1192,7 @@ def _run_barcode_qc(settings, dst, count_csv, qc_csv):
             'column_csv': settings.get('column_csv'),
             'grna_csv': settings.get('grna_csv'),
             'target_grnas_per_well': settings.get('target_grnas_per_well', 1),
-            'dst': os.path.join(dst, 'barcode_qc'),
+            'dst': _layout_dir(dst, 'barcode_qc'),
         })
         print(result.get('recommendation', ''))
         return result
@@ -1443,7 +1445,7 @@ def _write_read_inputs(dst, provenance):
         return None
     import json
 
-    path = os.path.join(dst, 'read_inputs.json')
+    path = _layout_file(dst, 'read_inputs.json')
     with open(path, 'w', encoding='utf-8') as handle:
         json.dump(provenance, handle, indent=2, sort_keys=True)
     return path
@@ -1608,9 +1610,9 @@ def generate_barecode_mapping(settings=None):
                     if mode == 'single':
                         key_mode = f"{key_mode}_{settings['single_direction']}"
                     dst = os.path.join(settings['src'], key_mode)
-                    hdf5_file = os.path.join(dst, 'annotated_reads.h5')
-                    unique_combinations_csv = os.path.join(dst, 'unique_combinations.csv')
-                    qc_csv_file = os.path.join(dst, 'qc.csv')
+                    hdf5_file = _layout_file(dst, 'annotated_reads.h5')
+                    unique_combinations_csv = _layout_file(dst, 'unique_combinations.csv')
+                    qc_csv_file = _layout_file(dst, 'qc.csv')
 
                     print(f'Analyzing reads from sample {key}')
 

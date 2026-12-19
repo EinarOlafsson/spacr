@@ -42,6 +42,7 @@ from __future__ import annotations
 import importlib
 import importlib.metadata
 import json
+from .project_layout import classic_file as _layout_file
 import os
 import sqlite3
 from dataclasses import dataclass, field
@@ -1059,7 +1060,7 @@ def rank_feature_importance(model: Any, x: pd.DataFrame, y: Any, *,
     if destination:
         root = os.path.abspath(os.path.expanduser(str(destination)))
         os.makedirs(root, exist_ok=True)
-        csv_path = os.path.join(root, "feature_importance.csv")
+        csv_path = _layout_file(root, "feature_importance.csv")
         from .tabular import write_table
 
         write_table(table, csv_path)
@@ -1136,7 +1137,7 @@ def write_surrogate_result(result: SurrogateResult,
          result.feature_distributions)
     _csv("family_importance", "feature_family_importance.csv",
          result.family_importance)
-    summary_path = os.path.join(root, "summary.txt")
+    summary_path = _layout_file(root, "summary.txt")
     with open(summary_path, "w", encoding="utf-8") as handle:
         handle.write(result.summary())
         handle.write("\n")
@@ -1164,7 +1165,7 @@ def write_surrogate_result(result: SurrogateResult,
             result.shap_values.index.astype(str).tolist()
             if not result.shap_values.empty else []),
     }
-    manifest_path = os.path.join(root, "manifest.json")
+    manifest_path = _layout_file(root, "manifest.json")
     with open(manifest_path, "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, indent=2, sort_keys=True, default=str)
     paths["manifest"] = manifest_path

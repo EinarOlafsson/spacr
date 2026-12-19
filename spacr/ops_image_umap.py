@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 from .project_layout import classic_dir as _layout_dir
+from .project_layout import classic_file as _layout_file
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -880,30 +881,30 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
         coords = pd.concat([coords, pd.DataFrame({
             "name": guide_names, "kind": "guide", "x": guide_xy[:, 0], "y": guide_xy[:, 1],
             "cluster": -1, "control": is_control(guide_names)})], ignore_index=True)
-    write_table(coords, os.path.join(dst, "umap_coords.csv"), canonicalise=False)
+    write_table(coords, _layout_file(dst, "umap_coords.csv"), canonicalise=False)
     write_table(pd.DataFrame({"gene": names, "cluster": labels, "control": control}),
-                os.path.join(dst, "clusters.csv"), canonicalise=False)
+                _layout_file(dst, "clusters.csv"), canonicalise=False)
 
     levels = [int(v) for v in s["ops_umap_hierarchy_levels"]]
     hierarchy, z = cluster_hierarchy(rows[~control], labels[~control],
                                      method=s["ops_umap_hierarchy_method"], levels=levels)
-    write_table(hierarchy, os.path.join(dst, "cluster_hierarchy.csv"), canonicalise=False)
+    write_table(hierarchy, _layout_file(dst, "cluster_hierarchy.csv"), canonicalise=False)
 
     sets, set_record = label_sets(s["ops_umap_label_sources"],
                                   s.get("ops_umap_reference_dir") or s.get("ops_reference_dir"))
     enrich_kwargs = {"test": s["ops_umap_enrichment_test"], "q": float(s["ops_umap_label_q"])}
     enrichment, chosen = enrich_clusters(names, labels, sets, **enrich_kwargs)
-    write_table(enrichment, os.path.join(dst, "cluster_enrichment.csv"), canonicalise=False)
+    write_table(enrichment, _layout_file(dst, "cluster_enrichment.csv"), canonicalise=False)
     real = sum(1 for term, _ in chosen.values() if term != "unlabelled")
     shuffled = shuffled_label_control(names, labels, sets, seed=int(s["ops_umap_shuffle_seed"]),
                                       **enrich_kwargs)
     control_record = {"labelled_clusters": real, "labelled_clusters_shuffled": shuffled,
                       "clusters": int(len(chosen)), "shuffle_seed": int(s["ops_umap_shuffle_seed"])}
-    with open(os.path.join(dst, "enrichment_control.json"), "w", encoding="utf-8") as handle:
+    with open(_layout_file(dst, "enrichment_control.json"), "w", encoding="utf-8") as handle:
         json.dump(control_record, handle, indent=2, sort_keys=True)
 
     stability = layout_stability(rows, labels, s, [int(v) for v in s["ops_umap_stability_seeds"]])
-    write_table(stability, os.path.join(dst, "layout_stability.csv"), canonicalise=False)
+    write_table(stability, _layout_file(dst, "layout_stability.csv"), canonicalise=False)
 
     top = min(levels)
     targeting = names[~control]
@@ -950,7 +951,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
                    "fixed": s.get("ops_umap_display_range"), "crops_pooled": len(pooled),
                    "crop_px": crop_px, "note": "raw crops, no per-crop stretch; one range per "
                                                "channel shared by every crop shown"}
-        with open(os.path.join(dst, "crops_display.json"), "w", encoding="utf-8") as handle:
+        with open(_layout_file(dst, "crops_display.json"), "w", encoding="utf-8") as handle:
             json.dump(display, handle, indent=2, sort_keys=True)
         for group, items in raw.items():
             write_medoid_crops(dst, group, items)
@@ -961,7 +962,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
             for ids in medoids["cell_ids"]]
     else:
         panels = {g: {"images": []} for g in groups}
-    write_table(medoids, os.path.join(dst, "cluster_medoids.csv"), canonicalise=False)
+    write_table(medoids, _layout_file(dst, "cluster_medoids.csv"), canonicalise=False)
 
     for group in panels:
         members = sorted(c for c, g in group_of.items() if g == group)
@@ -1009,7 +1010,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "clusters": cluster_record, "label_sets": set_record,
         "enrichment_control": control_record, "note": LAYOUT_NOTE,
     }
-    with open(os.path.join(dst, "umap_provenance.json"), "w", encoding="utf-8") as handle:
+    with open(_layout_file(dst, "umap_provenance.json"), "w", encoding="utf-8") as handle:
         json.dump(provenance, handle, indent=2, sort_keys=True, default=str)
     return {"dst": dst, "clusters": int(len(chosen)), "labelled": real,
             "labelled_shuffled": shuffled, "groups": len(groups)}
