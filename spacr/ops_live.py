@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from .ops_settings import ops_setting
 
 import numpy as np
+from .project_layout import run_file as _run_file
 
 _STEPS: Tuple[str, ...] = ("align", "spots", "objects", "merge", "cluster",
                            "voyager3")
@@ -1745,7 +1746,7 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
         shutil.copy(rescued, live_rescued)
     elif os.path.isfile(live_rescued):
         os.remove(live_rescued)
-    maskpass = os.path.join(run, f"ops_maskpass_{ctx.well}.parquet")
+    maskpass = _run_file(run, f"ops_maskpass_{ctx.well}.parquet")
     if os.path.isfile(maskpass):
         shutil.copy(maskpass, os.path.join(str(ctx.folder),
                                            f"ops_maskpass_{ctx.well}.parquet"))

@@ -38,6 +38,7 @@ from .ops_field_cache import (cache_folder_exists, field_cache_sites,
                               load_field_cache)
 from .point_ownership import cell_ids, ownership_of
 from .project_layout import well_dir as _well_dir
+from .project_layout import reports_dir as _reports_dir
 
 #: The settings that reproduce "rule (a) + S2", the final decode rule of the
 #: decode-yield study (2026-11-07): 74.43 % of plate A's nuclei assigned at a
@@ -7436,7 +7437,7 @@ def _reported_fdr_scale(db, well, entered, method):
     """
     if method not in ('never', 'never+shuffle'):
         return float(entered)
-    path = os.path.join(os.path.dirname(os.path.abspath(db)), 'results', 'ops_decode',
+    path = os.path.join(_reports_dir(os.path.dirname(os.path.abspath(db))), 'ops_decode',
                         f'decode_fdr_{well}.json')
     if not os.path.isfile(path):
         return float(entered)
@@ -8295,7 +8296,7 @@ def run_compare_masks(settings: Mapping[str, Any], report: Optional[Any] = None)
             here_shuffled = shuffled[(shuffled["well"].astype(str) == well) & (shuffled["site"] == site)]
             pairs_shuf.append(_call_pairs(result["matches"], mine_calls, here_shuffled, key))
         say(f"compare_calls (mask_overlap): field {well}:{site}, {number} of {len(fields)}")
-    folder = os.path.join(root, "results", "ops_compare")
+    folder = os.path.join(_reports_dir(root), "ops_compare")
     os.makedirs(folder, exist_ok=True)
     per_site = pd.DataFrame(agreement)
     every_match = pd.concat(matches_all, ignore_index=True)

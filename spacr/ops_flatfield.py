@@ -50,6 +50,7 @@ import os
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from .project_layout import run_file as _run_file
 
 FLAT_BLOCK = 16
 FLAT_SIGMA = 6.0
@@ -1787,7 +1788,7 @@ def record_flat_md5(run_folder: str, info: Mapping[str, object]) -> Optional[dic
     """
     if not (info or {}).get("md5_record"):
         return None
-    path = os.path.join(run_folder, "illumination_md5.json")
+    path = _run_file(run_folder, "illumination_md5.json")
     now = {str(k).upper(): str(v) for k, v in dict(info.get("md5") or {}).items()}
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -2057,9 +2058,9 @@ def nucleus_table(settings: Mapping[str, object], plate: str, channel: str):
             frames.append(read_table(path, canonicalise=False, report=None))
     else:
         root = str(settings.get("dst_root") or "")
-        for path in sorted(glob.glob(os.path.join(root, "ops_maskpass_*.parquet"))):
+        for path in sorted(glob.glob(_run_file(root, "ops_maskpass_*.parquet"))):
             well = os.path.basename(path)[len("ops_maskpass_"):-len(".parquet")]
-            cells_path = os.path.join(root, f"ops_phenotype_cells_{well}.parquet")
+            cells_path = _run_file(root, f"ops_phenotype_cells_{well}.parquet")
             if not os.path.isfile(cells_path):
                 continue
             wanted = [c for c in ("site", "label", "nucleus_cy", "nucleus_cx", f"nucleus_{channel}_g")

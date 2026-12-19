@@ -61,6 +61,7 @@ import numpy as np
 import pandas as pd
 
 from .ops_settings import ops_setting
+from .project_layout import reports_dir as _reports_dir
 
 #: The message when the clustering extra is missing.
 CLUSTERING_MISSING_MESSAGE = (
@@ -2046,7 +2047,7 @@ def cluster_sweep_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFram
     scored = (read_table(str(gene_list), canonicalise=False, report=None)["gene"].astype(str).to_numpy()
               if gene_list else names[~_is_control(names, prefix)])
     refs = sweep_references(reference_dir)
-    out_dir = os.path.join(folder, "results", "ops_clusters")
+    out_dir = os.path.join(_reports_dir(folder), "ops_clusters")
     os.makedirs(out_dir, exist_ok=True)
     outputs: Dict[str, str] = {}
     partitions: Dict[Tuple[str, int, float], np.ndarray] = {}
@@ -4586,7 +4587,7 @@ def cluster_consensus_phase(settings: Mapping[str, Any], genes: Optional[pd.Data
     say = report or (lambda text: None)
     data = _guide_inputs(settings, genes, guides)
     options = _consensus_options(settings, int(data["mask"].sum()))
-    out_dir = os.path.join(folder, "results", "ops_clusters")
+    out_dir = os.path.join(_reports_dir(folder), "ops_clusters")
     os.makedirs(out_dir, exist_ok=True)
     if options.mode == "pairs":
         phases = _pairs_inputs(settings, data, options.view_columns)
@@ -4819,7 +4820,7 @@ def cluster_bench_test_phase(settings: Mapping[str, Any], genes: Optional[pd.Dat
     mask, k = data["mask"], consensus.k
     reference = calibrated_reference(data["order"][mask], sweep_references(reference_dir), options.half)
     nulls: Dict[Tuple[int, ...], Dict[str, Any]] = {}
-    out_dir = os.path.join(folder, "results", "ops_clusters")
+    out_dir = os.path.join(_reports_dir(folder), "ops_clusters")
     os.makedirs(out_dir, exist_ok=True)
 
     def replicate(arm: str, r: int, copy: Optional[int] = None) -> Tuple[np.ndarray, Dict[str, Any]]:

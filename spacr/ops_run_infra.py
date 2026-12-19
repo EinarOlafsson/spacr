@@ -48,6 +48,8 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Seque
 
 import numpy as np
 from .project_layout import well_dir as _well_dir
+from .project_layout import run_file as _run_file
+from .project_layout import reports_dir as _reports_dir
 
 #: The archive verification modes ``ops_archive_verify`` may name.
 ARCHIVE_VERIFY_MODES = ("md5", "size")
@@ -871,7 +873,7 @@ def write_stress_report(destination: str, rows: Sequence[Mapping[str, Any]]
 
     from .tabular import write_table
 
-    folder = os.path.join(destination, "results", "ops_stress")
+    folder = os.path.join(_reports_dir(destination), "ops_stress")
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, "stress_test.csv")
     write_table(pd.DataFrame(list(rows), columns=list(STRESS_COLUMNS)), target,
@@ -928,11 +930,11 @@ def _paths(destination: str, well: str) -> Dict[str, str]:
 
     return {"cells": engine._ph_cells_path(destination, well),
             "rescued": engine._ph_rescued_path(destination, well),
-            "fragments": os.path.join(destination, f"ops_nucleus_fragments_{well}.parquet"),
+            "fragments": _run_file(destination, f"ops_nucleus_fragments_{well}.parquet"),
             "maskpass": engine._ph_maskpass_path(destination, well),
             "ownership": engine._ph_ownership_path(destination, well),
             "cross_field": engine._ph_cross_field_path(destination, well),
-            "cross_field_edges": os.path.join(
+            "cross_field_edges": _run_file(
                 destination, f"ops_cross_field_edges_{well}.parquet"),
             "cross_field_placements": engine._ph_owner_placements_path(destination, well),
             "missing": engine._ph_missing_path(destination, well),
@@ -1521,7 +1523,7 @@ def record_refill_mitotic(destination: str, well: str,
                 return True
         return False
 
-    path = os.path.join(destination, engine.RUN_RECORD)
+    path = _run_file(destination, engine.RUN_RECORD)
     record = engine.read_run_record(destination) or {}
     if not stamp(record.get("refills")):
         return
@@ -1584,7 +1586,7 @@ def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
                               result.get("seams_reowned") or []]
     entry["mitotic_scale"] = result.get("mitotic_scale", "none")
     entry["allow_code_mismatch_used"] = bool(result["code_mismatch"])
-    path = os.path.join(destination, engine.RUN_RECORD)
+    path = _run_file(destination, engine.RUN_RECORD)
     record = engine.read_run_record(destination) or {}
     record.setdefault("refills", []).append(entry)
     _atomic_json(path, record, indent=1, sort_keys=False, default=str,

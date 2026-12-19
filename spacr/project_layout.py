@@ -45,7 +45,7 @@ __all__ = [
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
     "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize",
-    "well_dir", "wells_dir", "WELLS",
+    "well_dir", "wells_dir", "WELLS", "run_file", "RUN_FOLDER", "REPORT_SUFFIXES", "reports_dir",
 ]
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
@@ -193,6 +193,31 @@ def _marked_v2(folder: str) -> bool:
 
 #: The folder of the per-well folders under ``measurements/`` in ``v2``.
 WELLS = "wells"
+
+
+#: The folder of a ``v2`` run's own records and tables under ``measurements/``.
+RUN_FOLDER = "run"
+
+#: File suffixes of exports a reader opens outside spaCR: ``reports/ops`` in ``v2``.
+REPORT_SUFFIXES = (".csv", ".html", ".png", ".pdf", ".svg")
+
+
+def run_file(project: Any, name: str) -> str:
+    """Where an OPS run keeps one of its own files (:meth:`Layout.run_file`).
+
+    :param project: the run folder.
+    :param name: the file name, or a glob pattern or prefix of names.
+    """
+    return Layout.of(project).run_file(name)
+
+
+def reports_dir(project: Any) -> str:
+    """The report folder of a project (:meth:`Layout.reports`): ``results``
+    in ``v1``, ``reports`` in ``v2``.
+
+    :param project: the project or run folder.
+    """
+    return Layout.of(project).reports()
 
 
 def well_dir(project: Any, well: Any) -> str:
@@ -518,6 +543,23 @@ class Layout:
         """
         return self._at(*self.wells_folder_parts(), str(well))
 
+    def run_file(self, name: str) -> str:
+        """Where an OPS run keeps one of its own files: the run folder in
+        ``v1``; in ``v2`` an export (:data:`REPORT_SUFFIXES`) goes to
+        ``reports/ops/`` and every other file (tables, records) to
+        ``measurements/run/``, which is made when missing.
+
+        :param name: the file name, or a glob pattern or prefix of names.
+        """
+        name = str(name)
+        if not self.is_v2:
+            return self._at(name)
+        parts = ((REPORTS, "ops") if name.lower().endswith(REPORT_SUFFIXES)
+                 else (MEASUREMENTS, RUN_FOLDER))
+        folder = self._at(*parts)
+        os.makedirs(folder, exist_ok=True)
+        return os.path.join(folder, name)
+
     def wells_folder_parts(self) -> Tuple[str, ...]:
         """The folder holding the per-well folders, relative: none in ``v1``,
         ``measurements/wells`` in ``v2``."""
@@ -670,10 +712,26 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
         first = relative.split("/")[0]
         if action == "stay" and "/" in relative and first in wells:
             target, action = "/".join((MEASUREMENTS, WELLS, relative)), "move"
+        elif action == "stay" and _is_run_file(full, relative):
+            target, action = _run_target(relative), "move"
         rows.append({"source": relative, "target": target, "kind": kind,
                      "files": len(files), "bytes": size, "md5": digest,
                      "action": action})
     return rows
+
+
+def _is_run_file(full: str, relative: str) -> bool:
+    """True for a file an OPS run keeps at the root of a ``v1`` run folder
+    (:meth:`Layout.run_file` places it in ``v2``)."""
+    return ("/" not in relative and os.path.isfile(full)
+            and (relative.startswith("ops_") or relative == "illumination_md5.json"))
+
+
+def _run_target(name: str) -> str:
+    """The ``v2`` place of a run file, relative (:meth:`Layout.run_file`)."""
+    if name.lower().endswith(REPORT_SUFFIXES):
+        return f"{REPORTS}/ops/{name}"
+    return f"{MEASUREMENTS}/{RUN_FOLDER}/{name}"
 
 
 def _moves(source: str, target: str, kind: str) -> bool:

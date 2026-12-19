@@ -172,7 +172,8 @@ def test_move_plan_places_every_entry_and_moves_nothing(tmp_path):
     assert rows["A1/phenotype_cells/site-1.parquet"]["target"] == "measurements/wells/A1/phenotype_cells/site-1.parquet"
     assert rows["A1/ops_report.json"]["target"] == "measurements/wells/A1/ops_report.json"
     assert rows["A1/phenotype_rescue/rescue.ome.zarr"]["target"] == "images/labels/rescue/A1.ome.zarr"
-    assert rows["ops_phenotype_cells_A1.parquet"]["target"] == "measurements:ops_phenotype_cells"
+    assert rows["ops_phenotype_cells_A1.parquet"]["target"] == "measurements/run/ops_phenotype_cells_A1.parquet"
+    assert rows["ops_genes_P1.csv"]["target"] == "reports/ops/ops_genes_P1.csv"
     assert rows["ops_genes_P1.csv"]["kind"] == pl.REPORT
     assert rows["results"]["target"] == "reports"
     assert rows["measurements"]["kind"] == pl.KEEP

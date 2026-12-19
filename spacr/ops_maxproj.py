@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from .ops_settings import ops_setting
+from .project_layout import reports_dir as _reports_dir
 
 SIMILARITY_GRID = np.linspace(-1.0, 1.0, 4001)
 SCORE_GRID = np.linspace(-12.0, 12.0, 4801)
@@ -624,7 +625,7 @@ def cluster_maxproj_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFr
         labels = np.asarray(consensus["labels"])
     shares, kinds = label_clusters_by_view(labels, graph, result["view"], views, result["scores"],
                                            result["null_counts"], len(columns), options.edge_p)
-    out_dir = os.path.join(folder, "results", "ops_maxproj")
+    out_dir = os.path.join(_reports_dir(folder), "ops_maxproj")
     os.makedirs(out_dir, exist_ok=True)
     outputs: Dict[str, str] = {}
     outputs["views"] = write_table(pd.DataFrame(

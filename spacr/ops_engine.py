@@ -40,6 +40,8 @@ from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
 
 import numpy as np
 from .project_layout import well_dir as _well_dir, wells_dir as _wells_dir
+from .project_layout import run_file as _run_file
+from .project_layout import reports_dir as _reports_dir
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -477,7 +479,7 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     passed to :func:`run_ops` and :func:`code_stamp`. The last 50 runs are
     kept; a field refill reads the latest that ran its phases.
     """
-    path = os.path.join(destination, RUN_RECORD)
+    path = _run_file(destination, RUN_RECORD)
     record = read_run_record(destination) or {}
     runs = list(record.get("runs") or [])
     plain = json.loads(json.dumps(dict(settings), default=str))
@@ -496,7 +498,7 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
 
 def read_run_record(destination: str) -> Optional[Dict[str, Any]]:
     """The run record of a run folder, or None when it has none (item 1143d)."""
-    path = os.path.join(destination, RUN_RECORD)
+    path = _run_file(destination, RUN_RECORD)
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
@@ -9312,7 +9314,7 @@ def _ph_collect_fragments(mask_dir: str, destination: str, well: str,
     frames = [pd.read_parquet(p) for p in parts if os.path.isfile(p)]
     frame = (pd.concat(frames, ignore_index=True) if frames else
              pd.DataFrame(columns=_PH_FRAGMENT_COLUMNS))
-    path = os.path.join(destination, f"ops_nucleus_fragments_{well}.parquet")
+    path = _run_file(destination, f"ops_nucleus_fragments_{well}.parquet")
     _ph_write_root("ops_nucleus_fragments", frame, path, _PH_FRAGMENT_COLUMNS)
     return path
 
@@ -9811,12 +9813,12 @@ def _ph_cells_path(destination: str, well: str) -> str:
     folded into item 1138's one-copy plan (1138d); until then the phases
     that build the store read it.
     """
-    return os.path.join(destination, f"ops_phenotype_cells_{well}.parquet")
+    return _run_file(destination, f"ops_phenotype_cells_{well}.parquet")
 
 
 def _ph_missing_path(destination: str, well: str) -> str:
     """Where one well's fields missing from the source are recorded."""
-    return os.path.join(destination, f"ops_missing_fields_{well}.parquet")
+    return _run_file(destination, f"ops_missing_fields_{well}.parquet")
 
 
 #: The columns of ``ops_missing_fields_<well>.parquet`` (item 1143). A row
@@ -10030,12 +10032,12 @@ def _missing_rows_from_failed(plate: str, well: str,
 
 def _ph_ownership_path(destination: str, well: str) -> str:
     """Where one well's per-cell ownership flags are written."""
-    return os.path.join(destination, f"ops_ownership_{well}.parquet")
+    return _run_file(destination, f"ops_ownership_{well}.parquet")
 
 
 def _ph_fieldcheck_path(destination: str, well: str) -> str:
     """Where one well's per-field registration check is written."""
-    return os.path.join(destination, f"ops_fieldcheck_{well}.parquet")
+    return _run_file(destination, f"ops_fieldcheck_{well}.parquet")
 
 
 def _ph_touches_edge(values) -> np.ndarray:
@@ -10069,7 +10071,7 @@ _PH_OWNERSHIP_COLUMNS = (
 
 def _ph_maskpass_path(destination: str, well: str) -> str:
     """Where one well's per-cell mask pass table is written."""
-    return os.path.join(destination, f"ops_maskpass_{well}.parquet")
+    return _run_file(destination, f"ops_maskpass_{well}.parquet")
 
 
 #: The rules ``ops_ownership`` may name, the first being the default.
@@ -11008,7 +11010,7 @@ def _ph_build_final_maps(plate: str, phenotype_index, settings: Mapping[str, Any
             if waiting:
                 return {"status": WAITING_FOR_WELLS, "waiting_for": waiting}
             break
-    report_path = os.path.join(destination, f"ops_flatfield_objects_{plate}.json")
+    report_path = _run_file(destination, f"ops_flatfield_objects_{plate}.json")
     with _report_lock(folder + ".lock", waiting=tr(
             "{plate}: another run is building the flat-field maps in {folder}; this run waits for "
             "it and then uses them", plate=plate, folder=folder)):
@@ -15539,7 +15541,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     for name, table in (("guides", guides), ("genes", genes)):
         outputs[f"{name}_table"] = _ph_output_table(name, plate, tag)
         store_table(db, outputs[f"{name}_table"], table)
-        target = os.path.join(destination, f"ops_{name}_{plate}{tag}.csv")
+        target = _run_file(destination, f"ops_{name}_{plate}{tag}.csv")
         write_table(table, target, canonicalise=False)
         outputs[f"{name}_csv"] = target
     tvn_report = None
@@ -15595,10 +15597,10 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                 destination, f"{plate}{tag}", control_prefix)
             outputs.update(profile_report["outputs"])
         for name, table in (("guides", tvn_guides), ("genes", tvn_genes)):
-            target = os.path.join(destination, f"ops_{name}_{plate}{tag}_tvn.csv")
+            target = _run_file(destination, f"ops_{name}_{plate}{tag}_tvn.csv")
             write_table(table, target, canonicalise=False)
             outputs[f"{name}_tvn_csv"] = target
-            target = os.path.join(destination,
+            target = _run_file(destination,
                                   f"ops_{name}_{plate}{tag}_tvn.parquet")
             outputs[f"{name}_tvn_parquet"] = _ph_write_root(
                 f"ops_{name}_tvn", table, target, ())
@@ -15622,7 +15624,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             control_prefix=control_prefix)
         outputs.update(cluster_report["outputs"])
     if feature_qc:
-        target = os.path.join(destination,
+        target = _run_file(destination,
                               f"ops_feature_qc_{plate}{tag}.csv")
         write_table(pd.DataFrame(degenerate, columns=[
             "feature", "reason", "control_cells", "control_finite",
@@ -19874,7 +19876,7 @@ _PH_MITOTIC_SCALE_COLUMNS = (
 
 def _ph_mitotic_scale_path(destination: str, well: str) -> str:
     """Where one well's frozen mitotic scale is written (item 1207)."""
-    return os.path.join(destination, f"ops_mitotic_scale_{well}.parquet")
+    return _run_file(destination, f"ops_mitotic_scale_{well}.parquet")
 
 
 def _ph_read_mitotic_scale(destination: str, well: str):
@@ -22304,12 +22306,12 @@ _PH_CROSS_FIELD_CACHE = 160
 
 def _ph_cross_field_path(destination: str, well: str) -> str:
     """Where one well's cross-field ownership table is written."""
-    return os.path.join(destination, f"ops_cross_field_{well}.parquet")
+    return _run_file(destination, f"ops_cross_field_{well}.parquet")
 
 
 def _ph_cross_field_edges_path(destination: str, well: str) -> str:
     """Where one well's cross-field copy edges are written."""
-    return os.path.join(destination, f"ops_cross_field_edges_{well}.parquet")
+    return _run_file(destination, f"ops_cross_field_edges_{well}.parquet")
 
 
 def _ph_cross_field_policy(settings: Mapping[str, Any]) -> str:
@@ -24358,7 +24360,7 @@ def _ph_rescued_path(destination: str, well: str) -> str:
     merge and the aggregate without the per-copy table being read whole or
     rewritten.
     """
-    return os.path.join(destination, f"ops_phenotype_rescued_{well}.parquet")
+    return _run_file(destination, f"ops_phenotype_rescued_{well}.parquet")
 
 
 def _ph_rescued_sites(destination: str, well: str) -> set:
@@ -25197,7 +25199,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
     run_settings = ops_defaults(dict(settings or {}))
     options = _ph_cross_field_options(run_settings)
     if wells is None:
-        prefix = os.path.join(destination, "ops_cross_field_")
+        prefix = _run_file(destination, "ops_cross_field_")
         wells = sorted(
             os.path.basename(p)[len("ops_cross_field_"):-len(".parquet")]
             for p in glob.glob(prefix + "*.parquet")
@@ -25411,7 +25413,7 @@ def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
 def _ph_owner_placements_path(destination: str, well: str) -> str:
     """Where the field placements one ``ph_ownership`` pass used are written (item 1168)."""
-    return os.path.join(destination, f"ops_field_placements_{well}.parquet")
+    return _run_file(destination, f"ops_field_placements_{well}.parquet")
 
 
 def _ph_write_owner_placements(destination: str, well: str,
@@ -26552,7 +26554,7 @@ def _ph_owner_link_inherit(settings: Mapping[str, Any]) -> bool:
 
 def _ph_owner_link_conflicts_path(destination: str, well: str) -> str:
     """Where the merge lists the physical cells whose copies carry different links."""
-    return os.path.join(destination, f"ops_owner_link_conflicts_{well}.parquet")
+    return _run_file(destination, f"ops_owner_link_conflicts_{well}.parquet")
 
 
 #: Item 1208 report mode: how far, in stitched phenotype pixels, a linked
@@ -27280,7 +27282,7 @@ def _ph_read_stage(db: str, wells: Sequence[str]) -> Dict[str, Tuple[int, int]]:
     """
     from .tabular import read_table
 
-    folder = os.path.join(os.path.dirname(os.path.abspath(db)), "results",
+    folder = os.path.join(_reports_dir(os.path.dirname(os.path.abspath(db))),
                           "ops_decode")
     out = {}
     for well in wells:
@@ -27345,7 +27347,7 @@ def _ph_report(db: str, plate: str, wells: Sequence[str],
     from .tabular import write_table
 
     started = time.perf_counter()
-    folder = os.path.join(destination, "results", "ops_report")
+    folder = os.path.join(_reports_dir(destination), "ops_report")
     os.makedirs(folder, exist_ok=True)
     outputs = dict((aggregate or {}).get("outputs") or {})
     funnel = None
@@ -27497,10 +27499,10 @@ def _ph_profile_tables(name: str, table, destination: str, label: str,
     """
     from .tabular import write_table
 
-    target = os.path.join(destination, f"ops_{name}_{label}.csv")
+    target = _run_file(destination, f"ops_{name}_{label}.csv")
     write_table(table, target, canonicalise=False)
     outputs[f"{name}_csv"] = target
-    target = os.path.join(destination, f"ops_{name}_{label}.parquet")
+    target = _run_file(destination, f"ops_{name}_{label}.parquet")
     outputs[f"{name}_parquet"] = _ph_write_root("ops_profile", table, target, ())
 
 
@@ -27587,7 +27589,7 @@ def _ph_neighbour_effects(settings: Mapping[str, Any], cells, embedding, pcs: Se
         raise ValueError(tr(
             "ops_neighbour_receivers inactive needs ops_neighbour_active, the "
             "tables that say which genes have a phenotype of their own"))
-    folder = os.path.join(destination, "results", "ops_neighbours")
+    folder = os.path.join(_reports_dir(destination), "ops_neighbours")
     os.makedirs(folder, exist_ok=True)
     outputs: Dict[str, str] = {}
     frame = pd.concat([cells[["well", "site", "label", "sgRNA", "gene"]].reset_index(drop=True),
@@ -28545,7 +28547,7 @@ def run_ops(settings: Mapping[str, Any], *,
         with _report_lock(_ph_flat_folder(settings, destination) + ".lock"):
             out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
                                                 settings, destination, db)
-        with open(os.path.join(destination, f"ops_flatfield_{plate}.json"),
+        with open(_run_file(destination, f"ops_flatfield_{plate}.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_flatfield"], handle, indent=1, default=str)
     if "ph_flatfield_objects" in phases and not own_maps:
@@ -28577,7 +28579,7 @@ def run_ops(settings: Mapping[str, Any], *,
         out["ph_flatfield_objects"] = _ph_flatfield_objects(plate, chosen, registered_index,
                                                             settings, destination,
                                                             mask_folder=mask_folder)
-        with open(os.path.join(destination, f"ops_flatfield_objects_{plate}.json"),
+        with open(_run_file(destination, f"ops_flatfield_objects_{plate}.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_flatfield_objects"], handle, indent=1, default=str)
     archive_root = settings.get("ops_archive_root") or None
@@ -28844,7 +28846,7 @@ def run_ops(settings: Mapping[str, Any], *,
 
         out["ph_cell_cycle"] = run_cell_cycle_phase(db, plate, chosen, settings,
                                                     destination)
-        with open(os.path.join(destination, f"ops_ph_cell_cycle_{plate}.json"),
+        with open(_run_file(destination, f"ops_ph_cell_cycle_{plate}.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(out["ph_cell_cycle"], handle, indent=1, default=str)
     if "aggregate" in phases:
@@ -28852,7 +28854,7 @@ def run_ops(settings: Mapping[str, Any], *,
                                          destination,
                                          keep_cells="ph_tables" in phases)
         out["aggregate"]["peak_rss_gb"] = _peak_rss_gb()
-        with open(os.path.join(destination, f"ops_aggregate_{plate}.json"),
+        with open(_run_file(destination, f"ops_aggregate_{plate}.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(out["aggregate"], handle, indent=1, default=str)
     if "ph_tables" in phases:
@@ -28888,7 +28890,7 @@ def run_ops(settings: Mapping[str, Any], *,
                          "rows": len(rows)}
     for phase in ("ph_tables", "ph_crops", "store", "embedding", "report", "stress"):
         if phase in out:
-            with open(os.path.join(destination, f"ops_{phase}_{plate}.json"),
+            with open(_run_file(destination, f"ops_{phase}_{plate}.json"),
                       "w", encoding="utf-8") as handle:
                 json.dump(out[phase], handle, indent=1, default=str)
     from .project_layout import finish as _finish_layout

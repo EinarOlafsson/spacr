@@ -37,6 +37,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
+from .project_layout import reports_dir as _reports_dir
 
 #: The barcode layouts, the first being the default.
 _LAYOUTS = ("single", "combinatorial")
@@ -543,7 +544,7 @@ def _run_combinatorial_decode(settings: Mapping[str, Any],
     if cycles > pinned["cpg_sbs_cycles"]:
         raise ValueError(f"the layout reads cycles 1..{cycles}; cpg_sbs_cycles is "
                          f"{pinned['cpg_sbs_cycles']}")
-    folder = os.path.join(str(destination), "results", "ops_insitu")
+    folder = os.path.join(_reports_dir(str(destination)), "ops_insitu")
     os.makedirs(folder, exist_ok=True)
     rows, wells, paths = [], {}, {}
     for (plate, well, well_id), sites in index_built["index"].groupby(

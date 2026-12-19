@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
+from .project_layout import reports_dir as _reports_dir
 
 #: development pairs and groups below which the search refuses to run (a search with no known biology must not
 #: fall back to geometry)
@@ -621,7 +622,7 @@ def _sweep_resolution_record(folder: str, target: int) -> Tuple[Optional[float],
 
     :returns: ``(resolution, record)``; ``(None, None)`` when the sweep did not run.
     """
-    path = os.path.join(folder, "results", "ops_clusters", "sweep_summary.csv")
+    path = os.path.join(_reports_dir(folder), "ops_clusters", "sweep_summary.csv")
     if not os.path.isfile(path):
         return None, None
     from .tabular import read_table
@@ -711,7 +712,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
         [f"{n}@{h}" for n in wanted for h in ("SELECT", "REPORT") if _has(n, folder)], folder),
         "inputs": info_inputs, "settings": {k: v for k, v in settings.items() if str(k).startswith("ops_cluster_search_")}}
     run = str(settings.get("ops_profile_run") or settings.get("plate") or "A")
-    out_dir = os.path.join(str(dst_root), "results", "ops_clusters", "search", run)
+    out_dir = os.path.join(_reports_dir(str(dst_root)), "ops_clusters", "search", run)
     options["grid"]["brieflow_extra_param"], sweep_record = _sweep_resolution_record(
         str(dst_root), int(settings["ops_cluster_target_clusters"]))
     say(f"cluster search: {len(names)} genes, {info_inputs['control_rows']} control rows "

@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
+from .project_layout import run_file as _run_file
 
 CLASSES = ("interphase", "g2_prophase", "prometaphase", "metaphase", "ana_telo_cyto",
            "telophase_daughters", "artefact")
@@ -1681,7 +1682,7 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
                (tr("4N in mitosis (S1) and 2N daughter pairs (S2), each against its control"),
                 _checks_figure(cells, stages, dna_frame, fits, checks))]
     checks.attrs["s6_population_diagnostics"] = _s6_population_diagnostics(cells, dna_frame, fits)
-    report = _report_html(os.path.join(destination, f"ops_cell_cycle_report_{plate}.html"),
+    report = _report_html(_run_file(destination, f"ops_cell_cycle_report_{plate}.html"),
                           plate, checks, counts, union, notes, model["card"], figures)
     return {"cells": int(len(table)), "collapsed": union, "plate_collapsed": failed,
             "stages": {k: int(v) for k, v in counts.items()}, "notes": notes,

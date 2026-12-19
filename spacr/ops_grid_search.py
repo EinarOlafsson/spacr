@@ -44,6 +44,7 @@ import pandas as pd
 
 from .tabular import read_table, write_table
 from .ops_settings import ops_setting
+from .project_layout import reports_dir as _reports_dir
 
 #: The settings a grid may vary, with the type each value is read as.
 _GRID_KEYS: Dict[str, Callable[[Any], Any]] = {
@@ -701,7 +702,7 @@ def _run_grid_search(settings: Mapping[str, Any], *, settings_path: Optional[str
     folder = (os.path.dirname(os.path.abspath(settings_path)) if settings_path
               else os.path.join(str(settings["dst_root"]), "settings"))
     os.makedirs(folder, exist_ok=True)
-    work = os.path.join(str(settings["dst_root"]), "results", "ops_grid_search", run_id)
+    work = os.path.join(_reports_dir(str(settings["dst_root"])), "ops_grid_search", run_id)
     os.makedirs(work, exist_ok=True)
     say(f"grid search {run_id}: the default and {sum(1 for p in _grid_points(grid) if p)} grid "
         f"points on {len(tiles)} tiles ({', '.join(keys)})")

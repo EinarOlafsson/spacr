@@ -94,6 +94,8 @@ def _images_under_images(runs):
     assert (v2 / "images" / "crops.ome.zarr").is_dir()
     assert (v1 / "A1" / "ops_report.json").is_file() and not (v2 / "A1").exists()
     assert (v2 / "measurements" / "wells" / "A1" / "ops_report.json").is_file()
+    six = {"images", "measurements", "settings", "logs", "reports", "cache"}
+    assert set(os.listdir(v2)) - six == {"merged"}, sorted(os.listdir(v2))
     assert not glob.glob(str(v2 / "*.ome.zarr"))
     assert not glob.glob(str(v2 / "[!i]*" / "*.ome.zarr"))
 
@@ -110,11 +112,15 @@ def _store_tables_identical(runs):
 def _run_folder_tables_identical(runs):
     v1, v2 = runs
     names = sorted(os.path.basename(p) for p in glob.glob(str(v1 / "ops_*.parquet")))
-    assert names
-    assert names == sorted(os.path.basename(p) for p in glob.glob(str(v2 / "ops_*.parquet")))
+    assert names and not glob.glob(str(v2 / "ops_*"))
+    run = v2 / "measurements" / "run"
+    assert names == sorted(os.path.basename(p) for p in glob.glob(str(run / "ops_*.parquet")))
     for name in names:
-        pd.testing.assert_frame_equal(pd.read_parquet(v1 / name), pd.read_parquet(v2 / name),
+        pd.testing.assert_frame_equal(pd.read_parquet(v1 / name), pd.read_parquet(run / name),
                                       check_exact=True, obj=name)
+    exports = sorted(os.path.basename(p) for p in glob.glob(str(v1 / "ops_*.csv")))
+    assert exports and exports == sorted(
+        os.path.basename(p) for p in glob.glob(str(v2 / "reports" / "ops" / "ops_*.csv")))
 
 
 def _saved_crops_identical(runs):

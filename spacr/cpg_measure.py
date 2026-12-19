@@ -50,6 +50,7 @@ import pandas as pd
 
 from .checkpoint import _atomic_json
 from .qt.i18n import tr
+from .project_layout import reports_dir as _reports_dir
 
 #: How ``cpg_painting_frame_shift`` moves the painting images into the frame
 #: of the masks; the first is the default.
@@ -342,7 +343,7 @@ def run_cpg_measure(settings: Mapping[str, Any],
                                             template=settings.get("cpg_align_table") or None)
                   for site in sites}
         wells.append((plate, well, well_id, sites, shifts))
-    folder = os.path.join(destination, "results", "cpg_measure")
+    folder = os.path.join(_reports_dir(destination), "cpg_measure")
     os.makedirs(folder, exist_ok=True)
     result: Dict[str, Any] = {"tables": {}, "shifts": {}, "mode": mode, "cells": 0,
                               "border_cells": 0}

@@ -41,6 +41,7 @@ from .ops_settings import OPS_DEFAULTS, ops_setting
 
 import numpy as np
 import pandas as pd
+from .project_layout import reports_dir as _reports_dir
 
 #: Read statuses, in report order.
 READ_STATUSES = ("exact", "corrected", "ambiguous", "collision", "out_of_library")
@@ -3622,7 +3623,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
     if cycles > pinned["cpg_sbs_cycles"]:
         raise ValueError(f"the prefix needs cycles 1..{cycles}; cpg_sbs_cycles is "
                          f"{pinned['cpg_sbs_cycles']}")
-    folder = os.path.join(str(destination), "results", "ops_prefix")
+    folder = os.path.join(_reports_dir(str(destination)), "ops_prefix")
     os.makedirs(folder, exist_ok=True)
     write_table(library.collisions, os.path.join(folder, "library_prefix_collisions.csv"),
                 canonicalise=False)
@@ -4913,7 +4914,7 @@ def _run_fdr_sweep_phase(settings: Mapping[str, Any],
         n_cycles=chosen["ops_sbs_cycles"], cycle_mask=chosen["ops_cycle_mask"],
         collision=chosen["ops_prefix_collision"])
     inputs = _sweep_inputs(settings)
-    folder = os.path.join(str(destination), "results", "ops_prefix")
+    folder = os.path.join(_reports_dir(str(destination)), "ops_prefix")
     sites = [int(s) for s in inputs.get("sites") or []] or None
     methods = inputs.get("methods") or {
         "spacr": os.path.join(folder, "reads_*.parquet")}

@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
+from .project_layout import reports_dir as _reports_dir
 
 _PREPARED: contextvars.ContextVar = contextvars.ContextVar("cpg_full_prepared", default=None)
 
@@ -267,7 +268,7 @@ class Prepared:
                 "bbox_right": found["right"] + round(left),
                 "window_top": round(top), "window_left": round(left), "n_observations": 1}))
         objects = pd.concat(rows, ignore_index=True)
-        calls = read_table(os.path.join(destination, "results", "ops_prefix",
+        calls = read_table(os.path.join(_reports_dir(destination), "ops_prefix",
                                         f"cells_{self.plate}_{well}.csv"))
         calls = calls[calls["guide"].fillna("") != ""]
         if "decoy" in calls.columns:
