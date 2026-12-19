@@ -488,3 +488,30 @@ def test_the_cache_keeps_only_the_newest_sessions_and_forgetting_survives_a_brok
     ms._SESSIONS[("broken",)] = Broken()
     ms.forget_sessions()
     assert ms._SESSIONS == {}
+
+
+def test_reading_a_sealed_store_leaves_it_sealed_and_only_a_write_unseals_it(project, folder):
+    """A read-only open (a GUI browsing a finished run) must not unseal the store."""
+    from spacr.store_seal import is_sealed, seal
+
+    ms.write_rows(folder, "png_list", _crops(n=3))
+    ms.write_rows(folder, "cell", _cells(1, 2))
+    seal(folder)
+    assert is_sealed(folder)
+    before = ms.read(project, "cell")
+    conn = ms.connect(project, readonly=True)
+    assert len(conn.execute("SELECT * FROM cell").fetchall()) == 2
+    conn.close()
+    ms.forget_sessions()
+    assert is_sealed(folder)
+    assert ms.read(project, "cell").equals(before)
+
+    conn = ms.connect(project)
+    conn.execute("ALTER TABLE png_list ADD COLUMN label INTEGER")
+    conn.execute("UPDATE png_list SET label = 4 WHERE png_path = 'plate1_c1_1.png'")
+    conn.commit()
+    conn.close()
+    ms.forget_sessions()
+    assert not is_sealed(folder)
+    back = ms.read(project, "png_list").set_index("png_path")
+    assert back.loc["plate1_c1_1.png", "label"] == 4

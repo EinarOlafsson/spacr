@@ -549,7 +549,10 @@ def rewrite_table(project: str, table: str, wells: Mapping[tuple, Any], *,
     :returns: the rows written.
     """
     from . import store
+    from .store_seal import unseal
 
+    if os.path.isfile(os.path.join(project, store.CATALOG)):
+        unseal(project)  # only a write unseals; reading a sealed store leaves it sealed
     batches = {}
     for key in sorted(wells):
         value = wells[key]
@@ -1186,15 +1189,20 @@ class _Session:
     def __init__(self, project: str):
         """Open the store and make the SQL objects the old readers expect.
 
-        The session reads and edits the tables through its own connection,
-        so a sealed store (:mod:`spacr.store_seal`) is unsealed first.
+        The session reads a sealed store (:mod:`spacr.store_seal`) as it
+        is; only writing edits back (:func:`rewrite_table`) unseals it.
         """
         from . import store
-        from .store_seal import unseal
+        from .store_seal import is_sealed
 
-        unseal(project)
         self.project = project
         self.store = store.open(project, verify='none')
+        self._hold = None
+        if is_sealed(project):
+            # Reading needs the sealed catalog attached for as long as the
+            # session lives; the first write releases it and unseals.
+            self._hold = self.store._sealed_read()
+            self._hold.__enter__()
         self.store._build_all()
         self.db = self.store._conn
         self.lock = __import__('threading').RLock()
@@ -1249,6 +1257,34 @@ class _Session:
             self.tables.append(_WRITE_TICKETS_TABLE)
             self.materialized.add(_WRITE_TICKETS_TABLE)
         self._master()
+
+    @property
+    def sealed(self) -> bool:
+        """True while the session reads a sealed store (no write has unsealed it yet)."""
+        return self._hold is not None
+
+    def unseal_for_write(self) -> None:
+        """Unseal the store and rebuild this session over it: a write is about to happen.
+
+        Only a write unseals; nothing was edited yet, so the rebuilt session
+        loses nothing. Connections follow the session's new database.
+        """
+        from .store_seal import unseal
+
+        with _SESSION_LOCK, self.lock:
+            hold, self._hold = self._hold, None
+            if hold is not None:
+                hold.__exit__(None, None, None)
+            try:
+                self.store.close()
+            except Exception:
+                pass
+            unseal(self.project)
+            old = self.key
+            self.__init__(self.project)
+            self.key = _catalog_key(self.project)
+            _SESSIONS.pop(old, None)
+            _SESSIONS[self.key] = self
 
     def _run_status(self) -> None:
         """The ledger stamps of the project as a ``run_status`` table.
@@ -1537,10 +1573,14 @@ class _StoreCursor:
     def __init__(self, connection: '_StoreConnection'):
         """Bind to the connection's DuckDB cursor."""
         self.connection = connection
-        self._cursor = connection._db
         self.rowcount = -1
         self.lastrowid = None
         self.description = None
+
+    @property
+    def _cursor(self):
+        """The DuckDB cursor of the connection's current session."""
+        return self.connection._db
 
     def execute(self, sql: str, parameters=()):
         """Run one statement; a change marks the connection dirty."""
@@ -1603,11 +1643,18 @@ class _StoreConnection(__import__('sqlite3').Connection):
         self.project = project_of(db_path)
         self.readonly = readonly
         self._session = _session(self.project)
-        self._db = self._session.db.cursor()
+        self._cursors = (self._session.db, self._session.db.cursor())
         self._row_factory = None
         self._changes = 0
         self._dirty = False
         self._closed = False
+
+    @property
+    def _db(self):
+        """This connection's DuckDB cursor, over the session's current database."""
+        if self._cursors[0] is not self._session.db:
+            self._cursors = (self._session.db, self._session.db.cursor())
+        return self._cursors[1]
 
     @property
     def row_factory(self):
@@ -1673,6 +1720,8 @@ class _StoreConnection(__import__('sqlite3').Connection):
         if writes and self.readonly:
             raise sqlite3.OperationalError(
                 'attempt to write a readonly database')
+        if writes and self._session.sealed:
+            self._session.unseal_for_write()
         target = _WRITE_TARGET.match(text)
         if target is not None:
             name = target.group('name').strip('"')
