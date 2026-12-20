@@ -1574,7 +1574,8 @@ EMBEDDER_DEFAULTS: Dict[str, object] = {
         "embedder_batch_size", "embedder_device")}
 
 OPS_CATEGORIES: Dict[str, List[str]] = {
-    "GPU Memory α": ["mask_eval_batch_cap", "mask_batch_seed", "gpu_vram_budget_gb"],
+    "GPU Memory α": ["mask_eval_batch_cap", "mask_batch_seed", "gpu_vram_budget_gb",
+                     "ops_gpu_vram_cap_gb"],
     "OPS input": [
         "dst_root", "genotype_source", "phenotype_source", "ops_library",
         "ops_layout", "ops_phases", "ops_require_versions",
@@ -1598,7 +1599,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_stage_threads", "ops_ph_segment_overlap", "gpu_fields_in_flight",
         "ops_gpu_admission",
         "ops_gpu_idle_checks",
-        "ops_gpu_min_process_mib", "ops_gpu_vram_cap_gb",
+        "ops_gpu_min_process_mib",
         "ops_gpu_ignore_process_patterns", "ops_stress_report",
         "ops_feature_screen_device", "ops_ph_granularity_subsample",
     ],

@@ -73,11 +73,13 @@ python -m pip install --upgrade "spacr==1.6.0.1"
 - **Debian package**: spaCR 1.6 requires Python 3.11 or newer, and Ubuntu 22.04, on which the package is built, has Python 3.10. The build uses the system Python when it is 3.11 or newer, and otherwise a managed CPython 3.12 installed with uv. The package keeps the Ubuntu 22.04 and Debian 12 floor.
 - **Container smoke test**: The test read `measurements.db`, which 1.6.0.0 no longer writes. It now reads the measurement store.
 - **Installer acceptance checks**: The startup benchmark recorded `measurements.db` as the database path, and the acceptance workflows then found no file. It now records the store catalog `spacr.duckdb` when `measurements.db` does not exist.
+- **Newer PyTorch**: Saved TorchScript models load through one spaCR loader, so MitoNet and other TorchScript models still load on PyTorch versions that no longer offer `torch.jit.load` and `torch.jit.script` publicly.
 
 ### Documentation
 
 - README: the website badge is removed. The repository page links the website.
 - The settings flow page is regenerated. It lists `gpu_fields_in_flight`, `ops_cross_field_ownership` and `ops_cross_field_policy` with their consumers.
+- The installer archive page lists the 1.6.0.0 installers.
 
 ### Known limitations
 

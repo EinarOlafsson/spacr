@@ -39,7 +39,8 @@ def test_stage_messages_reach_the_real_log_in_swedish(window, monkeypatch, tmp_p
     destination = tmp_path / 'result {unchanged}'
 
     result = measure.measure_from_field_table(
-        table, {'save_png': False}, dst=str(destination), progress=window.progress.emit)
+        table, {'save_png': False, 'mask_image_format': 'npy'}, dst=str(destination),
+        progress=window.progress.emit)
 
     assert len(calls) == 1
     assert calls[0] == result['settings']

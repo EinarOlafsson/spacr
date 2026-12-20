@@ -4781,9 +4781,9 @@ class _InstanSegAdapter(_PrefixedAdapter):
                     f"no InstanSeg model called {model!r}: it is not one of "
                     f"{', '.join(_INSTANSEG_MODELS)}, and no TorchScript "
                     f"file is there.")
-            import torch
+            from .model_zoo import _load_torchscript
 
-            network = torch.jit.load(path, map_location="cpu")
+            network = _load_torchscript(path, map_location="cpu")
         self._model = instanseg_class(network, device=device, verbosity=0)
 
     def _pixel_size(self, diameter):

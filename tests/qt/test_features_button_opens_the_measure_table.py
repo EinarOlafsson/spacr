@@ -292,8 +292,9 @@ def test_pressing_measure_writes_a_measure_project(qtbot, drawn, tmp_path):
     db_path = result["db_path"]
     assert result["db_exists"] is True
     assert measurement_store.store_native(db_path)
-    assert os.path.isdir(destination / "merged")
-    assert os.path.isdir(destination / "masks" / "cell_mask_stack")
+    # Since 5b44ff5402 the fields and their masks go into one fov.ome.zarr.
+    assert os.path.isdir(destination / "fov.ome.zarr")
+    assert not os.path.exists(destination / "merged")
 
     assert {"cell", "nucleus", "cytoplasm"} <= set(measurement_store.tables(db_path))
     assert len(measurement_store.read(db_path, "cell")) == 2
@@ -506,7 +507,7 @@ def test_src_shows_where_the_run_will_write_without_a_destination(qtbot,
 
     screen.inputs.dropEvent(_drop_event(_files(drawn)))
 
-    expected = os.path.join(str(drawn), "features", "merged")
+    expected = os.path.join(str(drawn), "features", "fov.ome.zarr")
     assert screen.derived_settings()['src'] == expected
     widget = screen._decided_widgets['src']
     assert not widget.isEnabled()

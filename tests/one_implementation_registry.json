@@ -143,7 +143,7 @@
     "measurements_db_path": {
       "description": "Building the project's measurements.db path by hand (one file structure).",
       "owners": ["spacr/ports.py", "spacr/store.py", "spacr/project_layout.py"],
-      "owner_function": "spacr.ports.paths(root).measurements_db (proposed)",
+      "owner_function": "spacr.project_layout.Layout (the project layout names its files)",
       "strings": ["measurements.db"],
       "covered_by": "contents of measurements/: unified store section 2.1; path helper: audit E6"
     },

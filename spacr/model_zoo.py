@@ -6494,15 +6494,32 @@ def mitonet_weights(dest: Any = None, download: bool = True,
     return path
 
 
-def _mitonet_model(path: Path, device: str) -> Any:
-    """The TorchScript network at ``path`` on ``device``, loaded once."""
+def _load_torchscript(path: Any, map_location: Any = None) -> Any:
+    """The TorchScript module saved at ``path``, on ``map_location``.
+
+    torch 2.16 dropped ``torch.jit.load`` from the public ``torch.jit``
+    namespace but still reads TorchScript files through
+    ``torch.jit._serialization.load``; older releases have both.
+
+    :param path: the TorchScript file.
+    :param map_location: the device to load onto, as ``torch.jit.load`` takes it.
+    :returns: the loaded module.
+    """
     import torch
 
+    loader = getattr(torch.jit, "load", None)
+    if loader is None:
+        from torch.jit._serialization import load as loader
+    return loader(str(path), map_location=map_location)
+
+
+def _mitonet_model(path: Path, device: str) -> Any:
+    """The TorchScript network at ``path`` on ``device``, loaded once."""
     key = f"{path}|{device}"
     with _MITONET_LOCK:
         model = _MITONET_MODELS.get(key)
         if model is None:
-            model = torch.jit.load(str(path), map_location=device).eval()
+            model = _load_torchscript(path, map_location=device).eval()
             _MITONET_MODELS[key] = model
     return model
 
