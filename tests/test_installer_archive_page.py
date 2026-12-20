@@ -468,22 +468,22 @@ def test_download_entry_points_match_the_published_release_catalog():
     repo_errors = [e for e in errors if e not in site_errors]
     assert not repo_errors, "\n".join(repo_errors)   # the repo page stays exact
     if site_errors:
-        # While a release is being published the live site is rebuilt after
-        # the release exists, so it may miss ONLY the newest release, and only
-        # for a bounded grace.  Anything else is still a failure.
-        import datetime
-        grace = datetime.timedelta(hours=48)
-        dated = [r for r in releases if r.get("published_at")]
-        newest = max(dated, key=lambda r: r["published_at"], default=None)
+        # The live site is rebuilt by the release workflow AFTER the release
+        # it describes is published, and that workflow requires this test to
+        # pass first. So while the repo version is newer than the newest
+        # published release (the next release is pending), the site may miss
+        # exactly that newest published release. Anything else still fails.
+        from packaging.version import Version
+        newest = max(releases, default=None, key=lambda r: Version(
+            str(r.get("tag_name") or "v0").lstrip("v")))
         lagging = False
         if newest is not None:
-            stamp = datetime.datetime.fromisoformat(
-                newest["published_at"].replace("Z", "+00:00"))
-            fresh = datetime.datetime.now(datetime.timezone.utc) - stamp < grace
+            pending = Version(helper.read_version(ROOT / "setup.py")) > Version(
+                str(newest.get("tag_name")).lstrip("v"))
             older = [r for r in releases if r is not newest]
             rest = helper.audit_installer_sources(ROOT, older, site_html=html)
-            lagging = fresh and not [e for e in rest
-                                     if e.startswith("Public website:")]
+            lagging = pending and not [e for e in rest
+                                       if e.startswith("Public website:")]
         assert lagging, "\n".join(site_errors)
 
 
