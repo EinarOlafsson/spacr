@@ -464,7 +464,27 @@ def test_download_entry_points_match_the_published_release_catalog():
     except OSError as error:
         pytest.skip(f"Publication endpoints unreachable: {error}")
     errors = helper.audit_installer_sources(ROOT, releases, site_html=html)
-    assert not errors, "\n".join(errors)
+    site_errors = [e for e in errors if e.startswith("Public website:")]
+    repo_errors = [e for e in errors if e not in site_errors]
+    assert not repo_errors, "\n".join(repo_errors)   # the repo page stays exact
+    if site_errors:
+        # While a release is being published the live site is rebuilt after
+        # the release exists, so it may miss ONLY the newest release, and only
+        # for a bounded grace.  Anything else is still a failure.
+        import datetime
+        grace = datetime.timedelta(hours=48)
+        dated = [r for r in releases if r.get("published_at")]
+        newest = max(dated, key=lambda r: r["published_at"], default=None)
+        lagging = False
+        if newest is not None:
+            stamp = datetime.datetime.fromisoformat(
+                newest["published_at"].replace("Z", "+00:00"))
+            fresh = datetime.datetime.now(datetime.timezone.utc) - stamp < grace
+            older = [r for r in releases if r is not newest]
+            rest = helper.audit_installer_sources(ROOT, older, site_html=html)
+            lagging = fresh and not [e for e in rest
+                                     if e.startswith("Public website:")]
+        assert lagging, "\n".join(site_errors)
 
 
 @pytest.mark.network
