@@ -80,6 +80,7 @@ python -m pip install --upgrade "spacr==1.6.0.1"
 - README: the website badge is removed. The repository page links the website.
 - The settings flow page is regenerated. It lists `gpu_fields_in_flight`, `ops_cross_field_ownership` and `ops_cross_field_policy` with their consumers.
 - The installer archive page lists the 1.6.0.0 installers.
+- The test of the live installer page accepts a site that misses only the newest published release while the next release is pending.
 
 ### Known limitations
 
