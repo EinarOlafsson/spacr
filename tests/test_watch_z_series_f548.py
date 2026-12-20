@@ -119,3 +119,6 @@ def test_projected_z_watch_matches_batch_mask_and_measure(tmp_path, real_pipelin
             combined / 'measurements/measurements.db', table)
     assert all((watched / name).read_bytes() == content
                for name, content in source_bytes.items())
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

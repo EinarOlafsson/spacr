@@ -542,3 +542,6 @@ def test_a_second_acquisition_of_one_stain_uses_the_one_stain_rule():
     entry = ops_engine._ph_file_inventory(files, spec)["files"]["A594@1"]
     assert (entry["set"], entry["stains"], entry["pair_target"]) == ("cross", "same", "A594")
     assert ops_engine._ph_register_rule("pc", spec) == ("ncc>=0.8", 0.8)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

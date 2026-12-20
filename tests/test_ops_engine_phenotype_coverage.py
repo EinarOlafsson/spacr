@@ -565,3 +565,6 @@ def test_aggregate_refuses_missing_inputs(tmp_path):
     with pytest.raises(ValueError, match="no phenotype cell table"):
         ops_engine._ph_aggregate(db, PLATE, ["A1"],
                                  {"ops_design": str(design)}, str(tmp_path))
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

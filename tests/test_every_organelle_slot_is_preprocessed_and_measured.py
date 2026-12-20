@@ -486,3 +486,6 @@ def test_measure_is_given_the_two_slots_the_run_has_and_no_others(
     assert not [key for key in keys
                 if key.startswith("organellec")], (
         "the saved settings carry a third slot the run never had")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

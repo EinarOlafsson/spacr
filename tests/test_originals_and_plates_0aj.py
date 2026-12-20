@@ -447,3 +447,6 @@ def test_the_gui_asks_before_it_splits_the_plates(tmp_path, qapp, monkeypatch):
     assert _tiffs(src) == sorted(names)
     one = {"src": str(tmp_path / "none"), "metadata_type": "cellvoyager"}
     assert AppScreen._confirm_plate_split(None, one) is True
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

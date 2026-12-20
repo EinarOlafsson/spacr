@@ -207,3 +207,6 @@ def test_the_explicit_npz_format_still_writes_npz(tiles, tmp_path):
     run = tmp_path / "run"
     base._run(run, tiles, ["A1"], phases=("ph_segment",), ops_ph_image_format="npz", **SETTINGS)
     assert len(list((run / "flatfield" / "build").rglob(f"{RAW}/site-*.npz"))) == 8
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

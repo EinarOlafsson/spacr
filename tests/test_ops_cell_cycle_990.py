@@ -583,3 +583,6 @@ def test_two_plates_give_a_plate_held_out_score():
     one = cc.train_cell_cycle_model(cells[cells["plate"] == "P1"], cells.loc[
         cells["plate"] == "P1", "stage"], seed=0, repeats=1, permutations=2)
     assert one["card"]["cv"]["plate_held_out"] is None
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

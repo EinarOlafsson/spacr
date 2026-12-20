@@ -160,3 +160,6 @@ def test_integer_cell_keys_are_distinct_and_range_checked():
         ops_run_infra.integer_cell_key(1, 1, 2 ** 24, 1)
     with pytest.raises(ValueError, match="labels below"):
         ops_run_infra.integer_cell_key(1, 1, 0, -1)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -252,3 +252,6 @@ def test_the_store_pass_keeps_the_genotype_of_a_run_without_aggregate(
     keys = _keys(folder, "cell")
     assert keys["gene"].notna().any() and keys["sgRNA"].notna().any()
     assert keys["mitotic"].notna().all()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -273,3 +273,6 @@ def test_render_value_writes_each_settings_value_as_python_source(subtests, tmp_
                 assert ast.literal_eval(rendered) == literal
     with subtests.test(msg="no coerced list at all is accepted"):
         assert macro._render_value(model, threader, "") == repr("<fitted model solo>")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

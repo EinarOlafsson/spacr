@@ -104,3 +104,6 @@ def test_keep_raw_off_deletes_the_tiles_of_a_verified_field(well):
     store = os.path.join(settings["dst_root"], "sbs", "fov.ome.zarr")
     assert len(_stored(store)) == 17
     assert not list(__import__("pathlib").Path(settings["genotype_source"]).rglob("*.tif"))
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

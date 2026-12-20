@@ -338,3 +338,6 @@ def test_default_ome_zarr_crops_give_watch_predictions(tmp_path, real_pipeline, 
     predicted = crop_predictions(source / 'spacr_watch')
     assert predicted is not None and len(predicted)
     assert predicted['cv_predictions'].notna().all()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

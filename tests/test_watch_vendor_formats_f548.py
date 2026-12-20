@@ -594,3 +594,5 @@ def test_a_lif_reader_without_frame_still_yields_each_declared_plane():
         plane = core._watch_vendor_plane(handles, '.', 'plate.lif', ('lif', 0, t, tile, z, c))
         assert np.array_equal(plane, image.data[t, tile, z, c])
     assert image.reads == 1, 'the whole image is decoded once per open reader'
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

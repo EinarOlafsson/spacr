@@ -266,3 +266,6 @@ def test_ready_fields_are_analysed_one_at_a_time(tmp_path):
     spans.sort()
     assert all(end <= later for (_start, end), (later, _end) in zip(spans, spans[1:]))
     assert os.path.isdir(tmp_path / 'spacr_watch' / 'fields' / 'platea')
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -269,3 +269,6 @@ def test_the_window_folder_and_its_settings():
         "elsewhere", "B2")
     assert ops_engine._objects_windows_folder(
         {"ops_objects_resume": False}, db, "B2") is None
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -428,3 +428,6 @@ def test_one_implementation_parses_the_second_acquisition_shift():
     assert shifters == {("ops_engine.py", "_ph_apply_transform")}, shifters
     assert {name for _file, name in spec_readers} <= _SPEC_SHIFT_FUNCTIONS, spec_readers
     assert all(file == "ops_engine.py" for file, _name in spec_readers)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

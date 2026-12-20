@@ -327,3 +327,6 @@ def test_the_record_folder_follows_the_project_layout(tmp_path):
     masks.rmdir()
     assert IS._remove_mask_run_records(project) and not Path(expected).exists()
     assert not IS._remove_mask_run_records(project)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

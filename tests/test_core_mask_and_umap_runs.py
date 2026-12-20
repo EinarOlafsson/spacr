@@ -414,3 +414,6 @@ def test_generate_image_umap_filters_rows_and_keeps_the_frame_aligned(
                 assert text in printed
             for text in unsaid:
                 assert text not in printed
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

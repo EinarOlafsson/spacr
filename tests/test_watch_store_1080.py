@@ -226,3 +226,6 @@ def test_an_old_watch_settings_file_keeps_npy_until_it_chooses(caplog):
     # a batch Make Masks file is never touched
     batch = {}
     assert not core._watch_replay_format(batch, 995) and not batch
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

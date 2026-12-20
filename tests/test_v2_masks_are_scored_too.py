@@ -220,3 +220,6 @@ def test_a_plain_mask_in_a_mapping_still_works():
     mask = np.zeros((32, 32), int)
     mask[4:12, 4:12] = 1
     assert len(score_masks({"f1": mask}, object_type="cell")) == 1
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

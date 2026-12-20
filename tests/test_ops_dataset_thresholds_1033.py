@@ -636,3 +636,6 @@ def test_the_guard_helper_is_the_one_the_target_gain_rule_uses():
     boot[:, 1, 2, 0] = 5.0
     rise_hi, ok = ops_decode._split_rise_guard(boot, (1, 1, 0), 0.1, (2, 3, 1))
     assert ok[0, 0, 0] and not ok[1, 2, 0] and rise_hi[1, 2, 0] == pytest.approx(5.0)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -553,3 +553,6 @@ def test_an_empty_corner_passes_and_a_field_with_an_empty_fifth_is_refused(
             _run(run, tiles, ["A1"], **settings)
     with pytest.raises(ValueError, match="within reach of the fit, which needs 6"):
         _run(tmp_path / "old", tiles, ["A1"], **{**settings, "ops_flatfield_min_objects": 0})
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

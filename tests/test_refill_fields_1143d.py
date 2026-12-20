@@ -269,3 +269,6 @@ def test_a_folder_without_a_record_refills_from_settings_and_says_so(phenotype_p
     with pytest.raises(ops_refill.CodeStampMismatch, match="--code-stamp"):
         ops_refill.refill_fields(str(lost), "A1", fields=[1], dry_run=True,
                                  settings_path=str(settings), code_stamp="0000000")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

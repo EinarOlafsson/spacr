@@ -83,3 +83,6 @@ def test_two_processes_on_two_wells_lose_nothing(tmp_path):
         report = json.loads(_report(tmp_path, well).read_text())
         assert report["well"] == well
         assert "ph_flatfield" in report
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

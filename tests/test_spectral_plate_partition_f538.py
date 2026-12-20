@@ -1372,3 +1372,6 @@ def test_qc_journal_failures_add_context_without_replacing_the_real_child_error(
     assert record['complete'] is record['aggregate_complete'] is False
     assert (root / 'qc').read_bytes() == b'an existing file owns this destination'
     _unchanged(inputs)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

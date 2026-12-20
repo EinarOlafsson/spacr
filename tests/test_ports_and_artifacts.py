@@ -1216,3 +1216,6 @@ def test_problem_severities_come_from_validate():
     readiness = ports.check_ready("measure", {})
     assert all(p.severity in (ERROR, WARNING) for p in readiness.problems)
     assert readiness.errors[0].is_error
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

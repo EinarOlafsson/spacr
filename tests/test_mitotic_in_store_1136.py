@@ -298,3 +298,6 @@ def test_dry_run_reports_per_well_fractions(old_store, capsys):
     out = capsys.readouterr().out
     assert "mitotic fraction" in out
     assert _hashes(folder) == first
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

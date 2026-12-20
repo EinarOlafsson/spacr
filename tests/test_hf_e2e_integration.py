@@ -373,3 +373,6 @@ def test_hf_e2e_annotate_screen_opens(_prepared_workspace, qtbot):
     if hasattr(scr, "apply_settings_dict"):
         scr.apply_settings_dict({"src": str(dataset)})
     assert scr.isEnabled()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

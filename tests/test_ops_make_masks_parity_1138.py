@@ -181,3 +181,6 @@ def test_the_values_written_are_the_same(both):
     assert set(masks) == {"nuclei", "cells", "nuclei_raw", "cells_raw"}
     assert masks["cells"].dtype == np.uint32
     assert np.array_equal(masks["cells"], both["labels"]["cell"])
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -1382,3 +1382,6 @@ def test_a_placement_that_fails_after_one_that_worked_leaves_no_fields_behind(wo
     assert lost["notes"] and lost["notes"][0].startswith("phenotype placement:")
     again = ops_live._run_step(form, "align", {})
     assert len(again["fields"]) == 5, "the seed places them again"
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -229,3 +229,6 @@ def test_the_store_reader_matches_the_engine(two_acquisitions):
                                               "A1", settings)
     assert mine == {0: engine[0]} and engine[1]["dx"] == 0
     assert store_inf_repair._secondary_by_site(None, shifts["A1"]) == {}
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

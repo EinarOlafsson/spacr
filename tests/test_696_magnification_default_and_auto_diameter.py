@@ -446,3 +446,6 @@ def test_diameter_failures_are_localized_without_changing_the_fallback(subtests,
         with subtests.test(**label), locale_cases.monkeypatch_scope() as case_monkeypatch:
             capsys.readouterr()
             _diameter_failures_are_localized_without_changing_the_fallback_case(monkeypatch=case_monkeypatch, capsys=capsys, **case)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

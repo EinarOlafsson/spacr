@@ -224,3 +224,6 @@ def test_v1_v2_mask_parity(_synthetic_pair):
     assert not low, (
         f"v1/v2 mask disagreement on {len(low)}/{len(scores)} field(s): "
         + "; ".join(f"field {i} ARI={a:.2f}" for i, a in low))
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

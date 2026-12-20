@@ -499,3 +499,6 @@ def test_stage_6_xgboost_per_measurement_category(_measured_workspace):
     # And the JSON artefacts should exist on disk.
     for cat, p in trained.items():
         assert p.exists() and p.stat().st_size > 20
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

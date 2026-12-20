@@ -113,3 +113,6 @@ def test_field_labels_match_the_npz_reference(tmp_path, models):
     assert reference[0] and reference[2]
     assert (tmp_path / "field" / "run" / "fov.ome.zarr" / "zarr.json").is_file()
     _compare(reference, other)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

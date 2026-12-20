@@ -187,3 +187,6 @@ def test_run_ops_runs_the_report_last(tmp_path):
                              phases=("aggregate", "report"))
     assert out["report"]["funnel"].endswith("funnel_per_well.csv")
     assert (tmp_path / f"ops_report_{PLATE}.json").is_file()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -105,3 +105,6 @@ def test_nested_map_real_preprocessing_and_measure_equal_flat_batch(converted, t
         assert _rows(batch / 'measurements/measurements.db', table) == _rows(
             watched / 'spacr_watch/measurements/measurements.db', table)
     assert all(path.read_bytes() == content for path, content in before.items())
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -243,3 +243,6 @@ def test_one_per_cell_keeps_the_larger_copy_even_when_the_owner_was_not_linked(
     kept, report = ops_engine._ph_cross_field_filter(other, str(tmp_path),
                                                      ["B2"], {})
     assert len(kept) == 1 and report["wells_without_ownership"] == ["B2"]
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

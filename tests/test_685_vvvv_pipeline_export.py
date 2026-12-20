@@ -548,3 +548,6 @@ def test_a_table_without_labels_is_ignored(tmp_path):
 
 
 pytestmark = pytest.mark.usefixtures("replay_old_settings")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

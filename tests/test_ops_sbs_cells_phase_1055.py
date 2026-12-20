@@ -170,3 +170,6 @@ def test_a_changed_mask_setting_refuses_and_the_rest_is_free(
         _run(stitched, tmp_path, monkeypatch, ("ph_measure",), batch_size=3)
     _run(stitched, tmp_path, monkeypatch, LATER)
     _run(stitched, tmp_path, monkeypatch, ("decode",), ops_read_threshold=20)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

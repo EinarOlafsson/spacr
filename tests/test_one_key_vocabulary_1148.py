@@ -218,3 +218,6 @@ def test_a_store_written_before_1008_reads_under_the_new_names(tmp_path):
     found = crop_rows(tmp_path, ["P1_A01_2_cell_6"])
     assert [r["object_label"] for r in found] == [6]
     assert np.isnan(float(found[0]["object_id"] if found[0]["object_id"] is not None else np.nan))
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

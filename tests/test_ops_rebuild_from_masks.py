@@ -103,3 +103,6 @@ def test_ph_tables_fills_the_gene_of_a_linked_cell_without_an_aggregate_table(me
     design = pd.read_csv(measured / "design.csv")
     assert set(linked["gene"]) <= set(design["gene_symbol"])
     assert keys.loc[keys["object_id"].isna(), "gene"].isna().all()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

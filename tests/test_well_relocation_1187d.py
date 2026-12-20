@@ -334,3 +334,6 @@ def test_a_failed_write_without_a_staged_file_still_raises(tmp_path, monkeypatch
     monkeypatch.setattr(wr.os, "replace", gone)
     with pytest.raises(OSError, match="vanished"):
         wr.write_record(run, "A2", nas, "plate")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

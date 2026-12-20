@@ -141,3 +141,6 @@ def test_hidden_companion_files_are_no_tiles_but_an_underscore_name_is(tmp_path)
     raw_integrity.require_intact_raw(raw_integrity.raw_files_in(str(tmp_path)))
     index = str(ops_engine._index_tiles(str(tmp_path)))
     assert "10X_c1_A1_DAPI_Site-0.tif" in index and "._" not in index
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

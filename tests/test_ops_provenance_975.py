@@ -240,3 +240,6 @@ def test_missing_packages_give_none_not_an_error(monkeypatch):
         assert ops_engine._software_versions()["cellpose"] is None
     finally:
         ops_engine._software_versions.cache_clear()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

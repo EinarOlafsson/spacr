@@ -820,3 +820,6 @@ def test_the_folded_page_runs_the_headless_entry_point():
     assert len(translated) == len(LANGUAGES) - 1, (
         "one translation per non-English UI language, or the folded page "
         "is headed in English")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

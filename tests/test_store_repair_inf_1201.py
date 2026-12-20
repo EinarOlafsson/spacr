@@ -289,3 +289,6 @@ def test_the_measuring_step_runs_in_this_process_too(planted, tmp_path):
     table = pd.read_parquet(written[0])
     assert table[MAX].max() == BRIGHT
     assert set(table["label"]) <= {c["label"] for c in cells}
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

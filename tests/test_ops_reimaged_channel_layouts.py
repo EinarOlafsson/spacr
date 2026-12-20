@@ -232,3 +232,6 @@ def test_a_missing_registered_reimage_does_not_cost_the_field(tmp_path, models):
     cells = _run(tmp_path, RE_IMAGED[0], ["GFP/20X_P_A1_GFP_Site-1.tif"])
     assert set(cells["site"]) == {0, 1}
     assert _gains(cells) == _expected(RE_IMAGED[0])
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

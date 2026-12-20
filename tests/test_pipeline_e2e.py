@@ -348,3 +348,6 @@ def test_apply_model_runs_on_generated_pngs(spacr_measure_run, tmp_path):
         f"predictions should be sigmoid probabilities in [0, 1]; got range "
         f"{probs.min()}..{probs.max()}"
     )
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

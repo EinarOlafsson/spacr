@@ -199,3 +199,6 @@ def test_a_run_of_an_earlier_version_is_completed_to_the_same_project(tmp_path, 
     for site in a:
         left, right = ops_engine._ph_read_masks(a[site]), ops_engine._ph_read_masks(b[site])
         assert set(left) == set(right) and all(np.array_equal(left[k], right[k]) for k in left)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

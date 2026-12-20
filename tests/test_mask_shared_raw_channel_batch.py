@@ -419,3 +419,6 @@ def test_rerun_with_new_channels_never_segments_planes_archived_for_an_earlier_r
         image = image[..., None] if image.ndim == 2 else image
         routed.setdefault(role, []).append([raw_plane(image[..., c]) for c in range(image.shape[-1])])
     assert routed == {'cell': [[3, 3]] * 2, 'nucleus': [[3]] * 2, 'pathogen': [[2]] * 2}
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

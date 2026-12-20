@@ -158,3 +158,6 @@ def test_an_unlinked_cell_is_cut_only_by_the_control_fraction(run, tmp_path, mon
 
 def test_a_project_without_a_field_store_has_no_stored_fields(tmp_path):
     assert crops_module._project_stored_fields(str(tmp_path), "P", "A1", ["DAPI"]) == {}
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

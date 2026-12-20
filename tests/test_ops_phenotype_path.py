@@ -256,3 +256,6 @@ def test_merge_and_aggregate_run_without_a_sequencing_folder(tmp_path):
 def test_an_unknown_phase_is_still_refused(tmp_path):
     with pytest.raises(ValueError, match="unknown phases"):
         ops_engine.run_ops({"dst_root": str(tmp_path)}, phases=("ph_paint",))
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

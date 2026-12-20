@@ -172,3 +172,6 @@ def test_the_rule_of_the_tuner_and_the_replays_draws_the_same_decoys():
         assert ops_decode.decode_rule(resolved)["decoy_seed"] == seed
         assert ops_decode._cached_rule(resolved, LIBRARY, read_threshold=50.0, single_read_quality=0.0,
                                        pixel_quality=0.1)[2] == decoy_library(LIBRARY, k=4, seed=seed)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

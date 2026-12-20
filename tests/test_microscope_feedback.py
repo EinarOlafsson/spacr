@@ -299,3 +299,6 @@ def test_measured_events_are_imaged_centred_on_their_objects(
                                / event["files"][0])
         np.testing.assert_array_equal(view[:50, :52], fields[well][14:, 12:])
         assert view[31:33, 31:33].min() == fields[well][45, 43] > 40
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

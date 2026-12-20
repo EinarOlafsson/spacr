@@ -338,3 +338,6 @@ def test_volume_normalization_rescales_one_plane_at_a_time(monkeypatch):
             expected = rescale(stack[batch, ..., channel], in_range=in_range,
                                out_range=(0, 1)).astype(np.float32)
             np.testing.assert_array_equal(result[batch, ..., channel], expected)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

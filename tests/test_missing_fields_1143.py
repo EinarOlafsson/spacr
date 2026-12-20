@@ -189,3 +189,6 @@ def test_old_two_column_ledgers_still_read(tmp_path):
         "missing_fields": 1, "missing_files": 1}
     ops_engine._record_missing_rows(str(tmp_path), "A1", [], resolved=[4])
     assert _ledger(str(tmp_path)).empty
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

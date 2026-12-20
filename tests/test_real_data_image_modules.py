@@ -393,3 +393,6 @@ def test_module_ingest_writes_to_persistent_log(_stub_plate, tmp_path,
     log = vl.current_log_file()
     assert log.exists()
     assert "real-data test breadcrumb" in log.read_text(encoding="utf-8")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

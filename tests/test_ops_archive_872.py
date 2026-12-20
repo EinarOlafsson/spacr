@@ -168,3 +168,6 @@ def test_a_copy_that_fails_once_is_copied_again(tmp_path):
                                    phases=(), verify="crc")
     with pytest.raises(ValueError, match="md5 or size"):
         ops_engine._ph_archive_verify({"ops_archive_verify": "crc"})
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

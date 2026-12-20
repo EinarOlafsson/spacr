@@ -733,3 +733,6 @@ def test_a_run_killed_while_writing_an_archive_leaves_no_archive(tmp_path):
     from spacr.io import _sweep_partial_writes
     assert _sweep_partial_writes(str(masks)) == leftovers
     assert not list(masks.iterdir())
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

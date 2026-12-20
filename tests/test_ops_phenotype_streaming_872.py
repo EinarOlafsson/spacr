@@ -304,3 +304,6 @@ def test_a_mapped_staged_field_has_the_same_values_and_survives_its_release(tmp_
     assert stack[0, 0, 0] != -1.0
     del mapped
     stager.close()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

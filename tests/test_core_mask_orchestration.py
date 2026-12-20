@@ -845,3 +845,6 @@ def test_cancellation_after_merge_prevents_motility_and_cleanup(run_dir, stubs, 
         core.preprocess_generate_masks(_mask_settings(
             run_dir, timelapse=True, motility_analysis=True))
     assert stubs['cleanup'].n == 0
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

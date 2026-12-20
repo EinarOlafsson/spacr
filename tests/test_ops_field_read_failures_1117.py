@@ -141,3 +141,6 @@ def test_read_plane_survives_a_runtime_error_from_tifffile(tmp_path, monkeypatch
     lost = []
     assert ops_engine._read_plane((str(path), None), lost) is None
     assert lost == [(str(path), "RuntimeError: incompatible keyframe")]
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

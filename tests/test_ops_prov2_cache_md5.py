@@ -212,3 +212,6 @@ def test_an_old_stamped_file_folds_to_replay_and_run_ops_resolves_it(tmp_path, w
     with pytest.raises(ValueError, match="ops_replay_cellpose_weights"):
         ops_engine.run_ops({**given, "dst_root": str(tmp_path), "genotype_source": str(tmp_path)},
                            phases=("objects",))
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -143,3 +143,6 @@ def test_rebuild_a_finished_plate_with_symlinked_fields(built, tmp_path):
     _same(_pixels(crop_root, _rows(root)), pixels)
     assert crops_main([str(root / "run"), "--rebuild"]) == 0
     _same(_pixels(crop_root, _rows(root)), pixels)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -620,3 +620,6 @@ def test_the_full_tier_decode_meets_gate_c(ops_e2e_full, tmp_path, era):
     assert default_both > 10_000
     assert default_fraction >= 0.985, (
         f"gate (c), default discount: {default_fraction:.4f} same guide on {default_both}")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

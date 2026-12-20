@@ -924,3 +924,6 @@ def test_the_default_and_the_replay_of_older_files():
     assert "ops_flatfield_build" not in new
     for key in ("ops_flatfield_build", "ops_flatfield_fields_per_well", "ops_flatfield_maps"):
         assert len(OPS_TOOLTIPS[key]) <= 600
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

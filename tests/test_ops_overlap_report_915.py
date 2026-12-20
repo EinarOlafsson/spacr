@@ -230,3 +230,6 @@ def test_the_field_calls_count_the_read_stage_only_when_asked():
     counted = _calls({"ops_report_read_stage": True}, evidence, guides)
     assert counted["nuclei_with_read"] == 2
     assert counted["calls"].keys() == plain["calls"].keys()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

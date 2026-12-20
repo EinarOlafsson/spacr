@@ -329,3 +329,6 @@ def test_annotation_reader_uses_exact_reviewed_runtime_diagnostics(subtests, tmp
     for label, case in locale_cases.cases(('language', ['de', 'es', 'fr', 'hi', 'is', 'ko', 'pt', 'sv', 'zh_CN']), ('problem', ['fingerprint', 'conflict'])):
         with subtests.test(**label), locale_cases.monkeypatch_scope() as case_monkeypatch:
             _annotation_reader_uses_exact_reviewed_runtime_diagnostics_case(tmp_path=locale_cases.case_dir(tmp_path, label), monkeypatch=case_monkeypatch, **case)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

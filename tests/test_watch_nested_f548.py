@@ -207,3 +207,5 @@ def test_an_old_windows_ledger_reanalyses_each_field_at_most_once_then_settles(t
     core._watch_folder_and_analyse(_fast(tmp_path), Recorder())
     assert 'plate1_A02_0001_001 changed after it was analysed' in capsys.readouterr().out, \
         'a file that really changed is still reported after the migration'
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

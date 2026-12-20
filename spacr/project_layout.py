@@ -414,7 +414,7 @@ def wells_dir(project: Any) -> str:
 LAYOUT_SETTING = "output_layout"
 
 #: The layout a new project gets when :data:`LAYOUT_SETTING` is not set.
-DEFAULT_NEW = V1
+DEFAULT_NEW = V2
 
 
 #: The environment variable that chooses the layout of a new project whose
@@ -422,7 +422,8 @@ DEFAULT_NEW = V1
 LAYOUT_ENV = "SPACR_OUTPUT_LAYOUT"
 
 #: The layout of a new OPS run when its settings do not choose one
-#: (1.6.0.1: OPS writes ``v2`` fully; the classic modules follow by 1.6.0.2).
+#: (1.6.0.1: OPS writes ``v2`` fully; since 1.6.0.2 every module does and
+#: :data:`DEFAULT_NEW` is ``v2`` too).
 DEFAULT_OPS = V2
 
 

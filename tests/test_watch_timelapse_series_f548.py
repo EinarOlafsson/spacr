@@ -403,3 +403,6 @@ def test_track_collection_refuses_linked_source_artifacts(tmp_path, kind):
     with pytest.raises(ValueError, match='tracks output|unsafe'):
         core._watch_collection_artifacts(str(field))
     assert not (tmp_path / 'combined').exists()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -431,3 +431,6 @@ def test_a_pool_that_cannot_be_closed_is_refused_before_the_workspace_exists(
     with pytest.raises(ValueError, match=said):
         core._watch_folder_and_analyse(settings, CohortRecorder())
     assert not (watched / 'spacr_watch').exists()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

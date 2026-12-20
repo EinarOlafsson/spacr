@@ -341,3 +341,6 @@ def test_overlapping_fields_of_the_neighbourhood_are_its_eight_neighbours():
     offsets = {3 * i + j + 1: (60 * i, 60 * j) for i in range(3) for j in range(3)}
     prints = {s: field_footprint(_transform(o), (SIDE, SIDE)) for s, o in offsets.items()}
     assert sorted(overlapping_fields(prints)[5]) == [1, 2, 3, 4, 6, 7, 8, 9]
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

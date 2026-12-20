@@ -797,3 +797,6 @@ def test_the_preflight_counts_no_sidecar(tmp_path):
     planes, example, count = _peek_planes(str(stack))
     assert (planes, count) == (4, 3)
     assert not example.startswith(".")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

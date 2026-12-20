@@ -192,10 +192,6 @@ _stop_before_the_machine_does()
 # remove it in a fixture -- fixture teardown was the hole that let real issue
 # comments escape in the first place.
 os.environ["SPACR_PYTEST_SESSION"] = "1"
-# OPS runs default to the v2 layout (project_layout.DEFAULT_OPS). The suite's
-# older tests assert v1 paths, so the session keeps v1 unless a test asks for
-# v2 in its settings; test_layout_defaults.py checks the real default.
-os.environ.setdefault("SPACR_OUTPUT_LAYOUT", "v1")
 # Older tests used this process-wide escape hatch.  A child inherited it and
 # could use the developer's real ``gh`` credential, so it is intentionally
 # inert now and cleared before any test module is imported.
@@ -3437,6 +3433,8 @@ def spacr_pipeline_run(tmp_path_factory, hf_toxo_mito_multi_fields):
         # Those are deleted once merged/ is built unless keep_intermediate is
         # set (default False since 1.4.6), so opt in here.
         "keep_intermediate": True, "keep_original_images": True,
+        # These tests assert the v1 folders (stack/, masks/, <src>/fov.ome.zarr).
+        "output_layout": "v1",
     })
 
     # No try/skip. Detecting that the mask pipeline stopped working on real
@@ -3841,4 +3839,25 @@ def _plate_that_cuts_a_tile_on_purpose(request):
             patch.setattr(ops_engine, "_raw_exclusions", lambda *args, **kwargs: {})
             yield
     else:
+        yield
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _module_layout(request):
+    """A test module that checks the v1 folders asks for them by name.
+
+    Every new project is v2 (``project_layout.DEFAULT_NEW``). A module that
+    asserts the v1 folders of a project (``stack/``, ``masks/``, the
+    per-well OPS folders, ``<plate>/fov.ome.zarr``) sets
+    ``SPACR_TEST_LAYOUT = "v1"`` at module level; this fixture then makes
+    its projects v1 through the same environment variable users have. It
+    is module-scoped so that module-scoped fixtures that build a project
+    see it too.
+    """
+    wanted = getattr(request.module, "SPACR_TEST_LAYOUT", None)
+    if not wanted:
+        yield
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SPACR_OUTPUT_LAYOUT", str(wanted))
         yield

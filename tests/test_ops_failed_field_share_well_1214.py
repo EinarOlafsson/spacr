@@ -287,3 +287,6 @@ def test_a_field_without_its_measured_reimage_counts_in_the_share_of_the_well(tm
     counts, _coverage = ops_engine._exclusion_counts(
         [], {"ph_segment": {"attempted": 3}}, kept=[dict(record, phase="ph_segment"), *lost], fields=fields)
     assert counts["ph_segment"]["failed"] == 2 and counts["ph_segment"]["total"] == 1281
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

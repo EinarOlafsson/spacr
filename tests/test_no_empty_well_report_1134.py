@@ -43,3 +43,6 @@ def test_wells_with_tiles_unchanged(tmp_path):
     assert sorted(out["wells"]) == ["A1", "A2"]
     for well in ("A1", "A2"):
         assert "ph_flatfield" in json.loads((tmp_path / well / "ops_report.json").read_text())
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

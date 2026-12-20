@@ -236,3 +236,6 @@ def test_the_refusal_does_not_send_the_user_back_over_its_own_leftovers(
     assert not (plate / "rename_log.csv").exists()
     assert "moved out of" in out, out
     assert "refuses folders with converted images" in out, out
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

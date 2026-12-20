@@ -220,3 +220,6 @@ def test_masks_equal_the_hand_built_model_on_a_test_field(monkeypatch):
     shared = segment(shared_model)
     assert hand.max() >= 1
     np.testing.assert_array_equal(shared, hand)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

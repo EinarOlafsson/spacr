@@ -872,3 +872,6 @@ def _run_ids_in(log_dir):
     """Every run id with a log under ``log_dir``."""
     runs = Path(log_dir) / "runs"
     return [path.stem for path in runs.glob("*.jsonl")] if runs.is_dir() else []
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

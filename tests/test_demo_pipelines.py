@@ -481,3 +481,6 @@ def test_classify_demo_trains_a_model_and_predicts_every_crop(tmp_path):
         n_pred = conn.execute(
             "SELECT COUNT(*) FROM png_list WHERE pred IS NOT NULL").fetchone()[0]
     assert n_pred == 64, f"only {n_pred}/64 crops got a prediction"
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

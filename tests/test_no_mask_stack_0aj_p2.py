@@ -273,3 +273,6 @@ def test_a_time_lapse_frame_keeps_its_own_mask_file_not_a_label_of_its_field(tmp
     before = (project / "fov.ome.zarr" / IS._LEDGER).read_text(encoding="utf-8")
     assert IS._consume_working_masks(project) == 0
     assert (project / "fov.ome.zarr" / IS._LEDGER).read_text(encoding="utf-8") == before
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

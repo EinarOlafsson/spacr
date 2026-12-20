@@ -619,3 +619,6 @@ def test_tabular_phase_measure_caller_uses_well_default_and_explicit_grouping(tm
     if expected == 'well':
         for _, rows in result.groupby(['plateID', 'rowID', 'columnID']):
             assert len(set(captured[0][0][rows.index])) == 1
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

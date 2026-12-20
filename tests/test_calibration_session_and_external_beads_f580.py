@@ -451,3 +451,6 @@ def test_version_two_plan_roundtrip_is_order_independent_and_binds_each_field(tm
         np.testing.assert_array_equal(data, original)
     assert _input_bytes(tmp_path) == reordered_inputs
     assert settings == original_settings and loaded == plan
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

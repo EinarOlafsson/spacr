@@ -284,3 +284,6 @@ def test_the_cells_are_stored_in_fov_ome_zarr(synthetic):
         assert labels == set(rows["label"].tolist())
         for label, area in zip(rows["label"], rows["cell_area_px"]):
             assert (cells == label).sum() == area
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

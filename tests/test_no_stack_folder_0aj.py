@@ -192,3 +192,6 @@ def test_a_field_the_merge_padded_reads_back_exactly_and_keeps_its_channels(tmp_
     window = _StoreFieldWindows(str(store / name), *_store_field(store / name))
     assert np.array_equal(window.channels([1], 15, 24, 25, 33)[0], merged[15:24, 25:33, 1])
     assert verify_store(store)["mismatches"] == []
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

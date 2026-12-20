@@ -351,3 +351,6 @@ def test_the_screen_module_is_registered_and_alpha():
     assert (set(ALPHA_FEATURES[893]["module_settings"]["screen"])
             | set(ALPHA_FEATURES[937]["module_settings"]["screen"])) == set(ss._DEFAULTS)
     assert ss.screen_defaults({"src": "x", "aggregate_control": "none"})["aggregate_control"] == "none"
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

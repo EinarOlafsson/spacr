@@ -351,3 +351,6 @@ def test_native_series_restart_discards_partial_private_ingest_before_checkpoint
     assert {_name: _digest(field / _name) for _name in original} == original
     assert {path.name for path in (source / 'spacr_watch/merged').glob('*.npy')} == {
         'plate1_A01_1_1.npy', 'plate1_A01_1_2.npy'}
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -383,3 +383,6 @@ def test_core_hands_the_pool_only_the_roles_that_still_need_masks(core_stubs, mo
     monkeypatch.setattr(su, 'check_mask_folder', lambda root, folder, resume=False: False)
     preprocess_generate_masks(_core_settings(src, mask_parallel=True))
     assert not spies['parallel'].calls and not spies['cellpose'].calls
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

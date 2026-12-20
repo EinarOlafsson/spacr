@@ -176,3 +176,6 @@ def test_new_ops_defaults_match_old_saved_outputs_and_resume(tmp_path, models, m
 
 
 pytestmark = pytest.mark.usefixtures("replay_old_settings")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

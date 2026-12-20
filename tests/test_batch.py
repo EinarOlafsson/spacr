@@ -1096,3 +1096,6 @@ def test_validating_a_queue_pulls_no_torch_or_cellpose(tmp_path, plate):
     assert proc.returncode == 0, f"{proc.stdout}\n{proc.stderr}"
     loaded = json.loads(proc.stdout.strip().splitlines()[-1])
     assert not [m for m, present in loaded.items() if present]
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

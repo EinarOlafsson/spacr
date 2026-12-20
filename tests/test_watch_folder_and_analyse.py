@@ -453,3 +453,6 @@ def test_files_copied_in_one_by_one_give_the_batch_runs_results(
         assert entry["started"] - last <= (0.3 + 0.05 + 1.0) + sum(
             other["seconds"] for other in fields.values()
             if other["started"] < entry["started"])
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

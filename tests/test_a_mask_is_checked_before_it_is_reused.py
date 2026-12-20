@@ -187,3 +187,6 @@ def test_a_mask_run_without_resume_segments_a_truncated_mask_again(
     assert sorted(_list_fields(store)) == sorted(fields)
     merged = _read_field(store / fields[1])
     assert merged.shape[-1] == 2 + 2
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

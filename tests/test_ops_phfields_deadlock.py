@@ -136,3 +136,6 @@ def test_stager_rejects_a_field_outside_its_queue_with_a_clear_error(tmp_path):
             stager.path(99)
     finally:
         stager.close()
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

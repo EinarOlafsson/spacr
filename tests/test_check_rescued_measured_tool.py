@@ -109,3 +109,6 @@ def test_the_tool_fails_on_rows_it_was_not_told_to_expect(old_store):
     assert not report["ok"]
     assert any("unexpected added rows" in p for p in report["problems"])
     assert any("still not measured" in p for p in report["problems"])
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -300,3 +300,6 @@ def test_a_folder_of_the_listed_tiles_runs_on_the_whole_run_placement(
     pd.testing.assert_frame_equal(placed.reset_index(drop=True),
                                   reference.reset_index(drop=True),
                                   check_dtype=False)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

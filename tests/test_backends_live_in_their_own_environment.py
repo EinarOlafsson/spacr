@@ -2006,3 +2006,6 @@ def test_the_worker_answers_detect_and_read_text(tmp_path, monkeypatch):
     reply = SB._handle("papers", {"protocol": SB._PROTOCOL, "id": 2,
                                   "op": "read_text", "image": str(image)}, {})
     assert reply["ok"] and reply["words"][0][1] == "WT"
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

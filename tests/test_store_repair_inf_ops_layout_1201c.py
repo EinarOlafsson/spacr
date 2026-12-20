@@ -250,3 +250,6 @@ def test_ambiguous_keys_refuse_the_table_by_name(tmp_path):
     assert report["layouts"] == {"cell": {"none: none": 1}}
     assert report["refused"][0]["why"].startswith(
         "no field and object_label keys: table cell holds none of")
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

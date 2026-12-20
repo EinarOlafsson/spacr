@@ -143,3 +143,6 @@ def test_store_verify_refuses_a_folder_without_a_store(tmp_path, capsys):
 
     assert main(["verify", str(tmp_path)]) == 1
     assert "is not a spaCR fov.ome.zarr" in capsys.readouterr().err
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

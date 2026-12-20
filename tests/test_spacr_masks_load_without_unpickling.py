@@ -175,3 +175,6 @@ def test_the_merged_reader_still_reads_tiff_masks(tmp_path):
     path = tmp_path / "f1.tif"
     tifffile.imwrite(path, _mask())
     assert np.array_equal(_load_array_any(str(path)), _mask())
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
