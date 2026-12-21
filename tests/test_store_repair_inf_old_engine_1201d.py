@@ -221,3 +221,6 @@ def test_a_field_left_unmeasured_leaves_its_cells_with_why(tmp_path):
     patches, _widen, patched, unreproduced, _still = plan
     assert not patches and not patched
     assert [c["why"] for c in unreproduced] == [f"not measured again: {why}"]
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

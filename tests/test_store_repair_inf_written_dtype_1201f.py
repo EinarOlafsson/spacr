@@ -225,3 +225,6 @@ def test_the_written_dtype_sources_are_taken_in_order_per_part(tmp_path):
     everything = store_inf_repair._written_dtypes(
         project, [first], writer, "the map", work)[first]
     assert "f" in everything and "rescue_clipped_fraction" not in everything
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

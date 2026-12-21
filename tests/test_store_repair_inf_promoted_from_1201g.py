@@ -124,3 +124,6 @@ def test_a_value_beyond_the_from_precision_still_fails(ops_store, tmp_path):
     assert [d["column"] for d in found] == [name]
     assert found[0]["dtype"] == "float32"
     assert "not exact in float16" in found[0]["source"]
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

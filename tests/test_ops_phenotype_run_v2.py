@@ -475,3 +475,6 @@ def test_crops_can_divide_by_flats_scaled_to_mean_one(measured):
         stack, cells, nuclei, ndimage.find_objects(cells)[first["label"] - 1],
         int(first["label"]), 96, False)[0]
     assert np.array_equal(image, expected)
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

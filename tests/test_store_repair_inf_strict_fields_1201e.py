@@ -134,3 +134,6 @@ def test_the_apply_refuses_the_field_and_patches_the_other(ops_store, tmp_path,
     assert f"REFUSED P_1/A1 field {first[2]}:" in out
     assert "nothing in this field was patched" in out
     assert f"  {OTHER}: stored " in out
+
+
+SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
