@@ -74,6 +74,7 @@ python -m pip install --upgrade "spacr==1.6.0.1"
 - **Container smoke test**: The test read `measurements.db`, which 1.6.0.0 no longer writes. It now reads the measurement store.
 - **Installer acceptance checks**: The startup benchmark recorded `measurements.db` as the database path, and the acceptance workflows then found no file. It now records the store catalog `spacr.duckdb` when `measurements.db` does not exist.
 - **Newer PyTorch**: Saved TorchScript models load through one spaCR loader, so MitoNet and other TorchScript models still load on PyTorch versions that no longer offer `torch.jit.load` and `torch.jit.script` publicly.
+- **OPS seam cells**: A seam cell whose two copies are joined, but whose joined centre lies in a third field, is no longer marked relinked. It goes to the seam rescue like any other missed cell, so the phenotype step no longer stops on such a well with "owned by a field other than the nearest with no recorded reason". Every other cell is owned as before.
 
 ### Documentation
 

@@ -46,6 +46,7 @@ Desktop installers are listed under **Assets** below.
 - **Container and installer checks**: The container smoke test and the startup benchmark read the measurement store instead of `measurements.db`, which 1.6.0.0 no longer writes.
 - **README**: The website badge is removed. The repository page links the website.
 - **Newer PyTorch**: Saved TorchScript models load through one spaCR loader, so MitoNet and other TorchScript models still load on PyTorch versions that no longer offer `torch.jit.load` and `torch.jit.script` publicly.
+- **OPS seam cells**: A seam cell whose two copies are joined, but whose joined centre lies in a third field, is no longer marked relinked. It goes to the seam rescue like any other missed cell, so the phenotype step no longer stops on such a well with "owned by a field other than the nearest with no recorded reason". Every other cell is owned as before.
 
 ### Known limitations
 

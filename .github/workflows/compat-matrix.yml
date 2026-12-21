@@ -107,7 +107,7 @@ jobs:
         run: python -m build --outdir dist .
 
       - name: twine check
-        run: python -m twine check dist/*
+        run: python -m twine check --strict dist/*
 
       - name: Audit built artifact inventories
         run: |
