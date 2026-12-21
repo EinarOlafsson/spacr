@@ -24491,7 +24491,11 @@ def _ph_apply_relinks(cells, links, reassign):
     :param reassign: see :func:`_ph_rescue_and_check`.
     :returns: ``(cells, relinked)``: the new table, where a linked cell owned
         by the field its link went to has ``owner_status`` ``'relinked'``,
-        and how many physical cells that is.
+        and how many physical cells that is. A linked cell whose owner is
+        still not its nearest field (the joined copies put its centre in a
+        third field) keeps ``'nearest_missed'`` and the reason the owners
+        named again gave it, so the rescue that follows places it in its
+        nearest field or records why not (item 1139f).
     """
     import pandas as pd
 
@@ -24508,7 +24512,9 @@ def _ph_apply_relinks(cells, links, reassign):
         if first is None or first != second:
             continue
         mine = cells["component"] == first
-        if (cells.loc[mine, "owner_field"] == b).all():
+        if ((cells.loc[mine, "owner_field"] == b).all()
+                and not cells.loc[mine, "owner_status"].eq(
+                    "nearest_missed").any()):
             done.add(int(first))
             cells.loc[mine, "nearest_missed_reason"] = was.get((a, la))
     if done:
