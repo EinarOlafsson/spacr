@@ -274,10 +274,8 @@ CLASSIC_FOLDERS: Dict[str, Tuple[str, ...]] = {
     "qc": (REPORTS, "qc"),
     "data": (MEASUREMENTS, "data"),
     "datasets": (MEASUREMENTS, "datasets"),
-    # run records of Mask, and the artifact registry
     "segmentation_batches.jsonl": (LOGS, "segmentation_batches.jsonl"),
     "artifacts.db": (MEASUREMENTS, "artifacts.db"),
-    # outputs of the other modules whose name alone does not say where they go
     "labels": (IMAGES, "labels", "large_sites"),
     "tables": (MEASUREMENTS, "large_sites_tables"),
     "resource_log": (LOGS, "resource_log"),
@@ -901,7 +899,7 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
             continue
         found = _match(relative)
         if relative == "crops" and any(n.startswith("plate=") for n in os.listdir(full)):
-            found = ("crops", "crops", KEEP)  # the older crop root, read where it is
+            found = ("crops", "crops", KEEP)
         if found is None:
             target, kind = "", "unplaced"
         else:

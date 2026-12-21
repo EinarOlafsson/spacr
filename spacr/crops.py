@@ -4145,8 +4145,6 @@ class MergedCropSource(CropSource):
         return cast(List[np.ndarray], out)
 
 
-# project_layout is imported inside the functions: this module also loads
-# straight off its file with no package around it (see the standalone tests).
 def _layout_dir(project, name):
     """A classic working folder of ``project`` (``project_layout.classic_dir``)."""
     from .project_layout import classic_dir

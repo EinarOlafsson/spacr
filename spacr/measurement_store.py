@@ -552,7 +552,7 @@ def rewrite_table(project: str, table: str, wells: Mapping[tuple, Any], *,
     from .store_seal import unseal
 
     if os.path.isfile(os.path.join(project, store.CATALOG)):
-        unseal(project)  # only a write unseals; reading a sealed store leaves it sealed
+        unseal(project)
     batches = {}
     for key in sorted(wells):
         value = wells[key]
@@ -1199,8 +1199,6 @@ class _Session:
         self.store = store.open(project, verify='none')
         self._hold = None
         if is_sealed(project):
-            # Reading needs the sealed catalog attached for as long as the
-            # session lives; the first write releases it and unseals.
             self._hold = self.store._sealed_read()
             self._hold.__enter__()
         self.store._build_all()
