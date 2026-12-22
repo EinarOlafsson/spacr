@@ -1,0 +1,75 @@
+================================================================================
+EVERY OPS LIVE TAB GIVES THE RIGHT DATA, SHARP ZOOMABLE IMAGES AND INTERACTIVE QT GRAPHS
+================================================================================
+
+Lifecycle: new
+Status:    not started
+Requested: 2026-12-22 — "I'd like you to add one spacer progress list item to
+           test the ops live tabs and make sure that all images and analyses
+           that are performed in the live view generate the right data, that
+           the images are of high quality and can be zoomed in and out of, and
+           that the graphs that are generated make sense and look good. The
+           graphs should all use Qt graph and not matplotlib. And the graph
+           should also be interactive."
+Owner:     WS "spacr work"
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+OPS live (spacr/ops_live.py, spacr/qt/widgets/ops_live_preview.py) has six
+tabs: align and stitch, spots and genotyping, objects and phenotype, merge and
+aggregation, clustering, roles. Graphs are drawn by _QtGraph and _PointGraph
+(pyqtgraph); the mosaic re-reads tiles at zoom (_MosaicView). Item 1022 built
+the figure queue, Settings and Sample buttons, and is still marked in progress.
+No test yet checks, tab by tab, that the live numbers equal what a plain OPS
+run gives on the same sample, that every image stays sharp at every zoom, or
+that every graph is pyqtgraph and responds to the mouse.
+
+--------------------------------------------------------------------------------
+WHY IT MATTERS
+--------------------------------------------------------------------------------
+
+Live view is where OPS settings are tuned before runs that take hours per
+well. A live number that differs from the run, a blurred image or a graph that
+cannot be read leads to wrong settings for a whole screen.
+
+--------------------------------------------------------------------------------
+WHAT TO DO
+--------------------------------------------------------------------------------
+
+1. Data. For each tab, run Run preview on the test data and on one real
+   region, and compare every number and table it shows with what plain spaCR
+   OPS writes for the same sites (store tables, ops_report.json). Same counts,
+   same calls, same per-gene values, within stated tolerance.
+2. Images. Every image in every tab: full-resolution pixels at the deepest
+   zoom (no upscaled thumbnail), zoom in and out with wheel and buttons, pan,
+   fit; correct contrast and colours; overlays (masks, spots, seams) aligned to
+   the pixels at every zoom.
+3. Graphs. List every graph in every tab. Each one is pyqtgraph, not
+   matplotlib (a test fails if matplotlib is imported by the OPS live code).
+   Each one is interactive: hover value, click a point for an information
+   tile, zoom and pan, reset. Each one makes sense: labelled axes with units,
+   literature terms, sensible ranges, legend where needed, square where item
+   1022 says square, house style (spacr-graphs).
+4. Fix what fails, with a test per fix.
+5. Screenshots of every tab at fit and at the deepest zoom, rendered from the
+   real window, for the maintainer.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+- tests/test_ops_live_matches_run_1227.py: live values equal plain-run values
+  for every tab on the test data.
+- tests/test_ops_live_graphs_are_qt_1227.py: no matplotlib in the OPS live
+  code; every graph widget is pyqtgraph with hover and click handlers.
+- tests/test_ops_live_zoom_quality_1227.py: at the deepest zoom the shown
+  pixels equal the source pixels.
+- Screenshots in the item notes; the maintainer signs off on look.
+
+--------------------------------------------------------------------------------
+DELIBERATELY NOT DONE
+--------------------------------------------------------------------------------
+
+Nothing yet.
