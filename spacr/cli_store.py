@@ -210,6 +210,8 @@ def _reorganize(args) -> int:
         return _fail(args, "reorganize", exc)
     lines = format_plan(done["plan"]).splitlines() + [
         "", f"moved {done['moved']} files; rewrote {len(done['patched'])} store parts"]
+    for record, path in done.get("unmapped", []):
+        print(f"WARNING: not rewritten: {path} in {record}", file=sys.stderr)
     return _emit(args, {"ok": True, "dry_run": False, **done}, lines)
 
 
