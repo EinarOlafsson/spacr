@@ -7528,15 +7528,6 @@ def compare_summary(units, names: Sequence[str], *, decoy_k: int = 4,
     return pd.DataFrame(rows), pd.DataFrame(per_table)
 
 
-# --- Gene-level genotype comparison (Fig 2; supplement S25 and item 1121c) ---------------
-#
-# Ported from the paper session's evidence scripts
-# (``fig2_periscope_on_spacr/scripts/score_on_spacr.py``, ``table_s25.py`` and
-# ``periscope_tables/scripts/own_well.py``) so that the same-gene agreement and the
-# silver wrong-gene rate have one implementation. The reads are prefix-decode reads
-# (:func:`spacr.ops_prefix.match_prefix_reads` columns plus ``cell``); the calls are the
-# per-cell calls of :func:`prefix_cell_recall`.
-
 #: Silver set (1121c): at least this many exact reads of one library guide in the cell.
 GENE_SILVER_MIN_EXACT = 5
 #: Silver set: that guide holds at least this share of the cell's exact reads.
@@ -7552,6 +7543,14 @@ GENE_COMPARE_SEED = 20261201
 
 def prefix_cell_recall(reads, *, min_reads: int, minority_min_reads: int = 0):
     """spaCR's per-cell prefix call of a set of reads, keyed by ``cell``.
+
+    First of the gene-level genotype comparison functions (Fig 2, supplement
+    S25, item 1121c), ported from the paper session's evidence scripts
+    (``score_on_spacr.py``, ``table_s25.py`` and ``own_well.py``) so that the
+    same-gene agreement and the silver wrong-gene rate have one
+    implementation. Their reads are prefix-decode reads
+    (:func:`spacr.ops_prefix.match_prefix_reads` columns plus ``cell``); their
+    calls are the calls of this function.
 
     The recipe-simple vote of :func:`spacr.ops_prefix._prefix_cell_calls` with
     the decoy flag of :func:`spacr.ops_prefix._flag_decoy_cells`; ``called`` is
