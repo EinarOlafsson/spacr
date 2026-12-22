@@ -1518,6 +1518,7 @@ _REGISTRY_DDL = (
     "CREATE TABLE IF NOT EXISTS spacr_runs (run_id VARCHAR PRIMARY KEY, "
     "started_at VARCHAR, spacr_version VARCHAR, settings VARCHAR)",
     "ALTER TABLE spacr_runs ADD COLUMN IF NOT EXISTS code_sha VARCHAR",
+    "ALTER TABLE spacr_runs ADD COLUMN IF NOT EXISTS widened VARCHAR",
     "CREATE TABLE IF NOT EXISTS spacr_columns (table_name VARCHAR, "
     "ordinal INTEGER, column_name VARCHAR, family VARCHAR, "
     "stored_type VARCHAR, compute_type VARCHAR, nullable BOOLEAN, "
@@ -2009,7 +2010,7 @@ def _retype_allowed(stored, kind, name: str, key_columns, retypes) -> bool:
     value), or when a writer names the column in ``retypes_columns``. A
     float never widens to a wider float (a float16 column stays float16;
     item 1195), unless the new part's values do not fit it, which
-    :func:`_reconcile` passes in ``retypes`` (:func:`_half_overflow`, item
+    :func:`_reconcile` passes in ``retypes`` (:func:`_stored_overflow`, item
     1201).
     """
     pa = _require("pyarrow")
@@ -2323,7 +2324,9 @@ def _permitted_retypes(schema, declared, key_columns, retypes) -> List[str]:
 
 
 def _reconcile(conn, project: str, manifests: List[tuple],
-               widened: Optional[List[tuple]] = None) -> Dict[str, Any]:
+               widened: Optional[List[tuple]] = None,
+               overflowed: Optional[Dict[str, Dict[str, Any]]] = None
+               ) -> Dict[str, Any]:
     """Make every Parquet part of a table have the table's one schema.
 
     Item 1132b: a column's table and type follow its NAME and the table's
@@ -2355,9 +2358,15 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     manifest nor the registry names is still refused. Item 1192: no column
     keeps the Parquet null type (:func:`_typed_nulls`); an all-null
     registry column is stored, and backfilled, in its declared type.
+
+    Item 1201: a stored numeric column whose values in a new part it
+    cannot keep (:func:`_stored_overflow`) is widened for the whole table;
+    ``overflowed``, when given, is filled with ``table -> column ->
+    {"from", "to", "reason"}`` for the run record (:func:`_commit_manifests`).
     """
     pq = _require("pyarrow.parquet")
     widened = [] if widened is None else widened
+    overflowed = {} if overflowed is None else overflowed
     replaced = set()
     for _path, manifest in manifests:
         for name in (manifest["table"], _keys_name(manifest["table"]),
@@ -2422,13 +2431,20 @@ def _reconcile(conn, project: str, manifests: List[tuple],
                         .remove_metadata() for rel in held]
         retypes = {c for m, _e in entries
                    for c in (m.get("retypes_columns") or ())}
-        retypes |= set(_half_overflow(project, name, entries, schemas,
-                                      held_schemas))
+        overflow = _stored_overflow(project, name, entries, schemas,
+                                    held_schemas)
+        retypes |= set(overflow)
         declared = _declared_schema(first, schemas, key_columns,
                                     held=held_schemas, retypes=retypes)
         main = name[:-len(_KEYS)] if name.endswith(_KEYS) else name
         declared = _typed_nulls(declared, name, set(added.get(main, ())) | {
             c for m, _e in entries for c in (m.get("adds_columns") or ())})
+        for column, found in overflow.items():
+            if column in declared.names:
+                overflowed.setdefault(name, {})[column] = {
+                    "from": found["from"],
+                    "to": _numpy_name(declared.field(column).type),
+                    "reason": found["reason"]}
         for (manifest, entry), schema in zip(entries, schemas):
             if not _same_columns(schema, declared):
                 full = os.path.join(project, entry["path"])
@@ -2462,55 +2478,96 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     return reference
 
 
-def _half_overflow(project: str, table: str, entries, schemas,
-                   held_schemas) -> Dict[str, str]:
-    """The float16 columns of registered parts a new part's values do not fit (item 1201).
+def _stored_overflow(project: str, table: str, entries, schemas,
+                     held_schemas) -> Dict[str, Dict[str, str]]:
+    """The stored numeric columns of registered parts a new part's values do not fit (item 1201).
 
     The stored type of a registered column wins (item 1195), so a new part
-    is cast to it; for a float16 column that cast is refused when a new
-    value is beyond its range, and rounds the values when they fit. A
-    column whose new values are beyond the float16 range, or whose rounding
-    to float16 would exceed 1 % of their standard deviation
-    (:func:`_float_fits`, the compact-format rule), is widened instead, in
-    every registered part of the table: widening a float16 is exact, the
-    old values stay as they were, and the change is logged.
+    is cast to it. A float column a new part holds wider is widened instead
+    when the new values are beyond the stored type's range, or rounding
+    them to it would exceed 1 % of their standard deviation
+    (:func:`_float_fits`, the compact-format rule); an integer column a new
+    part holds wider is widened when a new value is outside the stored
+    type's range. The column is widened in every registered part of the
+    table (:func:`_reconcile`): a float or integer upcast is exact, the
+    old values stay as they were, and the change is logged. Any table, any
+    column, on demand.
 
     :param project: the store folder.
     :param table: the table being registered.
     :param entries: its new ``(manifest, entry)`` parts.
     :param schemas: their schemas.
     :param held_schemas: the schemas of its registered parts.
-    :returns: column name -> the reason, for each column to widen.
+    :returns: column name -> ``{"from": stored dtype, "reason": why}``, for
+        each column to widen.
     """
     pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
     pq = _require("pyarrow.parquet")
-    half = {f.name for schema in held_schemas for f in schema
-            if pa.types.is_float16(f.type)}
-    found: Dict[str, str] = {}
+    stored: Dict[str, Any] = {}
+    for schema in held_schemas:
+        for field in schema:
+            kind = field.type
+            if not (pa.types.is_floating(kind) or pa.types.is_integer(kind)):
+                continue
+            have = stored.get(field.name)
+            if have is None:
+                stored[field.name] = np.dtype(kind.to_pandas_dtype())
+                continue
+            mine = np.dtype(kind.to_pandas_dtype())
+            if have.kind == mine.kind == "f":
+                stored[field.name] = max(have, mine, key=lambda d: d.itemsize)
+            elif have.kind in "iu" and mine.kind in "iu":
+                stored[field.name] = np.promote_types(have, mine)
+    found: Dict[str, Dict[str, str]] = {}
     for (_manifest, entry), schema in zip(entries, schemas):
-        names = [f.name for f in schema if f.name in half
-                 and f.name not in found and pa.types.is_floating(f.type)
-                 and not pa.types.is_float16(f.type)]
+        names = []
+        for field in schema:
+            have = stored.get(field.name)
+            if have is None or field.name in found:
+                continue
+            if not (pa.types.is_floating(field.type)
+                    or pa.types.is_integer(field.type)):
+                continue
+            mine = np.dtype(field.type.to_pandas_dtype())
+            if have.kind == "f" and mine.kind == "f" and (
+                    mine.itemsize > have.itemsize):
+                names.append(field.name)
+            elif (have.kind in "iu" and mine.kind in "iu"
+                  and np.promote_types(have, mine) != have):
+                names.append(field.name)
         if not names:
             continue
         part = pq.read_table(os.path.join(project, entry["path"]),
                              columns=names)
         for name in names:
-            values = np.asarray(part.column(name).to_numpy(), dtype="float64")
-            evidence = _float_evidence(values)
-            if evidence is None:
-                continue
-            reason = _float_fits("float16", -evidence["abs_max"],
-                                 evidence["abs_max"], evidence)
+            have = stored[name]
+            column = part.column(name)
+            if have.kind == "f":
+                values = np.asarray(pc.cast(column, pa.float64()).to_numpy(
+                    zero_copy_only=False), dtype="float64")
+                evidence = _float_evidence(values)
+                if evidence is None:
+                    continue
+                reason = _float_fits(have.name, -evidence["abs_max"],
+                                     evidence["abs_max"], evidence)
+            else:
+                low, high = pc.min_max(column).values()
+                low, high = low.as_py(), high.as_py()
+                if low is None:
+                    continue
+                limits = np.iinfo(have)
+                reason = (None if limits.min <= low and high <= limits.max
+                          else "range")
             if reason is None:
                 continue
-            found[name] = reason
+            found[name] = {"from": have.name, "reason": reason}
             _log.warning(_message(
-                "{table}: column {column} is stored as float16, and the new "
+                "{table}: column {column} is stored as {stored}, and the new "
                 "part {path} holds values it cannot keep ({reason}); every "
                 "registered part of {table} stores it wider from now on "
-                "(item 1201)", table=table, column=name, path=entry["path"],
-                reason=reason))
+                "(item 1201)", table=table, column=name, stored=have.name,
+                path=entry["path"], reason=reason))
     return found
 
 
@@ -2551,6 +2608,9 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
 
     :param project: the project folder.
     :param run: a ``spacr_runs`` row (``run_id``, ``settings``), or None.
+        Its ``widened`` column records, as JSON, the stored numeric
+        columns this register widened for their whole table because a new
+        part's values do not fit them (item 1201).
     :param accept_changes: rehash files whose size or mtime changed after
         the manifest was written and register their new hash.
     :param allow_nulled: column names a new part may hold all-null where
@@ -2797,7 +2857,12 @@ def _commit_manifests(project: str, run, manifests, tables,
                  str(version), json.dumps(run.get("settings") or {},
                                           default=str, sort_keys=True),
                  run.get("code_sha") or _code_sha()])
-        reference = _reconcile(conn, project, manifests, widened)
+        overflowed: Dict[str, Dict[str, Any]] = {}
+        reference = _reconcile(conn, project, manifests, widened, overflowed)
+        if run and overflowed:
+            conn.execute("UPDATE spacr_runs SET widened = ? WHERE run_id = ?",
+                         [json.dumps(overflowed, sort_keys=True),
+                          str(run.get("run_id"))])
         keep, dropped = _stage(manifests)
         superseded.extend(dropped)
         rows = []
