@@ -19085,24 +19085,77 @@ def _measure_store_tables(db_path):
 def _measure_object_keys(prcfo):
     """An integer key per object from its ``prcfo``, unique within a run.
 
+    Item 810 (bulk writes): parsing every ``prcfo`` whole was more than half
+    of the time a field's rows took to reach the store. A key is its field
+    part and its object part, and both repeat (one field part per field, the
+    same labels in every field), so each distinct part is parsed once, by the
+    same parser as before, and the keys are composed as arrays. The result
+    equals parsing each key on its own (tested).
+
     :param prcfo: the objects' keys.
     :returns: ``integer_cell_key`` of row, column, field and label, or the
         row position plus 2**62 where a key does not parse.
     """
-    from . import schema
-    from .ops_run_infra import integer_cell_key
+    from .schema import KEY_SEPARATOR
 
-    out = np.empty(len(prcfo), dtype=np.int64)
+    count = len(prcfo)
+    rows = np.zeros(count, dtype=np.int64)
+    columns = np.zeros(count, dtype=np.int64)
+    sites = np.zeros(count, dtype=np.int64)
+    labels = np.zeros(count, dtype=np.int64)
+    parsed = np.zeros(count, dtype=bool)
+    heads: Dict[str, object] = {}
     for position, text in enumerate(prcfo):
-        try:
-            parsed = schema.parse_prcfo(text)
-            out[position] = int(integer_cell_key(
-                int(str(parsed.rowID)[1:]), int(str(parsed.columnID)[1:]),
-                int(str(parsed.fieldID)[1:]),
-                int(schema.object_index(parsed.objectID)))[()])
-        except Exception:
-            out[position] = 2 ** 62 + position
+        head, _sep, tail = str(text).strip().rpartition(KEY_SEPARATOR)
+        where = heads.get(head)
+        if where is None:
+            where = heads[head] = _measure_key_field(head)
+        label = _measure_key_label(tail)
+        if where is False or label is None:
+            continue
+        rows[position], columns[position], sites[position] = where
+        labels[position] = label
+        parsed[position] = True
+    parsed &= ((sites >= 0) & (sites < 2 ** 24) & (labels >= 0)
+               & (labels < 2 ** 20) & (rows >= 0) & (rows < 64)
+               & (columns >= 0) & (columns < 100))
+    out = ((rows * 100 + columns) * 2 ** 24 + sites) * 2 ** 20 + labels
+    failed = ~parsed
+    out[failed] = 2 ** 62 + np.flatnonzero(failed)
     return out
+
+
+def _measure_key_field(head):
+    """``(row, column, field)`` numbers of a ``prcfo`` without its object part.
+
+    :param head: the key up to its last separator.
+    :returns: the three numbers, or False when the field part does not parse.
+    """
+    from . import schema
+
+    try:
+        parsed = schema.parse_prcfo(head + schema.KEY_SEPARATOR + schema.OBJECT_PREFIX
+                                    + '1')
+        return (int(str(parsed.rowID)[1:]), int(str(parsed.columnID)[1:]),
+                int(str(parsed.fieldID)[1:]))
+    except Exception:
+        return False
+
+
+@lru_cache(maxsize=1 << 20)
+def _measure_key_label(tail):
+    """The object label of a ``prcfo``'s last part, as :func:`schema.parse_prcfo` reads it.
+
+    :param tail: the key after its last separator.
+    :returns: the label, or None when the part is not an object id.
+    """
+    from . import schema
+
+    try:
+        return int(schema.object_index(schema.parse_prcfo(
+            'plate1_r1_c1_f1' + schema.KEY_SEPARATOR + tail).objectID))
+    except Exception:
+        return None
 
 
 class _MeasureCrops:

@@ -1,7 +1,7 @@
 INDEX THE MEASUREMENT JOIN KEYS
 
 Lifecycle: new
-Status: open. Build with 810, after the OPS plate A run has finished.
+Status: DONE 2026-12-22 (superseded by the store: object tables are written in object_key order with a narrow key table; test pins it)
 Requested: maintainer, 2026-11-06 (BMC paper OPS plate A stress test).
 Owner: unassigned.
 
@@ -22,3 +22,5 @@ WHAT TO DO
 - Target: the join and the whole-well read take seconds.
 
 Evidence: /mnt/wd4tb/bmc_reanalysis/funk_phenotype/stress_test.csv
+
+2026-12-22 (WS, train ws-small-items): the join keys no longer live in SQLite. The store writes every object table sorted by object_key, with the narrow key table beside it (974 speed fixes), which is what joins and point lookups use; an older measurements.db is retired into the store when a new run starts there, so no SQLite index is built. tests/test_measure_store_writes_810_811.py pins it: fields spooled out of order come back in strictly rising object_key per well, each table has its key table, and the cell/nucleus/cytoplasm join on object_key gives the right rows. Synthetic 1 M cells (3 tables, 30 features): reading the three tables 8.3 s, the spaCR three-table join (_read_and_join_tables) 12.6 s, against 68-102 s for the join and 113-163 s for the whole-well read on SQLite (Funk A1, 1.59 M cells). Results: /media/carruthers/mnt2/spacr/evidence/small_810_811/result_1m_after.txt.
