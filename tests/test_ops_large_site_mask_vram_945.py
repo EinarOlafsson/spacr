@@ -46,10 +46,13 @@ def _flows_of(found):
     return found[0] if isinstance(found, tuple) else found
 
 
-def _network_outputs(labels, seed=5, noise=0.6):
+def _network_outputs(labels, seed=5, noise=1.0):
     """Flows and cell probability as a network would give them: Cellpose's own
     flows of ``labels`` scaled by 5, with noise so that the flow check drops
-    some masks."""
+    some masks.
+
+    Noise 0.6 dropped one of the 40 masks with Cellpose 4.0 and none with
+    Cellpose 4.3 (hosted run 50974179673); 1.0 drops masks with both."""
     from cellpose.dynamics import masks_to_flows_gpu
 
     flows = _flows_of(masks_to_flows_gpu(labels, device=CPU)).astype(np.float32) * 5

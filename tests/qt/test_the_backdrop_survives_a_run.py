@@ -433,7 +433,52 @@ def test_a_python_worker_no_longer_shades_the_backdrop_on_the_gui_thread(
     """
     widget = _shown(qtbot, theme="data_art_genetic_advection", cls=_TimedBackdrop)
     qtbot.waitUntil(lambda: widget.frames_shaded() > 0, timeout=10000)
+    engine = make_engine(
+        "data_art_genetic_advection",
+        default_palette_for("data_art_genetic_advection"), DARK, seed=4242)
+    engine.shade(W, H)                     # allocate the buffer first
 
+    frame_budget_ms = 1000.0 / widget.fps()
+    attempts = []
+    for _attempt in range(CONTROL_ATTEMPTS):
+        costs, loaded_shade = _frames_and_shade_under_load(qtbot, widget, engine)
+        assert len(costs) >= 20, f"only {len(costs)} frames; nothing was measured"
+        median = statistics.median(costs)
+        attempts.append((loaded_shade, median))
+        # The claim holds in every attempt, whatever the control says.
+        assert median < frame_budget_ms, (
+            f"the GUI thread spent {median:.2f} ms a frame on the backdrop while "
+            f"a Python worker ran against a {frame_budget_ms:.2f} ms frame budget; "
+            f"the shading is back on the GUI thread")
+        if loaded_shade > MIN_SHADE_TO_PAINT_RATIO * median:
+            break
+        # The control failed: this attempt measured no load (a shared hosted
+        # runner can starve the worker), so it shows nothing either way and
+        # is measured again. Every attempt is in the message below.
+    record = "; ".join(f"shade {shade:.2f} ms vs frame {frame:.2f} ms"
+                       for shade, frame in attempts)
+    if len(attempts) > 1:
+        print(f"backdrop load control repeated: {record}")
+    loaded_shade, median = attempts[-1]
+    assert loaded_shade > MIN_SHADE_TO_PAINT_RATIO * median, (
+        f"shading cost {loaded_shade:.2f} ms against a {median:.2f} ms "
+        f"frame in each of {len(attempts)} attempts ({record}) — the load was "
+        "absent or shading returned to the GUI thread")
+
+
+#: Measurements of the worker test whose load control may fail before the
+#: test fails: a control that fails says the attempt measured no load, not
+#: that the split broke (hosted run 50974179673, coverage shard 2: shade
+#: 11.14 ms against a 10.43 ms frame).
+CONTROL_ATTEMPTS = 3
+
+
+def _frames_and_shade_under_load(qtbot, widget, engine):
+    """The GUI thread's frame costs and the median synchronous shade, both
+    while a Python worker runs.
+
+    :returns: ``(frame costs in ms, median shade in ms)``.
+    """
     stop = threading.Event()
     worker = threading.Thread(target=_python_worker, args=(stop,), daemon=True)
     worker.start()
@@ -444,10 +489,6 @@ def test_a_python_worker_no_longer_shades_the_backdrop_on_the_gui_thread(
         costs = list(widget.costs)
 
         # The control: the same work, on the GUI thread, under the same load.
-        engine = make_engine(
-            "data_art_genetic_advection",
-            default_palette_for("data_art_genetic_advection"), DARK, seed=4242)
-        engine.shade(W, H)                     # allocate the buffer first
         shades = []
         for _ in range(21):
             started = time.perf_counter()
@@ -456,21 +497,10 @@ def test_a_python_worker_no_longer_shades_the_backdrop_on_the_gui_thread(
         # The median, not the best: a lucky pass that fell in a gap between
         # the worker's turns with the interpreter lock measures the machine
         # without the load, which is the opposite of what this controls for.
-        loaded_shade = statistics.median(shades)
+        return costs, statistics.median(shades)
     finally:
         stop.set()
         worker.join(timeout=10.0)
-
-    assert len(costs) >= 20, f"only {len(costs)} frames; nothing was measured"
-    median = statistics.median(costs)
-    assert loaded_shade > MIN_SHADE_TO_PAINT_RATIO * median, (
-        f"shading cost {loaded_shade:.2f} ms against a {median:.2f} ms "
-        "frame — the load was absent or shading returned to the GUI thread")
-    frame_budget_ms = 1000.0 / widget.fps()
-    assert median < frame_budget_ms, (
-        f"the GUI thread spent {median:.2f} ms a frame on the backdrop while "
-        f"a Python worker ran against a {frame_budget_ms:.2f} ms frame budget; "
-        f"the shading is back on the GUI thread")
 
 
 # ---------------------------------------------------------------------------
