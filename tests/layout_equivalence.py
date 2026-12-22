@@ -19,10 +19,16 @@ _PATH_SWAPS = (("images/crops.ome.zarr", "crop.ome.zarr"),
                ("measurements/datasets", "datasets"), ("images/merged", "merged"))
 
 
+def text_column(series):
+    """True for a column of text: object dtype (pandas 2) or a string dtype
+    (the default for text under pandas 3)."""
+    return series.dtype == object or isinstance(series.dtype, pd.StringDtype)
+
+
 def unprefixed(frame, project=None):
     out = frame.copy()
     for column in out.columns:
-        if out[column].dtype == object:
+        if text_column(out[column]):
             def swap(value):
                 if isinstance(value, str):
                     if project is not None:
@@ -30,7 +36,7 @@ def unprefixed(frame, project=None):
                     for new, old in _PATH_SWAPS:
                         value = value.replace(new, old)
                 return value
-            out[column] = out[column].map(swap)
+            out[column] = out[column].map(swap).astype(out[column].dtype)
     return out
 
 

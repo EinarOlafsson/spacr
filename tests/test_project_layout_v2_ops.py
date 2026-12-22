@@ -27,6 +27,7 @@ from spacr.crop_store import _index_rows, read_crops
 from spacr.project_layout import Layout
 from tests import test_ops_ome_zarr_defaults_986 as defaults
 from tests import test_ops_phenotype_run_v2 as fixture
+from tests.layout_equivalence import text_column
 
 models = fixture.models
 
@@ -58,11 +59,11 @@ def _run(root, layout, **extra):
 def _unprefixed(frame):
     out = frame.copy()
     for column in out.columns:
-        if out[column].dtype == object:
+        if text_column(out[column]):
             out[column] = out[column].map(
                 lambda v: v.replace("images/crops.ome.zarr", "crop.ome.zarr")
                 .replace("images/fov.ome.zarr", "fov.ome.zarr")
-                if isinstance(v, str) else v)
+                if isinstance(v, str) else v).astype(out[column].dtype)
     return out
 
 
