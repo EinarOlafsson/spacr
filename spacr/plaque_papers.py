@@ -3648,7 +3648,34 @@ def _spearman(a, b):
     return float(np.corrcoef(ra, rb)[0, 1])
 
 
-def compare_reported(figures, settings=None) -> Dict[str, Any]:
+def _bootstrap_log2_ratio(wells, reference, draws, rng):
+    """The 95% bootstrap interval of log2(mean of ``wells`` / mean of ``reference``).
+
+    Both well sets are resampled with replacement, each draw clipped at a
+    ratio of 0.02 as the point effects are; a draw whose reference mean is 0
+    is left out.
+
+    :param wells: the measured values of the condition's wells.
+    :param reference: the measured values of the reference wells.
+    :param draws: the number of draws; 0 gives no interval.
+    :param rng: a numpy Generator.
+    :returns: ``(low, high)``, or ``(nan, nan)`` without draws.
+    """
+    if draws <= 0 or not len(wells) or not len(reference):
+        return float('nan'), float('nan')
+    a = np.asarray(wells, dtype=float)
+    b = np.asarray(reference, dtype=float)
+    num = a[rng.integers(0, len(a), (draws, len(a)))].mean(axis=1)
+    den = b[rng.integers(0, len(b), (draws, len(b)))].mean(axis=1)
+    keep = den > 0
+    if not keep.any():
+        return float('nan'), float('nan')
+    ratios = np.log2(np.maximum(num[keep] / den[keep], 0.02))
+    low, high = np.percentile(ratios, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def compare_reported(figures, settings=None, *, bootstrap: int = 1000) -> Dict[str, Any]:
     """Score measured plaque effects against the effects the papers report.
 
     For every reported panel of a figure (``plaque_area``, ``plaque_number``
@@ -3663,6 +3690,12 @@ def compare_reported(figures, settings=None) -> Dict[str, Any]:
     measured effects shuffled ``compare_permutations`` times (seed
     ``compare_seed``), its mean, its 95th percentile and a one-sided p.
 
+    Each row is also one line of the per-figure effect table (item 846): the
+    measured and reported effects as log2 ratios to the reference (clipped
+    at 0.02), the wells behind each side, and a 95% bootstrap interval of
+    the measured log2 ratio over the wells (seeded by ``compare_seed``,
+    drawn apart from the permutations, so they do not change).
+
     :param figures: ``{figure: {'quantification': [...], 'regions': {...},
         'labelers': {name: fn(box) -> (strain, treatment) or None}}}``;
         ``quantification`` is the reported panels (``panel``, ``metric``,
@@ -3671,9 +3704,13 @@ def compare_reported(figures, settings=None) -> Dict[str, Any]:
     :param settings: ``figure_metric`` (the area readout:
         ``'area'`` or ``'cleared_fraction'``), ``compare_permutations`` and
         ``compare_seed``.
+    :param bootstrap: bootstrap draws of each measured log2 ratio; 0 leaves
+        the interval empty.
     :returns: dict with ``rows`` (a DataFrame: figure, panel, metric,
-        labels, strain, treatment, reported_ratio, measured_ratio) and
-        ``summary`` (a list of dicts).
+        labels, strain, treatment, reported_ratio, measured_ratio, then
+        reported_log2_ratio, measured_log2_ratio, measured_log2_ci_low,
+        measured_log2_ci_high, wells and reference_wells) and ``summary``
+        (a list of dicts).
     """
     import math
     import statistics
@@ -3682,6 +3719,7 @@ def compare_reported(figures, settings=None) -> Dict[str, Any]:
 
     settings = settings or {}
     area_metric = settings.get('figure_metric') or 'area'
+    boot_rng = np.random.default_rng((int(settings.get('compare_seed') or 0), 846))
     rows = []
     for figure, record in figures.items():
         if not record.get('regions'):
@@ -3693,26 +3731,36 @@ def compare_reported(figures, settings=None) -> Dict[str, Any]:
             for source, labeler in record['labelers'].items():
                 measured = measured_by_condition(record['regions'], metric, labeler)
 
-                def value_of(entry, measured=measured):
-                    """The mean measured value of the wells of one reported condition."""
-                    xs = [v for s, t, v in measured
-                          if condition_matches(entry['strain'], entry['treatment'],
-                                               s + ' ' + (t or ''), (t or '') + ' ' + s)]
-                    return statistics.mean(xs) if xs else None
+                def wells_of(entry, measured=measured):
+                    """The measured values of the wells of one reported condition."""
+                    return [v for s, t, v in measured
+                            if condition_matches(entry['strain'], entry['treatment'],
+                                                 s + ' ' + (t or ''), (t or '') + ' ' + s)]
 
                 reference = [v for v in panel['values'] if v['is_reference']][0]
-                measured_reference = value_of(reference)
+                reference_wells = wells_of(reference)
+                measured_reference = (statistics.mean(reference_wells)
+                                      if reference_wells else None)
                 for entry in panel['values']:
                     if entry['is_reference']:
                         continue
-                    value = value_of(entry)
+                    wells = wells_of(entry)
+                    value = statistics.mean(wells) if wells else None
                     if value is None or not measured_reference or not reference['value']:
                         continue
+                    reported_ratio = entry['value'] / reference['value']
+                    measured_ratio = value / measured_reference
+                    low, high = _bootstrap_log2_ratio(wells, reference_wells, int(bootstrap),
+                                                      boot_rng)
                     rows.append(dict(figure=figure, panel=panel['panel'], metric=panel['metric'],
                                      labels=source, strain=entry['strain'],
                                      treatment=entry['treatment'],
-                                     reported_ratio=entry['value'] / reference['value'],
-                                     measured_ratio=value / measured_reference))
+                                     reported_ratio=reported_ratio,
+                                     measured_ratio=measured_ratio,
+                                     reported_log2_ratio=math.log2(max(reported_ratio, 0.02)),
+                                     measured_log2_ratio=math.log2(max(measured_ratio, 0.02)),
+                                     measured_log2_ci_low=low, measured_log2_ci_high=high,
+                                     wells=len(wells), reference_wells=len(reference_wells)))
     permutations = int(settings.get('compare_permutations') or 0)
     rng = np.random.default_rng(int(settings.get('compare_seed') or 0))
     summary = []
@@ -3741,7 +3789,8 @@ def compare_reported(figures, settings=None) -> Dict[str, Any]:
                                                      / (1 + permutations)))
             summary.append(entry)
     columns = ['figure', 'panel', 'metric', 'labels', 'strain', 'treatment', 'reported_ratio',
-               'measured_ratio']
+               'measured_ratio', 'reported_log2_ratio', 'measured_log2_ratio',
+               'measured_log2_ci_low', 'measured_log2_ci_high', 'wells', 'reference_wells']
     return {'rows': pd.DataFrame(rows, columns=columns), 'summary': summary}
 
 

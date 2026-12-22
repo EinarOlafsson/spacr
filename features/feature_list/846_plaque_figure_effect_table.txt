@@ -2,7 +2,7 @@ PLAQUE FIGURE MODE: A PER-FIGURE EFFECT TABLE
 =============================================
 
 Lifecycle: new
-Status: open, alpha (register under ALPHA_FEATURES when built).
+Status: DONE 2026-12-22 (alpha; per-figure effect table in compare_reported / results_measured_vs_reported.csv)
 Requested: maintainer, 2026-11-06 (BMC paper plaque meta-analysis).
 Owner: home spacr software paper.
 Target: spacr.plaque_papers.measure_figure_folder.
@@ -14,3 +14,5 @@ WHAT TO DO
 
 Evidence: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/plaque_meta/DESIGN.md (20-figure prototype:
 OCR read the conditions right for 34% of wells, a VLM for 86/86).
+
+2026-12-22 (WS, train ws-small-items): most of this already existed as item 900 (compare_reported: measured vs reported ratio per condition against the reference, CSV export results_measured_vs_reported.csv via score_figure_folder). Added per row: reported_log2_ratio and measured_log2_ratio (clipped at 0.02 as the summary does), wells and reference_wells, and a 95 % bootstrap interval of the measured log2 ratio over the wells (measured_log2_ci_low/high; compare_reported(..., bootstrap=1000), seeded by compare_seed and drawn apart from the permutations, which are unchanged). No new setting (translations on hold). A reported-values table from the figure's own panels is item 844, still open. Tests: tests/test_plaque_figure_effect_table_846.py; tests/test_plaque_measured_vs_reported_900.py unchanged and passing.
