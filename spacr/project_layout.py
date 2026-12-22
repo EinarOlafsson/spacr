@@ -1026,6 +1026,7 @@ def _root_aliases(root: str, records: List[str]) -> List[str]:
     seen: Dict[str, bool] = {}
 
     def same(folder: str) -> bool:
+        """Whether ``folder`` is the project root itself, by its real path (cached)."""
         if folder not in seen:
             seen[folder] = os.path.isdir(folder) and os.path.realpath(folder) == real
         return seen[folder]

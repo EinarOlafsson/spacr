@@ -1430,6 +1430,7 @@ class _OnceFilter(logging.Filter):
     """Pass each log record once, so a logger that propagates is not doubled."""
 
     def __init__(self) -> None:
+        """Start with no record seen."""
         super().__init__()
         self._last: Optional[logging.LogRecord] = None
 
@@ -1460,6 +1461,7 @@ class _RunLog:
     """
 
     def __init__(self, run: "Run") -> None:
+        """Hold the run and no handlers yet."""
         self.run = run
         self.handlers: List[logging.Handler] = []
 
