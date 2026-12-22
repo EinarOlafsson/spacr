@@ -142,3 +142,23 @@ def test_key_routed_queries_read_a_sealed_table(two):
             with store.open(root) as opened:
                 frames.append(opened.query(where, table='cells'))
         pd.testing.assert_frame_equal(frames[0], frames[1])
+
+
+def test_a_table_written_empty_is_still_a_table_after_sealing(tmp_path):
+    """A table whose only well was written with no rows (an OPS well whose
+    earlier exclusions were all cleared, item 43) stays readable as an
+    empty table with its columns after a seal, and unseals and reseals as
+    such, as it reads before sealing."""
+    root = str(tmp_path / 'empty')
+    store.write_table(root, 'cells', _frame(0), plate='p1', well='A1')
+    store.write_table(root, 'cleared', _frame(1).iloc[:0], plate='p1', well='A1')
+    store.register(root, run={'run_id': 'r1', 'settings': {}})
+    before = _read(root, 'cleared')
+    assert before.empty and list(before.columns)
+    store_seal.seal(root)
+    after = _read(root, 'cleared')
+    assert after.empty and list(after.columns) == list(before.columns)
+    assert 'cleared' in store_seal.unseal(root)
+    pd.testing.assert_frame_equal(_read(root, 'cleared'), before)
+    store_seal.seal(root)
+    pd.testing.assert_frame_equal(_read(root, 'cleared'), after)

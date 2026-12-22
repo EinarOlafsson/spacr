@@ -169,7 +169,7 @@ def seal(project: Any, tables: Optional[Iterable[str]] = None) -> Dict[str, Any]
                         _record_text(row)])
                 conn.execute("DELETE FROM spacr_files WHERE table_name = ? AND "
                              "kind = 'parquet'", [name])
-                _insert_sealed_rows(conn, name)
+                _insert_sealed_rows(conn, name, rows)
                 _point_view(conn, name)
                 removed.extend(paths)
                 done["sealed"].append(name)
@@ -224,14 +224,23 @@ def _seal_table(conn, store, name: str, rows, paths) -> int:
     return int(found)
 
 
-def _insert_sealed_rows(conn, name: str) -> None:
-    """One ``spacr_files`` row of kind ``sealed`` per plate and well of ``name``."""
+def _insert_sealed_rows(conn, name: str, parts: Sequence[Dict[str, Any]] = ()) -> None:
+    """One ``spacr_files`` row of kind ``sealed`` per plate and well of ``name``.
+
+    A plate and well whose parts hold no rows gets a row too, with 0 rows,
+    so a table written empty (a well whose earlier rows were all cleared)
+    is still a table of the store after sealing, as it was before.
+
+    :param parts: the ``spacr_files`` part rows the table was sealed from.
+    """
     from .store import CATALOG, _ident
 
     native = native_name(name)
-    for plate, well, count in conn.execute(
-            f"SELECT plate, well, count(*) FROM {_ident(native)} GROUP BY plate, well "
-            "ORDER BY plate, well").fetchall():
+    counts = {(str(r["plate"]), str(r["well"])): 0 for r in parts
+              if r.get("plate") is not None and r.get("well") is not None}
+    counts.update({(str(plate), str(well)): int(count) for plate, well, count in conn.execute(
+        f"SELECT plate, well, count(*) FROM {_ident(native)} GROUP BY plate, well").fetchall()})
+    for (plate, well), count in sorted(counts.items()):
         conn.execute(
             "INSERT INTO spacr_files (path, table_name, kind, plate, well, rows) "
             "VALUES (?, ?, ?, ?, ?, ?)",

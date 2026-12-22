@@ -22,6 +22,7 @@ tifffile = pytest.importorskip("tifffile")
 pd = pytest.importorskip("pandas")
 
 from spacr import ops_engine, raw_integrity                          # noqa: E402
+from spacr.project_layout import well_dir                             # noqa: E402
 from spacr.ops_store import StoreError, read_table                   # noqa: E402
 from tests.test_ops_phenotype_run_v2 import (                        # noqa: E402,F401
     SETTINGS, _placed, _write_tiles, models)
@@ -42,6 +43,11 @@ def _run(root, **extra):
     settings = {**SETTINGS, "dst_root": str(root / "run"),
                 "phenotype_source": str(root / "tiles"), **extra}
     return ops_engine.run_ops(settings, phases=PHASES)
+
+
+def _well(root, *parts):
+    """A path in the run's per-well folder of well A1, in the run's layout."""
+    return os.path.join(well_dir(str(root / "run"), "A1"), *parts)
 
 
 def _tile(root, site, channel="GFP"):
@@ -105,7 +111,7 @@ def test_one_truncated_plane_leaves_out_one_field_and_the_well_is_done(
             preflight["kind"], preflight["source"]) == (
         "phenotype", 2, bad, "size_outlier", "preflight")
     assert "phenotype_source: " in preflight["reason"]
-    with open(os.path.join(root, "run", "A1", "ops_report.json"), encoding="utf-8") as h:
+    with open(_well(root, "ops_report.json"), encoding="utf-8") as h:
         written = json.load(h)
     assert written["raw_exclusions"][0]["path"] == bad
     assert written["failed_fields"][0]["source"] == "preflight"
@@ -141,10 +147,8 @@ def test_a_truncated_plane_is_never_handed_to_the_reader_or_segmented(
     assert any(path.endswith("DAPI_Site-0.tif") for path in opened)
     fields = out["wells"]["A1"]["ph_fields"]
     assert fields["ph_segment"]["segmented"] == 5
-    assert not os.path.exists(os.path.join(root, "run", "A1", "phenotype_masks",
-                                           "site-3.npz"))
-    assert os.path.exists(os.path.join(root, "run", "A1", "phenotype_masks",
-                                       "site-2.npz"))
+    assert not os.path.exists(_well(root, "phenotype_masks", "site-3.npz"))
+    assert os.path.exists(_well(root, "phenotype_masks", "site-2.npz"))
 
 
 def test_a_well_whose_every_tile_is_excluded_fails_clearly(tmp_path, models):
@@ -269,7 +273,7 @@ def test_a_run_without_exclusions_leaves_no_state_behind(tmp_path, models):
     for table in ("ops_field_exclusions", "ops_field_coverage"):
         with pytest.raises(StoreError):
             read_table(db, table)
-    with open(root / "run" / "A1" / "ops_report.json", encoding="utf-8") as handle:
+    with open(_well(root, "ops_report.json"), encoding="utf-8") as handle:
         report = json.load(handle)
     assert not {"raw_exclusions", "field_coverage"} & set(report)
     assert report["failed_field_counts"]["ph_segment"] == {
@@ -294,7 +298,7 @@ def test_a_rerun_after_the_tile_is_replaced_clears_the_record(tmp_path, models):
     assert set(coverage.loc[coverage["phase"] == "ph_segment", "fields_analysed"]) == {6}
     assert report["ph_fields"]["ph_segment"]["segmented"] == 1
     assert report["ph_fields"]["ph_measure"]["measured"] == 1
-    assert (root / "run" / "A1" / "phenotype_cells" / "site-2.parquet").is_file()
+    assert os.path.isfile(_well(root, "phenotype_cells", "site-2.parquet"))
 
 
 def test_a_resumed_run_keeps_the_left_out_field_in_the_record_and_the_coverage(tmp_path, models):
