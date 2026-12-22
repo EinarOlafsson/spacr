@@ -29,16 +29,25 @@ _SITE = re.compile(r"^site(\d{4,})$")
 def cache_location(folder: str) -> Tuple[str, str]:
     """Where a cache folder keeps its fields in the store.
 
-    :param folder: ``<dst_root>/<well>/decode_cache`` (or any folder).
-    :returns: ``(store root, group path)``: ``<dst_root>/decode_cache.zarr`` and the
-        well, or ``<folder>/decode_cache.zarr`` and ``''`` for any other folder.
+    :param folder: ``<dst_root>/<well>/decode_cache``, the same under the
+        ``v2`` per-well folder ``<dst_root>/measurements/wells/<well>``, or
+        any folder.
+    :returns: ``(store root, group path)``: ``<dst_root>/decode_cache.zarr``
+        (``<dst_root>/cache/decode.zarr`` in ``v2``) and the well, or
+        ``<folder>/decode_cache.zarr`` and ``''`` for any other folder.
     """
     folder = os.path.abspath(folder)
     if os.path.basename(folder) == "decode_cache":
-        from .project_layout import Layout
+        from .project_layout import MEASUREMENTS, WELLS, Layout
 
         well_dir = os.path.dirname(folder)
-        layout = Layout.of(os.path.dirname(well_dir))
+        project = os.path.dirname(well_dir)
+        if (os.path.basename(project) == WELLS
+                and os.path.basename(os.path.dirname(project)) == MEASUREMENTS):
+            nested = Layout.of(os.path.dirname(os.path.dirname(project)))
+            if nested.is_v2:
+                return nested.decode_cache(), os.path.basename(well_dir)
+        layout = Layout.of(project)
         if layout.is_v2:
             return layout.decode_cache(), os.path.basename(well_dir)
         return os.path.join(os.path.dirname(well_dir), CACHE_STORE), os.path.basename(well_dir)

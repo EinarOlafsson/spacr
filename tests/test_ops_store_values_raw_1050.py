@@ -35,12 +35,15 @@ def _hash_tables(out):
 
 def _caches(out):
     from spacr.ops_field_cache import field_cache_sites
+    from spacr.project_layout import Layout, well_dir as well_folder
 
     found = {}
-    wells = {os.path.basename(p) for p in glob.glob(os.path.join(out, "decode_cache.zarr", "*"))
+    store = Layout.of(out).decode_cache()
+    wells = {os.path.basename(p) for p in glob.glob(os.path.join(store, "*"))
              if os.path.isdir(p)} | {os.path.basename(os.path.dirname(p))
-                                     for p in glob.glob(os.path.join(out, "*", "decode_cache"))}
-    for well_dir in sorted(os.path.join(out, w, "decode_cache") for w in wells):
+                                     for p in glob.glob(os.path.join(
+                                         well_folder(out, "*"), "decode_cache"))}
+    for well_dir in sorted(os.path.join(well_folder(out, w), "decode_cache") for w in wells):
         for site in field_cache_sites(well_dir):
             name = f"site{site:04d}.npz"
             found[name] = dict(load_field_cache(os.path.join(well_dir, name)))
