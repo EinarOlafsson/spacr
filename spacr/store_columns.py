@@ -34,9 +34,10 @@ from typing import Dict, Optional, Sequence, Tuple
 
 __all__ = ["ADDED_COLUMNS", "ADDED_PATTERNS", "INTENSITY_STATISTICS",
            "LEAST_FLOAT_RULES", "MITOTIC_INPUTS", "ROOT_COLUMNS",
-           "ROOT_OPEN", "ROOT_WRITERS", "STORE_WRITERS", "added_columns",
-           "arrow_type", "conform_root", "conform_root_schema", "declared",
-           "declared_type", "least_float", "root_type"]
+           "INTEGER_MEASUREMENTS", "ROOT_OPEN", "ROOT_WRITERS",
+           "STORE_WRITERS", "added_columns", "arrow_type", "conform_root",
+           "conform_root_schema", "declared", "declared_type",
+           "integer_measurement", "least_float", "root_type"]
 
 #: The 1139h ownership provenance with the types the merge phase writes
 #: (item 1192): text status, int32 source field, uint32 source label and a
@@ -341,6 +342,41 @@ def least_float(column: str) -> Optional[str]:
     name = str(column).lower()
     for kind, patterns in LEAST_FLOAT_RULES.values():
         if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns):
+            return kind
+    return None
+
+
+#: The integer measurements (1.6.0.2): column patterns -> the integer type a
+#: part stores them in at least, whatever its values. The measurement step
+#: hands such a column over as integers, or as floats when some object of
+#: the well has none (a cell without cytoplasm: every cytoplasm feature is
+#: NaN), and the type used to follow that: a well, or a whole table once one
+#: well held a NaN, was stored as float16 and left out of the key table,
+#: so ``cytoplasm_euler_number`` was TINYINT in one run and FLOAT in the
+#: next. The writer now stores the column as a nullable integer with NULL
+#: for the missing objects; the type moves up the integer ladder only when
+#: the values do not fit it. The patterns are those of the integer columns
+#: of the recorded dtype map (``kind`` ``int``), widened to every
+#: compartment; the Euler number starts signed (a ring is 0, an object
+#: with two holes -1), the counts unsigned.
+INTEGER_MEASUREMENTS: Dict[str, str] = {
+    "*_euler_number": "int8",
+    "*_enclosed": "uint8",
+    "*_touching_neighbors": "uint8",
+    "*_neighbors_within_*": "uint8",
+}
+
+
+def integer_measurement(column: str) -> Optional[str]:
+    """The integer type a part stores ``column`` in at least, or None when it is no integer measurement (1.6.0.2).
+
+    :param column: a store column name.
+    :returns: the type of the first :data:`INTEGER_MEASUREMENTS` pattern
+        that matches, else None.
+    """
+    name = str(column).lower()
+    for pattern, kind in INTEGER_MEASUREMENTS.items():
+        if fnmatch.fnmatchcase(name, pattern):
             return kind
     return None
 

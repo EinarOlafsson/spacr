@@ -302,7 +302,9 @@ def test_a_value_beyond_the_recorded_dtype_widens_its_column(tmp_path):
     promoted = {p["column"]: (p["recorded"], p["stored"])
                 for p in report["wells"]["A1"]["promoted"]}
     assert promoted["cell_dapi_skew_intensity"] == ("float16", "float32")
-    assert promoted["cell_euler_number"] == ("uint8", "int8")
+    # 1.6.0.2: the Euler number is declared int8 (an object with two holes
+    # is -1), so a negative value no longer changes its type.
+    assert "cell_euler_number" not in promoted
     with store.open(str(run / "measurements")) as opened:
         found = opened.query(table="cell", features=["cell_dapi_skew_intensity",
                                                      "cell_euler_number"])
@@ -540,10 +542,14 @@ def test_the_shipped_map_is_the_per_column_a1_map_the_writer_applies():
     ranges = {name: (0.0, 1.0) for name in columns}
     types, promoted = store._stored_types(schema, ranges, path=path)
     assert not promoted
-    from spacr.store_columns import least_float
+    from spacr.store_columns import integer_measurement, least_float
 
     def applied(name, dtype):
-        """The map dtype, raised to float32 for an intensity statistic (item 1201)."""
+        """The map dtype, raised to float32 for an intensity statistic (item
+        1201); an integer measurement takes its declared type (1.6.0.2: the
+        Euler number is int8, the map's A1 measurement had no negative)."""
+        if integer_measurement(name) and dtype in ("uint8", "int8"):
+            return integer_measurement(name)
         return "float32" if dtype == "float16" and least_float(name) else dtype
 
     assert {n: np.dtype(t.to_pandas_dtype()).name for n, t in types.items()} \

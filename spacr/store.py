@@ -5144,6 +5144,9 @@ def _file_ranges(path, *, dtype_map: Optional[str] = None) -> Dict[str, tuple]:
     evidence the per-part guard checks (:func:`_float_evidence`: rounding
     error against the SD, integers exact), so a streamed writer narrows by
     the values as a frame held whole does, not by the range alone.
+    A float column holding an integer measurement (1.6.0.2,
+    :func:`spacr.store_columns.integer_measurement`) is read too, so the
+    writer can store it as a nullable integer.
 
     :param path: the Parquet file.
     :param dtype_map: the recorded dtype map; None is the shipped one.
@@ -5154,9 +5157,14 @@ def _file_ranges(path, *, dtype_map: Optional[str] = None) -> Dict[str, tuple]:
     parquet = pq.ParquetFile(path)
     ranges = _column_ranges(parquet.metadata)
     recorded = _dtype_map(dtype_map).get("columns") or {}
+    from .store_columns import integer_measurement
+
     for field in parquet.schema_arrow:
         entry = recorded.get(field.name)
-        if (not pa.types.is_floating(field.type) or not entry
+        integer = (pa.types.is_floating(field.type)
+                   and integer_measurement(field.name) is not None)
+        if not integer and (
+                not pa.types.is_floating(field.type) or not entry
                 or entry.get("kind") != "float"
                 or np.dtype(entry["dtype"]).itemsize
                 >= np.dtype(field.type.to_pandas_dtype()).itemsize):
@@ -5218,6 +5226,42 @@ def _float_fits(name: str, low, high, evidence) -> Optional[str]:
     return None
 
 
+def _integer_start(name: str, kind: str, low, high, evidence) -> Optional[str]:
+    """The integer type an integer measurement starts from, or None to type ``name`` as before (1.6.0.2).
+
+    An integer measurement (:func:`spacr.store_columns.integer_measurement`)
+    is stored as a nullable integer whether the source holds it as integers
+    or, because some object has none, as floats with NaN: NaN becomes NULL.
+    A float source qualifies only when its values are known to be whole
+    and finite (``evidence["integral"]``), or when every value is NaN; a
+    fractional value, an inf or a float column without value evidence keeps
+    the float path, so nothing is refused at the write.
+
+    :param name: the column.
+    :param kind: ``"int"`` or ``"float"``, the source's kind.
+    :param low: the column's smallest value (NaN when all NaN, None when
+        unknown).
+    :param high: its largest.
+    :param evidence: :func:`_float_evidence` of a float column, or None.
+    """
+    from .store_columns import integer_measurement
+
+    start = integer_measurement(name)
+    if start is None:
+        return None
+    if kind == "int":
+        return start
+    if low is None or high is None:
+        return None
+    if np.isnan(low) and np.isnan(high):
+        return start
+    if not (np.isfinite(low) and np.isfinite(high)):
+        return None
+    if evidence is None or not evidence.get("integral"):
+        return None
+    return start
+
+
 def _stored_types(schema, ranges, channels: Sequence[str] = (), *,
                   path: Optional[str] = None):
     """The Arrow type each numeric column of a table is stored in.
@@ -5237,6 +5281,11 @@ def _stored_types(schema, ranges, channels: Sequence[str] = (), *,
     statistic (:func:`spacr.store_columns.least_float`) starts at float32
     whatever the map recorded, because its values have no fixed upper
     bound, and no float is chosen whose range a finite value exceeds.
+    1.6.0.2: an integer measurement
+    (:data:`spacr.store_columns.INTEGER_MEASUREMENTS`) is stored as a
+    nullable integer from its declared type up, whether the source holds it
+    as integers or as whole floats with NaN (:func:`_integer_start`), so
+    its type no longer depends on whether some object lacks a value.
 
     :param schema: the source table's Arrow schema.
     :param ranges: :func:`_column_ranges` of the source.
@@ -5274,6 +5323,14 @@ def _stored_types(schema, ranges, channels: Sequence[str] = (), *,
         found = tuple(ranges.get(field.name, (None, None)))
         low, high = found[0], found[1]
         evidence = found[2] if len(found) > 2 else None
+        integer = _integer_start(field.name, kind, low, high, evidence)
+        if integer is not None:
+            fitted = _fitted_dtype(integer, "int", low, high)
+            if fitted != integer:
+                promoted.append({"column": field.name, "recorded": integer,
+                                 "stored": fitted, "reason": "range"})
+            types[field.name] = pa.from_numpy_dtype(np.dtype(fitted))
+            continue
         reason = None
         if (kind == "float" and chosen in _FLOAT_LADDER
                 and evidence is not None and low is not None):
