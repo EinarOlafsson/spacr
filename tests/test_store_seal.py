@@ -162,3 +162,49 @@ def test_a_table_written_empty_is_still_a_table_after_sealing(tmp_path):
     pd.testing.assert_frame_equal(_read(root, 'cleared'), before)
     store_seal.seal(root)
     pd.testing.assert_frame_equal(_read(root, 'cleared'), after)
+
+
+def test_sealed_tables_of_a_catalog_without_a_file_table_is_empty():
+    conn = duckdb.connect()
+    try:
+        assert store_seal.sealed_tables(conn) == []
+    finally:
+        conn.close()
+
+
+def test_a_copy_that_differs_from_its_view_refuses_the_seal_and_changes_nothing(
+        two, monkeypatch):
+    """The row check of the seal: a native copy that does not hold exactly
+    the rows of the view raises, the transaction is rolled back, and the
+    parts stay and read as before."""
+    sealed, plain = two
+    real = store._source
+
+    def short(paths, *, uniform=False):
+        return f"(SELECT * FROM {real(paths, uniform=uniform)} LIMIT 1)"
+
+    monkeypatch.setattr(store, '_source', short)
+    with pytest.raises(store.StoreError, match='nothing was changed'):
+        store_seal.seal(sealed)
+    monkeypatch.undo()
+    assert not store_seal.is_sealed(sealed)
+    assert len(_parts(sealed)) == len(_parts(plain))
+    for table in ('cells', 'nucleus'):
+        pd.testing.assert_frame_equal(_read(sealed, table), _read(plain, table))
+
+
+def test_an_unseal_that_fails_before_its_commit_leaves_the_store_sealed(two, monkeypatch):
+    sealed, plain = two
+    store_seal.seal(sealed)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError('views could not be rebuilt')
+
+    monkeypatch.setattr(store, '_rebuild_views', broken)
+    with pytest.raises(RuntimeError, match='views could not be rebuilt'):
+        store_seal.unseal(sealed)
+    monkeypatch.undo()
+    assert store_seal.is_sealed(sealed)
+    assert not glob.glob(os.path.join(sealed, '**', '*.unseal-tmp'), recursive=True)
+    for table in ('cells', 'nucleus'):
+        pd.testing.assert_frame_equal(_read(sealed, table), _read(plain, table))
