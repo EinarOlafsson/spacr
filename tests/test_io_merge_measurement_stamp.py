@@ -18,6 +18,18 @@ def _object_frame(table, stamp):
     return pd.DataFrame([row])
 
 
+
+def _read(frames, requested, columns=None):
+    """What ``io._read_db`` returns for ``frames``: each requested table, with
+    only the columns ``columns(table, names)`` selects (item 821) when given."""
+    out = []
+    for table in requested:
+        frame = frames[table].copy()
+        if columns is not None:
+            frame = frame[list(columns(table, list(frame.columns)))]
+        out.append(frame)
+    return out
+
 @pytest.mark.parametrize(
     "stamp",
     [
@@ -46,8 +58,8 @@ def test_read_and_merge_data_keeps_one_measurement_stamp(monkeypatch, stamp):
     tables = ("cell", "cytoplasm", "nucleus", "pathogen")
     frames = {table: _object_frame(table, stamp) for table in tables}
 
-    def fake_read_db(_loc, requested_tables):
-        return [frames[table].copy() for table in requested_tables]
+    def fake_read_db(_loc, requested_tables, columns=None):
+        return _read(frames, requested_tables, columns)
 
     monkeypatch.setattr(io, "_read_db", fake_read_db)
 
@@ -92,8 +104,8 @@ def test_read_and_merge_data_coalesces_missing_left_stamp_values(monkeypatch):
         "cytoplasm": _object_frame("cytoplasm", complete),
     }
 
-    def fake_read_db(_loc, requested_tables):
-        return [frames[table].copy() for table in requested_tables]
+    def fake_read_db(_loc, requested_tables, columns=None):
+        return _read(frames, requested_tables, columns)
 
     monkeypatch.setattr(io, "_read_db", fake_read_db)
 
@@ -131,8 +143,7 @@ def test_read_and_merge_data_rejects_conflicting_acquisition_metadata(
     monkeypatch.setattr(
         io,
         "_read_db",
-        lambda _loc, requested: [frames[table].copy()
-                                 for table in requested],
+        lambda _loc, requested, columns=None: _read(frames, requested, columns),
     )
 
     with pytest.raises(
@@ -171,8 +182,7 @@ def test_read_and_merge_data_requires_explicit_conflict_reconciliation(
     monkeypatch.setattr(
         io,
         "_read_db",
-        lambda _loc, requested: [frames[table].copy()
-                                 for table in requested],
+        lambda _loc, requested, columns=None: _read(frames, requested, columns),
     )
 
     merged, _ = io._read_and_merge_data(
