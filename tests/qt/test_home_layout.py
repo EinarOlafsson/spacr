@@ -1055,18 +1055,27 @@ def test_app_tile_icon_tracks_live_bounds_and_dpr(qtbot, monkeypatch, shape, dpr
     original_set_pixmap = home_widgets._AppTileIcon.setPixmap
 
     def record_pixmap(label, pixmap):
-        submitted.append(QPixmap(pixmap))
+        submitted.append((label, QPixmap(pixmap)))
         original_set_pixmap(label, pixmap)
 
     monkeypatch.setattr(home_widgets._AppTileIcon, "setPixmap", record_pixmap)
     source = QPixmap(*shape)
     source.fill(QColor("red"))
-    tile = None
+    other = QPixmap(64, 16)
+    other.fill(QColor("blue"))
+    tile = decoy = None
     try:
         gui_scale.set_gui_scale_live(.9)
         tile = AppTile("Mask", "", QIcon(source), width=180, height=160, icon_px=48)
         qtbot.addWidget(tile)
         tile.show()
+        # Item 1199: in a full suite, tiles left by earlier tests are still alive and
+        # set_gui_scale_live redraws them too, so the last pixmap set on ANY
+        # _AppTileIcon may not be this glyph's. A live decoy tile built after this one
+        # pins that order here; only this glyph's own pixmaps are compared.
+        decoy = AppTile("Decoy", "", QIcon(other), width=180, height=160, icon_px=48)
+        qtbot.addWidget(decoy)
+        decoy.show()
         glyph = tile.findChild(home_widgets._AppTileIcon)
         assert glyph.findChild(hidpi._RatioWatcher) is not None
         for scale in (.1, .9, 1.25, 2.0):
@@ -1076,7 +1085,7 @@ def test_app_tile_icon_tracks_live_bounds_and_dpr(qtbot, monkeypatch, shape, dpr
                 ratio[0] = target
                 glyph.findChild(hidpi._RatioWatcher).eventFilter(
                     glyph, QEvent(QEvent.DevicePixelRatioChange))
-                pixmap = submitted[-1]
+                pixmap = [shown for label, shown in submitted if label is glyph][-1]
                 size = pixmap.deviceIndependentSize()
                 bounds = glyph.contentsRect()
                 assert pixmap.devicePixelRatio() == target
@@ -1096,8 +1105,9 @@ def test_app_tile_icon_tracks_live_bounds_and_dpr(qtbot, monkeypatch, shape, dpr
                 image = pixmap.toImage()
                 assert image.pixelColor(image.width() // 2, image.height() // 2).alpha() == 255
     finally:
-        if tile is not None:
-            tile.close()
+        for widget in (tile, decoy):
+            if widget is not None:
+                widget.close()
         gui_scale.set_gui_scale_live(previous)
 
 # ---------------------------------------------------------------------------

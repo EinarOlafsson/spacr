@@ -3,7 +3,7 @@ THE HOME LAYOUT ICON TEST FAILS ONCE AT DEVICE PIXEL RATIO 2.0
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status: DONE 2026-12-22 (test-order bug in the test: it read the last pixmap set on ANY tile icon)
 Requested: 2026-12-09 (P3), master ruling on a finding from the item 1191 coverage work.
 Owner:     WS "spacr work"
 
@@ -15,3 +15,5 @@ Not reproduced or investigated yet.
 DONE WHEN
 The cause is found (test order, timing or a real layout bug), fixed, and the test passes
 in the full suite and alone.
+
+2026-12-22 (WS, train ws-small-items): cause found in an old WS log (ws-1081.mine.log): the failing [2.0-shape3] case compared its glyph (5x2, the 1024x512 icon at scale 0.1) with a 48x48 pixmap from another tile. The test recorded setPixmap on the _AppTileIcon CLASS and read submitted[-1]; set_gui_scale_live redraws every live widget, so tiles left alive by earlier tests (full suite) redrew after this one, and on the first device-ratio step (no ratio change, no redraw) the last pixmap was theirs. Not a layout bug. The test now keeps only its own glyph's pixmaps and builds a live decoy tile after its own, which makes the old reading fail deterministically (4 of 8 cases) and the new one pass. Passes alone and with the whole tests/qt/test_home_layout.py.
