@@ -8,10 +8,12 @@ repeated runs into one project never overwrite each other. A v1 project
 gets no new folders. The settings CSV reads back as it was written.
 """
 import json
+import logging
 import os
 
 import pytest
 
+from spacr import run_journal
 from spacr.cli import (MODULES, _parse_csv_setting, load_settings_file,
                        module_defaults, write_settings_file)
 from spacr.project_layout import V1, start
@@ -48,9 +50,7 @@ def test_a_v2_run_writes_settings_and_log_named_after_the_run(tmp_path):
     assert back["channels"] == [0, 1]
     saved = json.loads((project / "settings" / f"{name}.json").read_text())
     assert saved["src"] == str(project)
-    log = (project / "logs" / f"{name}.log").read_text()
-    run_log = run.dir / "log.txt"
-    assert log == (run_log.read_text() if run_log.exists() else "")
+    assert (project / "logs" / f"{name}.log").read_text() == (run.dir / "run.log").read_text()
 
 
 def test_two_runs_into_one_project_keep_both_records(tmp_path):
@@ -99,14 +99,14 @@ def test_settings_only_at_open_and_failures_are_warnings(tmp_path, monkeypatch):
         raise PermissionError("read-only share")
 
     monkeypatch.setattr("spacr.cli.write_settings_file", refuse)
-    assert run.write_project_record("log") == []
+    assert run.write_project_record() == []
     assert run.provenance_warnings[-1].startswith("project record not written into")
 
     def lost(_self):
         raise OSError("share gone")
 
     monkeypatch.setattr(Run, "project_folders", lost)
-    assert run.write_project_record("log") == []
+    assert run.write_project_record(run_dir / "run.log") == []
     assert run.provenance_warnings[-1] == "project record not written: share gone"
 
 
@@ -164,3 +164,107 @@ def test_the_log_snapshot_returns_what_it_wrote(tmp_path, monkeypatch):
     assert (run_dir / "log.txt").read_text() == text
     gone = Run(app_key="measure", settings={}, dir=tmp_path / "missing")
     assert gone._snapshot_log_tail() is None
+
+
+def _run_log_handlers():
+    """File handlers on the root and spacr.cli loggers that write a run log."""
+    found = []
+    for logger in (logging.getLogger(), logging.getLogger("spacr.cli")):
+        found += [h for h in logger.handlers if isinstance(h, logging.FileHandler)
+                  and os.path.basename(h.baseFilename).endswith(".log")
+                  and h.formatter is not None
+                  and h.formatter._fmt == run_journal.RUN_LOG_FORMAT]
+    return found
+
+
+def test_the_project_log_is_the_full_run_log_with_cli_lines(tmp_path):
+    project = _v2_project(tmp_path)
+    worker = logging.getLogger("spacr.ops_engine")
+    with open_run("ops", {"dst_root": str(project)}) as run:
+        streamed = project / "logs" / f"{run.dir.name}.log"
+        assert streamed.is_file()
+        for i in range(450):
+            worker.info("field %d decoded", i)
+        logging.getLogger("spacr.cli").info("OPS: plate done")
+    text = streamed.read_text()
+    assert all(f"field {i} decoded" in text for i in range(450))
+    assert text.count("spacr.cli: OPS: plate done") == 1
+    assert text == (run.dir / "run.log").read_text()
+    assert "field 0 decoded" not in (run.dir / "log.txt").read_text() if (
+        run.dir / "log.txt").exists() else True
+    assert _run_log_handlers() == []
+
+
+def test_a_project_that_becomes_v2_during_the_run_gets_the_copy(tmp_path):
+    project = tmp_path / "new"
+    with open_run("ops", {"dst_root": str(project)}) as run:
+        start(project, {"output_layout": "v2"})
+        logging.getLogger("spacr.ops_engine").info("late start line")
+    text = (project / "logs" / f"{run.dir.name}.log").read_text()
+    assert "late start line" in text
+
+
+def test_the_handler_goes_after_an_error_and_a_v1_project_gets_no_log(tmp_path):
+    project = _v1_project(tmp_path)
+    before = sorted(os.listdir(project))
+    level = logging.getLogger("spacr").level
+    with pytest.raises(RuntimeError):
+        with open_run("measure", {"src": str(project)}) as run:
+            assert len(_run_log_handlers()) == 2
+            logging.getLogger("spacr.measure").warning("about to fail")
+            raise RuntimeError("boom")
+    assert _run_log_handlers() == []
+    assert logging.getLogger("spacr").level == level
+    assert sorted(os.listdir(project)) == before
+    assert "about to fail" in (run.dir / "run.log").read_text()
+
+
+def test_a_nested_run_writes_no_second_log(tmp_path):
+    project = _v2_project(tmp_path)
+    with open_run("ops", {"dst_root": str(project)}) as outer:
+        with open_run("ops", {"dst_root": str(project)}) as inner:
+            assert len(_run_log_handlers()) == 4
+            logging.getLogger("spacr.ops_engine").info("inside the inner run")
+    assert not (inner.dir / "run.log").exists()
+    assert not (project / "logs" / f"{inner.dir.name}.log").exists()
+    text = (project / "logs" / f"{outer.dir.name}.log").read_text()
+    assert text.count("inside the inner run") == 1
+
+
+def test_a_plain_cli_run_logs_spacr_progress_and_restores_the_level(tmp_path, monkeypatch):
+    monkeypatch.setattr(logging.getLogger("spacr"), "level", logging.NOTSET)
+    with open_run("measure", {"src": str(tmp_path)}) as run:
+        assert logging.getLogger("spacr").level == logging.INFO
+        logging.getLogger("spacr.measure").info("progress line")
+    assert logging.getLogger("spacr").level == logging.NOTSET
+    assert "progress line" in (run.dir / "run.log").read_text()
+
+
+def test_a_run_log_that_cannot_open_is_a_warning(tmp_path, monkeypatch):
+    def refuse(_self, _path):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(run_journal._RunLog, "_add", refuse)
+    with open_run("measure", {"src": str(tmp_path)}) as run:
+        pass
+    assert "run log not fully streamed: read-only" in run.provenance_warnings
+    log = run_journal._RunLog(run)
+    log.close()
+    assert log.handlers == []
+
+
+def test_overlapping_run_logs_keep_a_set_level_and_restore_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(logging.getLogger("spacr"), "level", logging.DEBUG)
+    runs = []
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        runs.append(run_journal._RunLog(
+            Run(app_key="measure", settings={}, dir=tmp_path / name)))
+    for log in runs:
+        log.open()
+    assert logging.getLogger("spacr").level == logging.DEBUG
+    logging.getLogger("spacr.measure").debug("both runs see this")
+    for log in runs:
+        log.close()
+    assert logging.getLogger("spacr").level == logging.DEBUG
+    assert all("both runs see this" in (tmp_path / n / "run.log").read_text() for n in "ab")

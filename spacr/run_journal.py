@@ -17,10 +17,12 @@ containing everything a reviewer needs to reproduce the result:
         outputs/              # optional — any pipeline-emitted artifacts
                               # (masks, DBs, CSVs, plots) copied in
 
-A run into a layout ``v2`` project also leaves a copy of its record in the
-project (:meth:`Run.write_project_record`): ``settings/<run>.csv`` and
-``settings/<run>.json``, and ``logs/<run>.log``, where ``<run>`` is the run
-folder name above. A ``v1`` project gets nothing.
+The full log of the run, from open to close, is streamed into ``run.log``
+beside ``log.txt`` (:class:`_RunLog`). A run into a layout ``v2`` project
+also leaves a copy of its record in the project
+(:meth:`Run.write_project_record`): ``settings/<run>.csv`` and
+``settings/<run>.json``, and the full log as ``logs/<run>.log``, where
+``<run>`` is the run folder name above. A ``v1`` project gets nothing.
 
 Public API::
 
@@ -828,6 +830,8 @@ class Run:
     _ledgers: List[Dict[str, Any]] = field(default_factory=list, repr=False)
     _settings_owner_pid: int = field(default_factory=os.getpid, init=False,
                                      repr=False)
+    _streamed_logs: Set[Path] = field(default_factory=set, init=False,
+                                      repr=False)
 
     def _note_ledger(self, ledger: Any) -> None:
         """Remember a finished item ledger's counts for the run's summary.
@@ -1360,18 +1364,19 @@ class Run:
                 found.append(folder)
         return found
 
-    def write_project_record(self, log_text: Optional[str] = None) -> List[Path]:
+    def write_project_record(self, log_file: Optional[Path] = None) -> List[Path]:
         """Copy this run's settings, and its log when given, into each ``v2`` project.
 
         Every project :meth:`project_folders` names gets
         ``settings/<run>.csv`` and ``settings/<run>.json``, written by
-        :func:`spacr.cli.write_settings_file`, and ``logs/<run>.log`` holding
-        ``log_text``. ``<run>`` is the run folder name under
-        ``~/.spacr/runs`` (UTC time, run id and module), so repeated runs into
-        one project never overwrite each other. A copy that cannot be written
-        is a warning in the manifest, never a failed run.
+        :func:`spacr.cli.write_settings_file`, and ``logs/<run>.log``, a copy
+        of ``log_file`` unless :class:`_RunLog` already streams the log there.
+        ``<run>`` is the run folder name under ``~/.spacr/runs`` (UTC time,
+        run id and module), so repeated runs into one project never overwrite
+        each other. A copy that cannot be written is a warning, never a
+        failed run.
 
-        :param log_text: the run log, as :meth:`_snapshot_log_tail` wrote it;
+        :param log_file: the full run log, ``run.log`` in the run folder;
             None writes the settings only.
         :returns: the files written.
         """
@@ -1391,17 +1396,128 @@ class Run:
         for project in projects:
             layout = Layout.of(project)
             try:
-                written.extend(Path(p) for p in write_settings_file(
-                    self.settings, Path(layout.settings()) / f"{name}.csv"))
-                if log_text is not None:
-                    log_file = Path(layout.logs()) / f"{name}.log"
-                    _atomic_write_text(log_file, log_text)
-                    written.append(log_file)
+                if log_file is None:
+                    written.extend(Path(p) for p in write_settings_file(
+                        self.settings, Path(layout.settings()) / f"{name}.csv"))
+                    continue
+                target = Path(layout.logs()) / f"{name}.log"
+                if target not in self._streamed_logs and log_file.is_file():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(log_file, target)
+                    written.append(target)
             except Exception as exc:
                 warning = f"project record not written into {project}: {exc}"
                 self.provenance_warnings.append(warning)
                 LOG.warning(warning)
         return written
+
+
+#: The file in the run folder that holds the full log of the run.
+RUN_LOG = "run.log"
+
+#: The line form of the full run log.
+RUN_LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+
+#: Loggers the run log listens to besides the root logger: these do not
+#: propagate, so their lines would reach no root handler.
+RUN_LOG_LOGGERS = ("spacr.cli",)
+
+_RUN_LOG_LEVELS_LOCK = threading.Lock()
+_RUN_LOG_LEVELS: Dict[str, Any] = {"users": 0, "spacr": False}
+
+
+class _OnceFilter(logging.Filter):
+    """Pass each log record once, so a logger that propagates is not doubled."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._last: Optional[logging.LogRecord] = None
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """True the first time ``record`` arrives.
+
+        :param record: the log record.
+        :returns: whether to write it.
+        """
+        if record is self._last:
+            return False
+        self._last = record
+        return True
+
+
+class _RunLog:
+    """The full log of one run, streamed to files from open to close.
+
+    One file handler writes ``run.log`` in the run folder, and one more each
+    ``logs/<run>.log`` of a ``v2`` project the run already writes when it
+    opens; a project that becomes ``v2`` during the run gets the record's
+    copy at close (:meth:`Run.write_project_record`). The handlers listen on
+    the root logger and on :data:`RUN_LOG_LOGGERS`. While any run log is
+    open, a ``spacr`` logger left at no level (a plain CLI run) is set to
+    INFO, so pipeline progress lines are kept.
+
+    :param run: the run.
+    """
+
+    def __init__(self, run: "Run") -> None:
+        self.run = run
+        self.handlers: List[logging.Handler] = []
+
+    def _add(self, path: Path) -> None:
+        """Stream the log into ``path`` too.
+
+        :param path: the file to write.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.FileHandler(path, mode="a", encoding="utf-8")
+        handler.setLevel(logging.NOTSET)
+        handler.setFormatter(logging.Formatter(RUN_LOG_FORMAT))
+        handler.addFilter(_OnceFilter())
+        for logger in self._loggers():
+            logger.addHandler(handler)
+        self.handlers.append(handler)
+
+    @staticmethod
+    def _loggers() -> List[logging.Logger]:
+        """The root logger and :data:`RUN_LOG_LOGGERS`."""
+        return [logging.getLogger()] + [logging.getLogger(n) for n in RUN_LOG_LOGGERS]
+
+    def open(self) -> None:
+        """Start the run log; a failure is a warning, never a failed run."""
+        try:
+            with _RUN_LOG_LEVELS_LOCK:
+                if _RUN_LOG_LEVELS["users"] == 0:
+                    spacr_logger = logging.getLogger("spacr")
+                    _RUN_LOG_LEVELS["spacr"] = spacr_logger.level == logging.NOTSET
+                    if _RUN_LOG_LEVELS["spacr"]:
+                        spacr_logger.setLevel(logging.INFO)
+                _RUN_LOG_LEVELS["users"] += 1
+            self._add(self.run.dir / RUN_LOG)
+            from .project_layout import Layout
+
+            for project in self.run.project_folders():
+                target = Path(Layout.of(project).logs()) / f"{self.run.dir.name}.log"
+                self._add(target)
+                self.run._streamed_logs.add(target)
+        except Exception as exc:
+            warning = f"run log not fully streamed: {exc}"
+            self.run.provenance_warnings.append(warning)
+            LOG.warning(warning)
+
+    def close(self) -> None:
+        """Remove and close every handler, and restore the logger levels."""
+        for handler in self.handlers:
+            for logger in self._loggers():
+                logger.removeHandler(handler)
+            handler.close()
+        self.handlers = []
+        with _RUN_LOG_LEVELS_LOCK:
+            if _RUN_LOG_LEVELS["users"] == 0:
+                return
+            _RUN_LOG_LEVELS["users"] -= 1
+            if _RUN_LOG_LEVELS["users"] == 0:
+                if _RUN_LOG_LEVELS["spacr"]:
+                    logging.getLogger("spacr").setLevel(logging.NOTSET)
 
 
 
@@ -1774,6 +1890,9 @@ def open_run(app_key: str, settings: Dict[str, Any]) -> Iterator[Run]:
     LOG.info("run opened → %s", run.dir)
     macro = begin_recording(app_key, run.settings, run_dir=run.dir)
     prev_active = current_run()
+    run_log = _RunLog(run)
+    if prev_active is None:
+        run_log.open()
     _RUN_LOCAL.active = run
     active_path = str(run.dir.resolve())
     with _ACTIVE_RUNS_LOCK:
@@ -1802,7 +1921,8 @@ def open_run(app_key: str, settings: Dict[str, Any]) -> Iterator[Run]:
                 run.provenance_warnings.append(warning)
                 LOG.exception(warning)
             try:
-                run.write_project_record(run._snapshot_log_tail() or "")
+                run._snapshot_log_tail()
+                run.write_project_record()
                 run._write_manifest()
             except Exception:
                 LOG.exception("Could not finalize run manifest in %s", run.dir)
@@ -1816,6 +1936,9 @@ def open_run(app_key: str, settings: Dict[str, Any]) -> Iterator[Run]:
                       run.status, run.end_ts - run.start_ts, run.dir)
             _notify_run_finished(run)
     finally:
+        run_log.close()
+        if prev_active is None:
+            run.write_project_record(run.dir / RUN_LOG)
         with _ACTIVE_RUNS_LOCK:
             _ACTIVE_RUN_DIRS.discard(active_path)
 
