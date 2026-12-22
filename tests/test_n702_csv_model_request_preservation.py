@@ -120,7 +120,8 @@ def test_identical_pin_duplicates_and_unrelated_legacy_duplicates_stay_compatibl
 @pytest.mark.parametrize('reader', ['cli', 'utils'])
 def test_unpinned_legacy_values_keep_existing_coercion(reader, tmp_path):
     restored = read(reader, write_csv(tmp_path / 'settings.csv', [('base_model', '001'), ('count', '2'), ('enabled', 'true')]))
-    assert restored == {'base_model': 1, 'count': 2, 'enabled': True}
+    text_kept = '001' if reader == 'cli' else 1
+    assert restored == {'base_model': text_kept, 'count': 2, 'enabled': True}
 
 
 def test_utils_explicit_custom_headers_preserve_pinned_values(settings, tmp_path):

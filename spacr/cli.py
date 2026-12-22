@@ -1041,6 +1041,9 @@ def _parse_csv_value(value: Any) -> Any:
     CUDA context to read a two-column CSV. :mod:`spacr.validate` reproduces
     ``_get_regex`` for the same reason. Any behaviour change there must be
     mirrored here; the round trip is covered by ``tests/test_cli.py``.
+    One reading is added: ``nan``, ``inf`` and ``-inf`` are the floats
+    :func:`write_settings_file` writes them as (pandas already reads them as
+    floats on the ``load_settings`` side).
 
     :param value: raw cell text.
     :returns: bool, int, float, None, list, tuple, dict or str.
@@ -1053,6 +1056,8 @@ def _parse_csv_value(value: Any) -> Any:
         return True
     if value.strip().lower() == "false":
         return False
+    if value.strip().lower() in ("nan", "inf", "-inf"):
+        return float(value)
     if value.startswith(("(", "[", "{")):
         try:
             parsed = ast.literal_eval(value)
@@ -1068,6 +1073,31 @@ def _parse_csv_value(value: Any) -> Any:
     except ValueError:
         pass
     return value
+
+
+def _parse_csv_setting(key: str, value: Any) -> Any:
+    """Turn one CSV cell back into the value of setting ``key``.
+
+    :func:`_parse_csv_value` reads the text alone, so a text setting whose
+    value looks like a number, such as ``ome_zarr_ngff_version`` ``0.6`` or
+    a control gene id ``239740``, would come back as a number. A setting
+    declared as text only in :data:`spacr.settings.expected_types` keeps the
+    cell text, so a settings CSV reads back as it was written.
+
+    :param key: the setting name.
+    :param value: raw cell text.
+    :returns: the parsed value.
+    """
+    parsed = _parse_csv_value(value)
+    if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
+        return parsed
+    from .settings import expected_types
+
+    declared = expected_types.get(key)
+    types = declared if isinstance(declared, tuple) else (declared,)
+    if str in types and not any(t in types for t in (int, float)):
+        return value
+    return parsed
 
 
 def _load_settings_csv(path: str) -> Dict[str, Any]:
@@ -1108,7 +1138,7 @@ def _load_settings_csv(path: str) -> Dict[str, Any]:
                 conflicts.add(name)
             raw_values[name] = raw
     if "model_metadata" not in raw_values:
-        return {name: _parse_csv_value(value) for name, value in raw_values.items()}
+        return {name: _parse_csv_setting(name, value) for name, value in raw_values.items()}
     from .model_zoo import ModelZooError, _bad_model_metadata, _validate_model_metadata
 
     metadata = raw_values["model_metadata"]
@@ -1130,7 +1160,7 @@ def _load_settings_csv(path: str) -> Dict[str, Any]:
     except ModelZooError as error:
         raise SettingsError(str(error)) from error
     return {name: metadata if name == "model_metadata" else value
-            if name in pinned_names else _parse_csv_value(value)
+            if name in pinned_names else _parse_csv_setting(name, value)
             for name, value in raw_values.items()}
 
 

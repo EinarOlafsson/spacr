@@ -17,6 +17,11 @@ containing everything a reviewer needs to reproduce the result:
         outputs/              # optional — any pipeline-emitted artifacts
                               # (masks, DBs, CSVs, plots) copied in
 
+A run into a layout ``v2`` project also leaves a copy of its record in the
+project (:meth:`Run.write_project_record`): ``settings/<run>.csv`` and
+``settings/<run>.json``, and ``logs/<run>.log``, where ``<run>`` is the run
+folder name above. A ``v1`` project gets nothing.
+
 Public API::
 
     from spacr.run_journal import open_run
@@ -1276,8 +1281,13 @@ class Run:
             for k, v in stamped.items():
                 w.writerow([k, "" if v is None else str(v)])
 
-    def _snapshot_log_tail(self, n: int = 200) -> None:
-        """Copy the application tail and append this run's stage evidence."""
+    def _snapshot_log_tail(self, n: int = 200) -> Optional[str]:
+        """Copy the application tail and append this run's stage evidence.
+
+        :param n: how many lines of the application log to keep.
+        :returns: the text written to ``log.txt``, or None when nothing was
+            written.
+        """
         lines: List[str] = []
         try:
             from .logging_util import log_path
@@ -1306,17 +1316,92 @@ class Run:
                     f"duration_s={stage.get('duration_s')} metrics={metrics}\n"
                 )
             if not lines and not stage_lines:
-                return
+                return None
             content = "".join(lines[-n:])
             if content and not content.endswith("\n"):
                 content += "\n"
-            (self.dir / "log.txt").write_text(
-                content + "".join(stage_lines), encoding="utf-8",
-            )
+            text = content + "".join(stage_lines)
+            (self.dir / "log.txt").write_text(text, encoding="utf-8")
+            return text
         except Exception as exc:
             LOG.warning(
                 "could not write run log snapshot into %s (%s)", self.dir, exc
             )
+            return None
+
+    def project_folders(self) -> List[Path]:
+        """The ``v2`` projects this run writes, which keep a copy of its record.
+
+        The projects are the run's ``dst_root`` and the folders
+        :func:`spacr.ports.project_root` resolves from its source setting,
+        each entry of a list of sources included. A folder counts only when
+        :class:`spacr.project_layout.Layout` reads it as ``v2``, so a ``v1``
+        project, a folder of raw images and a missing folder get nothing.
+
+        :returns: the ``v2`` project folders, without repeats.
+        """
+        from .ports import ROOT_KEYS, project_root
+        from .project_layout import Layout
+        from .validate import ALT_SRC_KEYS, canonical_app_key
+
+        key = canonical_app_key(str(self.app_key or "").strip().lower())
+        source_key = ROOT_KEYS.get(key) or ALT_SRC_KEYS.get(key, "src")
+        values: List[Any] = [self.settings.get("dst_root")]
+        source = self.settings.get(source_key)
+        values.extend(source if isinstance(source, (list, tuple)) else [source])
+        found: List[Path] = []
+        for value in values:
+            root = (project_root(os.fspath(value))
+                    if isinstance(value, (str, os.PathLike)) else "")
+            if not root or not os.path.isdir(root):
+                continue
+            folder = Path(root)
+            if folder not in found and Layout.of(folder).is_v2:
+                found.append(folder)
+        return found
+
+    def write_project_record(self, log_text: Optional[str] = None) -> List[Path]:
+        """Copy this run's settings, and its log when given, into each ``v2`` project.
+
+        Every project :meth:`project_folders` names gets
+        ``settings/<run>.csv`` and ``settings/<run>.json``, written by
+        :func:`spacr.cli.write_settings_file`, and ``logs/<run>.log`` holding
+        ``log_text``. ``<run>`` is the run folder name under
+        ``~/.spacr/runs`` (UTC time, run id and module), so repeated runs into
+        one project never overwrite each other. A copy that cannot be written
+        is a warning in the manifest, never a failed run.
+
+        :param log_text: the run log, as :meth:`_snapshot_log_tail` wrote it;
+            None writes the settings only.
+        :returns: the files written.
+        """
+        written: List[Path] = []
+        try:
+            projects = self.project_folders()
+        except Exception as exc:
+            projects = []
+            self.provenance_warnings.append(f"project record not written: {exc}")
+            LOG.warning("could not find the projects of run %s (%s)", self.dir, exc)
+        if not projects:
+            return written
+        from .cli import write_settings_file
+        from .project_layout import Layout
+
+        name = self.dir.name
+        for project in projects:
+            layout = Layout.of(project)
+            try:
+                written.extend(Path(p) for p in write_settings_file(
+                    self.settings, Path(layout.settings()) / f"{name}.csv"))
+                if log_text is not None:
+                    log_file = Path(layout.logs()) / f"{name}.log"
+                    _atomic_write_text(log_file, log_text)
+                    written.append(log_file)
+            except Exception as exc:
+                warning = f"project record not written into {project}: {exc}"
+                self.provenance_warnings.append(warning)
+                LOG.warning(warning)
+        return written
 
 
 
@@ -1684,6 +1769,7 @@ def open_run(app_key: str, settings: Dict[str, Any]) -> Iterator[Run]:
     _check_lock_for_run(run)
     run._write_settings()
     run._capture_initial_provenance()
+    run.write_project_record()
     run._write_manifest()
     LOG.info("run opened → %s", run.dir)
     macro = begin_recording(app_key, run.settings, run_dir=run.dir)
@@ -1716,7 +1802,7 @@ def open_run(app_key: str, settings: Dict[str, Any]) -> Iterator[Run]:
                 run.provenance_warnings.append(warning)
                 LOG.exception(warning)
             try:
-                run._snapshot_log_tail()
+                run.write_project_record(run._snapshot_log_tail() or "")
                 run._write_manifest()
             except Exception:
                 LOG.exception("Could not finalize run manifest in %s", run.dir)
