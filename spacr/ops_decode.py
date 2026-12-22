@@ -7528,6 +7528,293 @@ def compare_summary(units, names: Sequence[str], *, decoy_k: int = 4,
     return pd.DataFrame(rows), pd.DataFrame(per_table)
 
 
+# --- Gene-level genotype comparison (Fig 2; supplement S25 and item 1121c) ---------------
+#
+# Ported from the paper session's evidence scripts
+# (``fig2_periscope_on_spacr/scripts/score_on_spacr.py``, ``table_s25.py`` and
+# ``periscope_tables/scripts/own_well.py``) so that the same-gene agreement and the
+# silver wrong-gene rate have one implementation. The reads are prefix-decode reads
+# (:func:`spacr.ops_prefix.match_prefix_reads` columns plus ``cell``); the calls are the
+# per-cell calls of :func:`prefix_cell_recall`.
+
+#: Silver set (1121c): at least this many exact reads of one library guide in the cell.
+GENE_SILVER_MIN_EXACT = 5
+#: Silver set: that guide holds at least this share of the cell's exact reads.
+GENE_SILVER_SHARE = 0.8
+#: Silver set: the cell centroid lies at least this far from the tile border, in pixels.
+GENE_SILVER_EDGE_PX = 50.0
+#: Silver set: neighbours within this boundary gap, in pixels, may not call another guide.
+GENE_SILVER_GAP_PX = 6
+#: Site bootstrap of the S25 table: replicates and seed.
+GENE_COMPARE_BOOTSTRAP = 2000
+GENE_COMPARE_SEED = 20261201
+
+
+def prefix_cell_recall(reads, *, min_reads: int, minority_min_reads: int = 0):
+    """spaCR's per-cell prefix call of a set of reads, keyed by ``cell``.
+
+    The recipe-simple vote of :func:`spacr.ops_prefix._prefix_cell_calls` with
+    the decoy flag of :func:`spacr.ops_prefix._flag_decoy_cells`; ``called`` is
+    True for ``perfect`` and ``great`` cells.
+
+    :param reads: matched reads with ``cell``, ``key``, ``prefix``, ``distance``,
+        ``status``, ``guide``, ``gene`` and ``level``.
+    :param min_reads: the recipe's least reads (``ops_quality_min_reads``).
+    :param minority_min_reads: the minority-read rule (0 = off).
+    :returns: one row per cell with ``guide``, ``gene``, ``decoy`` and ``called``;
+        empty when no read has a cell.
+    """
+    from .ops_prefix import _flag_decoy_cells, _prefix_cell_calls
+
+    calls = _prefix_cell_calls(reads, keys=["cell"], min_reads=int(min_reads),
+                               method="recipe_simple",
+                               minority_min_reads=int(minority_min_reads))
+    if len(calls):
+        calls = _flag_decoy_cells(calls)
+        calls["called"] = calls["quality"].isin(["perfect", "great"])
+    return calls
+
+
+def exact_read_genes(reads):
+    """The genes named by each cell's exact library reads.
+
+    :param reads: prefix reads with ``cell``, ``status``, ``level`` and ``gene``.
+    :returns: ``cell -> 'GENE1|GENE2'`` (sorted, distinct) for cells with an
+        exact guide-level read.
+    """
+    exact = reads[(reads["cell"] > 0) & (reads["status"] == "exact")
+                  & (reads["level"] == "guide")]
+    return exact.groupby("cell")["gene"].agg(lambda s: "|".join(sorted(set(map(str, s)))))
+
+
+def is_single_gene(exact_genes, gene) -> bool:
+    """Whether a call is single-gene: every exact library read names its gene.
+
+    A cell with no exact read passes, as in the paper's scoring.
+
+    :param exact_genes: the cell's entry of :func:`exact_read_genes` (or None).
+    :param gene: the call's gene.
+    :returns: the test.
+    """
+    if not isinstance(exact_genes, str) or not exact_genes:
+        return True
+    return set(exact_genes.split("|")) <= {str(gene)}
+
+
+def single_gene_calls(real, genes, exact_genes) -> np.ndarray:
+    """Real calls that are single-gene (:func:`is_single_gene`), elementwise.
+
+    :param real: per cell, whether the call is real (called, not a decoy).
+    :param genes: per cell, the call's gene.
+    :param exact_genes: per cell, :func:`exact_read_genes` (or None).
+    :returns: a bool array.
+    """
+    real = np.asarray(real, bool)
+    single = np.array([is_single_gene(e, g) for e, g in zip(exact_genes, genes)], bool)
+    return real & single if len(real) else np.zeros(0, bool)
+
+
+def same_gene_agreement(a_single, a_gene, b_single, b_gene):
+    """The same-gene agreement of two arms on matched cells.
+
+    A matched cell counts when both arms make a single-gene real call
+    (:func:`single_gene_calls`); it agrees when the two genes are equal.
+
+    :param a_single: per matched cell, arm A's single-gene real call.
+    :param a_gene: per matched cell, arm A's gene.
+    :param b_single: as ``a_single`` for arm B.
+    :param b_gene: as ``a_gene`` for arm B.
+    :returns: ``(both, same)`` bool arrays: the denominator and the numerator.
+    """
+    both = np.asarray(a_single, bool) & np.asarray(b_single, bool)
+    equal = np.asarray(a_gene, dtype=object).astype(str) == np.asarray(b_gene, dtype=object).astype(str)
+    return both, both & equal
+
+
+def ratio_bootstrap(num, den, *, scale: float = 100.0, reps: int = GENE_COMPARE_BOOTSTRAP,
+                    seed: int = GENE_COMPARE_SEED) -> Dict[str, float]:
+    """A ratio of sums with a unit (site) bootstrap interval.
+
+    :param num: per unit, the numerator count, in a fixed unit order.
+    :param den: per unit, the denominator count.
+    :param scale: the factor (100 for a percent; ``100 / k`` for a decoy FDR).
+    :param reps: bootstrap replicates; units are drawn with replacement.
+    :param seed: the draw seed.
+    :returns: ``value``, ``lo``, ``hi`` (2.5 and 97.5 % quantiles), ``num`` and ``den``.
+    """
+    num = np.asarray(num, float)
+    den = np.asarray(den, float)
+    value = scale * num.sum() / max(den.sum(), 1)
+    if not len(num):
+        return {"value": float("nan"), "lo": float("nan"), "hi": float("nan"),
+                "num": 0.0, "den": 0.0}
+    draws = np.random.default_rng(seed).integers(0, len(num), (int(reps), len(num)))
+    boot = scale * num[draws].sum(1) / np.maximum(den[draws].sum(1), 1)
+    return {"value": float(value), "lo": float(np.quantile(boot, .025)),
+            "hi": float(np.quantile(boot, .975)), "num": float(num.sum()), "den": float(den.sum())}
+
+
+def cell_geometry(mask):
+    """Area, centroid and distance to the tile border of every label of a mask.
+
+    :param mask: a 2-D label image.
+    :returns: ``cell``, ``area``, ``cy``, ``cx``, ``edge_dist`` for labels present.
+    """
+    import pandas as pd
+
+    flat = np.asarray(mask).ravel()
+    labels = int(flat.max()) if flat.size else 0
+    height, width = np.asarray(mask).shape
+    area = np.bincount(flat, minlength=labels + 1)[1:]
+    yy, xx = np.divmod(np.arange(flat.size), width)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cy = np.bincount(flat, weights=yy, minlength=labels + 1)[1:] / area
+        cx = np.bincount(flat, weights=xx, minlength=labels + 1)[1:] / area
+    out = pd.DataFrame({"cell": np.arange(1, labels + 1), "area": area, "cy": cy, "cx": cx})
+    out = out[out["area"] > 0].copy()
+    out["edge_dist"] = np.minimum.reduce([out.cy, out.cx, height - out.cy, width - out.cx])
+    return out
+
+
+def gene_silver_candidates(reads, *, min_exact: int = GENE_SILVER_MIN_EXACT,
+                           share: float = GENE_SILVER_SHARE):
+    """The read condition of the silver set (1121c) for one arm.
+
+    A cell qualifies with at least ``min_exact`` exact reads of one library
+    guide, that guide holding ``share`` of the cell's exact reads, and no exact
+    read of another code (library or decoy). Ties go to the guide that sorts
+    first.
+
+    :param reads: prefix reads with ``cell``, ``status``, ``level``, ``guide``.
+    :returns: indexed by ``cell``: ``guide``, ``n``, ``share``, ``other``.
+    """
+    import pandas as pd
+
+    exact = reads[(reads["cell"] > 0) & (reads["status"] == "exact")]
+    library = exact[exact["level"] == "guide"]
+    if not len(library):
+        return pd.DataFrame(columns=["guide", "n", "share", "other"])
+    top = (library.groupby(["cell", "guide"]).size().rename("n").reset_index()
+           .sort_values(["n", "guide"], ascending=[False, True])
+           .drop_duplicates("cell").set_index("cell"))
+    total = exact.groupby("cell").size().reindex(top.index)
+    top["share"] = top["n"] / total
+    top["other"] = total - top["n"]
+    return top[(top["n"] >= int(min_exact)) & (top["share"] >= float(share)) & (top["other"] == 0)]
+
+
+def mask_neighbours(mask, objects, label: int, gap: int = GENE_SILVER_GAP_PX) -> np.ndarray:
+    """The labels within ``gap`` pixels of a label's boundary.
+
+    :param mask: the label image.
+    :param objects: ``scipy.ndimage.find_objects(mask)``.
+    :param label: the label.
+    :param gap: the dilation radius (a disk).
+    :returns: the neighbour labels.
+    """
+    from scipy import ndimage as ndi
+
+    disk = np.hypot(*np.mgrid[-gap:gap + 1, -gap:gap + 1]) <= gap
+    box = objects[int(label) - 1]
+    pad = gap + 2
+    y0, y1 = max(box[0].start - pad, 0), min(box[0].stop + pad, mask.shape[0])
+    x0, x1 = max(box[1].start - pad, 0), min(box[1].stop + pad, mask.shape[1])
+    sub = mask[y0:y1, x0:x1]
+    me = sub == label
+    near = np.unique(sub[ndi.binary_dilation(me, structure=disk) & ~me])
+    return near[(near > 0) & (near != label)]
+
+
+def gene_silver_set(mask, candidates: Mapping[str, Any], calls: Mapping[str, Mapping[int, str]],
+                    *, edge_px: float = GENE_SILVER_EDGE_PX, gap: int = GENE_SILVER_GAP_PX):
+    """The silver cells of one site (1121c), over one or more arms.
+
+    A cell is silver when it is a candidate (:func:`gene_silver_candidates`)
+    in every arm with the same guide, its centroid lies ``edge_px`` from the
+    border, and no neighbour within ``gap`` pixels has a real call of another
+    guide in any arm.
+
+    :param mask: the cells, in the reads' frame.
+    :param candidates: ``arm -> gene_silver_candidates(...)``.
+    :param calls: ``arm -> {cell: guide}`` of the real calls.
+    :returns: ``cell`` and ``guide`` of the silver cells, in cell order.
+    """
+    import pandas as pd
+    from scipy import ndimage as ndi
+
+    arms = list(candidates)
+    both = candidates[arms[0]][["guide"]]
+    for arm in arms[1:]:
+        other = candidates[arm][["guide"]].rename(columns={"guide": "guide_" + arm})
+        both = both.join(other, how="inner")
+        both = both[both["guide"] == both["guide_" + arm]][["guide"]]
+    if not len(both):
+        return pd.DataFrame({"cell": np.zeros(0, np.int64), "guide": np.zeros(0, object)})
+    edge = cell_geometry(mask).set_index("cell")["edge_dist"].reindex(both.index).to_numpy()
+    both = both[edge >= float(edge_px)]
+    objects = ndi.find_objects(mask)
+    keep = []
+    for cell, row in both.iterrows():
+        near = mask_neighbours(mask, objects, int(cell), gap)
+        keep.append(not any(calls[a].get(int(j)) not in (None, row["guide"])
+                            for a in calls for j in near))
+    both = both[np.array(keep, bool)] if len(both) else both
+    return pd.DataFrame({"cell": both.index.to_numpy().astype(np.int64),
+                         "guide": both["guide"].to_numpy()})
+
+
+def silver_k0_calls(reads, silver, *, min_reads: int, minority_min_reads: int = 0):
+    """Each silver cell called again without its guide's exact reads (k0).
+
+    :param reads: the arm's prefix reads.
+    :param silver: :func:`gene_silver_set` rows.
+    :param min_reads: as for :func:`prefix_cell_recall`.
+    :param minority_min_reads: as for :func:`prefix_cell_recall`.
+    :returns: per silver cell ``k0_guide``, ``k0_gene`` (None when not called) and
+        ``k0_decoy``.
+    """
+    import pandas as pd
+
+    rows = []
+    for cell, guide in zip(silver["cell"], silver["guide"]):
+        mine = reads[reads["cell"] == cell]
+        rest = mine[~((mine["status"] == "exact") & (mine["guide"] == guide))]
+        k0 = prefix_cell_recall(rest, min_reads=min_reads, minority_min_reads=minority_min_reads)
+        top = k0.iloc[0] if len(k0) else None
+        ok = top is not None and bool(top["called"])
+        rows.append({"cell": int(cell), "k0_guide": top["guide"] if ok else None,
+                     "k0_gene": top["gene"] if ok else None,
+                     "k0_decoy": bool(top["decoy"]) if ok else False})
+    return pd.DataFrame(rows, columns=["cell", "k0_guide", "k0_gene", "k0_decoy"])
+
+
+def gene_flags(values) -> np.ndarray:
+    """True/False flags from a column that may hold None or NaN (read as False).
+
+    :param values: the flags.
+    :returns: a bool array.
+    """
+    return np.array([bool(v) if v is not None and v == v else False for v in values], bool)
+
+
+def silver_wrong_gene(k0_guide, k0_decoy, k0_gene, silver_gene) -> np.ndarray:
+    """Silver cells whose k0 call is a real call of another gene.
+
+    :param k0_guide: per silver cell, the k0 guide (None when not called).
+    :param k0_decoy: per silver cell, whether the k0 call is a decoy.
+    :param k0_gene: per silver cell, the k0 gene.
+    :param silver_gene: per silver cell, the gene of the silver guide.
+    :returns: a bool array; its mean over the silver cells is the wrong-gene rate.
+    """
+    import pandas as pd
+
+    called = pd.Series(k0_guide, dtype=object).notna().to_numpy()
+    decoy = gene_flags(k0_decoy)
+    differ = (np.asarray(k0_gene, dtype=object).astype(str)
+              != np.asarray(silver_gene, dtype=object).astype(str))
+    return called & ~decoy & differ
+
+
 def compare_region(frame, site: int, origin: Tuple[float, float], centres,
                    sites, *, tile: Tuple[int, int], edge: int = COMPARE_EDGE_PX):
     """The cells of one field that it owns and that lie clear of its border.
