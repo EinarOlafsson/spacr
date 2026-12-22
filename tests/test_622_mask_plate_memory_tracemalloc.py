@@ -117,9 +117,12 @@ def test_mask_generation_peak_memory_does_not_scale_with_the_plate(
     large_src = _plate(tmp_path / "large", large_fields)
     large = _peak_bytes(large_src)
 
-    from spacr.image_store import _list_fields, _read_field
+    from pathlib import Path
 
-    store = large_src / "fov.ome.zarr"   # item 0aj
+    from spacr.image_store import _list_fields, _read_field
+    from spacr.project_layout import Layout
+
+    store = Path(Layout.of(large_src).image_store("fov"))   # item 0aj, in either layout
     merged = sorted(_list_fields(store))
     assert len(merged) == large_fields
     stack = _read_field(store / merged[0])

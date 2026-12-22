@@ -6,6 +6,7 @@ older spaCR left with ``objects_windows`` npz files still resumes.
 """
 import json
 import os
+import pathlib
 import random
 import shutil
 
@@ -17,6 +18,7 @@ pytest.importorskip("scipy")
 pytest.importorskip("pyarrow")
 
 from spacr import ops_engine  # noqa: E402
+from spacr.project_layout import Layout  # noqa: E402
 from tests.test_ops_objects_resume_958 import (  # noqa: E402,F401
     _CountingModel, _Stop, _run, _tables, reference, stitched)
 
@@ -63,7 +65,8 @@ def test_a_full_default_run_writes_no_npz_and_equals_the_reference(
 
 def test_the_raw_mask_store_carries_the_resume_key(
         stitched, reference, tmp_path, monkeypatch):
-    """With ``ops_store_raw_masks`` the windows live in sbs_masks and resume from there."""
+    """With ``ops_store_raw_masks`` the windows live in the SBS raw-mask stores
+    (``sbs_masks`` in v1, ``images/labels/sbs_windows`` in v2) and resume from there."""
     tables, segmented = reference
     stop = max(1, segmented // 2)
     with pytest.raises(_Stop):
@@ -74,7 +77,8 @@ def test_the_raw_mask_store_carries_the_resume_key(
     result, model = _run(stitched, tmp_path, monkeypatch, ops_store_raw_masks=True)
     assert model.calls == segmented - stop
     assert _tables(tmp_path) == tables
-    ledger = next(tmp_path.glob("sbs_masks/*.ome.zarr/spacr_commits.jsonl"))
+    masks = pathlib.Path(Layout.of(tmp_path).sbs_raw_masks())
+    ledger = next(masks.glob("*.ome.zarr/spacr_commits.jsonl"))
     entries = _ledger(ledger)
     assert len({e["field"] for e in entries}) == segmented
     assert all(e.get("window_key") for e in entries)

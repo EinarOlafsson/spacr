@@ -28,6 +28,7 @@ tifffile = pytest.importorskip("tifffile")
 
 from spacr import ops_engine
 from spacr.ops_store import read_table
+from spacr.project_layout import well_dir
 from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call
 from tests.test_ops_phenotype_run_v2 import SETTINGS, _placed, _ThresholdModel
 
@@ -120,10 +121,10 @@ def _run(root, shifted, extra):
     ops_engine.run_ops(settings, phases=("ph_segment", "ph_measure"))
     cells = pd.read_parquet(ops_engine._ph_cells_path(str(run), "A1"))
     masks = {}
-    folder = run / "A1" / "phenotype_masks"
+    folder = os.path.join(well_dir(str(run), "A1"), "phenotype_masks")
     for name in sorted(os.listdir(folder)):
         if name.endswith(".npz"):
-            with np.load(folder / name) as stored:
+            with np.load(os.path.join(folder, name)) as stored:
                 masks[name] = {key: stored[key] for key in stored.files}
     return db, cells, masks
 
@@ -201,7 +202,8 @@ def test_a_failed_registration_qc_is_in_ops_report_before_the_run_stops(tmp_path
     settings.pop("ops_ph_register_files", None)
     with pytest.raises(ops_engine.PhenotypeRegistrationError, match="failed its QC"):
         ops_engine.run_ops(settings, phases=("ph_segment", "ph_measure"))
-    with open(run / "A1" / "ops_report.json", encoding="utf-8") as handle:
+    with open(os.path.join(well_dir(str(run), "A1"), "ops_report.json"),
+              encoding="utf-8") as handle:
         written = json.load(handle)["ph_secondary"]
     assert written["status"] == "fail"
     assert written["reasons"] and any("A594@1" in reason for reason in written["reasons"])
