@@ -5092,10 +5092,10 @@ def _preprocess_mapped_volume_series(settings):
                 handle.write('\n')
             published = []
             try:
-                os.mkdir(_long_path(stack_path))
-                published.append(stack_path)
-                os.mkdir(_long_path(masks_path))
-                published.append(masks_path)
+                for folder in (stack_path, masks_path):
+                    os.makedirs(_long_path(os.path.dirname(folder)), exist_ok=True)
+                    os.mkdir(_long_path(folder))
+                    published.append(folder)
                 for folder, stage_folder, names_to_link in (
                         (stack_path, stage_stack, [*stacks, '.spacr_volume_series_ingest.json']),
                         (masks_path, stage_masks, archives)):
