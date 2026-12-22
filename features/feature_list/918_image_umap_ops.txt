@@ -73,3 +73,5 @@ NOT DONE
 - Leader lines keep the groups' angular order but can still cross when
   top-level groups have medoid points near the map centre.
 - GUI fields, tooltips, arrival contracts and 9-locale records (master).
+
+2026-12-22 (WS, train ws-small-items): leader lines no longer cross. layout_crop_ring keeps the angle-based Hungarian assignment, then swaps the slots of any two leader lines that still cross (each swap shortens the summed length, so it ends); the figure passes the ring radii in the map's unit frame (_RING_RADII_IN_MAP_UNITS). Tests in tests/test_ops_image_umap_918.py: no crossing over 400 random maps (medoids near the centre included), and the angle rule alone crossed on some of them. Still open: GUI fields, tooltips, arrival contracts and the 9-locale records (translations on hold), and the optional multi-resolution containment tree.

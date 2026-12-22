@@ -382,3 +382,49 @@ def test_preflight_checks_the_profile_files_not_src(tmp_path):
                              "ops_umap_cell_embedding": str(tmp_path / "nope.parquet")}, "umap")
     errors = {p.setting for p in bad if p.severity == "error"}
     assert errors == {"ops_umap_profiles", "ops_umap_cell_embedding"}
+
+
+def _lines_cross(points, slots, n_slots, centre, radii):
+    keys = list(points)
+    end = {k: (centre[0] + radii[0] * np.cos(2 * np.pi * slots[k] / n_slots),
+               centre[1] + radii[1] * np.sin(2 * np.pi * slots[k] / n_slots)) for k in keys}
+    return [(a, b) for i, a in enumerate(keys) for b in keys[i + 1:]
+            if oiu._segments_cross(points[a], end[a], points[b], end[b])]
+
+
+def test_leader_lines_do_not_cross_when_medoids_sit_near_the_centre():
+    # Item 918: by angle alone, a medoid just off the centre takes the slot of its
+    # angle and its line cuts across the line of a group farther out.
+    centre, radii, n = (0.5, 0.5), (0.3 / 0.42, 0.8), 8
+    points = {"far": (0.95, 0.52), "near": (0.49, 0.5), "mid": (0.8, 0.45)}
+    slots = oiu.layout_crop_ring(points, centre, n_slots=n, radii=radii)
+    assert sorted(slots.values()) == sorted(set(slots.values()))
+    assert not _lines_cross(points, slots, n, centre, radii)
+    rng = np.random.default_rng(918)
+    for _ in range(200):
+        k = int(rng.integers(2, 12))
+        pts = {f"g{i}": tuple(0.5 + rng.normal(0, rng.choice([0.03, 0.3]), 2).clip(-0.45, 0.45))
+               for i in range(k)}
+        slots = oiu.layout_crop_ring(pts, centre, n_slots=max(k, 8), radii=radii)
+        assert len(set(slots.values())) == k
+        assert not _lines_cross(pts, slots, max(k, 8), centre, radii)
+    assert oiu._segments_cross((0, 0), (1, 1), (0, 1), (1, 0))
+    assert not oiu._segments_cross((0, 0), (1, 0), (0, 1), (1, 1))
+
+
+def test_the_swap_pass_is_needed_on_random_maps():
+    centre, radii = (0.5, 0.5), (0.3 / 0.42, 0.8)
+    rng = np.random.default_rng(1)
+    crossed_before = 0
+    for _ in range(200):
+        pts = {f"g{i}": tuple(0.5 + rng.normal(0, 0.15, 2).clip(-0.45, 0.45)) for i in range(10)}
+        keys = sorted(pts, key=str)
+        angles = np.array([np.arctan2(pts[k][1] - 0.5, pts[k][0] - 0.5) for k in keys])
+        from scipy.optimize import linear_sum_assignment
+        slots = 2 * np.pi * np.arange(10) / 10
+        gap = np.abs(angles[:, None] - slots[None, :]) % (2 * np.pi)
+        r, c = linear_sum_assignment(np.minimum(gap, 2 * np.pi - gap))
+        old = {keys[i]: int(j) for i, j in zip(r, c)}
+        crossed_before += bool(_lines_cross(pts, old, 10, centre, radii))
+        assert not _lines_cross(pts, oiu.layout_crop_ring(pts, centre, 10, radii), 10, centre, radii)
+    assert crossed_before > 0

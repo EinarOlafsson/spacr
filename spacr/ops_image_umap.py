@@ -688,19 +688,41 @@ def composite(crop: np.ndarray, colours: Mapping[int, str],
     return np.clip(rgb, 0, 1)
 
 
+#: The crop ring of :func:`_figure`, centred at (0.41, 0.49) with radii (0.3, 0.4)
+#: in figure coordinates, in the map's unit coordinates (the map axes sit at
+#: 0.2, 0.24 with width 0.42 and height 0.5), so the slot ends and the medoids
+#: are compared in one frame when leader lines are uncrossed (item 918).
+_RING_RADII_IN_MAP_UNITS = (0.3 / 0.42, 0.4 / 0.5)
+
+
+def _segments_cross(p1, p2, q1, q2) -> bool:
+    """Whether segments ``p1-p2`` and ``q1-q2`` cross at a point inside both."""
+    def turn(a, b, c):
+        """The sign of the turn a -> b -> c."""
+        return np.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+
+    return (turn(p1, p2, q1) * turn(p1, p2, q2) < 0
+            and turn(q1, q2, p1) * turn(q1, q2, p2) < 0)
+
+
 def layout_crop_ring(points: Mapping[Any, Tuple[float, float]], centre: Tuple[float, float],
-                     n_slots: Optional[int] = None) -> Dict[Any, int]:
-    """Assign each group to a slot on a ring around the map by angle.
+                     n_slots: Optional[int] = None,
+                     radii: Optional[Tuple[float, float]] = None) -> Dict[Any, int]:
+    """Assign each group to a slot on a ring around the map so leader lines do not cross.
 
     Slots are evenly spaced, slot 0 at angle 0 (east), counter-clockwise.
-    The assignment minimises the summed angular distance between each
+    The assignment first minimises the summed angular distance between each
     group's medoid point (seen from ``centre``) and its slot (Hungarian
-    assignment), so leader lines keep the groups' angular order and do not
-    cross.
+    assignment), which keeps the groups' angular order. Angle alone does not
+    stop two leader lines crossing when a medoid lies near the centre (item
+    918), so any two lines that still cross then swap slots; each swap
+    shortens the summed line length, so this ends with no crossing.
 
     :param points: group to its medoid point ``(x, y)`` on the map.
-    :param centre: the map centre ``(x, y)``.
+    :param centre: the ring centre ``(x, y)``, in the points' coordinates.
     :param n_slots: slots on the ring; at least one per group.
+    :param radii: the ring's ``(x, y)`` radii in the points' coordinates;
+        None puts it at 1.5 times the farthest point.
     :returns: ``{group: slot}``.
     """
     from scipy.optimize import linear_sum_assignment
@@ -709,13 +731,28 @@ def layout_crop_ring(points: Mapping[Any, Tuple[float, float]], centre: Tuple[fl
     if not keys:
         return {}
     n_slots = max(int(n_slots or 0), len(keys))
-    angles = np.array([np.arctan2(points[k][1] - centre[1], points[k][0] - centre[0])
-                       for k in keys])
+    xy = np.array([points[k] for k in keys], dtype=float)
+    angles = np.arctan2(xy[:, 1] - centre[1], xy[:, 0] - centre[0])
     slots = 2 * np.pi * np.arange(n_slots) / n_slots
     gap = np.abs(angles[:, None] - slots[None, :]) % (2 * np.pi)
     cost = np.minimum(gap, 2 * np.pi - gap)
     rows, cols = linear_sum_assignment(cost)
-    return {keys[r]: int(c) for r, c in zip(rows, cols)}
+    chosen = dict(zip(rows.tolist(), cols.tolist()))
+    if radii is None:
+        far = float(np.max(np.hypot(xy[:, 0] - centre[0], xy[:, 1] - centre[1]))) or 1.0
+        radii = (1.5 * far, 1.5 * far)
+    ends = np.column_stack([centre[0] + radii[0] * np.cos(slots),
+                            centre[1] + radii[1] * np.sin(slots)])
+    for _sweep in range(len(keys) ** 2 + 1):
+        swapped = False
+        for i in range(len(keys)):
+            for j in range(i + 1, len(keys)):
+                if _segments_cross(xy[i], ends[chosen[i]], xy[j], ends[chosen[j]]):
+                    chosen[i], chosen[j] = chosen[j], chosen[i]
+                    swapped = True
+        if not swapped:
+            break
+    return {keys[r]: int(c) for r, c in chosen.items()}
 
 
 def layout_stability(rows: np.ndarray, labels: np.ndarray, settings: Mapping[str, Any],
@@ -973,7 +1010,8 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
                                        f"{group}: {name}", "point": point[group]})
     low, span = xy.min(axis=0), np.ptp(xy, axis=0) + 1e-12
     unit = {g: tuple((np.asarray(v) - low) / span) for g, v in point.items()}
-    slots = layout_crop_ring(unit, (0.5, 0.5), n_slots=max(len(point), 8))
+    slots = layout_crop_ring(unit, (0.5, 0.5), n_slots=max(len(point), 8),
+                             radii=_RING_RADII_IN_MAP_UNITS)
     missing = [k for k, v in set_record.items() if v == "missing"]
     legend = (f"{LAYOUT_NOTE} Clusters: {cluster_record}. Labels: best term with BH q < "
               f"{s['ops_umap_label_q']} ({s['ops_umap_enrichment_test']}); {real} of "
