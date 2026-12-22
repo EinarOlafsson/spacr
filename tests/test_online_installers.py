@@ -812,7 +812,11 @@ def test_release_workflow_builds_all_platforms_with_node24_actions():
     assert workflow.count("assert torch.version.cuda is None") == 2
     assert "assert torch.backends.mps.is_built()" in workflow
     assert 'SPACR_TORCH_BACKEND=cpu' in workflow
-    assert "assert p['requested_backend'] == 'cpu'; assert p['active_backend'] == 'cpu'" in workflow
+    # Release 1.6.0.1 (e73ddd2cd2): the CPU install asks for cpu everywhere; the
+    # active backend is mps where the runner exposes Metal, cpu otherwise.
+    assert workflow.count(
+        "assert p['requested_backend'] == 'cpu'; assert p['active_backend'] == "
+        "('mps' if p.get('mps_available') else 'cpu')") == 3
     windows_smoke = workflow.split('      - name: Install and import the checked-out Windows application', 1)[1].split('      - uses: actions/upload-artifact', 1)[0]
     assert windows_smoke.index('SetAccessRuleProtection($true, $false)') < windows_smoke.index('Start-Process')
     assert '$Acl.SetOwner($Sid)' in windows_smoke

@@ -473,9 +473,18 @@ def test_download_entry_points_match_the_published_release_catalog():
         # pass first. So while the repo version is newer than the newest
         # published release (the next release is pending), the site may miss
         # exactly that newest published release. Anything else still fails.
-        from packaging.version import Version
-        newest = max(releases, default=None, key=lambda r: Version(
-            str(r.get("tag_name") or "v0").lstrip("v")))
+        from packaging.version import InvalidVersion, Version
+
+        def version(release):
+            """The release's version, or None for a tag that is not one
+            (the ``example-data`` release holds the example screen)."""
+            try:
+                return Version(str(release.get("tag_name") or "v0").lstrip("v"))
+            except InvalidVersion:
+                return None
+
+        newest = max((r for r in releases if version(r) is not None),
+                     default=None, key=version)
         lagging = False
         if newest is not None:
             pending = Version(helper.read_version(ROOT / "setup.py")) > Version(
