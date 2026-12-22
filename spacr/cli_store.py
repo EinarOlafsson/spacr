@@ -181,6 +181,17 @@ def build_parser() -> argparse.ArgumentParser:
                         help="keep the checkout of the commit afterwards")
     repair.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
+    retype = commands.add_parser(
+        "repair-types",
+        help="store every integer measurement (e.g. cytoplasm_euler_number) "
+             "as the current writer does: a nullable integer, also in the key "
+             "table; a sealed store is unsealed and sealed again")
+    retype.add_argument("project", help="the store folder (<run>/measurements)")
+    retype.add_argument("--dry-run", action="store_true",
+                        help="list the columns to change with their row and "
+                             "null counts; write nothing")
+    retype.add_argument("--json", action="store_true",
+                        help="print one machine-readable JSON document")
     reorganize = commands.add_parser(
         "reorganize",
         help="move a project to the images/ + measurements/ layout, in place")
@@ -213,6 +224,48 @@ def _reorganize(args) -> int:
     for record, path in done.get("unmapped", []):
         print(f"WARNING: not rewritten: {path} in {record}", file=sys.stderr)
     return _emit(args, {"ok": True, "dry_run": False, **done}, lines)
+
+
+def _repair_types(args) -> int:
+    """``spacr store repair-types``: bring integer measurements to the current
+    writer's type (:func:`spacr.store.repair_integer_types`); 1 when a column
+    is refused."""
+    from .store import repair_integer_types
+
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            result = repair_integer_types(args.project, apply=not args.dry_run)
+    except Exception as exc:
+        return _fail(args, "repair-types", exc)
+    lines = []
+    for item in result["changes"]:
+        keys = item["keys"] or "absent"
+        lines.append(f"CHANGE {item['table']}.{item['column']}: "
+                     f"{item['stored']} -> {item['target']}, key table "
+                     f"{keys} -> {item['target']}; {item['rows']} rows, "
+                     f"{item['nulls']} null, {item['wells']} well(s), "
+                     f"values {item['min']}..{item['max']}")
+    for item in result["refused"]:
+        lines.append(f"REFUSE {item['table']}.{item['column']} "
+                     f"({item['stored']}): {item['why']}")
+    for item in result["unchanged"]:
+        lines.append(f"SAME {item['table']}.{item['column']}: {item['stored']}")
+    if result["refused"]:
+        verb = "refused; nothing changed"
+    elif result["applied"]:
+        verb = f"changed (recorded as run {result['run_id']})"
+    elif args.dry_run:
+        verb = "would change (dry run; nothing written)"
+    else:
+        verb = "nothing to change"
+    lines.append(f"{len(result['changes'])} column(s) {verb}; "
+                 f"{len(result['refused'])} refused; "
+                 f"{len(result['unchanged'])} already as the writer stores them"
+                 + (f"; sealed again: {', '.join(result['sealed_again'])}"
+                    if result["sealed_again"] else ""))
+    _emit(args, {"ok": not result["refused"], "dry_run": args.dry_run,
+                 **result}, lines)
+    return 1 if result["refused"] else 0
 
 
 def _emit(args, payload, lines) -> int:
@@ -248,6 +301,8 @@ def _run_other(args) -> int:
     command = args.command
     if command == "reorganize":
         return _reorganize(args)
+    if command == "repair-types":
+        return _repair_types(args)
     try:
         with contextlib.redirect_stdout(sys.stderr):
             if command == "compact":

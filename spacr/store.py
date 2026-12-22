@@ -9288,6 +9288,277 @@ def repair_null_types(project, *, apply: bool = False,
     return {"found": found, "repaired": fixable, "undeclared": undeclared}
 
 
+#: DuckDB type name -> numpy dtype name, for the integer-type repair.
+_DUCK_NUMPY = {"TINYINT": "int8", "UTINYINT": "uint8", "SMALLINT": "int16",
+               "USMALLINT": "uint16", "INTEGER": "int32",
+               "UINTEGER": "uint32", "BIGINT": "int64", "UBIGINT": "uint64",
+               "FLOAT": "float32", "DOUBLE": "float64"}
+
+
+def _integer_type_plan(conn) -> Dict[str, Any]:
+    """The plan of :func:`repair_integer_types`, read from an open catalog (1.6.0.2).
+
+    For every main table and every integer measurement it holds
+    (:func:`spacr.store_columns.integer_measurement`): its stored type, the
+    type the current writer gives it (per well :func:`_fitted_dtype` from
+    the declared type, the wells promoted together as a register of them
+    all promotes them, :func:`_promoted_type`), whether its key table holds
+    it in that type, and per value why it could not be cast.
+    """
+    from .store_columns import integer_measurement
+
+    tables = [r[0] for r in conn.execute(
+        "SELECT DISTINCT table_name FROM spacr_files ORDER BY table_name"
+    ).fetchall() if not (str(r[0]).endswith(_KEYS)
+                         or str(r[0]).endswith(_ROWS))]
+    views = {r[0] for r in conn.execute(
+        "SELECT table_name FROM information_schema.tables").fetchall()}
+    plan: Dict[str, Any] = {"changes": [], "refused": [], "unchanged": []}
+    for table in tables:
+        if table not in views:
+            continue
+        described = {r[0]: str(r[1]) for r in conn.execute(
+            f"DESCRIBE {_ident(table)}").fetchall()}
+        keys = _keys_name(table)
+        key_types = ({r[0]: str(r[1]) for r in conn.execute(
+            f"DESCRIBE {_ident(keys)}").fetchall()} if keys in views else {})
+        for name, duck in described.items():
+            start = integer_measurement(name)
+            if start is None or duck not in _DUCK_NUMPY:
+                continue
+            column = _ident(name)
+            floating = duck in ("FLOAT", "DOUBLE")
+            finite = f"isfinite({column})" if floating else "TRUE"
+            nan = (f"count(*) FILTER (WHERE isnan({column}))" if floating
+                   else "0")
+            inf = (f"count(*) FILTER (WHERE isinf({column}))" if floating
+                   else "0")
+            fractional = (f"count(*) FILTER (WHERE isfinite({column}) AND "
+                          f"{column} <> round({column}))" if floating
+                          else "0")
+            wells = conn.execute(
+                f"SELECT plate, well, count(*), count({column}), {nan}, "
+                f"{inf}, {fractional}, "
+                f"min({column}) FILTER (WHERE {finite}), "
+                f"max({column}) FILTER (WHERE {finite}) "
+                f"FROM {_ident(table)} GROUP BY plate, well "
+                f"ORDER BY plate, well").fetchall()
+            rows = sum(int(w[2]) for w in wells)
+            missing = sum(int(w[2]) - int(w[3]) + int(w[4]) for w in wells)
+            infinite = sum(int(w[5]) for w in wells)
+            fraction = sum(int(w[6]) for w in wells)
+            lows = [float(w[7]) for w in wells if w[7] is not None]
+            highs = [float(w[8]) for w in wells if w[8] is not None]
+            entry = {"table": table, "column": name,
+                     "stored": _DUCK_NUMPY[duck], "rows": rows,
+                     "nulls": missing,
+                     "min": min(lows) if lows else None,
+                     "max": max(highs) if highs else None,
+                     "wells": len(wells),
+                     "keys": (_DUCK_NUMPY.get(key_types[name], key_types[name])
+                              if name in key_types else None)}
+            if infinite or fraction:
+                why = []
+                if fraction:
+                    why.append(f"{fraction} value(s) not whole")
+                if infinite:
+                    why.append(f"{infinite} infinite value(s)")
+                plan["refused"].append({**entry, "why": "; ".join(why)})
+                continue
+            target = None
+            for well in wells:
+                low = np.nan if well[7] is None else float(well[7])
+                high = np.nan if well[8] is None else float(well[8])
+                fitted = np.dtype(_fitted_dtype(start, "int", low, high))
+                target = (fitted if target is None
+                          else np.promote_types(target, fitted))
+            target_name = (np.dtype(start) if target is None
+                           else target).name
+            entry["target"] = target_name
+            if (entry["stored"] == target_name
+                    and entry["keys"] == target_name):
+                plan["unchanged"].append(entry)
+            else:
+                plan["changes"].append(entry)
+    return plan
+
+
+def repair_integer_types(project, *, apply: bool = False) -> Dict[str, Any]:
+    """Store every integer measurement as the current writer does: a nullable integer in the key table too (1.6.0.2).
+
+    A store written before 1.6.0.2 holds an integer measurement
+    (:data:`spacr.store_columns.INTEGER_MEASUREMENTS`, e.g.
+    ``cytoplasm_euler_number``) as float16 wherever some object had no
+    value, and then leaves it out of the key table; the current writer
+    stores it as a nullable integer (:func:`_integer_start`). This brings
+    each such column to the type the current writer gives it.
+
+    Without ``apply`` only the plan is read (the catalog read-only; a sealed
+    store stays sealed and untouched). With ``apply``: a plan that refuses a
+    column (a value that is not whole, or infinite) changes nothing. The
+    tables to change are unsealed (:func:`spacr.store_seal.unseal`); under
+    the register lock each main part is cast exactly (NaN becomes NULL,
+    :func:`_conformed_part`, only the named columns may change type), each
+    key part is written again from its main part with the column in the
+    place the writer puts it (:func:`_rebuilt_keys`), the catalog rows,
+    ``spacr_columns`` and the views follow, and one ``spacr_runs`` row
+    (``repair-integer-types-<time>``) records the changes, all in one
+    transaction; a failure puts every part back. The tables that were
+    sealed are sealed again (also after a failure).
+
+    :param project: the store folder (``<run>/measurements``).
+    :param apply: rewrite the store; False (the default) writes nothing.
+    :returns: ``{"store", "applied", "changes", "refused", "unchanged",
+        "run_id", "sealed_again"}``; each change names the table, column,
+        stored type, target type, key table type (None when absent), rows,
+        null rows, wells and value range.
+    """
+    from .store_seal import seal, sealed_tables, unseal
+
+    root = _store_root(project)
+    catalog = os.path.join(root, CATALOG)
+    conn = _connect(catalog, read_only=True)
+    try:
+        conn.execute(f"SET file_search_path = {_literal(root)}")
+        plan = _integer_type_plan(conn)
+        sealed = set(sealed_tables(conn))
+    finally:
+        conn.close()
+    result: Dict[str, Any] = {"store": root, "applied": False, **plan,
+                              "run_id": None, "sealed_again": []}
+    if not apply or plan["refused"] or not plan["changes"]:
+        return result
+    by_table: Dict[str, Dict[str, str]] = {}
+    for change in plan["changes"]:
+        by_table.setdefault(change["table"], {})[change["column"]] = (
+            change["target"])
+    touched = sorted(set(by_table) | {_keys_name(t) for t in by_table})
+    reseal = sorted(sealed & set(touched))
+    try:
+        if reseal:
+            unseal(root, reseal)
+        with _register_lock(root):
+            _restore_widened(root)
+            conn = _connect(catalog)
+            widened: List[tuple] = []
+            try:
+                conn.execute("BEGIN TRANSACTION")
+                conn.execute(f"SET file_search_path = {_literal(root)}")
+                recorded = {r[0]: json.loads(r[1] or "[]") for r in conn.execute(
+                    "SELECT name, key_columns FROM spacr_tables").fetchall()}
+                for table, types in sorted(by_table.items()):
+                    _retype_table(conn, root, table, types,
+                                  recorded.get(table) or [], widened)
+                    for name, kind in types.items():
+                        conn.execute(
+                            "UPDATE spacr_columns SET stored_type = ?, "
+                            "compute_type = ? WHERE table_name = ? AND "
+                            "column_name = ?", [kind, kind, table, name])
+                _rebuild_views(conn, root, touched)
+                run_id = "repair-integer-types-" + datetime.datetime.now(
+                    datetime.timezone.utc).strftime("%Y-%m-%d_%H%M%S")
+                from . import __version__ as version
+
+                conn.execute(
+                    "INSERT OR REPLACE INTO spacr_runs (run_id, started_at, "
+                    "spacr_version, settings, code_sha) VALUES (?, ?, ?, ?, ?)",
+                    [run_id, _now(), str(version), json.dumps(
+                        {"operation": "spacr store repair-types",
+                         "changes": plan["changes"]}, default=str,
+                        sort_keys=True), _code_sha()])
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                for full, backup in reversed(widened):
+                    _put_back(backup, full)
+                raise
+            finally:
+                conn.close()
+            for _full, backup in widened:
+                _remove(backup)
+        result.update(applied=True, run_id=run_id)
+        for change in plan["changes"]:
+            _log.info(_message(
+                "store {store}: {table}.{column} {old} -> {new} ({rows} rows, "
+                "{nulls} null), key table {keys} -> {new} (run {run})",
+                store=root, table=change["table"], column=change["column"],
+                old=change["stored"], new=change["target"],
+                rows=change["rows"], nulls=change["nulls"],
+                keys=change["keys"] or "absent", run=run_id))
+    finally:
+        if reseal and not _tables_sealed(root, reseal):
+            seal(root, reseal)
+            result["sealed_again"] = reseal
+    return result
+
+
+def _tables_sealed(root: str, tables: Sequence[str]) -> bool:
+    """Whether every one of ``tables`` is sealed in the store at ``root``."""
+    from .store_seal import sealed_tables
+
+    conn = _connect(os.path.join(root, CATALOG), read_only=True)
+    try:
+        return set(tables) <= set(sealed_tables(conn))
+    finally:
+        conn.close()
+
+
+def _retype_table(conn, root: str, table: str, types: Mapping[str, str],
+                  key_columns: Sequence[str], widened: List[tuple]) -> None:
+    """Cast ``types``' columns in every part of ``table`` and write its key parts again (1.6.0.2).
+
+    Each main part goes through :func:`_widen_registered` with only these
+    columns allowed to change type; each key part is then rebuilt from its
+    main part (:func:`_rebuilt_keys`) with the columns :func:`_write_keys`
+    keeps, a column new to it placed as :func:`_evolved_keys` places an
+    added one, its old file kept beside it until the commit.
+    """
+    import shutil
+
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    rows = conn.execute(
+        "SELECT path, plate, well FROM spacr_files WHERE table_name = ? AND "
+        "kind = 'parquet' ORDER BY plate, well, path", [table]).fetchall()
+    keys = _keys_name(table)
+    key_rows = {r[0]: r for r in conn.execute(
+        "SELECT path, plate, well FROM spacr_files WHERE table_name = ? AND "
+        "kind = 'parquet'", [keys]).fetchall()}
+    main_prefix = f"tables/{table}/"
+    key_prefix = f"tables/{keys}/"
+    for rel, _plate, _well in rows:
+        full = os.path.join(root, rel)
+        schema = pq.read_schema(full).remove_metadata()
+        target = pa.schema([f.with_type(pa.from_numpy_dtype(np.dtype(
+            types[f.name]))) if f.name in types else f for f in schema])
+        _widen_registered(conn, root, rel, target, table, widened,
+                          retypes=list(types))
+        if not rel.startswith(main_prefix):
+            continue
+        key_rel = key_prefix + rel[len(main_prefix):]
+        if key_rel not in key_rows:
+            continue
+        key_full = os.path.join(root, key_rel)
+        old = pq.read_schema(key_full).remove_metadata()
+        names = [n for n in old.names if n not in _KEY_EXTRA]
+        _schema, names = _evolved_keys(old, names, list(types), target,
+                                       key_columns)
+        backup = f"{key_full}{_WIDEN_BACKUP}{uuid.uuid4().hex}"
+        try:
+            os.link(key_full, backup)
+        except OSError:
+            shutil.copy2(key_full, backup)
+        widened.append((key_full, backup))
+        _rebuilt_keys(root, key_full, full, names, target, target)
+        written = pq.read_schema(key_full).remove_metadata()
+        found = _fingerprint(key_full)
+        conn.execute(
+            "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
+            "content_digest = ?, schema_digest = ? WHERE path = ?",
+            [found["sha256"], int(found["bytes"]), int(found["mtime_ns"]),
+             found["sha256"], _schema_digest(written), key_rel])
+
+
 #: Rows per streamed batch of :func:`compare_parts`.
 _COMPARE_ROWS = 65536
 
@@ -10736,6 +11007,6 @@ def _dtype_drift_main(args, parser) -> int:
 
 
 __all__ += ["pending_conform", "pending_conform_text", "snapshot_parts", "check_parts", "null_type_columns",
-            "repair_null_types", "check_store_main",
+            "repair_null_types", "repair_integer_types", "check_store_main",
             "compare_parts", "store_diff", "store_diff_main",
             "repair_dtype_drift", "find_inf", "patch_values"]
