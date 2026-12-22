@@ -15,6 +15,19 @@ from spacr.qt.widgets.home import _EasyHomePage
 from tests.qt.test_startup_ai_reporting_choice import private_ai_profile
 
 
+def _plate_folder(tmp_path):
+    """Give the images a folder of their own.
+
+    The profile fixture puts SPACR_HOME (icon cache, settings) in tmp_path too. spaCR
+    fills that home in the background, so an image placed straight in tmp_path is
+    inspected beside files that appear between two inspections, and the second one
+    counts an extra header file (seen on hosted CI, Coverage shard 9, 2026-12-22).
+    """
+    folder = tmp_path / 'plate'
+    folder.mkdir(exist_ok=True)
+    return folder
+
+
 @pytest.fixture
 def protocol_profile(private_ai_profile):
     """Choose the supported static CPU path before constructing a Home widget."""
@@ -172,7 +185,7 @@ def test_three_step_native_choices_keep_back_state_and_never_start_analysis(
 def test_protocol_metadata_uses_real_tiff_native_handoff_and_preserves_inspection(
         qtbot, protocol_profile, monkeypatch, tmp_path, accept):
     """An explicit card previews CQ1 settings before the real Mask file adapter."""
-    image = tmp_path / 'userW0025F0001T0001Z000C1.tif'
+    image = _plate_folder(tmp_path) / 'userW0025F0001T0001Z000C1.tif'
     pixels = np.arange(32 * 32, dtype=np.uint16).reshape(32, 32)
     tifffile.imwrite(image, pixels)
     original_bytes = image.read_bytes()
@@ -243,7 +256,7 @@ def test_protocol_metadata_uses_real_tiff_native_handoff_and_preserves_inspectio
         screen = window._screens['mask']
         settings = screen._settings_model.collect()
         assert settings['metadata_type'] == 'cq1'
-        assert settings['src'] == str(tmp_path)
+        assert settings['src'] == str(image.parent)
         assert screen._thread is None
     else:
         assert window._screens == screens
@@ -253,7 +266,7 @@ def test_protocol_metadata_uses_real_tiff_native_handoff_and_preserves_inspectio
 def test_open_recipe_cannot_carry_an_earlier_inspection_into_a_replacement_path(
         qtbot, protocol_profile, tmp_path):
     """A visible old recipe refuses its native anchor after a real source edit."""
-    images = [tmp_path / name for name in ('first.tif', 'replacement.tif')]
+    images = [_plate_folder(tmp_path) / name for name in ('first.tif', 'replacement.tif')]
     for number, image in enumerate(images):
         tifffile.imwrite(image, np.full((16, 16), number, dtype=np.uint16))
     before = [image.read_bytes() for image in images]
@@ -447,7 +460,7 @@ def test_protocols_retires_a_real_native_ai_stream_before_showing_local_choices(
 def test_downstream_recipe_clears_cached_raw_source_and_fits_visible_sidebar(
         qtbot, protocol_profile, monkeypatch, tmp_path):
     """An explicit later step awaits its own outputs instead of reusing raw input."""
-    image = tmp_path / 'userW0025F0001T0001Z000C1.tif'
+    image = _plate_folder(tmp_path) / 'userW0025F0001T0001Z000C1.tif'
     pixels = np.arange(24 * 24, dtype=np.uint16).reshape(24, 24)
     tifffile.imwrite(image, pixels)
     before = image.read_bytes()
