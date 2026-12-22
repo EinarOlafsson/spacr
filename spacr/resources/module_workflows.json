@@ -2989,7 +2989,7 @@
         "def analyze_endodyogeny(settings):",
         "os.path.join(s, 'measurements', 'measurements.db')",
         "df[volume_column] = df[area_column] ** 1.5",
-        "'results', 'analyze_endodyogeny'",
+        "os.path.join(_layout_reports_dir(settings['src'][0]), 'analyze_endodyogeny')",
         "'chi_squared_pairwise_results.csv'"
       ]
     },
@@ -2998,7 +2998,7 @@
       "literals": [
         "def identify_masks_finetune(settings):",
         "f.lower().endswith('.tif')",
-        "dst = os.path.join(settings['src'], 'masks')",
+        "dst = _layout_dir(settings['src'], 'masks')",
         "write_tiff(output_filename, mask)"
       ]
     },
