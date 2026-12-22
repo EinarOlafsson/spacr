@@ -208,3 +208,38 @@ def test_an_unseal_that_fails_before_its_commit_leaves_the_store_sealed(two, mon
     assert not glob.glob(os.path.join(sealed, '**', '*.unseal-tmp'), recursive=True)
     for table in ('cells', 'nucleus'):
         pd.testing.assert_frame_equal(_read(sealed, table), _read(plain, table))
+
+
+def test_a_part_column_stored_as_null_unseals_as_null(tmp_path):
+    """A part may store an all-missing column with the Arrow null type (pandas
+    2.2 does for an all-None column). The DuckDB of the minimum-dependencies
+    job reads such a column into the native table as INTEGER;
+    unsealing gives the part its null column back (minimum-dependencies
+    run 51112131151: 'Unsupported cast from int32 to null')."""
+    import pyarrow as pa
+
+    root = str(tmp_path / 'nulls')
+    frame = _frame(0)
+    frame['cell_missing'] = pd.Series([None] * len(frame), dtype=object)
+    store.write_table(root, 'cells', frame, plate='p1', well='A1')
+    store.register(root, run={'run_id': 'r1', 'settings': {}})
+    import pyarrow.parquet as pq
+    if not any(pa.types.is_null(f.type) for p in _parts(root)
+               for f in pq.read_schema(p)):
+        pytest.skip('this pandas writes an all-None column with a real type')
+    before = _read(root)
+    store_seal.seal(root)
+    assert 'cells' in store_seal.unseal(root)
+    assert any(pa.types.is_null(f.type) for p in _parts(root) for f in pq.read_schema(p))
+    pd.testing.assert_frame_equal(_read(root), before)
+
+
+def test_restored_column_refuses_values_in_a_null_column():
+    import pyarrow as pa
+
+    data = pa.table({'a': pa.array([1, None], pa.int32())})
+    with pytest.raises(store.StoreError, match='stored as null'):
+        store_seal._restored_column(data, pa.field('a', pa.null()))
+    assert store_seal._restored_column(
+        pa.table({'a': pa.array([None, None], pa.int32())}),
+        pa.field('a', pa.null())).type == pa.null()

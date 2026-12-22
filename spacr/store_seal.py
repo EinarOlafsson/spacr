@@ -325,9 +325,7 @@ def unseal_locked(root: str, tables: Optional[Iterable[str]] = None) -> List[str
                     conn, f"SELECT * EXCLUDE ({PART_COLUMN}, {ROW_COLUMN}) FROM {native} "
                     f"WHERE {PART_COLUMN} = ? ORDER BY {ROW_COLUMN}", [part])
                 data = pa.Table.from_arrays(
-                    [data.column(f.name).cast(f.type) if f.name in data.column_names
-                     else pa.nulls(data.num_rows, f.type) for f in schema],
-                    schema=schema)
+                    [_restored_column(data, f) for f in schema], schema=schema)
                 path = os.path.join(root, record["path"])
                 if os.path.exists(path):
                     stem = os.path.splitext(record["path"])[0]
@@ -370,6 +368,32 @@ def unseal_locked(root: str, tables: Optional[Iterable[str]] = None) -> List[str
     finally:
         conn.close()
     return done
+
+
+def _restored_column(data, field):
+    """The column ``field`` of an unsealed part, in the part's own Arrow type.
+
+    The native table holds a column a part stored as Arrow ``null`` (every
+    value missing) as INTEGER, and Arrow has no cast from an integer to
+    ``null``; such a column, which holds only nulls, is rebuilt as nulls.
+
+    :param data: the part's rows read from the native table.
+    :param field: one field of the part's stored schema.
+    :raises spacr.store.StoreError: when a ``null`` column holds a value.
+    """
+    import pyarrow as pa
+
+    from .store import StoreError
+
+    if field.name not in data.column_names:
+        return pa.nulls(data.num_rows, field.type)
+    column = data.column(field.name)
+    if pa.types.is_null(field.type) and not pa.types.is_null(column.type):
+        if column.null_count != len(column):
+            raise StoreError(f"unsealing: column {field.name} was stored as null "
+                             "but its native copy holds values")
+        return pa.nulls(data.num_rows, field.type)
+    return column.cast(field.type)
 
 
 def _file_columns(conn) -> Sequence[str]:
