@@ -2528,6 +2528,8 @@ background_filters
 | :py:func:`~spacr.submodules.analyze_recruitment`
 |     ``_recruitment_new_filters`` **-- reads it**
 |         ``_object_quality_filters`` **-- reads it**
+|     ``_recruitment_read_columns`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.submodules.analyze_replication`
 |     ``_replication_filters`` **-- reads it**
 |         ``_object_quality_filters`` **-- reads it**
@@ -2535,7 +2537,7 @@ background_filters
 |     ``dict(...)  [UNRESOLVED]``
 |     ``apply_defaults(...)  [UNRESOLVED]``
 
-Read by ``_object_quality_filters``, ``_recruitment_new_filters``, ``_replication_filters``, ``_replication_filters_active``.
+Read by ``_object_quality_filters``, ``_recruitment_new_filters``, ``_recruitment_read_columns``, ``_replication_filters``, ``_replication_filters_active``.
 
 .. _setting-flow-background_mask_channel:
 
@@ -14261,8 +14263,9 @@ Where measurements.db and each well's ops_report.json are written. Empty writes 
 |     ``describe_plan``
 |         ``_describe_ops_power_plan`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
+| :py:func:`~spacr.run_journal.project_folders` **-- reads it**
 
-Read by ``run_cpg_phases``, ``run_cpg_full``, ``measure_settings``, ``run_cpg_measure``, ``run_mitocarta_benchmark``, ``run_compare_masks``, ``_ops_admitted_run``, ``_resolve_replay_weights``, ``run_ops``, ``_run_feature_screen``, ``_nuclear_folder``, ``nucleus_table``, ``run_flat_phases``, ``_default_points``, ``_run_grid_search``, ``_score_tile``, ``_run_combinatorial_decode``, ``_aggregation_inputs``, ``_decode_options``, ``_merged_placement_row``, ``_preview_settings``, ``_profile_folder``, ``_run_fdr_sweep_phase``, ``run_prefix_decode``, ``_journal_entry``, ``refill_fields``, ``score_ops_profiles``, ``ops_defaults``, ``_profile_state``, ``run_profile_phases``, ``run_ops_power_sim``, ``_build_ops_power``, ``run_settings``, ``_check_ops_power_inputs``, ``_check_ops_revote_inputs``, ``_describe_ops_power_plan``, ``_read_clusters``, ``run_voyager3``.
+Read by ``run_cpg_phases``, ``run_cpg_full``, ``measure_settings``, ``run_cpg_measure``, ``run_mitocarta_benchmark``, ``run_compare_masks``, ``_ops_admitted_run``, ``_resolve_replay_weights``, ``run_ops``, ``_run_feature_screen``, ``_nuclear_folder``, ``nucleus_table``, ``run_flat_phases``, ``_default_points``, ``_run_grid_search``, ``_score_tile``, ``_run_combinatorial_decode``, ``_aggregation_inputs``, ``_decode_options``, ``_merged_placement_row``, ``_preview_settings``, ``_profile_folder``, ``_run_fdr_sweep_phase``, ``run_prefix_decode``, ``_journal_entry``, ``refill_fields``, ``score_ops_profiles``, ``ops_defaults``, ``_profile_state``, ``run_profile_phases``, ``run_ops_power_sim``, ``_build_ops_power``, ``run_settings``, ``project_folders``, ``_check_ops_power_inputs``, ``_check_ops_revote_inputs``, ``_describe_ops_power_plan``, ``_read_clusters``, ``run_voyager3``.
 
 .. _setting-flow-early_exaggeration:
 
