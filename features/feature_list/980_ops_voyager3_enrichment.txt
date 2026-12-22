@@ -2,7 +2,7 @@ OPS VOYAGER3 ENRICHMENT METHOD: A MODEL-FREE CLUSTER ANNOTATION (HYPERGEOMETRIC 
 ==============================================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-18, alpha (ALPHA_FEATURES[980]). Under development per proposals/READINESS.md. spacr/voyager3.py, spacr/ops_settings.py, spacr/settings.py, tests/test_voyager3_enrichment_980.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item980_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-18, alpha (ALPHA_FEATURES[980]). Under development per proposals/READINESS.md. spacr/voyager3.py, spacr/ops_settings.py, spacr/settings.py, tests/test_voyager3_enrichment_980.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item980_proof/REPORT.md.
 Requested: maintainer, 2026-11-18 (~07:30), after the Voyager3 AI full run.
 Owner: master lane claude-980-1118.
 Source: proposals/bmc_paper_items/ITEM_ops_voyager3_enrichment.md (design card and pre-set criterion).
@@ -30,3 +30,5 @@ BUILD
 
 PROOF
 See the proof notes appended below.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

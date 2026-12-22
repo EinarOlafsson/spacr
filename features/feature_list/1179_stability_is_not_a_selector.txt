@@ -3,7 +3,7 @@ ITEM 1179: STABILITY IS NOT A SELECTOR OF k OR OF THE CONSENSUS DRAWS
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
            spacr/ops_clusters.py (docstrings), tests/test_stability_does_not_select_1179.py.
 Requested: 2026-12-07 (maintainer, P3, doc and guard).
 Owner:     WS lane ws-batchA.
@@ -49,3 +49,5 @@ BUILT
   ignored) and the planted warning is checked to fire at run time.
 - Judgement call: no warning was added to product code, because no selector
   exists to carry it ("or not exist" branch); no behaviour change.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ OPS DECOY FDR CALIBRATION FROM THE BARCODE-SHUFFLE CONTROL, AND NEAR-MISS DECOYS
 ====================================================================================================
 
 Lifecycle: future
-Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[949]); every new setting is off by default, so outputs are byte-identical unless one is turned on (no DEFAULT_CHANGES row, no schema bump). Under development per proposals/READINESS.md: not marked Ready.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[949]); every new setting is off by default, so outputs are byte-identical unless one is turned on (no DEFAULT_CHANGES row, no schema bump). Under development per proposals/READINESS.md: not marked Ready.
 Requested: maintainer decision 2026-11-15 ("Report both": every PERISCOPE comparison reports the matched decoy FDR and the barcode-shuffle call rate). Number assigned by master 2026-11-15.
 Owner: paper session (OPS genotyping lane).
 Source: proposals/bmc_paper_items/ITEM_prefix_decoy_fdr_calibration.md; item 942 proof on PERISCOPE CP186A Well1, 85 sites (BMCspacr/reanalysis/periscope_benchmark/out/autotune_942/fast_search/prefix_85/).
@@ -59,3 +59,5 @@ Funk plate A A1 (333 cached fields, current default auto grid): the current
 default does NOT pass S2 (c) under this shuffle (0.901 % vs limit 0.091 %,
 report half); calibrated, scale 24.4, it passes (0.552 % vs 0.824 %) at 70.5 %
 genotyped instead of 76.4 %.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

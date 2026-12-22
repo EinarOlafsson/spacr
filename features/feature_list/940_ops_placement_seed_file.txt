@@ -2,7 +2,7 @@ OPS PLACEMENT SEEDED FROM A SAVED FILE (A SUBSET RUN COMPOSES WITH THE WHOLE-WEL
 =============================================================================================================
 
 Lifecycle: future
-Status: IMPLEMENTED 2026-11-13, alpha (ALPHA_FEATURES[940]). Under development per proposals/READINESS.md: seeded runs are test data and live-mode output only, never paper results. spacr/stitch_core.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_stitch_core_936_940.py, tests/data/ops_placement_v1.json.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-13, alpha (ALPHA_FEATURES[940]). Under development per proposals/READINESS.md: seeded runs are test data and live-mode output only, never paper results. spacr/stitch_core.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_stitch_core_936_940.py, tests/data/ops_placement_v1.json.
 Requested: maintainer (decided 2026-11-13; the test-data card's open question 2).
 Owner: paper session (stage 1 lane).
 Source: proposals/bmc_paper_items/ITEM_ops_placement_seed_file.md (its "Maintainer decisions" are applied).
@@ -150,3 +150,5 @@ them over each tier. tests/test_ops_e2e_testdata.py now compares the seeded
 phenotype placement and the merge (both models, on the reference cells, in
 seconds) and, with SPACR_OPS_E2E_SEGMENT=1, the phenotype segmentation and
 measurement (about 1 h on a CPU).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ OPS PHENOTYPE FOLDERS THAT HOLD TWO ACQUISITIONS SHARING A CHANNEL
 =================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-14, alpha (ALPHA_FEATURES[947]). spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_ph_use_acquisition_947.py.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-14, alpha (ALPHA_FEATURES[947]). spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_ph_use_acquisition_947.py.
 Requested: maintainer (filed 2026-11-14 from the stage-1 Ready check).
 Owner: paper session (stage 1 lane).
 Source: proposals/bmc_paper_items/ITEM_ops_phenotype_multi_acquisition.md.
@@ -35,3 +35,5 @@ skip-if-absent check that plate B's input folder with the setting indexes
 exactly the files of the DAPI-GFP-A594 folder the proof check placed (1,281
 fields); placement reads nothing else from phenotype_source, so it is the
 proof check's placement.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

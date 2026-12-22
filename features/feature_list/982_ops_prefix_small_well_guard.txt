@@ -2,7 +2,7 @@ OPS SPACER-PREFIX TUNING: SMALL WELLS KEEP THE READ-QUALITY FLOOR AT 0.1
 =========================================================================
 
 Lifecycle: new
-Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-18 on branch claude-966g-1118 (held for landing), alpha (ALPHA_FEATURES[982]), off by default. spacr/ops_prefix.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_prefix_small_well_guard_982.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item966_guard_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-18 on branch claude-966g-1118 (held for landing), alpha (ALPHA_FEATURES[982]), off by default. spacr/ops_prefix.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_prefix_small_well_guard_982.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item966_guard_proof/REPORT.md.
 Requested: maintainer approval 2026-11-18 about 07:10, after the item 960 proof finding.
 Owner: master lane claude-966g-1118.
 Related: 966 (spacer-prefix tuning default), 942 (shared tuner), 960 (grid search).
@@ -23,3 +23,5 @@ free tuning always picks 0.25 and the guard gains +22.4 points; n >= 4: the
 free tuning never picks 0.25 and beats the guard by 1.3 points, so the guard
 must not apply there. Proof: item966_guard_proof/REPORT.md.
 Acceptance: tests/test_ops_prefix_small_well_guard_982.py.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

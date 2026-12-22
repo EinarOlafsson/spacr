@@ -3,7 +3,7 @@ ITEM 1182: CONSENSUS CLUSTERING TAKES 20 DRAWS BY DEFAULT (A STABILITY DEFAULT)
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-06 on branch ws-1182 (from origin/nightly 9001192969); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-06 on branch ws-1182 (from origin/nightly 9001192969); not pushed.
            spacr/ops_settings.py, spacr/settings.py, spacr/ops_clusters.py,
            spacr/ops_maxproj.py, tests/test_consensus_draws_default_1182.py.
 Requested: 2026-12-06 (maintainer, P2).
@@ -104,3 +104,5 @@ tests/test_gate_record_draws_1182b.py: a record without draws counts as 10
 matched; the gating run's summary names the draws (ignored when that run did
 not gate); PHATE + Leiden ignores draws; a real bench phase reuses its own gate
 at 3 draws and refuses it at 4; no new column in calibration_gate.csv; tooltip.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ OPS VOYAGER3: A BIOLOGICAL ROLE FOR EVERY GENE CLUSTER, FROM FETCHED UNIPROT FAC
 =====================================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[973]). Under development per proposals/READINESS.md until the maintainer marks it Ready. spacr/voyager3.py, spacr/uniprot.py (private: optional fields, Swiss-Prot only, release headers cached), spacr/ops_settings.py, spacr/settings.py, spacr/ops_engine.py, spacr/ops_tvn.py, spacr/qt/voyager3_panel.py, spacr/qt/screens/app_screen.py, tests/test_voyager3_973.py, tests/qt/test_voyager3_panel_973.py, arrival contract tests/data/release_contracts/973_ops_voyager3_api_arrivals_2026-11-17.json. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item973_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[973]). Under development per proposals/READINESS.md until the maintainer marks it Ready. spacr/voyager3.py, spacr/uniprot.py (private: optional fields, Swiss-Prot only, release headers cached), spacr/ops_settings.py, spacr/settings.py, spacr/ops_engine.py, spacr/ops_tvn.py, spacr/qt/voyager3_panel.py, spacr/qt/screens/app_screen.py, tests/test_voyager3_973.py, tests/qt/test_voyager3_panel_973.py, arrival contract tests/data/release_contracts/973_ops_voyager3_api_arrivals_2026-11-17.json. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item973_proof/REPORT.md.
 Requested: maintainer, 2026-11-17 ("as Brieflow has MozzareLLM ... call it voyager3 ... use the spacr AI path but with a custom prompt that gets the software to pull data from uniprot and assign biological roles to clusters").
 Owner: master lane claude-973-1117.
 Source: proposals/bmc_paper_items/ITEM_ops_voyager3.md (MozzareLLM summary with sources there).
@@ -83,3 +83,5 @@ Report: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item973_proof/REPORT.md.
    phases (PHATE + Leiden) cannot run on this machine; a unit test covers the
    off route with the clustering phase faked.
 6. Stub shuffle control: real 3/6 clusters medium or high, shuffled 0/6.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

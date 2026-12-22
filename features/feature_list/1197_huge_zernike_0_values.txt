@@ -3,7 +3,7 @@ HUGE ZERNIKE_0 VALUES: NOT A MEASUREMENT BUG; ZERNIKE_0 IS A CONSTANT 1/PI WITH 
 ================================================================================
 
 Lifecycle: new
-Status:    investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: investigated (2026-12-08 on branch ws-1197; not pushed). The premise is not
            confirmed: no stored cell has a large zernike_0. A regression test for degenerate
            masks is added; no measurement code changes, so no stored value changes.
 Requested: 2026-12-08 (P2). Report: the store columns cell_zernike_0 and nucleus_zernike_0
@@ -84,3 +84,5 @@ median in every well". New setting ops_feature_qc_relative_mad (alpha with
 ops_feature_qc, default True); schema row 1162 = {ops_feature_qc_relative_mad:
 False}, so files stamped before keep the exact-zero rule.
 Test: tests/test_feature_qc_relative_mad_1197b.py.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

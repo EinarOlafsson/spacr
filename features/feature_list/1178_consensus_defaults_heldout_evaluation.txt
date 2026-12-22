@@ -3,7 +3,7 @@ ITEM 1178: EVALUATE THE CONSENSUS DEFAULTS k AND DRAWS ON HELD-OUT REFERENCES (E
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
            spacr/ops_clusters.py, tools/evaluate_consensus_defaults.py,
            tests/test_consensus_defaults_evaluation_1178.py.
 Requested: 2026-12-07 (maintainer). Folds in the draw-to-draw variance part of 1182.
@@ -87,3 +87,5 @@ Tests: tests/test_consensus_defaults_evaluation_1178.py::test_every_grid_cell_re
   report["best"/"default"] ci_low/ci_high; best k 16 still recommended; the CSV and JSON carry the
   columns; on structureless profiles at least one interval has width > 0 (the planted complexes are
   recovered perfectly, so their intervals have zero width).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

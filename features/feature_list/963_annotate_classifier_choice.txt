@@ -2,7 +2,7 @@ ANNOTATE: PICK THE BEST CLASSIFIER, AND A CONFIDENCE THRESHOLD PER CLASS
 =========================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[963]). spacr/active_learning.py, spacr/qt/screens/annotate.py, spacr/settings.py, tools/refresh_alpha_deck.py, tests/test_annotate_classifier_choice_963.py, tests/qt/test_annotate_classifier_choice_963.py. Spec: proposals/ITEM_963_annotate_classifier_choice.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[963]). spacr/active_learning.py, spacr/qt/screens/annotate.py, spacr/settings.py, tools/refresh_alpha_deck.py, tests/test_annotate_classifier_choice_963.py, tests/qt/test_annotate_classifier_choice_963.py. Spec: proposals/ITEM_963_annotate_classifier_choice.md.
 Requested: maintainer, 2026-11-16.
 Owner: lane claude-963-1116.
 Related: 610 (Suggest), 772 and 899 (classifier checks), 94 (splits grouped by well).
@@ -52,3 +52,5 @@ no well on both sides of any fold; ResNet50 skipped with its reason; the
 table is byte-identical after a rerun from the CSV and the JSON settings.
 tests/qt/test_annotate_classifier_choice_963.py: real mouse and key events on
 the slider, class chooser and Save button (offscreen).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

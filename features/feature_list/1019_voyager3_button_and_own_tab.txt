@@ -3,7 +3,7 @@ VOYAGER3 HAS ITS OWN BUTTON AND TAB: RUN IT AND BROWSE THE KNOWLEDGE MAP
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: not started
 Requested: 2026-11-24 — "voyager3 should also have its own button to the left of AI as Voyager3. pressing Voyager3 should open a new tab beside OPS and allow the user to run Voyager3 (LLM version and non LLM version) and interactively browse the knowledge map produced."
 Owner:     WS "spacr work"
 
@@ -39,3 +39,5 @@ NOTES
 --------------------------------------------------------------------------------
 
 2026-11-24: opened by WS spacr work from the maintainer request above.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

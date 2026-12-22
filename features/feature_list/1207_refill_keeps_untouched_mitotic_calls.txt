@@ -3,7 +3,7 @@ ITEM 1207: A REFILL WRITEBACK KEEPS EVERY UNTOUCHED CELL'S MITOTIC CALL
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-10 on branch ws-1207 (from origin/nightly c395fee3bf); not pushed
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-10 on branch ws-1207 (from origin/nightly c395fee3bf); not pushed
            (landings paused for the release CI run).
            spacr/gene_measurement_compare.py, spacr/ops_mitotic.py, spacr/ops_engine.py,
            spacr/ops_run_infra.py, spacr/store.py, spacr/store_columns.py,
@@ -231,3 +231,5 @@ OPEN
 - 1208 demote mode is not built; switch only after Home compares the seam_gap
   rates of plates B and C with B1.
 - i18n: no new user-facing strings.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

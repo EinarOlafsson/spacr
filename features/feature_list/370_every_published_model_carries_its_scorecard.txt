@@ -4,7 +4,7 @@ HELD-OUT SET, IN THE TOOLTIP, ON HUGGING FACE, AND IN THE API
 ================================================================================
 
 Lifecycle: future
-Status:    BUILT 2026-10-15; the maintainer signed off the published score
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: BUILT 2026-10-15; the maintainer signed off the published score
            cards 2026-10-15. Only WS re-scoring of the 5 recorded models and
            the detectors remains.
            2026-11-06: queued on the workstation GPU after plaque v8 (about
@@ -1630,3 +1630,5 @@ review of the two new captions (optional; they are labelled AI-reviewed).
 
 2026-10-15: maintainer scientific sign-off on the published score cards.
 2026-10-25 — Home: toxoplasma_plaque_v6 (d8bf9360f) is the eleventh reviewed card. Evidence: a curated binding to checkpoint a22697dd... with field-list, card and resource hashes; six matched-stock rows (object/boundary F1, precision, recall, AJI, Dice) against cpsam_v2 on the strict 160-field test split of the v6 dataset, never used for training, checkpoint or threshold choice; tools/build_model_cards.py --check passes. tests/test_f370_scorecard_states_and_export.py now expects plaque v1-v6 and ties the packaged card files to the curated bindings (11).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

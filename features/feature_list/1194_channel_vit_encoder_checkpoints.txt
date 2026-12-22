@@ -2,7 +2,7 @@ E2 CHANNEL-VIT ENCODER CHECKPOINTS THROUGH THE SHARED EMBEDDING PATH
 ===================================================================
 
 Lifecycle: new
-Status:    built 2026-12-07 on branch ws-1194 (WS), synthetic tests green; not pushed. Acceptance on
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: built 2026-12-07 on branch ws-1194 (WS), synthetic tests green; not pushed. Acceptance on
            real data is on Home (paper), after landing.
 Priority:  P2
 Requested: 2026-12-07 (maintainer, via coordinator; paper's additions the same day). The E2 V1/V1s
@@ -86,3 +86,5 @@ ACCEPTANCE (Home, paper, after landing)
     conflicts refused; size alone not read as img.
 
 2026-12-09 — HOME ACCEPTANCE PASSED (paper session, nightly 910980bda3, contains 1194c f3ff2b9fda): V1, V1s and PT load through spacr_channel_vit_enc: with the plate-keyed scales.json and the real config.json/transform.json, 20,480 x 768 float32 each; cosine min 1.00000000 and max |diff| 0 against the float32 reference embeddings of the paper session on the same crops; 0 rows below 0.9999.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

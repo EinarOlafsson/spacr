@@ -3,7 +3,7 @@ ITEM 1175: THE MEDIAN PROFILE AGGREGATIONS STREAM FROM THE EMBEDDING OUT OF CORE
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
            spacr/ops_tvn.py, tests/test_streamed_median_1175.py.
 Requested: 2026-12-07 (maintainer, P3).
 Owner:     WS lane ws-batchB.
@@ -51,3 +51,5 @@ Peak RAM, synthetic large case (4 memory-mapped wells, 3,000,000 cells x 120
 features, 119 PCs, 'gene' recipe, brieflow PCA, scratch_dir on mnt2, one
 thread): before 9.82 GB peak RSS (killed under a 6 GB cap), after 2.25 GB;
 aggregation 92 s before, 58 s after; gene and guide md5s equal.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

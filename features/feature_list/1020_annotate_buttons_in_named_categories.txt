@@ -3,7 +3,7 @@ THE ANNOTATE BUTTONS ARE GROUPED INTO NAMED CATEGORIES, STILL ALONG THE TOP
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: not started
 Requested: 2026-11-24 — "the annotate app has allot of buttons now. these need to be organized into named categories similar to how the butons in make masks are organized. all buttons should be at the top still (unlike make masks) but they should be in categories and they should be placed logically."
 Owner:     WS "spacr work"
 
@@ -36,3 +36,5 @@ NOTES
 --------------------------------------------------------------------------------
 
 2026-11-24: opened by WS spacr work from the maintainer request above.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

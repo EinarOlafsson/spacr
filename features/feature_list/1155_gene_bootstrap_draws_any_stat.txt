@@ -2,7 +2,7 @@ GENE-BOOTSTRAP DRAWS OF ANY PER-GENE STATISTIC (ONE GENERATOR FOR SPACR AND THE 
 =====================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_gene_bootstrap_draws_1155.py.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_gene_bootstrap_draws_1155.py.
 Requested: Paper session, 2026-12-04 (reference in evidence/gene_draws_1155/REFERENCE.md).
 Owner: WS lane ws-1155.
 Related: 1151b (two_level_draws, two_level_p).
@@ -20,3 +20,5 @@ BUILD
 PROOF
 The ten reference draws (n=60, B=10, seed=0) are reproduced bit for bit
 (exact float equality) in tests/test_gene_bootstrap_draws_1155.py.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

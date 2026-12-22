@@ -2,7 +2,7 @@ ALIGN & STITCH ON THE OPS STITCH CORE, AND THE S1 STITCH SPEED-UPS
 =================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-13. The core engine of Align & Stitch is alpha (align_engine='core', ALPHA_FEATURES[936] on the align module's form; default 'legacy'). The stitch speed-ups (float32 strip registration, reader threads) are default behaviour, not alpha; parallel edges are a setting with default 1. spacr/stitch_core.py (new), spacr/align.py, spacr/ops_register.py, spacr/ops_stitch.py, spacr/ops_compose.py, spacr/ops_cycles.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_stitch_core_936_940.py.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-13. The core engine of Align & Stitch is alpha (align_engine='core', ALPHA_FEATURES[936] on the align module's form; default 'legacy'). The stitch speed-ups (float32 strip registration, reader threads) are default behaviour, not alpha; parallel edges are a setting with default 1. spacr/stitch_core.py (new), spacr/align.py, spacr/ops_register.py, spacr/ops_stitch.py, spacr/ops_compose.py, spacr/ops_cycles.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_stitch_core_936_940.py.
 Requested: maintainer (item 936 reserved 2026-11-13; S1 stitch speed card signed off 2026-11-13, REPORT_stitch_speed.md "Ready for a spaCR implementation").
 Owner: paper session (stage 1 lane).
 Source: proposals/bmc_paper_items/ITEM_align_stitch_shared_core.md; BMCspacr/reanalysis/proof_stage1_stage2/stitch_speed/scripts/cands.py (candidates 1 + 3, 4) and prod6.py (candidate 6).
@@ -120,3 +120,5 @@ deterministic; core engine with OPS settings = stitch_well (edges,
 acceptances, placements <= 1e-9 px); write_windows = compose_window;
 sub-pixel = skimage's phase refinement within 0.1 px; non-adjacent pairs
 refused under 'both'; OPS_TO_ALIGN_KEYS complete.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

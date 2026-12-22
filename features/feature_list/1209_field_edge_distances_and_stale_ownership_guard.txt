@@ -3,7 +3,7 @@ ITEM 1209: FIELD-EDGE DISTANCES, A WHOLE-COPY MARGIN AND A STALE OWNERSHIP-TABLE
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-10 on branch ws-1209 (from origin/nightly 596f6cca78); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-10 on branch ws-1209 (from origin/nightly 596f6cca78); not pushed.
            spacr/ops_flatfield.py, spacr/ops_engine.py, spacr/store_columns.py,
            spacr/ops_settings.py, spacr/settings.py, regenerated settings-flow,
            consumer-map and help-index artefacts,
@@ -138,3 +138,5 @@ OPEN
   need another value.
 - i18n: the new tooltip and messages are tr()-wrapped; catalogs are not rebuilt
   (translations on hold, logged as debt).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

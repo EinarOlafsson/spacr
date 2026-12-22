@@ -2,7 +2,7 @@ OPS MERGE ROUTES: TILE PATTERN HASH, WELL MOSAIC FROM STAGE POSITIONS, AND AN AU
 ================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[962]). Under development per proposals/READINESS.md: not marked Ready; the default 'current' is unchanged. spacr/ops_merge.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_ops_merge_strategy_962.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item962_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[962]). Under development per proposals/READINESS.md: not marked Ready; the default 'current' is unchanged. spacr/ops_merge.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_ops_merge_strategy_962.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item962_proof/REPORT.md.
 Requested: maintainer decision 2026-11-16 ("these two strategies should be integrated into spacr"); proof design signed off 2026-11-16 as written.
 Owner: master lane claude-962-1116.
 Source: proposals/bmc_paper_items/ITEM_ops_merge_strategy.md.
@@ -67,3 +67,5 @@ PROOF (Funk plate A, A1-A3; reanalysis/item962_proof/REPORT.md)
 NOT DONE
 - spaCR has no OPS HTML report; the strategy row is in the CSV and the well
   report JSON only.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

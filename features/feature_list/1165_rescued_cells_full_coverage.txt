@@ -3,7 +3,7 @@ RESCUED CELLS ARE FULL CELLS EVERYWHERE (CROPS, CELL CYCLE, OPS LIVE, REFILL)
 ================================================================================
 
 Lifecycle: new
-Status:    in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
 Requested: 2026-12-04 (maintainer, P2) — "rescued cells must be full cells everywhere. _ph_crops, ops_cell_cycle, ops_live and ops_run_infra must read the rescued table too, through your _ph_cell_parts/_ph_read_cell_parts helpers (one implementation)."
 Owner:     WS "spacr work" (branch ws-1139h, after item 1139h)
 
@@ -51,3 +51,5 @@ DELIBERATELY NOT DONE
 --------------------------------------------------------------------------------
 
 - 1165b: measuring only a crop around the rescued cells (speed); later item.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ OPS POWER SIMULATION: SIMULATED OPTICAL POOLED SCREENS WITH PLANTED EFFECTS
 ==========================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[968]). Under development per proposals/READINESS.md: not marked Ready. spacr/power_ops.py (new), spacr/ops_engine.py (power_sim phase), spacr/ops_settings.py, spacr/settings.py, tests/test_ops_power_sim_968.py, tests/data/release_contracts/968_ops_power_sim_api_arrivals_2026-11-17.json, tests/test_docstring_correctness.py, tests/test_documentation_i18n.py, tests/test_api_i18n_extractor.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item968_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[968]). Under development per proposals/READINESS.md: not marked Ready. spacr/power_ops.py (new), spacr/ops_engine.py (power_sim phase), spacr/ops_settings.py, spacr/settings.py, tests/test_ops_power_sim_968.py, tests/data/release_contracts/968_ops_power_sim_api_arrivals_2026-11-17.json, tests/test_docstring_correctness.py, tests/test_documentation_i18n.py, tests/test_api_i18n_extractor.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item968_proof/REPORT.md.
 Requested: maintainer, 2026-11-17 ("add an OPS power submodule to the spaCR power module and use it to perform OPS screen simulations to learn what we can and cannot know from OPS screens at the current scale (start with Funk scale)").
 Owner: master lane claude-968-1117.
 Source: proposals/bmc_paper_items/ITEM_ops_power_simulation.md.
@@ -102,3 +102,5 @@ phenotype from well A1, 104 aligned PCs). See REPORT.md.
   md5-identical power_rows, power_summary and power_mde.
 - Speed: one Funk-scale replicate 31.6 s (A1 depth) and 305.7 s (plate A
   depth, 5.16 M cells) on one BLAS thread.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ OPS PHENOTYPE: PATHOGEN AND ORGANELLE OBJECTS, SET AS IN MASK GENERATION, PER CE
 =========================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[970]). Under development per proposals/READINESS.md: not marked Ready; off by default. spacr/ops_engine.py, spacr/ops_sample.py, spacr/ops_large_sites.py, spacr/measure.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_ops_pathogen_organelle_objects_970.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item970_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[970]). Under development per proposals/READINESS.md: not marked Ready; off by default. spacr/ops_engine.py, spacr/ops_sample.py, spacr/ops_large_sites.py, spacr/measure.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_ops_pathogen_organelle_objects_970.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item970_proof/REPORT.md.
 Requested: maintainer, 2026-11-17 ("just like in mask generation. OPS should allow the user to define pathogen and organelle objects just like in mask generation"); scope: masks + per-cell features + gene profiles.
 Owner: master lane claude-970-1117.
 Source: proposals/bmc_paper_items/ITEM_ops_pathogen_organelle_objects.md.
@@ -68,3 +68,5 @@ PROOF (Funk plate A A1 core tier + synthetic; reanalysis/item970_proof/REPORT.md
 - Profiles: the object columns reach the gene profiles (GENE1 pathogen
   count +1.69 robust z with 4x planted load, GENE2 0.00) and the clustering
   feature selection; shared profile columns identical with the feature off.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

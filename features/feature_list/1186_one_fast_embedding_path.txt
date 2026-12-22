@@ -2,7 +2,7 @@ ONE FAST EMBEDDING PATH: EMBED_ARRAY LOADS ONCE AND EVERY ENCODER SHARES ONE BAT
 =====================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED AND VALIDATED on branch ws-1186 (from origin/nightly); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED AND VALIDATED on branch ws-1186 (from origin/nightly); not pushed.
 Requested: 2026-12-07, paper-session benchmark (P2, performance): embed_array
 ran OpenPhenom at 52.5 cells/s, the Home "a1_embed" script at 415 cells/s,
 and the batch size made no difference to embed_array.
@@ -72,3 +72,5 @@ backbone once; an encoder returning a view of its input is copied; precision
 is a setting (float32 default fingerprint unchanged, bfloat16 cosine > 0.999,
 unknown value refused); every encoder loop is _encode_batches.
 tests/test_cell_dino_checkpoint_cpu.py: the field list now includes precision.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

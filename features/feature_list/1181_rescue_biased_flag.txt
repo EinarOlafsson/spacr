@@ -3,7 +3,7 @@ ITEM 1181: BIASED SEAM RESCUES ARE FLAGGED AND LEFT OUT OF THE PROFILES
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-06 on branch ws-1181 (from origin/nightly 56176d491b); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-06 on branch ws-1181 (from origin/nightly 56176d491b); not pushed.
            spacr/ops_tvn.py, spacr/ops_engine.py, spacr/ops_settings.py,
            spacr/settings.py, tests/test_rescue_biased_flag_1181.py.
 Requested: 2026-12-06 (maintainer, P2) - follow-up of 1139g: turn the clipped-rescue
@@ -119,3 +119,5 @@ OPEN
 
 - The threshold is provisional (one well); revisit when the calibration is
   repeated on more wells and plates.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

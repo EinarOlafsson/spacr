@@ -2,7 +2,7 @@ BATCH RUNNER: TEMPLATE RUNS (0ai templaterun)
 =============================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-24 on branch ws-offload-ws-templaterun (WS Claude agent for "spacr work"). Tutorial page deferred: tutorials are on hold. spacr/batch.py, spacr/qt/screens/batch.py, spacr/qt/dnd_handlers.py, spacr/qt/screens/app_screen.py, spacr/validate.py, tests/qt/test_batch_template_runs_0ai.py.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-24 on branch ws-offload-ws-templaterun (WS Claude agent for "spacr work"). Tutorial page deferred: tutorials are on hold. spacr/batch.py, spacr/qt/screens/batch.py, spacr/qt/dnd_handlers.py, spacr/qt/screens/app_screen.py, spacr/validate.py, tests/qt/test_batch_template_runs_0ai.py.
 Requested: maintainer design, codex_inbox WORK_TASKS.md "### 0ai templaterun" (2026-11-23), quoted below.
 Owner: lane ws-offload-ws-templaterun.
 Related: Batch Runner (spacr.batch), Plate Queue, spacr.chaining port bindings, 0aj (fov.ome.zarr, originals in orig/).
@@ -84,3 +84,5 @@ RENDERS
 /media/carruthers/mnt2/spacr/0ai_scratch/screens/ (WS): the real main
 window, light and dark, before (nightly) and after: the empty Batch Runner,
 the Batch Runner with a template and jobs, and the Mask screen editing a job.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

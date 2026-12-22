@@ -2,7 +2,7 @@ OPS CLUSTER-SWEEP ROWS COUNT THE RUN'S CONTROL ROWS IN THE SAME FISHER BACKGROUN
 ================================================================================================================
 
 Lifecycle: future
-Status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[959]), the same lifecycle as items 916 and 953. Opt-in: ops_cluster_sweep_controls_background defaults to False (maintainer decision 2026-11-17, so the default keeps the targeting-only background, whose Funk score matches the published 23.9 % in Brieflow, Nat Commun 2026, p. 8). No default changes, so no schema bump and no DEFAULT_CHANGES row. spacr/ops_clusters.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_sweep_control_background_959.py, tests/test_ops_published_background_953_954.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item959_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-16, alpha (ALPHA_FEATURES[959]), the same lifecycle as items 916 and 953. Opt-in: ops_cluster_sweep_controls_background defaults to False (maintainer decision 2026-11-17, so the default keeps the targeting-only background, whose Funk score matches the published 23.9 % in Brieflow, Nat Commun 2026, p. 8). No default changes, so no schema bump and no DEFAULT_CHANGES row. spacr/ops_clusters.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_sweep_control_background_959.py, tests/test_ops_published_background_953_954.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item959_proof/REPORT.md.
 Requested: maintainer decision 2026-11-16 ("Same background, new item"), following item 953.
 Owner: master lane claude-959-1116.
 Source: proposals/bmc_paper_items/ITEM_ops_sweep_control_background.md (spec commit c557e135c4).
@@ -65,3 +65,5 @@ et al.'s interphase clusters is CORUM 23.9 % (Brieflow, Nat Commun 2026,
 p. 8), which the targeting-only background reproduces; the non-targeting
 background is an opt-in alpha option. The proof's 'new' rows are the
 option switched on.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

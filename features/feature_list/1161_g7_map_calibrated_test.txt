@@ -2,7 +2,7 @@ CALIBRATED PLATE-LEVEL TEST FOR THE G7 mAP DIFFERENCE (WILD CLUSTER BOOTSTRAP OV
 =========================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_g7_cluster_bootstrap_1161.py,
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-04. spacr/ops_clusters.py, tests/test_g7_cluster_bootstrap_1161.py,
 tools/calibrate_g7_1161.py. 1161b (P1, 2026-12-05) IMPLEMENTED: CORUM query clusters rule 'split'
 replaces 'component' for G7 (see the 1161b section at the end; the PAPER CALL below is superseded).
 Requested: Paper session, 2026-12-04 (evidence/g7_1161/README.md, null set md5 73695ebc2ed1d8d5ee5b5981db0bdb5c).
@@ -161,3 +161,5 @@ STRING: unchanged (Louvain communities, largest share 21 %, below the 0.5 guard)
 TESTS
 tests/test_query_cluster_dominance_1161b.py (new); tests/test_g7_cluster_bootstrap_1161.py,
 tests/test_replicate_p_matches_ci_1151.py, tests/test_gene_bootstrap_draws_1155.py unchanged and passing.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

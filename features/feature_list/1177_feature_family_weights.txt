@@ -3,7 +3,7 @@ ITEM 1177: OPTIONAL FEATURE-FAMILY WEIGHTS FOR PROFILE BUILDING (ops_profile_fea
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
            spacr/ops_tvn.py, spacr/ops_settings.py, tests/test_feature_family_weights_1177.py,
            tests/test_settings_categories.py.
 Requested: 2026-12-07 (maintainer, low priority; for reproducibility only).
@@ -54,3 +54,5 @@ tests/test_feature_family_weights_1177.py:
   the other columns are byte-identical;
 - the profile phase applies and records weights (well and plate scope);
   longest prefix wins; bad values and unmatched prefixes refused.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

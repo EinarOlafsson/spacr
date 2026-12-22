@@ -2,7 +2,7 @@ OPS SPACER-PREFIX CELL CALL: MINORITY STRAY BARCODES IGNORED (RULE F1)
 =======================================================================
 
 Lifecycle: future
-Status: IMPLEMENTED 2026-11-17 on branch claude-967-1117, alpha (ALPHA_FEATURES[967]). DEFAULT 3 since 2026-11-19 (maintainer decision; branch claude-967default-1119): OPS_DEFAULTS ops_prefix_minority_min_reads 3, SETTINGS_SCHEMA_VERSION 947, DEFAULT_CHANGES[947] = 0, so files stamped before 947 keep the rule off and rerun byte for byte. Ready per proposals/READINESS.md (2026-11-19). spacr/ops_prefix.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_prefix_minority_967.py, tests/test_ops_prefix_minority_default_967.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item967_proof/REPORT.md; k grid: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item967_alpha/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-17 on branch claude-967-1117, alpha (ALPHA_FEATURES[967]). DEFAULT 3 since 2026-11-19 (maintainer decision; branch claude-967default-1119): OPS_DEFAULTS ops_prefix_minority_min_reads 3, SETTINGS_SCHEMA_VERSION 947, DEFAULT_CHANGES[947] = 0, so files stamped before 947 keep the rule off and rerun byte for byte. Ready per proposals/READINESS.md (2026-11-19). spacr/ops_prefix.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_prefix_minority_967.py, tests/test_ops_prefix_minority_default_967.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item967_proof/REPORT.md; k grid: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item967_alpha/REPORT.md.
 Requested: maintainer decision 2026-11-17 "Land 966 now, F1 next". Number reserved by master 2026-11-17.
 Owner: master lane claude-967-1117.
 Source: proposals/bmc_paper_items/ITEM_ops_prefix_minority_read_rule.md.
@@ -66,3 +66,5 @@ DEFAULT CHANGE (2026-11-19, maintainer decision)
 NOTES
 - In the paper, any comparison that uses F1 applies it to every method and
   says so.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

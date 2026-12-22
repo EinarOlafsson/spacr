@@ -3,7 +3,7 @@ ITEM 1183: OPTIONAL LABEL-FREE FEATURE SELECTION IN THE PROFILE RECIPE (ops_prof
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-07 on branch ws-batchB (from ws-batchA 2ead5f39dd); not pushed.
            spacr/ops_tvn.py, spacr/ops_settings.py, tests/test_profile_feature_selection_1183.py,
            tests/test_settings_categories.py.
 Requested: 2026-12-07 (maintainer).
@@ -63,3 +63,5 @@ tests/test_profile_feature_selection_1183.py:
   redundant (kept with max_correlation 1), 3 guide-level noise features dropped
   as unreproducible; the profile phase (well and plate scope) records them by
   name and the dropped columns are all zero in the PCA input.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

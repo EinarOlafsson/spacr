@@ -2,7 +2,7 @@ THE CALIBRATED CLUSTER BENCHMARK'S COMPLEXES NULL USES 1,000 PERMUTATIONS
 =========================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-15. A default change of the existing setting ops_bench_null_permutations (item 929, Ready per proposals/READINESS.md; the setting stays under ALPHA_FEATURES[929]): default 1000, was 200. Schema 942: DEFAULT_CHANGES[942] = {'ops_bench_null_permutations': 200}, so files stamped before rerun with 200. spacr/ops_clusters.py (_bench_options default), spacr/ops_settings.py, spacr/settings.py, tests/test_ops_published_background_953_954.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item953_954_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-15. A default change of the existing setting ops_bench_null_permutations (item 929, Ready per proposals/READINESS.md; the setting stays under ALPHA_FEATURES[929]): default 1000, was 200. Schema 942: DEFAULT_CHANGES[942] = {'ops_bench_null_permutations': 200}, so files stamped before rerun with 200. spacr/ops_clusters.py (_bench_options default), spacr/ops_settings.py, spacr/settings.py, tests/test_ops_published_background_953_954.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item953_954_proof/REPORT.md.
 Requested: maintainer decision 2026-11-15 ("Raise to 1,000"), from card C+.
 Owner: master lane claude-953-954-1115.
 Source: proposals/bmc_paper_items/ITEM_ops_cluster_null_permutations.md.
@@ -44,3 +44,5 @@ PROOF CHECK 2026-11-15 (CPU). See REPORT.md.
 - Time: one null 0.36 s at 200, 1.60 s at 1,000 (+1.2 s per distinct cluster
   size vector; 20 partitions of 1,847 genes +25 s). The 929 calib recheck
   took 361 s at 200 and 1,076 s at 1,000.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ OPS GUIDE CALL: NEIGHBOUR-BLEED DISCOUNT AND DISTANCE-AWARE READ WEIGHTS (N1 + Q
 =================================================================================================
 
 Lifecycle: future
-Status: IMPLEMENTED 2026-11-18 on branch claude-988-1118, alpha (ALPHA_FEATURES[988]). Every new setting is off by default, so outputs are byte-identical unless one is turned on (no DEFAULT_CHANGES row, no schema bump). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_prefix.py, spacr/ops_sbs.py, spacr/ops_decode.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_read_weights_988.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item988_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-18 on branch claude-988-1118, alpha (ALPHA_FEATURES[988]). Every new setting is off by default, so outputs are byte-identical unless one is turned on (no DEFAULT_CHANGES row, no schema bump). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_prefix.py, spacr/ops_sbs.py, spacr/ops_decode.py, spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_read_weights_988.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item988_proof/REPORT.md.
 Requested: maintainer, 2026-11-18: "use a read's distance to the nucleus as a quality metric when calling a cell's guide". Signed off the same day with N1 (neighbour-bleed discount) as the main arm.
 Owner: master lane claude-988-1118.
 Source: proposals/bmc_paper_items/ITEM_ops_distance_weighted_guide_calls.md; design card BMCspacr/reanalysis/experiment_designs/20261118_distance_weighted_guide_calls.md; step-0 prototype /mnt/wd4tb/scratch_specs_1118/step0/.
@@ -74,3 +74,5 @@ STILL TO DO BEFORE A DEFAULT CHANGE
   read threshold incl. 20 and 30 inside the decoy tuner), knees and matched
   FDR, 500-permutation controls, edge/position checks (design card 4.5-4.6).
 - A readiness-register entry marked Ready.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

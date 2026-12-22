@@ -2,7 +2,7 @@ OPS STITCH, OBJECTS AND DECODE ON CHOSEN SEQUENCING SITES
 =========================================================
 
 Lifecycle: new
-Status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[951]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_sites_951.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item951_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: PROMOTED out of alpha 2026-12-08 (Einar 12-08). Earlier status: IMPLEMENTED 2026-11-15, alpha (ALPHA_FEATURES[951]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_engine.py, spacr/ops_settings.py, spacr/settings.py, tests/test_ops_sites_951.py, tests/test_settings_categories.py, tests/test_alpha_deck_registry.py, tools/refresh_alpha_deck.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item951_proof/REPORT.md.
 Requested: paper session (PERISCOPE-on-Funk card, 50 random A1 tiles plus 3 pilot tiles), 2026-11-15.
 Owner: master lane claude-951-1115.
 Source: proposals/bmc_paper_items/ITEM_ops_tile_subset_decode.md.
@@ -81,3 +81,5 @@ settings, pilot tiles 46, 148 and 167; whole-well run of all 333 tiles).
   then keeps 99.3 to 99.9 % of the whole run's nuclei within 2 px and the
   same call for 99.4 to 99.6 % of its called nuclei (thresholds pinned;
   97.3 to 98.4 % with grid placement instead of the seed).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

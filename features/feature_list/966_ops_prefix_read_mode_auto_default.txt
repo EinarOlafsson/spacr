@@ -2,7 +2,7 @@ OPS SPACER-PREFIX DECODE: AUTO READ WITH PER-WELL DECOY TUNING AT 1 % FDR BY DEF
 ====================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-17 on branch claude-966-1116 (held unpushed for the maintainer's OK: borderline end to end). Settings stay alpha (ALPHA_FEATURES[942] and [952]); no new alpha entry. spacr/ops_prefix.py, spacr/ops_sbs.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_ops_prefix_default_966.py, tests/test_ops_read_mode_952.py, tests/test_ops_autotune_942.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item966_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-17 on branch claude-966-1116 (held unpushed for the maintainer's OK: borderline end to end). Settings stay alpha (ALPHA_FEATURES[942] and [952]); no new alpha entry. spacr/ops_prefix.py, spacr/ops_sbs.py, spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, tests/test_ops_prefix_default_966.py, tests/test_ops_read_mode_952.py, tests/test_ops_autotune_942.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item966_proof/REPORT.md.
 Requested: maintainer decision 2026-11-16 "Leak-free rerun, then freeze", then "Yes, land tonight" (nightly only, if the pre-set criterion holds).
 Owner: master lane claude-966-1116.
 Source: proposals/bmc_paper_items/ITEM_ops_prefix_read_mode_auto_default.md.
@@ -52,3 +52,5 @@ See item966_proof/REPORT.md: off-switch on CP186A sites 3, 45, 64, 86 and 2 Funk
 A1 tiles; the Funk full-barcode decode unchanged; the landed default on the
 selection sites reproduces the leak-free choice and outputs; identity rerun;
 speed per site.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

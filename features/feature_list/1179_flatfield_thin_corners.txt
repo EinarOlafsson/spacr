@@ -3,7 +3,7 @@
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch ws-flat-corners (from nightly 827f81f303); not
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: built on branch ws-flat-corners (from nightly 827f81f303); not
            pushed. Schema row 1179 (placeholder number). The master session
            accepted the limit for sparse maps on 2026-12-13. and set
            the count to 600 from the real tables.
@@ -111,3 +111,5 @@ EMPTY CORNERS (2026-12-14)
   - A map is refused when fewer than 6 objects reach a block of the central
     square (it sets the scale), or, where the rule replaces nothing, any block.
     The record of the map has centre_support beside least_support.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

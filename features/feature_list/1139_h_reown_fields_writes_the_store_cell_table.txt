@@ -3,7 +3,7 @@ ITEM 1139H: REOWN-FIELDS WRITES THE STORE CELL TABLE WITH OWNERSHIP PROVENANCE
 ================================================================================
 
 Lifecycle: new
-Status:    in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: in progress (built 2026-12-04 on branch ws-1139h; not on nightly)
 Requested: 2026-12-04 (maintainer, P2) — "a non-dry reown-fields (the 1139 cross-field ownership pass in spacr/ops_engine.py) never updates the spacr.store. It writes owner changes and rescued rows only to ops_phenotype_cells_<well>.parquet, ops_maskpass_<well>.parquet and ops_cross_field_<well>.parquet. So after the planned retro run of 1139 on plates A/B/C, every store reader (Database Browser, Classify, aggregate, ph_tables) would still see the OLD ownership. That breaks the rule that the store is the one source of truth."
 Owner:     WS "spacr work" (branch ws-1139h = item 1138 stage 1 + 1139g)
 
@@ -156,3 +156,5 @@ ops_phenotype_rescued_<well>.parquet; rescued_table counts only rescued copies
 the store lacks. A new counter rescued_in_store reports the rescued copies read
 from the store. The plot legend now shows solid, enlarged swatches (the 3 px,
 25 % alpha scatter markers had made them invisible).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

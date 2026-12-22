@@ -2,7 +2,7 @@ OPS IN SITU SEQUENCING MODES: COMBINATORIAL BARCODES, PEAK-PRIORITISED CALLING, 
 ==================================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[961]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_insitu.py, spacr/ops_prefix.py (hooks, _prefix_cell_calls with ops_call_sort, peak and margin options of the private read helpers), spacr/ops_settings.py, spacr/settings.py, tests/test_ops_insitu_961.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item961_proof/REPORT.md.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-17, alpha (ALPHA_FEATURES[961]). Under development per proposals/READINESS.md: not marked Ready. spacr/ops_insitu.py, spacr/ops_prefix.py (hooks, _prefix_cell_calls with ops_call_sort, peak and margin options of the private read helpers), spacr/ops_settings.py, spacr/settings.py, tests/test_ops_insitu_961.py. Proof check: /nas_mnt/data/sync/papers/BMCspacr/reanalysis/item961_proof/REPORT.md.
 Requested: maintainer, 2026-11-16 ("spacr should support all of this"), after Brieflow (Nat Commun 2026, doi 10.1038/s41467-026-73643-7): PerturbView and Zombie combinatorial barcodes, peak-prioritised calling and compartment-specific read assignment, validated on a T7 set.
 Owner: master lane claude-961-1117.
 Source: proposals/bmc_paper_items/ITEM_ops_insitu_seq_modes.md.
@@ -38,3 +38,5 @@ tests/test_ops_insitu_961.py (7): combinatorial identities and recombination
 flags on a synthetic site; nucleus vs cytoplasm assignment; peak, count and
 quality sorting; empty settings byte-identical; t7 preset; refusals; defaults
 empty and alpha.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

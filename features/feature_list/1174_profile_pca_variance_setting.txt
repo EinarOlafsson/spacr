@@ -3,7 +3,7 @@ ITEM 1174: THE PROFILE PCA VARIANCE IS A SETTING (ops_profile_pca_variance)
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
            spacr/ops_tvn.py, spacr/ops_settings.py, tests/test_profile_pca_variance_1174.py,
            tests/test_settings_categories.py.
 Requested: 2026-12-07 (maintainer, P3).
@@ -53,3 +53,5 @@ tests/test_profile_pca_variance_1174.py:
   the profile phase give fewer PCs at a lower share; the aggregate engine
   passes it; legacy engine refusal; out-of-range values refused; default 0.99,
   tooltip, no schema row.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

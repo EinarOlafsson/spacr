@@ -3,7 +3,7 @@ ITEM 1189: CLUSTERING RUNS CONSENSUS + K-TUNED LEIDEN BY DEFAULT
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-06 on branch ws-1189 (from origin/nightly fcaa33ffad); not pushed.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-06 on branch ws-1189 (from origin/nightly fcaa33ffad); not pushed.
            spacr/ops_settings.py, spacr/settings.py,
            spacr/ops_tvn.py, tests/test_consensus_default_1189.py.
 Requested: 2026-12-06 (maintainer, P2).
@@ -80,3 +80,5 @@ a cluster_sweep runs the consensus unless turned off; on ready rows without
 guides it skips with the warning (caplog) and consensus_skipped in runtime.json,
 while a named cluster_consensus still raises; the default OPS run has no
 clustering phase; tooltip shape.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

@@ -2,7 +2,7 @@ THE DEFAULT OPS DECODE IS THE PROVEN FUNK DECODE (RULE (A) + S2 WITH PER-WELL DE
 ===============================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED 2026-11-15. ops_decode_preset defaults to 'rule_a_s2' (was 'none') and ops_decode_threshold_mode to 'auto' (was 'manual'); ops_decode_auto_spot_grid defaults to [] (was item 942's joint grid 150, 200, 250, 315, 400), so auto mode tunes the calling thresholds only. Items 873 and 939 left alpha (ALPHA_FEATURES and the alpha deck registry, 143 alpha features). Settings schema version 940: DEFAULT_CHANGES[940] = {'ops_decode_preset': 'none', 'ops_decode_threshold_mode': 'manual', 'ops_decode_auto_spot_grid': [150.0, 200.0, 250.0, 315.0, 400.0]}, so a file stamped before 940 (or unstamped) reruns with the decode it was written under. spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, spacr/ops_decode.py, spacr/ops_engine.py, tools/refresh_alpha_deck.py, docs/source/reproducibility_manifests.rst.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-11-15. ops_decode_preset defaults to 'rule_a_s2' (was 'none') and ops_decode_threshold_mode to 'auto' (was 'manual'); ops_decode_auto_spot_grid defaults to [] (was item 942's joint grid 150, 200, 250, 315, 400), so auto mode tunes the calling thresholds only. Items 873 and 939 left alpha (ALPHA_FEATURES and the alpha deck registry, 143 alpha features). Settings schema version 940: DEFAULT_CHANGES[940] = {'ops_decode_preset': 'none', 'ops_decode_threshold_mode': 'manual', 'ops_decode_auto_spot_grid': [150.0, 200.0, 250.0, 315.0, 400.0]}, so a file stamped before 940 (or unstamped) reruns with the decode it was written under. spacr/ops_settings.py, spacr/settings.py, spacr/settings_spec.py, spacr/ops_decode.py, spacr/ops_engine.py, tools/refresh_alpha_deck.py, docs/source/reproducibility_manifests.rst.
 Requested: maintainer, 2026-11-14: "make rule_a_s2 the default". Joint spot x calling grid only if the 942 fast-search card passed; it did not (experiment_designs/20261114_942_fast_search_DRAFT.md), so the joint grid stays an opt-in.
 Owner: paper session (stage 2 lane).
 Source: proposals/bmc_paper_items/ITEM_ops_default_funk_decode.md.
@@ -73,3 +73,5 @@ tests/test_ops_decode_threshold_auto_939.py (settings left alpha; auto falls
 back to the entered thresholds without the rule (a) decode; pre-940 files stay
 'manual' and 'none'); tests/test_ops_autotune_942.py (empty spot grid by
 default, 939-stamped files keep the joint grid); tests/test_alpha_deck_registry.py (143).
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.

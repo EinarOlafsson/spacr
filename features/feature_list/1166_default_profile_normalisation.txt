@@ -3,7 +3,7 @@ CELL-LEVEL PCA + TVN ON NT CONTROLS IS THE DEFAULT PROFILE NORMALISATION
 ================================================================================
 
 Lifecycle: new
-Status:    IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59); 1166b (one TVN engine) on ws-1166b.
+Status: DONE 2026-12-22 (verified on nightly 3aeed95d85; recorded as done by the ledger audit). Earlier status: IMPLEMENTED 2026-12-05 on branch ws-1166 (from nightly cf8d930a59); 1166b (one TVN engine) on ws-1166b.
            spacr/ops_tvn.py, spacr/ops_settings.py, spacr/settings.py,
            spacr/ops_engine.py, tests/test_default_profile_normalisation_1166.py.
 Requested: 2026-12-05 (Einar via the maintainer, P1) - "change spaCR default to
@@ -184,3 +184,5 @@ NOT CHANGED / OPEN
   ops_tvn_engine='legacy'" (legacy-only ops_tvn_pca_sample / seed /
   components) and, for knn / lof recipes including brieflow_aggregate, also
   "choose a recipe without knn/lof"; a test checks the messages.
+
+2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.
