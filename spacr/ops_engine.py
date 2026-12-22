@@ -12202,6 +12202,7 @@ def _ph_measure_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     if table is None:
         return {"site": task["site"], "cells": None, "seconds": 0.0,
                 "unreadable": unreadable, "first_in_worker": first}
+    os.makedirs(os.path.dirname(task["cell_path"]) or ".", exist_ok=True)
     part = f"{task['cell_path']}.{os.getpid()}.part"
     table.to_parquet(part, index=False)
     os.replace(part, task["cell_path"])
