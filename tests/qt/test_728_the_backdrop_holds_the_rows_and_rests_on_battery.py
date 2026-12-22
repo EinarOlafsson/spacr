@@ -420,6 +420,10 @@ def test_a_widget_whose_mask_attribute_is_data_does_not_break_the_hold(
     held = backdrop._held_rows
     held._own_paint(canvas)
     held._covered()
+    quiet = getattr(backdrop, "_quiet_backgrounds", None)
+    if quiet is not None:
+        quiet._quiet_the_window()
+        ambient._hand_backgrounds_back(quiet._quieted)
     held.stir()
     qtbot.wait(800)
     qtbot.waitUntil(lambda: held.frame is not None, timeout=5000)

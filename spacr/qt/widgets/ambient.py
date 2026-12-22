@@ -11124,7 +11124,7 @@ def _restyled_by_its_sheet(widget) -> bool:
 def _paints_no_background(widget) -> bool:
     """Whether ``widget``'s style sheet background paints no pixel, in its
     state now and with each of :data:`_QUIET_STATES` flipped."""
-    size = (min(widget.width(), _CARD_PROBE), min(widget.height(), _CARD_PROBE))
+    size = (min(QWidget.width(widget), _CARD_PROBE), min(QWidget.height(widget), _CARD_PROBE))
     if size[0] <= 0 or size[1] <= 0:
         return False
     blank = QImage(size[0], size[1], QImage.Format_ARGB32_Premultiplied)
@@ -11139,7 +11139,7 @@ def _hand_backgrounds_back(quieted: dict) -> None:
 
     for widget in quieted.values():
         if isValid(widget):
-            widget.setAttribute(Qt.WA_StyledBackground, True)
+            QWidget.setAttribute(widget, Qt.WA_StyledBackground, True)
     quieted.clear()
 
 
@@ -11235,24 +11235,27 @@ class _QuietBackgrounds(QObject):
 
     def _quiet_the_window(self) -> None:
         """Clear ``WA_StyledBackground`` on every widget over the field
-        whose background paints nothing."""
+        whose background paints nothing.
+
+        Qt is called through ``QWidget`` itself, so an attribute of a page's
+        widget that hides a Qt method (GitHub #162, #169) cannot break it."""
         from shiboken6 import isValid
 
         backdrop = self.parent()
         window = backdrop.window()
         for key, widget in list(self._quieted.items()):
             if (not isValid(widget)
-                    or widget.testAttribute(Qt.WA_StyledBackground)):
+                    or QWidget.testAttribute(widget, Qt.WA_StyledBackground)):
                 del self._quieted[key]
         if window is backdrop:
             return
         for widget in window.findChildren(QWidget):
             if (widget is not backdrop
-                    and widget.testAttribute(Qt.WA_StyledBackground)
-                    and widget.isVisible() and widget.window() is window
+                    and QWidget.testAttribute(widget, Qt.WA_StyledBackground)
+                    and QWidget.isVisible(widget) and QWidget.window(widget) is window
                     and _restyled_by_its_sheet(widget)
                     and _paints_no_background(widget)):
-                widget.setAttribute(Qt.WA_StyledBackground, False)
+                QWidget.setAttribute(widget, Qt.WA_StyledBackground, False)
                 self._quieted[id(widget)] = widget
 
 
