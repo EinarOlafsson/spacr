@@ -1,7 +1,7 @@
 ANALYZE_RECRUITMENT READS ONLY THE COLUMNS IT USES
 
 Lifecycle: new
-Status: open.
+Status: DONE 2026-12-22 (analyze_recruitment reads only the columns it uses; the readers take a column selection)
 Requested: maintainer rule, 2026-11-06 (via Anu): everything done for the Anu plates must be possible in spaCR, through generated notebooks and preferably the GUI.
 Owner: Anu (WS).
 
@@ -15,3 +15,5 @@ WHAT TO DO
 - Test: peak memory on a synthetic wide database scales with the columns
   used, not all columns (assert the selected column set; avoid flaky RSS
   thresholds).
+
+2026-12-22 (WS, train ws-small-items): spacr.io._read_and_merge_data, _read_db, spacr.tabular.read_database, measurement_store.read and the store/legacy-SQLite frame readers take a column selection, applied in the SELECT, so left-out columns are never read. analyze_recruitment passes submodules._recruitment_read_columns(settings): keys and metadata, shape columns except Zernike, per channel the intensity summaries (mean, median, min, max, std, integrated), the object percentiles, periphery_mean, outside_mean and outside_percentile_75, plus any column (or channel statistic of background_filters) a setting names; legacy spellings are judged by their canonical names. On the RH recruitment database this reads 438 of 1,165 columns (cell 100/297, nucleus 131/348, pathogen 131/348, cytoplasm 76/172). The results CSVs carry only those columns now. Tests: tests/test_recruitment_reads_used_columns_821.py (selected column set asserted, SQLite and store, merged values equal to the full read on the kept columns, analyze_recruitment passes the selection).

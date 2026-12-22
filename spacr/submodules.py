@@ -1500,6 +1500,87 @@ def _apply_confounder_filter(df, spec, log, well_keys=('plateID', 'rowID', 'colu
     return df
 
 
+#: The per-channel statistics analyze_recruitment, its filters, QC, panels and
+#: report read (item 821): the intensity summaries, the object percentiles
+#: (``target_intensity_min`` reads ``percentile_95``) and the periphery and
+#: outside-ring statistics the recruitment ratios divide.
+_RECRUITMENT_CHANNEL_STATS = frozenset({
+    'mean_intensity', 'median_intensity', 'min_intensity', 'max_intensity',
+    'std_intensity', 'integrated_intensity', 'periphery_mean', 'outside_mean',
+    'outside_percentile_75'})
+
+#: Per-channel statistic families read whole (the object percentiles).
+_RECRUITMENT_CHANNEL_STAT_PREFIXES = ('percentile_',)
+
+#: Shape families analyze_recruitment never reads.
+_RECRUITMENT_SKIPPED_SHAPE_PREFIXES = ('zernike_',)
+
+
+def _named_in_settings(value, out=None):
+    """Every string in a settings value: values, list items and mapping keys."""
+    out = set() if out is None else out
+    if isinstance(value, str):
+        out.add(value)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _named_in_settings(key, out)
+            _named_in_settings(item, out)
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        for item in value:
+            _named_in_settings(item, out)
+    return out
+
+
+def _recruitment_read_columns(settings):
+    """The columns analyze_recruitment reads from each object table (item 821).
+
+    A recruitment database is wide (1,118 columns for the RH plates), and
+    reading every column of four tables before merging them peaked at about
+    25-30 GB. The analysis uses the keys and metadata, the shape columns
+    (Zernike moments aside) and, per channel, the statistics in
+    :data:`_RECRUITMENT_CHANNEL_STATS` and the object percentiles; the
+    texture, correlation, maxima, radial bin, higher-moment and other ring
+    columns are not read, so they are not in the results tables either. A
+    column any setting names (a panel value, a confounder, a covariate, a
+    filter), or a channel statistic a setting names, is read whatever its
+    family.
+
+    :param settings: the recruitment settings.
+    :returns: ``select(table, names)`` giving the stored names to read, in
+        stored order, for :func:`spacr.io._read_and_merge_data`.
+    """
+    from .schema import canonical_rename_plan
+
+    named = _named_in_settings(dict(settings))
+    for rule in (settings.get('background_filters') or []):
+        if isinstance(rule, dict):
+            named.add(str(rule.get('statistic') or 'mean_intensity'))
+
+    def used(table, name):
+        """Whether ``name`` (canonical) of ``table`` is a column the analysis uses."""
+        if name in named:
+            return True
+        prefix = f'{table}_'
+        if not name.startswith(prefix):
+            return True
+        rest = name[len(prefix):]
+        if not rest.startswith('channel_'):
+            return not rest.startswith(_RECRUITMENT_SKIPPED_SHAPE_PREFIXES)
+        parts = rest.split('_', 2)
+        if len(parts) < 3 or not parts[1].isdigit():
+            return True
+        stat = parts[2]
+        return (stat in named or stat in _RECRUITMENT_CHANNEL_STATS
+                or stat.startswith(_RECRUITMENT_CHANNEL_STAT_PREFIXES))
+
+    def select(table, names):
+        """The stored ``names`` of ``table`` to read, judged by their canonical spelling."""
+        plan = canonical_rename_plan(names)
+        return [name for name in names if used(table, plan.get(name, name))]
+
+    return select
+
+
 def _well_density_columns_needed(settings):
     """Whether any setting names a per-well density column.
 
@@ -2606,7 +2687,8 @@ def analyze_recruitment(settings):
                                  tables=['cell', 'nucleus', 'pathogen','cytoplasm'], 
                                  verbose=True, 
                                  nuclei_limit=settings['nuclei_limit'], 
-                                 pathogen_limit=settings['pathogen_limit'])
+                                 pathogen_limit=settings['pathogen_limit'],
+                                 columns=_recruitment_read_columns(settings))
         
     df = annotate_conditions(df, 
                              cells=settings['cell_types'], 

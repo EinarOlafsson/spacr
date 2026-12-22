@@ -4880,7 +4880,9 @@ class Store:
 
     @_tolerant_iter
     def _frames(self, table: str, *, limit: Optional[int] = None,
-                chunksize: int = 100_000, **sqlite_kwargs) -> Iterator[Any]:
+                chunksize: int = 100_000,
+                columns: Optional[Sequence[str]] = None,
+                **sqlite_kwargs) -> Iterator[Any]:
         """One table as stored, in pandas frames of at most ``chunksize`` rows.
 
         At least one frame is yielded, empty with the table's columns when
@@ -4890,6 +4892,8 @@ class Store:
         :param table: the table.
         :param limit: read at most this many rows; None reads every row.
         :param chunksize: rows per frame.
+        :param columns: read only these columns, in this order (item 821);
+            None reads every column. The names must be the table's own.
         :param sqlite_kwargs: passed to ``pandas.read_sql_query`` for an
             older SQLite file; ignored otherwise.
         :returns: an iterator over DataFrames.
@@ -4899,12 +4903,14 @@ class Store:
         if _legacy_is_sqlite(self):
             yield from _legacy_sqlite_frames(
                 self.legacy, table, limit=limit, chunksize=chunksize,
-                **sqlite_kwargs)
+                columns=columns, **sqlite_kwargs)
             return
         source = table
         if str(table).startswith("png_list"):
             source = self._labels().get(table, table)
-        sql = f"SELECT * FROM {_ident(source)}"
+        listed = ("*" if columns is None
+                  else ", ".join(_ident(c) for c in columns) or "*")
+        sql = f"SELECT {listed} FROM {_ident(source)}"
         if limit is not None:
             sql += f" LIMIT {max(int(limit), 0)}"
         reader = _reader_of(self._conn, sql, None, int(chunksize))
@@ -5654,20 +5660,25 @@ def _legacy_sqlite_columns(path: str, table: str) -> List[tuple[str, str]]:
 
 
 def _legacy_sqlite_frames(path: str, table: str, *, limit: Optional[int] = None,
-                  chunksize: int = 100_000, **kwargs) -> Iterator[Any]:
+                  chunksize: int = 100_000,
+                  columns: Optional[Sequence[str]] = None,
+                  **kwargs) -> Iterator[Any]:
     """One SQLite table in pandas frames, with SQLite's own value types.
 
     :param path: the SQLite file.
     :param table: the table.
     :param limit: read at most this many rows; None reads every row.
     :param chunksize: rows per frame.
+    :param columns: read only these columns, in this order; None reads all.
     :param kwargs: passed to :func:`pandas.read_sql_query`.
     :returns: an iterator yielding at least one frame.
     """
     import pandas as pd
 
     quoted = _legacy_quoted(table)
-    query = f"SELECT * FROM {quoted}"
+    listed = ("*" if not columns
+              else ", ".join(_legacy_quoted(c) for c in columns))
+    query = f"SELECT {listed} FROM {quoted}"
     if limit is not None:
         query += f" LIMIT {int(limit)}"
     with _legacy_reading(path) as conn:
@@ -5677,8 +5688,8 @@ def _legacy_sqlite_frames(path: str, table: str, *, limit: Optional[int] = None,
             yielded = True
             yield chunk
         if not yielded:
-            yield pd.read_sql_query(f"SELECT * FROM {quoted} LIMIT 0", conn,
-                                    **kwargs)
+            yield pd.read_sql_query(f"SELECT {listed} FROM {quoted} LIMIT 0",
+                                    conn, **kwargs)
 
 
 def _legacy_parquet_tables(folder: str) -> List[str]:

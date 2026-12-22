@@ -61,7 +61,7 @@ import re
 import sqlite3
 import warnings
 from contextlib import contextmanager
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -994,6 +994,7 @@ def read_database(db: Any, tables: Any, *, canonicalise: bool = True,
                   read_only: bool = False,
                   limit: Optional[int] = None,
                   chunksize: int = 100_000,
+                  columns: Optional[Callable[[str, List[str]], Sequence[str]]] = None,
                   **kwargs) -> List[pd.DataFrame]:
     """Read one or more tables out of a measurement database.
 
@@ -1018,6 +1019,9 @@ def read_database(db: Any, tables: Any, *, canonicalise: bool = True,
     :param limit: read at most this many rows per table. ``None`` reads all
         of them.
     :param chunksize: rows per chunk.
+    :param columns: ``columns(table, names)`` gives the columns of ``table``
+        to read, from its stored ``names``; the others are never brought into
+        memory (item 821). None reads every column.
     :param kwargs: passed to :func:`pandas.read_sql_query`.
     :returns: one frame per requested table, in the order asked for.
     :raises ValueError: when a table is not in the database.
@@ -1034,6 +1038,9 @@ def read_database(db: Any, tables: Any, *, canonicalise: bool = True,
                 raise ValueError(f'Table not found in database: {name}')
             chunks = list(_iter_chunks(db, name, limit=limit,
                                        chunksize=chunksize))
+            if columns is not None:
+                keep = list(columns(name, list(chunks[0].columns)))
+                chunks = [chunk[keep] for chunk in chunks]
             frame = (chunks[0] if len(chunks) == 1
                      else pd.concat(chunks, ignore_index=True))
             del chunks
@@ -1055,8 +1062,13 @@ def read_database(db: Any, tables: Any, *, canonicalise: bool = True,
         for name in names:
             if name not in present:
                 raise ValueError(f'Table not found in database: {name}')
+            wanted = None
+            if columns is not None:
+                stored = list(next(opened._frames(name, limit=0)).columns)
+                wanted = list(columns(name, stored))
             chunks = list(opened._frames(name, limit=limit,
-                                        chunksize=chunksize, **kwargs))
+                                        chunksize=chunksize, columns=wanted,
+                                        **kwargs))
             frame = (chunks[0] if len(chunks) == 1
                      else pd.concat(chunks, ignore_index=True))
             del chunks

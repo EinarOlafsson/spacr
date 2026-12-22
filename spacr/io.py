@@ -7262,7 +7262,7 @@ def _copy_misclassified(df):
 _copy_missclassified = _copy_misclassified
 
 
-def _read_db(db_loc, tables):
+def _read_db(db_loc, tables, columns=None):
     """Read tables out of a measurements database as data frames.
 
     A ``~`` path is expanded and a relative path is made absolute here, once,
@@ -7272,6 +7272,8 @@ def _read_db(db_loc, tables):
 
     :param db_loc: the database path.
     :param tables: the table names to read.
+    :param columns: ``columns(table, names)`` gives the columns of ``table``
+        to read from its stored ``names`` (item 821); None reads every column.
     :returns: one data frame per requested table, in the order asked.
     """
     import os
@@ -7299,7 +7301,9 @@ def _read_db(db_loc, tables):
             for table in ([tables] if isinstance(tables, str) else list(tables)):
                 if table not in present:
                     raise ValueError(f"Table not found in database: {table}")
-                frames.append(correct_metadata(_store_read(db_loc, table)))
+                frames.append(correct_metadata(_store_read(
+                    db_loc, table, columns=None if columns is None
+                    else (lambda names, table=table: columns(table, names)))))
             return frames
         if backend == 'sqlite' and not os.path.isfile(db_loc):
             raise FileNotFoundError(
@@ -7329,7 +7333,7 @@ def _read_db(db_loc, tables):
         ensure_database_schema(db_loc)
 
     frames = read_database(db_loc, tables, canonicalise=False, report=None,
-                           migrate=False, chunksize=100_000)
+                           migrate=False, chunksize=100_000, columns=columns)
     frames = [correct_metadata(frame) for frame in frames]
     gc.collect()
     return frames
@@ -7337,7 +7341,7 @@ def _read_db(db_loc, tables):
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
         change_plate=False, acquisition_conflict="raise",
-        keep_uninfected=True):
+        keep_uninfected=True, columns=None):
     """Read object tables and merge their measurements by parent object.
 
     Shared acquisition-stamp values are coalesced when one table is missing a
@@ -7355,6 +7359,10 @@ def _read_and_merge_data(
     :param change_plate: replace plate IDs according to database order.
     :param acquisition_conflict: ``"raise"`` (default), ``"prefer_left"``,
         or ``"prefer_right"``.
+    :param keep_uninfected: keep cells without a pathogen in the merge.
+    :param columns: ``columns(table, names)`` gives the columns of each table
+        to read from its stored ``names``, so a wide database costs only the
+        columns an analysis uses (item 821); None reads every column.
     :raises AcquisitionMetadataConflictError: when two non-null acquisition
         stamps differ under the default policy.
     :raises ValueError: when ``acquisition_conflict`` is not a known policy.
@@ -7491,7 +7499,7 @@ def _read_and_merge_data(
     data_dict = {table: [] for table in tables}
 
     for idx, loc in enumerate(locs):
-        db_dfs = _read_db(loc, tables)
+        db_dfs = _read_db(loc, tables, columns=columns)
 
         if change_plate:
             for df in db_dfs:

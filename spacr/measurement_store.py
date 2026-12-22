@@ -930,7 +930,8 @@ def discard_spool(db_path: Any) -> None:
         pass
 
 
-def read(db_path: Any, table: str, *, where=None, features=None):
+def read(db_path: Any, table: str, *, where=None, features=None,
+         columns=None):
     """One project table as a DataFrame, through the store's reader.
 
     The store's partition columns ``plate`` and ``well`` (and an empty crop
@@ -941,6 +942,9 @@ def read(db_path: Any, table: str, *, where=None, features=None):
     :param table: the table.
     :param where: as for :meth:`spacr.store.Store.query`.
     :param features: as for :meth:`spacr.store.Store.query`.
+    :param columns: ``columns(names)`` gives the columns to read from the
+        table's stored ``names`` when ``features`` is None (item 821); the
+        store's key columns come with them. None reads every column.
     :returns: the rows, or an empty frame when the table is absent.
     """
     import pandas as pd
@@ -956,10 +960,15 @@ def read(db_path: Any, table: str, *, where=None, features=None):
     with opened:
         if table not in opened.tables():
             return pd.DataFrame()
+        wanted = None
+        if columns is not None and (features is None or opened.legacy):
+            wanted = list(columns(list(next(opened._frames(table, limit=0)).columns)))
         if opened.legacy:
-            frame = next(iter([pd.concat(list(opened._frames(table)),
-                                         ignore_index=True)]))
+            frame = next(iter([pd.concat(list(opened._frames(
+                table, columns=wanted)), ignore_index=True)]))
             return frame
+        if wanted is not None:
+            features = wanted
         frame = opened.query(where, table=table, features=features)
     return _given_names(table, legacy_shape(frame, table))
 
