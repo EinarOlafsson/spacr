@@ -1733,6 +1733,27 @@ def install_scaling_layer() -> bool:
     return True
 
 
+def _listener_owner_alive(callback) -> bool:
+    """Is the Qt object a listener method belongs to still there?
+
+    A listener is held weakly through its Python wrapper, and a wrapper can
+    outlive its C++ object (deleteLater, a closed parent). Calling into it
+    then raises "Internal C++ object already deleted" from deep inside the
+    widget, so such a listener is dropped rather than called.
+
+    :param callback: the listener, a bound method or a plain callable.
+    :returns: ``False`` only for a method of a deleted Qt object.
+    """
+    owner = getattr(callback, "__self__", None)
+    try:
+        from PySide6.QtCore import QObject
+    except ImportError:
+        return True
+    if not isinstance(owner, QObject):
+        return True
+    return _is_alive(owner)
+
+
 def add_listener(callback: Callable[[float], None]) -> None:
     """Call ``callback(scale)`` after every change of GUI scale.
 
@@ -1996,7 +2017,7 @@ def set_gui_scale_live(scale: float) -> float:
             continue
     for ref in list(_LISTENERS):
         callback = ref()
-        if callback is None:
+        if callback is None or not _listener_owner_alive(callback):
             _LISTENERS.remove(ref)
             continue
         try:
