@@ -873,17 +873,19 @@ jobs:
           if-no-files-found: ignore
 
   minimum-dependencies:
-    name: Minimum dependencies (ubuntu-24.04, py3.11) shard ${{ matrix.shard }} of 5
+    name: Minimum dependencies (ubuntu-24.04, py3.11) shard ${{ matrix.shard }} of 6
     runs-on: ubuntu-24.04
     # 120 -> 180, same finding as `fast` above: killed by its own budget at
     # about 2:01 on two separate dispatches. Also blocking.
     timeout-minutes: 180
     # Three file shards, like `fast` and for the same reason: dispatch
     # 36739819315 was still at batch 102 of 110 after 2:32 of its 3:00.
+    # Five -> six (item 43, 2026-12-23): shard 3 of 5 hit the 3:00 budget
+    # still passing tests on two runs in a row (51112131151 and 51179270497).
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4]
+        shard: [0, 1, 2, 3, 4, 5]
 
     steps:
       - uses: actions/checkout@v7
