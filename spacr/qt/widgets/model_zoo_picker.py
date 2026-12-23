@@ -1568,7 +1568,7 @@ class ModelZooPicker(QDialog):
         self._draw_generation += 1
         generation = self._draw_generation
         self._begin_rebuild(entries)
-        QTimer.singleShot(0, partial(self._draw_a_slice, generation, 0))
+        QTimer.singleShot(0, self, partial(self._draw_a_slice, generation, 0))
 
     def _draw_a_slice(self, generation: int, first: int) -> None:
         """Draw rows from ``first`` until the slice budget is spent.
@@ -1576,12 +1576,20 @@ class ModelZooPicker(QDialog):
         :param generation: the draw this slice belongs to; a newer draw
             makes it do nothing.
         :param first: the first row of this slice.
+
+        Each slice is queued with the dialog as its context, so Qt drops the
+        rest of a draw when the dialog is deleted; a slice already queued
+        when only the table is gone does nothing (hosted Coverage shard 3,
+        run 51264136940: "QTableWidget already deleted").
         """
         import time
 
         from PySide6.QtCore import QTimer
+        from shiboken6 import isValid
 
         if generation != self._draw_generation:
+            return
+        if not (isValid(self) and isValid(self.table)):
             return
         started = time.perf_counter()
         rows = len(self._groups)
@@ -1592,7 +1600,7 @@ class ModelZooPicker(QDialog):
             if time.perf_counter() - started >= self._STEP_BUDGET_S:
                 break
         if row < rows:
-            QTimer.singleShot(0, partial(self._draw_a_slice, generation, row))
+            QTimer.singleShot(0, self, partial(self._draw_a_slice, generation, row))
         else:
             self._end_rebuild()
 
