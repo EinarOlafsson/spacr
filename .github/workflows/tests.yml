@@ -1020,7 +1020,7 @@ jobs:
       - name: Run tests at minimum direct versions
         env:
           SPACR_PYTEST_FILE_SHARD_INDEX: ${{ matrix.shard }}
-          SPACR_PYTEST_FILE_SHARD_COUNT: "5"
+          SPACR_PYTEST_FILE_SHARD_COUNT: "6"
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: ${{ github.workspace }}
           OMP_NUM_THREADS: "1"
