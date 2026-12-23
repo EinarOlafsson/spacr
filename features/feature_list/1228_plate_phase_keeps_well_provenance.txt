@@ -1,0 +1,70 @@
+================================================================================
+A PLATE-LEVEL PHASE KEEPS THE PROVENANCE OF A FINISHED WELL
+================================================================================
+
+Lifecycle: new
+Status:    done (landed on nightly 2026-12-23, train 1607)
+Requested: 2026-12-23, report from Home (Funk plate A, code a08a069441 + patches,
+           store v1, tables layout), relayed by master.
+Owner:     WS "spacr work"
+Related:   1100 (report lock, ph_flatfield touches only its wells), 975 and 1056
+           (provenance block, settings digests), 1104 (mask store provenance).
+
+REPORT (quoted briefly)
+"ph_flatfield runs with the whole plate's well list, because flatfield maps are
+plate-level. It REWRITES ops_report.json for every well in that list. The rewrite
+drops provenance.cellpose_models and ph_fields.provenance instead of carrying them
+forward." A2/ops_report.json was rewritten when B2's ph_flatfield finished (log
+"DONE ... ['A1','A2','A3','B1','B2','B3'] ['ph_flatfield']") and then held 0
+cellpose_models entries, where other wells have 4. check_provenance.py and
+reproduce.py read ops_report when the per-well mask zarr is absent, so the evidence
+that a finished well used the right weights was lost.
+
+CAUSE
+_write_well_report merged with {**disk, **report}: a whole top-level block from the
+writer replaced the disk copy. A plate phase that read a well report before that
+well's own run wrote its finished report then wrote its stale copy back, and its
+provenance block (no Cellpose roles, since ph_flatfield segments nothing) replaced
+the finished one. Reproduced by test_a_well_that_finishes_while_the_plate_phase_runs_
+keeps_its_provenance (fails on the old writer with 0 roles, as on Home).
+
+FIX
+1. ONE writer, ops_engine._write_well_report, used by every ops_report.json write
+   (run_ops well loop, the early phenotype write, the dataset-threshold rewrite,
+   ph_secondary on a failed registration, the refill writers in ops_run_infra). Under
+   the report lock it reads the disk copy and merges (_merged_well_report):
+   - with merge (phenotype and plate phases) a top-level block the writer did not
+     change from what it read (base) keeps the disk copy; a block it removed stays
+     removed; a block only the disk holds is kept;
+   - in both modes the provenance block is merged key by key (_merge_three): a role
+     record or other provenance key the writer did not produce anew keeps the disk
+     value, a role the writer made again replaces it, a role it deliberately dropped
+     (sbs_cells after a decode without cells) stays dropped;
+   - ph_fields.provenance is carried forward when the writer's ph_fields has none.
+2. Append-only record: <well folder>/provenance_log.jsonl (ops_engine.PROVENANCE_LOG),
+   beside ops_report.json (v2: measurements/wells/<well>/). One JSON line, with UTC
+   time, per change of a role's record (cellpose_models: weights, md5, mask_settings,
+   settings_digest) or of segment_flatfield_md5; written under the same lock, never
+   rewritten. ops_engine.recorded_well_provenance(destination, well) folds it to the
+   latest record per role. _recorded_mask_provenance (the weights check of every
+   phase that reuses stored masks) reads the log first, then the report, then the
+   stores. Outside scripts (Home check_provenance.py, reproduce.py) should call
+   recorded_well_provenance first.
+
+TESTS
+tests/test_plate_phase_keeps_well_provenance_1228.py: 2-well project, finished well
+report, ph_flatfield for both wells (sequential and with the well finishing while the
+plate phase runs); the writer keeps disk provenance a stale writer did not produce; a
+role made again replaces its record (report and log); the log is written once per
+change and read when the report lacks provenance; a well without a log still reads
+its report.
+
+WS OBSERVATION (PERISCOPE CP257F)
+After the later plate-level run every per-well file was MD5-identical except
+ops_report.json. Compared with backup_well_reports (W1, W2, W4, W5, W6): NOT the same
+kind of rewrite. provenance.cellpose_models (ph_nuclei, ph_cells, md5 and settings
+digests) is identical; ph_fields.provenance was added. What changed is the run
+statistics: the resumed run replaced ph_fields.ph_measure and ph_masks counts and
+timings with its resume values (measured 79 -> 0, resumed 0 -> 79, workers 6 -> 1,
+wall_seconds 1424 -> 42), table paths moved to the v2 layout, and one key went:
+ph_fields.ph_measure.masks_extra_nuclei.drop_exclude.

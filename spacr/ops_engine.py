@@ -3639,9 +3639,13 @@ def _recorded_mask_provenance(db: str, plate: str, destination: str, well: str,
     :param destination: the run folder holding ``<well>/ops_report.json``.
     :param well: the well name.
     :param role: a key of :data:`_PROVENANCE_ROLES`.
-    :returns: ``(record or None, source)``; the report ``provenance`` is read
-        first, then, for the SBS nuclei, the attributes of the raw window store.
+    :returns: ``(record or None, source)``; the well's append-only
+        :data:`PROVENANCE_LOG` is read first (item 1228), then the report
+        ``provenance``, then the plate field store and the mask stores.
     """
+    record = recorded_well_provenance(destination, well)["cellpose_models"].get(role)
+    if record and (record.get("md5") or record.get("settings_digest")):
+        return record, os.path.join(_well_dir(destination, well), PROVENANCE_LOG)
     path = os.path.join(_well_dir(destination, well), "ops_report.json")
     try:
         with open(path, encoding="utf-8") as handle:
@@ -11296,23 +11300,204 @@ def _report_lock(path: str, waiting: Optional[str] = None):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool) -> None:
-    """Write one well's ``ops_report.json`` under its lock (item 1100).
+#: The append-only provenance record beside each well's ``ops_report.json``
+#: (item 1228): one JSON line per change of a segmentation role's weights
+#: record (``cellpose_models``, with md5 and settings digest) or of
+#: ``segment_flatfield_md5``. Lines are only ever added, so a later phase
+#: that rewrites the report cannot take this evidence away.
+PROVENANCE_LOG = "provenance_log.jsonl"
 
-    With ``merge`` the file is read again under the lock and the keys of
-    ``report`` laid over it, so another process's update of the same file
-    between this run's read and write is kept.
+_ABSENT = object()
+
+
+def _merge_three(base: Any, new: Any, disk: Any) -> Any:
+    """``new`` laid over ``disk``, keeping what this writer did not change (item 1228).
+
+    :param base: the value as this writer read it (:data:`_ABSENT` when it
+        did not read one).
+    :param new: the value this writer produced.
+    :param disk: the value on disk now (:data:`_ABSENT` when there is none).
+    :returns: for two mappings, per key: a key the writer kept unchanged from
+        ``base`` takes the disk value, a key it changed or added is merged the
+        same way one level down, a key only the disk holds is kept, and a key
+        the writer removed from ``base`` stays removed. Any other value is
+        ``new``, or ``disk`` when ``new`` equals ``base``.
     """
-    with _report_lock(os.path.join(os.path.dirname(path), ".ops_report.json.lock")):
-        merged = report
-        if merge and os.path.isfile(path):
+    if isinstance(new, Mapping) and isinstance(disk, Mapping):
+        before = base if isinstance(base, Mapping) else {}
+        out = {key: (_merge_three(before.get(key, _ABSENT), value, disk[key])
+                     if key in disk else value) for key, value in new.items()}
+        out.update({key: value for key, value in disk.items()
+                    if key not in new and key not in before})
+        return out
+    if disk is not _ABSENT and base is not _ABSENT and new == base:
+        return disk
+    return new
+
+
+def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
+                        base: Optional[Mapping[str, Any]], merge: bool) -> Dict[str, Any]:
+    """What one well's report becomes when ``report`` is written over ``disk`` (item 1228).
+
+    :param disk: the report on disk, read under the lock (``{}`` when none).
+    :param report: the report this writer produced.
+    :param base: the report as this writer read it before its work, or None.
+    :param merge: lay ``report`` over ``disk`` (a phenotype or plate phase);
+        without it the blocks of ``report`` replace the file, as a
+        sequencing run writes its report afresh.
+    :returns: the report to write. With ``merge`` a top-level block the
+        writer did not change from ``base`` keeps the disk copy, so a block
+        another process wrote meanwhile is kept, and a block the writer
+        removed stays removed. In both modes the ``provenance`` block is
+        merged key by key (:func:`_merge_three`): a role record or other
+        provenance key the writer did not produce anew keeps the disk value,
+        and ``ph_fields.provenance`` is carried forward when this writer's
+        ``ph_fields`` has none.
+    """
+    before = dict(base or {})
+    if merge:
+        merged = {key: (disk[key] if key in disk and key in before and value == before[key]
+                        else value) for key, value in report.items()}
+        merged.update({key: value for key, value in disk.items()
+                       if key not in report and key not in before})
+    else:
+        merged = dict(report)
+    if isinstance(disk.get("provenance"), Mapping) and "provenance" in merged:
+        merged["provenance"] = _merge_three(before.get("provenance", _ABSENT),
+                                            merged["provenance"], disk["provenance"])
+    fields, held = merged.get("ph_fields"), disk.get("ph_fields")
+    if (isinstance(fields, Mapping) and "provenance" not in fields
+            and isinstance(held, Mapping) and held.get("provenance")):
+        merged["ph_fields"] = {**fields, "provenance": held["provenance"]}
+    return merged
+
+
+def _read_provenance_log(folder: str) -> List[Dict[str, Any]]:
+    """The lines of a well's :data:`PROVENANCE_LOG`, oldest first; a torn line is skipped."""
+    path = os.path.join(folder, PROVENANCE_LOG)
+    lines: List[Dict[str, Any]] = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for text in handle:
+                try:
+                    entry = json.loads(text)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict):
+                    lines.append(entry)
+    except OSError:
+        pass
+    return lines
+
+
+def recorded_well_provenance(destination: str, well: str) -> Dict[str, Any]:
+    """The latest weights record of each role a well's append-only log holds (item 1228).
+
+    The first place to look for what a well's masks were made with: the
+    log (:data:`PROVENANCE_LOG`) beside ``ops_report.json`` is only appended
+    to, so a later phase that rewrites the report does not change it.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :returns: ``cellpose_models`` (role to its latest record, each with
+        ``md5`` and ``settings_digest``) and, when recorded,
+        ``segment_flatfield_md5``; empty mappings when the well has no log.
+    """
+    out: Dict[str, Any] = {"cellpose_models": _logged_models(
+        _read_provenance_log(_well_dir(destination, well)))}
+    for entry in _read_provenance_log(_well_dir(destination, well)):
+        if "segment_flatfield_md5" in entry:
+            out["segment_flatfield_md5"] = entry["segment_flatfield_md5"]
+    return out
+
+
+def _logged_models(lines: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Role to its latest record over the log ``lines``; a role logged as None was dropped."""
+    held: Dict[str, Any] = {}
+    for entry in lines:
+        held.update(entry.get("cellpose_models") or {})
+    return {role: record for role, record in held.items() if record is not None}
+
+
+def _append_provenance_log(folder: str, provenance: Any, before: Any = None) -> None:
+    """Append the role records of ``provenance`` the well's log does not hold yet (item 1228).
+
+    :param folder: the well folder.
+    :param provenance: the report's ``provenance`` block as written.
+    :param before: the block the file held before this write, or None.
+
+    One line holds every role whose record differs from the latest logged
+    one, a role the file held before this write and the block no longer
+    holds as None (only a writer that removed it from what it read drops a
+    role, :func:`_merged_well_report`), and
+    ``segment_flatfield_md5`` when it changed; nothing is written when
+    nothing changed. Called under the report lock.
+    """
+    if not isinstance(provenance, Mapping):
+        return
+    lines = _read_provenance_log(folder)
+    held = _logged_models(lines)
+    flat: Any = _ABSENT
+    for entry in lines:
+        flat = entry.get("segment_flatfield_md5", flat)
+    line: Dict[str, Any] = {}
+    changed: Dict[str, Any] = {}
+    if isinstance(provenance.get("cellpose_models"), Mapping):
+        models = json.loads(json.dumps(provenance["cellpose_models"], default=str))
+        changed = {role: record for role, record in models.items()
+                   if isinstance(record, Mapping) and held.get(role) != record}
+        earlier = (before or {}).get("cellpose_models") if isinstance(before, Mapping) else None
+        changed.update({role: None for role in (earlier or {})
+                        if role in held and role not in models})
+    if changed:
+        line["cellpose_models"] = changed
+    if "segment_flatfield_md5" in provenance:
+        value = json.loads(json.dumps(provenance["segment_flatfield_md5"], default=str))
+        if flat is _ABSENT or flat != value:
+            line["segment_flatfield_md5"] = value
+    if not line:
+        return
+    entry = {"time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+             **line}
+    with open(os.path.join(folder, PROVENANCE_LOG), "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True, ensure_ascii=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool,
+                       base: Optional[Mapping[str, Any]] = None) -> None:
+    """Write one well's ``ops_report.json`` under its lock (items 1100, 1228).
+
+    The one writer of the well report. The file is read again under the
+    lock and ``report`` merged into it (:func:`_merged_well_report`), so
+    another process's update between this writer's read and write is kept,
+    and a plate phase that writes every well's report never drops the
+    provenance a finished well recorded. The role records are then appended
+    to the well's :data:`PROVENANCE_LOG`.
+
+    :param path: the well's ``ops_report.json``.
+    :param report: the report this writer produced.
+    :param merge: see :func:`_merged_well_report`.
+    :param base: the report as this writer read it before its work, so a
+        block or provenance key it did not change keeps the disk copy.
+    """
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    with _report_lock(os.path.join(folder, ".ops_report.json.lock")):
+        disk: Dict[str, Any] = {}
+        if os.path.isfile(path):
             try:
                 with open(path, encoding="utf-8") as handle:
-                    merged = {**(json.load(handle) or {}), **report}
+                    disk = json.load(handle) or {}
             except (OSError, ValueError):
-                merged = report
+                disk = {}
+        merged = _merged_well_report(disk if isinstance(disk, dict) else {}, report,
+                                     base, merge)
         _atomic_json(path, merged, indent=1, sort_keys=False, default=str,
                      normalize=False, ensure_ascii=True, newline=False)
+        _append_provenance_log(folder, merged.get("provenance"), disk.get("provenance")
+                               if isinstance(disk, dict) else None)
 
 
 def _flat_record(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -28634,11 +28819,12 @@ def run_ops(settings: Mapping[str, Any], *,
                       f"operation_type: OPS wells", flush=True)
                 continue
         report: Dict[str, Any] = {}
+        earlier_report: Dict[str, Any] = {}
         if os.path.isfile(report_path):
             with open(report_path, encoding="utf-8") as handle:
                 earlier_report = json.load(handle) or {}
             if not sequencing:
-                report = earlier_report
+                report = json.loads(json.dumps(earlier_report))
             elif earlier_report.get("provenance"):
                 report["provenance"] = earlier_report["provenance"]
         if raw_checked:
@@ -28731,9 +28917,7 @@ def run_ops(settings: Mapping[str, Any], *,
             else:
                 os.makedirs(folder, exist_ok=True)
                 if not os.path.isfile(report_path) and "phenotype" in report:
-                    _atomic_json(report_path, report, indent=1,
-                                 sort_keys=False, default=str,
-                                 normalize=False, ensure_ascii=True, newline=False)
+                    _write_well_report(report_path, report, merge=True)
                 report["ph_fields"] = _ph_fields(
                     db, plate, well, phenotype_index[well], settings, gpu,
                     destination, segment=segment, measure=measure)
@@ -28810,7 +28994,7 @@ def run_ops(settings: Mapping[str, Any], *,
                      f"{c['undeclared']} not)"
                      for p, c in coverage.items() if c["analysed"] < c["total"])
                  + "; listed under failed_fields in ops_report.json")
-        _write_well_report(report_path, report, merge=not sequencing)
+        _write_well_report(report_path, report, merge=not sequencing, base=earlier_report)
         _check_failed_field_share(
             settings, well, _well_failures(failed_fields, kept_rows, well_fields), failed_counts)
         _refuse_empty_coverage(well, coverage, failed_fields)
@@ -29187,9 +29371,8 @@ def _dataset_thresholds(db: str, plate: str, wells: Sequence[str], index: Mappin
             report["decode"] = _decode(db, plate, well, index[well], report["reference_cycle"],
                                        manual, gpu, library)
         report["decode"]["dataset_thresholds"] = summary
-        _atomic_json(os.path.join(_well_dir(destination, well), "ops_report.json"), report, indent=1,
-                     sort_keys=False, default=str, normalize=False, ensure_ascii=True,
-                     newline=False)
+        _write_well_report(os.path.join(_well_dir(destination, well), "ops_report.json"),
+                           report, merge=False)
     return result
 
 
