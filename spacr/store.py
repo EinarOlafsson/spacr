@@ -2958,8 +2958,15 @@ def _commit_manifests(project: str, run, manifests, tables,
 
 #: Columns every writer may leave all-null where an earlier part held
 #: values: none is a measurement or a call (item 1211). ``timeID`` is null
-#: in every OPS row by design (no time axis).
-NULLABLE_COLUMNS = ("timeID",)
+#: in every OPS row by design (no time axis). The ``rescue_*`` provenance of
+#: the OPS ownership (item 1139h) is null on every cell that was not rescued,
+#: so a well whose rerun rescues no cell holds it all-null (item 1229: with
+#: the cpg_cropped fields at their true positions, CP186F W4 went from 14,387
+#: rescued cells to none). ``profile_excluded_reason`` of the OPS guide and
+#: gene tables names only guides whose every cell is a biased rescue (item
+#: 1181), so it goes all-null with the rescues.
+NULLABLE_COLUMNS = ("timeID", "rescue_source_field", "rescue_source_label",
+                    "rescue_clipped_fraction", "profile_excluded_reason")
 
 
 class NulledColumnError(StoreError):

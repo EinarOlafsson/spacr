@@ -457,6 +457,18 @@ def _resample(plane: np.ndarray, shape, method: str) -> np.ndarray:
     return out.astype(plane.dtype)
 
 
+def read_plane(path: str) -> np.ndarray:
+    """One cropped-site plane as stored; a damaged file raises naming it (item 1143).
+
+    :param path: the TIFF of one channel of one site.
+    :returns: the plane, its dtype unchanged.
+    """
+    import tifffile
+    from .raw_integrity import strict_tiff_read
+
+    return strict_tiff_read(path, lambda: tifffile.imread(path))
+
+
 def load_cpg_site(index: pd.DataFrame, plate: str, well: str, site: int, *,
                   phenotype_channels: Sequence[str] = DEFAULT_PHENOTYPE_CHANNELS,
                   sbs_cycles: int = 12,
@@ -490,8 +502,6 @@ def load_cpg_site(index: pd.DataFrame, plate: str, well: str, site: int, *,
         differ in shape, a grid mismatch with ``resample='none'``, or an
         unknown ``resample``.
     """
-    import tifffile
-
     if resample not in _RESAMPLE:
         raise ValueError(f"cpg_sbs_resample must be one of {list(_RESAMPLE)}; "
                          f"got {resample!r}")
@@ -510,11 +520,9 @@ def load_cpg_site(index: pd.DataFrame, plate: str, well: str, site: int, *,
         raise ValueError(f"{plate} {well} site {site} has no file for "
                          f"{absent[:10]}")
 
-    from .raw_integrity import strict_tiff_read
-
     def read(name: str) -> np.ndarray:
         """Read one channel's plane as stored; a damaged file raises naming it (item 1143)."""
-        return strict_tiff_read(files[name], lambda: tifffile.imread(files[name]))
+        return read_plane(files[name])
 
     out: Dict[str, Any] = {"phenotype": None, "sbs": None, "dapi": None,
                            "channels": list(phenotype_channels),
@@ -665,11 +673,452 @@ def _logged_shift(path: str) -> Dict[str, Any]:
             "logged_dx": int(round(float(values.iloc[1])))}
 
 
+#: How cpg0021 numbers the crops of a well: they are tiles of one stitched
+#: well image, one crop pitch apart, numbered down each column first
+#: (``site = column * rows + row + 1``). Shown on CP186F by template matching
+#: (item 1229: the strips a shifted painting field leaves its own crop by are
+#: found in the crops above and to the left, NCC 0.87-0.93).
+CROP_ORDER = "column"
+
+
+def crop_grid(index: pd.DataFrame, plate: str, well: str) -> Dict[str, Any]:
+    """The crop grid of one well, read from its files (item 1229).
+
+    The pitch is the crop size (the TIFF header of the well's planes); the
+    grid is square, with ``ceil(sqrt(highest site))`` rows and columns, and
+    numbered in :data:`CROP_ORDER`.
+
+    :param index: from :func:`cpg_cropped_index` (all sites of the well that
+        may be read as neighbours).
+    :param plate: the plate.
+    :param well: ``Well1`` or ``W1``.
+    :returns: ``rows``, ``columns``, ``pitch`` ``(height, width)``, ``order``
+        and ``sites`` (the site numbers the index holds).
+    :raises ValueError: when the well has no indexed planes, or planes of
+        more than one size.
+    """
+    well_name = f"Well{int(str(well)[1:])}" if re.fullmatch(r"[Ww](\d+)", str(well)) else str(well)
+    rows = index[(index["plate"] == plate) & (index["well"] == well_name)]
+    if rows.empty:
+        raise ValueError(f"{plate} {well}: no indexed planes to read the crop grid from")
+    shapes = {tuple(int(v) for v in str(s).split("x")[:2]) for s in rows["shape"].dropna()}
+    if len(shapes) != 1:
+        raise ValueError(f"{plate} {well}: the crops are not of one size ({sorted(shapes)}); "
+                         "they cannot be tiles of one well image")
+    sites = sorted({int(s) for s in rows["site"]})
+    side = int(np.ceil(np.sqrt(max(sites))))
+    return {"rows": side, "columns": side, "pitch": next(iter(shapes)), "order": CROP_ORDER,
+            "sites": sites}
+
+
+def crop_origin(grid: Mapping[str, Any], site: int) -> tuple:
+    """The top-left pixel of a crop in the stitched well image (item 1229).
+
+    :param grid: from :func:`crop_grid`.
+    :param site: the site.
+    :returns: ``(y, x)``.
+    """
+    column, row = divmod(int(site) - 1, int(grid["rows"]))
+    return row * int(grid["pitch"][0]), column * int(grid["pitch"][1])
+
+
+def crop_overlaps(grid: Mapping[str, Any], site: int, top: int, left: int,
+                  height: int, width: int) -> List[Dict[str, Any]]:
+    """The crops a rectangle of the well image overlaps, and where (item 1229).
+
+    The rectangle is given relative to the origin of ``site``: rows
+    ``top .. top + height`` and columns ``left .. left + width`` of that
+    crop's frame, extended past its edges into the neighbouring crops.
+
+    :param grid: from :func:`crop_grid`.
+    :param site: the crop the rectangle is measured from.
+    :param top: the first row, in the frame of ``site``.
+    :param left: the first column, in the frame of ``site``.
+    :param height: the rows of the rectangle.
+    :param width: the columns of the rectangle.
+    :returns: one entry per overlapped crop the grid holds, in site order:
+        ``site``, ``source`` (the row and column slices of that crop) and
+        ``target`` (the slices of the rectangle they fill).
+    """
+    pitch_y, pitch_x = (int(v) for v in grid["pitch"])
+    origin_y, origin_x = crop_origin(grid, site)
+    y0, x0 = origin_y + int(top), origin_x + int(left)
+    y1, x1 = y0 + int(height), x0 + int(width)
+    held = set(int(s) for s in grid["sites"])
+    found = []
+    for row in range(max(0, y0 // pitch_y), min(int(grid["rows"]), -(-y1 // pitch_y))):
+        for column in range(max(0, x0 // pitch_x), min(int(grid["columns"]), -(-x1 // pitch_x))):
+            other = column * int(grid["rows"]) + row + 1
+            if other not in held:
+                continue
+            a0, a1 = max(y0, row * pitch_y), min(y1, (row + 1) * pitch_y)
+            b0, b1 = max(x0, column * pitch_x), min(x1, (column + 1) * pitch_x)
+            if a1 <= a0 or b1 <= b0:
+                continue
+            found.append({"site": other,
+                          "source": (slice(a0 - row * pitch_y, a1 - row * pitch_y),
+                                     slice(b0 - column * pitch_x, b1 - column * pitch_x)),
+                          "target": (slice(a0 - y0, a1 - y0), slice(b0 - x0, b1 - x0))})
+    return sorted(found, key=lambda entry: entry["site"])
+
+
+def window_pieces(grid: Mapping[str, Any], site: int, top: int, left: int, height: int,
+                  width: int, shifts: Optional[Mapping[int, Sequence[int]]] = None
+                  ) -> List[Dict[str, Any]]:
+    """The crops under a painting field, each placed by its own shift (item 1229).
+
+    PERISCOPE's sequencing crops do not sit exactly one pitch apart relative to
+    the painting crops: the shift of neighbouring sites differs by up to about
+    20 px (CP186F W4: site 58 (-1932, -2575), site 48 (-1939, -2557)), and the
+    strip of field 58 that lies over crop 48 is found 19 px from where the
+    shift of site 58 puts it. The part of a field over crop ``t`` is therefore
+    placed with the shift of ``t`` (the painting crops tile the well, so a
+    painting pixel lands on crop ``t`` where the field of ``t`` would put it).
+
+    :param grid: from :func:`crop_grid`.
+    :param site: the painting field's site.
+    :param top: the field's own shift, rows.
+    :param left: the field's own shift, columns.
+    :param height: the rows of the field.
+    :param width: the columns of the field.
+    :param shifts: ``{crop: (dy, dx)}``, the checked shift of the crops under
+        the field; a crop without one takes the field's own shift.
+    :returns: :func:`crop_overlaps` entries, in site order.
+    """
+    nominal = crop_overlaps(grid, site, top, left, height, width)
+    if not shifts:
+        return nominal
+    out = []
+    for entry in nominal:
+        own = shifts.get(entry["site"])
+        if own is None or (int(own[0]), int(own[1])) == (int(top), int(left)):
+            out.append(entry)
+            continue
+        moved = [e for e in crop_overlaps(grid, site, int(own[0]), int(own[1]), height, width)
+                 if e["site"] == entry["site"]]
+        out.extend(moved)
+    return out
+
+
+def well_window(grid: Mapping[str, Any], site: int, top: int, left: int, height: int,
+                width: int, read: Callable[[int], Optional[np.ndarray]],
+                shifts: Optional[Mapping[int, Sequence[int]]] = None) -> np.ndarray:
+    """A rectangle of the stitched well image, filled from every crop it overlaps (item 1229).
+
+    With ``(top, left)`` a painting field's shift :func:`painting_to_sbs_shift`
+    and the field's size, this is the sequencing image moved into that
+    painting field's frame: ``window[y, x]`` is the sequencing pixel the
+    painting pixel ``(y, x)`` lies on, whichever crop holds it. Pixels no
+    crop covers are zero.
+
+    :param grid: from :func:`crop_grid`; its pitch may be a downsampled one.
+    :param site: the crop the rectangle is measured from.
+    :param top: the first row, in the frame of ``site``.
+    :param left: the first column, in the frame of ``site``.
+    :param height: the rows of the window.
+    :param width: the columns of the window.
+    :param read: ``read(site)``, that crop's plane (at the grid's pitch), or
+        None when it has none.
+    :param shifts: the shift of each crop under the window (:func:`window_pieces`);
+        None places every crop by ``(top, left)``.
+    :returns: the window, in the dtype of the first plane read (uint16 when none is).
+    """
+    out = None
+    for entry in window_pieces(grid, site, top, left, height, width, shifts):
+        plane = read(entry["site"])
+        if plane is None:
+            continue
+        if out is None:
+            out = np.zeros((int(height), int(width)) + plane.shape[2:], plane.dtype)
+        out[entry["target"]] = plane[entry["source"]]
+    return out if out is not None else np.zeros((int(height), int(width)), np.uint16)
+
+
+def window_coverage(grid: Mapping[str, Any], site: int, top: int, left: int, height: int,
+                    width: int, held: Optional[Sequence[int]] = None,
+                    shifts: Optional[Mapping[int, Sequence[int]]] = None) -> np.ndarray:
+    """Which pixels of a :func:`well_window` some crop covers (item 1229).
+
+    :param grid: from :func:`crop_grid`.
+    :param site: the crop the rectangle is measured from.
+    :param top: the first row, in the frame of ``site``.
+    :param left: the first column, in the frame of ``site``.
+    :param height: the rows of the window.
+    :param width: the columns of the window.
+    :param held: the sites that have planes; None takes the grid's sites.
+    :param shifts: as for :func:`well_window`.
+    :returns: a boolean ``(height, width)`` mask.
+    """
+    keep = set(int(s) for s in (grid["sites"] if held is None else held))
+    out = np.zeros((int(height), int(width)), bool)
+    for entry in window_pieces(grid, site, top, left, height, width, shifts):
+        if entry["site"] in keep:
+            out[entry["target"]] = True
+    return out
+
+
+
+def load_sbs_window(index: pd.DataFrame, plate: str, well: str, site: int, dy: int, dx: int,
+                    shape: tuple, *, sbs_cycles: int = 12,
+                    sbs_bases: Sequence[str] = DEFAULT_SBS_BASES,
+                    grid: Optional[Mapping[str, Any]] = None,
+                    shifts: Optional[Mapping[int, Sequence[int]]] = None) -> Dict[str, Any]:
+    """The sequencing stack under one painting field, from every crop the field overlaps (item 1229).
+
+    A painting field moved by its shift ``(dy, dx)`` (:func:`painting_to_sbs_shift`)
+    lies over its own sequencing crop and, for a shift of more than a few
+    pixels, over its neighbours in the well's crop grid (:func:`crop_grid`).
+    Each plane is the :func:`well_window` of the field, so the stack is in
+    the painting frame: the field's own cell labels index it unchanged, and
+    a cell is read from whichever crop holds it.
+
+    :param index: from :func:`cpg_cropped_index`, with the neighbouring crops.
+    :param plate: the plate.
+    :param well: ``Well1`` or ``W1``.
+    :param site: the painting field's site.
+    :param dy: the field's shift, rows.
+    :param dx: the field's shift, columns.
+    :param shape: the painting field's ``(height, width)``.
+    :param sbs_cycles: sequencing cycles to stack, 1 to this.
+    :param sbs_bases: the base of each of the four planes per cycle, in order.
+    :param grid: the well's crop grid; None reads it from ``index``.
+    :param shifts: the checked shift of each crop under the field
+        (:func:`window_pieces`); None places every crop by ``(dy, dx)``.
+    :returns: ``sbs`` ``(cycles, Y, X, bases)``, ``covered`` (the pixels a
+        crop with every plane covers) and ``crops`` (those crops).
+    :raises ValueError: when the field's own crop lacks a plane.
+    """
+    grid = dict(grid) if grid is not None else crop_grid(index, plate, well)
+    height, width = (int(v) for v in shape[:2])
+    names = [[f"Cycle{cycle:02d}_{base}" for base in sbs_bases]
+             for cycle in range(1, int(sbs_cycles) + 1)]
+    wanted = [name for row in names for name in row]
+    overlaps = crop_overlaps(grid, site, dy, dx, height, width)
+    files = {e["site"]: _site_rows(index, plate, well, e["site"]) for e in overlaps}
+    complete = sorted(s for s, found in files.items() if all(n in found for n in wanted))
+    if int(site) not in complete:
+        absent = [n for n in wanted if n not in _site_rows(index, plate, well, site)]
+        raise ValueError(f"{plate} {well} site {site} has no file for {absent[:10]}")
+
+    def reader(name: str):
+        """``read(site)`` of one channel's plane of the complete crops."""
+        def read(number: int) -> Optional[np.ndarray]:
+            """One crop's plane as stored, or None outside the complete crops."""
+            if number not in complete:
+                return None
+            return read_plane(files[number][name])
+        return read
+
+    stack = None
+    for cycle, row in enumerate(names):
+        for base, name in enumerate(row):
+            plane = well_window(grid, site, dy, dx, height, width, reader(name), shifts)
+            if stack is None:
+                stack = np.zeros((len(names), height, width, len(row)), plane.dtype)
+            stack[cycle, ..., base] = plane
+    return {"sbs": stack, "crops": complete,
+            "covered": window_coverage(grid, site, dy, dx, height, width, complete, shifts)}
+
+#: The painting-to-sequencing shift check of item 1229 runs on planes reduced
+#: by this factor (block mean), as the CP186F investigation did.
+SHIFT_CHECK_DOWNSAMPLE = 4
+
+#: A measured shift and the logged one agree within this many pixels per axis.
+#: On CP186F 454 of 488 sites agree within 2 px; every other site is off by more than 40 px.
+SHIFT_AGREE_PX = 20
+
+#: The normalised cross-correlation of the painting nuclear plane with the
+#: sequencing nuclear plane under the field that a shift must reach to be
+#: used. On 70 CP186F sites a right shift gave 0.48-0.92, a wrong one at most
+#: 0.29 (most below 0.06).
+SHIFT_MIN_NCC = 0.4
+
+#: The share of the painting field the sequencing crops must cover at a shift
+#: for its correlation to be scored.
+SHIFT_MIN_COVER = 0.05
+
+
+def _block_mean(plane: np.ndarray, factor: int) -> np.ndarray:
+    """``plane`` reduced by ``factor`` per axis (block mean, float32, edge rows dropped)."""
+    height, width = (plane.shape[0] // factor) * factor, (plane.shape[1] // factor) * factor
+    return (np.asarray(plane[:height, :width], np.float32)
+            .reshape(height // factor, factor, width // factor, factor).mean(axis=(1, 3)))
+
+
+def _shift_score(painting: np.ndarray, window: np.ndarray, covered: np.ndarray) -> Dict[str, float]:
+    """The normalised cross-correlation of a painting plane and its sequencing window."""
+    share = float(covered.mean()) if covered.size else 0.0
+    if share < SHIFT_MIN_COVER:
+        return {"ncc": float("nan"), "cover": share}
+    first = painting[covered].astype(np.float64)
+    second = window[covered].astype(np.float64)
+    first -= first.mean()
+    second -= second.mean()
+    scale = float(np.sqrt((first * first).sum() * (second * second).sum()))
+    return {"ncc": float((first * second).sum() / scale) if scale > 0 else float("nan"),
+            "cover": share}
+
+
+def check_painting_shift(index: pd.DataFrame, plate: str, well: str, site: int,
+                         logged: tuple, *, painting_channel: str = "CorrDNA",
+                         sbs_channel: str = "Cycle01_DAPI",
+                         grid: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Check a site's logged painting-to-sequencing shift against the images (item 1229).
+
+    PERISCOPE's 04Align failed on some sites and logged a shift near zero (on
+    CP186F 39 of 488 sites, all edge sites). The check compares the painting
+    nuclear plane with the sequencing nuclear plane under the shifted field,
+    reduced by :data:`SHIFT_CHECK_DOWNSAMPLE`: on the site's own crop when the
+    field covers at least :data:`SHIFT_MIN_COVER` of it, else on every crop
+    under the field (:func:`well_window`):
+
+    1. the logged shift is scored (normalised cross-correlation, NCC) and
+       measured again by phase correlation against the site's own crop
+       (:func:`spacr.ops_register.phase_correlate`);
+    2. when the logged shift reaches :data:`SHIFT_MIN_NCC` it is used
+       (``'logged'``), and its disagreement with the measurement is
+       recorded (``disagree_px``; :data:`SHIFT_AGREE_PX` is agreement);
+    3. otherwise the measured shift is scored; when it does not reach
+       :data:`SHIFT_MIN_NCC` either, the field is measured against the 3 x 3
+       crops around it (the whole footprint of any shift below one crop) and
+       that shift is scored too. The best shift that reaches the NCC is used,
+       refined at full resolution (``'measured'``);
+    4. when no shift reaches the NCC, the site is refused (``'refused'``),
+       never given the logged shift silently.
+
+    The images decide, not the measurement alone: on CP186F W1 site 30 the
+    logged shift is right (NCC 0.69) and a same-crop phase correlation is
+    wrong (NCC 0.03).
+
+    :param index: from :func:`cpg_cropped_index`, with the neighbouring crops.
+    :param plate: the plate.
+    :param well: ``Well1`` or ``W1``.
+    :param site: the site.
+    :param logged: the logged ``(dy, dx)``, as :func:`shift_image` takes it.
+    :param painting_channel: the painting nuclear channel.
+    :param sbs_channel: the sequencing nuclear channel.
+    :param grid: from :func:`crop_grid`; None reads it from ``index``.
+    :returns: ``check`` (``'logged'``, ``'measured'`` or ``'refused'``),
+        ``dy``, ``dx`` (the shift to use; None when refused),
+        ``measured_dy``/``measured_dx`` (the same-crop measurement),
+        ``disagree_px``, ``ncc_logged``, ``ncc_used``, ``cover_used`` and
+        ``crops`` (the crops the used shift overlaps, ``;``-joined).
+    """
+    from .ops_register import phase_correlate
+    grid = dict(grid) if grid is not None else crop_grid(index, plate, well)
+    factor = SHIFT_CHECK_DOWNSAMPLE
+    full: Dict[int, Optional[np.ndarray]] = {}
+    small: Dict[int, Optional[np.ndarray]] = {}
+
+    def plane(number: int, channel: str) -> Optional[np.ndarray]:
+        """One crop's plane as stored, or None when the index has none."""
+        path = _site_rows(index, plate, well, number).get(channel)
+        return read_plane(path) if path else None
+
+    def sbs_full(number: int) -> Optional[np.ndarray]:
+        """A crop's sequencing nuclear plane, read once."""
+        if number not in full:
+            full[number] = plane(number, sbs_channel)
+        return full[number]
+
+    def sbs_small(number: int) -> Optional[np.ndarray]:
+        """A crop's reduced sequencing nuclear plane."""
+        if number not in small:
+            found = sbs_full(number)
+            small[number] = None if found is None else _block_mean(found, factor)
+        return small[number]
+
+    painting = plane(int(site), painting_channel)
+    if painting is None or sbs_full(int(site)) is None:
+        raise ValueError(f"{plate} {well} site {site}: no {painting_channel} or {sbs_channel} "
+                         "plane to check the painting shift against; refusing the site")
+    reduced = _block_mean(painting, factor)
+    coarse = {**grid, "pitch": (grid["pitch"][0] // factor, grid["pitch"][1] // factor)}
+
+    def score(dy: int, dx: int) -> Dict[str, float]:
+        """The NCC of the reduced painting plane at a full-resolution shift.
+
+        Scored on the site's own crop when the shifted field covers enough of
+        it, else on every crop under the field (whose own shifts differ by a
+        few pixels, :func:`window_pieces`).
+        """
+        top, left = int(round(dy / factor)), int(round(dx / factor))
+        window = well_window(coarse, site, top, left, *reduced.shape, sbs_small)
+        covered = (window > 0) & (reduced > 0)
+        own = covered & window_coverage(coarse, site, top, left, *reduced.shape, [int(site)])
+        found = _shift_score(reduced, window, own)
+        return found if np.isfinite(found["ncc"]) else _shift_score(reduced, window, covered)
+
+    logged = (int(logged[0]), int(logged[1]))
+    hint = (int(round(logged[0] / factor)), int(round(logged[1] / factor)))
+    own = sbs_small(int(site))
+    height, width = min(own.shape[0], reduced.shape[0]), min(own.shape[1], reduced.shape[1])
+    same = phase_correlate(own[:height, :width], reduced[:height, :width], gpu=False,
+                           precision="float32", expected=hint)
+    measured = (int(same.dy) * factor, int(same.dx) * factor)
+    disagree = max(abs(measured[0] - logged[0]), abs(measured[1] - logged[1]))
+    scores = {logged: score(*logged)}
+    out: Dict[str, Any] = {"measured_dy": measured[0], "measured_dx": measured[1],
+                           "disagree_px": int(disagree), "ncc_logged": scores[logged]["ncc"]}
+
+    def usable(shift) -> bool:
+        """The shift reaches the NCC the check asks for."""
+        return bool(np.isfinite(scores[shift]["ncc"]) and scores[shift]["ncc"] >= SHIFT_MIN_NCC)
+
+    if usable(logged):
+        chosen, check = logged, "logged"
+    else:
+        scores.setdefault(measured, score(*measured))
+        if not any(usable(shift) for shift in scores):
+            canvas = np.zeros((3 * reduced.shape[0], 3 * reduced.shape[1]), np.float32)
+            canvas[reduced.shape[0]:2 * reduced.shape[0], reduced.shape[1]:2 * reduced.shape[1]] = reduced
+            mosaic = well_window(coarse, site, -coarse["pitch"][0], -coarse["pitch"][1],
+                                 *canvas.shape, sbs_small).astype(np.float32)
+            wide = phase_correlate(mosaic, canvas, gpu=False, precision="float32",
+                                   expected=hint)
+            searched = (int(wide.dy) * factor, int(wide.dx) * factor)
+            scores.setdefault(searched, score(*searched))
+        ranked = sorted((s for s in scores if usable(s)), key=lambda s: -scores[s]["ncc"])
+        if not ranked:
+            chosen, check = None, "refused"
+        elif ranked[0] == logged:
+            chosen, check = logged, "logged"
+        else:
+            chosen, check = _refine_shift(grid, site, ranked[0], painting, sbs_full), "measured"
+            scores.setdefault(chosen, score(*chosen))
+            if not usable(chosen):
+                chosen = ranked[0]
+    out.update({"check": check, "dy": None if chosen is None else int(chosen[0]),
+                "dx": None if chosen is None else int(chosen[1]),
+                "ncc_used": float("nan") if chosen is None else scores[chosen]["ncc"],
+                "cover_used": float("nan") if chosen is None else scores[chosen]["cover"],
+                "crops": "" if chosen is None else ";".join(
+                    str(e["site"]) for e in crop_overlaps(grid, site, chosen[0], chosen[1],
+                                                          *painting.shape[:2]))})
+    return out
+
+
+def _refine_shift(grid: Mapping[str, Any], site: int, coarse: tuple, painting: np.ndarray,
+                  read: Callable[[int], Optional[np.ndarray]]) -> tuple:
+    """A coarse shift refined at full resolution, within one reduction step of it (item 1229)."""
+    from .ops_register import phase_correlate
+
+    window = well_window(grid, site, coarse[0], coarse[1], *painting.shape[:2], read)
+    reach = 2 * SHIFT_CHECK_DOWNSAMPLE
+    found = phase_correlate(window.astype(np.float32), np.asarray(painting, np.float32),
+                            gpu=False, precision="float32", tolerance=(reach, reach))
+    if not found.accepted:
+        return tuple(int(v) for v in coarse)
+    return int(coarse[0]) + int(found.dy), int(coarse[1]) + int(found.dx)
+
+
 def painting_to_sbs_shift(index: pd.DataFrame, plate: str, well: str, site: int, *,
                           cpg_root: str, source: str = "periscope_logged",
                           template: Optional[str] = None,
                           painting_channel: str = "CorrDNA",
-                          sbs_channel: str = "Cycle01_DAPI") -> Dict[str, Any]:
+                          sbs_channel: str = "Cycle01_DAPI",
+                          check: bool = True,
+                          grid: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The whole-pixel shift that moves one site's painting frame onto its sequencing frame.
 
     PERISCOPE's published painting crops are not in the sequencing frame: its
@@ -691,10 +1140,18 @@ def painting_to_sbs_shift(index: pd.DataFrame, plate: str, well: str, site: int,
     :param template: ``cpg_align_table`` (:func:`periscope_image_csv`).
     :param painting_channel: the painting nuclear channel for ``'register'``.
     :param sbs_channel: the sequencing nuclear channel for ``'register'``.
-    :returns: ``dy``, ``dx``, ``source``, and ``logged_dy``/``logged_dx`` and
-        ``record`` (the Image.csv path) or ``peak_ratio``.
+    :param check: under ``'periscope_logged'``, check the logged shift against
+        the images (:func:`check_painting_shift`, item 1229) and use the
+        measured shift where the logged one fails; False takes the record
+        unchecked (``check`` ``'unchecked'``).
+    :param grid: the well's crop grid (:func:`crop_grid`), for the check;
+        None reads it from ``index``.
+    :returns: ``dy``, ``dx``, ``source``, and ``logged_dy``/``logged_dx``,
+        ``record`` (the Image.csv path) and the fields of
+        :func:`check_painting_shift`, or ``peak_ratio``.
     :raises ValueError: for an unknown source, or a site without a record
-        (``'periscope_logged'``) or without an accepted registration
+        (``'periscope_logged'``), whose logged shift fails the check and no
+        measured shift fits the images, or without an accepted registration
         (``'register'``). A site is never given a silent zero shift.
     """
     if source not in ALIGN_SOURCES:
@@ -703,8 +1160,19 @@ def painting_to_sbs_shift(index: pd.DataFrame, plate: str, well: str, site: int,
     if source == "periscope_logged":
         path = periscope_image_csv(cpg_root, plate, well, site, template)
         logged = _logged_shift(path)
-        return {"dy": -logged["logged_dy"], "dx": -logged["logged_dx"],
-                "source": source, "record": path, **logged}
+        found = {"dy": -logged["logged_dy"], "dx": -logged["logged_dx"],
+                 "source": source, "record": path, **logged}
+        if not check:
+            return {**found, "check": "unchecked"}
+        checked = check_painting_shift(index, plate, well, site, (found["dy"], found["dx"]),
+                                       painting_channel=painting_channel,
+                                       sbs_channel=sbs_channel, grid=grid)
+        if checked["check"] == "refused":
+            raise ValueError(
+                f"{plate} {well} site {site}: the logged painting shift ({found['dy']}, "
+                f"{found['dx']}) does not fit the images (NCC {checked['ncc_logged']:.3g}) and no "
+                f"measured shift does; refusing the site")
+        return {**found, **checked}
     from .ops_register import phase_correlate
 
     painting = load_cpg_site(index, plate, well, site, phenotype_channels=[painting_channel],

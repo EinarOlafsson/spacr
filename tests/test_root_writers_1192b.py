@@ -71,6 +71,7 @@ NOT_ROOT = {
     "spacr.ops_modules:run_module_phase": "the consensus folder",
     "spacr.ops_prefix:_run_fdr_sweep_phase": "results/ops_prefix, CSV",
     "spacr.ops_prefix:_write_multiplicity": "results/ops_prefix, CSV",
+    "spacr.ops_prefix:_write_well_summary": "results/ops_prefix, CSV",
     "spacr.ops_prefix:run_prefix_decode": "results/ops_prefix",
     "spacr.ops_reference:_time_split_biogrid": "the reference folder",
     "spacr.ops_reference:_time_split_corum": "the reference folder",

@@ -3,7 +3,7 @@ CPG_CROPPED: CHECK THE LOGGED PAINTING SHIFT AND READ THE NEIGHBOURING SEQUENCIN
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status:    done
 Requested: 2026-12-23. The PERISCOPE per-well table (periscope_results/2026-12-22/
            tables/per_well_all_plates.csv) shows CP186F with nuclei_in_decoded_fields
            at only 43-82 % of segmented_cells; the investigation was asked to find
@@ -127,3 +127,122 @@ E. Keep site_summary.csv, cells_per_gene.csv and cells_per_guide.csv for all wel
 Tests: a 2 x 2 synthetic crop grid with a known painting shift of more than half a
 crop; a cell in the strip that leaves its crop is genotyped from the neighbouring
 crop; a site with a wrong logged shift is caught; per-run summaries hold every well.
+
+--------------------------------------------------------------------------------
+WHAT CHANGED (2026-12-23, approved by Einar: "Fix spaCR, re-run plates")
+--------------------------------------------------------------------------------
+
+A. The logged shift is checked against the images
+   (cpg_cropped.check_painting_shift, called by painting_to_sbs_shift for
+   'periscope_logged'). Painting CorrDNA and sequencing Cycle01_DAPI are reduced
+   4 x (block mean). The logged shift is scored by normalised cross-correlation
+   (NCC) on the site's own crop (on every crop under the field when the field
+   covers less than 5 % of its own crop) and measured again by phase
+   correlation (ops_register.phase_correlate) against the own crop. The logged
+   shift is used when its NCC is at least 0.4 (SHIFT_MIN_NCC); otherwise the
+   measured shift is scored, then a search over the 3 x 3 crops around the
+   site, and the best one at or above 0.4 is used, refined at full
+   resolution. A site no shift fits is refused (never given the logged shift
+   silently); cpg_full places it at the median shift of its well and does not
+   decode it. Each site's record (check 'logged' / 'measured' / 'refused',
+   logged and measured shift, disagree_px, ncc_logged, ncc_used, cover_used,
+   crops) goes to label_frame_<plate>_<well>.csv and the phenotype report
+   (painting_shift_check, painting_shift_replaced, painting_shift_refused).
+   check=False takes the record unchecked ('unchecked').
+B. Every crop under a painting field is read (cpg_cropped.crop_grid,
+   crop_origin, crop_overlaps, window_pieces, well_window, load_sbs_window).
+   The grid is read from the files: pitch = the TIFF size, side = ceil(sqrt(the
+   highest site number)), numbered column-major (CROP_ORDER, the cpg0021
+   convention shown by template matching on CP186F). The decode
+   (ops_prefix._load_site) no longer moves the labels: it builds the
+   sequencing stack under the painting field from every crop the field
+   overlaps, so the labels index it in the painting frame and each cell, a
+   label of one field, is called once. Labels no crop covers are left out
+   and counted (cells_uncovered in label_frame, cells_without_sequencing in
+   fdr_<plate>_<well>.json: acceptance D).
+C. cpg_full.place_stitch places each site at its true crop-grid position
+   (GRID_GAP_PX is gone) and place_phenotype adds the checked shift. With
+   fields at their true positions, synthetic-grid rescues are removed by
+   construction: _ph_rescue_nearest refuses a rescue unless the whole moved
+   mask lies inside the target field's image ('outside_nearest_field'), so a
+   rescue needs the two field rectangles to overlap. cpg_full.field_overlap_check
+   verifies it from placement and image size: overlapping field rectangles,
+   distances on the physical positions, pitch = median nearest-neighbour
+   distance, FAIL for an overlapping pair more than 1.5 pitches apart
+   (NEIGHBOUR_PITCHES). The phenotype report carries it (field_overlap).
+D. See B.
+E. site_summary.csv, cells_per_guide.csv and cells_per_gene.csv are merged
+   per well (ops_prefix._write_well_summary): a run replaces only the rows of
+   its own wells; cells_per_guide and cells_per_gene gain plate and well
+   columns. A file of the old schema is replaced.
+F. The store lets the rescue provenance go all-null on a rewrite
+   (store.NULLABLE_COLUMNS gains rescue_source_field, rescue_source_label,
+   rescue_clipped_fraction and profile_excluded_reason, the last naming only
+   guides whose every cell is a biased rescue). The CP186F W4 scratch rerun
+   rescued no cell and the item 1211 guard refused the merge and then the
+   guide table, because the old parts held 14,387 rescued cells and 8
+   'all_rescues_biased' guides.
+
+JUDGEMENT CALLS (options, and the pick)
+1. Logged against measured. (a) Always take the measured shift when the two
+   disagree; (b) let the images decide. Picked (b): on CP186F W1 site 30 the
+   logged shift is right (NCC 0.69) and a same-crop phase correlation is
+   wrong (NCC 0.03); on W3 site 13 both agree and both are wrong (NCC 0.22,
+   nuclei at chance). A measured shift is used only when it fits better and
+   reaches the NCC floor.
+2. A site no shift fits. (a) Raise and stop the run; (b) refuse the site,
+   place it at the well median and leave it out of the decode. Picked (b) in
+   cpg_full (a whole-plate run should not stop on one edge site); the
+   stand-alone prefix decode still raises for such a site.
+3. Which shift places a neighbouring crop. The crops do not sit exactly one
+   pitch apart relative to the painting crops: on CP186F W4 the shifts of
+   sites 58 and 48 differ by 18 px in x, and the strip of field 58 over crop
+   48 is found 19 px from where the shift of 58 puts it (neighbour_search.csv).
+   (a) one shift per field; (b) each crop placed by its own checked shift
+   (window_pieces). Picked (b); a crop without a usable shift takes the
+   field's shift.
+4. Grid geometry. (a) settings (cpg_crop_grid, cpg_crop_order); (b) read from
+   the files, with the order a documented constant. Picked (b): no new
+   settings, nothing to translate; the order is the only assumption and the
+   shift check confirms it per site.
+5. Summaries. (a) per-well files; (b) one file per summary, merged by well.
+   Picked (b): the file names stay, readers see every well.
+6. The store guard (item 1211) refused the rerun. (a) pass allow_nulled at
+   each writer that carries the rescue provenance (merge, cpg_full merge,
+   aggregate guides/genes, cells); (b) name the columns once in
+   store.NULLABLE_COLUMNS. Picked (b): the columns are null by meaning on
+   every cell that was not rescued, at every writer, as timeID is.
+
+RESULTS (2026-12-23, scratch copies in /media/carruthers/mnt2/spacr/scratch_1229,
+plain spaCR CLI, sched P1, 4 threads; production stores untouched)
+CP186F W4 (decode onward):
+- decoded share: 223,640 -> 513,879 of 531,723 linked cells (42.1 % -> 96.6 %).
+  Of the remaining 17,844 cells, 16,256 lie on no sequencing crop (well edge;
+  cells_without_sequencing) and the rest are on site 31, which was refused.
+- genotyped cells 123,630 -> 308,181; FDR 0.702 -> 0.728 per 100.
+- shift check: 63 logged, 17 measured, 1 refused (site 31). The 18 sites
+  replaced or refused are exactly the 18 W4 sites of
+  cp186f_check/wrong_logged_shift_sites.csv; no right shift was replaced.
+- field-overlap test: production placement FAIL (13 non-neighbour pairs,
+  62.4 Mpx overlap, pairs up to 9 pitches apart); rerun PASS (81 fields,
+  43 overlapping pairs, every one at most 1.414 pitches apart).
+- seam rescues: production 28,769 rescued rows (14,382 cells) over 74 field
+  pairs; 43 of those pairs (14,387 rows) are impossible with the fields at
+  their true positions (route 1 and route 2 disagree). Rerun: 0 rescued,
+  4 refused as 'outside_nearest_field' (the routes agree).
+- time and memory: decode to merge 31 min, aggregate to report 12 min;
+  peak 33.5 GB.
+CP186N W1 (control well, all phases from decode onward, 29 min, peak 37 GB):
+- shift check: 82 logged, none measured or refused; field-overlap PASS (82
+  fields, 241 overlapping pairs, at most 1.414 pitches apart).
+- genotyped cells 335,178 -> 337,618 (+0.7 %); FDR 0.779 -> 0.782 per 100.
+  334,509 production calls keep their guide, 79 change guide, 590 are lost
+  and 3,030 are new. The changed and new calls lie at the crop edge (100 %
+  and 97 % have a read within 40 px of the own crop edge or beyond it, against
+  3 % of the unchanged calls): the neighbouring crop now gives their reads.
+  56 % of the lost calls are at the edge too.
+- ownership: owned 472,219 -> 472,211. With the true positions, neighbouring
+  fields overlap by up to 54 px, so 4,018 seam copies are now matched as the
+  same cell (491,077 copies, 487,059 cells; before, each copy was its own cell).
+Tests: tests/test_cpg_crop_pairing_1229.py, 9 tests; each fails on the old code.
+Re-run plan for production: /media/carruthers/mnt3/claude/periscope_convert/rerun_1229/PLAN.md

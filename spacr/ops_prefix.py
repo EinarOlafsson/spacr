@@ -3075,6 +3075,8 @@ def _site_geometry(plan: Mapping[str, Any], chosen: Mapping[str, Any],
     :param well_id: the well.
     :param site: the site.
     :param destination: ``dst_root``, for the ``merged/`` fallback.
+    :param frame: the site's shift record; the labels and nuclei are both in
+        the painting frame (item 1229), so nothing is moved.
     :returns: ``(pairs, extra)``: :func:`_touching_cells` or None, and
         ``nuc_gap_px`` and ``nuc_gap_fallback`` per read or None.
     :raises ValueError: when the distance or the touching cells are needed
@@ -3098,10 +3100,6 @@ def _site_geometry(plan: Mapping[str, Any], chosen: Mapping[str, Any],
         if nuclei is None:
             raise ValueError("ops_prefix_distance_weight needs nucleus labels; set "
                              "ops_prefix_nuclei_masks")
-        if frame is not None:
-            from .cpg_cropped import shift_image
-
-            nuclei = shift_image(nuclei, frame["dy"], frame["dx"])
         gap, fallback = _read_nucleus_gaps(y, x, cell, labels, nuclei)
         extra = {"nuc_gap_px": gap, "nuc_gap_fallback": fallback}
     return pairs, extra
@@ -3241,23 +3239,85 @@ def _load_site(run: Mapping[str, Any], task: Mapping[str, Any]):
         the checked settings, the whitelists and the match memos.
     :param task: ``plate``, ``well``, ``well_id`` and ``site``.
     :returns: ``(stack, labels, frame)``; ``frame`` is the site's shift record or None.
+
+    Painting-frame labels (item 1229) stay where they are: the sequencing
+    stack is moved under the painting field instead, read from every crop
+    the shifted field overlaps (:func:`spacr.cpg_cropped.load_sbs_window`),
+    so the cells that leave the field's own crop are read in the
+    neighbouring one. Each cell is a label of one painting field, so it is
+    called once. Labels no crop covers are left out; ``frame`` counts them
+    (``cells_uncovered``).
     """
-    from .cpg_cropped import load_cpg_site, merged_path
+    from .cpg_cropped import load_cpg_site, load_sbs_window, merged_path
     from .ops_insitu import _compartment_labels
 
     chosen, pinned, destination = run["chosen"], run["pinned"], run["destination"]
     plate, well, well_id, site = (task[key] for key in ("plate", "well", "well_id", "site"))
-    stack = load_cpg_site(run["index"], plate, well, site, sbs_cycles=run["cycles"],
-                          sbs_bases=pinned["cpg_sbs_bases"], sbs_dapi=None, parts=("sbs",))["sbs"]
     labels = site_labels(chosen["ops_prefix_masks"], plate=plate, well=well, well_id=well_id,
                          site=site, merged=merged_path(destination, plate, well_id, site))
     if run["insitu"]["compartment"] != "cell":
         labels = _compartment_labels(labels, run["insitu"], plate=plate, well=well,
                                      well_id=well_id, site=site, destination=destination)
-    record: Dict[int, Dict[str, Any]] = {}
-    labels = frame_labels(labels, chosen, index=run["index"], plate=plate, well=well, site=site,
-                          cpg_root=pinned["cpg_root"], record=record)
-    return stack, labels, record.get(site)
+    if labels is None or chosen["ops_prefix_masks_frame"] == "sbs":
+        stack = load_cpg_site(run["index"], plate, well, site, sbs_cycles=run["cycles"],
+                              sbs_bases=pinned["cpg_sbs_bases"], sbs_dapi=None,
+                              parts=("sbs",))["sbs"]
+        return stack, labels, None
+    from .cpg_cropped import crop_grid, crop_overlaps
+
+    found = _site_shift(run, plate, well, well_id, site)
+    labels = np.asarray(labels)
+    grid = crop_grid(run["neighbours"], plate, well)
+    shifts = {int(site): (int(found["dy"]), int(found["dx"]))}
+    for entry in crop_overlaps(grid, site, found["dy"], found["dx"], *labels.shape):
+        other = _site_shift(run, plate, well, well_id, entry["site"], neighbour=True)
+        if other is not None:
+            shifts[entry["site"]] = (int(other["dy"]), int(other["dx"]))
+    window = load_sbs_window(run["neighbours"], plate, well, site, found["dy"], found["dx"],
+                             labels.shape, sbs_cycles=run["cycles"],
+                             sbs_bases=pinned["cpg_sbs_bases"], grid=grid, shifts=shifts)
+    every = _labelled_cells(labels, pd.DataFrame())
+    labels = np.where(window["covered"], labels, 0).astype(labels.dtype, copy=False)
+    kept = _labelled_cells(labels, pd.DataFrame())
+    frame = {**found, "sbs_crops": ";".join(str(s) for s in window["crops"]),
+             "cells": int(every), "cells_uncovered": int(every - kept)}
+    return window["sbs"], labels, frame
+
+
+def _site_shift(run: Dict[str, Any], plate: str, well: str, well_id: str,
+                site: int, neighbour: bool = False) -> Optional[Dict[str, Any]]:
+    """A site's painting-to-sequencing shift: the one the placement checked, else checked here (item 1229).
+
+    :param run: as :func:`_load_site` takes it; ``shifts`` holds the records
+        :mod:`spacr.cpg_full` checked, by well and site. Shifts checked here
+        are kept in it for the other sites of the process.
+    :param neighbour: the shift places a neighbouring crop under another
+        field: a site without a usable shift gives None (that crop is then
+        placed by the field's own shift) instead of raising.
+    :returns: the record of :func:`spacr.cpg_cropped.painting_to_sbs_shift`.
+    """
+    from .cpg_cropped import painting_to_sbs_shift
+
+    known = (run.get("shifts") or {}).get(well_id)
+    if known:
+        found = known.get(int(site))
+        if found is None and not neighbour:
+            raise ValueError(f"{plate} {well_id} site {site} has no checked painting shift")
+        return None if found is None else dict(found)
+    memo = run.setdefault("shift_memo", {})
+    key = (well_id, int(site))
+    if key not in memo or (memo[key] is None and not neighbour):
+        chosen = run["chosen"]
+        try:
+            memo[key] = painting_to_sbs_shift(run["neighbours"], plate, well, site,
+                                              cpg_root=run["pinned"]["cpg_root"],
+                                              source=chosen["cpg_align_source"],
+                                              template=chosen["cpg_align_table"])
+        except ValueError:
+            if not neighbour:
+                raise
+            memo[key] = None
+    return None if memo[key] is None else dict(memo[key])
 
 
 def _shuffle_memos(run: Dict[str, Any]) -> List[Dict[str, tuple]]:
@@ -3674,12 +3734,17 @@ def run_prefix_decode(settings: Mapping[str, Any],
                    "bases": pinned["cpg_sbs_bases"], "spacr_version": __version__},
                   handle, indent=1, default=str)
     index = built["index"]
+    neighbours = (cpg_site_index({**settings, "cpg_sites": None}, md5=False)["index"]
+                  if chosen["ops_prefix_masks_frame"] == "painting" else index)
     site_rows, all_cells, tuned, well_fdr, well_seconds = [], [], {}, {}, {}
     well_lines: List[str] = []
     calibrated: Dict[str, Any] = {}
     rescued_wells: Dict[str, int] = {}
     multi_paths: Dict[str, Dict[str, Any]] = {}
-    run = {"index": index, "pinned": pinned, "cycles": cycles, "destination": str(destination),
+    run = {"index": index, "neighbours": neighbours,
+           "shifts": {str(k): {int(s): v for s, v in found.items()}
+                      for k, found in (settings.get("cpg_checked_shifts") or {}).items()},
+           "pinned": pinned, "cycles": cycles, "destination": str(destination),
            "chosen": chosen, "insitu": insitu, "plan": plan, "matching": matching,
            "control": control, "shuffles": shuffles, "never_context": never_context,
            "read_mode": read_mode, "method": method, "class_names": class_names, "axes": axes,
@@ -3874,22 +3939,37 @@ def run_prefix_decode(settings: Mapping[str, Any],
                                           for site, found in sorted(site_frames.items())]),
                             os.path.join(folder, f"label_frame_{plate}_{well_id}.csv"),
                             canonicalise=False)
-                say(f"prefix_decode {plate} {well_id}: painting-frame labels moved onto the "
-                    f"sequencing frame on {len(site_frames)} sites "
-                    f"(cpg_align_source {chosen['cpg_align_source']})")
+                checks = pd.Series([found.get("check", "") for found in site_frames.values()])
+                uncovered = sum(int(found.get("cells_uncovered", 0)) for found in site_frames.values())
+                say(f"prefix_decode {plate} {well_id}: the sequencing crops under the painting "
+                    f"fields read on {len(site_frames)} sites (cpg_align_source "
+                    f"{chosen['cpg_align_source']}; shift check "
+                    f"{ {str(k): int(v) for k, v in checks.value_counts().sort_index().items()} }); {uncovered} painting cells "
+                    "lie on no sequencing crop")
+                if f"{plate}_{well_id}" in well_fdr:
+                    well_fdr[f"{plate}_{well_id}"]["cells_without_sequencing"] = int(uncovered)
+                    with open(os.path.join(folder, f"fdr_{plate}_{well_id}.json"), "w",
+                              encoding="utf-8") as handle:
+                        json.dump(well_fdr[f"{plate}_{well_id}"], handle, indent=1)
             well_seconds[f"{plate}_{well_id}"] = round(time.perf_counter() - well_started, 1)
     summary = pd.DataFrame(site_rows)
-    write_table(summary, os.path.join(folder, "site_summary.csv"), canonicalise=False)
+    decoded = {(str(p), str(w)) for p, w in index[["plate", "well_id"]].drop_duplicates()
+               .itertuples(index=False)}
+    _write_well_summary(summary, os.path.join(folder, "site_summary.csv"), decoded,
+                        ["plate", "well", "site"])
     cells = pd.concat(all_cells, ignore_index=True) if all_cells else pd.DataFrame()
     called = cells[cells["quality"].isin(("perfect", "great"))] if len(cells) else cells
     if len(called) and "decoy" in called.columns:
         called = called[~called["decoy"].astype(bool)]
-    per_guide = (called.groupby(["guide", "gene"]).size().rename("cells").reset_index()
-                 if len(called) else pd.DataFrame(columns=["guide", "gene", "cells"]))
-    per_gene = (called.groupby("gene").size().rename("cells").reset_index()
-                if len(called) else pd.DataFrame(columns=["gene", "cells"]))
-    write_table(per_guide, os.path.join(folder, "cells_per_guide.csv"), canonicalise=False)
-    write_table(per_gene, os.path.join(folder, "cells_per_gene.csv"), canonicalise=False)
+    per_guide = (called.groupby(["plate", "well", "guide", "gene"]).size().rename("cells")
+                 .reset_index() if len(called)
+                 else pd.DataFrame(columns=["plate", "well", "guide", "gene", "cells"]))
+    per_gene = (called.groupby(["plate", "well", "gene"]).size().rename("cells").reset_index()
+                if len(called) else pd.DataFrame(columns=["plate", "well", "gene", "cells"]))
+    _write_well_summary(per_guide, os.path.join(folder, "cells_per_guide.csv"), decoded,
+                        ["plate", "well", "guide", "gene"])
+    _write_well_summary(per_gene, os.path.join(folder, "cells_per_gene.csv"), decoded,
+                        ["plate", "well", "gene"])
     totals = {key: int(summary[key].sum()) for key in
               ("reads", "exact", "corrected", "ambiguous", "collision", "out_of_library")} \
         if len(summary) else {}
@@ -3914,6 +3994,34 @@ def run_prefix_decode(settings: Mapping[str, Any],
         for line in well_lines:
             say(line)
     return out
+
+
+def _write_well_summary(frame: pd.DataFrame, path: str, wells: Iterable[Tuple[str, str]],
+                        order: Sequence[str]) -> None:
+    """Write a per-run summary, keeping the rows of the wells this run did not decode (item 1229).
+
+    A cropped-site plate is decoded one well per run; each run replaces only
+    the rows of its own wells, so ``site_summary.csv``,
+    ``cells_per_guide.csv`` and ``cells_per_gene.csv`` hold every well. A
+    file written before item 1229 (no ``plate`` and ``well`` columns) is
+    replaced.
+
+    :param frame: this run's rows, with ``plate`` and ``well`` columns.
+    :param path: the summary file.
+    :param wells: the ``(plate, well)`` pairs this run decoded.
+    :param order: the columns the rows are sorted by.
+    """
+    from .tabular import read_table, write_table
+
+    if os.path.isfile(path):
+        old = read_table(path, canonicalise=False, report=None)
+        if {"plate", "well"} <= set(old.columns) and len(old):
+            ran = set((str(p), str(w)) for p, w in wells)
+            keep = [(str(p), str(w)) not in ran for p, w in zip(old["plate"], old["well"])]
+            frame = pd.concat([old[keep], frame], ignore_index=True) if len(frame) else old[keep]
+    if len(frame) and set(order) <= set(frame.columns):
+        frame = frame.sort_values(list(order), kind="stable").reset_index(drop=True)
+    write_table(frame, path, canonicalise=False)
 
 
 def _site_row(reads: pd.DataFrame, *, plate: str, well_id: str, site: int,

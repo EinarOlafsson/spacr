@@ -80,6 +80,7 @@ def test_1087_cpg_full_prefix_decode_finds_default_ome_zarr_masks(both, monkeypa
     cls = cpg_full.Prepared
     holder = cls.__new__(cls)
     holder.plate, holder.folders, holder.sites = "P1", {"W1": "Well1"}, {"W1": [1, 2]}
+    holder.shifts = {"W1": {s: {"dy": 0, "dx": 0, "check": "logged"} for s in (1, 2)}}
     for root in both:
         holder.prefix_decode(dict(SETTINGS), "W1", str(root))
         template = captured["ops_prefix_masks"]

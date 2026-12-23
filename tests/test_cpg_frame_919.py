@@ -42,7 +42,12 @@ def write_image_csv(top, site, logged=None, empty=False):
 
 
 def write_tree(top, labels_by_site, stack):
-    """Sequencing stack, CorrDNA and Cycle01_DAPI per site in the cpg0021 layout."""
+    """Sequencing stack, CorrDNA and Cycle01_DAPI per site in the cpg0021 layout.
+
+    The nuclear planes show the cells, CorrDNA moved by the site's logged
+    shift as PERISCOPE publishes it, so the shift check of item 1229 can
+    confirm it.
+    """
     well = top / "images" / BATCH / "images_corrected_cropped" / "CP9_Well1"
     for site, labels in labels_by_site.items():
         for c in range(stack.shape[0]):
@@ -50,10 +55,12 @@ def write_tree(top, labels_by_site, stack):
                 name = f"Cycle{c + 1:02d}_{base}"
                 (well / name).mkdir(parents=True, exist_ok=True)
                 tifffile.imwrite(well / name / f"{name}_Site_{site}.tiff", stack[c, ..., k])
-        for name in ("CorrDNA", "Cycle01_DAPI"):
+        nuclear = np.where(labels > 0, 1000, 100).astype(np.uint16)
+        planes = {"CorrDNA": C.shift_image(nuclear, *LOGGED.get(site, (0, 0))) + 50,
+                  "Cycle01_DAPI": nuclear}
+        for name, plane in planes.items():
             (well / name).mkdir(parents=True, exist_ok=True)
-            tifffile.imwrite(well / name / f"{name}_Site_{site}.tiff",
-                             np.full(labels.shape, 100, np.uint16))
+            tifffile.imwrite(well / name / f"{name}_Site_{site}.tiff", plane.astype(np.uint16))
     return well.parent
 
 
@@ -90,8 +97,8 @@ def test_image_csv_path_from_root_or_template(tmp_path):
 def test_logged_shift_sign_and_refusals(tmp_path):
     root = str(tmp_path / "images" / BATCH / "images_corrected_cropped")
     write_image_csv(tmp_path, 1, LOGGED[1])
-    found = C.painting_to_sbs_shift(pd.DataFrame(), "CP9", "W1", 1, cpg_root=root)
-    assert (found["dy"], found["dx"]) == (-6, 5)
+    found = C.painting_to_sbs_shift(pd.DataFrame(), "CP9", "W1", 1, cpg_root=root, check=False)
+    assert (found["dy"], found["dx"]) == (-6, 5) and found["check"] == "unchecked"
     assert (found["logged_dy"], found["logged_dx"]) == LOGGED[1]
     assert found["source"] == "periscope_logged" and found["record"].endswith("Image.csv")
     with pytest.raises(ValueError, match="no 04Align record"):

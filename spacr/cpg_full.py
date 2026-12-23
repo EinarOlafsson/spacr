@@ -10,10 +10,12 @@ maps the layout onto the inputs those phases already read and lets
 * the painting planes become the phenotype index of the well
   (``DAPI``, ``PHALLOIDIN``, ``MITO``, ``ER``, ``WGA``);
 * the placement phases write the same ``ops_geometry`` and ``ops_phenotype``
-  rows a stitch and a phenotype placement would write: every site is a tile of
-  its own, laid out in a grid with a gap wider than a segmentation window, and
-  the phenotype field of a site is its own sequencing tile (scale 1, no
-  rotation) moved by PERISCOPE's logged painting-to-sequencing shift.
+  rows a stitch and a phenotype placement would write: the crops are tiles of
+  one stitched well image, so every site is placed at its true position in
+  the well's crop grid (:func:`spacr.cpg_cropped.crop_grid`, item 1229), and
+  the phenotype field of a site is its sequencing tile (scale 1, no rotation)
+  moved by PERISCOPE's logged painting-to-sequencing shift, checked against
+  the images (:func:`spacr.cpg_cropped.check_painting_shift`).
 
 Everything after the placement (objects, ph_flatfield, ph_segment,
 ph_measure, aggregate and the rest) is the engine's own code, so each well's
@@ -34,8 +36,6 @@ import pandas as pd
 from .project_layout import reports_dir as _reports_dir
 
 _PREPARED: contextvars.ContextVar = contextvars.ContextVar("cpg_full_prepared", default=None)
-
-GRID_GAP_PX = 256
 
 #: The ``object_id`` of a cell is ``site * OBJECT_ID_STEP + label`` (item 1221).
 OBJECT_ID_STEP = 1_000_000
@@ -83,6 +83,7 @@ class Prepared:
         self.phenotype: Dict[str, Dict[int, Dict[int, Dict[str, str]]]] = {}
         self.folders: Dict[str, str] = {}
         self.sites: Dict[str, List[int]] = {}
+        self.shifts: Dict[str, Dict[int, Dict[str, Any]]] = {}
         self._placed: Dict[tuple, Dict[str, Any]] = {}
         painting = dict(zip(self.pinned["cpg_phenotype_channels"], self.channels))
         for (well_id, well), rows in self.frame.groupby(["well_id", "well"], sort=True):
@@ -114,6 +115,15 @@ class Prepared:
         height, width = (int(v) for v in str(rows["shape"].iloc[0]).split("x")[:2])
         return height, width
 
+    def grid(self, well: str) -> Dict[str, Any]:
+        """The well's crop grid (:func:`spacr.cpg_cropped.crop_grid`, item 1229).
+
+        :param well: the engine well name.
+        """
+        from .cpg_cropped import crop_grid
+
+        return crop_grid(self.frame, self.plate, self.folders[well])
+
     def shift(self, well: str, site: int) -> Dict[str, Any]:
         """The painting-to-sequencing shift of one site (never a silent zero).
 
@@ -126,38 +136,92 @@ class Prepared:
         return painting_to_sbs_shift(
             self.frame, self.plate, well, site, cpg_root=self.root,
             source=str(self.settings.get("cpg_align_source") or "periscope_logged"),
-            template=self.settings.get("cpg_align_table"))
+            template=self.settings.get("cpg_align_table"), grid=self.grid(well))
+
+    def well_shifts(self, well: str) -> Dict[int, Dict[str, Any]]:
+        """The checked shift of every site of a well, once per run (item 1229).
+
+        A site whose logged shift fails the image check and that no measured
+        shift fits (``check`` ``'refused'``) is placed at the median shift of
+        the well's other sites, so the mosaic stays the well's, and is not
+        decoded: its cells get no reads (:meth:`prefix_decode`).
+
+        :param well: the engine well name.
+        :returns: ``{site: record}``.
+        :raises ValueError: when no site of the well has a usable shift.
+        """
+        if well in self.shifts:
+            return self.shifts[well]
+        found: Dict[int, Dict[str, Any]] = {}
+        refused: Dict[int, str] = {}
+        for site in self.sites[well]:
+            try:
+                found[site] = self.shift(well, site)
+            except ValueError as exc:
+                if "refusing the site" not in str(exc) or "does not fit the images" not in str(exc):
+                    raise
+                refused[site] = str(exc)
+        if not found:
+            raise ValueError(f"{self.plate} {well}: no site has a painting shift that fits the "
+                             f"images; {next(iter(refused.values()), '')}")
+        dy = int(np.median([r["dy"] for r in found.values()]))
+        dx = int(np.median([r["dx"] for r in found.values()]))
+        for site, why in refused.items():
+            found[site] = {"dy": dy, "dx": dx, "source": "well_median", "check": "refused",
+                           "reason": why}
+        self.shifts[well] = {site: found[site] for site in sorted(found)}
+        return self.shifts[well]
+
+    def overlap_check(self, placed: pd.DataFrame, well: str) -> Dict[str, Any]:
+        """:func:`field_overlap_check` of a well's placement against its crop grid (item 1229).
+
+        :param placed: the well's ``ops_phenotype`` rows.
+        :param well: the engine well name.
+        """
+        from .cpg_cropped import crop_origin
+
+        grid = self.grid(well)
+        half = (grid["pitch"][0] / 2.0, grid["pitch"][1] / 2.0)
+        positions = {int(s): (crop_origin(grid, s)[0] + half[0], crop_origin(grid, s)[1] + half[1])
+                     for s in placed["site"]}
+        return field_overlap_check(placed, positions)
 
     def place_stitch(self, db: str, well: str) -> Dict[str, Any]:
-        """Write the ``ops_geometry`` rows: one tile per site on a gapped grid.
+        """Write the ``ops_geometry`` rows: each site at its true position in the well's crop grid.
+
+        The crops are tiles of one stitched well image (item 1229), so a site
+        is placed where its crop lies in that image
+        (:func:`spacr.cpg_cropped.crop_origin`): sites next to each other in
+        the mosaic are next to each other in the well.
 
         :param db: the measurements database.
         :param well: the engine well name.
         :returns: the stitch report.
         """
+        from .cpg_cropped import crop_origin
         from .ops_engine import _replace_well_rows
 
         if ("stitch", well) in self._placed:
             return self._placed[("stitch", well)]
         height, width = self.tile_shape(well)
+        grid = self.grid(well)
         sites = self.sites[well]
-        columns = int(np.ceil(np.sqrt(len(sites))))
         rows = []
-        for number, site in enumerate(sites):
-            row, column = divmod(number, columns)
+        for site in sites:
+            y, x = crop_origin(grid, site)
             rows.append({"plate": self.plate, "well": well, "cycle": 1, "site": site,
-                         "y": float(row * (height + GRID_GAP_PX)),
-                         "x": float(column * (width + GRID_GAP_PX)),
-                         "origin_y": 0.0, "origin_x": 0.0,
+                         "y": float(y), "x": float(x), "origin_y": 0.0, "origin_x": 0.0,
                          "tile_height": height, "tile_width": width})
         _replace_well_rows(db, "ops_geometry", pd.DataFrame(rows), self.plate, well)
-        self._placed[("stitch", well)] = {"placement": "cpg_cropped", "sites": len(sites), "placed": len(sites),
-                "grid_columns": columns, "gap_px": GRID_GAP_PX, "edges_proposed": None,
-                "edges_accepted": None}
+        self._placed[("stitch", well)] = {
+            "placement": "cpg_cropped", "sites": len(sites), "placed": len(sites),
+            "grid_rows": grid["rows"], "grid_columns": grid["columns"],
+            "grid_order": grid["order"], "pitch_px": list(grid["pitch"]),
+            "edges_proposed": None, "edges_accepted": None}
         return self._placed[("stitch", well)]
 
     def place_phenotype(self, db: str, well: str) -> Dict[str, Any]:
-        """Write the ``ops_phenotype`` rows: each field on its own tile, moved by its logged shift.
+        """Write the ``ops_phenotype`` rows: each field on its own tile, moved by its checked shift.
 
         :param db: the measurements database.
         :param well: the engine well name.
@@ -175,8 +239,9 @@ class Prepared:
         placements, shape = _placements(db, self.plate, well)
         rows = []
         shifts = {}
+        checked = self.well_shifts(well)
         for site in self.sites[well]:
-            found = self.shift(well, site)
+            found = checked[site]
             shifts[site] = (int(found["dy"]), int(found["dx"]))
             y, x = placements[site]
             rows.append({"plate": self.plate, "well": well, "site": site,
@@ -189,9 +254,16 @@ class Prepared:
         frame["transform_source"] = "cpg_cropped"
         _replace_well_rows(db, "ops_phenotype", frame, self.plate, well,
                            allow_nulled=_PH_UNALIGNED_RESIDUALS)
+        checks = pd.Series([r.get("check", "") for r in checked.values()])
         self._placed[("phenotype", well)] = {
             "placement": "cpg_cropped", "fields": len(rows), "fields_mapped": len(rows),
             "painting_shift_px": {str(k): list(v) for k, v in shifts.items()},
+            "painting_shift_check": {str(k): str(v) for k, v in checks.value_counts().items()},
+            "painting_shift_replaced": sorted(int(s) for s, r in checked.items()
+                                              if r.get("check") == "measured"),
+            "painting_shift_refused": sorted(int(s) for s, r in checked.items()
+                                             if r.get("check") == "refused"),
+            "field_overlap": self.overlap_check(frame, well),
             "ops_phenotype_rows": len(rows)}
         return self._placed[("phenotype", well)]
 
@@ -204,16 +276,24 @@ class Prepared:
         :param destination: ``dst_root``.
         :param report: progress callback.
         :returns: the report of :func:`spacr.ops_prefix.run_prefix_decode`.
+
+        The checked shifts of :meth:`well_shifts` are handed to the decode,
+        so the decode and the placement use the same shift; refused sites
+        are not decoded.
         """
         from .ops_engine import _require_ph_masks
         from .ops_prefix import STORE_TEMPLATE, run_prefix_decode
 
         masks = _require_ph_masks(destination, self.plate, well, settings,
                                   self.sites[well], phase="prefix_decode")
+        checked = self.well_shifts(well)
         chosen = dict(settings)
         chosen.update({
             "cpg_wells": [self.folders[well]],
-            "cpg_sites": [s for s in self.sites[well] if int(s) in masks],
+            "cpg_checked_shifts": {well: {s: r for s, r in checked.items()
+                                          if r.get("check") != "refused"}},
+            "cpg_sites": [s for s in self.sites[well] if int(s) in masks
+                          and checked[int(s)].get("check") != "refused"],
             "ops_prefix_masks": STORE_TEMPLATE + destination,
             "ops_prefix_masks_frame": "painting"})
         decoded = run_prefix_decode(chosen, report=report)
@@ -322,6 +402,70 @@ class Prepared:
         _replace_well_rows(db, "ops_merge", frame, self.plate, well)
         return {"route": "cpg_cropped", "links": int(len(frame)),
                 "fields": int(frame["site"].nunique())}
+
+
+#: Two fields whose rectangles overlap are neighbours when their centres are at
+#: most this many grid pitches apart (the diagonal neighbour is 1.41).
+NEIGHBOUR_PITCHES = 1.5
+
+
+def field_overlap_check(placed: pd.DataFrame,
+                        positions: Optional[Mapping[int, Sequence[float]]] = None) -> Dict[str, Any]:
+    """Check that only neighbouring fields overlap in a well's placement (item 1229).
+
+    The seam rescue (:func:`spacr.ops_engine._ph_rescue_nearest`) moves a
+    cell only into a field whose image holds the whole moved mask, so a
+    rescue needs the two field rectangles to overlap. With fields at their
+    true positions, synthetic-grid rescues are removed by construction; this
+    test verifies it. The overlapping pairs are found from the placement and
+    the image size: the field rectangles (``centre_y``, ``centre_x``,
+    ``field_height``, ``field_width``). Each pair is then measured on the
+    fields' physical positions: the grid pitch is the median distance from
+    each position to its nearest other one, and an overlapping pair more
+    than :data:`NEIGHBOUR_PITCHES` pitches apart is not a pair of physical
+    neighbours and fails the check.
+
+    :param placed: ``ops_phenotype`` rows of one well.
+    :param positions: ``{site: (y, x)}``, where each field physically lies
+        (for cropped sites the centre of its crop in the well's crop grid);
+        None takes the placed centres.
+    :returns: ``verdict`` (``'PASS'`` or ``'FAIL'``), ``fields``,
+        ``pitch_px``, ``overlapping_pairs``, ``non_neighbour_pairs``,
+        ``non_neighbour_overlap_px``, ``distance_pitches`` (quantiles of the
+        centre distance of overlapping pairs, in pitches) and ``worst``
+        (the farthest overlapping pairs).
+    """
+    centres = placed[["centre_y", "centre_x"]].to_numpy(float)
+    half = placed[["field_height", "field_width"]].to_numpy(float) / 2.0
+    sites = placed["site"].to_numpy()
+    where = (centres if positions is None else
+             np.asarray([positions[int(s)] for s in sites], float).reshape(-1, 2))
+    n = len(placed)
+    out: Dict[str, Any] = {"verdict": "PASS", "fields": int(n), "pitch_px": None,
+                           "overlapping_pairs": 0, "non_neighbour_pairs": 0,
+                           "non_neighbour_overlap_px": 0.0, "distance_pitches": {}, "worst": []}
+    if n < 2:
+        return out
+    gaps = np.sqrt(((where[:, None, :] - where[None, :, :]) ** 2).sum(-1))
+    np.fill_diagonal(gaps, np.inf)
+    pitch = float(np.median(gaps.min(axis=1)))
+    low = np.maximum(centres[:, None, :] - half[:, None, :], centres[None, :, :] - half[None, :, :])
+    high = np.minimum(centres[:, None, :] + half[:, None, :], centres[None, :, :] + half[None, :, :])
+    area = np.clip(high - low, 0, None).prod(-1)
+    first, second = np.nonzero(np.triu(area > 0, k=1))
+    distance = gaps[first, second] / pitch if pitch > 0 else np.full(len(first), np.inf)
+    far = distance > NEIGHBOUR_PITCHES
+    order = np.argsort(-distance)[:5]
+    out.update({
+        "verdict": "FAIL" if far.any() else "PASS", "pitch_px": pitch,
+        "overlapping_pairs": int(len(first)), "non_neighbour_pairs": int(far.sum()),
+        "non_neighbour_overlap_px": float(area[first[far], second[far]].sum()),
+        "distance_pitches": ({q: round(float(np.quantile(distance, float(q))), 3)
+                              for q in ("0", "0.5", "0.9", "1")} if len(first) else {}),
+        "worst": [{"sites": [int(sites[first[k]]), int(sites[second[k]])],
+                   "distance_pitches": round(float(distance[k]), 3),
+                   "overlap_px": float(area[first[k], second[k]])} for k in order]})
+    return out
 
 
 def cell_boxes(masks: Mapping[str, np.ndarray]) -> pd.DataFrame:
