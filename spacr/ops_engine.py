@@ -25625,16 +25625,28 @@ def _ph_owner_placements_path(destination: str, well: str) -> str:
 
 def _ph_write_owner_placements(destination: str, well: str,
                                transforms: Mapping[int, Any],
-                               sources: Mapping[int, str]) -> str:
+                               sources: Mapping[int, str],
+                               shapes: Optional[Mapping[int, Tuple[int, int]]] = None
+                               ) -> str:
     """Record the transform of every field a ``ph_ownership`` pass placed (item 1168).
 
     The ownership table's ``well_y``/``well_x`` are each field's nucleus
     centroids moved by these transforms; a field refill reads them back, so
     the fields it does not run keep exactly these placements.
 
+    Item 1230: each row also records the field image shape,
+    ``field_height`` and ``field_width`` in field pixels (null where
+    ``shapes`` lacks the site), so a well moved without its store can rebuild
+    every field rectangle in well coordinates: a field point ``p = (y, x)``
+    lands at ``scale * [[a11, a12], [a21, a22]] @ p + (offset_y, offset_x)``,
+    and the corners are ``p`` in ``(0, 0)``, ``(field_height, 0)``,
+    ``(0, field_width)``, ``(field_height, field_width)``. The file moves
+    with the well (:func:`spacr.ops_run_infra.well_outputs`).
+
     :param transforms: ``site -> (scale, rotation, offset)``.
     :param sources: ``site -> where the transform came from`` (``'seed'``,
         ``'refined'``, ``'recorded'``, ``'refill_anchored'`` ...).
+    :param shapes: ``site -> (height, width)`` of each field image.
     :returns: the path written.
     """
     import pandas as pd
@@ -25653,6 +25665,11 @@ def _ph_write_owner_placements(destination: str, well: str,
     frame = pd.DataFrame(rows, columns=[
         "site", "scale", "rotation_deg", "a11", "a12", "a21", "a22",
         "offset_y", "offset_x", "source", "rule"])
+    shapes = dict(shapes or {})
+    for position, name in enumerate(("field_height", "field_width")):
+        frame[name] = pd.array(
+            [shapes[s][position] if s in shapes else None
+             for s in frame["site"].astype(int)], dtype="Int64")
     path = _ph_owner_placements_path(destination, well)
     _ph_write_root("ops_field_placements", frame, path, list(frame.columns))
     return path
@@ -26336,7 +26353,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
                    _ph_cross_field_edges_path(destination, well),
                    ("site_a", "label_a", "site_b", "label_b"))
     _ph_write_owner_placements(destination, well,
-                               {s: transforms[s] for s in fields}, sources)
+                               {s: transforms[s] for s in fields}, sources,
+                               {s: f["shape"] for s, f in fields.items()})
     report = {
         "metric": options["metric"], "rule": options["rule"],
         "owner_centroid": options["centroid"],

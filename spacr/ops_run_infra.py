@@ -305,12 +305,39 @@ def file_md5(path: str, chunk: int = 1 << 22) -> str:
 def well_outputs(destination: str, well: str) -> List[str]:
     """The files one well's run wrote, relative to the run folder.
 
+    This is what :func:`archive_well` copies when a well is moved, so a
+    moved well keeps everything an audit of it reads (item 1230):
+
+    * the rescue links: ``ops_cross_field_<well>.parquet`` (one row per
+      copy, with ``owner_status`` and, for a rescued cell,
+      ``rescue_source_field``, ``rescue_source_label``,
+      ``rescue_clipped_fraction``, ``rescue_unclipped`` and
+      ``rescue_biased``) and ``ops_phenotype_rescued_<well>.parquet`` (the
+      rescued cells' features with the same provenance,
+      :data:`spacr.ops_engine._PH_OWNER_PROVENANCE`). The ownership table
+      is the natural home: the store merge links and cell tables take
+      their provenance from it;
+    * the geometry of a field-overlap test without the store: the field
+      placements (``ops_field_placements_<well>.parquet``: each field's
+      transform and image shape, so its rectangle in well coordinates is
+      rebuilt), the copy edges
+      (``ops_cross_field_edges_<well>.parquet``) and the stitched-frame
+      centroid of every copy (``well_y``, ``well_x`` of the ownership
+      table).
+
+    In a ``v1`` project those tables sit in the run folder itself; in a
+    ``v2`` project in ``measurements/run/`` (exports in ``reports/ops/``,
+    :meth:`spacr.project_layout.Layout.run_file`). Both places are listed.
+
     :param destination: the run folder (``dst_root``).
     :param well: the well name.
-    :returns: every file under ``<destination>/<well>/`` and every file in
-        ``destination`` itself named ``*_<well>.<ext>``, sorted; partial
-        files (``.part``) are left out.
+    :returns: every file under the well folder
+        (:func:`spacr.project_layout.well_dir`) and every file named
+        ``*_<well>.<ext>`` in the run folder and, in ``v2``, in its run-file
+        folders, sorted; partial files (``.part``) are left out.
     """
+    from .project_layout import Layout, MEASUREMENTS, REPORTS, RUN_FOLDER
+
     found: List[str] = []
     folder = _well_dir(destination, str(well))
     if os.path.isdir(folder):
@@ -321,13 +348,19 @@ def well_outputs(destination: str, well: str) -> List[str]:
                 found.append(os.path.relpath(os.path.join(here, name),
                                              destination))
     suffix = f"_{well}."
-    if os.path.isdir(destination):
-        for name in os.listdir(destination):
-            path = os.path.join(destination, name)
+    places = [destination]
+    if os.path.isdir(destination) and Layout.of(destination).is_v2:
+        places += [os.path.join(destination, MEASUREMENTS, RUN_FOLDER),
+                   os.path.join(destination, REPORTS, "ops")]
+    for place in places:
+        if not os.path.isdir(place):
+            continue
+        for name in os.listdir(place):
+            path = os.path.join(place, name)
             if (os.path.isfile(path) and suffix in name and ".part" not in name
                     and name.rsplit(".", 1)[0].endswith(f"_{well}")):
-                found.append(name)
-    return sorted(found)
+                found.append(os.path.relpath(path, destination))
+    return sorted(set(found))
 
 
 def _copy_verified(source: str, target: str, verify: str,

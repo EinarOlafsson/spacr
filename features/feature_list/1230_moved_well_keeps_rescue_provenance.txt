@@ -1,0 +1,79 @@
+================================================================================
+A MOVED WELL KEEPS ITS RESCUE PROVENANCE AND ITS FIELD GEOMETRY
+================================================================================
+
+Lifecycle: new
+Status:    done (landed on nightly 2026-12-23, train 1610)
+Requested: 2026-12-23, report from Home (Funk plate A, v1 layout), relayed by
+           master; scope widened by paper-1 the same day.
+Owner:     WS "spacr work"
+Related:   872 B9 (archive_well, WELL_DONE), 1139g/h (rescue provenance, the
+           rescued-cell table), 1168 (ops_field_placements), 1187d (well
+           relocation records), 1228 (plate phase keeps well provenance).
+
+REPORT (quoted briefly)
+"Well A1 was moved to the NAS and its raw data deleted on 12-17. It can no longer
+be audited for rescue adjacency, because the exported files lack where each rescued
+cell came from": ops_phenotype_rescued_A1.parquet (1,819 rescued cells) has no
+source field, ops_cross_field_A1.parquet has owner_field equal to site for all of
+them, ops_cross_field_edges_A1.parquet has 0 edges touching them, and
+A1/phenotype_rescue/site-*.parquet (866 files) has no source field. The live store
+merge table carries rescue_source_field, rescue_source_label,
+rescue_clipped_fraction and owner_status; none survive the move. The audit takes
+the rescue pairs, builds each field footprint from stitched-frame centroids and
+fails when a rescue joins two fields that do not touch.
+
+paper-1 additions: Funk A1 is settled by geometry; aim at wells moved from now on.
+A moved well must keep EITHER the rescue links OR enough geometry for a
+field-overlap test (ops_field_placements_<well> plus well_y/well_x of
+ops_cross_field_<well>); both must survive. The phenotype placements held only
+transforms, no field image shape, so field rectangles could not be rebuilt.
+(Grid pitch, where computed, is the median nearest-neighbour distance of the
+placements, never the smallest offset difference: that gave a false FAIL at Home.
+This item computes no pitch.)
+
+CAUSE
+1. The per-well move is ops_run_infra.archive_well (ops_archive_root,
+   ops_archive_delete_local), which copies ops_run_infra.well_outputs. That list
+   held the well folder and the run folder's own *_<well>.* files only. In a v2
+   project the run tables live in measurements/run/ (exports in reports/ops/), so
+   a moved v2 well lost ops_cross_field_<well>, ops_cross_field_edges_<well>,
+   ops_field_placements_<well>, ops_phenotype_rescued_<well>, the per-copy cell
+   table and the mask pass; with delete_local they stayed behind in the run
+   folder, apart from the moved copy.
+2. ops_field_placements_<well>.parquet recorded scale, rotation and offsets but no
+   field image shape.
+   The writers of the provenance itself were already right on current code
+   (since 1139h, 2026-12-04): ops_cross_field_<well> holds owner_status and the
+   rescue columns, ops_phenotype_rescued_<well> holds _PH_OWNER_PROVENANCE. The
+   Home A1 files predate that or came from another writer.
+
+FIX
+1. well_outputs (the one list the move copies) also lists *_<well>.* in
+   measurements/run/ and reports/ops/ of a v2 project. Its docstring names the
+   natural homes: the rescue links in ops_cross_field_<well> (owner_status,
+   rescue_source_field, rescue_source_label, rescue_clipped_fraction,
+   rescue_unclipped, rescue_biased; the store merge and cell tables take their
+   provenance from it) and in ops_phenotype_rescued_<well>; the geometry in
+   ops_field_placements_<well>, ops_cross_field_edges_<well> and well_y/well_x.
+2. ops_engine._ph_write_owner_placements records field_height and field_width
+   (field pixels, per site) beside each transform; ph_ownership passes the shapes
+   of the placed fields (ops_phenotype field_height/field_width). Declared in
+   store_columns.ROOT_COLUMNS["ops_field_placements"]. A field rectangle in well
+   coordinates: corner p in {(0,0),(H,0),(0,W),(H,W)} goes to
+   scale * [[a11,a12],[a21,a22]] @ p + (offset_y, offset_x).
+   A well owned before this item has null shapes until it is owned again.
+Not changed: <well>/phenotype_rescue/site-<n>.parquet stays the measure worker's
+per-field table; the rescue writer functions of item 1229 were not touched.
+
+TESTS
+tests/test_moved_well_keeps_rescue_provenance_1230.py, v1 and v2: a two-field seam
+well with one rescued cell; the (field, rescue_source_field) pairs are read from the
+live store cell table; archive_well moves the well with delete_local; from the
+moved copy alone the same pairs come back from ops_cross_field_<well> and
+ops_phenotype_rescued_<well>, the placements and well_y/well_x survive, every field
+rectangle is rebuilt from placement plus shape times scale, every copy lies inside
+its field and the two seam fields overlap. The v2 case fails on the old code.
+
+ALREADY-MOVED WELLS
+Out of scope (paper-1: Funk A1 is settled by geometry).

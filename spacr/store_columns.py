@@ -183,7 +183,7 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "site": "int64", "scale": "double", "rotation_deg": "double",
         "a11": "double", "a12": "double", "a21": "double", "a22": "double",
         "offset_y": "double", "offset_x": "double", "source": "string",
-        "rule": "string"},
+        "rule": "string", "field_height": "int64", "field_width": "int64"},
     "ops_phenotype_cells": {"rescue_source_field": "double",
                             "rescue_source_label": "double",
                             "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string"},
