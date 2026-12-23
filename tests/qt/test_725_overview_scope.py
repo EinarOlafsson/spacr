@@ -160,16 +160,24 @@ def test_the_scope_cache_is_reused_and_invalidated(view, qtbot, monkeypatch):
 _HOSTED_THUMBNAIL_WAIT_MS = 60000
 
 
+def _shown_a01(view):
+    """The A01 cell of the shown plate, looked up again each time.
+
+    A grid refresh replaces every well item, so an item held from before one
+    never receives its thumbnail (hosted Qt shard 2, run 51235947217).
+    """
+    return view.wells.item(*view._well_positions[(view.plates.currentData(), "A01")])
+
+
 def test_thumbnails_follow_the_scope(view, qtbot):
     view.plates.setCurrentIndex(view.plates.findData("plateA"))
-    item = view.wells.item(*view._well_positions[(view.plates.currentData(), "A01")])
-    qtbot.waitUntil(lambda: not item.icon().isNull(), timeout=_HOSTED_THUMBNAIL_WAIT_MS)
-    before = item.data(Qt.UserRole + 1)
+    qtbot.waitUntil(lambda: not _shown_a01(view).icon().isNull(), timeout=_HOSTED_THUMBNAIL_WAIT_MS)
+    before = _shown_a01(view).data(Qt.UserRole + 1)
     _scope(view, qtbot, "plate")
     qtbot.waitUntil(lambda: bool(_limits(view, "plateA", "A01")), timeout=15000)
-    qtbot.waitUntil(lambda: view.wells.item(*view._well_positions[(view.plates.currentData(), "A01")]).data(Qt.UserRole + 1) not in (None, before)
-                    and not view.wells.item(*view._well_positions[(view.plates.currentData(), "A01")]).icon().isNull(), timeout=_HOSTED_THUMBNAIL_WAIT_MS)
-    after = view.wells.item(*view._well_positions[(view.plates.currentData(), "A01")]).data(Qt.UserRole + 1)
+    qtbot.waitUntil(lambda: _shown_a01(view).data(Qt.UserRole + 1) not in (None, before)
+                    and not _shown_a01(view).icon().isNull(), timeout=_HOSTED_THUMBNAIL_WAIT_MS)
+    after = _shown_a01(view).data(Qt.UserRole + 1)
     assert after is not None and after != before
     assert _limits(view, "plateA", "A01") == _limits(view, "plateA", "A02")
 
