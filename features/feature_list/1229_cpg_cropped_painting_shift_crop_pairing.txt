@@ -1,0 +1,129 @@
+================================================================================
+CPG_CROPPED: CHECK THE LOGGED PAINTING SHIFT AND READ THE NEIGHBOURING SEQUENCING CROPS
+================================================================================
+
+Lifecycle: new
+Status:    not started
+Requested: 2026-12-23. The PERISCOPE per-well table (periscope_results/2026-12-22/
+           tables/per_well_all_plates.csv) shows CP186F with nuclei_in_decoded_fields
+           at only 43-82 % of segmented_cells; the investigation was asked to find
+           the cause and, if it is in spaCR, to open an item. No fix was attempted.
+Owner:     WS "spacr work"
+Related:   919 (painting-frame labels, cpg_align_source), 1058 (cpg_full: the full
+           OPS phases on cpg_cropped), 1221 (cpg_full object ids, site skipping),
+           1139 (ownership rescue).
+Evidence:  /media/carruthers/mnt3/claude/periscope_results/2026-12-22/cp186f_check/
+           (REPORT.md; per_site.py, nn_check.py, neighbour_search.py,
+           outlier_check.py, shift_all.py, shift_outliers.py, periscope_counts.py)
+
+WHAT THE NUMBER MEANS
+nuclei_in_decoded_fields (fdr_<plate>_<well>.json "nuclei") is the sum over sites of
+ops_prefix._labelled_cells: the painting cell labels that still have a pixel inside
+the 5500 x 5500 sequencing crop of the SAME site number after
+ops_prefix.frame_labels moved them by the PERISCOPE-logged shift
+(cpg_cropped.painting_to_sbs_shift, source 'periscope_logged',
+-(Align_Y/Xshift_DAPI_Painting) from Image.csv; cpg_cropped.shift_image fills
+the uncovered band with zeros). segmented_cells (funnel cells_segmented) counts every
+painting cell. The share is therefore the part of the painting field that overlaps
+its own sequencing crop.
+
+FINDINGS (CP186F against CP186N, CP186H, CP257A)
+1. The gap is the overlap and nothing else. Nucleus centroids moved by the logged
+   shift and counted inside the crop predict the observed share to within 0.5
+   points in all 21 wells (CP186F W4 42.3 % predicted vs 42.1 % observed; CP186N
+   99.8 vs 99.6; CP186H 92.4 vs 92.0; CP257A W1 90.9 vs 90.7). The logged shift is
+   up to 2,579 px on CP186F (median |dy|,|dx| about 1,950 and 2,560 px in W4), about
+   260 px on CP186H, 250-380 px on CP257A W1/W4, about 50 px on CP186N.
+   Sequencing nuclei are not missing (local-maximum detector on Cycle01_DAPI:
+   3,323 sequencing vs 3,549 phenotype nuclei in the overlap of CP186F W4 site 58),
+   the matching is not too tight (median phenotype-to-sequencing nucleus distance
+   3.9 px on CP186F, 5.8 px on CP186N, chance 23-27 px), and rescued cells explain
+   at most 15,496 of the 1.30 M missing CP186F cells. PERISCOPE itself has the same
+   loss (its Count_Nuclei after 04Align is 0.89-0.91 of the spaCR decoded nuclei on
+   every A549 plate, and the deposited CP186F called cells follow the same well
+   order, W2 highest, W4 lowest).
+2. The cells that leave their own crop were sequenced, in a neighbouring crop.
+   The cpg0021 crops are tiles of one stitched well image: 10 x 10, pitch 5500 px,
+   numbered column-major (site = col*10 + row + 1). Template matching of the lost
+   strips of CP186F W4 site 58 and W1 site 60 finds them in sites 57/48 and 59/50
+   (normalised cross-correlation 0.87-0.93; next best crop 0.04-0.07), and their
+   phenotype nuclei sit 4.3-5.5 px (median) from sequencing nuclei there.
+   On that grid 92-97 % of the lost cells of every CP186F well, and 91-100 % on
+   CP186H/CP257A/CP186N, lie in another sequencing crop that spaCR decoded
+   (per_well_shift_vs_loss.csv, lost_in_other_decoded_crop_pct): about 1.22 M
+   cells on CP186F, 211 k on CP186H, 309 k on CP257A. spaCR pairs painting site s
+   only with sequencing site s (cpg_full.place_phenotype writes "sbs_site": site),
+   so those reads are decoded and then dropped as outside any label.
+3. Some logged shifts are wrong, and spaCR uses them unchecked. On CP186F edge
+   sites PERISCOPE logged a shift near 0 (or on one axis only) where the shift of the well
+   shift is about (-1930, -2560) (W4) or (1300, -2540) (W6). An independent phase
+   correlation gives the shift of the well, and only it puts phenotype nuclei on
+   sequencing nuclei (W4 site 97: 64 % within 5 px with the measured shift, 1.7 %
+   with the logged one; 9 of 10 tested sites alike). On those sites the shifted
+   labels sit thousands of pixels from their cells, so the reads they collect
+   belong to other cells: confident, wrong genotypes that the decoy FDR cannot see
+   (decoys test the barcode, not the cell). Count: on 39 of 488 CP186F sites
+   (W1 3, W3 1, W4 18, W5 2, W6 15) and 1 CP186H site (W4 31) the logged shift puts
+   0.5-3.0 % of phenotype nuclei within 5 px of a sequencing nucleus (chance level;
+   a right shift gives 24-75 %). Those sites hold 100,087 decoded cells and 39,976
+   genotyped cells on CP186F (4.1 % of the 972,871 calls of the plate), 988 on CP186H;
+   their genotypes belong to other cells. CP186N and CP257A have none
+   (wrong_logged_shift_sites.csv, logged_nn_all.csv, shift_all.csv).
+   The 'register' source has a 200 px tolerance (REGISTER_TOLERANCE_PX, comment
+   "PERISCOPE logs 3 to 77 px on CP186A Well1"); 'periscope_logged' has none.
+4. The synthetic mosaic makes false seams. cpg_full.place_stitch lays the sites on a
+   gapped grid (GRID_GAP_PX 256, sorted site order, ceil(sqrt(n)) columns) that is
+   not the real crop grid, and place_phenotype puts each field at its tile plus its
+   own shift. Where neighbouring shifts differ by more than the gap the fields
+   overlap in that synthetic mosaic, and the ownership phase cuts and rescues cells
+   between fields that are not physical neighbours. Rescues occur only there:
+   CP186F W4 154 Mpx synthetic overlap / 14,387 rescued, W6 142 / 11,420, W1 32 /
+   2,532, W2 11 / 894, W5 12 / 1,065, W3 0.9 / 2; CP186H W4 8 / 293; every well
+   without synthetic overlap has 0 rescued. The 30,300 seam rescues of CP186F are this.
+5. Minor: on cpg_cropped, cpg_full.prefix_decode calls run_prefix_decode once per
+   well, and each call rewrites reports/ops_prefix/site_summary.csv,
+   cells_per_gene.csv and cells_per_guide.csv. They hold only the last well
+   (CP186F: W6 sites only; cells_per_gene sums to 126,281 = W6 alone).
+
+CODE (origin/nightly e1c13f015c)
+- spacr/cpg_cropped.py:668 painting_to_sbs_shift, branch at :703
+  (source 'periscope_logged') and :646 _logged_shift: the logged shift is
+  returned with no plausibility check (no tolerance, no agreement with the
+  other sites, no image check). REGISTER_TOLERANCE_PX at :579.
+- spacr/cpg_full.py:159 place_phenotype ("sbs_site": site at :185) and :131
+  place_stitch (GRID_GAP_PX at :38): synthetic gapped grid, one sequencing crop
+  per painting field.
+- spacr/cpg_full.py:198 prefix_decode -> spacr/ops_prefix.py:2773 frame_labels and
+  :2389 _labelled_cells: the labels of each painting field are cut to the same-number
+  sequencing crop; nothing reads the neighbouring crops.
+- spacr/ops_engine.py:23838 _ph_rescue_nearest (and the ownership phase) act on
+  overlaps of the synthetic mosaic.
+- spacr/ops_prefix.py:3882 and :3892 (site_summary.csv, cells_per_gene.csv,
+  cells_per_guide.csv) for finding 5.
+
+WHAT TO DO AND HOW TO KNOW IT WORKED
+A. Check every logged shift. Before a site is used, compare its logged shift with
+   the common shift of the well and with an image measurement (painting DAPI vs
+   Cycle01_DAPI, the 'register' path); refuse or replace a disagreeing shift and
+   record which was used and why in label_frame_<plate>_<well>.csv. Report the
+   count of replaced shifts per well. Acceptance: on CP186F the off-pattern sites
+   of W4 and W6 get the measured shift, and phenotype nuclei sit on sequencing
+   nuclei on every site (median nearest-neighbour distance under 6 px).
+B. Place cpg_cropped sites at their real crop-grid positions (10 x 10, pitch = crop
+   size, column-major; read or confirm the grid from the data, do not hard-code)
+   so that a painting field is paired with every sequencing crop it overlaps, and
+   reads from a neighbouring crop reach its cells. Acceptance: on CP186F
+   nuclei_in_decoded_fields rises from 1.79 M toward the 3.0 M+ painting cells that
+   lie on any decoded crop (expected about +1.2 M), decoy FDR stays at
+   0.65-0.81 per 100, and CP186N is unchanged within 0.5 %.
+C. With B the mosaic is real, so seams and rescues happen only between physical
+   neighbours. Acceptance: CP186F W4/W6 rescues fall to the level of a plate with
+   small shifts unless real overlaps exist.
+D. Report, per well, the painting cells with no sequencing coverage at all
+   (outside every crop) separately from cells covered but not genotyped, so
+   segmented_cells and nuclei_in_decoded_fields can be read together.
+E. Keep site_summary.csv, cells_per_gene.csv and cells_per_guide.csv for all wells
+   of a cpg_cropped plate (append per well, or write per-well files).
+Tests: a 2 x 2 synthetic crop grid with a known painting shift of more than half a
+crop; a cell in the strip that leaves its crop is genotyped from the neighbouring
+crop; a site with a wrong logged shift is caught; per-run summaries hold every well.
