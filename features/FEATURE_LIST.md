@@ -1152,6 +1152,7 @@ This is a declaration-based navigation list, not a verified unfinished count. He
 | 1230 | New | [A MOVED WELL KEEPS ITS RESCUE PROVENANCE AND ITS FIELD GEOMETRY — 1230_moved_well_keeps_rescue_provenance.txt](feature_list/1230_moved_well_keeps_rescue_provenance.txt) | done (landed on nightly 2026-12-23, train 1610) |
 | 1231 | New | [PER-PLATE FILES WRITTEN ONCE PER WELL KEEP EVERY WELL — 1231_per_plate_files_written_once_per_well_keep_every_well.txt](feature_list/1231_per_plate_files_written_once_per_well_keep_every_well.txt) | done |
 | 1232 | New | [CPG_CROPPED: THE OBJECTS WEIGHTS CHECK REFUSED OBJECTS THAT PREFIX_DECODE MAKES — 1232_cpg_cropped_objects_check_refused_objects_prefix_decode_makes.txt](feature_list/1232_cpg_cropped_objects_check_refused_objects_prefix_decode_makes.txt) | done |
+| 1233 | New | [A SHORT PYPI README OF ITS OWN, WITH A TEST OF ITS SIZE AND SHAPE — 1233_short_pypi_readme.txt](feature_list/1233_short_pypi_readme.txt) | done |
 
 ## Unnumbered feature documents
 

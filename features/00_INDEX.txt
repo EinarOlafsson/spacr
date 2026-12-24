@@ -2328,3 +2328,5 @@ NEW FEATURES
        1231_per_plate_files_written_once_per_well_keep_every_well.txt
   1232  CPG_CROPPED: THE OBJECTS WEIGHTS CHECK REFUSED OBJECTS THAT PREFIX_DECODE MAKES
        1232_cpg_cropped_objects_check_refused_objects_prefix_decode_makes.txt
+  1233  A SHORT PYPI README OF ITS OWN, WITH A TEST OF ITS SIZE AND SHAPE
+       1233_short_pypi_readme.txt

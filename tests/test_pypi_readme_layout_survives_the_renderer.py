@@ -63,7 +63,8 @@ def packaged():
         for metadata in (wheel_metadata, source_metadata):
             assert metadata["Description-Content-Type"] == "text/x-rst"
             assert metadata.get_payload() == captured["long_description"]
-        captured["long_description"] = wheel_metadata.get_payload()
+    captured["long_description"] = namespace["pypi_readme"](
+        (ROOT / "README.rst").read_text(encoding="utf-8"))
     return captured, namespace
 
 
@@ -177,16 +178,11 @@ def test_a_code_block_has_space_after_it_before_the_next_panel(rendered):
                for content in following), following
 
 
-def test_a_wheel_built_from_the_sdist_reuses_its_description(packaged, tmp_path):
-    captured, namespace = packaged
-    description = captured["long_description"]
-    (tmp_path / "PKG-INFO").write_text(
-        "Metadata-Version: 2.1\nName: spacr\nVersion: 0\n"
-        "Description-Content-Type: text/x-rst\n\n" + description,
-        encoding="utf-8")
-    readme = (ROOT / "README.rst").read_text(encoding="utf-8")
-    assert namespace["long_description_for"](readme, tmp_path) == description
-    assert namespace["long_description_for"](readme, ROOT) == description
+def test_a_wheel_built_from_the_sdist_reads_the_same_short_file(packaged):
+    _, namespace = packaged
+    short = (ROOT / "README_PYPI.rst").read_text(encoding="utf-8")
+    assert namespace["long_description_for"](ROOT) == short
+    assert namespace["long_description_for"]() == short
 
 
 def test_responsive_rows_hide_contact_links_with_their_images(rendered):

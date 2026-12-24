@@ -218,33 +218,24 @@ def space_after_code(source):
     return "\n".join(out)
 
 
-def long_description_for(readme, root=None):
-    """The PyPI description: the converted README, or the sdist's own.
+def long_description_for(root=None):
+    """The PyPI description: the short, PyPI-only ``README_PYPI.rst``.
 
-    A wheel built from the sdist runs this file again in the unpacked sdist,
-    which holds ``PKG-INFO`` but not the README's drawings, so their widths
-    cannot be read there; the description the sdist already carries is
-    reused, and the wheel and the sdist describe the release identically.
+    The GitHub ``README.rst`` carries every panel and is far too large for a
+    package page, so the package description is its own short file, written
+    with absolute links only. It ships in the sdist, so a wheel built from the
+    sdist reads the same file.
 
-    :param readme: the README.rst source text.
     :param root: the folder holding ``setup.py``; this file's own by default.
     :returns: the reStructuredText long description.
     """
-    from email import message_from_string
     from pathlib import Path
 
     here = Path(root) if root is not None else Path(__file__).resolve().parent
-    pkg_info = here / "PKG-INFO"
-    if not (here / "docs" / "readme_images").is_dir() and pkg_info.is_file():
-        metadata = message_from_string(pkg_info.read_text(encoding="utf-8"))
-        payload = metadata.get_payload()
-        if isinstance(payload, str) and payload.strip():
-            return payload
-    return pypi_readme(readme)
+    return (here / "README_PYPI.rst").read_text(encoding="utf-8")
 
 
-with open("README.rst", "r", encoding="utf-8") as fh:
-    long_description = long_description_for(fh.read())
+long_description = long_description_for()
 
 dependencies = [
     'packaging>=22.0',

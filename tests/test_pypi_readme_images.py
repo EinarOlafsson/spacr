@@ -51,8 +51,9 @@ def test_packaged_readme_renders_all_original_images(metadata):
     render = renderer.render
     from docutils.core import publish_parts
 
-    packaged, _ = metadata
+    _, pypi_readme = metadata
     source = (ROOT / "README.rst").read_text(encoding="utf-8")
+    packaged = {"long_description": pypi_readme(source)}
     warnings = io.StringIO()
     html = render(packaged["long_description"], stream=warnings)
     assert html is not None, warnings.getvalue()
@@ -101,7 +102,9 @@ def test_pypi_keeps_each_readable_panel_destination(metadata):
     from tests.readme_source_words import readme_tool
 
     from readme_renderer import rst as renderer
-    packaged, _ = metadata
+    _, pypi_readme = metadata
+    packaged = {"long_description": pypi_readme(
+        (ROOT / "README.rst").read_text(encoding="utf-8"))}
     warnings = io.StringIO()
     html = renderer.render(packaged["long_description"], stream=warnings)
     assert html is not None, warnings.getvalue()
