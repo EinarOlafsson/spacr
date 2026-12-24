@@ -6,13 +6,13 @@
   "exclamation": 4,
   "first-person": 12,
   "idiom": 32,
-  "question": 128,
+  "question": 127,
   "second-person": 570
  },
  "by_surface": {
   "api": 1084,
   "cli": 9,
-  "docs": 233,
+  "docs": 232,
   "errors": 88,
   "generated": 25,
   "qt": 322,
@@ -212,7 +212,6 @@
   "docs/source/shortcuts_and_templates.rst|docs|second-person|5b519b9dee21": 1,
   "docs/source/shortcuts_and_templates.rst|docs|second-person|a7ee8c660946": 1,
   "docs/source/shortcuts_and_templates.rst|docs|second-person|abe997dbb255": 1,
-  "docs/source/system_requirements.rst|docs|question|7b738bcdf5da": 1,
   "docs/source/system_requirements.rst|docs|second-person|041885f2a51a": 1,
   "docs/source/system_requirements.rst|docs|second-person|943bdcd85d46": 1,
   "docs/source/table_workflows.rst|docs|banned-word|31aad093bed5": 1,

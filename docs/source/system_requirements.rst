@@ -181,6 +181,28 @@ and `Cellpose installation documentation
 <https://cellpose.readthedocs.io/en/latest/installation.html>`_ explain their
 backend requirements.
 
+Cellpose number format
+~~~~~~~~~~~~~~~~~~~~~~
+
+The setting ``mask_inference_precision`` chooses the number format of the
+Cellpose network: ``auto`` (default), ``bf16`` or ``fp32``. ``auto`` uses
+bfloat16 weights on a CUDA GPU and float32 weights on a CPU or a Mac.
+
+bfloat16 and float32 do not give pixel-identical masks. Measured on three
+5500 x 5500 fields with cpsam_v2, one field at a time:
+
+=====================================  ===============  ==================
+Measure                                Nuclei           Cells
+=====================================  ===============  ==================
+Object count, bf16 against fp32        +0.1 to +0.2 %   -0.1 %
+Matched-object IoU, 5th percentile     0.994            0.986 to 0.988
+Matched-object IoU, median             1.000            0.996
+Seconds per field, fp32 / bf16         52-54 / 34-49    70-88 / 54-74
+Peak GPU memory, fp32 / bf16           3.0 / 2.5 GB     10.6 / 10.1 GB
+=====================================  ===============  ==================
+
+A run records the format it used, and a resumed run refuses to mix the two.
+
 Intel's supported devices and OS combinations differ by generation. Check the
 `PyTorch XPU hardware table
 <https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html>`_ for the exact
