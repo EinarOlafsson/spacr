@@ -623,8 +623,8 @@ def train_cellpose(settings):
     base = (str(pinned_base) if pinned_base is not None
             else _resolve_training_base(settings['base_model']))
     print(f'Training starts from {base}')
-    from .accelerator import cellpose_kwargs
-    model = cp_models.CellposeModel(pretrained_model=base, **cellpose_kwargs(settings))
+    from .accelerator import apply_precision, cellpose_kwargs
+    model = cp_models.CellposeModel(pretrained_model=base, **apply_precision(cellpose_kwargs(), settings))
     try:
         preview = [image if image.ndim == 2 else image[0] for image in images[:_TRAIN_PREVIEW_N]]
         plot_cellpose_batch(preview, labels[:_TRAIN_PREVIEW_N])
@@ -739,14 +739,14 @@ def test_cellpose_model(settings):
 
     test_dataset = CellposeLazyDataset(test_image_files, test_label_files, settings, randomize=False, augment=False)
 
-    from .accelerator import cellpose_kwargs
+    from .accelerator import apply_precision, cellpose_kwargs
     from .model_zoo import _resolve_pinned_model_file
     from .run_journal import current_run
 
     pinned = _resolve_pinned_model_file(settings, 'model_path', kinds=('cellpose',))
     model_path = str(pinned) if pinned is not None else _resolve_training_base(settings['model_path'])
     model = cp_models.CellposeModel(
-        pretrained_model=model_path, **cellpose_kwargs(settings)
+        pretrained_model=model_path, **apply_precision(cellpose_kwargs(), settings)
     )
     active_run = current_run()
     if active_run is not None and os.path.isfile(model_path):
@@ -945,14 +945,14 @@ def apply_cellpose_model(settings):
     dummy_labels = [image_files[0]] * len(image_files)
     dataset = CellposeLazyDataset(image_files, dummy_labels, settings, randomize=False, augment=False)
 
-    from .accelerator import cellpose_kwargs
+    from .accelerator import apply_precision, cellpose_kwargs
     from .model_zoo import _resolve_pinned_model_file
     from .run_journal import current_run
 
     pinned = _resolve_pinned_model_file(settings, 'model_path', kinds=('cellpose',))
     model_path = str(pinned) if pinned is not None else _resolve_training_base(settings['model_path'])
     model = cp_models.CellposeModel(
-        pretrained_model=model_path, **cellpose_kwargs(settings)
+        pretrained_model=model_path, **apply_precision(cellpose_kwargs(), settings)
     )
     active_run = current_run()
     if active_run is not None and os.path.isfile(model_path):

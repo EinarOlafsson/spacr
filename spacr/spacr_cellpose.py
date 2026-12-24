@@ -422,12 +422,12 @@ def check_cellpose_models(settings):
     display(settings_df)
 
     cellpose_models = ['cpsam']
-    from .accelerator import cellpose_kwargs
+    from .accelerator import apply_precision, cellpose_kwargs
 
     for model_name in cellpose_models:
 
         model = cp_models.CellposeModel(pretrained_model=model_name,
-                                        **cellpose_kwargs(settings))
+                                        **apply_precision(cellpose_kwargs(), settings))
         print(f'Using {model_name}')
         generate_masks_from_imgs(src, model, model_name, settings['batch_size'], settings['diameter'], settings['CP_prob'], settings['flow_threshold'], settings['grayscale'], settings['save'], settings['normalize'], settings['channels'], settings['percentiles'], settings['invert'], settings['plot'], settings['resize'], settings['target_height'], settings['target_width'], settings['remove_background'], settings['background'], settings['Signal_to_noise'], settings['verbose'])
 
