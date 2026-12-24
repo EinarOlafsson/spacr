@@ -106,4 +106,19 @@ def test_keep_raw_off_deletes_the_tiles_of_a_verified_field(well):
     assert not list(__import__("pathlib").Path(settings["genotype_source"]).rglob("*.tif"))
 
 
+def test_the_converter_stores_a_processed_v2_run_in_images(well):
+    """A v2 run processed without the pixels: the converter reads its run
+    record under measurements/run/ and writes images/sbs.ome.zarr only."""
+    settings, db = well
+    _decode(settings, db, ops_sbs_store_pixels=False, output_layout="v2")
+    root = settings["dst_root"]
+    assert not os.path.exists(os.path.join(root, "images", "sbs.ome.zarr",
+                                           "spacr_commits.jsonl"))
+    report = ops_engine.sbs_to_zarr(root)
+    store = os.path.join(root, "images", "sbs.ome.zarr")
+    assert report["store"] == store and report["wells"]["A1"]["compared"] == 17
+    _same_planes(store, __import__("pathlib").Path(settings["genotype_source"]))
+    assert not os.path.exists(os.path.join(root, "sbs"))
+
+
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

@@ -1,0 +1,72 @@
+================================================================================
+LAYOUT V2 STAGE 2: SBS PIXELS IN images/sbs.ome.zarr, TEMPORARY FILES UNDER cache/, A REAL REORGANIZE
+================================================================================
+
+Lifecycle: new
+Status:    done
+Requested: 2026-12-24, maintainer (spaCR 1.6.0.2 list): "(a) SBS pixels written
+           into images/sbs.ome.zarr by the writers themselves, plus a sbs-to-zarr
+           converter for existing projects; (b) everything temporary/intermediate
+           goes under cache/; (c) the real reorganize command (moves an existing
+           v1/partial project into v2 in place, dry run by default, refuses on
+           conflicts, records what it moved, idempotent). Every writer through the
+           shared layout helper. Do NOT change Funk or PERISCOPE production output."
+Owner:     WS agent, train 1614
+Related:   812 (OPS standard layout), 983 (OME-Zarr), spacr/project_layout.py.
+
+--------------------------------------------------------------------------------
+WHAT THE STATE IS
+--------------------------------------------------------------------------------
+
+The v2 layout (images/, measurements/, settings/, logs/, reports/, cache/) and
+spacr/project_layout.py landed in the 1.6.0.1/1.6.0.2 "layout stage" commits
+(db30f5ad77 .. 12824a0797, 0c782264b0, d83f9c1d80, 71ae4ca498).
+
+(a) Already landed before this item: 8412113c64 and 8370974219. The OPS decode
+    writes every SBS cycle x channel plane into images/sbs.ome.zarr (v2) or
+    sbs/fov.ome.zarr (v1) through _sbs_store_fields (ops_sbs_store_pixels,
+    default on; ops_sbs_keep_raw default on); `spacr convert sbs-to-zarr` stores
+    a processed run. Path through Layout (_sbs_cells_folder). This item adds a
+    test of the converter on a processed v2 run.
+(b) OPS v2 working files were already under cache/ (fedd8a6dfc: decode.zarr,
+    tile_index, flatfield_build, decode spill; finish() removes cache/). This
+    item adds project_layout.cache_dir / release_cache_dir and routes the two
+    classic temporaries that still sat in the project: the volumetric TIFF
+    ingest staging folder (io._preprocess_volume_tiffs, was <src>/.spacr-volume-*)
+    and the per-worker tars of generate_dataset (was measurements/datasets/temp_tars).
+(c) reorganize already moved in place, refused on overwrite, and moved nothing
+    on a second call. This item makes it a dry run by default (function
+    dry_run=True; CLI moves only with --apply), lists conflicts in the dry run,
+    writes logs/reorganize/<UTC time>.json naming every moved file with its MD5,
+    and returns early on a finished project (no rewrite, no record). The lock
+    file beside a root OPS run file (.ops_<name>.lock) now moves with that file
+    to measurements/run/ or reports/ops/; before, it stayed at the root, which
+    made test_a_reorganized_v1_run_equals_a_native_v2_run fail on nightly 79e92fbab0.
+
+--------------------------------------------------------------------------------
+DECISIONS
+--------------------------------------------------------------------------------
+
+- Lock files stay beside the file they guard (fov.ome.zarr/.spacr_commits.jsonl.lock,
+  measurements/run/.ops_*.json.lock, wells/<w>/.ops_report.json.lock). finish()
+  deletes cache/ while another process of the same project may still hold a lock,
+  and an old-code process (the running PERISCOPE chain) would lock the old path:
+  moving them under cache/ would break mutual exclusion. reorganize moves a
+  lock only together with the file it guards.
+- phenotype_masks/mask_batch_plan.json and segmentation_batches.jsonl stay: they
+  are resume records of in-flight v2 runs.
+- Atomic-write temporaries (<target>.tmp, mkstemp beside the target) stay beside
+  the target: os.replace needs the same folder.
+
+--------------------------------------------------------------------------------
+HOW TO KNOW IT WORKED
+--------------------------------------------------------------------------------
+
+tests/test_reorganize_apply_record_idempotent.py, tests/test_v2_temporary_files_under_cache.py,
+tests/test_sbs_pixels_store.py and the existing reorganize/layout tests pass.
+
+--------------------------------------------------------------------------------
+NOTES
+--------------------------------------------------------------------------------
+
+2026-12-24: (c) reorganize dry run by default (--apply), conflicts listed, logs/reorganize/<UTC>.json, finished project untouched, root run-file locks follow their file. (b) project_layout.cache_dir/release_cache_dir; volumetric staging and generate_dataset temp tars under cache/ in v2. (a) was already on nightly; v2 converter test added. Funk/PERISCOPE OPS output unchanged. Open: none in this item.
