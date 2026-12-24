@@ -308,7 +308,7 @@ def label_sets(sources: Sequence[str], reference_dir: Any) -> Tuple[pd.DataFrame
         ``'missing'`` when no file was found (the source is then skipped and
         the legend says so).
     """
-    from .file_hash import file_hash
+    from .checkpoint import file_hash
     from .ops_reference import (REFERENCE_FILES, group_halves, reference_dirs,
                                 reference_file, reference_groups)
     from .tabular import read_table
@@ -893,7 +893,7 @@ def run_ops_image_umap(settings: Mapping[str, Any]) -> Dict[str, Any]:
     :raises ValueError: without ``ops_umap_profiles``, or with cells but no
         crop channels.
     """
-    from .file_hash import file_hash
+    from .checkpoint import file_hash
     from .tabular import write_table
 
     s = ops_umap_settings(settings)

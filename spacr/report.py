@@ -2828,13 +2828,9 @@ def _archive_authors(text: str) -> List[Tuple[str, str]]:
 
 def _archive_md5(path: Path) -> str:
     """The MD5 of a file's bytes, the checksum EMBL-EBI archives ask for."""
-    import hashlib
+    from .checkpoint import file_hash
 
-    digest = hashlib.md5()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return file_hash(path, "md5")
 
 
 def _archive_kv_text(rows: Sequence[Sequence[Any]]) -> str:

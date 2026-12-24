@@ -2,7 +2,8 @@
 ONE FUNCTION, ONE IMPLEMENTATION: DEDUPLICATION PHASE 1 (ITEM D1)
 ================================================================================
 Lifecycle: new
-Status:    phase 1 built on branch ws-dedup (2026-12-16); not pushed, not landed.
+Status:    phase 1 rebuilt on nightly and landed with train 1613 (2026-12-24);
+           the 13 decision clusters follow in the next commit.
 Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
            (newest) implementation is the single owner; other callers switch to
            it even if their output changes (a bug fix, listed here for the
@@ -26,8 +27,14 @@ TOOLS
 
 MERGED (owner <- former copies)
   1. NCC: spacr.stitch_core._ncc <- spacr.align._ncc (align imports the owner).
-  2. File hash: NEW spacr.file_hash.file_hash(path, algo="sha256", chunk=1 MiB)
-     <- ops_reference.file_md5/_sha256, cpg_cropped.file_md5,
+  2. File hash: spacr.checkpoint.file_hash(path, algo="sha256", chunk=1 MiB)
+     (in spacr.checkpoint, not a new module: AGENTS rule 8, and the
+     coverage workflow counts shipped modules). It also digests a folder
+     (a .zarr illumination model) by the rule illumination._file_sha256 used
+     on nightly since 2026-12-16: relative path, a zero byte, the bytes, in
+     sorted order. utils._file_sha256 keeps None for a folder.
+     <- project_layout._md5, report._archive_md5 (copies added on nightly
+     after 2026-12-16), ops_reference.file_md5/_sha256, cpg_cropped.file_md5,
      ops_run_infra.file_md5, gene_classes.file_md5, ops_cell_cycle._sha256,
      ops_scoring._sha256, architecture_training._sha256, power_ops._sha256,
      store._sha256, example_data._digest, embedder_bench._file_sha256,
@@ -54,7 +61,9 @@ MERGED (owner <- former copies)
      <- load_path of the Control chart, Feature explorer, Outliers, PCA,
      Tabulate and Trellis screens (hooks: _read_frame for the control chart's
      reader, _report_load_failure for the Outliers failure signal).
- 11. Screen job lifecycle: spacr.qt.screens._screen_jobs.ScreenJobs
+ 11. Screen job lifecycle: spacr.qt.bridge.ScreenJobs (moved from the
+     phase-1 module spacr/qt/screens/_screen_jobs.py into spacr.qt.bridge,
+     beside make_thread, so no module is added)
      (_run_job, _capture, _on_job_settled, _retire_finished_jobs, _retire_job,
      active_jobs) and StopJobsOnClose (closeEvent) <- copies in the Agreement,
      Align, Convert, Foreign, Image import, Report and Model compare screens.
@@ -70,12 +79,15 @@ MERGED (owner <- former copies)
  14. Store root attributes: spacr.image_store._store_spacr_attrs <-
      spacr.ops_field_store._root_attrs (now a call of the owner). The owner
      takes the ops_field_store rule for "attributes": null (no attributes).
+ 15. Project layout folders: spacr.project_layout._kept_or_v2 <- the bodies
+     of reports_dir and merged_dir (a v1 folder kept where it exists, else
+     the v2 place); both public functions stay and call it.
 
 RELEASE NOTES (what a user or caller can see change)
   - spacr.ops_reference.file_md5, spacr.cpg_cropped.file_md5,
     spacr.ops_run_infra.file_md5, spacr.gene_classes.file_md5: deprecated
     aliases for one release; they now warn (DeprecationWarning) and call
-    spacr.file_hash.file_hash(path, "md5"). Digests are unchanged.
+    spacr.checkpoint.file_hash(path, "md5"). Digests are unchanged.
   - spacr.qt.screens (Control chart, Feature explorer, Outliers, PCA, Tabulate,
     Trellis): "could not list tables" is now logged by the
     spacr.qt.screens.graph_builder logger instead of each screen's own logger.
@@ -123,7 +135,15 @@ KEPT APART (copies that behave differently; listed for a maintainer decision)
   - AppScreen.paintEvent / HomePage.paintEvent: identical bodies over
     different _page_fill_for_a_frame helpers; not in the phase-1 list.
 
+RELEASE NOTES (train 1613 additions)
+  - spacr.checkpoint.file_hash replaces the phase-1 spacr.file_hash module.
+
 OPEN
   - The Help search index (spacr/qt/help_api_index.py) is generated from the
-    API manifest; regenerate it when translations resume so spacr.file_hash
-    appears and the deprecated file_md5 entries read as deprecated.
+    API manifest; regenerate it when translations resume so
+    spacr.checkpoint.file_hash appears and the deprecated file_md5 entries
+    read as deprecated.
+  - Many inline hashlib digests in spacr/ (artifacts, attribution,
+    classifier_evaluation, core, io._volume_file_hash with its stat check,
+    _mask_workers, _segmentation_backends) were not part of the inventory's
+    clusters; a later sweep can route the plain ones to file_hash.

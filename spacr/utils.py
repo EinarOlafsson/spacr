@@ -6909,7 +6909,7 @@ def _file_md5(path):
     :param path: the file.
     :returns: the hex digest.
     """
-    from .file_hash import file_hash
+    from .checkpoint import file_hash
 
     return file_hash(path, "md5", 1 << 23)
 
@@ -10061,8 +10061,10 @@ def _file_sha256(path):
     :param path: the file.
     :returns: the hex digest, or None.
     """
-    from .file_hash import file_hash
+    from .checkpoint import file_hash
 
+    if os.path.isdir(path):
+        return None
     try:
         return file_hash(path)
     except OSError:

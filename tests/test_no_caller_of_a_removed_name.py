@@ -18,14 +18,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 REMOVED = (
-    ("spacr.ops_reference", "_sha256", "spacr.file_hash.file_hash"),
-    ("spacr.ops_cell_cycle", "_sha256", "spacr.file_hash.file_hash"),
-    ("spacr.ops_scoring", "_sha256", "spacr.file_hash.file_hash"),
-    ("spacr.architecture_training", "_sha256", "spacr.file_hash.file_hash"),
-    ("spacr.power_ops", "_sha256", "spacr.file_hash.file_hash"),
-    ("spacr.example_data", "_digest", "spacr.file_hash.file_hash"),
-    ("spacr.embedder_bench", "_file_sha256", "spacr.file_hash.file_hash"),
-    ("spacr.illumination", "_file_sha256", "spacr.file_hash.file_hash"),
+    ("spacr.ops_reference", "_sha256", "spacr.checkpoint.file_hash"),
+    ("spacr.ops_cell_cycle", "_sha256", "spacr.checkpoint.file_hash"),
+    ("spacr.ops_scoring", "_sha256", "spacr.checkpoint.file_hash"),
+    ("spacr.architecture_training", "_sha256", "spacr.checkpoint.file_hash"),
+    ("spacr.power_ops", "_sha256", "spacr.checkpoint.file_hash"),
+    ("spacr.example_data", "_digest", "spacr.checkpoint.file_hash"),
+    ("spacr.embedder_bench", "_file_sha256", "spacr.checkpoint.file_hash"),
+    ("spacr.illumination", "_file_sha256", "spacr.checkpoint.file_hash"),
     ("spacr.utils", "_union_find_root", "spacr.ops_objects._root"),
     ("spacr.plot", "_generate_mask_random_cmap", "spacr.plot.generate_mask_random_cmap"),
     ("spacr.utils", "_generate_mask_random_cmap", "spacr.plot.generate_mask_random_cmap"),

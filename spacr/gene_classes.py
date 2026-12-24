@@ -40,7 +40,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 import numpy as np
 import pandas as pd
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .gene_class_images import ARCHITECTURE_CATEGORY, TRAIN_ARCH_TOOLTIP, TRAIN_PROTOCOL_TOOLTIP
 
 #: Key the settings of this module are registered under.
@@ -204,14 +204,14 @@ def _text(path: Any) -> str:
 
 
 def file_md5(path: Any) -> str:
-    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+    """Deprecated alias of :func:`spacr.checkpoint.file_hash` with ``algo="md5"``.
 
     Kept for one release; call ``file_hash(path, "md5")`` instead.
 
     :param path: the file.
     :returns: the hex md5 digest.
     """
-    warnings.warn("spacr.gene_classes.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+    warnings.warn("spacr.gene_classes.file_md5 is deprecated; use spacr.checkpoint.file_hash(path, 'md5')",
                   DeprecationWarning, stacklevel=2)
     return file_hash(path, "md5")
 

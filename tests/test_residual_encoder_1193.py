@@ -21,7 +21,7 @@ from spacr import architecture_training as re1193  # noqa: E402
 from spacr.architecture_training import pretrain_encoder, prepare_batch  # noqa: E402
 from spacr.channel_models import ResidualAE, SpacrChannelViT, gaussian_hsic  # noqa: E402
 from spacr.tabular import write_parquet_batches  # noqa: E402
-from spacr.file_hash import file_hash  # noqa: E402
+from spacr.checkpoint import file_hash  # noqa: E402
 
 
 def _write(frame: pd.DataFrame, path) -> str:

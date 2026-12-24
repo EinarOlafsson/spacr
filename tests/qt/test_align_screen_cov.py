@@ -516,7 +516,7 @@ def inline_threaded_screen(qtbot, qt_theme_applied, monkeypatch):
     same ``_job_settled`` bound method, so everything asserted is the
     screen's own plumbing.
     """
-    from spacr.qt.screens import _screen_jobs as screen_mod
+    from spacr.qt import bridge as screen_mod
 
     def _fake_make_thread(fn, settings):
         worker = _InlineWorker(fn, settings)

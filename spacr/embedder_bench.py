@@ -53,7 +53,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .tabular import write_table
 
 LOG = logging.getLogger("spacr.embedder_bench")

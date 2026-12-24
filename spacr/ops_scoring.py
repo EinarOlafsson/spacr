@@ -30,7 +30,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 
 
 #: The pinned versions the reference tables were made with.

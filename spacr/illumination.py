@@ -139,7 +139,7 @@ from dataclasses import field as _dataclass_field
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .image_store import _read_stack
 
 from .errors import ConfigurationError

@@ -44,7 +44,7 @@ from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequ
 import numpy as np
 import pandas as pd
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 
 
 #: The seed of the CORUM complex split, fixed before any result was seen.
@@ -298,14 +298,14 @@ def positive_matrix(genes: Sequence[Any], pairs: Iterable[Tuple[str, str]]) -> n
 
 
 def file_md5(path: Any) -> str:
-    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+    """Deprecated alias of :func:`spacr.checkpoint.file_hash` with ``algo="md5"``.
 
     Kept for one release; call ``file_hash(path, "md5")`` instead.
 
     :param path: the file.
     :returns: the hex md5 digest.
     """
-    warnings.warn("spacr.ops_reference.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+    warnings.warn("spacr.ops_reference.file_md5 is deprecated; use spacr.checkpoint.file_hash(path, 'md5')",
                   DeprecationWarning, stacklevel=2)
     return file_hash(path, "md5")
 

@@ -26,7 +26,7 @@ import pandas as pd
 from .project_layout import run_file as _run_file
 from .project_layout import classic_dir as _layout_dir
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 
 
 CLASSES = ("interphase", "g2_prophase", "prometaphase", "metaphase", "ana_telo_cyto",

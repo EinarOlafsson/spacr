@@ -20,7 +20,7 @@ import pytest
 import tifffile
 
 from spacr import cpg_cropped as C
-from spacr.file_hash import file_hash
+from spacr.checkpoint import file_hash
 from spacr.ops_engine import run_ops
 
 PHENO = ["CorrDNA", "CorrPhalloidin", "CorrMito"]

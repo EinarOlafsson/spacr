@@ -19,7 +19,7 @@ pytest.importorskip("pyarrow")
 pytest.importorskip("tifffile")
 
 from spacr import ops_engine, ops_run_infra                          # noqa: E402
-from spacr.file_hash import file_hash                                    # noqa: E402
+from spacr.checkpoint import file_hash                                    # noqa: E402
 from tests.test_ops_phenotype_run_v2 import (                        # noqa: E402,F401
     PLATE, SETTINGS, _placed, _write_tiles, models)
 

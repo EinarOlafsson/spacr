@@ -54,7 +54,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import embeddings as _emb
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .embeddings import (CHANNEL_PER_CHANNEL, CHANNEL_POLICIES, CHANNEL_PROJECT,
                          EmbeddingError, EmbeddingResult, EmbeddingSpec, embed_array)
 from .ops_settings import EMBEDDER_DEFAULTS as _EMBEDDER_DEFAULTS

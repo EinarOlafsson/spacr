@@ -45,7 +45,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .power_simulate import rbeta_mean_variance, rdirichlet_stable, resolve_rng
 
 #: The control prefix of simulated NT cells.

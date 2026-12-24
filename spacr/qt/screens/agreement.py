@@ -71,7 +71,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import agreement as agree
-from ._screen_jobs import ScreenJobs, StopJobsOnClose
+from ..bridge import ScreenJobs, StopJobsOnClose
 from ..hidpi import scaled_for
 from ..theme import SPACING, active_palette
 from ..widgets import Divider

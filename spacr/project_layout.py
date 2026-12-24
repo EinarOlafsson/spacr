@@ -230,11 +230,22 @@ def reports_dir(project: Any) -> str:
 
     :param project: the project or run folder.
     """
+    return _kept_or_v2(project, (V1_RESULTS,), (REPORTS,))
+
+
+def _kept_or_v2(project: Any, v1: Tuple[str, ...], v2: Tuple[str, ...]) -> str:
+    """The ``v1`` folder of ``project`` where it exists or the project is not
+    ``v2``, otherwise its ``v2`` folder; joined to ``project`` as given.
+
+    :param project: the project folder.
+    :param v1: path parts of the ``v1`` folder below the project.
+    :param v2: path parts of the ``v2`` folder below the project.
+    """
     root = os.fspath(project)
-    old = os.path.join(root, V1_RESULTS)
+    old = os.path.join(root, *v1)
     if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
         return old
-    return os.path.join(root, REPORTS)
+    return os.path.join(root, *v2)
 
 
 #: The opt-in per-field ``.npy`` folder: ``merged`` at the project root in
@@ -252,11 +263,7 @@ def merged_dir(project: Any) -> str:
 
     :param project: the project folder.
     """
-    root = os.fspath(project)
-    old = os.path.join(root, MERGED)
-    if os.path.isdir(old) or not _is_v2_images(os.path.join(root, IMAGES)):
-        return old
-    return os.path.join(root, IMAGES, MERGED)
+    return _kept_or_v2(project, (MERGED,), (IMAGES, MERGED))
 
 
 #: The working folders of the classic modules (Mask, Measure, Crops and the
@@ -819,11 +826,9 @@ def _target(target: str, relative: str) -> str:
 
 def _md5(path: str) -> str:
     """The MD5 of one file, read in 1 MiB blocks."""
-    digest = hashlib.md5()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    from .checkpoint import file_hash
+
+    return file_hash(path, "md5")
 
 
 def _files(path: str) -> Iterator[str]:

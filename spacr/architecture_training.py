@@ -57,7 +57,7 @@ import pandas as pd
 import torch
 import torch.nn.functional as F
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .channel_models import (CHANNEL_ARCHITECTURES, CHANNEL_IMAGE_ARCHITECTURES, ChannelClassifier,
                              ChannelDINO, ChannelMAE, SpacrChannelViT, build_channel_model, default_stains)
 from .gene_class_images import ARCHITECTURE_CATEGORY, TRAIN_ARCH_TOOLTIP, TRAIN_PROTOCOL_TOOLTIP

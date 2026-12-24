@@ -17,6 +17,7 @@ import pytest
 pytest.importorskip("zarr")
 
 from spacr import illumination as ill
+from spacr.checkpoint import file_hash
 
 
 def _model():

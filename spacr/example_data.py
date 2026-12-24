@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .example_data_manifest import FILES
 
 #: Stable release tag that hosts the example assets across spaCR versions.

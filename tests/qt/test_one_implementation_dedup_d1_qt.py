@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtWidgets import QWidget  # noqa: E402
 
 from spacr.qt.screens import graph_builder as gb  # noqa: E402
-from spacr.qt.screens._screen_jobs import ScreenJobs, StopJobsOnClose  # noqa: E402
+from spacr.qt.bridge import ScreenJobs, StopJobsOnClose  # noqa: E402
 
 TABLE_SCREENS = {
     "control_chart": "ControlChartScreen",

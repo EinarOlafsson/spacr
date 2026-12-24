@@ -63,7 +63,7 @@ spacr.qt.preview_registry:_StackWatcher | spacr.qt.recipes:_StackWatcher | spacr
 spacr.qt.preview_registry:_StackWatcher.install_current | spacr.qt.recipes:_StackWatcher.install_current | spacr.qt.screens.map_barcodes:_StackWatcher.install_current
 spacr.qt.preview_registry:_insert_above_actions | spacr.qt.screens.map_barcodes:_insert_above_actions
 spacr.qt.resonance:NowPlaying | spacr.qt.sound_synth:Rendered | spacr.qt.widgets.gate_spec:Handle | spacr.run_dashboard.service:Operation
-spacr.qt.screens._screen_jobs:ScreenJobs._retire_job | spacr.qt.screens.plate_view:PlateViewScreen._retire_job
+spacr.qt.bridge:ScreenJobs._retire_job | spacr.qt.screens.plate_view:PlateViewScreen._retire_job
 spacr.qt.screens.agreement:AgreementScreen._on_worker_error_text | spacr.qt.screens.db_browser:DbBrowserScreen._on_worker_error_text
 spacr.qt.screens.agreement:AgreementScreen._prepare_table | spacr.qt.screens.model_compare:ModelCompareScreen._prepare_table
 spacr.qt.screens.agreement:AgreementScreen._set_status | spacr.qt.screens.align:AlignScreen._set_status | spacr.qt.screens.convert:ConvertScreen._set_status | spacr.qt.screens.db_browser:DbBrowserScreen._set_status | spacr.qt.screens.foreign:ForeignScreen._set_status | spacr.qt.screens.image_import:ImageImportScreen._set_status | spacr.qt.screens.model_compare:ModelCompareScreen._set_status | spacr.qt.screens.model_zoo:ModelZooScreen._set_status | spacr.qt.screens.plate_view:PlateViewScreen._set_status | spacr.qt.screens.report:ReportScreen._set_status | spacr.qt.screens.train_compare:TrainCompareScreen._set_status

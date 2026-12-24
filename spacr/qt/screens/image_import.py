@@ -82,7 +82,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import image_import as imp
-from ._screen_jobs import ScreenJobs
+from ..bridge import ScreenJobs
 from ..theme import SPACING, active_palette
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter

@@ -154,7 +154,7 @@ from typing import (
 
 import numpy as np
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from ._segmentation_backends import _SPECS as _BACKEND_SPECS
 from ._segmentation_backends import _BACKEND_NAMES as _SEGMENTATION_BACKEND_NAMES
 from .logging_util import _spacr_home

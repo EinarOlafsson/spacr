@@ -52,7 +52,7 @@ from .project_layout import classic_dir as _layout_dir
 from .project_layout import run_file as _run_file
 from .project_layout import reports_dir as _reports_dir
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 
 
 #: The archive verification modes ``ops_archive_verify`` may name.
@@ -292,7 +292,7 @@ def compare_tables(test, reference, *, rtol: float = 1e-4,
 
 
 def file_md5(path: Any, chunk: int = 1 << 22) -> str:
-    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+    """Deprecated alias of :func:`spacr.checkpoint.file_hash` with ``algo="md5"``.
 
     Kept for one release; call ``file_hash(path, "md5")`` instead.
 
@@ -300,7 +300,7 @@ def file_md5(path: Any, chunk: int = 1 << 22) -> str:
     :param chunk: bytes read at a time.
     :returns: the hex md5 digest.
     """
-    warnings.warn("spacr.ops_run_infra.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+    warnings.warn("spacr.ops_run_infra.file_md5 is deprecated; use spacr.checkpoint.file_hash(path, 'md5')",
                   DeprecationWarning, stacklevel=2)
     return file_hash(path, "md5", chunk)
 

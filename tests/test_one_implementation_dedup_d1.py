@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from spacr import stitch_core
-from spacr.file_hash import file_hash
+from spacr.checkpoint import file_hash
 
 
 def _ncc_inputs():
@@ -196,3 +196,17 @@ def test_both_store_attribute_readers_give_the_owner_answer(tmp_path, text, expe
     assert ops_field_store._root_attrs(str(store)) == expected
     assert image_store._store_spacr_attrs(tmp_path / "missing") == {}
     assert ops_field_store._root_attrs(str(tmp_path / "missing")) == {}
+
+
+def test_layout_and_archive_md5_are_the_owner_digest(blob):
+    from spacr import project_layout, report
+
+    assert project_layout._md5(str(blob)) == MD5
+    assert report._archive_md5(blob) == MD5
+
+
+def test_layout_folders_keep_the_v1_folder_or_go_to_v2(tmp_path):
+    from spacr import project_layout as pl
+
+    assert pl.reports_dir(str(tmp_path)) == str(tmp_path / pl.V1_RESULTS)
+    assert pl.merged_dir(str(tmp_path)) == str(tmp_path / pl.MERGED)

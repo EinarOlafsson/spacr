@@ -87,7 +87,7 @@ from ..widgets.toggle import Toggle
 
 from ... import model_compare as mc
 from ..bridge import make_thread
-from ._screen_jobs import ScreenJobs, StopJobsOnClose
+from ..bridge import ScreenJobs, StopJobsOnClose
 from ..hidpi import logical_size, scaled_for
 from ..theme import (RADIUS, SPACING, active_palette,
                      block_surface, ensure_widget_qss_applied,

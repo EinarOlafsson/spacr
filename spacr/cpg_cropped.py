@@ -46,7 +46,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from .file_hash import file_hash
+from .checkpoint import file_hash
 from .checkpoint import _atomic_json
 
 
@@ -171,7 +171,7 @@ def _tiff_header(path: str):
 
 
 def file_md5(path: Any, chunk: int = 1 << 22) -> str:
-    """Deprecated alias of :func:`spacr.file_hash.file_hash` with ``algo="md5"``.
+    """Deprecated alias of :func:`spacr.checkpoint.file_hash` with ``algo="md5"``.
 
     Kept for one release; call ``file_hash(path, "md5")`` instead.
 
@@ -179,7 +179,7 @@ def file_md5(path: Any, chunk: int = 1 << 22) -> str:
     :param chunk: bytes read at a time.
     :returns: the hex md5 digest.
     """
-    warnings.warn("spacr.cpg_cropped.file_md5 is deprecated; use spacr.file_hash.file_hash(path, 'md5')",
+    warnings.warn("spacr.cpg_cropped.file_md5 is deprecated; use spacr.checkpoint.file_hash(path, 'md5')",
                   DeprecationWarning, stacklevel=2)
     return file_hash(path, "md5", chunk)
 

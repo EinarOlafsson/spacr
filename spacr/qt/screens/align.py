@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 from ..widgets.toggle import Toggle
 
 from ... import align as align_mod
-from ._screen_jobs import ScreenJobs
+from ..bridge import ScreenJobs
 from ..i18n import tr
 from ..theme import SPACING, active_palette, make_transparent, paint_panel
 from ..widgets import Divider

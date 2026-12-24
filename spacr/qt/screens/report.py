@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
 
 from ... import report as rep
 from ..bridge import make_thread
-from ._screen_jobs import ScreenJobs
+from ..bridge import ScreenJobs
 from ..i18n import tr
 from ..theme import SPACING, active_palette
 from ..widgets import Divider

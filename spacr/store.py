@@ -178,7 +178,7 @@ def _now() -> str:
 
 def _sha256(path: str) -> str:
     """The sha256 of one file."""
-    from .file_hash import file_hash
+    from .checkpoint import file_hash
 
     return file_hash(path, "sha256", 8 * 2 ** 20)
 

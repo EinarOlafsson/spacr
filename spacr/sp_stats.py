@@ -4924,7 +4924,7 @@ def cross_screen_similarity(profiles_a, profiles_b, settings: Optional[Dict[str,
     import os
     import re
 
-    from .file_hash import file_hash
+    from .checkpoint import file_hash
     from .tabular import read_table
 
     options = {**CROSS_SCREEN_DEFAULTS, **(settings or {})}

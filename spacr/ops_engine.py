@@ -12132,7 +12132,7 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
         table_name = f"objects_{plate}_{channel}.parquet"
         write_table(table, os.path.join(folder, table_name), canonicalise=False)
         if own:
-            from .file_hash import file_hash
+            from .checkpoint import file_hash
 
             info["built_from"] = {**built_from, "table": {
                 "name": table_name, "rows": int(len(table)),
