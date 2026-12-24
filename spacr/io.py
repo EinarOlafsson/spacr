@@ -6,6 +6,8 @@ import os, re, json, sqlite3, torch, time, random, shutil, cv2, tarfile, glob, q
 from .project_layout import merged_dir as _layout_merged_dir
 from .project_layout import classic_project as _layout_project
 from .project_layout import classic_dir as _layout_dir
+from .project_layout import cache_dir as _layout_cache_dir
+from .project_layout import release_cache_dir as _layout_release_cache_dir
 from .project_layout import classic_sibling as _layout_sibling
 
 from . import _gc as gc
@@ -4750,7 +4752,8 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
     elif existing or any(os.path.exists(_layout_dir(src, name)) for name in ('masks',)) or os.path.exists(_layout_merged_dir(src)):
         raise ValueError('Existing outputs have no volumetric source receipt; use a fresh output folder')
     else:
-        staging = tempfile.mkdtemp(prefix='.spacr-volume-', dir=src)
+        staging = tempfile.mkdtemp(prefix='.spacr-volume-',
+                                   dir=_layout_cache_dir(src, v1=src))
         try:
             stacks = {}
             for stem, field in fields.items():
@@ -4793,8 +4796,7 @@ def _preprocess_volume_tiffs(settings, metadata_well_map=None):
                     pass
                 raise
         finally:
-            if os.path.isdir(staging):
-                shutil.rmtree(staging)
+            _layout_release_cache_dir(src, staging)
     print('Volumetric TIFF ingest preserves raw files and ZYX planes; normalizing one field at a time.')
     normalization = dict(settings, batch_size=1, randomize=False, plot=False)
     concatenate_and_normalize(stack_path, selected, np.float32, normalization)
@@ -8607,7 +8609,9 @@ def generate_dataset(settings=None):
         print(f"\nSaved {written} images to {tar_name}")
         return tar_name
 
-    temp_dir = os.path.join(dst, "temp_tars")
+    dataset_project = _layout_project(dst)
+    temp_dir = _layout_cache_dir(dataset_project, "temp_tars",
+                                 v1=os.path.join(dst, "temp_tars"))
     os.makedirs(temp_dir, exist_ok=True)
 
     num_procs = _tar_worker_count(settings, total_images, selected_paths)
@@ -8657,7 +8661,7 @@ def generate_dataset(settings=None):
                         written += 1
             os.remove(temp_tar_path)
 
-    shutil.rmtree(temp_dir)
+    _layout_release_cache_dir(dataset_project, temp_dir)
     if written == 0:
         raise RuntimeError(
             f"No image could be written to {tar_name}: none of the "

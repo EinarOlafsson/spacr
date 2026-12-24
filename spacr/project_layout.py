@@ -44,7 +44,7 @@ __all__ = [
     "V1", "V2", "LAYOUTS", "IMAGES", "MEASUREMENTS", "SETTINGS", "LOGS",
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
-    "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize", "REORGANIZE_RECORDS",
+    "requested", "start", "finish", "cache_dir", "release_cache_dir", "KEEP_CACHE_SETTING", "reorganize", "REORGANIZE_RECORDS",
     "merged_dir", "MERGED", "well_dir", "wells_dir", "WELLS", "run_file", "RUN_FOLDER", "REPORT_SUFFIXES", "reports_dir",
 ]
 
@@ -499,6 +499,52 @@ def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
     if not os.listdir(folder):
         os.rmdir(folder)
     return removed
+
+
+def cache_dir(project: Any, *parts: str, v1: Any = None) -> str:
+    """The working folder of a run that writes ``project``.
+
+    One place for the temporary files of every writer: ``<project>/cache/<parts>``
+    in a ``v2`` project, made when missing; in a ``v1`` project the folder
+    the writer used before, ``v1`` (``<project>/<parts>`` when None), not
+    made. :func:`release_cache_dir` removes it again.
+
+    :param project: the project folder.
+    :param parts: the subfolders under ``cache/``.
+    :param v1: the folder in a ``v1`` project.
+    :returns: the folder.
+    """
+    layout = Layout.of(project)
+    if not layout.is_v2:
+        return os.fspath(v1) if v1 is not None else layout.cache(*parts)
+    folder = layout.cache(*[str(p) for p in parts])
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def release_cache_dir(project: Any, path: Any) -> None:
+    """Remove the working folder ``path`` with its files, then each empty
+    folder above it up to and including ``<project>/cache``.
+
+    :param project: the project folder.
+    :param path: a folder from :func:`cache_dir`, or a folder inside it.
+    """
+    import shutil
+
+    target = os.path.abspath(os.fspath(path))
+    if os.path.isdir(target) and not os.path.islink(target):
+        shutil.rmtree(target)
+    elif os.path.lexists(target):
+        os.remove(target)
+    cache = os.path.join(_norm(project), CACHE)
+    parent = os.path.dirname(target)
+    while (parent == cache or parent.startswith(cache + os.sep)) and os.path.isdir(parent):
+        if os.listdir(parent):
+            break
+        os.rmdir(parent)
+        if parent == cache:
+            break
+        parent = os.path.dirname(parent)
 
 
 def start(project: Any, settings: Any = None, default: Optional[str] = None) -> "Layout":
