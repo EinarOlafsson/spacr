@@ -72,6 +72,7 @@
    "spacr/utils.py": 2,
    "spacr/well_set_training.py": 1
   },
+  "field_seam_ownership": {},
   "gpu_memory_cap": {
    "spacr/gene_graph.py": 1,
    "spacr/gene_knowledge.py": 1
@@ -179,6 +180,7 @@
   "phate_leiden": {
    "spacr/cluster_search.py": 5
   },
+  "point_object_ownership": {},
   "process_pool": {
    "spacr/crop_store.py": 1,
    "spacr/embeddings.py": 1,
@@ -188,7 +190,6 @@
   },
   "raster_decode": {
    "spacr/_mask_workers.py": 2,
-   "spacr/_merge_pairs.py": 1,
    "spacr/align.py": 3,
    "spacr/channel_sorting.py": 5,
    "spacr/convert.py": 3,
@@ -199,8 +200,6 @@
    "spacr/crops.py": 1,
    "spacr/deep_spacr.py": 1,
    "spacr/drop_classification.py": 1,
-   "spacr/foreign.py": 1,
-   "spacr/gene_class_images.py": 1,
    "spacr/illumination.py": 1,
    "spacr/image_colors.py": 1,
    "spacr/image_import.py": 1,
@@ -212,7 +211,7 @@
    "spacr/model_compare.py": 1,
    "spacr/napari_bridge.py": 1,
    "spacr/ops_decode.py": 1,
-   "spacr/ops_engine.py": 6,
+   "spacr/ops_engine.py": 5,
    "spacr/ops_image_umap.py": 1,
    "spacr/ops_large_sites.py": 4,
    "spacr/ops_prefix.py": 2,
@@ -234,8 +233,7 @@
    "spacr/scorecard.py": 1,
    "spacr/segmentation_uncertainty.py": 1,
    "spacr/timeflows_model.py": 3,
-   "spacr/timeflows_qc.py": 1,
-   "spacr/utils.py": 1
+   "spacr/timeflows_qc.py": 1
   },
   "robust_scale_constant": {
    "spacr/assay_panels.py": 1,
@@ -293,6 +291,7 @@
    "spacr/qt/synthetic.py": 1,
    "spacr/submodules.py": 2
   },
+  "tile_origin": {},
   "translation_registration": {
    "spacr/align.py": 1,
    "spacr/ops_engine.py": 2,
@@ -334,6 +333,7 @@
   "duckdb_connect": 1,
   "fdr_adjust": 0,
   "feature_standardise": 22,
+  "field_seam_ownership": 0,
   "gpu_memory_cap": 2,
   "label_pair_contingency": 0,
   "label_relabel_sequential": 1,
@@ -343,14 +343,16 @@
   "parquet_write": 8,
   "pca": 12,
   "phate_leiden": 5,
+  "point_object_ownership": 0,
   "process_pool": 5,
-  "raster_decode": 115,
+  "raster_decode": 110,
   "robust_scale_constant": 23,
   "small_object_removal": 0,
   "sqlite_connect": 28,
   "texture_haralick": 0,
   "thread_caps": 15,
   "tiff_write": 4,
+  "tile_origin": 0,
   "translation_registration": 4,
   "tvn_whitening": 6,
   "umap_tsne": 12,
