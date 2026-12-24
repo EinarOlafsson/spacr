@@ -1491,12 +1491,9 @@ def _with_inference_precision(model_kwargs, settings):
     :returns: a new dict.
     :raises ValueError: for any other value.
     """
-    value = str((settings or {}).get('mask_inference_precision') or 'auto').strip().lower()
-    if value == 'auto':
-        return dict(model_kwargs)
-    if value not in ('bf16', 'fp32'):
-        raise ValueError(f"mask_inference_precision must be auto, bf16 or fp32, got {value!r}")
-    return {**model_kwargs, 'use_bfloat16': value == 'bf16'}
+    from .accelerator import apply_precision
+
+    return apply_precision(model_kwargs, settings)
 
 
 def _mask_eval(model, x, *, site, settings=None, exact=None, **kwargs):

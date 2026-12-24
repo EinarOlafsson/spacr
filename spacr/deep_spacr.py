@@ -5362,8 +5362,11 @@ def _vs_default_segment(device: str = 'cpu'):
     """
     try:
         from cellpose import models as cp_models
-        model = cp_models.CellposeModel(pretrained_model='cpsam',
-                                        gpu=device != 'cpu')
+        from .accelerator import apply_precision
+
+        model = cp_models.CellposeModel(
+            pretrained_model='cpsam',
+            **apply_precision({'gpu': device != 'cpu'}))
     except Exception as exc:
         import logging
         logging.getLogger(__name__).warning(

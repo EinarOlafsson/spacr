@@ -38,3 +38,24 @@ npz written. Two parallel workers (mask_workers_per_gpu=2): see the 987b report.
 
 STILL ARCHIVE-BASED (987c): timelapse, volumetric and native Z/T fields, plot=True, and runs
 with an illumination or PSF session.
+
+
+================================================================================
+1.6.0.2 ONE CELLPOSE PRECISION SETTING, ONE HELPER (train 1612, 2026-12-24)
+================================================================================
+
+  - mask_inference_precision (auto, bf16, fp32) is now read in one place:
+    spacr.accelerator.cellpose_precision / apply_precision. cellpose_kwargs
+    takes the run settings and applies it, so Make Masks, OPS, plaque,
+    timelapse, training and testing, annotate and the model comparison all
+    build CellposeModel from it. object._with_inference_precision delegates.
+  - DECISION OPEN: auto is today's behaviour (bfloat16 weights on a CUDA GPU,
+    float32 on CPU and Mac). Making the default fp32 would change every GPU
+    mask of Funk and PERISCOPE, so the default stays auto
+    (accelerator.DEFAULT_CELLPOSE_PRECISION) and the four mask settings digests
+    are unchanged (tested). Flipping the default to fp32 is one constant plus
+    the OPS and Make Masks defaults, after the maintainer approves the change
+    of GPU masks and fp32-against-bf16 identity is shown.
+  - Not routed: the Cellpose 3 and Omnipose libraries in
+    _segmentation_backends have no bfloat16 weights.
+  - Tests: tests/test_cellpose_one_precision_1612.py.

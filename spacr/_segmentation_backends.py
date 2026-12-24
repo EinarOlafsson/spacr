@@ -4402,9 +4402,12 @@ class _CellposeDinoAdapter:
         self.ignored = set()
         self.translated = set()
         where = torch.device(device)
+        from .accelerator import apply_precision
+
         self._model = models_module.CellposeModel(
-            gpu=where.type != "cpu", pretrained_model=model, device=where,
-            use_bfloat16=where.type == "cuda")
+            **apply_precision(
+                {"gpu": where.type != "cpu", "pretrained_model": model,
+                 "device": where, "use_bfloat16": where.type == "cuda"}))
         backbone = str(getattr(self._model, "backbone", "") or "")
         if not backbone.startswith("dino"):
             raise ValueError(

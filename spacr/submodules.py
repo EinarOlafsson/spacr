@@ -624,7 +624,7 @@ def train_cellpose(settings):
             else _resolve_training_base(settings['base_model']))
     print(f'Training starts from {base}')
     from .accelerator import cellpose_kwargs
-    model = cp_models.CellposeModel(pretrained_model=base, **cellpose_kwargs())
+    model = cp_models.CellposeModel(pretrained_model=base, **cellpose_kwargs(settings))
     try:
         preview = [image if image.ndim == 2 else image[0] for image in images[:_TRAIN_PREVIEW_N]]
         plot_cellpose_batch(preview, labels[:_TRAIN_PREVIEW_N])
@@ -746,7 +746,7 @@ def test_cellpose_model(settings):
     pinned = _resolve_pinned_model_file(settings, 'model_path', kinds=('cellpose',))
     model_path = str(pinned) if pinned is not None else _resolve_training_base(settings['model_path'])
     model = cp_models.CellposeModel(
-        pretrained_model=model_path, **cellpose_kwargs()
+        pretrained_model=model_path, **cellpose_kwargs(settings)
     )
     active_run = current_run()
     if active_run is not None and os.path.isfile(model_path):
@@ -952,7 +952,7 @@ def apply_cellpose_model(settings):
     pinned = _resolve_pinned_model_file(settings, 'model_path', kinds=('cellpose',))
     model_path = str(pinned) if pinned is not None else _resolve_training_base(settings['model_path'])
     model = cp_models.CellposeModel(
-        pretrained_model=model_path, **cellpose_kwargs()
+        pretrained_model=model_path, **cellpose_kwargs(settings)
     )
     active_run = current_run()
     if active_run is not None and os.path.isfile(model_path):

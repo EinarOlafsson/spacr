@@ -773,7 +773,50 @@ def supports_bfloat16() -> bool:
     return resolve().bfloat16
 
 
-def cellpose_kwargs() -> dict:
+#: The values of ``mask_inference_precision``, the one Cellpose precision
+#: setting every module reads through :func:`apply_precision`.
+CELLPOSE_PRECISIONS = ("auto", "bf16", "fp32")
+
+#: What an unset ``mask_inference_precision`` means. ``auto`` is what every
+#: run used before the setting existed (bfloat16 weights on CUDA, float32
+#: elsewhere), so leaving it unset changes no mask.
+DEFAULT_CELLPOSE_PRECISION = "auto"
+
+
+def cellpose_precision(settings=None) -> str:
+    """The validated ``mask_inference_precision`` of ``settings``.
+
+    :param settings: run settings, or None for the default.
+    :returns: ``auto``, ``bf16`` or ``fp32``.
+    :raises ValueError: for any other value.
+    """
+    value = str((settings or {}).get("mask_inference_precision")
+                or DEFAULT_CELLPOSE_PRECISION).strip().lower()
+    if value not in CELLPOSE_PRECISIONS:
+        raise ValueError("mask_inference_precision must be auto, bf16 or "
+                         f"fp32, got {value!r}")
+    return value
+
+
+def apply_precision(model_kwargs, settings=None) -> dict:
+    """Apply ``mask_inference_precision`` to ``CellposeModel`` keyword arguments.
+
+    The one place the weight format of Cellpose is chosen from a setting:
+    ``auto`` leaves the keywords as the accelerator chose them, ``bf16`` and
+    ``fp32`` force ``use_bfloat16``.
+
+    :param model_kwargs: keywords for ``CellposeModel``.
+    :param settings: run settings, or None for the default.
+    :returns: a new dict.
+    :raises ValueError: for an invalid value.
+    """
+    value = cellpose_precision(settings)
+    if value == "auto":
+        return dict(model_kwargs)
+    return {**model_kwargs, "use_bfloat16": value == "bf16"}
+
+
+def cellpose_kwargs(settings=None) -> dict:
     """Consistent device and weight precision for ``CellposeModel`` inference.
 
     The three arguments must agree, so they are produced together here
@@ -803,6 +846,9 @@ def cellpose_kwargs() -> dict:
     Callers that pass ``device=None`` on purpose -- letting cellpose
     resolve it -- should take ``gpu`` and ``use_bfloat16`` from here and
     drop ``device``.
+
+    :param settings: run settings holding ``mask_inference_precision``; see
+        :func:`apply_precision`.
     """
     accelerator = resolve()
     if accelerator.kind == "mps":
@@ -812,7 +858,7 @@ def cellpose_kwargs() -> dict:
         kwargs["use_bfloat16"] = False
     elif accelerator.kind == "mps" and _physical_memory() >= _METAL_FP32_MIN_MEMORY:
         kwargs["use_bfloat16"] = False
-    return kwargs
+    return apply_precision(kwargs, settings)
 
 
 #: Unified memory from which Metal runs Cellpose in float32; see

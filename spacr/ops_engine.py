@@ -13049,7 +13049,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
 
         tile_setting = ("auto_vram" if _wants_auto_tiles(settings)
                         else _eval_tile_batch(settings, 0))
-        precision = str(settings.get("mask_inference_precision") or 'auto').strip().lower()
+        from .accelerator import cellpose_precision
+
+        precision = cellpose_precision(settings)
         mask_options = {
             "mask_eval_batch_size": tile_setting,
             "ops_ph_tile_batch": (_tile_override(settings, "ops_ph_tile_batch") or tile_setting),

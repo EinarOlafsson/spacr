@@ -1273,7 +1273,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                          'device': requested_device}
         if requested_device.type in ('cpu', 'mps'):
             model_options['use_bfloat16'] = False
-        base = models.CellposeModel(pretrained_model=args.base, **model_options)
+        from .accelerator import apply_precision
+
+        base = models.CellposeModel(pretrained_model=args.base,
+                                    **apply_precision(model_options))
         net = TimeflowsNet(CellposeSamFeatures(base.net))
         if args.init:
             net.load_state_dict(torch.load(args.init, map_location="cpu", weights_only=True),
