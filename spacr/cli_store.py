@@ -194,11 +194,19 @@ def build_parser() -> argparse.ArgumentParser:
                         help="print one machine-readable JSON document")
     reorganize = commands.add_parser(
         "reorganize",
-        help="move a project to the images/ + measurements/ layout, in place")
+        help="print the plan that moves a project to the six-folder layout "
+             "(images/, measurements/, settings/, logs/, reports/, cache/); "
+             "with --apply, move it in place")
     reorganize.add_argument("project", help="the project (run) folder")
-    reorganize.add_argument("--dry-run", action="store_true",
-                            help="print the full move plan with the MD5 of each file; "
-                                 "move nothing")
+    mode = reorganize.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true",
+                      help="print the full move plan with the MD5 of each file and "
+                           "the destinations that exist already; move nothing "
+                           "(the default)")
+    mode.add_argument("--apply", action="store_true",
+                      help="move the project; refused, with nothing moved, when a "
+                           "destination exists already; the moves are recorded in "
+                           "logs/reorganize/<UTC time>.json")
     reorganize.add_argument("--no-checksums", action="store_true",
                             help="list the plan without hashing the files")
     reorganize.add_argument("--json", action="store_true",
@@ -207,20 +215,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _reorganize(args) -> int:
-    """``spacr store reorganize``: move a project to the ``v2`` layout
-    (:func:`spacr.project_layout.reorganize`), or show the plan with ``--dry-run``."""
-    from .project_layout import format_plan, move_plan, reorganize
+    """``spacr store reorganize``: show the plan that moves a project to the
+    ``v2`` layout (the default), or move it with ``--apply``
+    (:func:`spacr.project_layout.reorganize`)."""
+    from .project_layout import format_plan, reorganize
 
     try:
-        if args.dry_run:
-            rows = move_plan(args.project, md5=not args.no_checksums)
-            return _emit(args, {"ok": True, "dry_run": True, "plan": rows},
-                         format_plan(rows).splitlines())
-        done = reorganize(args.project)
+        if not args.apply:
+            plan = reorganize(args.project, dry_run=True, md5=not args.no_checksums)
+            lines = format_plan(plan["plan"]).splitlines() + [""] + [
+                f"CONFLICT: {path} exists already" for path in plan["conflicts"]] + [
+                "dry run: nothing was moved; add --apply to move the project"]
+            return _emit(args, {"ok": True, "dry_run": True, "plan": plan["plan"],
+                                "conflicts": plan["conflicts"]}, lines)
+        done = reorganize(args.project, dry_run=False)
     except Exception as exc:
         return _fail(args, "reorganize", exc)
     lines = format_plan(done["plan"]).splitlines() + [
         "", f"moved {done['moved']} files; rewrote {len(done['patched'])} store parts"]
+    if done.get("record"):
+        lines.append(f"record: {done['record']}")
     for record, path in done.get("unmapped", []):
         print(f"WARNING: not rewritten: {path} in {record}", file=sys.stderr)
     return _emit(args, {"ok": True, "dry_run": False, **done}, lines)

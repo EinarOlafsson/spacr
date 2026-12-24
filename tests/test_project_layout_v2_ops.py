@@ -185,7 +185,7 @@ def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
 
     old, native = _run(tmp_path / "v1", "v1"), _run(tmp_path / "v2", "v2")
     images_before = _file_md5s(old / "fov.ome.zarr")
-    done = reorganize(old)
+    done = reorganize(old, dry_run=False)
     from spacr.store_seal import is_sealed
 
     assert is_sealed(str(old / "measurements"))
@@ -194,7 +194,9 @@ def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
     assert _file_md5s(old / "images" / "fov.ome.zarr") == images_before
     assert (old / "cache" / "tile_index").exists() and not (old / ".ops_tile_index").exists()
     skip = ("measurements", "cache")
-    mine = {k: v for k, v in _file_md5s(old).items() if k.split("/")[0] not in skip}
+    assert done["record"] and os.path.isfile(done["record"])
+    mine = {k: v for k, v in _file_md5s(old).items() if k.split("/")[0] not in skip
+            and not k.startswith("logs/reorganize/")}
     theirs = {k: v for k, v in _file_md5s(native).items() if k.split("/")[0] not in skip}
     assert sorted(mine) == sorted(theirs)
     differ = sorted(k for k in mine if mine[k] != theirs[k])
@@ -218,7 +220,7 @@ def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
         _crops_intact(str(old), plate, well,
                       str(old / "measurements"), done)
         for _path, plate, well, done in records)
-    assert reorganize(old)["moved"] == 0
+    assert reorganize(old, dry_run=False)["moved"] == 0
 
 
 #: Record fields that differ between any two runs (clocks, timings, hosts)

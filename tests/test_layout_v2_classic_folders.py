@@ -25,7 +25,7 @@ def test_reorganize_moves_each_routed_name_to_its_v2_place(tmp_path, name):
         (project / name).mkdir(parents=True)
         (project / name / "a.txt").write_text("x")
     assert pl.classic_dir(project, name) == str(project / name)
-    pl.reorganize(project)
+    pl.reorganize(project, dry_run=False)
     target = os.path.join(str(project), *pl._v2_parts(name))
     if name != "illumination":
         assert not (project / name).exists()
@@ -48,5 +48,5 @@ def test_classic_file_makes_the_folder_in_a_v2_project(tmp_path):
 def test_an_older_crop_root_stays_where_the_readers_look(tmp_path):
     project = tmp_path / "p"
     (project / "crops" / "plate=P1").mkdir(parents=True)
-    pl.reorganize(project)
+    pl.reorganize(project, dry_run=False)
     assert (project / "crops" / "plate=P1").is_dir()

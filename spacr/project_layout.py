@@ -44,7 +44,7 @@ __all__ = [
     "V1", "V2", "LAYOUTS", "IMAGES", "MEASUREMENTS", "SETTINGS", "LOGS",
     "REPORTS", "CACHE", "V2_IMAGE_STORES", "LEGACY_MAP", "Layout",
     "layout_of", "move_plan", "format_plan", "LAYOUT_SETTING", "DEFAULT_NEW",
-    "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize",
+    "requested", "start", "finish", "KEEP_CACHE_SETTING", "reorganize", "REORGANIZE_RECORDS",
     "merged_dir", "MERGED", "well_dir", "wells_dir", "WELLS", "run_file", "RUN_FOLDER", "REPORT_SUFFIXES", "reports_dir",
 ]
 
@@ -930,16 +930,26 @@ def move_plan(project: Any, *, md5: bool = True) -> List[Dict[str, Any]]:
     return rows
 
 
+def _guarded(name: str) -> str:
+    """The file a lock file ``.<name>.lock`` guards, or ``name`` itself."""
+    if name.startswith(".") and name.endswith(".lock") and len(name) > len("..lock"):
+        return name[1:-len(".lock")]
+    return name
+
+
 def _is_run_file(full: str, relative: str) -> bool:
     """True for a file an OPS run keeps at the root of a ``v1`` run folder
-    (:meth:`Layout.run_file` places it in ``v2``)."""
+    (:meth:`Layout.run_file` places it in ``v2``), or for the lock file
+    beside one, ``.<name>.lock``, which follows it."""
+    name = _guarded(relative)
     return ("/" not in relative and os.path.isfile(full)
-            and (relative.startswith("ops_") or relative == "illumination_md5.json"))
+            and (name.startswith("ops_") or name == "illumination_md5.json"))
 
 
 def _run_target(name: str) -> str:
-    """The ``v2`` place of a run file, relative (:meth:`Layout.run_file`)."""
-    if name.lower().endswith(REPORT_SUFFIXES):
+    """The ``v2`` place of a run file or of its lock file, relative
+    (:meth:`Layout.run_file`)."""
+    if _guarded(name).lower().endswith(REPORT_SUFFIXES):
         return f"{REPORTS}/ops/{name}"
     return f"{MEASUREMENTS}/{RUN_FOLDER}/{name}"
 
@@ -1295,8 +1305,75 @@ def _restamp_cuts(root: str, records) -> Dict[str, str]:
     return swaps
 
 
-def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
-    """Move a ``v1`` project to ``v2``, in place.
+#: The folder, under ``logs/``, of the records :func:`reorganize` writes.
+REORGANIZE_RECORDS = "reorganize"
+
+
+def _conflicts(root: str, plan: Mapping[str, str]) -> List[str]:
+    """The destinations of ``plan`` that exist already or that two sources
+    share, sorted; :func:`reorganize` refuses to move while any remain."""
+    counts: Dict[str, int] = {}
+    for destination in plan.values():
+        counts[destination] = counts.get(destination, 0) + 1
+    return sorted({d for d in plan.values() if os.path.lexists(d) or counts[d] > 1})
+
+
+def _file_plan(root: str, moving: List[Dict[str, Any]]) -> Dict[str, str]:
+    """``source file -> destination file`` of every entry that moves."""
+    plan: Dict[str, str] = {}
+    for row in moving:
+        plan.update(_destinations(root, row["source"], row["target"]))
+    return plan
+
+
+def _write_record(root: str, plan: Mapping[str, str], before: Mapping[str, str],
+                  done: Mapping[str, Any]) -> str:
+    """Write the record of one :func:`reorganize` that moved files.
+
+    :returns: the record, ``logs/reorganize/<UTC time>.json``: ``moved``
+        (``source``, ``target`` relative to the project and ``md5`` of each
+        file), ``entries`` (the plan rows that moved), ``patched``,
+        ``relinked``, ``unmapped`` and ``spacr_version``.
+    """
+    import json
+    import time
+
+    try:
+        from . import __version__ as version
+    except ImportError:
+        version = None
+    folder = os.path.join(Layout(root, V2).logs(), REORGANIZE_RECORDS)
+    os.makedirs(folder, exist_ok=True)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    path = os.path.join(folder, f"{stamp}.json")
+    count = 1
+    while os.path.lexists(path):
+        count += 1
+        path = os.path.join(folder, f"{stamp}_{count}.json")
+    record = {
+        "spacr_version": version,
+        "at_utc": stamp,
+        "moved": [{"source": os.path.relpath(src, root).replace(os.sep, "/"),
+                   "target": os.path.relpath(dst, root).replace(os.sep, "/"),
+                   "md5": before[src]} for src, dst in sorted(plan.items())],
+        "entries": [row for row in done["plan"] if row["action"] == "move"],
+        "patched": [os.path.relpath(p, root).replace(os.sep, "/") if os.path.isabs(str(p))
+                    else str(p) for p in done.get("patched") or ()],
+        "relinked": [os.path.relpath(p, root).replace(os.sep, "/") if os.path.isabs(str(p))
+                     else str(p) for p in done.get("relinked") or ()],
+        "unmapped": done.get("unmapped") or [],
+    }
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=1, default=str)
+    os.replace(temporary, path)
+    return path
+
+
+def reorganize(project: Any, *, dry_run: bool = True,
+               md5: Optional[bool] = None) -> Dict[str, Any]:
+    """Move a ``v1`` project to ``v2``, in place; with ``dry_run`` (the
+    default) only return the plan.
 
     Entries move with a rename on the same disk, never a copy: image
     stores into ``images/``, flat maps into the illumination store (moved,
@@ -1308,12 +1385,19 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
     rewritten in one store transaction. ``images/zarr.json`` marks the
     project ``v2`` last. Nothing is deleted: entries that stay (tables,
     per-well working files, records, exports) are listed with action
-    ``stay``. A second call finishes an interrupted one.
+    ``stay``. A call that moved files writes its record,
+    ``logs/reorganize/<UTC time>.json`` (:func:`_write_record`). A second
+    call finishes an interrupted one; on a finished project it moves,
+    rewrites and records nothing.
 
     :param project: the project folder.
-    :param dry_run: only return the plan.
+    :param dry_run: return the plan, with ``conflicts`` (destinations that
+        exist already), and change nothing; True by default.
+    :param md5: compute the MD5 of each file in the plan; None
+        computes them for a move only. A move checks them either way.
     :returns: ``{"plan": rows, "moved": files, "patched": parts,
-        "relinked": records, "unmapped": [[record, path], ...]}``. Paths are
+        "relinked": records, "unmapped": [[record, path], ...],
+        "conflicts": destinations, "record": path or None}``. Paths are
         matched under the project path as given, its real path and any
         prefix the records name that resolves to the same folder; a path
         into the project that none of these maps is listed under
@@ -1323,18 +1407,21 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
     :raises OSError: when a moved file's MD5 changed.
     """
     root = _norm(project)
-    rows = move_plan(root, md5=not dry_run)
+    rows = move_plan(root, md5=(not dry_run) if md5 is None else bool(md5))
     moving = [r for r in rows if r["action"] == "move"]
+    plan = _file_plan(root, moving)
+    conflicts = _conflicts(root, plan)
     if dry_run:
-        return {"plan": rows, "moved": 0, "patched": [], "relinked": []}
-    plan: Dict[str, str] = {}
-    for row in moving:
-        plan.update(_destinations(root, row["source"], row["target"]))
-    taken = sorted(dst for dst in plan.values() if os.path.lexists(dst))
-    clashes = sorted({d for d in plan.values() if list(plan.values()).count(d) > 1})
-    if taken or clashes:
-        raise FileExistsError(f"reorganize would overwrite {(taken or clashes)[0]}; "
+        return {"plan": rows, "moved": 0, "patched": [], "relinked": [], "unmapped": [],
+                "conflicts": [os.path.relpath(c, root) for c in conflicts], "record": None}
+    if conflicts:
+        raise FileExistsError(f"reorganize would overwrite {conflicts[0]}; "
                               "nothing was moved")
+    if not plan:
+        if not Layout.of(root).is_v2:
+            start(root, {LAYOUT_SETTING: V2})
+        return {"plan": rows, "moved": 0, "patched": [], "relinked": [], "unmapped": [],
+                "conflicts": [], "record": None}
     aliases = _root_aliases(root, _json_records(root, {}))
     records = _cut_records(root)
     intact = [path for path, plate, well, done in records
@@ -1379,8 +1466,10 @@ def reorganize(project: Any, *, dry_run: bool = False) -> Dict[str, Any]:
                       RuntimeWarning, stacklevel=2)
     start(root, {LAYOUT_SETTING: V2})
     _seal(Layout.of(root))
-    return {"plan": rows, "moved": len(plan), "patched": patched, "relinked": relinked,
-            "unmapped": [list(pair) for pair in unmapped]}
+    done = {"plan": rows, "moved": len(plan), "patched": patched, "relinked": relinked,
+            "unmapped": [list(pair) for pair in unmapped], "conflicts": []}
+    done["record"] = _write_record(root, plan, before, done)
+    return done
 
 
 def format_plan(rows: List[Dict[str, Any]]) -> str:

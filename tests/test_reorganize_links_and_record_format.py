@@ -54,7 +54,7 @@ def test_records_written_through_a_link_are_rewritten_either_way(tmp_path, call_
     link = tmp_path / "mnt2" / "CP257K"
     os.symlink(real, link)
     _write_like_ops_engine(real / "A1" / "ops_report.json", _report(link))
-    pl.reorganize(real if call_with == "real" else link)
+    pl.reorganize(real if call_with == "real" else link, dry_run=False)
     report = json.loads((real / "measurements" / "wells" / "A1" / "ops_report.json")
                         .read_text(encoding="utf-8"))
     assert report["images"] == str(link / "images" / "fov.ome.zarr")
@@ -69,7 +69,7 @@ def test_path_under_an_unknown_root_is_reported(tmp_path):
     gone = tmp_path / "gone_mount" / "CP257K"
     _write_like_ops_engine(real / "A1" / "ops_report.json", _report(gone))
     with pytest.warns(RuntimeWarning, match="could not rewrite"):
-        done = pl.reorganize(real)
+        done = pl.reorganize(real, dry_run=False)
     assert any(path == str(gone / "fov.ome.zarr") for _rec, path in done["unmapped"])
 
 
@@ -80,7 +80,7 @@ def test_cli_prints_unmapped_paths(tmp_path, capsys):
     _write_like_ops_engine(real / "A1" / "ops_report.json",
                            _report(tmp_path / "elsewhere" / "CP257K"))
     with pytest.warns(RuntimeWarning):
-        assert main(["reorganize", str(real)]) == 0
+        assert main(["reorganize", str(real), "--apply"]) == 0
     assert "WARNING: not rewritten" in capsys.readouterr().err
 
 
@@ -94,7 +94,7 @@ def test_rewritten_record_differs_only_in_path_strings(tmp_path, writer):
     else:  # crop_store spacr_commit.json: json.dumps(indent=1) + "\n"
         path.write_text(json.dumps(record, indent=1, default=str) + "\n", encoding="utf-8")
     before = path.read_text(encoding="utf-8")
-    pl.reorganize(real)
+    pl.reorganize(real, dry_run=False)
     after = (real / "measurements" / "wells" / "A1" / "ops_report.json").read_text(
         encoding="utf-8")
     assert after != before

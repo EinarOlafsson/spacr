@@ -74,7 +74,7 @@ def test_v1_reorganized_and_native_v2_measure_are_identical(tmp_path):
     _build(three, "v2")
     for project in (one, two, three):
         _merge(project, "ome-zarr")
-    pl.reorganize(two)
+    pl.reorganize(two, dry_run=False)
     assert not (two / "stack").exists() and (two / "images" / "stack").is_dir()
     for project in (one, two, three):
         _measure(project)
@@ -104,7 +104,7 @@ def test_v1_reorganized_and_native_v2_stored_crops_are_identical(tmp_path):
         if project is not two:
             _measure(project, crop_image_format="ome-zarr")
     _measure(two, crop_image_format="ome-zarr")
-    pl.reorganize(two)
+    pl.reorganize(two, dry_run=False)
     assert not (two / "crop.ome.zarr").exists()
     assert (three / "images" / "crops.ome.zarr").is_dir()
     assert (two / "images" / "crops.ome.zarr").is_dir()

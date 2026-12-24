@@ -42,7 +42,7 @@ def test_reorganize_places_v1_rescue_tables_with_no_unmapped_warning(tmp_path):
         path.write_bytes(b"{}")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = pl.reorganize(root)
+        out = pl.reorganize(root, dry_run=False)
     assert not out.get("unmapped")
     assert (root / "images" / "labels" / "rescue" / "A1.ome.zarr").is_dir()
     assert (root / "measurements" / "wells" / "A1" / "phenotype_rescue"

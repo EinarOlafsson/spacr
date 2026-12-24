@@ -193,7 +193,7 @@ def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     assert payload["dry_run"] and any(r["source"] == "fov.ome.zarr" for r in payload["plan"])
     assert (root / "fov.ome.zarr").is_dir() and not (root / "images").exists()
     staying = {r["source"] for r in payload["plan"] if r["action"] == "stay"}
-    assert main(["reorganize", str(root), "--json"]) == 0
+    assert main(["reorganize", str(root), "--apply", "--json"]) == 0
     done = json.loads(capsys.readouterr().out)
     assert done["moved"] > 0 and not done["dry_run"]
     assert pl.Layout.of(root).version == pl.V2
@@ -208,7 +208,7 @@ def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     assert (root / "cache" / "flatfield_build").is_dir() and (root / "reports" / "ops_report").is_dir()
     assert not any((root / n).exists() for n in ("sbs", "sbs_masks", "flatfield", "results", "A1"))
     assert (root / "measurements" / "wells" / "A1" / "phenotype_cells" / "site-1.parquet").is_file()
-    assert main(["reorganize", str(root), "--json"]) == 0
+    assert main(["reorganize", str(root), "--apply", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["moved"] == 0
 
 
@@ -217,7 +217,7 @@ def test_reorganize_refuses_to_overwrite_and_moves_nothing(tmp_path):
     (root / "images" / "crops.ome.zarr").mkdir(parents=True)
     (root / "images" / "crops.ome.zarr" / "zarr.json").write_bytes(b"{}")
     with pytest.raises(FileExistsError):
-        pl.reorganize(root)
+        pl.reorganize(root, dry_run=False)
     assert (root / "fov.ome.zarr").is_dir() and (root / "crop.ome.zarr").is_dir()
 
 
@@ -326,7 +326,7 @@ def test_reorganize_moves_merged_under_images(tmp_path):
     (old / "merged").mkdir(parents=True)
     (old / "merged" / "p_A1_1.npy").write_bytes(b"x")
     (old / "fov.ome.zarr").mkdir()
-    pl.reorganize(str(old))
+    pl.reorganize(str(old), dry_run=False)
     assert (old / "images" / "merged" / "p_A1_1.npy").read_bytes() == b"x"
     assert not (old / "merged").exists()
     assert pl.merged_dir(str(old)) == os.path.join(str(old), "images", "merged")

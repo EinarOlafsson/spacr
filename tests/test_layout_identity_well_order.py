@@ -45,6 +45,6 @@ def test_a_reorganized_run_reads_its_wells_in_the_old_order(tmp_path):
     v1 = _project(tmp_path / "old", pl.V1)
     (tmp_path / "old" / "fov.ome.zarr").mkdir()
     before = _order(v1)
-    pl.reorganize(v1)
+    pl.reorganize(v1, dry_run=False)
     assert pl.Layout.of(v1).version == pl.V2
     assert _order(v1) == before

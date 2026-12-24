@@ -52,7 +52,7 @@ def test_v1_reorganized_and_native_v2_masks_are_identical(plate, fake_cellpose, 
     assert (three / "logs" / "segmentation_batches.jsonl").is_file()
     assert (three / "measurements" / "artifacts.db").is_file()
     assert (one / "segmentation_batches.jsonl").is_file() and (one / "artifacts.db").is_file()
-    pl.reorganize(two)
+    pl.reorganize(two, dry_run=False)
     assert not (two / "orig").exists() and (two / "images" / "orig").is_dir()
     assert not (two / "segmentation_batches.jsonl").exists()
     assert not (two / "artifacts.db").exists()
