@@ -1,0 +1,46 @@
+================================================================================
+CPG_CROPPED: THE OBJECTS WEIGHTS CHECK REFUSED OBJECTS THAT PREFIX_DECODE MAKES
+================================================================================
+
+Lifecycle: new
+Status:    done
+Requested: 2026-12-24. On the PERISCOPE re-run CP186C W3 was refused: "its
+           sbs_nuclei masks ... record no Cellpose weights or no mask settings ...
+           Add the phase that makes them (objects)".
+Owner:     WS "spacr work"
+Related:   958, 1056 (_check_objects_weights), 1221 (cpg_full.store_calls),
+           1228 (merge writer).
+
+PREMISE CHECKED IN THE CODE (confirmed)
+On ops_layout cpg_cropped there is no objects phase. cpg_full.Prepared.store_calls
+(cpg_full.py:303-371) writes ops_objects from the stored phenotype masks (object_id =
+site*OBJECT_ID_STEP + label), replacing the well's rows on every prefix_decode
+(cpg_full.py:369, _replace_well_rows). The rows carry the provenance of ph_nuclei
+and ph_cells, which the check still verifies.
+
+WHY CP186B W2 PASSED AND CP186C W3 FAILED (read only, periscope_spacr)
+The extra top-level "ph_fields" key of CP186C W3 is not the cause: the check reads
+only provenance_log.jsonl, ops_report.json "provenance" and the mask stores. Both
+wells record cellpose_models ph_nuclei and ph_cells and no sbs_nuclei, so both would
+be refused as soon as ops_objects rows of the well exist before the run. CP186C W3
+had them from an earlier prefix_decode (report 2026-12-22, no provenance log); the
+CP186B W2 re-run started without rows (its report and log are 2026-12-23, after
+1228). Inferred from the files; the run phases are not recorded.
+
+WHAT CHANGED (ops_engine._check_objects_weights)
+- Scoped to ops_layout cpg_cropped with prefix_decode in the run: the sbs_nuclei
+  role is not held to an sbs record; prefix_decode counts as a reader of the
+  phenotype roles, so ph_nuclei and ph_cells are checked.
+- Returns what it did not hold to a record, and run_ops writes it to the well's
+  ops_report.json as mask_provenance_waived through the 1228 merge writer
+  (removed when a later run waives nothing): role, reason
+  (made_by_prefix_decode, checked_instead, objects) and, whenever
+  ops_reuse_unprovenanced_objects causes a reuse, role, reason and the objects
+  (sbs_nuclei) or fields (ph roles) reused.
+
+TESTS (tests/test_per_plate_merge_1231.py; failed on origin/nightly)
+  test_prefix_decode_makes_the_sbs_nuclei_on_a_cropped_plate_and_it_is_recorded
+  test_the_waiver_is_only_for_the_cropped_layout
+  test_a_cropped_decode_still_checks_the_phenotype_masks
+  test_reusing_unprovenanced_objects_is_recorded_with_their_count
+  test_the_waiver_reaches_the_well_report_and_leaves_it_when_no_longer_made

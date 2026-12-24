@@ -3726,9 +3726,20 @@ def _stored_masks_exist(db: str, plate: str, destination: str, well: str,
             and bool(_ph_mask_paths(destination, plate, well, settings)))
 
 
+def _stored_mask_count(db: str, plate: str, destination: str, well: str, role: str,
+                       settings: Mapping[str, Any]) -> Dict[str, int]:
+    """The stored masks of one role a well holds: ``objects`` for ``sbs_nuclei``, else ``fields`` (item 1232)."""
+    if role == "sbs_nuclei":
+        rows = _well_rows(db, "ops_objects", plate, well)
+        return {"objects": 0 if rows is None else int(len(rows))}
+    if role in ("ph_nuclei", "ph_cells"):
+        return {"fields": len(_ph_mask_paths(destination, plate, well, settings))}
+    return {}
+
+
 def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
                            destination: str, well: str,
-                           phases: Sequence[str]) -> None:
+                           phases: Sequence[str]) -> Dict[str, Any]:
     """Refuse stored masks this run did not make and cannot match (items 958, 1056).
 
     The one check for every role (``sbs_nuclei``, ``sbs_cells``, ``ph_nuclei``,
@@ -3736,7 +3747,14 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
     the weights md5 of each role and the digest of its mask-relevant
     settings (:func:`_mask_settings_digest`) equal what the masks were made
     with, as ``ops_report.json`` records them. A role whose own phase is in
-    the run is made again and is not checked. A record whose maker could not
+    the run is made again and is not checked. On ``ops_layout``
+    ``'cpg_cropped'`` there is no ``objects`` phase: ``prefix_decode``
+    writes the ``sbs_nuclei`` rows of ``ops_objects`` from the phenotype
+    masks (:meth:`spacr.cpg_full.Prepared.store_calls`, item 1232), so those
+    rows carry the provenance of ``ph_nuclei`` and ``ph_cells``. A run that
+    contains ``prefix_decode`` there checks the two phenotype roles, as for a
+    reader of their masks, and requires no ``sbs_nuclei`` record.
+    A record whose maker could not
     hash the weights (md5 None: they were not on that machine) matches a run
     that cannot hash them either, and the settings digest still decides;
     masks recording no md5 while this run resolves one stay unprovenanced.
@@ -3749,12 +3767,32 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
     :param destination: the run folder.
     :param well: the well name.
     :param phases: the phases of this run.
+    :returns: the roles this check did not hold to a recorded weights md5 and
+        settings digest, each as ``{"reason", "objects" or "fields", ...}``:
+        ``sbs_nuclei`` on ``'cpg_cropped'`` (reason ``made_by_prefix_decode``,
+        ``checked_instead`` the phenotype roles, ``objects`` the rows of
+        ``ops_objects``) and any role reused because
+        ``ops_reuse_unprovenanced_objects`` is on (``objects`` or, for the
+        phenotype roles, ``fields``). The run writes it to the well's
+        ``ops_report.json`` as ``mask_provenance_waived``.
     :raises ValueError: when a phase that reads a role stored masks is in
         the run, the well has them, and they record other weights or other
         mask settings than this run resolves, or record none and
         ``ops_reuse_unprovenanced_objects`` is off.
     """
+    waived: Dict[str, Any] = {}
+    cropped = (str(settings.get("ops_layout") or "tiles") == "cpg_cropped"
+               and "prefix_decode" in phases)
     for role, (maker, readers) in _MASK_CONSUMERS.items():
+        if cropped and role == "sbs_nuclei":
+            if _stored_masks_exist(db, plate, destination, well, role, settings):
+                waived[role] = {"reason": "made_by_prefix_decode",
+                                "checked_instead": ["ph_nuclei", "ph_cells"],
+                                **_stored_mask_count(db, plate, destination, well, role,
+                                                     settings)}
+            continue
+        if cropped and role.startswith("ph"):
+            readers = (*readers, "prefix_decode")
         if maker in phases or not any(p in phases for p in readers):
             continue
         if role.startswith("sbs") and not any(
@@ -3780,6 +3818,9 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
             if bool(ops_setting(settings, "ops_reuse_unprovenanced_objects")):
                 _say(f"{well}: the {role} masks record no weights or mask settings; "
                      "reused because ops_reuse_unprovenanced_objects is on")
+                waived[role] = {"reason": "ops_reuse_unprovenanced_objects",
+                                **_stored_mask_count(db, plate, destination, well, role,
+                                                     settings)}
                 continue
             raise ValueError(
                 f"well {well}: its {role} masks in {db} record no Cellpose weights or "
@@ -3801,6 +3842,7 @@ def _check_objects_weights(settings: Mapping[str, Any], db: str, plate: str,
                 f"than this run resolves (recorded in {source}); changed: "
                 f"{', '.join(changed) or 'unknown'}. Add the {maker} phase to this run "
                 "so the masks are made again.")
+    return waived
 
 
 def _cellpose_default_weights(version: Any) -> Optional[str]:
@@ -28897,7 +28939,11 @@ def run_ops(settings: Mapping[str, Any], *,
                 entry for entry in earlier_ignored or () if entry["source"] not in aside]
         elif earlier_ignored:
             report["ignored_subfolders"] = earlier_ignored
-        _check_objects_weights(settings, db, plate, destination, well, phases)
+        waived = _check_objects_weights(settings, db, plate, destination, well, phases)
+        if waived:
+            report["mask_provenance_waived"] = waived
+        else:
+            report.pop("mask_provenance_waived", None)
         well_acquisitions = {name: tiles for name, tiles in (
             ("sbs", index.get(well) if sequencing and not tile_free else None),
             ("phenotype", phenotype_index.get(well) if wants_tiles else None)) if tiles}
