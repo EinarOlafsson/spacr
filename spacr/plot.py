@@ -9835,31 +9835,26 @@ def volcano_plot(
     """
 
     def _read_table_auto(path: str) -> pd.DataFrame:
-        """Read Excel or delimited text, sniffing comma versus tab as fallback."""
-        lower = path.lower()
+        """Read the table with :func:`spacr.tabular.read_table`, columns as written.
 
-        if lower.endswith((".xls", ".xlsx")):
-            try:
-                return pd.read_excel(path, sheet_name=sheet_name)
-            except ImportError as e:
-                raise ImportError(
-                    "Reading Excel requires an engine.\n"
-                    "For .xlsx: pip install openpyxl\n"
-                    "For .xls:  pip install xlrd\n"
-                ) from e
+        Excel reads ``sheet_name``; a ``.txt`` has its separator sniffed; a
+        suffix that names no table format raises
+        :class:`spacr.tabular.TabularFormatError`.
+        """
+        from .tabular import read_table, table_format
 
-        if lower.endswith((".tsv", ".tab")):
-            return pd.read_csv(path, sep="\t")
-
-        if lower.endswith(".csv"):
-            return pd.read_csv(path)
-
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            head = f.read(4096)
-        comma = head.count(",")
-        tab = head.count("\t")
-        sep = "\t" if tab > comma else ","
-        return pd.read_csv(path, sep=sep)
+        options = {}
+        if table_format(path) == "excel":
+            options["sheet_name"] = sheet_name
+        try:
+            return read_table(path, canonicalise=False, report=None,
+                              repair_plate_ids=False, **options)
+        except ImportError as e:
+            raise ImportError(
+                "Reading Excel requires an engine.\n"
+                "For .xlsx: pip install openpyxl\n"
+                "For .xls:  pip install xlrd\n"
+            ) from e
 
     def _as_numeric(s: pd.Series, colname: str) -> np.ndarray:
         """Coerce a column to floats, refusing an entirely nonnumeric result."""

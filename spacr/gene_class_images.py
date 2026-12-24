@@ -37,7 +37,6 @@ settings of :mod:`spacr.gene_classes` (``ml_model='image'``).
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 import os
@@ -152,19 +151,21 @@ def _cap_sample(g: pd.DataFrame, cap: int) -> pd.DataFrame:
 def read_shard_crop(path: str, offset: int, size: int, handles: Dict[str, int]) -> np.ndarray:
     """Read one TIFF crop from a tar shard by byte offset.
 
+    The bytes are decoded by :func:`spacr.ops_run_infra._decode_crop`, the
+    crop decoder of the OPS run, and only the image is returned.
+
     :param path: the shard.
     :param offset: byte offset of the crop's data.
     :param size: its length in bytes.
     :param handles: open file descriptors by path, filled on first use.
     :returns: the crop array, channels first.
     """
-    import tifffile
+    from .ops_run_infra import _decode_crop
 
     fd = handles.get(path)
     if fd is None:
         fd = handles[path] = os.open(path, os.O_RDONLY)
-    with tifffile.TiffFile(io.BytesIO(os.pread(fd, size, offset))) as t:
-        return t.series[0].asarray()
+    return _decode_crop(os.pread(fd, size, offset))[0]
 
 
 class OpsCropDataset:

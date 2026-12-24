@@ -884,7 +884,6 @@ def test_overlay_importance_proportion_and_venn_outputs(request, helper, expecte
     _format_row(".tsv", _write_tab),
     _format_row(".tab", _write_tab),
     _format_row(".txt", _write_comma),     # delimiter sniffed: comma
-    _format_row(".dat", _write_tab),       # delimiter sniffed: tab
     pytest.param(_case_volcano_plot_reads_excel_sheet_by_name, (6, 2),
                  id="reads-excel-sheet-by-name"),
     pytest.param(_case_volcano_plot_drops_nan_rows, (4, 2), id="drops-nan-rows"),
@@ -981,3 +980,16 @@ def test_volcano_plot_refuses_by_name(request, helper, error, fragments):
     raised = _call(request, helper)
     observed = (type(raised), tuple(f for f in fragments if f in str(raised)))
     assert observed == (error, fragments)
+
+
+def test_volcano_plot_refuses_a_suffix_that_names_no_table_format(tmp_path):
+    """Item D1: the volcano reads with spacr.tabular.read_table, which names
+    the formats it knows instead of guessing a separator for ``.dat``."""
+    from spacr.plot import volcano_plot
+    from spacr.tabular import TabularFormatError
+
+    path = tmp_path / "table.dat"
+    _write_tab(_volcano_df(), path)
+    with pytest.raises(TabularFormatError):
+        volcano_plot(str(path), fold_change_col="fc", p_value_col="p", show=False)
+

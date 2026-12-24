@@ -561,9 +561,8 @@ class NuclearIlluminationField(IlluminationField):
         """Correct a whole field, channel by channel, in float32.
 
         A restored channel is ``(observed - b) / flatfield + b``, computed
-        in the same order and dtype as
-        :func:`spacr.ops_flatfield.correct_field`, so the two give the same
-        float32 pixels for the same map. Any other channel is
+        by :func:`spacr.ops_flatfield.correct_field`, the OPS correction, so
+        the two give the same float32 pixels for the same map. Any other channel is
         ``(observed - dark) * (1 / flatfield)``, as for every other field.
 
         :param array: ``(Y, X, C)`` or ``(Z, Y, X, C)`` intensities, one
@@ -572,13 +571,17 @@ class NuclearIlluminationField(IlluminationField):
         :returns: the corrected float32 array, in ``array``'s shape.
         :raises IlluminationError: when the model does not cover a channel.
         """
+        from .ops_flatfield import correct_field
+
         out = np.asarray(array).astype(np.float32)
         for index, channel in enumerate(int(c) for c in channels):
             position = self.index_of(channel)
             plane = self.flatfield[position]
             offset = self.dark[position]
             if self._restored(channel):
-                out[..., index] = (out[..., index] - offset) / plane + offset
+                out[..., index] = correct_field(
+                    out[..., index:index + 1], {channel: plane},
+                    {channel: offset}, [channel])[..., 0]
             else:
                 out[..., index] = (out[..., index] - offset) * (1.0 / plane)
         return out

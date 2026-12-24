@@ -53,18 +53,13 @@ def _channels_last(array: np.ndarray) -> np.ndarray:
 
 
 def _read_image(path: str) -> np.ndarray:
-    """Read a ``.npy``, ``.tif`` or ``.png`` image as ``(H, W, C)`` with its own dtype."""
-    low = path.lower()
-    if low.endswith(".npy"):
-        return _channels_last(np.load(path))
-    if low.endswith((".tif", ".tiff")):
-        import tifffile
+    """Read a ``.npy``, ``.tif`` or ``.png`` image as ``(H, W, C)`` with its own dtype.
 
-        return _channels_last(tifffile.imread(path))
-    from PIL import Image
+    The pixels come from :func:`spacr.image_store.read_image`.
+    """
+    from .image_store import read_image
 
-    with Image.open(path) as handle:
-        return _channels_last(np.asarray(handle))
+    return _channels_last(read_image(path))
 
 
 def _mask_files(folder: str) -> List[str]:

@@ -454,14 +454,20 @@ from .tiff_io import write_tiff
 
 
 def _load_image(filepath):
-    """Load a .tif or .npy image."""
+    """Load a .tif or .npy image through :func:`spacr.image_store.read_image`.
+
+    A TIFF is read under :func:`spacr.raw_integrity.strict_tiff_read`. Any
+    other suffix gives None.
+    """
+    from .image_store import read_image
+
     ext = os.path.splitext(filepath)[1].lower()
     if ext == '.npy':
-        return np.load(filepath)
+        return read_image(filepath)
     elif ext in ('.tif', '.tiff'):
         from .raw_integrity import strict_tiff_read
 
-        return strict_tiff_read(filepath, lambda: tifffile.imread(filepath))
+        return strict_tiff_read(filepath, lambda: read_image(filepath))
     return None
 
 

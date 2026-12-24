@@ -2262,10 +2262,13 @@ class ImportResult:
 
 
 def _imread(path: str) -> np.ndarray:
-    """Read one converted TIFF back. Split out so tests can make it fail."""
-    import tifffile
+    """Read one converted TIFF back with :func:`spacr.image_store.read_image`.
 
-    return np.asarray(tifffile.imread(path))
+    Split out so tests can make it fail.
+    """
+    from .image_store import read_image
+
+    return np.asarray(read_image(path))
 
 
 def _save_npy(path: str, array: np.ndarray) -> str:

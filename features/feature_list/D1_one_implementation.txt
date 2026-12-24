@@ -2,8 +2,10 @@
 ONE FUNCTION, ONE IMPLEMENTATION: DEDUPLICATION PHASE 1 (ITEM D1)
 ================================================================================
 Lifecycle: new
-Status:    phase 1 rebuilt on nightly and landed with train 1613 (2026-12-24);
-           the 13 decision clusters follow in the next commit.
+Status:    phase 1 rebuilt on nightly and landed with train 1613 (nightly
+           79e92fbab0, 2026-12-24); then five of the 13 decision clusters
+           (1 and 3 in part, 2 already merged, 10, 11); eight open, listed
+           under DECISION CLUSTERS.
 Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
            (newest) implementation is the single owner; other callers switch to
            it even if their output changes (a bug fix, listed here for the
@@ -135,7 +137,88 @@ KEPT APART (copies that behave differently; listed for a maintainer decision)
   - AppScreen.paintEvent / HomePage.paintEvent: identical bodies over
     different _page_fill_for_a_frame helpers; not in the phase-1 list.
 
+DECISION CLUSTERS (the 13 of the 2026-12-16 inventory; OPS/newest owns each)
+Done in train 1613 (tests/test_one_implementation_dedup_d1_decisions.py runs
+every changed caller and checks the old reader body is gone):
+  1. Read image (part): owner spacr.image_store.read_image for the readers
+     of the same files. utils._load_image (npy, tif under strict_tiff_read),
+     foreign._imread (test seam kept), _merge_pairs._read_image (keeps
+     _channels_last; its folder listing admits only npy/tif/png, the
+     owner's suffixes). Outputs unchanged. Left as they are: the three OPS
+     readers (ops_engine._load_tiff strict raw read, image_store.read_image,
+     ops_engine._st_load_image pyramid/max-projection/PNG as float) differ
+     from each other, and merging them changes OPS output; napari_bridge.
+     read_image reads any PIL format (jpg, bmp), which the owner refuses;
+     io/utils/mask_engine/image_colors readers are other operations (RGB
+     classification input, ImageNet tensors, container views, display).
+  3. Flat-field (part): NuclearIlluminationField.correct_field computes a restored
+     channel with spacr.ops_flatfield.correct_field (same operands, same
+     float32 pixels). Measure's estimator (illumination.estimate_illumination)
+     and diameter._illumination (background subtraction) are not the OPS
+     estimator and stay.
+ 10. Crop reading: owner spacr.ops_run_infra._decode_crop. ops_engine.
+     _ph_read_crop (OPS, byte-identical: the same TiffFile calls) and
+     gene_class_images.read_shard_crop (keeps its fd cache, returns the
+     image) decode through it. The other shard readers already used
+     crop_store.read_crops.
+ 11. Table read: plot.volcano_plot reads a path with spacr.tabular.read_table
+     (canonicalise off, plate ids as written; Excel keeps sheet_name and the
+     engine hint). already merged: utils._read_table_to_dataframe.
+ 2. Write image: already merged before this train (utils._save_image and
+     convert._imwrite call tiff_io.write_tiff); ops_engine._ph_write_image_rows
+     writes a DB table and image_colors.write_image_rgb an 8-bit display
+     file, other operations. Nothing changed.
+
+Open, needing a decision (no code changed):
+  4. Translation estimate: OPS itself has three estimators
+     (ops_register.phase_correlate, ops_engine._ph_pair_shift with skimage
+     normalization=None, the _st fallback with default normalization);
+     merging them changes OPS offsets. Align still defaults to its legacy
+     engine (align_engine='legacy'); moving the default to the core engine
+     (ops_register through stitch_core) changes Align and Stitch offsets.
+     image_stitch._sliding_ncc is an exhaustive 1-D search chosen for small
+     overlaps. Decide: switch the Align default to core?
+  6. Label stitching: ops_large_sites.stitch_tile_labels joins tile labels in
+     space; timeflows_baseline.stitch_by_iou links frames in time and
+     zstack.stitch_planes links planes in z (one-to-one assignment). Not the
+     same operation; proposed: keep apart, add to the allowlist record.
+  7. Sequential relabel: the owner ops_large_sites.relabel_raster numbers by
+     raster order and returns int32; utils._relabel_sequential (uint16) and
+     zstack.relabel_volume (keeps dtype) number by ascending id. Switching
+     changes the ids and the dtype of saved Make Masks / z-stack mask files,
+     which is more than a bug fix. Decide: switch, and cast at the callers to
+     keep their file dtypes?
+  8. Fill holes: the label hole filler is already one
+     (qt.mask_engine.fill_label_holes; utils.fill_holes_in_mask calls it).
+     measure._fill_holes_smaller_than fills small holes of a binary image
+     (object, plaque); OPS uses Cellpose fill_holes_and_remove_small_masks.
+     Not the same operation; proposed: keep apart.
+  9. Percentile stretch: owner ops_large_sites.normalize_site (Cellpose
+     normalize99, subsampled percentiles, no clip, float32);
+     object._normalize_01 (full percentiles, clipped to 0..1, float64) feeds
+     the spot, ridge and ring segmenters, whose thresholds assume the clip.
+     Switching changes those masks. Decide.
+ 15. Settings files: cli.load_settings_file (OPS/CLI) vs utils.load_settings
+     (pandas) vs run_journal._read_settings_csv; values change type between
+     them ("1e5", "NA", "None", text-typed settings). Switching the GUI and
+     utils callers (about 20 sites) changes the settings they read. Decide.
+ 16. Device cache release: the OPS-path _gpu_governor._release probes CUDA
+     live and also frees CuPy pools; accelerator.empty_cache resolves the
+     backend once per process and also covers MPS and XPU; deep_spacr and
+     _mask_batches copy the live CUDA probe. A trial routing to
+     accelerator.empty_cache broke the tests that pin the live probe, so it
+     was reverted. Decide which contract owns it.
+ 17. Profile normalisation: the kernel is already one
+     (batch_correction._center/_scale, called by every implementation). What
+     differs is policy: reference set, grouping, rounded vs full MAD constant
+     (1.4826 vs 1.482602), the zero-spread rule. Decide whether sp_stats takes
+     the OPS constant and zero rule (changes sp_stats z-scores by about 1e-6
+     relative, and zero-spread features).
+
 RELEASE NOTES (train 1613 additions)
+  - plot.volcano_plot: a table path with a suffix that names no table format
+    (for example .dat) now raises spacr.tabular.TabularFormatError instead of
+    being read with a guessed separator; a .txt is still sniffed (by pandas).
   - spacr.checkpoint.file_hash replaces the phase-1 spacr.file_hash module.
 
 OPEN
@@ -147,3 +230,6 @@ OPEN
     classifier_evaluation, core, io._volume_file_hash with its stat check,
     _mask_workers, _segmentation_backends) were not part of the inventory's
     clusters; a later sweep can route the plain ones to file_hash.
+  - hyperparam._save_array_atomic and io._save_array_atomic are two atomic
+    .npy writers (fsync and temp naming differ); .npy writing is being
+    retired, so they were left.

@@ -21226,17 +21226,12 @@ def _ph_read_crop(shard: str, offset: int, size: int):
     :param offset: the member's data offset, from the shard's index.
     :param size: the member's size.
     """
-    import io
-
-    import tifffile
+    from .ops_run_infra import _decode_crop
 
     with open(shard, "rb") as handle:
         handle.seek(int(offset))
         data = handle.read(int(size))
-    with tifffile.TiffFile(io.BytesIO(data)) as tiff:
-        image = tiff.series[0].asarray()
-        mask = tiff.series[1].asarray() if len(tiff.series) > 1 else None
-    return image, mask
+    return _decode_crop(data)
 
 
 def _ph_shard_folder(root: str, plate: str, well: str, shard: int,
