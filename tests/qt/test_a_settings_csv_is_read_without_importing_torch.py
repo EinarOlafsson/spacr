@@ -16,6 +16,13 @@ reads the file once through it: 4,449 ms -> 9 ms for the same import.
 The block test runs in a fresh interpreter, where nothing has imported
 spacr.utils yet, and compares the read with the import it used to need in
 the same process, so a loaded runner slows both sides alike.
+
+Train 1615 (one implementation, OPS/newest wins): the screen,
+:func:`spacr.utils.load_settings` and the run journal read through
+:func:`spacr.cli._load_settings_csv`, the reader of ``spacr run``. Where the
+old readers refused or answered differently (a known header pair other than
+the one asked for, an empty file, the error wording) the tests below pin
+the cli answer.
 """
 from __future__ import annotations
 
@@ -130,41 +137,38 @@ def test_the_screen_reads_every_header_spelling_as_before(tmp_path, header):
     assert new["broken"] == "[1, 2" and new["empty"] is None
 
 
-def test_an_unknown_header_fails_with_the_same_message(tmp_path):
+def test_an_unknown_header_fails_with_the_cli_message(tmp_path):
     from spacr.qt.screens.app_screen import AppScreen
+    from spacr.utils import load_settings
     path = _write(tmp_path / "odd.csv", ("parameter", "setting"))
-    with pytest.raises(ValueError) as new:
-        AppScreen._load_settings_csv(path)
-    with pytest.raises(ValueError) as old:
-        _old_screen_reader(AppScreen._CSV_COLUMNS, path)
-    assert str(new.value) == str(old.value)
+    for read in (AppScreen._load_settings_csv, load_settings):
+        with pytest.raises(ValueError, match="is not a spaCR settings CSV"):
+            read(path)
 
 
-def test_an_empty_file_fails_as_before(tmp_path):
+def test_an_empty_file_fails_with_a_value_error(tmp_path):
     from spacr.qt.screens.app_screen import AppScreen
     path = tmp_path / "empty.csv"
     path.write_text("", encoding="utf-8")
-    with pytest.raises(ValueError) as new:
+    with pytest.raises(ValueError, match="is not a spaCR settings CSV"):
         AppScreen._load_settings_csv(str(path))
-    with pytest.raises(ValueError) as old:
-        _old_screen_reader(AppScreen._CSV_COLUMNS, str(path))
-    assert type(new.value) is type(old.value) and str(new.value) == str(old.value)
 
 
 @pytest.mark.parametrize("header", HEADERS + [("parameter", "setting")])
 @pytest.mark.parametrize("asked", [("setting_key", "setting_value"), ("Key", "Value"),
                                    ("key", "value")])
-def test_load_settings_is_unchanged(tmp_path, header, asked):
+def test_load_settings_reads_like_the_cli_reader(tmp_path, header, asked):
+    from spacr.cli import _load_settings_csv
     from spacr.utils import load_settings
     path = _write(tmp_path / "s.csv", header)
-    try:
-        old = _old_load_settings(path, *asked)
-    except ValueError as exc:
-        with pytest.raises(ValueError) as new:
+    if header == ("parameter", "setting"):
+        with pytest.raises(ValueError, match="is not a spaCR settings CSV"):
             load_settings(path, setting_key=asked[0], setting_value=asked[1])
-        assert str(new.value) == str(exc)
         return
-    assert _same(load_settings(path, setting_key=asked[0], setting_value=asked[1]), old)
+    new = load_settings(path, setting_key=asked[0], setting_value=asked[1])
+    assert _same(new, _load_settings_csv(path))
+    if header == asked or (header == ("Key", "Value")):
+        assert _same(new, _old_load_settings(path, *asked))
 
 
 def test_a_real_run_settings_file_reads_the_same(tmp_path):
@@ -174,7 +178,8 @@ def test_a_real_run_settings_file_reads_the_same(tmp_path):
                 "manders_thresholds": [15, 85, 95], "dialate_png_ratios": [0.2],
                 "nucleus_mask_dim": None, "timelapse_objects": ["cell"]}
     path = tmp_path / "measure_crop_settings.csv"
-    pd.DataFrame({"Key": list(settings), "Value": [str(v) for v in settings.values()]}).to_csv(path, index=False)
+    pd.DataFrame({"Key": list(settings), "Value": ["" if v is None else str(v)
+                                                    for v in settings.values()]}).to_csv(path, index=False)
     new = AppScreen._load_settings_csv(str(path))
     assert _same(new, _old_screen_reader(AppScreen._CSV_COLUMNS, str(path)))
     assert new["channels"] == [0, 1, 2, 3] and new["nucleus_mask_dim"] is None

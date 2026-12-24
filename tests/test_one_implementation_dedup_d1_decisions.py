@@ -115,3 +115,105 @@ def test_the_volcano_reads_its_file_with_the_one_table_reader():
     source = inspect.getsource(plot.volcano_plot)
     assert "read_table(path, canonicalise=False" in source
     assert "pd.read_csv" not in source and "pd.read_excel" not in source
+
+
+def test_relabelling_numbers_in_raster_order_with_the_ops_owner():
+    """Cluster 7: utils._relabel_sequential and zstack.relabel_volume call
+    ops_large_sites.relabel_raster; utils keeps uint16 while N fits."""
+    from spacr import utils, zstack
+    from spacr.ops_large_sites import relabel_raster
+
+    labels = np.zeros((6, 6), np.int32)
+    labels[0, 4:] = 9
+    labels[3:, :2] = 4
+    labels[5, 5] = 70000
+    raster = relabel_raster(labels)
+    assert raster[0, 4] == 1 and raster[3, 0] == 2 and raster[5, 5] == 3
+    out = utils._relabel_sequential(labels)
+    assert out.dtype == np.uint16 and np.array_equal(out, raster)
+    volume = zstack.relabel_volume(labels[np.newaxis].astype(np.uint32))
+    assert volume.dtype == np.uint32 and np.array_equal(volume[0], raster)
+    many = np.arange(70001, dtype=np.int64).reshape(1, -1)
+    assert utils._relabel_sequential(many).dtype == np.uint32
+    for fn in (utils._relabel_sequential, zstack.relabel_volume):
+        assert "relabel_raster(" in inspect.getsource(fn)
+
+
+def test_the_device_cache_release_is_one_live_probe(monkeypatch):
+    """Cluster 16: every release goes through accelerator.empty_cache, which
+    asks torch.cuda.is_available() at each call (the governor contract)."""
+    from unittest.mock import Mock
+
+    from spacr import _gpu_governor, _mask_batches, accelerator
+
+    cuda = types.SimpleNamespace(is_available=lambda: True, empty_cache=Mock())
+    torch = types.SimpleNamespace(cuda=cuda, version=types.SimpleNamespace(hip=None, cuda="12"))
+    assert accelerator.empty_cache(torch) == "torch.cuda.empty_cache()"
+    cuda.empty_cache.assert_called_once_with()
+    cuda.is_available = lambda: False
+    assert accelerator.empty_cache(torch) == ""
+    assert cuda.empty_cache.call_count == 1
+    for fn in (_gpu_governor._release, _mask_batches._empty_cache):
+        assert "empty_cache(" in inspect.getsource(fn)
+        assert "torch.cuda.empty_cache()" not in inspect.getsource(fn)
+
+
+def test_every_settings_csv_reader_is_the_cli_reader(tmp_path):
+    """Cluster 15: utils.load_settings, the GUI import and the run journal
+    read with cli._load_settings_csv: text-typed settings stay text and
+    scientific notation is a float."""
+    from spacr import cli, run_journal, utils
+    from spacr.qt.screens.app_screen import AppScreen
+
+    path = tmp_path / "settings.csv"
+    path.write_text("Key,Value\nome_zarr_ngff_version,0.6\nlearning_rate,1e-05\n"
+                    "channels,\"[0, 1]\"\nsave,True\nname,well_E1\n", encoding="utf-8")
+    want = cli._load_settings_csv(str(path))
+    assert want["ome_zarr_ngff_version"] == "0.6"
+    assert want["learning_rate"] == 1e-05 and want["channels"] == [0, 1]
+    assert utils.load_settings(str(path)) == want
+    assert AppScreen._load_settings_csv(str(path)) == want
+    assert run_journal._read_settings_csv(path) == want
+    assert AppScreen._CSV_COLUMNS is cli._CSV_COLUMNS
+    custom = tmp_path / "custom.csv"
+    custom.write_text("setting_key,setting_value\nsave,False\n", encoding="utf-8")
+    assert utils.load_settings(str(custom)) == {"save": False}
+
+
+def test_profile_mad_robustize_uses_the_ops_mad_factor():
+    """Cluster 17: mad_robustize divides by MAD_SCALE_ROUNDED (the OPS robust
+    z constant); the other methods stay as named options."""
+    import pandas as pd
+
+    from spacr import sp_stats
+    from spacr.batch_correction import MAD_SCALE_ROUNDED
+
+    frame = pd.DataFrame({"plateID": ["p"] * 5, "f": [1.0, 2.0, 4.0, 7.0, 11.0]})
+    out = sp_stats._normalize_profiles(frame, ["f"], method="mad_robustize")
+    median, mad = 4.0, 3.0
+    expected = (frame["f"] - median) / (MAD_SCALE_ROUNDED * mad + 1e-18)
+    assert np.allclose(out["f"], expected, rtol=0, atol=1e-15)
+    assert set(sp_stats._PROFILE_NORMALIZATIONS) >= {
+        "mad_robustize", "standardize", "robustize", "ljosa_percentile", "none"}
+
+
+def test_align_registers_strips_with_the_ops_phase_correlation():
+    """Cluster 4: Align and Stitch (legacy engine) measures strip shifts with
+    ops_register.phase_correlate, whitened and plain, refined by
+    overlap_shift; skimage phase_cross_correlation is gone from align."""
+    from spacr import align, ops_register
+
+    source = inspect.getsource(align._register_pair)
+    assert "phase_correlate(" in source and "phase_cross_correlation" not in source
+    rng = np.random.default_rng(0)
+    yy, xx = np.mgrid[:400, :400]
+    big = np.zeros((400, 400))
+    for cy, cx in rng.integers(0, 400, size=(300, 2)):
+        big += np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / 8.0)
+    a, b = big[50:150, 50:250], big[53:153, 48:248]
+    plain = ops_register.phase_correlate(a, b, gpu=False, whiten=False)
+    assert (plain.dy, plain.dx) == (3, -2)
+    whitened = ops_register.phase_correlate(a, b, gpu=False)
+    again = ops_register.phase_correlate(a, b, gpu=False, whiten=True)
+    assert (whitened.dy, whitened.dx, whitened.peak_ratio) == (again.dy, again.dx, again.peak_ratio)
+

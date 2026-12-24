@@ -4,8 +4,9 @@ ONE FUNCTION, ONE IMPLEMENTATION: DEDUPLICATION PHASE 1 (ITEM D1)
 Lifecycle: new
 Status:    phase 1 rebuilt on nightly and landed with train 1613 (nightly
            79e92fbab0, 2026-12-24); then five of the 13 decision clusters
-           (1 and 3 in part, 2 already merged, 10, 11); eight open, listed
-           under DECISION CLUSTERS.
+           (1 and 3 in part, 2 already merged, 10, 11); the other eight
+           ruled 2026-12-24 and built in train 1615 (4, 7, 9, 15, 16, 17),
+           or kept apart as separate operations (6, 8).
 Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
            (newest) implementation is the single owner; other callers switch to
            it even if their output changes (a bug fix, listed here for the
@@ -169,51 +170,108 @@ every changed caller and checks the old reader body is gone):
      writes a DB table and image_colors.write_image_rgb an 8-bit display
      file, other operations. Nothing changed.
 
-Open, needing a decision (no code changed):
-  4. Translation estimate: OPS itself has three estimators
-     (ops_register.phase_correlate, ops_engine._ph_pair_shift with skimage
-     normalization=None, the _st fallback with default normalization);
-     merging them changes OPS offsets. Align still defaults to its legacy
-     engine (align_engine='legacy'); moving the default to the core engine
-     (ops_register through stitch_core) changes Align and Stitch offsets.
-     image_stitch._sliding_ncc is an exhaustive 1-D search chosen for small
-     overlaps. Decide: switch the Align default to core?
-  6. Label stitching: ops_large_sites.stitch_tile_labels joins tile labels in
-     space; timeflows_baseline.stitch_by_iou links frames in time and
-     zstack.stitch_planes links planes in z (one-to-one assignment). Not the
-     same operation; proposed: keep apart, add to the allowlist record.
-  7. Sequential relabel: the owner ops_large_sites.relabel_raster numbers by
-     raster order and returns int32; utils._relabel_sequential (uint16) and
-     zstack.relabel_volume (keeps dtype) number by ascending id. Switching
-     changes the ids and the dtype of saved Make Masks / z-stack mask files,
-     which is more than a bug fix. Decide: switch, and cast at the callers to
-     keep their file dtypes?
-  8. Fill holes: the label hole filler is already one
-     (qt.mask_engine.fill_label_holes; utils.fill_holes_in_mask calls it).
-     measure._fill_holes_smaller_than fills small holes of a binary image
-     (object, plaque); OPS uses Cellpose fill_holes_and_remove_small_masks.
-     Not the same operation; proposed: keep apart.
+Ruled 2026-12-24 (Einar 12-16 rule, relayed by master: the OPS/newest
+implementation wins where versions differ; other callers switch even when
+their output changes, a bug fix listed below). Built in train 1615:
+  7. Sequential relabel: owner ops_large_sites.relabel_raster (raster order
+     of each object's first pixel). utils._relabel_sequential (thin call;
+     uint16 while N fits, uint32 above 65,535 objects instead of wrapping)
+     and zstack.relabel_volume (thin call, keeps the input dtype; public
+     name kept). measure keeps skimage relabel_sequential where it needs the
+     inverse map, and qt.mask_engine.relabel_objects labels connected
+     components (another operation).
   9. Percentile stretch: owner ops_large_sites.normalize_site (Cellpose
-     normalize99, subsampled percentiles, no clip, float32);
-     object._normalize_01 (full percentiles, clipped to 0..1, float64) feeds
-     the spot, ridge and ring segmenters, whose thresholds assume the clip.
-     Switching changes those masks. Decide.
- 15. Settings files: cli.load_settings_file (OPS/CLI) vs utils.load_settings
-     (pandas) vs run_journal._read_settings_csv; values change type between
-     them ("1e5", "NA", "None", text-typed settings). Switching the GUI and
-     utils callers (about 20 sites) changes the settings they read. Decide.
- 16. Device cache release: the OPS-path _gpu_governor._release probes CUDA
-     live and also frees CuPy pools; accelerator.empty_cache resolves the
-     backend once per process and also covers MPS and XPU; deep_spacr and
-     _mask_batches copy the live CUDA probe. A trial routing to
-     accelerator.empty_cache broke the tests that pin the live probe, so it
-     was reverted. Decide which contract owns it.
- 17. Profile normalisation: the kernel is already one
-     (batch_correction._center/_scale, called by every implementation). What
-     differs is policy: reference set, grouping, rounded vs full MAD constant
-     (1.4826 vs 1.482602), the zero-spread rule. Decide whether sp_stats takes
-     the OPS constant and zero rule (changes sp_stats z-scores by about 1e-6
-     relative, and zero-spread features).
+     normalize99, 1-99 %, not clipped, float32). object._spots_log,
+     _spots_dog, _network_ridge and _segment_ring call it; object._normalize_01
+     (full percentiles, clipped to 0..1, float64) is deleted. The exact
+     copy crops._get_percentiles / utils._get_percentiles is one function
+     (utils calls crops). OPS-internal ops_engine._st_gray (1-99.5 %,
+     clipped, spatial platforms) is left: changing it changes OPS output.
+ 15. Settings files: owner cli._load_settings_csv with cli._parse_csv_value
+     (now also reads scientific notation, 1e-7, as a float: the rule of
+     the former tabular parser). utils.load_settings, AppScreen.
+     _load_settings_csv (and so the drop handler and recipes) and
+     run_journal._read_settings_csv (journal encoding, NUL refusal kept)
+     read through it; tabular._parse_setting_value is a thin call;
+     AppScreen._CSV_COLUMNS is cli._CSV_COLUMNS. Checked on 85 production
+     settings files (49 PERISCOPE plate and reference files, 36 OPS/Funk run
+     files under mnt2/spacr and mnt3/claude): the new reader returns the
+     same dict as the nightly cli reader for every one.
+ 16. Device cache release: owner accelerator.empty_cache, which now probes
+     the backend live at each call (torch.cuda.is_available(), then Metal,
+     then XPU; no device-name query, no cached resolve), the contract of
+     the governor. _gpu_governor._release (keeps its CuPy pools),
+     _mask_batches._empty_cache (test seam), deep_spacr._empty_device_cache
+     and the inline releases in active_learning, core, gene_class_images,
+     ml, object (3) and metal_cellpose call it.
+ 17. Profile normalisation: the OPS robust z (gene_measurement_compare.
+     robust_z_to_controls, MAD factor batch_correction.MAD_SCALE_ROUNDED)
+     is canonical; sp_stats._normalize_profiles mad_robustize now uses that
+     factor (was the full 1.482602...). standardize, robustize,
+     ljosa_percentile, none and the mad_robustize epsilon/zero rule stay as
+     named, selectable policies. sp_stats.robust_z_scores and sp_stats.mad
+     (arrayed hit scoring: Zhang z*, SSMD) keep the full constant, which
+     their tests pin to scipy.stats.median_abs_deviation(scale='normal');
+     they are hit statistics, not profile normalisation.
+  4. Translation estimate: owner ops_register.phase_correlate (+
+     overlap_shift). align._register_pair (legacy Align and Stitch engine)
+     measures each strip pair with phase_correlate whitened and plain (new
+     owner option whiten=False, NumPy only; every OPS call keeps the
+     default True and the same code path), refines with overlap_shift when
+     upsample > 1, and keeps its NCC check. skimage phase_cross_correlation
+     is no longer called in align.
+
+Kept apart, with the reason:
+  6. Label stitching: ops_large_sites.stitch_tile_labels joins one field's
+     tiles in space (claimed pixels, IoU drop); timeflows_baseline.
+     stitch_by_iou links labels across frames in time and zstack.
+     stitch_planes across planes in z (one-to-one assignment by IoU). Not
+     the same operation.
+  8. Fill holes: the label hole filler is one (qt.mask_engine.
+     fill_label_holes; utils.fill_holes_in_mask calls it).
+     measure._fill_holes_smaller_than fills holes below an area in a BINARY
+     image (object, plaque); OPS uses Cellpose
+     fill_holes_and_remove_small_masks. Binary and label hole filling are
+     separate operations.
+  4 (part). image_stitch._sliding_ncc scores every displacement of two
+     tiles whose overlap is unknown (no nominal position); its docstring
+     records why phase correlation fails there (a 6 % overlap puts the true
+     peak below a dozen noise peaks). Not the same operation as
+     registering a known overlap.
+
+Not changed because the OPS choice would change Funk/PERISCOPE output
+(reported to master):
+  - ops_engine._ph_pair_shift: skimage phase_cross_correlation with
+    normalization=None on a centre window, for second-acquisition
+    phenotype registration. phase_correlate whitens and reads a
+    whole-pixel peak, so the shifts (and every phenotype pixel after them)
+    would change.
+  - the _st registration fallback (ops_engine, spatial platforms): skimage
+    default (phase) normalisation with upsampling; same reason.
+  - ops_engine._st_gray (cluster 9): 1-99.5 % and clipped, versus
+    normalize_site 1-99 % unclipped.
+
+RELEASE NOTES (train 1615, bug fixes from the OPS owner)
+  - Make Masks / classic Mask filters (utils._filter_objects, union-find
+    merges) and z-stack labels: objects are numbered in raster order of
+    their first pixel (OPS), not by ascending old id; above 65,535 objects
+    the mask is uint32 instead of wrapping uint16 ids.
+  - Organelle spot (LoG, DoG), network ridge and ring segmentation stretch
+    with the OPS normalize_site (not clipped, Cellpose percentiles): masks
+    change; on the test fixtures the lipid droplets are 13 px each instead
+    of 17 to 21 (less flooding), ridge masks differ by a few pixels.
+  - Settings CSVs read in the GUI, by utils.load_settings and in the run
+    journal: a setting declared as text keeps its text
+    (ome_zarr_ngff_version 0.6 stays '0.6'), the cells None and NA stay
+    text (as spacr run reads them; the GUI used to read them as None), scientific notation is a float everywhere (also spacr run).
+    Run journals and the zoo now hold typed values instead of strings.
+  - Profiling mad_robustize: MAD factor 1.4826 (was 1.482602...); z values
+    change by about 1.5e-6 relative.
+  - Device cache release checks the backend at each call; a CPU run no
+    longer calls torch.cuda.empty_cache().
+  - Align and Stitch (legacy engine): strip shifts from the OPS phase
+    correlation (whitened and plain) with overlap refinement; offsets can
+    differ from the skimage answers by a fraction of a pixel.
 
 RELEASE NOTES (train 1613 additions)
   - plot.volcano_plot: a table path with a suffix that names no table format

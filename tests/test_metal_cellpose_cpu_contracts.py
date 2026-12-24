@@ -153,7 +153,7 @@ def test_training_memory_policy_accounts_for_frozen_and_wide_cpu_parameters(
         monkeypatch, capsys, budget, migrate):
     """MPS metadata routes the measured CPU parameter budget without using a GPU."""
     import torch
-    from spacr import metal_cellpose
+    from spacr import accelerator, metal_cellpose
 
     parameters = torch.nn.ParameterList([
         torch.nn.Parameter(torch.arange(3, dtype=torch.float16)),
@@ -176,6 +176,8 @@ def test_training_memory_policy_accounts_for_frozen_and_wide_cpu_parameters(
     net = SimpleNamespace(parameters=lambda: iter(metadata), to=move)
     monkeypatch.setattr(metal_cellpose, '_radeon_vram_bytes', lambda: budget)
     monkeypatch.setattr(torch.mps, 'empty_cache', lambda: cache_calls.append('empty'))
+    monkeypatch.setattr(accelerator, '_cuda_or_rocm', lambda *a, **k: None)
+    monkeypatch.setattr(accelerator, '_mps', lambda torch: SimpleNamespace(kind='mps'))
     metal_cellpose._fit_training_memory(net)
     assert moves == (['cpu'] if migrate else [])
     assert cache_calls == (['empty'] if migrate else [])

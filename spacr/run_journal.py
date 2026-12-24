@@ -2991,15 +2991,19 @@ def load_run_settings(run_dir: Path) -> Dict[str, Any]:
 
 
 def _read_settings_csv(path: Path) -> Dict[str, Any]:
-    """Parse a ``Key,Value`` settings CSV into a plain dict."""
-    out: Dict[str, Any] = {}
-    with open(path, encoding=_legacy_text_encoding(path)) as f:
-        for row in csv.reader(f):
-            if any("\x00" in cell for cell in row):
-                raise csv.Error("embedded NUL byte in settings CSV")
-            if row and row[0] and row[0] != "Key":
-                out[row[0]] = row[1] if len(row) > 1 else ""
-    return out
+    """Parse a ``Key,Value`` settings CSV into a dict of typed values.
+
+    Read by :func:`spacr.cli._load_settings_csv`, the one settings-CSV
+    reader, in the text encoding the journal was written in. A file with an
+    embedded NUL byte is refused with :class:`csv.Error`.
+    """
+    from .cli import _load_settings_csv
+
+    encoding = _legacy_text_encoding(path)
+    with open(path, encoding=encoding) as f:
+        if "\x00" in f.read():
+            raise csv.Error("embedded NUL byte in settings CSV")
+    return _load_settings_csv(str(path), encoding=encoding)
 
 
 

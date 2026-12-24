@@ -293,7 +293,6 @@
   },
   "tile_origin": {},
   "translation_registration": {
-   "spacr/align.py": 1,
    "spacr/ops_engine.py": 2,
    "spacr/plot.py": 1
   },
@@ -353,7 +352,7 @@
   "thread_caps": 15,
   "tiff_write": 4,
   "tile_origin": 0,
-  "translation_registration": 4,
+  "translation_registration": 3,
   "tvn_whitening": 6,
   "umap_tsne": 12,
   "watershed_split": 10,

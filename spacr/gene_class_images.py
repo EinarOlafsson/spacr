@@ -752,7 +752,8 @@ def train_image_fold(cfg: Mapping[str, Any], fold: int, out: Any) -> Dict[str, A
                 from . import _gc
 
                 _gc.collect()
-                torch.cuda.empty_cache()
+                from .accelerator import empty_cache as _release_device_cache
+                _release_device_cache(torch)
                 if micro == 1:
                     raise RuntimeError('CUDA out of memory at micro-batch 1')
                 micro = max(1, micro // 2)

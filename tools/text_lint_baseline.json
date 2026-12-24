@@ -1,7 +1,7 @@
 {
  "about": "Violations of docs/STYLE_USER_TEXT.md present when tools/text_lint.py was introduced. Keys are file|surface|rule|sentence-hash; values are occurrence counts. Counts may only fall: after removing a violation run python tools/text_lint.py --update-baseline.",
  "by_rule": {
-  "banned-word": 520,
+  "banned-word": 519,
   "bold-opener": 502,
   "exclamation": 4,
   "first-person": 12,
@@ -10,7 +10,7 @@
   "second-person": 570
  },
  "by_surface": {
-  "api": 1085,
+  "api": 1084,
   "cli": 9,
   "docs": 233,
   "errors": 88,
@@ -18,7 +18,7 @@
   "qt": 322,
   "settings": 6
  },
- "total": 1768,
+ "total": 1767,
  "violations": {
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|2bafe93918ae": 1,
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|a34b706143c1": 1,
@@ -240,7 +240,6 @@
   "docs/source/workflows.rst|docs|second-person|691ca2c39785": 1,
   "docs/source/workflows.rst|docs|second-person|d56049bbb8e6": 2,
   "docs/source/workflows.rst|docs|second-person|f8f1ccc12ae4": 1,
-  "spacr/accelerator.py|api|banned-word|fddda71e37b3": 1,
   "spacr/active_learning.py|api|bold-opener|23c8406a225f": 1,
   "spacr/active_learning.py|api|bold-opener|2472280e8616": 1,
   "spacr/active_learning.py|api|bold-opener|37b05d77cd4e": 1,

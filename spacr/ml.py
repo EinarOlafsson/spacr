@@ -960,12 +960,9 @@ def perform_mixed_model(y, X, groups, alpha=None,
                   f"slower. Re-run when the card is quieter, or set "
                   f"regression_backend='statsmodels (CPU)' to skip the "
                   f"attempt.")
-            try:
-                import torch
+            from .accelerator import empty_cache
 
-                torch.cuda.empty_cache()
-            except Exception:                                # noqa: BLE001
-                pass
+            empty_cache()
             return MixedLM(y, X, groups=groups).fit()
         print(fit.summary_line())
         return fit

@@ -498,10 +498,14 @@ class TestApplySizeFilter:
         np.testing.assert_array_equal(run, expected)
 
         settings.update(cell_min_intensity=0, cell_max_intensity=0)
+        raster = np.zeros_like(m)
+        raster[2:6, 2:6] = 1
+        raster[2:6, 10:14] = 2
+        raster[10:14, 10:14] = 3
         np.testing.assert_array_equal(
-            LP._apply_size_filter(m, settings, "cell", intensity_img=inten), m)
+            LP._apply_size_filter(m, settings, "cell", intensity_img=inten), raster)
         np.testing.assert_array_equal(
-            merge_split_filter_masks(m, inten, settings, "cell")[0], m)
+            merge_split_filter_masks(m, inten, settings, "cell")[0], raster)
 
     def test_a_failing_filter_raises_without_mutating_the_raw_mask(self, monkeypatch):
         import spacr.utils as SU

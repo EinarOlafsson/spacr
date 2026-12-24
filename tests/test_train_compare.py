@@ -436,7 +436,8 @@ def test_changed_settings_are_the_signal(two_runs):
     keys = [c["key"] for c in diff["changed"]]
     assert keys == ["epochs", "learning_rate"]
     lr = next(c for c in diff["changed"] if c["key"] == "learning_rate")
-    assert lr["values"] == {"A": "0.0001", "B": "0.001"}
+    # Train 1615: run settings are read by the spacr run reader, typed.
+    assert lr["values"] == {"A": 0.0001, "B": 0.001}
     assert diff["identical"] is False
 
 

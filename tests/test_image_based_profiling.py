@@ -90,7 +90,7 @@ def test_mad_robustize_uses_the_plate_controls_only():
         "x": [1.0, 2.0, 4.0, 10.0, 11.0, 12.0, 14.0, 20.0],
     })
     out = s._normalize_profiles(frame, ["x"], reference=frame["ctrl"])
-    scale = 1.0 * s.MAD_SCALE
+    scale = 1.0 * s.MAD_SCALE_ROUNDED
     assert out["x"].tolist() == pytest.approx(
         [-1 / scale, 0.0, 2 / scale, 8 / scale] * 2)
     assert frame["x"].iloc[0] == 1.0

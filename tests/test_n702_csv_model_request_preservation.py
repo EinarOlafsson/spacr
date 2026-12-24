@@ -120,7 +120,9 @@ def test_identical_pin_duplicates_and_unrelated_legacy_duplicates_stay_compatibl
 @pytest.mark.parametrize('reader', ['cli', 'utils'])
 def test_unpinned_legacy_values_keep_existing_coercion(reader, tmp_path):
     restored = read(reader, write_csv(tmp_path / 'settings.csv', [('base_model', '001'), ('count', '2'), ('enabled', 'true')]))
-    text_kept = '001' if reader == 'cli' else 1
+    # Train 1615: utils.load_settings reads through the cli reader, so a
+    # text setting keeps its text in both.
+    text_kept = '001'
     assert restored == {'base_model': text_kept, 'count': 2, 'enabled': True}
 
 
@@ -148,52 +150,20 @@ def test_real_pipeline_writer_to_reader_roundtrip_preserves_pins(reader, setting
     assert settings == original
 
 
-def test_utils_reader_never_mixes_replaced_file_pins_with_previous_settings(settings, tmp_path, monkeypatch):
-    from spacr import tabular
+def test_utils_reader_reads_the_file_once(settings, tmp_path, monkeypatch):
+    """Train 1615: load_settings reads through spacr.cli._load_settings_csv,
+    one read of the file, so pins and settings cannot come from two
+    different versions of it (the race the former two-read reader guarded)."""
+    from spacr import cli, tabular
     path = write_csv(tmp_path / 'settings.csv', settings.items())
-    replacement = deepcopy(settings)
-    replacement['base_model'] = 'new-origin-model'
-    replacement['count'] = 3
-    replacement['model_metadata']['settings']['base_model']['requested_value'] = 'new-origin-model'
-    pending = write_csv(tmp_path / 'pending.csv', replacement.items())
-    replacement_bytes = pending.read_bytes()
-    actual_read = tabular.read_table
-    calls = []
-
-    def change_after_first_read(*args, **kwargs):
-        frame = actual_read(*args, **kwargs)
-        calls.append(1)
-        if len(calls) == 1:
-            os.replace(pending, path)
-        return frame
-
-    monkeypatch.setattr(tabular, 'read_table', change_after_first_read)
-    try:
-        restored = read('utils', path)
-    except zoo.ModelZooError:
-        restored = None
-    if restored is not None:
-        assert (restored['base_model'], restored['count']) in {('origin-model', 2), ('new-origin-model', 3)}
-    assert path.read_bytes() == replacement_bytes
-
-
-def test_utils_reader_refuses_pins_when_the_file_vanishes_between_reads(settings, tmp_path, monkeypatch):
-    from spacr import tabular
-    path = write_csv(tmp_path / 'settings.csv', settings.items())
-    actual_read = tabular.read_table
-    calls = []
-
-    def delete_after_second_read(*args, **kwargs):
-        frame = actual_read(*args, **kwargs)
-        calls.append(1)
-        if len(calls) == 2:
-            os.remove(path)
-        return frame
-
-    monkeypatch.setattr(tabular, 'read_table', delete_after_second_read)
-    with pytest.raises(zoo.ModelZooError, match='unchanged input'):
-        read('utils', path)
-    assert len(calls) == 2
+    monkeypatch.setattr(tabular, 'read_table',
+                        lambda *a, **k: pytest.fail('a second read of the table'))
+    actual = cli._load_settings_csv
+    reads = []
+    monkeypatch.setattr(cli, '_load_settings_csv',
+                        lambda *a, **k: reads.append(a) or actual(*a, **k))
+    assert read('utils', path) == settings
+    assert len(reads) == 1
 
 
 class _UnstattableOs:
@@ -235,5 +205,5 @@ def test_utils_reader_preserves_pins_from_a_cached_cloud_table(settings, tmp_pat
     restored = load_settings(source)
 
     assert restored == settings
-    assert fetches == [source, source]
+    assert fetches == [source]
     assert path.read_bytes() == original

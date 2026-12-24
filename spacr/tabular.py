@@ -312,37 +312,17 @@ def read_table(source: Any, *, table: Optional[str] = None,
 def _parse_setting_value(value: Any) -> Any:
     """Turn one cell of a settings CSV back into the Python value it was.
 
-    ``True``/``False`` (any case), a literal list, tuple or dict (whose
-    values are parsed the same way), an int, a float, an empty cell
-    (``None``), or the text as written.
+    A call of :func:`spacr.cli._parse_csv_value`, the one settings-cell
+    parser; a missing value (``NaN`` from pandas) is None.
 
-    :param value: the cell as pandas read it.
+    :param value: the cell, as text or as pandas read it.
     :returns: the parsed value.
     """
-    if pd.isna(value) or value == '':
+    from .cli import _parse_csv_value
+
+    if not isinstance(value, str) and pd.isna(value):
         return None
-    if not isinstance(value, str):
-        return value
-    if value.strip().lower() == 'true':
-        return True
-    if value.strip().lower() == 'false':
-        return False
-    if value.startswith(('(', '[', '{')):
-        import ast
-        try:
-            parsed = ast.literal_eval(value)
-            if isinstance(parsed, dict):
-                parsed = {k: _parse_setting_value(v) for k, v in parsed.items()}
-            return parsed
-        except (ValueError, SyntaxError):
-            pass
-    try:
-        if '.' in value or 'e' in value.lower():
-            return float(value)
-        return int(value)
-    except ValueError:
-        pass
-    return value
+    return _parse_csv_value(value)
 
 
 def _settings_columns(frame: pd.DataFrame, setting_key: str, setting_value: str,

@@ -778,7 +778,8 @@ def _normalize_to_dtype(array, p1=2, p2=98, percentile_list=None):
 
 
 def _get_percentiles(array, p1=2, p2=98):
-    """Clone of :func:`spacr.utils._get_percentiles` (per-channel, nonzero pixels)."""
+    """Per-channel ``[p1, p2]`` percentiles of the nonzero pixels (all pixels
+    when a channel has none); :func:`spacr.utils._get_percentiles` calls it."""
     percentiles = []
     for v in range(array.shape[2]):
         img = np.squeeze(array[:, :, v])

@@ -2,7 +2,7 @@
 Sixth batch — deeper behavioral coverage:
 
   * spacr.sim: dist_gen, generate_gene_weights, run_simulation, sequence_plates
-  * spacr.object: _normalize_01, _watershed_split, _postprocess_masks,
+  * spacr.object: _watershed_split, _postprocess_masks,
                   _circle_coords, _segment_network otsu, _spots_log,
                   _spots_dog with synthetic images
   * spacr.timelapse: _summarise_child_features_per_parent
@@ -68,21 +68,21 @@ def test_sim_normalize_array_edge_cases():
 # spacr.object: pure image-processing helpers
 # ===========================================================================
 
-def test_object_normalize_01_maps_to_unit_interval(rng):
-    from spacr.object import _normalize_01
+def test_object_classical_segmenters_stretch_with_the_ops_normalisation(rng):
+    """Item D1 cluster 9: the spot, ridge and ring segmenters stretch with
+    spacr.ops_large_sites.normalize_site; the clipped copy is gone."""
+    import inspect
+
+    from spacr import object as O
+    from spacr.ops_large_sites import normalize_site
+
+    assert not hasattr(O, "_normalize_01")
+    for fn in (O._spots_log, O._spots_dog, O._network_ridge, O._segment_ring):
+        assert "normalize_site(img)" in inspect.getsource(fn)
     img = rng.integers(1000, 60000, size=(64, 64), dtype=np.uint16)
-    norm = _normalize_01(img)
-    assert norm.dtype == np.float64
-    assert norm.min() >= 0.0
-    assert norm.max() <= 1.0
-
-
-def test_object_normalize_01_flat_image_returns_zeros():
-    from spacr.object import _normalize_01
-    img = np.full((32, 32), 5000, dtype=np.uint16)
-    norm = _normalize_01(img)
-    # A perfectly flat image has pmin == pmax, so the function returns zeros.
-    assert (norm == 0).all()
+    norm = normalize_site(img)
+    assert norm.dtype == np.float32 and norm.shape == img.shape
+    assert (normalize_site(np.full((32, 32), 5000, dtype=np.uint16)) == 0).all()
 
 
 def test_object_watershed_split_returns_labeled_regions():

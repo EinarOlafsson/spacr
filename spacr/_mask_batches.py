@@ -1602,14 +1602,14 @@ class _GpuBatch:
 
 
 def _empty_cache():
-    """Release the CUDA allocator's cached blocks (a no-op without CUDA)."""
-    try:
-        import torch
+    """Release the device allocator's cached blocks (a no-op without a GPU).
 
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except Exception:                                       # noqa: BLE001
-        pass
+    A call of :func:`spacr.accelerator.empty_cache`, kept under this name as
+    the seam the batch code and its tests patch.
+    """
+    from .accelerator import empty_cache
+
+    empty_cache()
 
 
 #: What a batch's copy must leave room for beyond the batch itself: the

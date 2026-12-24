@@ -690,15 +690,16 @@ def _held(index: int) -> int:
 def _release() -> None:
     """Return cached GPU blocks to the driver, for PyTorch and CuPy.
 
+    The PyTorch part is :func:`spacr.accelerator.empty_cache` on the
+    already-imported module, which checks ``torch.cuda.is_available()``
+    live at each call.
     CuPy is only touched when something has imported it already.
     """
     torch = _torch()
     if torch is not None:
-        try:
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except Exception:                                   # noqa: BLE001
-            pass
+        from .accelerator import empty_cache
+
+        empty_cache(torch)
     cupy = sys.modules.get('cupy')
     if cupy is not None:
         try:

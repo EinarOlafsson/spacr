@@ -2982,7 +2982,8 @@ def _normalize_profiles(frame: pd.DataFrame, features: Sequence[str], *,
     ``None``) and applied to all wells of that plate:
 
     * ``mad_robustize``: ``(x - median) / (1.4826 MAD + epsilon)``, as
-      pycytominer's RobustMAD; a feature with no variation at all in the
+      pycytominer's RobustMAD, with the OPS MAD factor
+      (:data:`spacr.batch_correction.MAD_SCALE_ROUNDED`); a feature with no variation at all in the
       reference wells keeps a scale of 1, so a single stray value cannot
       become infinite or astronomically large;
     * ``standardize``: ``(x - mean) / SD``, population SD, a zero SD left
@@ -3057,7 +3058,7 @@ def _normalize_profiles(frame: pd.DataFrame, features: Sequence[str], *,
                     "against every well")
             if method == "mad_robustize":
                 centre = _frame_center(fit, True)
-                spread = _frame_scale(fit, True, centre=centre, constant=MAD_SCALE,
+                spread = _frame_scale(fit, True, centre=centre, constant=MAD_SCALE_ROUNDED,
                                       zero_scale="epsilon", epsilon=epsilon, tiny=tiny)
                 result[rows] = (values[rows] - centre) / spread
             elif method == "ljosa_percentile":

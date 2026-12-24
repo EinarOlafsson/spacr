@@ -2614,7 +2614,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
         from .division_prediction import _predict_after_run
 
         _predict_after_run(src, object_type, settings['timelapse_mode'], settings)
-    torch.cuda.empty_cache()
+    from .accelerator import empty_cache as _release_device_cache
+    _release_device_cache(torch)
     if run_qc:
         _run_seg_qc(src, settings, object_type)
     return
@@ -2939,7 +2940,8 @@ def generate_cellpose_masks(src, settings, object_type):
         from .division_prediction import _predict_after_run
 
         _predict_after_run(src, object_type, settings['timelapse_mode'], settings)
-    torch.cuda.empty_cache()
+    from .accelerator import empty_cache as _release_device_cache
+    _release_device_cache(torch)
     _run_seg_qc(src, settings, object_type)
     return
 
@@ -3162,7 +3164,8 @@ def generate_organelle_masks_sam(src, settings, object_type):
             print(f'{fields_skipped} of {int(stack.shape[0])} files in '
                   f'{os.path.basename(path)} already processed. Skipping those.')
 
-    torch.cuda.empty_cache()
+    from .accelerator import empty_cache as _release_device_cache
+    _release_device_cache(torch)
     _run_seg_qc(src, settings, object_type)
     return
 
@@ -3532,7 +3535,9 @@ def _spots_log(img, settings, use_watershed):
     num_s = settings['organelle_log_num_sigma']
     thresh = settings['organelle_log_threshold']
 
-    img_norm = _normalize_01(img)
+    from .ops_large_sites import normalize_site
+
+    img_norm = normalize_site(img)
 
     blobs = blob_log(img_norm, min_sigma=min_s, max_sigma=max_s,
                      num_sigma=num_s, threshold=thresh)
@@ -3549,7 +3554,9 @@ def _spots_dog(img, settings, use_watershed):
     sigma_high = settings.get('organelle_dog_sigma_high', 3.0)
     thresh = settings['organelle_log_threshold']
 
-    img_norm = _normalize_01(img)
+    from .ops_large_sites import normalize_site
+
+    img_norm = normalize_site(img)
 
     blobs = blob_dog(img_norm, min_sigma=sigma_low, max_sigma=sigma_high,
                      threshold=thresh)
@@ -3653,7 +3660,9 @@ def _network_ridge(img, settings):
     filter_name = settings['organelle_ridge_filter']
     thresh_method = settings['organelle_network_threshold']
 
-    img_norm = _normalize_01(img)
+    from .ops_large_sites import normalize_site
+
+    img_norm = normalize_site(img)
 
     ridge_filters = {
         'frangi': frangi,
@@ -3769,7 +3778,9 @@ def _segment_ring(img, method, settings):
     min_prominence = settings.get('organelle_ring_min_prominence', 0.1)
     fill_method = settings.get('organelle_ring_fill_method', 'flood')
 
-    img_norm = _normalize_01(img)
+    from .ops_large_sites import normalize_site
+
+    img_norm = normalize_site(img)
     enhanced = np.abs(difference_of_gaussians(img_norm, sigma_inner, sigma_outer))
 
     if method == 'otsu':
@@ -3878,17 +3889,6 @@ def _filter_non_rings(labeled, binary_edges, img_norm, min_prominence):
 
     return sk_label(output > 0)
 
-
-
-def _normalize_01(img):
-    """Percentile-based normalisation to [0, 1]."""
-    img_norm = img.astype(np.float64)
-    pmin, pmax = np.percentile(img_norm, (1, 99))
-    if pmax - pmin > 0:
-        img_norm = np.clip((img_norm - pmin) / (pmax - pmin), 0, 1)
-    else:
-        img_norm = np.zeros_like(img_norm)
-    return img_norm
 
 
 def _otsu_threshold(image):

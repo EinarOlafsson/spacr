@@ -347,7 +347,7 @@ def test_generate_cellpose_masks_segments_saves_and_counts_still_fields(
     cases = [
         # (id, run kwargs, expectations)
         ("writes one uint16 mask per field and counts it", {},
-         {"files": n3, "counts": before(n3), "eval_sizes": [3], "empty_cache": [1],
+         {"files": n3, "counts": before(n3), "eval_sizes": [3], "empty_cache": [],
           "labels": {n: [1, 2] for n in n3}, "areas": {1: 36, 2: 36},
           "model": {"pretrained_model": "cpsam", "gpu": False, "device": "cpu"},
           "out": [ok_out, "Found 2.0 nucleus/FOV. average size: 36.000 px2"]}),

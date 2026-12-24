@@ -1,7 +1,7 @@
 """Table-driven tests of the classical organelle segmentation back-ends in ``spacr.object``.
 
 One general test per unit, each walking a case table with pytest's
-``subtests`` fixture: the shared helpers (``_normalize_01``,
+``subtests`` fixture: the shared helpers (the stretch,
 ``_circle_coords``, ``_blobs_to_labels``, ``_watershed_split``, the ring fill
 and ring filter), the U-Net semantic segmenter, the batch dispatcher and the
 four morphology back-ends (spots, network, irregular, ring).  Inputs are
@@ -19,6 +19,7 @@ matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt  # noqa: E402
 
 import spacr.object as O  # noqa: E402
+from spacr.ops_large_sites import normalize_site as _normalize_site  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -166,27 +167,22 @@ def _bias_conv(bias):
 # shared helpers
 # ---------------------------------------------------------------------------
 
-def test_normalize_01_maps_the_1_99_percentile_window_onto_unit_range(subtests):
-    """Values are rescaled between the 1st/99th percentiles and clipped; flat input gives zeros."""
+def test_the_stretch_is_the_ops_site_normalisation(subtests):
+    """Item D1 cluster 9: the classical segmenters stretch with
+    spacr.ops_large_sites.normalize_site (Cellpose normalize99, not clipped,
+    float32); a flat image gives zeros."""
+    from spacr.ops_large_sites import normalize_site
+
     ramp = np.arange(100, dtype=np.uint16).reshape(10, 10)
-    noisy = (np.random.default_rng(1).random((16, 16)) * 1000).astype(np.uint16)
-    lo, hi = np.percentile(noisy.astype(np.float64), (1, 99))
-    cases = {
-        # percentiles of 0..99 are 0.99 and 98.01 -> only the two ends clip
-        "ramp": (ramp, np.clip((np.arange(100) - 0.99) / 97.02, 0, 1).reshape(10, 10)),
-        "noisy_uint16": (noisy, np.clip((noisy - lo) / (hi - lo), 0, 1)),
-        "flat_float": (np.full((8, 8), 5.0), np.zeros((8, 8))),
-        "flat_uint16": (np.full((4, 6), 7, dtype=np.uint16), np.zeros((4, 6))),
-    }
-    for name, (img, expected) in cases.items():
-        with subtests.test(msg=name):
-            out = O._normalize_01(img)
-            assert out.dtype == np.float64
-            np.testing.assert_allclose(out, expected, rtol=0, atol=1e-12)
-    with subtests.test(msg="ramp_clips_exactly_one_pixel_per_tail"):
-        out = O._normalize_01(ramp)
-        assert int((out == 0).sum()) == 1 and int((out == 1).sum()) == 1
+    with subtests.test(msg="ramp_is_monotone_float32"):
+        out = normalize_site(ramp)
+        assert out.dtype == np.float32
         assert np.all(np.diff(out.ravel()) >= 0)
+        assert out.min() < 0 < 1 < out.max()
+    for name, flat in (("flat_float", np.full((8, 8), 5.0)),
+                       ("flat_uint16", np.full((4, 6), 7, dtype=np.uint16))):
+        with subtests.test(msg=name):
+            assert not normalize_site(flat).any()
 
 
 def test_circle_coords_returns_the_filled_disc_clamped_into_the_frame(subtests):
@@ -220,7 +216,7 @@ def test_blobs_to_labels_paints_discs_or_grows_half_maximum_basins(subtests):
     for cy, cx in ((8, 8), (24, 24)):
         two_discs[(yy - cy) ** 2 + (xx - cx) ** 2 <= 16] = 1.0
     one_disc[(yy - 8) ** 2 + (xx - 8) ** 2 <= 16] = 1.0
-    disks_norm = O._normalize_01(_disks())
+    disks_norm = _normalize_site(_disks())
     # (blobs, image, use_watershed) -> {label: pixel count}, {pixel: label} probes
     cases = {
         "discs_sized_by_sigma": (
@@ -531,7 +527,7 @@ def test_spots_log_outlines_each_spot_without_flooding(subtests):
         "two_discs_circles": (pair, 0.1, False, (2, 98, "int32"), (49, 49)),
         # each disc is 49 px; the half-maximum outline keeps 45 of them
         "two_discs_watershed": (pair, 0.1, True, (2, 90, "int32"), (45, 45)),
-        "lipid_droplets_on_a_noisy_cell": (cell, 0.05, True, (25, 519, "int32"), (17, 21)),
+        "lipid_droplets_on_a_noisy_cell": (cell, 0.05, True, (25, 325, "int32"), (13, 13)),
     }
     for name, (img, thr, ws, summary, size_range) in cases.items():
         with subtests.test(msg=name):
@@ -580,11 +576,11 @@ def test_segment_network_thresholds_closes_and_optionally_skeletonizes(subtests,
 
 
 def test_network_ridge_enhances_filaments_with_each_filter(subtests):
-    """frangi/sato/meijering x otsu/adaptive (unknown threshold = otsu), optional skeleton; unknown filter raises."""
+    """Values since item D1 cluster 9 (OPS normalize_site stretch). frangi/sato/meijering x otsu/adaptive (unknown threshold = otsu), optional skeleton; unknown filter raises."""
     img = _filaments()
     expected = {
-        ("frangi", "otsu"): (3, 275), ("frangi", "adaptive"): (27, 1345), ("frangi", "li"): (3, 275),
-        ("sato", "otsu"): (1, 296), ("sato", "adaptive"): (5, 1911), ("sato", "li"): (1, 296),
+        ("frangi", "otsu"): (2, 279), ("frangi", "adaptive"): (27, 1343), ("frangi", "li"): (2, 279),
+        ("sato", "otsu"): (1, 296), ("sato", "adaptive"): (5, 1918), ("sato", "li"): (1, 296),
         ("meijering", "otsu"): (1, 292), ("meijering", "adaptive"): (5, 1965), ("meijering", "li"): (1, 292),
     }
     for (filt, thr), summary in expected.items():
@@ -593,7 +589,7 @@ def test_network_ridge_enhances_filaments_with_each_filter(subtests):
                                                   organelle_network_threshold=thr))
             assert _summary(out) == summary + ("int32",)
     with subtests.test(msg="skeleton_thins"):
-        assert _summary(O._network_ridge(img, _settings(organelle_skeletonize=True))) == (3, 270, "int32")
+        assert _summary(O._network_ridge(img, _settings(organelle_skeletonize=True))) == (2, 275, "int32")
     with subtests.test(msg="unknown_filter"):
         with pytest.raises(ValueError, match=r"^organelle_ridge_filter must be one of "
                                              r"\['frangi', 'sato', 'meijering'\], got 'hessian'$"):
@@ -653,8 +649,8 @@ def test_segment_ring_finds_and_fills_hollow_rings(subtests):
         ("otsu", "flood"): (2, 874), ("otsu", "convex"): (2, 890), ("otsu", "parachute"): (2, 874),
         ("log", "flood"): (2, 874), ("log", "convex"): (2, 890),
         ("dog", "flood"): (2, 874), ("dog", "convex"): (2, 890),
-        ("adaptive", "flood"): (10, 2434), ("adaptive", "convex"): (8, 2987),
-        ("adaptive", "parachute"): (10, 2434),
+        ("adaptive", "flood"): (10, 2445), ("adaptive", "convex"): (8, 2987),
+        ("adaptive", "parachute"): (10, 2445),
     }
     for (method, fill), summary in expected.items():
         with subtests.test(msg=f"{method}_{fill}"):

@@ -523,7 +523,7 @@ STILL_CASES = [
     ("basic run: cpsam on CPU, whole batch, masks and counts", {
         "expect": {
             "returned": None, "model": {"pretrained": "cpsam", "gpu": False, "device": "cpu"},
-            "empty_cache": 1, "evals": 1, "qc": True,
+            "empty_cache": 0, "evals": 1, "qc": True,
             "eval": {**SAM_EVAL, "batch_size": 8, "resample": True},
             "inputs": [((32, 32, 2), "float32")] * 3, "unit_range": True,
             "files": _names(1, 2, 3), "labels": {n: [0, 1, 2] for n in _names(1, 2, 3)},

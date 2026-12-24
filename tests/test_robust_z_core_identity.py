@@ -223,7 +223,7 @@ def _old_mad_robustize(values, labels, reference_mask, epsilon):
                 rows = labels == code
                 fit = values[rows & reference_mask]
                 centre = np.nanmedian(fit, axis=0)
-                spread = np.nanmedian(np.abs(fit - centre), axis=0) * sp_stats.MAD_SCALE
+                spread = np.nanmedian(np.abs(fit - centre), axis=0) * bc.MAD_SCALE_ROUNDED
                 flat = (spread < tiny) & (np.nan_to_num(np.nanstd(fit, axis=0), nan=0.0) < tiny)
                 spread = np.where(flat, 1.0, spread + epsilon)
                 result[rows] = (values[rows] - centre) / spread

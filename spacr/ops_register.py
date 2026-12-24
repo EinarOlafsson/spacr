@@ -338,6 +338,19 @@ def _surface_torch(first: np.ndarray, second: np.ndarray) -> np.ndarray:
 
 
 #: ``name -> the function that computes the correlation surface``.
+def _surface_plain(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+    """The plain cross-correlation surface, not whitened, in NumPy.
+
+    For :func:`phase_correlate` with ``whiten=False``: the cross-power
+    spectrum is transformed back without dividing by its magnitude, which
+    keeps the low frequencies a smooth overlap carries (Align and Stitch
+    scores both surfaces' answers).
+    """
+    a = np.fft.rfft2(first)
+    b = np.fft.rfft2(second)
+    return np.fft.irfft2(a * np.conj(b), s=first.shape)
+
+
 _SURFACES = {
     "cupy": _surface_cupy,
     "torch": _surface_torch,
@@ -351,7 +364,8 @@ def phase_correlate(first: np.ndarray, second: np.ndarray, *,
                     backend: Optional[str] = None,
                     gpu: bool = True,
                     min_peak_ratio: float = MIN_PEAK_RATIO,
-                    precision: str = "float64") -> Registration:
+                    precision: str = "float64",
+                    whiten: bool = True) -> Registration:
     """Measure the translation between two overlapping fields.
 
     The result is the shift that lands ``second`` on ``first``: rolling
@@ -388,6 +402,9 @@ def phase_correlate(first: np.ndarray, second: np.ndarray, *,
         surface gave the same integer shifts and acceptances on all 624
         edges in half the CPU time. It changes only the CPU (NumPy) surface;
         the GPU backends already run in float32.
+    :param whiten: True (every OPS call) divides the cross-power spectrum
+        by its magnitude (phase correlation); False reads the plain
+        cross-correlation surface in NumPy float64 (:func:`_surface_plain`).
     :returns: the registration, accepted or not.
     :raises ValueError: when the two tiles are not the same 2-D shape,
         which is a caller error rather than a failed registration and must
@@ -407,6 +424,8 @@ def phase_correlate(first: np.ndarray, second: np.ndarray, *,
             f"{first.shape} and {second.shape}")
 
     order = (backend,) if backend else available_backends(gpu)
+    if not whiten:
+        order = ("numpy",)
     surface = None
     used = "numpy"
     for name in order:
@@ -416,6 +435,8 @@ def phase_correlate(first: np.ndarray, second: np.ndarray, *,
                              f"expected one of {sorted(_SURFACES)}")
         if single and name == "numpy":
             function = _surface_float32
+        if not whiten:
+            function = _surface_plain
         try:
             surface = function(first, second)
             used = "scipy" if single and name == "numpy" else name

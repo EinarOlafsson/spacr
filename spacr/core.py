@@ -1188,7 +1188,8 @@ def preprocess_generate_masks(settings):
 
                     _save_resolved_mask_settings(settings, source_folder)
 
-                    torch.cuda.empty_cache()
+                    from .accelerator import empty_cache as _release_device_cache
+                    _release_device_cache(torch)
                     gc.collect()
 
                     try:

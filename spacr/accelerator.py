@@ -939,17 +939,31 @@ def empty_cache(torch_module=None) -> str:
     """Release the backend's cached device memory and return the call made
     (``""`` when none was made). Never raises.
 
-    :param torch_module: resolve the backend from this torch module instead
-        of the cached result for the machine. :mod:`spacr.qt.resource_cleanup` holds its own
-        handle -- it deliberately does not import torch just to free
-        memory -- and a cached global would send the call to the wrong
-        backend when that handle is a stand-in.
+    The one cache release of spaCR: the GPU governor, the mask batches,
+    the training loops and resource cleanup all call it. The backend is
+    probed live at each call (``torch.cuda.is_available()``, then Metal,
+    then XPU), never answered from the cached :func:`resolve`, so a CUDA
+    context created after start-up, or a test that switches it off, is
+    seen. Device names are not queried.
+
+    :param torch_module: the torch module to release through, such as the
+        handle :mod:`spacr.qt.resource_cleanup` and the governor hold
+        without importing torch themselves; ``None`` imports torch.
     """
     torch = torch_module if torch_module is not None else _torch()
     if torch is None:
         return ""
-    accelerator = (inspect_torch(torch) if torch_module is not None
-                   else resolve())
+    accelerator = _CPU
+    for probe in (lambda: _cuda_or_rocm(torch, device_names=False),
+                  lambda: _mps(torch),
+                  lambda: _xpu(torch, device_names=False)):
+        try:
+            found = probe()
+        except Exception:                                    # noqa: BLE001
+            found = None
+        if found is not None:
+            accelerator = found
+            break
     calls = {"cuda": "torch.cuda.empty_cache()",
              "rocm": "torch.cuda.empty_cache()",
              "mps": "torch.mps.empty_cache()",

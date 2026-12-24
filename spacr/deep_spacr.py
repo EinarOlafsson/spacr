@@ -187,9 +187,13 @@ def pick_device(room_mb: int = GPU_ROOM_MB, what: str = "this run"):
 
 
 def _empty_device_cache() -> None:
-    """Release accelerator caches without touching unavailable backends."""
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    """Release accelerator caches without touching unavailable backends.
+
+    A call of :func:`spacr.accelerator.empty_cache` on this module's torch.
+    """
+    from .accelerator import empty_cache
+
+    empty_cache(torch)
 
 
 @contextlib.contextmanager

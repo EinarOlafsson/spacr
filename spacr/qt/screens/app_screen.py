@@ -13669,74 +13669,38 @@ class AppScreen(QWidget):
                 count=len(settings), path=written[0],
             )
 
-    #: Key/value column-name pairs a spaCR settings CSV can use, in the order
-    #: they are tried. Mirrors ``spacr.cli._CSV_COLUMNS``: ``Key,Value`` is
-    #: what :func:`spacr.utils.save_settings` writes next to every run, while
-    #: ``setting_key,setting_value`` is the documented default of
-    #: :func:`spacr.utils.load_settings` and what ``spacr.io`` /
-    #: ``spacr.object`` / ``spacr.spacr_cellpose`` write.
-    _CSV_COLUMNS = (
-        ("Key", "Value"),
-        ("setting_key", "setting_value"),
-        ("key", "value"),
-        ("Setting", "Value"),
-        ("name", "value"),
-    )
+    from ...cli import _CSV_COLUMNS
+    """Key/value column-name pairs a spaCR settings CSV can use, in the order
+    they are tried: :data:`spacr.cli._CSV_COLUMNS` itself."""
 
-    @classmethod
-    def _load_settings_csv(cls, path: str) -> dict:
+    @staticmethod
+    def _load_settings_csv(path: str) -> dict:
         """Parse a two-column settings CSV, whichever header spelling it uses.
 
-        ``load_settings`` raises when the column names it was told to expect
-        are absent, so trying only ``Key``/``Value`` made every CSV written by
-        ``spacr.io.save_settings_to_db`` — the ``setting_key``/
-        ``setting_value`` spelling — fail to import with "Import failed".
-
-        The file is read once and parsed by the code
-        :func:`spacr.utils.load_settings` uses, through :mod:`spacr.tabular`,
-        so reading a settings file does not import :mod:`spacr.utils`
-        (torch, torchvision, statsmodels). That import held the GUI thread
-        for seconds when a session imported a settings CSV before its first
-        run.
+        Read by :func:`spacr.cli._load_settings_csv`, the one settings-CSV
+        reader, which tries every header spelling in
+        :data:`spacr.cli._CSV_COLUMNS` and does not import :mod:`spacr.utils`
+        (torch, torchvision, statsmodels) on the GUI thread.
 
         :param path: path to the CSV.
         :returns: the parsed settings dict.
         :raises ValueError: when no recognised column pair is present.
+        :raises spacr.cli.SettingsError: when the file's model pins
+            (``model_metadata``) do not match its settings.
         """
         from spacr import tabular
-        try:
-            initial_stat = os.stat(tabular.resolve_path(path))
-            initial_stamp = (initial_stat.st_dev, initial_stat.st_ino, initial_stat.st_size, initial_stat.st_mtime_ns)
-        except (OSError, TypeError, ValueError):
-            initial_stamp = None
-        table = tabular.read_table(path, report=None)
-        first_error = None
-        for key_col, value_col in cls._CSV_COLUMNS:
-            try:
-                if key_col in table and value_col in table and "model_metadata" in set(table[key_col]):
-                    from ...cli import _load_settings_csv
-                    from ...model_zoo import _bad_model_metadata
+        from ...cli import SettingsError, _load_settings_csv
 
-                    preserved = _load_settings_csv(path)
-                    if initial_stamp is not None:
-                        try:
-                            current_stat = os.stat(tabular.resolve_path(path))
-                            current_stamp = (current_stat.st_dev, current_stat.st_ino, current_stat.st_size, current_stat.st_mtime_ns)
-                        except (OSError, TypeError, ValueError):
-                            _bad_model_metadata("CSV", "unchanged input")
-                        if current_stamp != initial_stamp:
-                            _bad_model_metadata("CSV", "unchanged input")
-                    pinned = {"model_metadata", *preserved["model_metadata"]["settings"]}
-                    ordinary = tabular._settings_from_table(
-                        table.loc[~table[key_col].isin(pinned)], key_col, value_col, source=path)
-                    ordinary.update((name, preserved[name]) for name in pinned)
-                    return ordinary
-                return tabular._settings_from_table(
-                    table, key_col, value_col, source=path)
-            except ValueError as e:
-                if first_error is None:
-                    first_error = e
-        raise first_error
+        try:
+            return _load_settings_csv(tabular.resolve_path(tabular._fetched(path)))
+        except SettingsError as exc:
+            from ...model_zoo import ModelZooError
+
+            if isinstance(exc.__cause__, ModelZooError):
+                raise
+            if exc.__cause__ is not None:
+                raise exc.__cause__
+            raise ValueError(str(exc)) from exc
 
     @staticmethod
     def _truthy(val) -> bool:

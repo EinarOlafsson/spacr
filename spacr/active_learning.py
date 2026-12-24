@@ -4794,7 +4794,8 @@ def _resnet50_embeddings(paths: Sequence[str], *, batch: int = 32
                 for p in paths[start:start + int(batch)]]).to("cuda")
             out.append(model(images).float().cpu().numpy())
     del model
-    torch.cuda.empty_cache()
+    from .accelerator import empty_cache as _release_device_cache
+    _release_device_cache(torch)
     return np.concatenate(out) if out else np.zeros((0, 2048))
 
 

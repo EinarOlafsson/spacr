@@ -129,7 +129,11 @@ def test_random_fields_agree_with_a_per_object_float64_reference():
         lower, upper = sorted(rng.uniform(20000, 45000, 2))
         expected = np.zeros_like(mask)
         next_label = 1
-        for label in np.unique(mask[mask > 0]):
+        flat = mask.ravel()
+        _, first = np.unique(flat, return_index=True)
+        for label in flat[np.sort(first)]:
+            if label == 0:
+                continue
             mean = np.mean(intensity[mask == label], dtype=np.float64)
             if lower <= mean <= upper:
                 expected[mask == label] = next_label
@@ -162,8 +166,9 @@ def test_volumetric_border_filter_checks_every_face(axis, face):
     mask[tuple(position)] = 22
     raw = np.full(mask.shape, 10.0)
     unfiltered = _filter_objects(mask.copy(), raw, min_intensity=10)
-    assert unfiltered[2, 2, 2] == 1
-    assert unfiltered[tuple(position)] == 2
+    border_first = face == 0
+    assert unfiltered[2, 2, 2] == (2 if border_first else 1)
+    assert unfiltered[tuple(position)] == (1 if border_first else 2)
     result = _filter_objects(mask.copy(), raw, min_intensity=10, remove_border=True)
     np.testing.assert_array_equal(result, (mask == 11).astype(np.uint16))
 

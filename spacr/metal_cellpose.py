@@ -61,7 +61,8 @@ def _fit_training_memory(net):
         "Training on CPU in float32; smaller or frozen-backbone models can use Metal."
     )
     net.to("cpu")
-    torch.mps.empty_cache()
+    from .accelerator import empty_cache as _release_device_cache
+    _release_device_cache(torch)
 
 
 @contextmanager

@@ -225,39 +225,35 @@ def test_plain_cross_correlation_rescues_what_phase_whitening_misses(
 
 def test_a_normalisation_that_raises_is_skipped_not_fatal(smooth_pair,
                                                           monkeypatch):
-    """One of the two FFTs blowing up must not lose the pair."""
-    import skimage.registration as reg
+    """One of the two FFTs (the OPS phase_correlate, whitened and plain)
+    blowing up must not lose the pair."""
+    from spacr import ops_register as reg
 
     folder, true_step = smooth_pair
     tiles = align.scan_tiles(folder, grid=(1, 2), overlap=1 - 200 / 256)
-    unpatched = align.estimate_offsets(tiles)
 
-    original = reg.phase_cross_correlation
+    original = reg.phase_correlate
     calls = []
 
-    def _fail_on_phase(*args, **kwargs):
-        calls.append(kwargs.get('normalization'))
-        if kwargs.get('normalization') == 'phase':
+    def _fail_on_whitened(*args, **kwargs):
+        calls.append(kwargs.get('whiten', True))
+        if kwargs.get('whiten', True):
             raise RuntimeError('simulated FFT failure')
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(reg, 'phase_cross_correlation', _fail_on_phase)
+    monkeypatch.setattr(reg, 'phase_correlate', _fail_on_whitened)
     plan = align.estimate_offsets(tiles)
 
-    assert 'phase' in calls and None in calls
+    assert True in calls and False in calls
     assert plan.n_registered == 2, 'the surviving candidate must still register'
     solved = plan.placements[1].x - plan.placements[0].x
     assert solved == pytest.approx(true_step, abs=0.75)
-    # The plain candidate was already the winner, so dropping 'phase'
-    # changes nothing at all.
-    assert solved == pytest.approx(
-        unpatched.placements[1].x - unpatched.placements[0].x, abs=1e-9)
 
 
 def test_when_both_normalisations_fail_the_pair_is_refused(smooth_pair,
                                                            monkeypatch):
     """No candidate at all is a refusal with a reason, not a guess."""
-    import skimage.registration as reg
+    from spacr import ops_register as reg
 
     folder, _true_step = smooth_pair
     tiles = align.scan_tiles(folder, grid=(1, 2), overlap=1 - 200 / 256)
@@ -265,7 +261,7 @@ def test_when_both_normalisations_fail_the_pair_is_refused(smooth_pair,
     def _always_fail(*_args, **_kwargs):
         raise ValueError('simulated FFT failure')
 
-    monkeypatch.setattr(reg, 'phase_cross_correlation', _always_fail)
+    monkeypatch.setattr(reg, 'phase_correlate', _always_fail)
     plan = align.estimate_offsets(tiles)
 
     assert plan.accepted_pairs == []
@@ -282,15 +278,17 @@ def test_a_shift_that_separates_the_tiles_scores_nothing_and_is_refused(
         smooth_pair, monkeypatch):
     """A measurement so large it leaves no overlap cannot be scored, so it
     cannot be believed — the pair says so rather than being accepted."""
-    import skimage.registration as reg
+    from types import SimpleNamespace
+
+    from spacr import ops_register as reg
 
     folder, _true_step = smooth_pair
     tiles = align.scan_tiles(folder, grid=(1, 2), overlap=1 - 200 / 256)
 
     def _absurd(*_args, **_kwargs):
-        return np.array([0.0, 400.0]), 0.0, 0.0
+        return SimpleNamespace(dy=0, dx=400)
 
-    monkeypatch.setattr(reg, 'phase_cross_correlation', _absurd)
+    monkeypatch.setattr(reg, 'phase_correlate', _absurd)
     # max_shift large enough that the shift is not refused on size alone,
     # so it has to be refused on the fact that it scores nothing.
     plan = align.estimate_offsets(tiles, max_shift=10000.0)

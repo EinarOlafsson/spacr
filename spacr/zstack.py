@@ -985,19 +985,16 @@ def relabel_volume(labels) -> np.ndarray:
     consumer that sizes an array by ``labels.max()`` then over-allocates or
     indexes past the end.
 
+    Numbering is :func:`spacr.ops_large_sites.relabel_raster`: raster order
+    of each object's first voxel.
+
     :param labels: Integer label array of any shape.
     :returns: A relabelled array of the same shape and dtype.
     """
+    from .ops_large_sites import relabel_raster
+
     labels = np.asarray(labels)
-    present = np.unique(labels)
-    present = present[present > 0]
-
-    if present.size == 0:
-        return np.zeros_like(labels)
-
-    lookup = np.zeros(int(labels.max()) + 1, dtype=labels.dtype)
-    lookup[present] = np.arange(1, present.size + 1, dtype=labels.dtype)
-    return lookup[labels]
+    return relabel_raster(labels).astype(labels.dtype, copy=False)
 
 
 

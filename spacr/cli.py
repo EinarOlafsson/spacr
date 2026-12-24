@@ -1035,15 +1035,11 @@ _CSV_COLUMNS: Tuple[Tuple[str, str], ...] = (
 def _parse_csv_value(value: Any) -> Any:
     """Turn one CSV cell back into its original Python type.
 
-    A faithful port of the ``parse_value`` closure inside
-    :func:`spacr.utils.load_settings`, reproduced here rather than imported
-    because ``spacr.utils`` pulls torch and cellpose — twenty seconds and a
-    CUDA context to read a two-column CSV. :mod:`spacr.validate` reproduces
-    ``_get_regex`` for the same reason. Any behaviour change there must be
-    mirrored here; the round trip is covered by ``tests/test_cli.py``.
-    One reading is added: ``nan``, ``inf`` and ``-inf`` are the floats
-    :func:`write_settings_file` writes them as (pandas already reads them as
-    floats on the ``load_settings`` side).
+    The one settings-cell parser: :func:`spacr.utils.load_settings` reads
+    through :func:`_load_settings_csv` too, and
+    :func:`spacr.tabular._parse_setting_value` calls it. ``nan``, ``inf``
+    and ``-inf`` are the floats :func:`write_settings_file` writes them as;
+    scientific notation (``1e-7``, ``-3E+2``) is a float.
 
     :param value: raw cell text.
     :returns: bool, int, float, None, list, tuple, dict or str.
@@ -1067,7 +1063,7 @@ def _parse_csv_value(value: Any) -> Any:
             return {k: _parse_csv_value(v) for k, v in parsed.items()}
         return parsed
     try:
-        if "." in value:
+        if "." in value or "e" in value.lower():
             return float(value)
         return int(value)
     except ValueError:
@@ -1100,18 +1096,27 @@ def _parse_csv_setting(key: str, value: Any) -> Any:
     return parsed
 
 
-def _load_settings_csv(path: str) -> Dict[str, Any]:
+def _load_settings_csv(path: str, *, columns: Optional[Tuple[str, str]] = None,
+                       encoding: str = "utf-8-sig") -> Dict[str, Any]:
     """Read a two-column spaCR settings CSV into a dict.
 
+    The one settings-CSV reader of spaCR: :func:`spacr.utils.load_settings`,
+    the GUI import, the drop handler and the run journal call it.
+
     :param path: path to the CSV.
+    :param columns: a ``(key, value)`` column pair to try before the
+        spellings in :data:`_CSV_COLUMNS`.
+    :param encoding: text encoding of the file; the run journal passes the
+        encoding of older journals.
     :returns: parsed settings.
     :raises SettingsError: when no recognised key/value column pair is present.
     """
-    with open(path, "r", newline="", encoding="utf-8-sig") as handle:
+    with open(path, "r", newline="", encoding=encoding) as handle:
         reader = csv.DictReader(handle)
         fieldnames = [f for f in (reader.fieldnames or []) if f is not None]
         pair = None
-        for key_col, value_col in _CSV_COLUMNS:
+        pairs = ((tuple(columns),) if columns else ()) + _CSV_COLUMNS
+        for key_col, value_col in pairs:
             if key_col in fieldnames and value_col in fieldnames:
                 pair = (key_col, value_col)
                 break

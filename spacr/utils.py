@@ -584,13 +584,16 @@ def _merge_by_perimeter(label_img, perimeter_fraction, parent):
 
 
 def _relabel_sequential(label_img):
-    """Relabel to sequential uint16 IDs starting at 1."""
-    present = np.unique(label_img)
-    present = present[present > 0]
-    mapping = np.zeros(int(label_img.max()) + 1, dtype=np.uint16)
-    for new_id, old_id in enumerate(present, start=1):
-        mapping[int(old_id)] = new_id
-    return mapping[label_img].astype(np.uint16)
+    """Relabel to IDs 1..N with :func:`spacr.ops_large_sites.relabel_raster`.
+
+    IDs follow the raster order of each object's first pixel, as in OPS.
+    The result is uint16 while N fits, and uint32 above 65,535 objects
+    (the former uint16-only mapping wrapped there).
+    """
+    from .ops_large_sites import relabel_raster
+
+    labels = relabel_raster(label_img)
+    return labels.astype(np.uint16 if labels.max(initial=0) <= 65535 else np.uint32)
 
 
 def _apply_union_find(label_img, parent):
@@ -1364,6 +1367,17 @@ def load_settings(csv_file_path, show=False, setting_key='setting_key', setting_
     Either spelling is now read. An explicitly named column still wins, so a
     caller that knows its file's header is unaffected.
 
+    The file is read by :func:`spacr.cli._load_settings_csv`, the reader of
+    ``spacr run``: a setting declared as text in
+    :data:`spacr.settings.expected_types` keeps its text (``0.6`` stays
+    ``'0.6'``), and ``NA`` or ``None`` stay text rather than becoming None.
+    A cloud address (``s3://``, ``https://`` ...) is fetched once into the
+    cloud cache and read from there; the file is read once, so model pins
+    and the settings beside them always come from the same bytes.
+    Another table format :mod:`spacr.tabular` reads (Excel, Parquet, a
+    compressed or tab-separated text table) is read as text and handed to
+    the same reader.
+
     Example:
         .. code-block:: python
 
@@ -1375,70 +1389,29 @@ def load_settings(csv_file_path, show=False, setting_key='setting_key', setting_
     See Also:
         :func:`save_settings` — inverse operation.
     """
-    try:
-        source_stat = os.stat(tabular.resolve_path(csv_file_path))
-        source_stamp = (source_stat.st_dev, source_stat.st_ino, source_stat.st_size, source_stat.st_mtime_ns)
-    except (OSError, TypeError, ValueError):
-        source_stamp = None
-    df = tabular.read_table(csv_file_path, report=None)
+    from .cli import SettingsError, _load_settings_csv
 
     if show:
-        display(df)
-
-    setting_key, setting_value = tabular._settings_columns(
-        df, setting_key, setting_value, source=csv_file_path)
-
-    def parse_value(value):
-        """Parse the string value into the appropriate Python data type."""
-        return tabular._parse_setting_value(value)
-
-    if 'model_metadata' not in set(df[setting_key]):
-        return {key: parse_value(value) for key, value in zip(df[setting_key], df[setting_value])}
-    import json
-    from .model_zoo import _bad_model_metadata, _validate_model_metadata
-
-    raw_frame = tabular.read_table(csv_file_path, report=None, dtype=str, keep_default_na=False)
-    if source_stamp is not None:
-        try:
-            current_stat = os.stat(tabular.resolve_path(csv_file_path))
-            current_stamp = (current_stat.st_dev, current_stat.st_ino, current_stat.st_size, current_stat.st_mtime_ns)
-        except (OSError, TypeError, ValueError):
-            _bad_model_metadata('CSV', 'unchanged input')
-        if current_stamp != source_stamp:
-            _bad_model_metadata('CSV', 'unchanged input')
-    raw_key, raw_value = tabular._settings_columns(
-        raw_frame, setting_key, setting_value, source=csv_file_path)
-    raw_values, conflicts = {}, set()
-    for name, value in zip(raw_frame[raw_key], raw_frame[raw_value]):
-        if name in raw_values and raw_values[name] != value:
-            conflicts.add(name)
-        raw_values[name] = value
-    metadata = raw_values['model_metadata']
-    if isinstance(metadata, str):
-        for parser in (json.loads, ast.literal_eval):
-            try:
-                metadata = parser(raw_values['model_metadata'])
-                break
-            except (ValueError, SyntaxError, TypeError, RecursionError):
-                pass
-    supplied = dict(raw_values)
-    supplied['model_metadata'] = metadata
-    metadata = _validate_model_metadata(supplied)
-    pinned_names = set(metadata['settings'])
-    conflicting = conflicts & (pinned_names | {'model_metadata'})
-    if conflicting:
-        _bad_model_metadata(sorted(conflicting)[0], 'one CSV value')
-    result = {}
-    for (name, value), (raw_name, raw_cell) in zip(
-            zip(df[setting_key], df[setting_value]),
-            zip(raw_frame[raw_key], raw_frame[raw_value])):
-        if raw_name == 'model_metadata':
-            result[raw_name] = metadata
-        elif raw_name in pinned_names:
-            result[raw_name] = raw_cell
-        else:
-            result[name] = parse_value(value)
-    return result
+        display(tabular.read_table(csv_file_path, report=None))
+    local = tabular.resolve_path(tabular._fetched(csv_file_path))
+    try:
+        if tabular.table_format(local) == 'csv' and tabular._table_suffix(local) == '.csv':
+            return _load_settings_csv(local, columns=(setting_key, setting_value))
+        import csv as _csv
+        import tempfile
+        frame = tabular.read_table(local, report=None, dtype=str, keep_default_na=False)
+        with tempfile.TemporaryDirectory() as folder:
+            text = os.path.join(folder, 'settings.csv')
+            with open(text, 'w', newline='', encoding='utf-8') as handle:
+                writer = _csv.writer(handle)
+                writer.writerow([str(c) for c in frame.columns])
+                writer.writerows([['' if pd.isna(v) else str(v) for v in row]
+                                  for row in frame.itertuples(index=False)])
+            return _load_settings_csv(text, columns=(setting_key, setting_value))
+    except SettingsError as exc:
+        if exc.__cause__ is not None:
+            raise exc.__cause__
+        raise ValueError(str(exc)) from exc
 
 def console_encoding(stream=None):
     """Return the name of the encoding used for text printed to ``stream``.
@@ -3446,21 +3419,13 @@ def _check_integrity(df):
     return df
     
 def _get_percentiles(array, p1=2, p2=98):
-    """Return per-channel ``[p1, p2]`` percentiles from nonzero pixels of an image stack."""
-    nimg = array.shape[2]
-    percentiles = []
-    for v in range(nimg):
-        img = np.squeeze(array[:, :, v])
-        non_zero_img = img[img > 0]
-        if non_zero_img.size > 0:
-            img_min = np.percentile(non_zero_img, p1)
-            img_max = np.percentile(non_zero_img, p2)
-            percentiles.append([img_min, img_max])
-        else:
-            img_min = np.percentile(img, p1)
-            img_max = np.percentile(img, p2)
-            percentiles.append([img_min, img_max])
-    return percentiles
+    """Return per-channel ``[p1, p2]`` percentiles from nonzero pixels of an image stack.
+
+    A call of :func:`spacr.crops._get_percentiles`, the one implementation.
+    """
+    from .crops import _get_percentiles as percentiles_of
+
+    return percentiles_of(array, p1, p2)
 
 def _crop_center(img, cell_mask, new_width, new_height):
     """Crop ``img`` to ``new_width`` x ``new_height`` centered on the mask centroid."""

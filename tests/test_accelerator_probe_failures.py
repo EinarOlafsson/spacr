@@ -106,10 +106,9 @@ def test_neural_engine_is_reported_only_for_apple_silicon(monkeypatch):
 
 
 def test_xpu_cache_failure_is_reported_as_no_cleanup(monkeypatch):
-    driver = SimpleNamespace(empty_cache=Mock(side_effect=RuntimeError('driver stopped')))
+    driver = SimpleNamespace(is_available=lambda: True,
+                             empty_cache=Mock(side_effect=RuntimeError('driver stopped')))
     torch = SimpleNamespace(xpu=driver)
-    monkeypatch.setattr(acc, 'inspect_torch', lambda module: acc.Accelerator(
-        kind='xpu', device='xpu', label='Intel GPU'))
     assert acc.empty_cache(torch) == ''
     driver.empty_cache.assert_called_once_with()
     driver.empty_cache.side_effect = None

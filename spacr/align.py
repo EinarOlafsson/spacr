@@ -1223,7 +1223,13 @@ def _register_pair(tile_a: Tile, tile_b: Tile,
     """Register ``b`` against ``a`` using only their overlap strips.
 
     Reads two windows of the nominal overlap — never the tiles — runs
-    phase correlation on them, then *checks its own answer* by shifting
+    :func:`spacr.ops_register.phase_correlate` on them, whitened and plain,
+    refines each whole-pixel answer with
+    :func:`spacr.ops_register.overlap_shift` when ``upsample`` is above 1
+    (kept to ``1 / upsample`` of a pixel, the precision the setting names,
+    so the estimator's few-thousandths bias on matching strips is not
+    carried into the canvas),
+    then *checks its own answer* by shifting
     the strips into agreement and scoring them with
     :func:`_ncc`. A peak that does not survive that check is not a
     registration, and the returned pair carries ``accepted=False`` plus a
@@ -1259,18 +1265,23 @@ def _register_pair(tile_a: Tile, tile_b: Tile,
     strip_a = _standardise(strip_a)
     strip_b = _standardise(strip_b)
 
-    from skimage.registration import phase_cross_correlation
+    from .ops_register import overlap_shift, phase_correlate
     candidates: List[Tuple[float, float]] = []
-    for normalization in ('phase', None):
+    for whiten in (True, False):
         try:
-            shift, _error, _phasediff = phase_cross_correlation(
-                strip_a, strip_b, upsample_factor=int(upsample),
-                normalization=normalization)
+            found = phase_correlate(strip_a, strip_b, gpu=False, whiten=whiten)
         except Exception:
             continue
-        candidate = (float(shift[0]), float(shift[1]))
-        if candidate not in candidates:
-            candidates.append(candidate)
+        shifts = [(float(found.dy), float(found.dx))]
+        if int(upsample) > 1:
+            refined = overlap_shift(strip_a, strip_b, (found.dy, found.dx))
+            if refined is not None:
+                step = int(upsample)
+                shifts.insert(0, (round(float(refined[0]) * step) / step,
+                                  round(float(refined[1]) * step) / step))
+        for candidate in shifts:
+            if candidate not in candidates:
+                candidates.append(candidate)
     if not candidates:
         return _replace_pair(base, overlap_px=height * width,
                              note='phase correlation failed on this overlap')
@@ -1518,7 +1529,8 @@ def estimate_offsets(tiles: Sequence[Tile],
         is refused and the tile falls back to nominal.
     :param min_overlap_px: overlaps narrower than this in either axis are
         not attempted.
-    :param upsample: sub-pixel refinement factor; 10 resolves 0.1 px.
+    :param upsample: above 1, each whole-pixel shift is refined to a fraction
+        of a pixel by :func:`spacr.ops_register.overlap_shift`.
     :param neighbour_radius: Chebyshev grid distance to consider. 1 is the
         eight surrounding tiles. Raise it when the overlap exceeds 50%, so
         the ``i``/``i+2`` pairs become real redundancy in the solve.

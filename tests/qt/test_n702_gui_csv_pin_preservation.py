@@ -46,7 +46,9 @@ def test_native_csv_preserves_request_and_opaque_version(tmp_path, model_request
     assert isinstance(loaded['nucleus_model_name'], str)
     assert loaded['model_metadata'] == settings['model_metadata']
     assert loaded['n_jobs'] == 2 and loaded['verbose'] is True
-    assert loaded['empty_legacy'] is None
+    # Train 1615: the GUI reads through the spacr run reader, which keeps
+    # the text None (tests/test_n337_legacy_crop_default_precedence.py).
+    assert loaded['empty_legacy'] == 'None'
     assert path.read_bytes() == original
 
 
