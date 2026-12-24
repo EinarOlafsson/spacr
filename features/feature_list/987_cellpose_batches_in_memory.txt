@@ -62,3 +62,10 @@ with an illumination or PSF session.
   - Maintainer premise "the default stays fp32" did not match the code: auto
     means bfloat16 weights on CUDA. Decision 2026-12-24: keep auto. Flipping
     the default to fp32 changes GPU masks and is pending a maintainer decision.
+  - Decision 2026-12-24 (maintainer, after the identity test): the default
+    stays auto (bfloat16 on CUDA, float32 elsewhere); float32 stays
+    selectable per run. Identity test on 3 full 5500x5500 PERISCOPE fields,
+    cpsam_v2: matched-object IoU 5th percentile 0.994 (nuclei) and
+    0.986-0.988 (cells), object counts within 0.2 %, bfloat16 7-35 % faster
+    and about 0.5 GB lower peak VRAM. Results:
+    /media/carruthers/mnt3/claude/precision_identity_1612/results_table.csv.
