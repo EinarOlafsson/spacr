@@ -59,3 +59,6 @@ with an illumination or PSF session.
   - Not routed: the Cellpose 3 and Omnipose libraries in
     _segmentation_backends have no bfloat16 weights.
   - Tests: tests/test_cellpose_one_precision_1612.py.
+  - Maintainer premise "the default stays fp32" did not match the code: auto
+    means bfloat16 weights on CUDA. Decision 2026-12-24: keep auto. Flipping
+    the default to fp32 changes GPU masks and is pending a maintainer decision.
