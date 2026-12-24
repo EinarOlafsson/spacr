@@ -11500,6 +11500,50 @@ def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool,
                                if isinstance(disk, dict) else None)
 
 
+#: The top-level keys of a per-plate run record that hold one entry per well,
+#: merged by :func:`_write_plate_report` (item 1231): ``wells`` (``ph_tables``,
+#: ``ph_crops`` and ``store``) and ``read_stage`` (``report``).
+_PLATE_REPORT_WELL_KEYS = ("wells", "read_stage")
+
+
+def _write_plate_report(path: str, report: Mapping[str, Any], *,
+                        per_well: Sequence[str] = _PLATE_REPORT_WELL_KEYS) -> None:
+    """Write a per-plate JSON a run makes for its own wells, keeping the other wells (item 1231).
+
+    The one writer of the ``ops_<phase>_<plate>.json`` run records
+    (``ph_tables``, ``ph_crops``, ``store``, ``report``, ``stress``,
+    ``embedding``). A plate run one well at a time wrote the whole file each
+    time, so the file held the last well only (Funk plate A, ``ph_crops``:
+    only B3 of six wells, with its ``resumed`` flag). The file is read again
+    under a lock beside it, as :func:`_write_well_report` does for
+    ``ops_report.json``, and the entry of each well in this run's ``per_well``
+    mappings replaces that well's entry while the other wells' entries stay
+    as they were. Every other key is this run's.
+
+    :param path: the plate's JSON file.
+    :param report: this run's record.
+    :param per_well: the keys of ``report`` that map a well to its entry.
+    """
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    name = os.path.basename(path)
+    with _report_lock(os.path.join(folder, f".{name}.lock")):
+        disk: Any = {}
+        if os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    disk = json.load(handle)
+            except (OSError, ValueError):
+                disk = {}
+        merged = dict(report)
+        for key in per_well:
+            if isinstance(disk, dict) and isinstance(disk.get(key), Mapping) \
+                    and isinstance(report.get(key), Mapping):
+                merged[key] = {**disk[key], **report[key]}
+        _atomic_json(path, merged, indent=1, sort_keys=False, default=str, normalize=False,
+                     ensure_ascii=True, newline=False)
+
+
 def _flat_record(result: Mapping[str, Any]) -> Dict[str, Any]:
     """The flat-field record a well's report keeps: which maps, by md5."""
     keys = ("built", "reused", "md5", "n_fields", "pending", "wells_not_in_maps")
@@ -29114,9 +29158,8 @@ def run_ops(settings: Mapping[str, Any], *,
                          "rows": len(rows)}
     for phase in ("ph_tables", "ph_crops", "store", "embedding", "report", "stress"):
         if phase in out:
-            with open(_run_file(destination, f"ops_{phase}_{plate}.json"),
-                      "w", encoding="utf-8") as handle:
-                json.dump(out[phase], handle, indent=1, default=str)
+            _write_plate_report(_run_file(destination, f"ops_{phase}_{plate}.json"),
+                                out[phase])
     from .project_layout import finish as _finish_layout
 
     _finish_layout(destination, settings,

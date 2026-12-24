@@ -3996,32 +3996,43 @@ def run_prefix_decode(settings: Mapping[str, Any],
     return out
 
 
-def _write_well_summary(frame: pd.DataFrame, path: str, wells: Iterable[Tuple[str, str]],
-                        order: Sequence[str]) -> None:
-    """Write a per-run summary, keeping the rows of the wells this run did not decode (item 1229).
+def _well_key(plate: Any, well: Any) -> Tuple[str, str]:
+    """The ``(plate, well)`` pair of a summary row; a missing well (a plate-level row) is ``''``."""
+    return (str(plate), "" if well is None or well != well else str(well))
 
-    A cropped-site plate is decoded one well per run; each run replaces only
-    the rows of its own wells, so ``site_summary.csv``,
-    ``cells_per_guide.csv`` and ``cells_per_gene.csv`` hold every well. A
-    file written before item 1229 (no ``plate`` and ``well`` columns) is
-    replaced.
+
+def _write_well_summary(frame: pd.DataFrame, path: str, wells: Iterable[Tuple[str, Any]],
+                        order: Sequence[str]) -> None:
+    """Write a per-run table, keeping the rows of the wells this run did not make (items 1229, 1231).
+
+    The one writer of every per-plate table a run makes for its own wells: a
+    cropped-site plate is decoded one well per run, and each run replaces
+    only the rows of its own wells, so ``site_summary.csv``,
+    ``cells_per_guide.csv``, ``cells_per_gene.csv`` and the stress-test table
+    hold every well. The file is read again under a lock beside it, so
+    two runs finishing together keep each other's rows. A file written before
+    item 1229 (no ``plate`` and ``well`` columns) is replaced.
 
     :param frame: this run's rows, with ``plate`` and ``well`` columns.
-    :param path: the summary file.
-    :param wells: the ``(plate, well)`` pairs this run decoded.
+    :param path: the table file.
+    :param wells: the ``(plate, well)`` pairs this run made; a well of None
+        names the plate-level rows.
     :param order: the columns the rows are sorted by.
     """
+    from .ops_engine import _report_lock
     from .tabular import read_table, write_table
 
-    if os.path.isfile(path):
-        old = read_table(path, canonicalise=False, report=None)
-        if {"plate", "well"} <= set(old.columns) and len(old):
-            ran = set((str(p), str(w)) for p, w in wells)
-            keep = [(str(p), str(w)) not in ran for p, w in zip(old["plate"], old["well"])]
-            frame = pd.concat([old[keep], frame], ignore_index=True) if len(frame) else old[keep]
-    if len(frame) and set(order) <= set(frame.columns):
-        frame = frame.sort_values(list(order), kind="stable").reset_index(drop=True)
-    write_table(frame, path, canonicalise=False)
+    folder = os.path.dirname(os.path.abspath(path))
+    with _report_lock(os.path.join(folder, f".{os.path.basename(path)}.lock")):
+        if os.path.isfile(path):
+            old = read_table(path, canonicalise=False, report=None)
+            if {"plate", "well"} <= set(old.columns) and len(old):
+                ran = {_well_key(p, w) for p, w in wells}
+                keep = [_well_key(p, w) not in ran for p, w in zip(old["plate"], old["well"])]
+                frame = pd.concat([old[keep], frame], ignore_index=True) if len(frame) else old[keep]
+        if len(frame) and set(order) <= set(frame.columns):
+            frame = frame.sort_values(list(order), kind="stable").reset_index(drop=True)
+        write_table(frame, path, canonicalise=False)
 
 
 def _site_row(reads: pd.DataFrame, *, plate: str, well_id: str, site: int,

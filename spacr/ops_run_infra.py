@@ -897,24 +897,32 @@ def stress_rows(destination: str, plate: str, wells: Sequence[str],
 
 def write_stress_report(destination: str, rows: Sequence[Mapping[str, Any]]
                         ) -> str:
-    """Write the stress-test rows to ``results/ops_stress/stress_test.csv``.
+    """Write the stress-test rows to ``results/ops_stress/stress_test.csv``, keeping other wells (item 1231).
+
+    A plate run one well at a time wrote only that well's rows; the rows of
+    the plate and wells in ``rows`` now replace their own rows in the file
+    (:func:`spacr.ops_prefix._write_well_summary`) and the rest stay.
 
     :param destination: the run folder.
     :param rows: :func:`stress_rows`.
-    :returns: the CSV's path; ``stress_rows.jsonl`` is written beside it.
+    :returns: the CSV's path; ``stress_rows.jsonl`` is written beside it and
+        holds the same rows.
     """
     import pandas as pd
 
-    from .tabular import write_table
+    from .ops_prefix import _write_well_summary
+    from .tabular import read_table
 
     folder = os.path.join(_reports_dir(destination), "ops_stress")
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, "stress_test.csv")
-    write_table(pd.DataFrame(list(rows), columns=list(STRESS_COLUMNS)), target,
-                canonicalise=False)
+    frame = pd.DataFrame(list(rows), columns=list(STRESS_COLUMNS))
+    _write_well_summary(frame, target, [(r.get("plate"), r.get("well")) for r in rows],
+                        ("plate", "level", "well"))
+    kept = read_table(target, canonicalise=False, report=None)
     with open(os.path.join(folder, "stress_rows.jsonl"), "w",
               encoding="utf-8") as handle:
-        for row in rows:
+        for row in kept.astype(object).where(kept.notna(), None).to_dict("records"):
             handle.write(json.dumps(
                 {k: v for k, v in row.items() if v is not None},
                 default=str) + "\n")

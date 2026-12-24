@@ -1,0 +1,58 @@
+================================================================================
+PER-PLATE FILES WRITTEN ONCE PER WELL KEEP EVERY WELL
+================================================================================
+
+Lifecycle: new
+Status:    done
+Requested: 2026-12-24, Funk plate A (rerun1212): ops_ph_crops_20200202_6W-LaC024A.json
+           holds only B3; the entries of A1-B2 are gone, with the per-well
+           "resumed" flag that decides whether a well's crops are cut again.
+Owner:     WS "spacr work"
+Related:   1228 (ops_report.json merged under a lock), 1229 (_write_well_summary),
+           1100 (report lock).
+
+CAUSE
+run_ops ends by writing ops_<phase>_<plate>.json from this run's result only
+(spacr/ops_engine.py:29205, json.dump, mode "w"). A plate run one well at a time
+therefore keeps the last well. Third instance of the family after 1228
+(ops_report.json) and 1229 (site_summary, cells_per_guide, cells_per_gene).
+
+SWEEP OF spacr/ (per-plate files written once per well)
+Fixed, one shared writer each:
+  1. ops_ph_tables_<plate>.json     ops_engine.py:29205   key "wells"
+  2. ops_ph_crops_<plate>.json      ops_engine.py:29205   key "wells" (resumed, crops)
+  3. ops_store_<plate>.json         ops_engine.py:29205   key "wells"
+  4. ops_report_<plate>.json        ops_engine.py:29205   key "read_stage"
+  5. ops_embedding_<plate>.json     ops_engine.py:29205   no top-level well key (the
+     record lists wells itself, embedder.py:1904); goes through the same writer
+  6. ops_stress_<plate>.json        ops_engine.py:29205   run summary; the table
+     results/ops_stress/stress_test.csv and stress_rows.jsonl
+     (ops_run_infra.py:898) were rewritten with this run's wells only
+Looked at and left, with the reason:
+  - ops_aggregate_<plate>.json (ops_engine.py, json.dump after _ph_aggregate): one
+    record of the wells pooled in this run ("wells" is a list); its CSV outputs are
+    tagged _wells-<wells> so a partial run does not replace the full ones.
+  - ops_ph_cell_cycle_<plate>.json, decode_qc_<plate>.json, compare_calls_<plate>.json:
+    computed over the plate's tables in the store, no per-well entries.
+  - decode_fdr_<plate>.json (ops_decode.py:6181): rebuilt from every well's
+    decode_fdr_<well>.json (plate_fdr_summary), so it holds all wells.
+  - decode_thresholds_dataset_<plate>.json, ops_flatfield*_<plate>.json: plate-level
+    by design (one fit over the plate).
+  - site_summary.csv, cells_per_guide.csv, cells_per_gene.csv: fixed by 1229.
+
+WHAT CHANGED
+ops_engine._write_plate_report (ops_engine.py:11546) is the one writer of the
+ops_<phase>_<plate>.json records: it reads the file again under a lock beside it,
+replaces the entries of this run's wells in the keys of _PLATE_REPORT_WELL_KEYS
+("wells", "read_stage") and keeps every other well unchanged; other keys are this
+run's. ops_prefix._write_well_summary (ops_prefix.py:4004), the 1229 CSV merge by
+well, is now also locked, treats a missing well as the plate-level row, and is
+the writer of the stress table (ops_run_infra.write_stress_report).
+
+TESTS (tests/test_per_plate_merge_1231.py)
+  test_a_plate_run_one_well_at_a_time_keeps_the_earlier_wells[ph_crops|ph_tables|report]:
+    two wells in sequence through run_ops and its real writer; the first well's entry
+    is present and unchanged after the second. Failed on origin/nightly
+    (wells == {'A2'}), passes now.
+  test_a_well_run_again_replaces_only_its_own_entry
+  test_the_stress_table_keeps_the_wells_of_earlier_runs (failed before: {'A1'} only)
