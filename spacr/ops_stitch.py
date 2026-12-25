@@ -65,6 +65,8 @@ class StitchedWell:
         None when it was not told.
     :ivar edge_axes: ``(a, b) -> 'vertical' | 'horizontal'``, the tile axis
         each pair is separated along (item 1214).
+    :ivar rejected_edges: the accepted pairs the robust solve left without
+        influence (item 1249); empty under the plain solve.
     """
 
     placements: Dict[int, Tuple[float, float]]
@@ -74,6 +76,7 @@ class StitchedWell:
     overlap: Optional[int] = None
     edge_axes: Dict[Tuple[int, int], str] = field(default_factory=dict)
     _residuals: Optional[np.ndarray] = field(default=None, repr=False)
+    rejected_edges: Tuple[Tuple[int, int], ...] = ()
 
     @property
     def placed(self) -> int:
@@ -275,6 +278,7 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
                 edge_workers: int = 1,
                 subpixel: bool = False,
                 measure_seams: bool = True,
+                robust: bool = False,
                 **kwargs) -> StitchedWell:
     """Register a well's tiles against each other and solve their positions.
 
@@ -316,6 +320,10 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
     :param measure_seams: measure each accepted pair's overlap even when
         ``subpixel`` is False, so :meth:`StitchedWell.seam_statistic` can
         report the measured seam residual. It does not change a placement.
+    :param robust: solve without the influence of an accepted edge that
+        disagrees with the others (:func:`spacr.ops_solve.solve_placements`,
+        item 1249, ``ops_stitch_robust_solve``). False, the default, is the
+        plain least-squares solve.
     :param kwargs: passed to :func:`spacr.ops_register.register_edge`.
     :returns: the stitch, its edges and its residuals.
     :raises ValueError: when the well holds no tiles at all, which is a
@@ -366,12 +374,15 @@ def stitch_well(tiles, layout: Optional[WellLayout] = None, *,
 
     accepted = {pair: one.shift for pair, one in edges.items()
                 if getattr(one, "accepted", True)}
-    placements = solve_placements(accepted, every_site)
+    rejected: list = []
+    placements = solve_placements(accepted, every_site, robust=bool(robust),
+                                  rejected=rejected)
     return StitchedWell(placements=placements, edges=edges,
                         tile_shape=tile_shape, layout=layout,
                         overlap=overlap,
                         edge_axes={(a, b): axis for a, b, axis in layout.pairs()
-                                   if a in known and b in known})
+                                   if a in known and b in known},
+                        rejected_edges=tuple(rejected))
 
 
 def _failed_edge():

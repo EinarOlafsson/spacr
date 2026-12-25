@@ -48,6 +48,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_stitch_read_threads": 4,
     "ops_stitch_edge_workers": 1,
     "ops_stitch_subpixel": True,
+    "ops_stitch_robust_solve": False,
     "ops_placement_seed": None,
     "ops_placement_seed_mode": "subset",
     "ops_placement_seed_export": True,
@@ -833,6 +834,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_stitch_read_threads": int,
     "ops_stitch_edge_workers": int,
     "ops_stitch_subpixel": bool,
+    "ops_stitch_robust_solve": bool,
     "ops_placement_seed": (str, type(None)),
     "ops_placement_seed_mode": str,
     "ops_placement_seed_export": bool,
@@ -1609,7 +1611,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Stitching": [
         "ops_raster_overlap", "ops_compose_blend", "ops_tile_origin",
         "ops_stitch_read_threads", "ops_stitch_edge_workers",
-        "ops_stitch_subpixel", "ops_sites",
+        "ops_stitch_subpixel", "ops_stitch_robust_solve", "ops_sites",
     ],
     "Placement seeds": [
         "ops_placement_seed", "ops_placement_seed_mode",
@@ -2370,6 +2372,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "median of 1.12 px to 0.05 px. False uses the whole-pixel shift, as "
         "settings files stamped before schema 1172 do. Default True. "
         "Item 1214.",
+    "ops_stitch_robust_solve":
+        "(bool) - Place the sequencing tiles without the influence of a tile "
+        "pair whose measured shift disagrees by more than 2 px with the "
+        "positions the other pairs give. Without such a pair the positions are "
+        "identical to the plain solve. A wrong pair at a corner tile, which "
+        "has two pairs, cannot be told from the other one and is not "
+        "corrected. The stitch report lists the pairs as "
+        "robust_rejected_edges. Default False. Item 1249.",
     "ops_placement_seed":
         "(str or None) - A placement file from an earlier full run: "
         "<plate>_<well>.ops_placement.json, a folder holding it, or that "

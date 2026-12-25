@@ -2015,7 +2015,8 @@ def _stitch(db: str, plate: str, well: str, cycle_files, reference: int,
         result = stitch_well(read, layout, overlap=overlap,
                              tolerance=_STITCH_TOLERANCE, gpu=gpu, sites=ordered,
                              edge_workers=workers, precision=precision,
-                             subpixel=_stitch_subpixel(settings))
+                             subpixel=_stitch_subpixel(settings),
+                             robust=_stitch_robust(settings))
     finally:
         if reader is not None:
             reader.close()
@@ -2181,7 +2182,8 @@ def _stitch_sites(db: str, plate: str, well: str, cycle_files, reference: int,
     result = stitch_well(read, layout, overlap=overlap,
                          tolerance=_STITCH_TOLERANCE, gpu=gpu, sites=placed,
                          edge_workers=workers, precision=precision,
-                         subpixel=_stitch_subpixel(settings))
+                         subpixel=_stitch_subpixel(settings),
+                         robust=_stitch_robust(settings))
     shape = result.tile_shape
     rows: Dict[int, Tuple[float, float]] = {}
     origin_of: Dict[str, str] = {}
@@ -2230,6 +2232,15 @@ def _stitch_subpixel(settings: Mapping[str, Any]) -> bool:
     return bool(ops_setting(settings, "ops_stitch_subpixel"))
 
 
+def _stitch_robust(settings: Mapping[str, Any]) -> bool:
+    """``ops_stitch_robust_solve``: solve without the edges that disagree with the rest (item 1249).
+
+    :param settings: the run settings.
+    :returns: True for the robust solve, False for the plain least squares.
+    """
+    return bool(ops_setting(settings, "ops_stitch_robust_solve"))
+
+
 def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The stitch report's fit and measured seam residuals (item 1214).
 
@@ -2242,7 +2253,9 @@ def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
     signed mean along and across the tile axis.
 
     :param result: the :class:`spacr.ops_stitch.StitchedWell`.
-    :param settings: read for ``ops_stitch_subpixel``.
+    :param settings: read for ``ops_stitch_subpixel`` and
+        ``ops_stitch_robust_solve``; the robust solve adds
+        ``robust_rejected_edges``, the pairs it left without influence.
     :returns: the report entries.
     """
     residuals = result.residuals
@@ -2251,7 +2264,9 @@ def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
     return {"residual_median_px": median, "residual_max_px": worst,
             "fit_residual_median_px": median, "fit_residual_max_px": worst,
             "measured_seam_residual": result.seam_statistic(),
-            "stitch_subpixel": _stitch_subpixel(settings)}
+            "stitch_subpixel": _stitch_subpixel(settings),
+            **({"robust_rejected_edges": [list(pair) for pair in result.rejected_edges]}
+               if _stitch_robust(settings) else {})}
 
 
 def _seam_residual_text(report: Mapping[str, Any]) -> str:

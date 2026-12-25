@@ -1,0 +1,38 @@
+1249: four findings of the OPS mathematics review, each behind a setting whose default keeps the present result
+
+Lifecycle: new
+Status: open (branch train-1649, waits for the end of the release freeze and for 9 translations of 4 settings)
+Owner: WS train 1649
+Related: 1014 (never-barcode calibration), 1129 (one FDR scale), 1214 (subpixel cycles, stitch, per-source FDR).
+
+F1, never_scale counts wrong calls at distance 2 (and 1) only. Verified; the distance-3 totals were counted
+(_opportunity_totals) and unused. ops_never_error_model 'distance_2' (default) or 'shells_background'.
+Simulation with known truth (spaCR's own controls; 300,000 cells, 6-10 repeats; uniform, cycle-rising and
+PERISCOPE-measured substitutions; reads per cell of CP257D W1; random, composition-matched, indel, mixed-spot and
+measured junk reads). Bias of the estimate, min / max / mean of |bias| in %:
+  library                               distance_2           two equations       plain decoys/k      shells_background
+  Funk pool10, 11 bases, 20,445      -31.6  -7.5  15.5    -12.3 +18.8  9.6    -27.2  -1.3 10.1     -17.9 +10.5  4.0
+  PERISCOPE, 12 bases, 80,862        -23.0  +2.9   9.9     -5.0 +19.9 10.9    -24.3  -4.3 12.6     -13.1 +20.8  7.2
+  PERISCOPE cut to 11, distance-1     +2.5 +67.2  42.0     +3.2 +72.5 45.7    -91.9 -44.1 60.3     -16.9  +5.6  6.0
+The two-equation form of the review reads random calls as distance-3 calls and is 10-20 % high with junk reads.
+On a library with distance-1 pairs the present form is up to 67 % HIGH: N1 calls from other sources are counted as
+distance-1 calls. The estimate moves the scale, so calls change only where thresholds are tuned with a never
+calibration; with fixed thresholds only the reported FDR changes, and fdr_per_100 only when the scale passes 1.
+
+F1, PERISCOPE (106 finished wells, read-only): the library has no distance-1 pair, so the N1 term is 0. The two-equation
+form gives a negative rate in 104 wells. Reason: one decoy of 323,448, GTTTCAGAGCTA, is one letter from the guide
+scaffold GTTTTAGAGCTA and holds 22-45 % (median 30 %) of the decoy calls of 98 of the 99 wells read. fdr_per_100 is too
+high by that share; not changed here.
+
+F3, the bilinear shift. Verified: spot strength 0.87-0.89 of the cubic one on Funk fields. The blend also lowers the noise,
+so a threshold scaled per plane gains nothing at an equal decoy rate (-0.1 %). A cubic spline matched +2.8 % reads at
+threshold 315 and +1.2 % at an equal decoy rate (8 of 8 fields, +0.5 to +2.3 %). ops_cycle_interpolation 'linear' (default)
+or 'cubic'. Effect on called cells not measured.
+
+F4, the read border. Verified, and it does occur: on 8 of 8 LaC024F fields a plane moved 6-11 px further than the border
+allows for. 2.1 % of the reads lie in the strip; 72 % of them match a guide exactly against 79 % inside.
+ops_read_edge_margin 'largest_shift' (default) or 'plane_shift'.
+
+F5, one wrong tile edge. Verified (1.76 px from an edge wrong by 4 px). ops_stitch_robust_solve False (default) or True:
+edges more than 2 px from the positions the others agree on lose their influence; without one the result is bit-identical.
+A wrong edge of a corner tile (two edges) cannot be told from the other and is not corrected.
