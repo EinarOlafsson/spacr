@@ -280,6 +280,8 @@ def convert_settings_dict_for_gui(settings):
         'spanning_merge': ('combo', ['best_parent', 'merge', 'merge_safe'], 'best_parent'),
         'ops_ph_spanning_merge': ('combo', ['best_parent', 'merge', 'merge_safe'], 'best_parent'),
         'ops_ph_extra_nuclei': ('combo', ['drop_exclude', 'merge', 'keep_all', 'drop'], 'drop_exclude'),
+        'profile_granularity_prefilter': ('combo', ['none', 'smooth'], 'none'),
+        'ops_ph_granularity_prefilter': ('combo', ['none', 'smooth'], 'none'),
         'extra_nuclei': ('combo', ['drop_exclude', 'merge', 'keep_all', 'drop'], 'drop_exclude'),
         'ops_read_assignment': ('combo', ['nucleus_reach', 'cell_mask', 'nucleus_first'], 'nucleus_reach'),
         'ops_decode_dataset_rule': ('combo', ['beat_reference', 'knee', 'target_gain'], 'beat_reference'),

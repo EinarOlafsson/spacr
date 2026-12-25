@@ -1335,7 +1335,8 @@ def _run_objects(ctx: _Context, cancelled=None) -> Dict[str, Any]:
             profile_features=engine._ph_profile_features(ctx.settings),
             granularity_subsample=float(
                 engine._ph_granularity_subsample(ctx.settings) or 1.0),
-            feature_definitions=ctx.settings.get("ops_ph_feature_definitions"))
+            feature_definitions=ctx.settings.get("ops_ph_feature_definitions"),
+            granularity_prefilter=ctx.settings.get("ops_ph_granularity_prefilter"))
         if ops_setting(ctx.settings, "ops_ph_extra_nuclei") == "drop_exclude":
             further = engine._ph_further_nuclei(nuclei, cells)
             table = table[~table["label"].isin(further)].reset_index(drop=True)

@@ -68,7 +68,7 @@ MEASURE_SETTING_KEYS = ("cpg_painting_frame_shift", "cpg_align_table",
                         "ops_prefix_masks_frame", "ops_ph_texture", "ops_ph_funk_features",
                         "ops_ph_zernike", "ops_ph_profile_features",
                         "ops_ph_profile_optional_families", "ops_ph_granularity_subsample",
-                        "ops_ph_feature_definitions")
+                        "ops_ph_granularity_prefilter", "ops_ph_feature_definitions")
 
 _NO_RECORD = ("No recorded Align shift for site {site} of {plate} {well}; the painting "
               "images cannot be matched to the masks. Set cpg_align_table or use Register.")
@@ -214,7 +214,8 @@ def measure_painting_site(painting: np.ndarray, nuclei: np.ndarray, cells: np.nd
                           texture: bool = True, funk_features: bool = False,
                           zernike: bool = False, profile_features=None,
                           granularity_subsample: Optional[float] = None,
-                          feature_definitions: Optional[int] = None) -> pd.DataFrame:
+                          feature_definitions: Optional[int] = None,
+                          granularity_prefilter: Optional[str] = None) -> pd.DataFrame:
     """One site's painting features through its masks, after the frame shift.
 
     :param painting: ``(Y, X, C)`` painting planes as stored.
@@ -233,6 +234,7 @@ def measure_painting_site(painting: np.ndarray, nuclei: np.ndarray, cells: np.nd
     :param granularity_subsample: the granularity sieve's subsample, or None.
     :param feature_definitions: ``ops_ph_feature_definitions``; None is the
         current definitions.
+    :param granularity_prefilter: ``ops_ph_granularity_prefilter``, or None.
     :returns: :func:`spacr.ops_sample.measure_phenotype_field`'s table plus
         ``painting_shift_border`` (the cell or its nucleus touches the band
         filled with zeros by the shift). Every feature of a cell away from
@@ -248,7 +250,8 @@ def measure_painting_site(painting: np.ndarray, nuclei: np.ndarray, cells: np.nd
         funk_features=bool(funk_features), zernike=bool(zernike),
         profile_features=profile_features,
         granularity_subsample=float(granularity_subsample or 1.0),
-        feature_definitions=feature_definitions)
+        feature_definitions=feature_definitions,
+        granularity_prefilter=granularity_prefilter)
     border = shift_border_labels(nuclei, cells, dy, dx)
     table["painting_shift_border"] = table["label"].isin(border).to_numpy(bool)
     return table
@@ -344,6 +347,7 @@ def run_cpg_measure(settings: Mapping[str, Any],
                "zernike": stamped["ops_ph_zernike"],
                "profile_features": _ph_profile_features(settings),
                "granularity_subsample": _ph_granularity_subsample(settings),
+               "granularity_prefilter": settings.get("ops_ph_granularity_prefilter"),
                "feature_definitions": stamped["ops_ph_feature_definitions"]}
     wells = []
     for (plate, well, well_id), rows in index.groupby(["plate", "well", "well_id"], sort=True):

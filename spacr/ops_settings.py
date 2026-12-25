@@ -199,6 +199,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_cytoskeleton_channels": None,
     "ops_ph_profile_optional_families": None,
     "ops_ph_granularity_subsample": 1.0,
+    "ops_ph_granularity_prefilter": "none",
     "ops_ph_profile_outside_rule": "object",
     "ops_ph_feature_definitions": CURRENT_FEATURE_DEFINITIONS,
     "ops_ph_nucleus_fragment_merge": "off",
@@ -783,6 +784,7 @@ OPS_TO_MEASURE_KEYS: Dict[str, str] = {
     "ops_ph_cytoskeleton_channels": "cytoskeleton_channels",
     "ops_ph_profile_optional_families": "profile_optional_families",
     "ops_ph_granularity_subsample": "profile_granularity_subsample",
+    "ops_ph_granularity_prefilter": "profile_granularity_prefilter",
     "ops_ph_profile_outside_rule": "profile_outside_rule",
     "ops_ph_feature_definitions": "feature_definitions",
 }
@@ -977,6 +979,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_cytoskeleton_channels": (str, list, type(None)),
     "ops_ph_profile_optional_families": (bool, str, list, type(None)),
     "ops_ph_granularity_subsample": (float, int),
+    "ops_ph_granularity_prefilter": str,
     "ops_ph_profile_outside_rule": str,
     "ops_ph_feature_definitions": int,
     "ops_ph_nucleus_fragment_merge": str,
@@ -1801,6 +1804,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
         "ops_ph_profile_features", "ops_ph_profile_optional_families",
         "ops_ph_profile_outside_rule", "ops_ph_feature_definitions",
+        "ops_ph_granularity_prefilter",
         "ops_feature_screen_old",
         "ops_feature_screen_new", "ops_feature_screen_cells",
         "ops_feature_screen_id_columns", "ops_feature_screen_label",
@@ -2723,6 +2727,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "CellProfiler's default, is about 16 times faster than 1.0, which "
         "sieves every pixel. Only read when granularity is measured. "
         "Default 1.0. Alpha.",
+    "ops_ph_granularity_prefilter":
+        "(str) - Subsampling of the field for the granularity family, as "
+        "Measure's profile_granularity_prefilter. 'none' reads single "
+        "points, as CellProfiler. 'smooth' averages the pixels between the "
+        "points first. Only read when ops_ph_granularity_subsample is below "
+        "1. Default 'none'. Alpha.",
     "ops_ph_feature_definitions":
         "(int) - Definitions of the phenotype features, as Measure's "
         "feature_definitions. 2: corrected entropy, mode, skeleton, "

@@ -323,3 +323,69 @@ def test_the_gpu_homogeneity_has_the_cpu_values(definitions):
     np.testing.assert_allclose(gpu, cpu, atol=1e-12)
     assert np.isfinite(cpu.to_numpy()).all()
     assert (cpu.iloc[4] == 1).all()
+
+
+def _granules(seed=2, size=420):
+    """A field of 36 cells whose granule density differs, and its labels."""
+    rng = np.random.default_rng(seed)
+    labels = np.zeros((size, size), np.int32)
+    spots = np.zeros((size, size))
+    for k in range(36):
+        y, x = 40 + 68 * (k // 6), 40 + 68 * (k % 6)
+        rr, cc = ellipse(y, x, 30, 28, shape=labels.shape)
+        labels[rr, cc] = k + 1
+        chosen = rng.random(rr.size) < 0.002 * (1 + k % 12)
+        spots[rr[chosen], cc[chosen]] = 1
+    level = 200 + 9000 * ndimage.gaussian_filter(spots, 1.4) + 60.0 * (labels > 0)
+    return labels, rng.poisson(level).astype(np.float64)
+
+
+def test_smoothing_before_subsampling_makes_the_spectrum_repeat_under_a_shift():
+    """With 'smooth' the field and the field moved 2 pixels rank the cells more alike; 'none' is unchanged and the default."""
+    labels, plane = _granules()
+    box = (slice(4, -8), slice(4, -8))
+    moved = (slice(6, -6), slice(6, -6))
+    agreement = {}
+    for prefilter in M.GRANULARITY_PREFILTERS:
+        one, two = (M.measure_granularity(labels[b], plane[b], subsample=0.25,
+                                          prefilter=prefilter) for b in (box, moved))
+        agreement[prefilter] = np.mean([
+            stats.spearmanr(one[f"channel_0_granularity_{k}"],
+                            two[f"channel_0_granularity_{k}"])[0] for k in range(1, 5)])
+        if prefilter == "none":
+            np.testing.assert_array_equal(
+                one, M.measure_granularity(labels[box], plane[box], subsample=0.25))
+    assert agreement["smooth"] > agreement["none"] + 0.05
+
+
+def test_the_smoothed_subsample_lies_on_the_grid_the_result_is_scaled_back_on():
+    """A ramp comes back at its own place; point sampling moves it by up to 1.5 pixels."""
+    from skimage.transform import resize
+
+    ramp = np.tile(np.arange(400.0), (400, 1))
+    inside = (slice(20, -20), slice(20, -20))
+    error = {}
+    for prefilter in M.GRANULARITY_PREFILTERS:
+        small = M._granularity_subsampled(ramp, 0.25, prefilter)
+        back = resize(small, ramp.shape, order=1, mode="edge", anti_aliasing=False,
+                      preserve_range=True)
+        error[prefilter] = np.abs(back - ramp)[inside].max()
+    assert error["smooth"] < 1e-9
+    assert 1.0 < error["none"] <= 1.6
+
+
+def test_both_paths_take_the_granularity_prefilter():
+    """Measure and OPS give the same smoothed spectrum, and another one than without the option."""
+    nuclei, cells, image = _field()
+    common = dict(granularity_subsample=0.25)
+    ops = measure_phenotype_field(nuclei, cells, image, NAMES,
+                                  profile_features=["granularity"],
+                                  granularity_prefilter="smooth", **common)
+    plain = measure_phenotype_field(nuclei, cells, image, NAMES,
+                                    profile_features=["granularity"], **common)
+    classic = _classic(nuclei, cells, image.astype(np.float32), profile_features=["granularity"],
+                       profile_granularity_subsample=0.25,
+                       profile_granularity_prefilter="smooth")["cell"]
+    columns = [f"cell_{n}_granularity_{k}" for n in NAMES for k in range(1, 17)]
+    np.testing.assert_array_equal(ops[columns], classic[columns])
+    assert not np.allclose(ops[columns], plain[columns])

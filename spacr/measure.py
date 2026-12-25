@@ -3713,7 +3713,8 @@ def _intensity_measurements(
         ``cytoskeleton_channels`` and ``channel_names``),
         ``profile_optional_families`` (the slow
         families ``'profiling'`` adds, :func:`profile_optional_families`),
-        ``profile_granularity_subsample`` and the ``<object>_mask_dim`` toggles).
+        ``profile_granularity_subsample``, ``profile_granularity_prefilter``
+        and the ``<object>_mask_dim`` toggles).
     :param sizes: Legacy size bins. Defaults to ``[3, 6, 12, 24]``.
     :param periphery: When True, compute periphery-intensity stats for
         nucleus/pathogen/organelle.
@@ -3929,6 +3930,8 @@ def _intensity_measurements(
             dfs, ls, labels, channel_arrays, families,
             granularity_subsample=settings.get(
                 'profile_granularity_subsample', 1.0) or 1.0,
+            granularity_prefilter=settings.get(
+                'profile_granularity_prefilter'),
             outside_rule=_resolve_outside_rule(
                 settings.get('profile_outside_rule')),
             definitions=definitions)
@@ -3969,7 +3972,7 @@ def _whole_field_frames(masks, image, families, options, share=None):
 
 def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
                         granularity_subsample=1.0, outside_rule='object',
-                        definitions=None):
+                        definitions=None, granularity_prefilter='none'):
     """Append the profiling families of every non-empty mask to its frame list.
 
     :param dfs: one list of frames per role, as ``_intensity_measurements``
@@ -3981,6 +3984,8 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         morphology block writes it).
     :param granularity_subsample: ``subsample`` of
         :func:`measure_granularity` (``profile_granularity_subsample``).
+    :param granularity_prefilter: its ``prefilter``
+        (``profile_granularity_prefilter``).
     :param outside_rule: ``profile_outside_rule``, the ring of the
         ``outside`` family (:func:`_outside_excludes_foreground`).
     :param definitions: the feature definitions; from 2 on the cytoplasm
@@ -4009,7 +4014,8 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
     checked = [_profile_inputs(masks[m], None)[0] for m in present]
     blocks = {m: [pd.DataFrame({'label': np.unique(mask[mask > 0])})]
               for m, mask in zip(present, checked)}
-    options = {'granularity': {'subsample': granularity_subsample}}
+    options = {'granularity': {'subsample': granularity_subsample,
+                               'prefilter': granularity_prefilter}}
     field_families = [f for f in families if f in _PROFILE_FIELD_FAMILIES]
 
     budget = _field_threads()
@@ -8182,8 +8188,13 @@ def measure_neighbours(labels, radius=50):
     return frame
 
 
+#: The values of ``profile_granularity_prefilter``, the first the default.
+GRANULARITY_PREFILTERS = ('none', 'smooth')
+
+
 def measure_granularity(labels, image, spectrum_length=16,
-                        background_radius=10, subsample=1.0):
+                        background_radius=10, subsample=1.0,
+                        prefilter='none'):
     """CellProfiler's granularity spectrum of each channel in each object.
 
     :param labels: 2-D label mask.
@@ -8200,6 +8211,12 @@ def measure_granularity(labels, image, spectrum_length=16,
         subtraction and every reconstruction are scaled back to the full
         field before each object is averaged, so small objects keep their
         values. 1.0, the default, sieves at full resolution.
+    :param prefilter: how the field is subsampled. ``'none'``, the default,
+        reads single points by bilinear interpolation, as CellProfiler.
+        ``'smooth'`` averages the pixels between the points first (a
+        Gaussian of sigma ``(1 / subsample - 1) / 2`` pixels) and samples on
+        the pixel grid the results are scaled back on, so the spectrum
+        depends less on where the points fall. Not read at ``subsample`` 1.
     :returns: ``label`` and ``channel_<i>_granularity_<k>`` for ``k`` 1 ..
         ``spectrum_length``: the percentage of the object's
         background-subtracted intensity removed at step ``k``.
@@ -8213,7 +8230,7 @@ def measure_granularity(labels, image, spectrum_length=16,
     """
     labels, image, _present = _profile_inputs(labels, image)
     return _granularity_frames([labels], image, spectrum_length,
-                               background_radius, subsample)[0]
+                               background_radius, subsample, prefilter)[0]
 
 
 def _mask_index(masks):
@@ -8410,12 +8427,35 @@ def _reconstruct_by_dilation(seed, mask):
     return kernel(np.ascontiguousarray(seed), np.ascontiguousarray(mask))
 
 
+def _granularity_subsampled(plane, scale, prefilter):
+    """One channel scaled by ``scale`` before the sieve.
+
+    :param plane: the full-size plane.
+    :param scale: the subsampling factor, below 1.
+    :param prefilter: ``'none'``: :func:`scipy.ndimage.zoom`, single points of
+        a grid whose first and last points are the first and last pixels.
+        ``'smooth'``: :func:`skimage.transform.resize` with its anti-aliasing
+        Gaussian, on the half-pixel grid :func:`_resize_weights` scales back
+        on.
+    """
+    if prefilter == 'smooth':
+        from skimage.transform import resize
+
+        return resize(plane, tuple(int(round(n * scale)) for n in plane.shape),
+                      order=1, mode='edge', anti_aliasing=True,
+                      preserve_range=True)
+    from scipy import ndimage
+
+    return ndimage.zoom(plane, scale, order=1)
+
+
 def _granularity_channel(c, *, image, index, footprint, cross, scale, full,
-                         spectrum_length, weights=None):
+                         spectrum_length, weights=None, prefilter='none'):
     """One channel's granularity spectrum for every mask of :func:`_granularity_frames`.
 
     :param weights: per mask, the :func:`_granularity_weights` that take a
         subsampled plane's object means; None at full size.
+    :param prefilter: as :func:`_granularity_subsampled`.
     :returns: per mask, ``[(column, values)]`` in step order.
     """
     from scipy import ndimage
@@ -8423,7 +8463,7 @@ def _granularity_channel(c, *, image, index, footprint, cross, scale, full,
     columns = [[] for _ in index]
     plane = image[..., c]
     if scale < 1:
-        plane = ndimage.zoom(plane, scale, order=1)
+        plane = _granularity_subsampled(plane, scale, prefilter)
     background = ndimage.grey_opening(plane, footprint=footprint)
     pixels = np.clip(plane - background, 0, None)
     with np.errstate(invalid='ignore', divide='ignore'):
@@ -8577,8 +8617,23 @@ def _granularity_weights(masks, index, small, full):
     return out
 
 
+def _granularity_prefilter(value, setting='profile_granularity_prefilter'):
+    """The ``profile_granularity_prefilter`` value, lower case; None is ``'none'``.
+
+    :param value: the setting.
+    :param setting: its name, for the error message.
+    :raises ValueError: for a value outside :data:`GRANULARITY_PREFILTERS`.
+    """
+    chosen = str(value or GRANULARITY_PREFILTERS[0]).strip().lower()
+    if chosen not in GRANULARITY_PREFILTERS:
+        raise ValueError(f"{setting} must be one of "
+                         f"{list(GRANULARITY_PREFILTERS)}; got {value!r}")
+    return chosen
+
+
 def _granularity_frames(masks, image, spectrum_length=16,
-                        background_radius=10, subsample=1.0):
+                        background_radius=10, subsample=1.0,
+                        prefilter='none'):
     """:func:`measure_granularity` of several masks over one image, sieving once.
 
     :param masks: 2-D label masks over ``image`` (validated by the caller).
@@ -8608,7 +8663,7 @@ def _granularity_frames(masks, image, spectrum_length=16,
     sieve = partial(
         _granularity_channel, image=image, index=index, footprint=footprint,
         cross=cross, scale=scale, full=full, spectrum_length=spectrum_length,
-        weights=weights)
+        weights=weights, prefilter=_granularity_prefilter(prefilter))
     for columns in _field_map(sieve, range(image.shape[-1])):
         for m, pairs in enumerate(columns):
             outs[m].update(pairs)

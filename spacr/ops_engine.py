@@ -12415,6 +12415,7 @@ def _ph_measure_table(task: Mapping[str, Any]):
         cytoskeleton_channels=task.get("cytoskeleton_channels"),
         outside_rule=task.get("outside_rule"),
         feature_definitions=int(task.get("feature_definitions") or 1),
+        granularity_prefilter=task.get("granularity_prefilter"),
         **({"leave_out": _ph_further_nuclei(nuclei, cells)}
            if task.get("fold_further") else {}))
     for column, source in (("nucleus_centroid_y", "centroid_row"),
@@ -12548,6 +12549,27 @@ def _ph_outside_rule_option(settings: Mapping[str, Any]) -> Dict[str, str]:
     return {"outside_rule": _resolve_outside_rule(
         settings.get("ops_ph_profile_outside_rule"),
         setting="ops_ph_profile_outside_rule", replay=False)}
+
+
+def _ph_granularity_prefilter_option(settings: Mapping[str, Any]
+                                     ) -> Dict[str, str]:
+    """``{"granularity_prefilter": ...}`` when a subsampled granularity smooths first, else ``{}``.
+
+    :param settings: read for ``ops_ph_granularity_prefilter`` and, through
+        :func:`_ph_granularity_subsample`, whether and how the granularity is
+        subsampled.
+    :returns: the option the per-field parts record; nothing for the point
+        sampling, so the options of those runs are unchanged.
+    """
+    from .measure import GRANULARITY_PREFILTERS, _granularity_prefilter
+
+    chosen = _granularity_prefilter(
+        settings.get("ops_ph_granularity_prefilter"),
+        "ops_ph_granularity_prefilter")
+    subsample = _ph_granularity_subsample(settings)
+    if chosen == GRANULARITY_PREFILTERS[0] or subsample is None or subsample >= 1:
+        return {}
+    return {"granularity_prefilter": chosen}
 
 
 def _ph_feature_definitions_option(settings: Mapping[str, Any]
@@ -12855,8 +12877,8 @@ def _ph_measure_options(settings: Mapping[str, Any],
         ``funk_features``, ``zernike``, ``profile_features``,
         ``cytoskeleton_channels``, ``granularity_subsample``,
         ``measure_gpu``, ``outside_rule`` when measured,
-        ``feature_definitions`` when not the first, ``secondary`` and, with
-        ``warp``, ``warp``.
+        ``granularity_prefilter`` when it smooths, ``feature_definitions``
+        when not the first, ``secondary`` and, with ``warp``, ``warp``.
     """
     return {
         "flatfield": None,
@@ -12868,6 +12890,7 @@ def _ph_measure_options(settings: Mapping[str, Any],
         "granularity_subsample": _ph_granularity_subsample(settings),
         "measure_gpu": bool(settings.get("ops_ph_measure_gpu", False)),
         **_ph_outside_rule_option(settings),
+        **_ph_granularity_prefilter_option(settings),
         **_ph_feature_definitions_option(settings),
         "secondary": _ph_secondary(settings) if secondary else None,
         **({"warp": dict(warp)} if warp else {})}
@@ -12916,6 +12939,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
             "feature_definitions": options.get("feature_definitions"),
+            "granularity_prefilter": options.get("granularity_prefilter"),
             "measure_gpu": options["measure_gpu"],
             "secondary": secondary,
             "objects": objects,
@@ -13615,8 +13639,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "cytoskeleton_channels": options["cytoskeleton_channels"],
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
-            **({"feature_definitions": options["feature_definitions"]}
-               if "feature_definitions" in options else {}),
+            **{key: options[key] for key in (
+                "granularity_prefilter", "feature_definitions")
+               if key in options},
             "measure_gpu": options["measure_gpu"],
             "extra_nuclei": extra_nuclei,
             "masks_extra_nuclei": dict(paired_with),

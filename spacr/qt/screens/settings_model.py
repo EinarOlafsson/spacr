@@ -1447,7 +1447,8 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Features", (
             "save_measurements", "calculate_correlation",
             "profile_features", "cytoskeleton_channels", "profile_optional_families",
-            "profile_granularity_subsample", "profile_outside_rule",
+            "profile_granularity_subsample", "profile_granularity_prefilter",
+            "profile_outside_rule",
             "nucleus_fragment_merge", "nucleus_fragment_max_gap_px",
             "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip",
             "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip",
