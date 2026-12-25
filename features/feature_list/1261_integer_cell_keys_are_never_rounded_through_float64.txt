@@ -1,0 +1,48 @@
+1261 — INTEGER CELL KEYS ARE NEVER ROUNDED THROUGH FLOAT64
+==========================================================
+Lifecycle: new
+Status: in progress
+Owner: WS train 1658
+Related: 1148 (object_key names one object in every table), 1229 (PERISCOPE re-run),
+         1258 (two writers of one store; its row check found this).
+
+Request (maintainer via master, 2026-12-25): object_key of the OPS cell, nucleus and cytoplasm tables
+is rounded, so several neighbouring cells share one key. Fix it for PERISCOPE and for 1.6.0.2.
+
+Fault. ops_engine._ph_arrow_keys passed every integer key column through float64. float64 holds every
+integer only up to 2**53. object_key is ((row * 100 + column) * 2**24 + field) * 2**20 + label.
+LIMIT: it is exact for wells A1 to E11 and rounded from E12 on: to a multiple of 2 for E12 to J23, of 4
+for J24 to T47, of 8 from T48 on (row 23, as PERISCOPE is stored). parent_cell_key, and
+cell_key (ops_tables_integer_keys), were rounded with it. prcfo, object_id, field, object_label, and
+object_key of ops_merge and crop_index were exact; measurements, guides and genes are on the right rows.
+Introduced 2026-11-23, in every release with the store's ph_tables up to 1.6.0.1.
+
+What changed.
+- ops_engine._ph_arrow_keys keeps integers as integers (_exact_numbers), missing values masked.
+- store._exact_pandas: a table read as pandas returns a 64-bit integer column that has missing values and
+  a value beyond 2**53 as pandas' nullable Int64; pandas would round it. Every other column is as before.
+  Used by query, sql, page, edits, training and the frame readers, and by tabular's Parquet reader.
+- Crop rows (crop_index, crop_sets), embedding keys and the training export keep the keys of the other rows
+  when one row has none.
+- Rows appended to a well of ops_merge or ops_cell_cycle: the key is made again; it was rounded for the whole well.
+- One check (store._require_one_row) refuses to match rows by object_key where several rows share a key:
+  the cell_nucleus join (it kept the first row, so a cell got a neighbour's nucleus), <table>_labeled,
+  training, edits keyed by object_key, write_scores, query({"object_key": ...}) on an object table,
+  compare_fields, an embedding cell list by object_key, and the training export (it kept the first row).
+  A key repeated per plate, time point, object class, crop set or merged source is not shared.
+  Opening a store, counting and reading tables of such a project work as before.
+- The cell_nucleus join matches the time point where the tables have one; every time point of an object
+  got the features of one of them before.
+- ph_tables takes the stored mitotic calls of a refilled well by field and label, not by the stored key.
+- anndata_export was checked and not changed: it uses a text key made of plate, row, column, field and label.
+
+EXISTING PROJECTS. The keys stay rounded until the ph_tables phase runs again (ops_phases: ph_tables). It
+rewrites object_key and parent_cell_key of every well it is given from the per-cell tables on disk and
+measures nothing; tested on a project written by the older code: no other column, table or file changed.
+It needs the ops_phenotype_cells files. Labels and predictions stored by object_key in a well from E12 on
+name up to several cells and cannot be assigned to one: they must be made again. Annotations of crops
+are kept by the crop's path or crop key and are not affected.
+For 1.6.0.3: a repair command that makes the keys again from rowID, columnID, fieldID and object_label
+in the store alone, for projects whose per-cell files are gone.
+
+New message for the catalogs: store._require_one_row ("{table}: {rows} rows have only {keys} different ...").

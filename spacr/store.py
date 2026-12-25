@@ -3824,8 +3824,9 @@ class Store:
         cytoplasm row keeps nulls there). Each joined table adds only the
         columns ``cell`` does not have (its features carry its prefix), so
         the keys come once, from ``cell``. A cell with no nucleus row is not
-        listed; a key held twice in a table is never multiplied, because the
-        view keeps the first row of each key there.
+        listed. The time point is matched too where the tables have one. A
+        table in which two rows share a key is refused when the join is read
+        (:func:`_require_one_row`, item 1261).
         """
         if (not {"cell", "nucleus"} <= set(self._pending)
                 or OBJECT_JOIN in self._views):
@@ -3854,6 +3855,9 @@ class Store:
         if any(k not in cols for cols in held.values() for k in keys):
             self._views = [v for v in self._views if v != OBJECT_JOIN]
             return
+        for name in held:
+            self._require_unique(name)
+        timed = all("timeID" in cols for cols in held.values())
         base = set(held["cell"])
         sql = [f"SELECT c.*"]
         joins = []
@@ -3863,13 +3867,53 @@ class Store:
             extra = [c for c in held[name] if c not in base]
             base |= set(extra)
             sql.extend(f"{alias}.{_ident(c)}" for c in extra)
-            one = (f"(SELECT * FROM {self._sources[name]} QUALIFY row_number() OVER "
-                   f"(PARTITION BY {', '.join(_ident(k) for k in keys)}) = 1)")
-            joins.append(f"{how} {one} {alias} ON " + " AND ".join(
-                f"c.{_ident(k)} = {alias}.{_ident(k)}" for k in keys))
+            joins.append(f"{how} {self._sources[name]} {alias} ON " + " AND ".join(
+                [f"c.{_ident(k)} = {alias}.{_ident(k)}" for k in keys]
+                + ([f'c."timeID" IS NOT DISTINCT FROM {alias}."timeID"']
+                   if timed else [])))
         self._conn.execute(
             f"CREATE OR REPLACE VIEW {_ident(OBJECT_JOIN)} AS {', '.join(sql)} "
             f"FROM {self._sources['cell']} c {' '.join(joins)}")
+
+    def _require_labels_fit(self, text: str) -> None:
+        """:meth:`_require_unique` of every table whose labelled view ``text`` names.
+
+        A table with a text identity (a crop's path) is labelled by that,
+        not by ``object_key``.
+
+        :param text: a table name or an SQL statement.
+        """
+        for base in list(self._labeled):
+            if _identity(base) is None and re.search(
+                    rf"\b{re.escape(base)}_labeled\b", text):
+                self._require_unique(base)
+
+    def _require_unique(self, name: str) -> None:
+        """:func:`_require_one_row` of a whole table, looked at once per catalog.
+
+        :param name: a registered table; one without ``object_key`` passes.
+        """
+        try:
+            stat = os.stat(os.path.join(self.project, CATALOG))
+        except OSError:
+            return
+        seen = (self.project, stat.st_mtime_ns, stat.st_size, name)
+        if seen in _UNIQUE_SEEN or name not in self._views:
+            return
+        with self._sealed_read():
+            self._build([name])
+            source = self._sources[name]
+            held = {r[0] for r in self._conn.execute(
+                f"DESCRIBE SELECT * FROM {source}").fetchall()}
+            if "object_key" not in held:
+                return
+            names = ", ".join(_ident(c) for c in _ONE_ROW if c in held)
+            rows, keys = self._conn.execute(
+                f"SELECT coalesce(sum(n), 0), count(*) FROM (SELECT count(*) "
+                f"AS n FROM {source} WHERE object_key IS NOT NULL "
+                f"GROUP BY {names})").fetchall()[0]
+        _require_one_row(name, rows, keys)
+        _UNIQUE_SEEN.add(seen)
 
     def cell_nucleus(self, where: Optional[str] = None, params=None, *, as_: str = "pandas"):
         """Every cell with its nucleus (and cytoplasm) features in one row (item 1148).
@@ -4005,10 +4049,10 @@ class Store:
                 params.append(str(value))
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         source = "labels_latest" if latest else "spacr_edits"
-        return _arrow_of(
+        return _exact_pandas(_arrow_of(
             self._conn,
             f"SELECT * FROM {source}{where} ORDER BY seq_ns, seq_writer",
-            params).to_pandas()
+            params))
 
     def active_outputs(self):
         """The score tables that are current, from ``spacr_active_outputs``.
@@ -4048,14 +4092,15 @@ class Store:
         fresh = os.path.isfile(path) and not journals and all(
             os.path.getmtime(f) <= os.path.getmtime(path) for f in files)
         if fresh:
-            labels = _require("pyarrow.parquet").read_table(path).to_pandas()
+            labels = _exact_pandas(
+                _require("pyarrow.parquet").read_table(path))
         else:
             self._labels()
-            labels = _arrow_of(
+            labels = _exact_pandas(_arrow_of(
                 self._conn,
                 "SELECT object_key, \"timeID\", key, value_num, value_text "
                 "FROM labels_latest WHERE \"table\" = ? AND \"column\" = ?",
-                [table, column]).to_pandas()
+                [table, column]))
         value = labels["value_text"].where(labels["value_text"].notna(),
                                            labels["value_num"])
         identity = _identity(table)
@@ -4077,6 +4122,7 @@ class Store:
                                    dict.fromkeys([c for c in (
                                        "object_key", "timeID")
                                        if c in present] + list(features))))
+            _require_unique_keys(table, found)
             frame = pd.DataFrame({"object_key": keys, column: value.tolist()})
             on = ["object_key"]
             if "timeID" in found.columns and labels["timeID"].notna().any():
@@ -4330,7 +4376,7 @@ class Store:
         whole = (pa.concat_tables(tables) if tables
                  else _arrow_of(self._conn, f"SELECT {text} FROM "
                                 f"{_ident(table)} LIMIT 0"))
-        return _upcast_half(whole).to_pandas(split_blocks=True), cursor
+        return _exact_pandas(_upcast_half(whole), split_blocks=True), cursor
 
     def verify(self, *, full: bool = False) -> int:
         """Check every registered file against the registry.
@@ -4381,8 +4427,8 @@ class Store:
                     self._pending.pop(wanted, None)
                     continue
                 if wanted == OBJECT_JOIN:
-                    self._pending.pop(wanted, None)
                     self._make_object_join()
+                    self._pending.pop(wanted, None)
                     continue
                 held = self._pending[wanted]
                 if wanted in self._sealed:
@@ -4440,8 +4486,17 @@ class Store:
                     pass
 
     def _build_all(self) -> None:
-        """Create every view now, for a caller that reads the DuckDB connection itself."""
-        self._build(list(self._pending))
+        """Create every view now, for a caller that reads the DuckDB connection itself.
+
+        The :data:`OBJECT_JOIN` of tables with shared keys is left out, with
+        a warning; the tables themselves are there.
+        """
+        self._build([n for n in self._pending if n != OBJECT_JOIN])
+        try:
+            self._build([OBJECT_JOIN])
+        except StoreError as error:
+            _log.warning("store %s: no %s view (%s)", self.project,
+                         OBJECT_JOIN, error)
 
     def _touch(self, names) -> None:
         """Quick-check the files of the tables a read touches, once a refresh.
@@ -4749,6 +4804,10 @@ class Store:
         """
         if table.endswith("_labeled"):
             self._labels()
+            self._require_labels_fit(table)
+        elif (table in _COMPARTMENTS and isinstance(where, Mapping)
+                and "object_key" in where):
+            self._require_unique(table)
         result = self._routed(where, table, features)
         if result is None:
             sql, params = self._select(where, table, features)
@@ -4765,8 +4824,9 @@ class Store:
         :returns: the result.
         """
         self._labels()
+        self._require_labels_fit(statement)
         result = _upcast_half(_arrow_of(self._conn, statement, params))
-        return result if as_ == "arrow" else result.to_pandas()
+        return result if as_ == "arrow" else _exact_pandas(result)
 
     @_tolerant_iter
     def batches(self, where=None, *, table: str = "cells", features=None,
@@ -4849,7 +4909,7 @@ class Store:
         if as_ == "arrow":
             shaped = result
         elif as_ == "pandas":
-            shaped = result.to_pandas(split_blocks=True)
+            shaped = _exact_pandas(result, split_blocks=True)
         elif as_ == "numpy":
             shaped = self._as_numpy(result, table, features)
         else:
@@ -4877,8 +4937,8 @@ class Store:
                                    else np.asarray(column.to_pandas(),
                                                    dtype=np.float64))
         taken = set(chosen)
-        meta = result.select([i for i in range(len(fields))
-                              if i not in taken]).to_pandas()
+        meta = _exact_pandas(result.select([i for i in range(len(fields))
+                                            if i not in taken]))
         return meta, np.ascontiguousarray(matrix)
 
     def _array(self, rel: str):
@@ -5008,10 +5068,106 @@ class Store:
         yielded = False
         for batch in reader:
             yielded = True
-            yield _upcast_half(_table_of([batch])).to_pandas(
-                split_blocks=True)
+            yield _exact_pandas(_upcast_half(_table_of([batch])),
+                                split_blocks=True)
         if not yielded:
             yield reader.schema.empty_table().to_pandas()
+
+
+#: float64 holds every integer up to this one; an ``object_key`` is larger
+#: from well E12 on (:func:`spacr.ops_run_infra.integer_cell_key`).
+_EXACT_IN_FLOAT = 2 ** 53
+
+
+#: The columns that name one row of an object table, those it has: the key;
+#: the plate and the merged source, which repeat it; the time point; and the
+#: object class and the set of a crop.
+_ONE_ROW = ("plate", "source_database", "object_type", "set_name", "object_key",
+            "timeID", "timepoint")
+
+#: ``(catalog, mtime, bytes, table)`` of the tables found without a shared key.
+_UNIQUE_SEEN: set = set()
+
+
+def _require_one_row(table: str, rows: int, keys: int) -> None:
+    """Refuse to match rows by ``object_key`` where several rows share a key (item 1261).
+
+    The one check of the lookups and joins on ``object_key``: a shared key
+    gives a cell its neighbour's features or label, or multiplies rows.
+
+    :param table: the table, for the message.
+    :param rows: its rows.
+    :param keys: their distinct keys (:data:`_ONE_ROW`).
+    :raises StoreError: when ``keys`` is less than ``rows``.
+    """
+    if int(keys) >= int(rows):
+        return
+    raise StoreError(_message(
+        "{table}: {rows} rows have only {keys} different object_key values, "
+        "so rows cannot be matched by object_key. In an OPS project written "
+        "by spaCR 1.6.0.0 or 1.6.0.1 the keys of wells from E12 on are "
+        "rounded: run its ph_tables phase again with this version "
+        "(ops_phases: ph_tables). That writes the keys again without "
+        "measuring. Labels and predictions stored by object_key in such a "
+        "well must then be made again.",
+        table=table, rows=int(rows), keys=int(keys)))
+
+
+def _require_unique_keys(table: str, frame) -> None:
+    """:func:`_require_one_row` of a DataFrame's rows; one without ``object_key`` passes."""
+    if "object_key" not in frame.columns or not len(frame):
+        return
+    names = [c for c in _ONE_ROW if c in frame.columns]
+    held = frame.loc[frame["object_key"].notna(), names]
+    _require_one_row(table, len(held), len(held) - int(held.duplicated().sum()))
+
+
+def _exact_pandas(result, **options):
+    """``result.to_pandas(**options)`` that rounds no 64-bit integer (item 1261).
+
+    pandas holds an integer column with missing values as float64, where
+    ``object_key`` values of wells from E12 on become their neighbours'. A
+    64-bit column with missing values and a value beyond 2**53 is returned
+    as pandas' nullable ``Int64`` (``UInt64``); every other column is what
+    ``to_pandas`` gives.
+
+    :param result: an Arrow table.
+    :param options: passed to ``to_pandas``.
+    """
+    pa = _require("pyarrow")
+    frame = result.to_pandas(**options)
+    wide = {pa.int64(): "Int64", pa.uint64(): "UInt64"}
+    for name, column in zip(result.schema.names, result.columns):
+        if column.type not in wide or not column.null_count:
+            continue
+        ends = _require("pyarrow.compute").min_max(column).as_py()
+        if ends["min"] is None or max(abs(ends["min"]), abs(
+                ends["max"])) <= _EXACT_IN_FLOAT:
+            continue
+        import pandas as pd
+
+        frame[name] = pd.array(column.to_pylist(), dtype=wide[column.type])
+    return frame
+
+
+def _exact_column(values):
+    """A list of integers with gaps as pandas' ``Int64``; any other list as it is (item 1261).
+
+    ``pandas.DataFrame`` turns such a list into float64, which rounds an
+    ``object_key``.
+    """
+    import pandas as pd
+
+    values = list(values)
+    gaps = [v is None or v is pd.NA or (isinstance(v, float) and v != v)
+            for v in values]
+    if not any(gaps) or not all(
+            gap or (isinstance(v, (int, np.integer))
+                    and not isinstance(v, bool))
+            for gap, v in zip(gaps, values)):
+        return values
+    return pd.array([None if gap else int(v)
+                     for gap, v in zip(gaps, values)], dtype="Int64")
 
 
 def _upcast_half(result):
@@ -6714,6 +6870,8 @@ def _base_keys(project: str, table: str, column: str, values,
     try:
         if table not in reader._views:
             return None
+        if "object_key" in (column, *want):
+            reader._require_unique(table)
         present = reader._columns(table)
         if column not in present:
             raise StoreError(_message(
@@ -6724,9 +6882,9 @@ def _base_keys(project: str, table: str, column: str, values,
         if not listed:
             return _arrow_of(reader._conn, f"SELECT {select} FROM "
                              f"{_ident(table)} LIMIT 0").to_pandas()
-        return _arrow_of(
+        return _exact_pandas(_arrow_of(
             reader._conn, f"SELECT {select} FROM {_ident(table)} WHERE "
-            f"{_ident(column)} IN (SELECT unnest(?))", [listed]).to_pandas()
+            f"{_ident(column)} IN (SELECT unnest(?))", [listed]))
     finally:
         reader.close()
 
@@ -7598,6 +7756,8 @@ def write_scores(project, frame, *, model: str, run_id: str, target: str,
         frame["plate"] = str(plate if plate is not None else "plate")
     if "well" not in frame.columns:
         frame["well"] = str(well if well is not None else "all")
+    if not identity:
+        _require_unique_keys(target, frame)
     for (plate_name, well_name), part in frame.groupby(["plate", "well"],
                                                        sort=True):
         write_table(project, name, part.reset_index(drop=True),
@@ -8896,8 +9056,12 @@ def _select_frame(store: Store, table: str, columns, **kwargs):
     import pandas as pd
 
     rows = _select_rows(store, table, columns, **kwargs)
-    return pd.DataFrame.from_records(rows, columns=list(columns),
-                                     coerce_float=True)
+    frame = pd.DataFrame.from_records(rows, columns=list(columns),
+                                      coerce_float=True)
+    for position, name in enumerate(columns):
+        if name in ("object_key", "parent_cell_key", "cell_key"):
+            frame[name] = _exact_column(row[position] for row in rows)
+    return frame
 
 
 def _sql_frame(store: Store, sql: str, params=None):
@@ -9976,6 +10140,8 @@ def compare_fields(before, after, rewritten: Sequence[int], *,
     with_field = "field" in columns
     first = pq.read_table(before, columns=columns).to_pandas()
     second = pq.read_table(after, columns=columns).to_pandas()
+    for path, rows in ((before, first), (after, second)):
+        _require_unique_keys(os.fspath(path), rows)
     skip = {int(f) for f in rewritten}
 
     def kept(frame):

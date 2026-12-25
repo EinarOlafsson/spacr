@@ -276,7 +276,7 @@ def test_export_joins_nucleus_and_cytoplasm_on_object_key(tmp_path):
 
 
 def test_export_join_counts_missing_and_repeated_rows(tmp_path):
-    """A cell without a cytoplasm row gets NaN before the clean; a repeated nucleus key keeps its first row."""
+    """A cell without a cytoplasm row gets NaN before the clean; a repeated nucleus key is refused (item 1261)."""
     cells = _compartment_cells(n=120)
     paths = _store_tables(cells, tmp_path)
     cyto = pd.read_parquet(paths["cytoplasm"]).iloc[1:]
@@ -284,12 +284,17 @@ def test_export_join_counts_missing_and_repeated_rows(tmp_path):
     twice = nucleus.iloc[[0]].assign(nucleus_area=1e6)
     stranger = nucleus.iloc[[1]].assign(object_key=-5)
     paths["cytoplasm"] = _write(cyto, tmp_path / "cyto_short.parquet")
-    paths["nucleus"] = _write(pd.concat([nucleus, twice, stranger]), tmp_path / "nucleus_twice.parquet")
+    repeated = _write(pd.concat([nucleus, twice, stranger]), tmp_path / "nucleus_twice.parquet")
+    with pytest.raises(ValueError, match="different object_key"):
+        re1193.export_training_well(
+            [paths["cell"]], tmp_path / "refused", plate="P", well="A2", scratch_dir=tmp_path / "r", memory_gb=0.5,
+            row_block=32, joined_parts={"nucleus": [repeated], "cytoplasm": [paths["cytoplasm"]]})
+    paths["nucleus"] = _write(pd.concat([nucleus, stranger]), tmp_path / "nucleus_stranger.parquet")
     manifest = re1193.export_training_well(
         [paths["cell"]], tmp_path / "o", plate="P", well="A2", scratch_dir=tmp_path / "s", memory_gb=0.5,
         row_block=32, joined_parts={"nucleus": [paths["nucleus"]], "cytoplasm": [paths["cytoplasm"]]})
     assert manifest["joined_tables"]["cytoplasm"]["cells_without_row"] == 1
-    assert manifest["joined_tables"]["nucleus"]["repeated_keys"] == 1
+    assert manifest["joined_tables"]["nucleus"]["repeated_keys"] == 0
     assert manifest["joined_tables"]["nucleus"]["rows_without_cell"] == 1
     frame = pd.read_parquet(tmp_path / "o" / "train" / "features.parquet")
     assert frame["nucleus_area"].max() < 1e5

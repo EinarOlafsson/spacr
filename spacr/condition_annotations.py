@@ -680,10 +680,10 @@ def _save_annotated_store(path, name, frame, definition, source, merge_definitio
     columns = [str(c) for c in frame.columns]
     rows = [dict(zip(columns, (scalar(v) for v in row)))
             for row in frame.itertuples(index=False, name=None)]
-    materialized = pa.Table.from_pylist(rows, schema=pa.schema([
+    materialized = store._exact_pandas(pa.Table.from_pylist(rows, schema=pa.schema([
         (c, pa.int64() if pd.api.types.is_integer_dtype(t) or pd.api.types.is_bool_dtype(t)
          else pa.float64() if pd.api.types.is_float_dtype(t) else pa.string())
-        for c, t in zip(columns, frame.dtypes)])).to_pandas()
+        for c, t in zip(columns, frame.dtypes)])))
     with store.transaction(path) as tx:
         existing = {t.casefold() for t in tx.tables()}
         if name.casefold() in existing:

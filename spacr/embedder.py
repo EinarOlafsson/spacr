@@ -1767,6 +1767,8 @@ def _row_keys(rows: Sequence[Mapping[str, Any]]):
     """The table keys of crop rows: plate, well, site (the field), label, object and crop keys."""
     import pandas as pd
 
+    from .store import _exact_column
+
     def first(row: Mapping[str, Any], *names: str) -> Any:
         """The first of ``names`` the row has a value for."""
         for name in names:
@@ -1778,7 +1780,7 @@ def _row_keys(rows: Sequence[Mapping[str, Any]]):
         "plate": [str(r["plate"]) for r in rows], "well": [str(r["well"]) for r in rows],
         "site": [first(r, "site", "field") for r in rows],
         "label": [first(r, "label", "object_label") for r in rows],
-        "object_key": [first(r, "object_key") for r in rows],
+        "object_key": _exact_column(first(r, "object_key") for r in rows),
         "crop_key": [first(r, "crop_key") for r in rows]})
 
 

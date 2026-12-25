@@ -1413,6 +1413,19 @@ def canonical_crop_row(row: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _row_frame(rows: Sequence[Mapping[str, Any]], columns: Optional[Sequence[str]] = None) -> Any:
+    """Crop rows as a DataFrame whose integer keys stay integers where a row has none (item 1261)."""
+    import pandas as pd
+
+    from .store import _exact_column
+
+    out = pd.DataFrame(rows, columns=columns)
+    for column in ("object_id", "object_key"):
+        if column in out.columns:
+            out[column] = _exact_column(row.get(column) for row in rows)
+    return out
+
+
 def canonical_crop_frame(frame: Any) -> Any:
     """:func:`canonical_crop_row` over a DataFrame of crop rows; a frame already canonical is returned as is."""
     import pandas as pd
@@ -1427,7 +1440,7 @@ def canonical_crop_frame(frame: Any) -> Any:
                                            or _integer_of(v) is not None).all())):
         return frame
     rows = [canonical_crop_row(r) for r in frame.to_dict("records")]
-    out = pd.DataFrame(rows, columns=list(dict.fromkeys(
+    out = _row_frame(rows, list(dict.fromkeys(
         [c for c in frame.columns if c != "ops_object_id"]
         + ["crop_key", "object_id", "object_key"])))
     for column in ("object_id", "object_key"):
@@ -2519,7 +2532,7 @@ def close_measure_sink(project: Any, db_path: Any) -> int:
                 rows.append(row)
     rows.extend(sink.index_rows)
     if rows:
-        frame = pd.DataFrame(rows)
+        frame = _row_frame(rows)
         ordered = [c for c in CROP_COLUMNS if c in frame.columns]
         frame = frame[ordered + [c for c in frame.columns if c not in ordered]]
         _write_crop_index(db_path, frame, project=project)
@@ -2815,7 +2828,7 @@ class _IndexStream:
         """Append one batch of rows to the part."""
         import pandas as pd
 
-        frame = _index_frame(pd.DataFrame([json.loads(line) for line in lines]))
+        frame = _index_frame(_row_frame([json.loads(line) for line in lines]))
         self.writer.append(frame)
         self.rows += len(lines)
 
@@ -3578,7 +3591,7 @@ def _set_frame(rows: Sequence[Mapping[str, Any]]) -> Any:
     """Crop-set rows as the ``crop_sets`` table stores them: fixed column types, pool columns renamed."""
     import pandas as pd
 
-    frame = pd.DataFrame([canonical_crop_row(r) for r in rows]).rename(columns=_INDEX_RENAMES)
+    frame = _row_frame([canonical_crop_row(r) for r in rows]).rename(columns=_INDEX_RENAMES)
     for column in frame.columns:
         if column == "field":
             frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int32")

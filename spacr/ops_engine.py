@@ -19836,6 +19836,33 @@ def _ph_key_fields(integer_keys: bool):
     return fields
 
 
+def _exact_numbers(values):
+    """``(numbers, missing)`` of a column, its integers never passed through float64 (item 1261).
+
+    float64 holds every integer only up to 2**53. An ``object_key``
+    (:func:`spacr.ops_run_infra.integer_cell_key`) is larger from well E12
+    on, and through a float it became its neighbours' key.
+
+    :param values: a pandas column of integers, floats or objects.
+    :returns: the values as int64 where they are integers and as float64
+        where they are floats, 0 where missing, and the mask of the missing
+        ones.
+    """
+    import pandas as pd
+
+    missing = pd.isna(values).to_numpy(dtype=bool)
+    held = pd.to_numeric(values[~missing], errors="coerce")
+    whole = pd.api.types.is_integer_dtype(held.dtype)
+    found = held.to_numpy(dtype=np.int64 if whole else float)
+    if not whole:
+        unread = np.isnan(found)
+        missing[np.flatnonzero(~missing)[unread]] = True
+        found = found[~unread]
+    numbers = np.zeros(len(values), found.dtype)
+    numbers[~missing] = found
+    return numbers, missing
+
+
 def _ph_arrow_keys(keys, fields):
     """:func:`_ph_table_frames`'s key frame as an Arrow table of ``fields``."""
     import pandas as pd
@@ -19848,10 +19875,9 @@ def _ph_arrow_keys(keys, fields):
             if field.name == "mitotic":
                 values = values.map(lambda v: np.nan if pd.isna(v)
                                     else float(bool(v)))
-            numbers = pd.to_numeric(values, errors="coerce").to_numpy(float)
-            missing = np.isnan(numbers)
+            numbers, missing = _exact_numbers(values)
             arrays.append(pa.array(
-                np.where(missing, 0, numbers).astype(field.type.to_pandas_dtype()),
+                numbers.astype(field.type.to_pandas_dtype()),
                 field.type, mask=missing if missing.any() else None))
         elif pa.types.is_floating(field.type):
             numbers = pd.to_numeric(values, errors="coerce").to_numpy(float)
@@ -20307,6 +20333,10 @@ def _unseal_store(project: str) -> None:
 def _ph_stored_mitotic(project: str, plate: str, well: str):
     """``object_key, mitotic`` of one well's stored ``cell`` part, or None (item 1207).
 
+    The key is made from ``fieldID`` and ``object_label``, not read: a part
+    written before item 1261 holds it rounded, and its calls would go to
+    neighbouring cells.
+
     :param project: the store folder (the run's ``measurements``).
     :param plate: the plate name.
     :param well: the well name.
@@ -20317,7 +20347,9 @@ def _ph_stored_mitotic(project: str, plate: str, well: str):
     import pandas as pd
     import pyarrow.parquet as pq
 
+    from . import schema as names_of
     from . import store
+    from .ops_run_infra import integer_cell_key
 
     catalog = os.path.join(project, store.CATALOG)
     if not os.path.isfile(catalog):
@@ -20337,15 +20369,19 @@ def _ph_stored_mitotic(project: str, plate: str, well: str):
         if not os.path.isfile(full):
             continue
         names = pq.ParquetFile(full).schema_arrow.names
-        if "object_key" not in names or "mitotic" not in names:
+        if not {"fieldID", "object_label", "mitotic"} <= set(names):
             continue
-        frames.append(pq.read_table(full, columns=["object_key", "mitotic"]
-                                    ).to_pandas())
+        frames.append(pq.read_table(full, columns=[
+            "fieldID", "object_label", "mitotic"]).to_pandas())
     if not frames:
         return None
     out = pd.concat(frames, ignore_index=True)
+    row, column = names_of.parse_well(well)
     return pd.DataFrame({
-        "object_key": out["object_key"].to_numpy(np.int64),
+        "object_key": integer_cell_key(
+            int(row[1:]), int(column[1:]),
+            [int(str(f)[1:]) for f in out["fieldID"]],
+            out["object_label"].to_numpy(np.int64)),
         "mitotic": pd.to_numeric(out["mitotic"], errors="coerce").astype(
             float).to_numpy()})
 

@@ -1439,8 +1439,9 @@ def _joined_positions(paths: Sequence[str], cell_keys: np.ndarray,
     """Where each row of a joined table (nucleus, cytoplasm) goes among the cell rows, by ``object_key`` (item 1193e).
 
     The join of the store's ``cell_nucleus`` view (:meth:`spacr.store.Store.cell_nucleus`):
-    one row per cell, the first row of a key held twice; a row whose key no
-    cell has is left out. Only the ``object_key`` column is read.
+    one row per cell; a row whose key no cell has is left out. A key held
+    twice in either table is refused (:func:`spacr.store._require_one_row`).
+    Only the ``object_key`` column is read.
 
     :param paths: the joined table's parts.
     :param cell_keys: the ``object_key`` of each cell row, unique.
@@ -1450,13 +1451,16 @@ def _joined_positions(paths: Sequence[str], cell_keys: np.ndarray,
         ``rows_without_cell`` and ``repeated_keys``.
     :raises ValueError: when a cell key is held twice.
     """
+    from .store import _require_one_row
+
     index = pd.Index(np.asarray(cell_keys).astype(np.int64))
-    if not index.is_unique:
-        raise ValueError("export_training_well: the cell table holds an object_key twice; it cannot be joined")
+    _require_one_row("cell", len(index), index.nunique())
     keys = [b.column(0).to_numpy(zero_copy_only=False) for b in _batches(paths, ["object_key"], rows)]
     keys = np.concatenate(keys).astype(np.int64) if keys else np.zeros(0, np.int64)
     target = index.get_indexer(keys)
     repeated = pd.Series(keys).duplicated().to_numpy()
+    _require_one_row(", ".join(sorted({os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(p))))
+                                       for p in paths})), len(keys), len(keys) - int(repeated.sum()))
     unmatched = int(((target < 0) & ~repeated).sum())
     target[repeated] = -1
     joined = int((target >= 0).sum())
@@ -1801,12 +1805,16 @@ def export_training_well(cell_parts: Sequence[Any], out_dir: Any, *, plate: str,
         unjoined_features = unjoined_crops = None
         if crop_index is not None:
             from .crop_store import _INDEX_RENAMES
+            from .store import _EXACT_IN_FLOAT, _require_unique_keys
 
             index = crop_index.rename(columns={v: k for k, v in _INDEX_RENAMES.items()})
             held = [c for c in index.columns if c in identity_columns(index.columns)]
+            _require_unique_keys("crop_index", index)
             if held:
-                keys = keys.merge(index[["object_key"] + held].drop_duplicates("object_key"), on="object_key",
-                                  how="outer")
+                whole = {c: "Int64" for c in keys.columns if c != "object_key" and keys[c].dtype == np.int64
+                         and len(keys) and int(keys[c].abs().max()) > _EXACT_IN_FLOAT}
+                keys = keys.astype(whole).merge(
+                    index[["object_key"] + held].drop_duplicates("object_key"), on="object_key", how="outer")
             _write_frame(index.drop(columns=held), os.path.join(train_dir, "crop_index.parquet"))
             have = set(index["object_key"].astype("int64"))
             rows = set(meta["object_key"].astype("int64"))

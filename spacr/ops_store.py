@@ -223,12 +223,19 @@ def _object_keys(frame, table: str, well: str):
     frame that already has it, lacks those columns, or whose well is not a
     letter and a number is returned as it is; so is one whose ``site`` or
     ``label`` holds a missing or fractional value, with a warning that names
-    the table and the well (:func:`_whole_numbers`).
+    the table and the well (:func:`_whole_numbers`). Rows appended to a well
+    that has the key lack it, and pandas then holds the column as floats,
+    which round it (item 1261): such a column is made again.
     """
-    if ("object_key" not in _KEY_COLUMNS.get(table, ()) or "object_key"
-            in frame.columns or not {"site", "label"} <= set(frame.columns)
-            or not len(frame)):
+    if ("object_key" not in _KEY_COLUMNS.get(table, ())
+            or not {"site", "label"} <= set(frame.columns) or not len(frame)):
         return frame
+    if "object_key" in frame.columns:
+        import pandas as pd
+
+        held = frame["object_key"]
+        if pd.api.types.is_integer_dtype(held.dtype) and not held.isna().any():
+            return frame
     from . import schema
     from .ops_run_infra import integer_cell_key
 

@@ -141,9 +141,12 @@ def test_stored_mitotic_is_none_without_a_catalog_or_a_usable_part(tmp_path):
 
 def test_stored_mitotic_reads_the_calls_of_every_part_with_both_columns(tmp_path):
     _catalog_with_cell_parts(tmp_path, ["a.parquet", "b.parquet"])
-    pq.write_table(pa.table({"object_key": [1, 2], "mitotic": [1.0, None]}), str(tmp_path / "a.parquet"))
-    pq.write_table(pa.table({"object_key": [3], "mitotic": [0.0]}), str(tmp_path / "b.parquet"))
+    pq.write_table(pa.table({"fieldID": ["f7", "f7"], "object_label": [1, 2], "mitotic": [1.0, None]}),
+                   str(tmp_path / "a.parquet"))
+    pq.write_table(pa.table({"fieldID": ["f8"], "object_label": [3], "mitotic": [0.0]}), str(tmp_path / "b.parquet"))
     got = engine._ph_stored_mitotic(str(tmp_path), "P", "A1")
-    assert got["object_key"].tolist() == [1, 2, 3]
+    from spacr.ops_run_infra import integer_cell_key
+
+    assert got["object_key"].tolist() == integer_cell_key(1, 1, [7, 7, 8], [1, 2, 3]).tolist()
     assert got["mitotic"].tolist()[0] == 1.0 and np.isnan(got["mitotic"].tolist()[1])
     assert got["mitotic"].tolist()[2] == 0.0

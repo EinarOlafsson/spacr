@@ -449,6 +449,8 @@ def _listed_cells(cells: Any, parts: Mapping[Tuple[str, str], List[str]]
     """
     import pyarrow.parquet as pq
 
+    from .store import _require_unique_keys
+
     frame = _cell_list_frame(cells)
     by_keys = set(EMBEDDING_KEYS) <= set(frame.columns)
     names = list(EMBEDDING_KEYS) if by_keys else ["object_key"]
@@ -473,6 +475,7 @@ def _listed_cells(cells: Any, parts: Mapping[Tuple[str, str], List[str]]
                                  "site": _key_values(native["site"], "site").to_numpy(),
                                  "label": _key_values(native["label"], "label").to_numpy()})
         else:
+            _require_unique_keys(f"{plate} {well}", native)
             text = pd.DataFrame({"object_key": _key_values(native["object_key"], "object_key").to_numpy()})
         hit = text.merge(wanted, on=names, how="left", sort=False)["_listed"].notna().to_numpy()
         if hit.any():

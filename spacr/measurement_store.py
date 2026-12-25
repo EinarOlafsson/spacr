@@ -491,9 +491,11 @@ def _existing_wells(project: str, table: str, wells=None) -> Dict[tuple, Any]:
 
 def _existing_well(project: str, table: str, plate: str, well: str):
     """The registered rows of one well of a table as a DataFrame, or None."""
+    from . import store
+
     found = _existing_wells(project, table, [(plate, well)])
     data = found.get((plate, well))
-    return None if data is None else data.to_pandas()
+    return None if data is None else store._exact_pandas(data)
 
 
 def _arrow(frame):
@@ -682,7 +684,7 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
     new = {}
     for plate, well, part in touched:
         before = old.get((plate, well))
-        before = None if before is None else before.to_pandas()
+        before = None if before is None else store._exact_pandas(before)
         if table in UPSERT_KEYS:
             part = _merge_upsert(before, part, UPSERT_KEYS[table])
         elif before is not None:
@@ -882,7 +884,7 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
                     wells.setdefault(key, []).append(chunk.drop_columns(
                         [c for c in ('plate', 'well') if c in chunk.column_names]))
             if table in UPSERT_KEYS or table in REPLACE_TABLES:
-                frame = pd.concat([b.to_pandas() for items in wells.values()
+                frame = pd.concat([store._exact_pandas(b) for items in wells.values()
                                    for b in items], ignore_index=True, sort=False)
                 write_rows(project, table, frame, run_id=run_id,
                            register=False)

@@ -401,7 +401,9 @@ def read_table_columns(source: Any, columns: List[str], *, chunk_rows: int = 262
     batches = list(reader.iter_batches(batch_size=int(chunk_rows), columns=wanted))
     if not batches:
         return reader.schema_arrow.empty_table().select(wanted).to_pandas()
-    return pyarrow.Table.from_batches(batches).to_pandas()
+    from .store import _exact_pandas
+
+    return _exact_pandas(pyarrow.Table.from_batches(batches))
 
 
 def write_table(frame: pd.DataFrame, path: Any, *,
