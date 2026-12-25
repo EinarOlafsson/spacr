@@ -389,3 +389,83 @@ def test_both_paths_take_the_granularity_prefilter():
     columns = [f"cell_{n}_granularity_{k}" for n in NAMES for k in range(1, 17)]
     np.testing.assert_array_equal(ops[columns], classic[columns])
     assert not np.allclose(ops[columns], plain[columns])
+
+
+def _spotted_cells(counts, background, seed=0):
+    """One round cell per entry of ``counts`` with that many spots at least 9 pixels apart."""
+    rng = np.random.default_rng(seed)
+    size = 130
+    labels = np.zeros((size, size * len(counts)), np.int32)
+    level = np.full(labels.shape, background * 0.1)
+    rows, cols = np.mgrid[:size, :labels.shape[1]]
+    for k, wanted in enumerate(counts):
+        y, x = 65, 65 + size * k
+        rr, cc = ellipse(y, x, 55, 50, shape=labels.shape)
+        labels[rr, cc] = k + 1
+        level[rr, cc] = background * (1 + 0.4 * np.exp(
+            -((rr - y + 8) ** 2 + (cc - x) ** 2) / 900.0))
+        placed = []
+        while len(placed) < wanted:
+            spot = rng.uniform([y - 44, x - 40], [y + 44, x + 40])
+            if (((spot - (y, x)) / (46, 41)) ** 2).sum() <= 1 and all(
+                    ((spot - other) ** 2).sum() > 81 for other in placed):
+                placed.append(spot)
+        for sy, sx in placed:
+            level += 12 * np.sqrt(background) * np.exp(
+                -((rows - sy) ** 2 + (cols - sx) ** 2) / (2 * 1.5 ** 2))
+    return labels, rng.poisson(level).astype(np.uint16)
+
+
+@pytest.mark.parametrize("background", [50, 500, 3000])
+def test_foci_count_is_the_number_of_drawn_spots(background):
+    """The drawn number is found within one spot; puncta_count finds tens of regions in a cell without any."""
+    wanted = np.array([0, 3, 10, 25])
+    labels, plane = _spotted_cells(wanted, background)
+    got = M.measure_foci(labels, plane)
+    assert np.abs(got["channel_0_foci_count"] - wanted).max() <= 1
+    assert got["channel_0_foci_count"].iloc[0] == 0
+    assert got["channel_0_foci_contrast"].iloc[0] == 0
+    contrast = got["channel_0_foci_contrast"].iloc[1:] / np.sqrt(background)
+    assert contrast.between(8, 18).all()
+    regions = M.measure_colocalisation_extra(
+        labels, np.stack([plane, plane], -1), costes=False)["channel_0_puncta_count"]
+    assert regions.iloc[0] >= 8
+
+
+def test_foci_agree_with_scikit_images_blob_detector():
+    """scikit-image's Laplacian-of-Gaussian blobs of the same scale give the same counts."""
+    from skimage.feature import blob_log
+
+    labels, plane = _spotted_cells([2, 7, 15], 500, seed=4)
+    got = M.measure_foci(labels, plane)["channel_0_foci_count"].to_numpy()
+    blobs = blob_log(plane.astype(float), min_sigma=1.5, max_sigma=1.5, num_sigma=1,
+                     threshold=60)
+    found = np.bincount(labels[blobs[:, 0].astype(int), blobs[:, 1].astype(int)], minlength=4)
+    np.testing.assert_allclose(got, found[1:], atol=1)
+
+
+def test_foci_do_not_depend_on_exposure():
+    """A gain and an offset keep count and area share and scale the contrast."""
+    labels, plane = _spotted_cells([4, 12], 400)
+    one = M.measure_foci(labels, plane)
+    two = M.measure_foci(labels, plane * 2.5 + 300)
+    for name in ("foci_count", "foci_area_fraction"):
+        np.testing.assert_allclose(one[f"channel_0_{name}"], two[f"channel_0_{name}"])
+    np.testing.assert_allclose(one["channel_0_foci_contrast"] * 2.5,
+                               two["channel_0_foci_contrast"])
+
+
+def test_foci_are_measured_only_when_named_and_alike_in_both_paths():
+    """No keyword adds the family; named, Measure and OPS write the same columns and values."""
+    for keyword in ("profiling", "all"):
+        assert "foci" not in M.profile_feature_families(keyword, True)
+    nuclei, cells, image = _field()
+    ops = measure_phenotype_field(nuclei, cells, image, NAMES, profile_features=["foci"])
+    classic = _classic(nuclei, cells, image.astype(np.float32), profile_features=["foci"])
+    for role, table in classic.items():
+        columns = [f"{role}_{name}_foci_{stat}" for name in NAMES
+                   for stat in ("count", "area_fraction", "contrast")]
+        np.testing.assert_array_equal(ops[columns], table[columns])
+        alone = M.measure_foci(_masks(nuclei, cells)[role], image)
+        np.testing.assert_array_equal(
+            alone["channel_1_foci_count"], table[f"{role}_actin_foci_count"])

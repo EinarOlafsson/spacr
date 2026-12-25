@@ -131,7 +131,8 @@ PER_FEATURE_AGGREGATION_RULES: Tuple[Tuple[str, str], ...] = (
      r"correlation|spearman|icq|nmi|k1|k2|rwc1|rwc2|costes_m1|costes_m2|"
      r"manders_m1|manders_m2|manders_overlap_coefficient|"
      r"lstsq_slope_ij|lstsq_slope_ji|raw_overlap|otsu_m1|otsu_m2|"
-     r"puncta_overlap_ij|puncta_overlap_ji|nearest_neighbor_distance|"
+     r"puncta_overlap_ij|puncta_overlap_ji|foci_contrast|"
+     r"nearest_neighbor_distance|"
      r"second_neighbor_distance|distance_to_[a-z_]+)(_|$)", MEAN),
 ) + AGGREGATION_RULES_V1
 
@@ -462,7 +463,7 @@ SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
      "override."),
     (r"(^|_)(mean|median|min|max|integrated|mode)_intensity$|"
      r"(^|_)(percentile_\d+|(mean|max|min|integrated)_edge|mean_radius|"
-     r"median_radius|mass_displacement|inside_outside_ratio)$|"
+     r"median_radius|mass_displacement|inside_outside_ratio|foci_contrast)$|"
      r"(^|_)(outside|periphery)_[a-z0-9_]+$", "median",
      "An intensity or its location: per-cell intensities are skewed by "
      "bright debris and mitotic cells, so the median, the image-profiling "

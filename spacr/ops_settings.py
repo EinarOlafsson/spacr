@@ -2707,7 +2707,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Measure does with mahotas. They describe the shape of each object "
         "and slow measurement. Needs spacr[zernike]. Default False. Alpha.",
     "ops_ph_profile_features":
-        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins) and cytoskeleton (cell-only skeleton measurements using ops_ph_cytoskeleton_channels). Empty measures exactly as before. Default None. Alpha.",
+        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (cell-only skeleton measurements using ops_ph_cytoskeleton_channels) and foci (number, area share and contrast of bright spots per channel). Empty measures exactly as before. Default None. Alpha.",
     "ops_ph_cytoskeleton_channels":
         "(str, list or None) - Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
     "ops_ph_profile_optional_families":

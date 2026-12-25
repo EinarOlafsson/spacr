@@ -307,7 +307,7 @@ INTENSITY_STATISTICS: Tuple[str, ...] = (
     "*_iqr_intensity", "*_range_intensity", "*_integrated_intensity",
     "*_percentile_*", "*_outside_mean", "*_periphery_mean",
     "*_mean_edge", "*_max_edge", "*_min_edge", "*_std_edge",
-    "*_integrated_edge", "*_rad_dist_*")
+    "*_integrated_edge", "*_rad_dist_*", "*_foci_contrast")
 
 
 #: The inputs of the mitotic call, stored as float32 at least (item 1207):

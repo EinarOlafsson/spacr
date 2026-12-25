@@ -3951,6 +3951,7 @@ _PROFILE_FIELD_FAMILIES = {
     'texture_lbp': '_lbp_frames',
     'texture_gabor': '_gabor_frames',
     'granularity': '_granularity_frames',
+    'foci': '_foci_frames',
 }
 
 
@@ -3992,7 +3993,7 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         ring lies outside the whole cell (``cells`` of
         :func:`_outside_ring_selections`).
 
-    The families that filter the whole field (LBP, Gabor, granularity) run
+    The families that filter the whole field (LBP, Gabor, granularity, foci) run
     once for all masks; the others run per mask through
     :func:`measure_profile_features`. With more than one thread
     (:func:`_field_threads`) the whole-field families, whose kernels release
@@ -5814,7 +5815,9 @@ def _calculate_radial_distribution(cell_mask, object_mask, channel_arrays, num_b
 
     An object belongs to one cell: the one it overlaps most, ties to the
     lowest cell label (:func:`_map_child_to_parent`, the rule that also sets
-    ``cell_id``). An object that touches a second cell is measured in its own
+    ``cell_id``). The distance is to the object's outline from either side, so
+    bin 0 holds the pixels nearest the outline both inside and outside the
+    object, not the object's interior. An object that touches a second cell is measured in its own
     cell only, and an object outside every cell is left out.
 
     Args:
@@ -6103,6 +6106,12 @@ PROFILE_FEATURE_OPTIONAL = (
 #: ``'profiling'`` and ``'all'`` name none of them.
 MEASURE_BLOCK_FAMILIES = ('coloc_block', 'legacy_radial', 'cytoskeleton')
 
+#: Profiling families measured only when a ``profile_features`` list names
+#: them: ``'profiling'``, ``'all'`` and ``profile_optional_families`` add none
+#: of them, so a settings file that uses those keeps its columns.
+#: ``foci`` counts bright spots (:func:`measure_foci`, item 1252).
+PROFILE_FEATURE_NAMED = ('foci',)
+
 #: Haralick's 13 statistics in mahotas' order (Haralick et al. 1973).
 _HARALICK_NAMES = (
     'asm', 'contrast', 'correlation', 'variance', 'idm', 'sum_average',
@@ -6160,13 +6169,14 @@ def profile_feature_families(value, optional=None):
         ``'profiling'`` for :data:`PROFILE_FEATURE_DEFAULT`; ``'all'`` for
         every family in :data:`PROFILE_FEATURE_FAMILIES`; otherwise family
         names, as a list or a comma-separated string, which may include
-        ``'profiling'`` and the blocks of :data:`MEASURE_BLOCK_FAMILIES`.
+        ``'profiling'``, the families of :data:`PROFILE_FEATURE_NAMED` and
+        the blocks of :data:`MEASURE_BLOCK_FAMILIES`.
     :param optional: the ``profile_optional_families`` setting
         (:func:`profile_optional_families`): the slow families
         ``'profiling'`` also measures. Names and ``'all'`` are not changed
         by it, and without ``'profiling'`` it adds nothing.
-    :returns: the families in :data:`PROFILE_FEATURE_FAMILIES` order, then
-        the named blocks in :data:`MEASURE_BLOCK_FAMILIES` order
+    :returns: the families in :data:`PROFILE_FEATURE_FAMILIES` order, those
+        of :data:`PROFILE_FEATURE_NAMED`, then the named blocks in :data:`MEASURE_BLOCK_FAMILIES` order
         (:func:`measure_block_families`).
     :raises ValueError: for a name that is not a family or a block.
     """
@@ -6184,14 +6194,16 @@ def profile_feature_families(value, optional=None):
             wanted.update(extra)
         elif name == 'all':
             wanted.update(PROFILE_FEATURE_FAMILIES)
-        elif name in PROFILE_FEATURE_FAMILIES or name in MEASURE_BLOCK_FAMILIES:
+        elif name in (PROFILE_FEATURE_FAMILIES + PROFILE_FEATURE_NAMED
+                      + MEASURE_BLOCK_FAMILIES):
             wanted.add(name)
         else:
             raise ValueError(
                 f"profile_features: {name!r} is not a measurement family; "
                 f"use 'profiling', 'all' or names from "
-                f"{', '.join(PROFILE_FEATURE_FAMILIES + MEASURE_BLOCK_FAMILIES)}")
-    return tuple(name for name in PROFILE_FEATURE_FAMILIES + MEASURE_BLOCK_FAMILIES
+                f"{', '.join(PROFILE_FEATURE_FAMILIES + PROFILE_FEATURE_NAMED + MEASURE_BLOCK_FAMILIES)}")
+    return tuple(name for name in PROFILE_FEATURE_FAMILIES
+                 + PROFILE_FEATURE_NAMED + MEASURE_BLOCK_FAMILIES
                  if name in wanted)
 
 
@@ -7840,10 +7852,12 @@ def _rank_mutual_information(flat, rank_x, rank_y, count, size, bins,
 
 
 def _puncta(flat, rows, cols, above, size, shape):
-    """Connected above-background spots per label: ``(owner, row, col, n_per_label)``.
+    """Connected above-background regions per label: ``(owner, row, col, n_per_label)``.
 
-    Spots are 8-connected components of the above-background pixels, split
-    where they cross from one label to another; ``shape`` is the field's.
+    The regions are 8-connected components of the above-background pixels,
+    of any size and shape from one pixel up, split where they cross from one
+    label to another; ``shape`` is the field's. They are not foci: noise and
+    broad bright areas give regions too (:func:`measure_foci`).
     """
     from scipy import ndimage
 
@@ -7873,7 +7887,10 @@ def measure_colocalisation_extra(labels, image, bins=PROFILE_MI_BINS,
         family leaves them out and ``colocalisation_costes``
         (:func:`measure_costes`) adds them.
     :returns: ``label``; per channel ``channel_<i>_puncta_count`` (the
-        8-connected above-background spots in the object) and
+        number of 8-connected regions of above-background pixels in the
+        object, from one pixel up; it counts noise pixels and broad bright
+        areas and is not a count of foci, which :func:`measure_foci` gives)
+        and
         ``channel_<i>_puncta_area_fraction`` (the share of the object's
         pixels above background); and per pair ``i < j``,
         ``channel_<i>_channel_<j>_<stat>`` for
@@ -7947,6 +7964,109 @@ def measure_colocalisation_extra(labels, image, bins=PROFILE_MI_BINS,
                 share = np.bincount(owner, hit, size) / n_spots
             out[base + name] = np.where(n_spots > 0, share, 0.0)[present]
     return pd.DataFrame(out)
+
+
+#: Radius in pixels of the disc of the white top-hat of :func:`measure_foci`;
+#: wider structures are removed.
+FOCI_TOPHAT_RADIUS = 5
+
+#: Sigma in pixels of the Laplacian of Gaussian of :func:`measure_foci`; it
+#: responds most to spots of about this sigma.
+FOCI_SIGMA = 1.5
+
+#: Robust standard deviations of the object's own response a focus must rise
+#: above its median. At 6 an object of Poisson noise alone gives none.
+FOCI_THRESHOLD = 6.0
+
+
+def measure_foci(labels, image):
+    """Bright spots of each channel in each object: their number, area share and contrast.
+
+    :param labels: 2-D label mask.
+    :param image: ``(H, W, C)`` (or ``(H, W)``) intensities.
+    :returns: ``label`` and, per channel,
+
+        - ``channel_<i>_foci_count``: the number of foci;
+        - ``channel_<i>_foci_area_fraction``: the share of the object's
+          pixels whose response is above the threshold;
+        - ``channel_<i>_foci_contrast``: the mean height of the foci above
+          their surroundings in intensity units, 0 without foci.
+
+    A focus is a local maximum (3 x 3 pixels) of the negative Laplacian of
+    Gaussian (:data:`FOCI_SIGMA`) of the channel's white top-hat with a disc
+    of radius :data:`FOCI_TOPHAT_RADIUS`, whose response exceeds the
+    object's median response by :data:`FOCI_THRESHOLD` times 1.4826 times
+    its median absolute deviation (1.2533 times the mean absolute deviation
+    where that is 0). Spots closer than about 4 pixels are
+    counted as one. The threshold follows the object's own noise, so the
+    count does not depend on exposure or offset.
+    """
+    labels, image, _present = _profile_inputs(labels, image)
+    return _foci_frames([labels], image)[0]
+
+
+def _foci_channel(c, *, image, index, footprint):
+    """One channel's foci columns for every mask of :func:`_foci_frames`.
+
+    :returns: per mask, ``[(column, values)]``.
+    """
+    from scipy import ndimage
+
+    plane = np.ascontiguousarray(image[..., c])
+    tophat = plane - cv2.morphologyEx(plane, cv2.MORPH_OPEN, footprint)
+    response = -FOCI_SIGMA ** 2 * ndimage.gaussian_laplace(tophat, FOCI_SIGMA)
+    peaks, _n = ndimage.label(
+        response == ndimage.maximum_filter(response, size=3),
+        structure=np.ones((3, 3), bool))
+    height, response, peaks = tophat.ravel(), response.ravel(), peaks.ravel()
+    columns = []
+    for flat, inside, size, present, count in index:
+        values = response[inside]
+        median = np.zeros(size)
+        spread = np.zeros(size)
+        if flat.size:
+            _order, ordered, starts, runs, found = _sorted_by_label(flat, values)
+            median[found] = _grouped_median(ordered, starts, runs)
+            away = np.abs(values - median[flat])
+            _order, ordered, starts, runs, found = _sorted_by_label(flat, away)
+            spread[found] = 1.4826 * _grouped_median(ordered, starts, runs)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                spread = np.where(spread > 0, spread, 1.2533 * np.bincount(
+                    flat, away, size) / count)
+        above = values > (median + FOCI_THRESHOLD * spread)[flat]
+        focus = above & (peaks[inside] > 0)
+        owner, spot = flat[focus], peaks[inside][focus]
+        spots, first = np.unique(owner * (int(peaks.max()) + 1) + spot,
+                                 return_index=True)
+        owner = owner[first]
+        number = np.bincount(owner, None, size).astype(float)
+        summed = np.bincount(owner, height[inside][focus][first], size)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            contrast = np.where(number > 0, summed / number, 0.0)
+            share = np.bincount(flat, above.astype(float), size) / count
+        columns.append([(f'channel_{c}_foci_count', number[present]),
+                        (f'channel_{c}_foci_area_fraction', share[present]),
+                        (f'channel_{c}_foci_contrast', contrast[present])])
+    return columns
+
+
+def _foci_frames(masks, image):
+    """:func:`measure_foci` of several masks over one image, filtering once.
+
+    :param masks: 2-D label masks over ``image`` (validated by the caller).
+    :param image: ``(H, W, C)`` float intensities.
+    :returns: one frame per mask, as :func:`measure_foci`.
+    """
+    from skimage.morphology import disk
+
+    index = _mask_index(masks)
+    outs = [{'label': present} for _f, _i, _s, present, _c in index]
+    filtered = partial(_foci_channel, image=image, index=index,
+                       footprint=disk(FOCI_TOPHAT_RADIUS))
+    for columns in _field_map(filtered, range(image.shape[-1])):
+        for m, pairs in enumerate(columns):
+            outs[m].update(pairs)
+    return [pd.DataFrame(out) for out in outs]
 
 
 def measure_costes(labels, image, steps=PROFILE_COSTES_STEPS):
@@ -9037,6 +9157,8 @@ def _measure_profile_features(labels, image, families='profiling',
             elif family == 'granularity':
                 frames.append(measure_granularity(
                     labels, image, subsample=granularity_subsample))
+            elif family == 'foci':
+                frames.append(measure_foci(labels, image))
     out = pd.DataFrame({'label': present})
     for frame in frames:
         out = pd.concat([out, frame.drop(columns='label').reset_index(drop=True)],
