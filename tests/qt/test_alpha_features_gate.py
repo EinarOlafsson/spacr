@@ -197,7 +197,7 @@ def test_the_gate_hides_every_registered_name_until_alpha_features_are_on(
     """Every registered setting, widget, module and model, hidden then shown.
 
     One walk of the registry in place of a copy of the same two asserts in
-    each feature's own test file; those files still pin what their item
+    each feature test file; those files still pin what their item
     registers. Settings that are not alpha stay visible with the gate shut.
     """
     from spacr.settings import _alpha_species_names

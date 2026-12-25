@@ -238,7 +238,8 @@ class TestBothPlatesShareOneImplementation:
     """They had already drifted once: the same square, the same constant and
     the same header written twice, and only one of the copies fixed.
 
-    That the header class and the square helper are the picker's own objects
+    That the header class and the square helper are the objects of the picker
+    module
     is asserted once, in
     ``test_both_plates_are_locked_and_keep_what_was_chosen.py``
     (``TestTheTwoPlatesShareOneDefinition``)."""
