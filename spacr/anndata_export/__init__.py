@@ -838,7 +838,8 @@ def _build_obs(frame: pd.DataFrame, features: Sequence[str],
     or a string label; populated calibration columns remain numeric.
     """
     obs = frame.drop(columns=[c for c in features if c in frame.columns])
-    obs = obs.drop(columns=[c for c in drop_columns if c in obs.columns])
+    obs = obs.drop(columns=[c for c in (*drop_columns, "object_key")
+                            if c in obs.columns])
     obs = obs.copy()
 
     keys = object_keys(frame, timelapse=timelapse)
