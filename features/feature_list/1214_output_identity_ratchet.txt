@@ -95,3 +95,5 @@ LIMITS
     fit and its minimum-object rule are not covered.
 
 2026-12-25 (train 1626): the A1 reference stores its whole arrays in arrays.zarr (Zarr v3) instead of arrays/*.npy; older references with arrays/*.npy are still read and compare equal value for value. Tools and tests only, no pipeline output changes.
+
+2026-12-25 (train 1632): `record` and `check --reuse-masks` read the v2 layout. The first call's masks are the `images` folder (fov.ome.zarr, sbs.ome.zarr, the window labels) and `measurements/wells/<well>/phenotype_masks`; a reference whose segmentation folder holds sbs_masks, fov.ome.zarr and <well>/phenotype_masks is still read. The run's own `settings/` and `logs/` folders (time and run id in the file names) are no longer compared as tables. Checked on A1_v2: record 235 s; check --reuse-masks against it differs only where the run differs by itself (see the train 1632 report); check against ref_45a81f087e_fp3 still runs and lists the layout and port differences.

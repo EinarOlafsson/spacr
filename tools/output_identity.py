@@ -55,8 +55,9 @@ SEGMENT_PHASES = "stitch,phenotype,objects,ph_flatfield,ph_segment"
 
 #: What the first call leaves for the second, and what ``--reuse-masks`` copies:
 #: the ``images`` folder of a v2 project (``fov.ome.zarr``, ``sbs.ome.zarr`` and
-#: the window labels), whose masks are label images in the stores.
-SEGMENT_OUTPUTS = ("images",)
+#: the window labels), whose masks are label images in the stores, and the
+#: per-well mask tables the segmentation writes below ``measurements``.
+SEGMENT_OUTPUTS = ("images", "measurements/wells/{well}/phenotype_masks")
 
 #: The folders of the older layout, copied when a reference holds them instead.
 LEGACY_SEGMENT_OUTPUTS = ("sbs_masks", "fov.ome.zarr", "{well}/phenotype_masks")
@@ -284,12 +285,14 @@ def _copy_masks(source: Path, target: Path, well: str) -> None:
     :param well: the fixture's well, for the ``{well}`` folder of the older layout.
     :raises IdentityError: when ``source`` holds neither layout.
     """
-    names = [name for name in SEGMENT_OUTPUTS if (source / name).is_dir()]
-    if not names:
+    v2 = [name.format(well=well) for name in SEGMENT_OUTPUTS]
+    if (source / v2[0]).is_dir():
+        names = [name for name in v2 if (source / name).is_dir()]
+    else:
         names = [name.format(well=well) for name in LEGACY_SEGMENT_OUTPUTS]
         missing = [name for name in names if not (source / name).is_dir()]
         if missing:
-            raise IdentityError(f"no segmentation output {' or '.join([SEGMENT_OUTPUTS[0], *missing])} in {source}")
+            raise IdentityError(f"no segmentation output {v2[0]} or {', '.join(missing)} in {source}")
     for name in names:
         shutil.copytree(source / name, target / name)
 
@@ -391,7 +394,7 @@ def _loose_tables(root: Path):
 
     for path in sorted([*root.rglob("*.parquet"), *root.rglob("*.csv")]):
         rel = path.relative_to(root)
-        if rel.parts[0] == "measurements" or any(p.endswith(".zarr") for p in rel.parts):
+        if rel.parts[0] in ("measurements", "settings", "logs") or any(p.endswith(".zarr") for p in rel.parts):
             continue
         if path.suffix == ".parquet":
             frame = pd.read_parquet(path)
@@ -408,7 +411,8 @@ def collect(run_out, dest) -> dict:
 
     Every table of the run's spaCR store is read through :mod:`spacr.store`;
     the Parquet and CSV files beside the store become tables named
-    ``file__<path>``. Label images and the arrays of :data:`READ_STORES` are
+    ``file__<path>``, except the run's own ``settings`` and ``logs`` folders, whose
+    file names carry the time and run id. Label images and the arrays of :data:`READ_STORES` are
     kept whole; of every other Zarr array (images and crops) the shape, type
     and md5 go to the table ``zarr_arrays``.
     """

@@ -29,3 +29,35 @@ def _current_api_docs_2026_12_25(entries):
             assert hashlib.sha256(change["after"].encode()).hexdigest() == change["after_sha256"], symbol
             result[symbol] = change["after"]
     return result
+
+
+ARRIVALS = Path(__file__).resolve().parents[1] / "tests/data/release_contracts/api_docs_arrivals_2026-12-25.json"
+
+
+def _arrivals_api_docs_2026_12_25(docs):
+    """The public documentation symbols added since 2026-11-25, bound to the source, and the retired ones.
+
+    :param docs: ``symbol -> body`` of the current source; every arrival must hold its recorded text.
+    :returns: ``(arrivals, retired)``, a ``symbol -> body`` mapping and a set of symbols the source no longer has.
+    """
+    record = json.loads(ARRIVALS.read_text(encoding="utf-8"))
+    arrivals = record["entries"]
+    assert arrivals.keys() == record["provenance"].keys()
+    assert {key: docs[key] for key in arrivals} == arrivals
+    retired = set(record["retired"])
+    assert not retired & docs.keys()
+    return arrivals, retired
+
+
+def _validated_arrivals_api_docs_2026_12_25(callables, docs):
+    """Remove the public callables that arrived since 2026-11-25 from the frozen boundary, after checking their text.
+
+    :param callables: the public callables of the current source.
+    :param docs: ``symbol -> body`` of the current source.
+    :returns: the callables that no arrival contract names.
+    """
+    arrivals, _retired = _arrivals_api_docs_2026_12_25(docs)
+    found = {item.symbol: item for item in callables if item.symbol in arrivals}
+    for symbol, item in found.items():
+        assert item.docstring == arrivals[symbol], symbol
+    return [item for item in callables if item.symbol not in arrivals]

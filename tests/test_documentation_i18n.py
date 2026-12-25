@@ -3902,7 +3902,7 @@ def test_documentation_api_catalog_inventory_and_hashes_are_current(
         ("910_899_paper_remaining_api_arrivals_2026-11-12.json", 3),
         ("928_929_ops_consensus_bench_api_arrivals_2026-11-12.json", 22),
         ("930_ops_tile_affine_api_arrivals_2026-11-13.json", 4),
-        ("933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json", 6),
+        ("933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json", 4),
         ("939_ops_decode_threshold_auto_api_arrivals_2026-11-13.json", 2),
         ("937_aggregation_feature_defaults_api_arrivals_2026-11-13.json", 3),
         ("936_940_stitch_core_api_arrivals_2026-11-13.json", 12),
@@ -4079,9 +4079,12 @@ def test_documentation_api_catalog_inventory_and_hashes_are_current(
     uncataloged = sorted(docs.keys() - json.loads(
         (api_catalogs / "en.json").read_text(encoding="utf-8")
     )["symbols"].keys())
+    from tests.api_docs_successor_hooks import _arrivals_api_docs_2026_12_25
+    arrivals_2026_12_25, retired_2026_12_25 = _arrivals_api_docs_2026_12_25(docs)
+    zoo_arrivals = {**zoo_arrivals, **arrivals_2026_12_25}
     assert len((historical_docs.keys() - hidden_close.keys() - worker_arrivals.keys() - home_ui_arrivals.keys()
                 - volume_arrivals.keys() - zoo_arrivals.keys()) | retired_setup.keys()
-                | _retired_707_home_api(docs).keys()) == DOCUMENTATION_API_SYMBOL_COUNT_RATCHET, (
+                | _retired_707_home_api(docs).keys() | retired_2026_12_25) == DOCUMENTATION_API_SYMBOL_COUNT_RATCHET, (
         "The public documentation inventory changed. Symbols in the source "
         f"but not in the English API catalog: {uncataloged}. A new documented "
         "callable needs, in the same commit, a dated arrival contract in "

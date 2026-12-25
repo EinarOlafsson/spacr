@@ -391,3 +391,45 @@ def test_recording_writes_arrays_to_zarr_and_no_npy(tmp_path, monkeypatch):
     assert list(inventory["arrays"]) == ["decode_cache.zarr/peaks"]
     got = stored["decode_cache.zarr__peaks"]
     assert got.dtype == peaks.dtype and identity._bits(got).tolist() == identity._bits(peaks).tolist()
+
+
+def test_record_keeps_the_masks_of_a_v2_project(tmp_path):
+    """The masks of a v2 run are the ``images`` stores and the well's mask tables."""
+    out = tmp_path / "out"
+    (out / "images" / "fov.ome.zarr").mkdir(parents=True)
+    (out / "images" / "fov.ome.zarr" / "zarr.json").write_text("{}")
+    (out / "measurements" / "wells" / "A1" / "phenotype_masks").mkdir(parents=True)
+    (out / "measurements" / "wells" / "A1" / "phenotype_masks" / "n.csv").write_text("a\n1\n")
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    identity._copy_masks(out, kept, "A1")
+    assert (kept / "images" / "fov.ome.zarr" / "zarr.json").is_file()
+    assert (kept / "measurements" / "wells" / "A1" / "phenotype_masks" / "n.csv").is_file()
+    again = tmp_path / "again"
+    again.mkdir()
+    identity._copy_masks(kept, again, "A1")
+    assert (again / "images" / "fov.ome.zarr" / "zarr.json").is_file()
+
+
+def test_record_still_reads_the_older_mask_folders_and_refuses_an_empty_output(tmp_path):
+    """A reference of the older layout is read; a folder with neither layout is refused."""
+    old = tmp_path / "old"
+    for name in ("sbs_masks", "fov.ome.zarr", "A1/phenotype_masks"):
+        (old / name).mkdir(parents=True)
+    target = tmp_path / "target"
+    target.mkdir()
+    identity._copy_masks(old, target, "A1")
+    assert (target / "sbs_masks").is_dir() and (target / "A1" / "phenotype_masks").is_dir()
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(identity.IdentityError, match="no segmentation output images"):
+        identity._copy_masks(empty, target, "A1")
+
+
+def test_the_settings_and_log_files_of_a_run_are_not_tables(tmp_path):
+    """Their names carry the time and run id, so they could never equal a reference."""
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "settings" / "2026-12-25_144110_b72bc63d__ops.csv").write_text("a\n1\n")
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "table.csv").write_text("a\n1\n")
+    assert [name for name, _ in identity._loose_tables(tmp_path)] == ["file__reports__table"]

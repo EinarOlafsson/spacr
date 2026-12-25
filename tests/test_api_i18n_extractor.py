@@ -2492,7 +2492,7 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     zoo_arrivals = {**zoo_arrivals, **tile_affine_arrivals}
     nuclear_flatfield_arrivals = json.loads((Path(__file__).resolve().parent
         / "data/release_contracts" / "933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json").read_text(encoding="utf-8"))
-    assert len(nuclear_flatfield_arrivals) == 6
+    assert len(nuclear_flatfield_arrivals) == 4
     assert {key: docs[key] for key in nuclear_flatfield_arrivals} == nuclear_flatfield_arrivals
     assert not nuclear_flatfield_arrivals.keys() & (
         zoo_arrivals.keys() | hidden_close.keys() | worker_arrivals.keys()
@@ -2773,6 +2773,8 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     from tests.test_ops_cell_cycle_followup_990 import _current_followup_api
 
     cell_cycle_arrivals = _current_followup_api(cell_cycle_arrivals, docs)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    cell_cycle_arrivals = _current_api_docs_2026_12_25(cell_cycle_arrivals)
     assert len(cell_cycle_arrivals) == 20
     assert {key: docs[key] for key in cell_cycle_arrivals} == cell_cycle_arrivals
     assert not cell_cycle_arrivals.keys() & zoo_arrivals.keys()
@@ -2793,6 +2795,8 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
         / "data/release_contracts" / "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json").read_text(encoding="utf-8"))
     from tests.test_documentation_i18n import _current_1007_ome_zarr_api
     ome_zarr_arrivals = _current_1007_ome_zarr_api(ome_zarr_arrivals, docs)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    ome_zarr_arrivals = _current_api_docs_2026_12_25(ome_zarr_arrivals)
     assert len(ome_zarr_arrivals) == 49
     assert {key: docs[key] for key in ome_zarr_arrivals} == ome_zarr_arrivals
     assert not ome_zarr_arrivals.keys() & zoo_arrivals.keys()
@@ -2885,7 +2889,10 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     from tests.test_documentation_i18n import _retired_707_home_api
     from tests.store_read_side_s6_api_hooks import _retired_s6_browser_api
     retired_home = _retired_707_home_api(docs)
-    actual = len((historical_docs.keys() - hidden_close.keys() - worker_arrivals.keys() - home_ui_arrivals.keys() - volume_arrivals.keys() - zoo_arrivals.keys()) | retired_home.keys() | _retired_s6_browser_api(docs).keys()) - len(builder.API_DOC_ALIASES)
+    from tests.api_docs_successor_hooks import _arrivals_api_docs_2026_12_25
+    arrivals_2026_12_25, retired_2026_12_25 = _arrivals_api_docs_2026_12_25(docs)
+    zoo_arrivals = {**zoo_arrivals, **arrivals_2026_12_25}
+    actual = len((historical_docs.keys() - hidden_close.keys() - worker_arrivals.keys() - home_ui_arrivals.keys() - volume_arrivals.keys() - zoo_arrivals.keys()) | retired_home.keys() | _retired_s6_browser_api(docs).keys() | retired_2026_12_25) - len(builder.API_DOC_ALIASES)
     assert actual == expected, (
         f"the public API surface is {actual}, reviewed at {expected} "
         f"({actual - expected:+d}). A public docstring addition must bump this "
@@ -2935,7 +2942,7 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     # All 13,177 prior English records preserved; 662_yolo_support receipt.
     # 2026-11-03 item 749: 13,190 -> 13,193 with `expected` above.
     # 2026-11-05 items 791, 770, 771: 13,193 -> 13,215 with `expected` above.
-    assert len((historical_docs.keys() - hidden_close.keys() - worker_arrivals.keys() - home_ui_arrivals.keys() - volume_arrivals.keys() - zoo_arrivals.keys()) | retired_home.keys() | _retired_s6_browser_api(docs).keys()) == expected + len(builder.API_DOC_ALIASES) == 13_219
+    assert len((historical_docs.keys() - hidden_close.keys() - worker_arrivals.keys() - home_ui_arrivals.keys() - volume_arrivals.keys() - zoo_arrivals.keys()) | retired_home.keys() | _retired_s6_browser_api(docs).keys() | retired_2026_12_25) == expected + len(builder.API_DOC_ALIASES) == 13_219
     assert set(builder.API_DOC_ALIASES) <= docs.keys()
 
     # THE STDLIB INHERITANCE IS RESOLVED. `LevelSetFilter.filter` used to be

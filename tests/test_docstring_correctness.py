@@ -3293,6 +3293,8 @@ def _validated_bmc_paper_items_4_callables(callables):
     assert {"spacr.cpg_cropped", "spacr.ops_prefix", "spacr.ops_image_umap",
             "spacr.ops_large_sites", "spacr.ops_decode.run_compare_masks",
             "spacr.ops_scoring.score_profile_benchmarks"} <= entries.keys()
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert len(found) == 108
     for symbol, item in found.items():
@@ -3417,6 +3419,8 @@ def _validated_threshold_auto_939_callables(callables):
         "spacr.ops_decode.choose_well_thresholds",
         "spacr.ops_decode.threshold_settings",
     }
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys()
     for symbol, item in found.items():
@@ -3523,8 +3527,6 @@ def _validated_nuclear_flatfield_933_callables(callables):
         / "933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json").read_text(encoding="utf-8"))
     assert set(entries) == {
         "spacr.illumination.NuclearIlluminationField",
-        "spacr.illumination.NuclearIlluminationField.correct_field",
-        "spacr.illumination.NuclearIlluminationField.correct_window",
         "spacr.illumination.NuclearIlluminationField.describe",
         "spacr.illumination.estimate_nuclear_illumination",
         "spacr.illumination.validate_illumination",
@@ -3642,6 +3644,8 @@ def _validated_fdr_calibration_949_callables(callables):
     assert set(entries) == {"spacr.ops_decode.calibrate_fdr_scale",
                             "spacr.ops_decode.shuffle_call_rate",
                             "spacr.ops_prefix.prefix_nearmiss_decoys"}
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys()
     for symbol, item in found.items():
@@ -3757,6 +3761,10 @@ def _validated_figstyle_callables(callables):
     root = pathlib.Path(__file__).resolve().parents[1]
     entries = json.loads((root / "tests/data/release_contracts"
         / "figstyle_spacr_graphs_api_arrivals_2026-11-19.json").read_text(encoding="utf-8"))
+    from tests.test_graphstyle_api_contract import _graphstyle_api_contracts
+    revised = _graphstyle_api_contracts()["symbols"]
+    entries = {symbol: revised[symbol]["before"] if revised.get(symbol, {}).get("change") == "changed" else body
+               for symbol, body in entries.items()}
     assert len(entries) == 9
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys()
@@ -3859,6 +3867,8 @@ def _validated_ome_zarr_983_callables(callables):
     assert len(entries) == 49 and "spacr.crop_store.OmeZarrCropSource.get" in entries
     from tests.test_documentation_i18n import _current_1007_ome_zarr_api
     entries = _current_1007_ome_zarr_api(entries)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys() - {"spacr.crop_store", "spacr.image_store"}
     for symbol, item in found.items():
@@ -4051,6 +4061,8 @@ def _validated_ops_cell_cycle_990_callables(callables):
     entries = _current_followup_api(_current_inherited_module_api(entries))
     names = ('build_label_queue', 'collapse_stage', 'collect_label_queue', 'failed_stages', 'final_stages', 'fine_tune', 'finish_label_job', 'load_cell_cycle_checkpoint', 'open_label_job', 'predict_stages', 'read_cell_cycle_labels', 'run_cell_cycle_phase', 'save_cell_cycle_checkpoint', 'screen_collapses', 'self_checks', 'track_label_job', 'train_cell_cycle_model', 'verified_stages', 'write_label_queue')
     assert set(entries) == {"spacr.ops_cell_cycle"} | {f"spacr.ops_cell_cycle.{n}" for n in names}
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == {f"spacr.ops_cell_cycle.{n}" for n in names}
     for symbol, item in found.items():
@@ -4343,6 +4355,8 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     callables = _validated_1023_arrivals(callables)
     from tests.l5_api_hooks import _validated_l5_arrivals
     callables = _validated_l5_arrivals(callables)
+    from tests.api_docs_successor_hooks import _validated_arrivals_api_docs_2026_12_25
+    callables = _validated_arrivals_api_docs_2026_12_25(callables, _documentation_public_docstrings())
     callables = _validated_prior_708_callables(
         _validated_prior_699_callables(_validated_prior_701_callables(callables)))
     callables = _validated_prior_example_background_callables(callables)
@@ -4582,7 +4596,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     assert spec.variant_count == 1 and spec.docless_variant_count == 0
     assert spec.parameters == {
         "backbone", "channel_policy", "channels", "batch_size", "device",
-        "normalize", "channel_scale",
+        "normalize", "channel_scale", "precision",
     } | cell_dino_fields
     assert spec.required_parameters == set()
     assert cell_dino_fields <= spec.accepted_documented_parameters
@@ -5274,7 +5288,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # and build_update left spacr.qt.screens.db_browser for
     # spacr.store_browse.StoreDb (retirement contract
     # s6_db_browser_sqlite_api_retirement_2026-11-24.json).
-    assert len(callables) == len(by_symbol) == 10043
+    assert len(callables) == len(by_symbol) == 9999
     # +30 function, +14 method, +1 constructor, +4 dataclass_constructor
     # on 2026-09-10 -- the OPS modules are mostly module-level functions,
     # which is why `function` carries most of the move, and the four
@@ -5374,7 +5388,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
         # the rest of the BMC paper items' public callables, which the
         # arrival contract 871_911_bmc_paper_items_api_arrivals_2026-11-09.json
         # checks (-32 function, -1 method, -1 constructor).
-        "function": 4524,
+        "function": 4523,
         # -9 on 2026-09-15: the seven spacrStitcher methods,
         # StitchedMultiAligner.align and FOVAlignAndCropper.run.
         # Items 591-592: +2 method (the object grid's filter rows and the
@@ -5399,7 +5413,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
         # (OrganismScreen.refresh_maturity_visibility).
         # 2026-11-03 item 749: +3 method (dock.SectionHeader.set_open, .event and .paintEvent).
         # 2026-11-06 item 773: +1 method (IlluminationField.correct_window).
-        "method": 4301,
+        "method": 4260,
         # -3 on 2026-09-15: spacrStitcher, StitchedMultiAligner and
         # FOVAlignAndCropper.
         # Item 600: +1 constructor (OrganizeForMeasureDialog).
@@ -5407,7 +5421,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
         # Item 690: +1 constructor (spacr.io.MissingTEMReader).
         # Item 700: -2 constructor (CliSetupPanel, ProviderMark).
         # Item 600, 2026-10-19: -2 constructor (ChannelSortDialog, RegexWindow).
-        "constructor": 459,
+        "constructor": 458,
         # 473 -> 474 on 2026-09-15, +1: `SearchThresholds` is a frozen
         # dataclass, so it lands here and in no other category.
         # +2 on 2026-09-15: spacr.install_cleanup.InstallRecord and
@@ -5417,7 +5431,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
         "dataclass_constructor": 523,
         "namedtuple_constructor": 24,
         "exception_constructor": 150,
-        "inherited_or_default_constructor": 62,
+        "inherited_or_default_constructor": 61,
     }
     # 8,493 -> 8,530, the same +37: every new callable is rendered by
     # autoapi, so this tracks the total rather than diverging from it. The
@@ -5478,7 +5492,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
         # 2026-11-03 item 749: +3 autoapi, dock.SectionHeader.set_open, .event and .paintEvent.
         # 2026-11-05 items 791, 770, 771: +17 autoapi, the functions named in the total.
         # 2026-11-06 item 773: +1 autoapi, IlluminationField.correct_window.
-        "autoapi": 10038,
+        "autoapi": 9994,
         "cli_only": 2,
         "compatibility": 3,
     }
@@ -5545,7 +5559,9 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # 2026-11-05 items 791, 770, 771: +17, one variant each: sp_stats.flag_degenerate_features, batch_correction.spherize_features and .harmony_embedding, and the fourteen spacr.division_analysis functions.
     # 2026-11-06 item 773: +1, IlluminationField.correct_window.
     # 2026-11-21 item 1002: +1, spacr.settings.unknown_setting_keys.
-    assert sum(item.variant_count for item in callables) == 10050
+    # 2026-12-25 train 1632: the 44 callables retired since 2026-11-25 leave the totals: function -1, method -41,
+    # constructor -1, inherited_or_default_constructor -1 (api_docs_arrivals_2026-12-25.json); the arrivals are projected out.
+    assert sum(item.variant_count for item in callables) == 10006
     # The single-variant bucket 8,581 -> 8,644, the same +63, and the
     # two-variant bucket is unchanged at 7.
     # Single-variant bucket +6 on 2026-09-15; the two-variant bucket stays 7.
@@ -5575,7 +5591,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
         # 2026-11-03 item 749: +3, dock.SectionHeader.set_open, .event and .paintEvent.
         # 2026-11-05 items 791, 770, 771: +17, the seventeen new module-level functions.
         # 2026-11-06 item 773: +1, IlluminationField.correct_window.
-        1: 10036,
+        1: 9992,
         2: 7,
     }
     # RE-RECORDED 2026-09-05: 92 -> 171 -> 177 -> 185 -> 199 -> 205 -> 212 -> 220 -> 238 -> 250 -> 264 -> 279 -> 297 -> 311 -> 320 -> 330. Every one of those is a
@@ -5633,10 +5649,10 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # __init__.
     assert sum(
         item.constructor_prose_variant_count for item in callables
-    ) == 459
+    ) == 458
     assert sum(
         item.constructor_prose_variant_count > 0 for item in callables
-    ) == 459
+    ) == 458
     # RE-RECORDED 2026-09-07, and the direction check still holds: every
     # figure moved UP with the nine new callables and not one fell.
     # 16,654 -> 16,681 parameters and 8,436 -> 8,452 required. The
@@ -5947,7 +5963,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # spacr.ops_clusters.gene_graph, `n_iterations` of leiden_partitions and
     # `zero_sd` of spacr.ops_tvn.batch_mean_sd (merges 6, 10 and B19), and
     # `mmap` of spacr.ops_run_infra.FieldStager.load (ph_segment streaming).
-    assert sum(len(item.parameters) for item in callables) == 20232
+    assert sum(len(item.parameters) for item in callables) == 20226
     # 8,665 -> 8,666: `db_path` has no default, so the one new parameter is
     # also a required one and both parameter sums move by the same one.
     # 8,669 -> 8,755, +86, all of it from the new callables: `barcode_set`
@@ -6013,7 +6029,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # num_classes, pathogen_channel, use_attention, use_checkpoint and
     # dropout_rate now have defaults (model_type='custom').
     # 10,372 -> 10,373 on 2026-11-21 (item 1002): `settings` of spacr.settings.unknown_setting_keys has no default.
-    assert sum(len(item.required_parameters) for item in callables) == 10344
+    assert sum(len(item.required_parameters) for item in callables) == 10325
     # Moved again 2026-09-15 for 333's `LivePreviewPanel.module`, proved by
     # subtraction on the full inventory: without that one parameter the digest
     # is 5b30fe1f... (410's pin, byte for byte); without it AND 410's
@@ -6330,7 +6346,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # of spacr.ops_clusters.gene_graph, `n_iterations` of leiden_partitions,
     # `zero_sd` of spacr.ops_tvn.batch_mean_sd and `mmap` of
     # spacr.ops_run_infra.FieldStager.load.
-) == '9da196a8eafb9a5d508ee0d276d9424b9237afd376b7c82ec1561178e77a4f3c'
+) == 'b692a28262d225d84af172e6d23d0d2c9723c8c269f431df700319d88950eff1'
     # Moved 2026-09-15 for `SearchThresholds` and `thresholds`, proved by
     # subtraction on the full inventory on top of origin/nightly df1216b3f.
     # Dropping the one new symbol alone is NOT enough, because two existing
@@ -7244,7 +7260,7 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
         ("910_899_paper_remaining_api_arrivals_2026-11-12.json", 3),
         ("928_929_ops_consensus_bench_api_arrivals_2026-11-12.json", 22),
         ("930_ops_tile_affine_api_arrivals_2026-11-13.json", 4),
-        ("933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json", 6),
+        ("933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json", 4),
         ("939_ops_decode_threshold_auto_api_arrivals_2026-11-13.json", 2),
         ("937_aggregation_feature_defaults_api_arrivals_2026-11-13.json", 3),
         ("936_940_stitch_core_api_arrivals_2026-11-13.json", 12),
@@ -7501,13 +7517,16 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     }
     assert {key: docs[key] for key in train7_nested_arrivals} == train7_nested_arrivals
     assert "spacr.ops_engine._ph_crops.ordered_results" not in docs
+    from tests.api_docs_successor_hooks import _arrivals_api_docs_2026_12_25
+    arrivals_2026_12_25, retired_2026_12_25 = _arrivals_api_docs_2026_12_25(docs)
+    zoo_additions = {**zoo_additions, **arrivals_2026_12_25}
     assert len((historical_docs.keys() - hidden_close.keys() - home_ui_arrivals.keys() - worker_additions.keys() - private_additions.keys() - radius_symbols
                - channel_additions.keys() - scn_additions.keys()
                - popup_additions.keys() - background_additions.keys()
                - animation_arrivals.keys()
                - volume_additions.keys()
                - zoo_additions.keys()) | retired_home.keys()
-               | _retired_s6_browser_api(docs).keys()) == 13183
+               | _retired_s6_browser_api(docs).keys() | retired_2026_12_25) == 13183
     # 2026-10-31: 13,138 -> 13,149, +11 documented symbols: the eight public
     # callables above plus the nested helpers _CrampedScroll._fit_content.tallest
     # and MakeMasksScreen._hold_the_title_bar_to_its_text.measure and
@@ -8049,6 +8068,8 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     contract_callables |= _current_1023_arrivals().keys()
     from tests.l5_api_hooks import _current_l5_arrivals
     contract_callables |= _current_l5_arrivals().keys()
+    from tests.api_docs_successor_hooks import _arrivals_api_docs_2026_12_25
+    contract_callables |= _arrivals_api_docs_2026_12_25(_documentation_public_docstrings())[0].keys()
     prior = prior - contract_callables
     # Item 700, 2026-10-15: -23, the first-run setup's retired callables.
     # 2026-10-19: -1, FoldButton.paintEvent retired.
@@ -8061,7 +8082,9 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     # 2026-11-05 items 791, 770, 771: +17, the seventeen new module-level functions.
     # 2026-11-24, unified-store step S6: -20, the Browser's SQLite handles
     # (s6_db_browser_sqlite_api_retirement_2026-11-24.json).
-    assert len(prior - pipeline_callables) == 9648
+    # 2026-12-25 train 1632: -44, the retired callables of api_docs_arrivals_2026-12-25.json (BatchScreen and
+    # BatchDropHandler, the screens' active_jobs and load_path, and nested helpers); its arrivals are subtracted above.
+    assert len(prior - pipeline_callables) == 9604
     # Item 600, 2026-09-29: +11 callables (drop_classification, organize_for_measure).
     # Item 690: +10, as above.
     # Item 700: -23, as above.
@@ -8071,7 +8094,7 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     # 2026-11-01 item 749: +1, OrganismScreen.refresh_maturity_visibility.
     # 2026-11-03 item 749: +3, dock.SectionHeader.set_open, .event and .paintEvent.
     # 2026-11-05 items 791, 770, 771: +17, the seventeen new module-level functions.
-    assert len(prior - pipeline_callables - validation_functions) == 9642
+    assert len(prior - pipeline_callables - validation_functions) == 9598
     # 9,522 -> 9,630 on 2026-09-25: +109 session_callables, -1 render_cellprob;
     # 9,640 with the ten rebase_callables; 9,687 with merged_callables.
     # 9,727 with item 528's eleven; 9,784 on 2026-09-26, +59 / -2.
@@ -8251,6 +8274,8 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     arrival_callables |= _current_1023_arrivals().keys()
     from tests.l5_api_hooks import _current_l5_arrivals
     arrival_callables |= _current_l5_arrivals().keys()
+    from tests.api_docs_successor_hooks import _arrivals_api_docs_2026_12_25
+    arrival_callables |= _arrivals_api_docs_2026_12_25(docs)[0].keys()
     arrival_callables &= rendered_documented_callables.keys()
     # 2026-10-19: -1, FoldButton.paintEvent retired.
     # 2026-11-01 items 748/749: +2, GateEditorPanel.run_cluster_in_background
@@ -8258,8 +8283,9 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     # 2026-11-01 item 749: +1, OrganismScreen.refresh_maturity_visibility.
     # 2026-11-03 item 749: +3, dock.SectionHeader.set_open, .event and .paintEvent.
     # 2026-11-05 items 791, 770, 771: +17, the seventeen new module-level functions.
+    # 2026-12-25 train 1632: -44, the retired callables of api_docs_arrivals_2026-12-25.json.
     assert len(rendered_documented_callables.keys() - yolo_callables
-               - volume_callables - arrival_callables) == 9971
+               - volume_callables - arrival_callables) == 9927
     # Item 700, 2026-10-15: 9,998 -> 9,975, the 23 retired setup callables.
     assert not _docstring_contract_differences(
         rendered_documented_callables, docs)
