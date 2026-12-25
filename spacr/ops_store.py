@@ -719,7 +719,7 @@ def read_table(db_path: str, table: str, *, prefer_cache: bool = True):
     return frame
 
 
-def stored_wells(db_path: str, table: str, plate: str) -> List[str]:
+def _stored_wells(db_path: str, table: str, plate: str) -> List[str]:
     """The wells of ``plate`` that hold rows of one OPS table, sorted.
 
     Read from the store catalog, or from the rows of an older run's SQLite

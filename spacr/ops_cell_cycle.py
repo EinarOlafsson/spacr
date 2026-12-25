@@ -1541,10 +1541,10 @@ def _plate_wells(db: str, plate: str, wells: Sequence[str], destination: str) ->
         well in natural well order.
     """
     from .ops_engine import _ph_cell_parts, _well_order_key
-    from .ops_store import stored_wells
+    from .ops_store import _stored_wells
 
     asked = {str(w) for w in wells}
-    added = [w for w in stored_wells(db, "ops_cell_cycle", plate)
+    added = [w for w in _stored_wells(db, "ops_cell_cycle", plate)
              if w not in asked and _ph_cell_parts(destination, w)]
     if not added:
         return [str(w) for w in wells]

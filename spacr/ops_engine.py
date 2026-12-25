@@ -15356,11 +15356,11 @@ def _ph_plate_wells_to_pool(db: str, plate: str, run_wells: Sequence[str],
         well qualifies, else every qualifying well in natural well order;
         ``added`` lists the wells that were not in the run.
     """
-    from .ops_store import stored_wells
+    from .ops_store import _stored_wells
     from .qt.i18n import tr
 
     asked = {str(w) for w in run_wells}
-    added = [w for w in stored_wells(db, "ops_merge", plate)
+    added = [w for w in _stored_wells(db, "ops_merge", plate)
              if w not in asked and _ph_cell_parts(destination, w)]
     if not added:
         return list(run_wells), []
