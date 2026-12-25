@@ -225,3 +225,33 @@ def test_the_fibre_threshold_is_scikit_images_where_the_object_fills_the_image()
     np.testing.assert_allclose(
         M._fibre_threshold(plane, np.ones(plane.shape, bool), 75.0),
         threshold_local(plane, 35, offset=-75.0), rtol=1e-9)
+
+
+@PATHS
+def test_the_cytoplasm_ring_holds_background_only(path):
+    """The ring is the SciPy dilation of the cytoplasm outside every cell, so the nucleus is not in it."""
+    nuclei, cells, image = _field()
+    tables = path(nuclei, cells, image)
+    cytoplasm = np.where(nuclei > 0, 0, cells)
+    for label in (1, 2, 3):
+        ring = ndimage.binary_dilation(cytoplasm == label, iterations=5) & (cells == 0)
+        row = tables["cytoplasm"].loc[label]
+        for c, name in enumerate(NAMES):
+            values = image[ring][:, c].astype(float)
+            assert row[f"cytoplasm_{name}_outside_mean"] == pytest.approx(values.mean(), rel=1e-6)
+            for q in (5, 50, 95):
+                assert row[f"cytoplasm_{name}_outside_percentile_{q}"] == pytest.approx(
+                    np.percentile(values, q), rel=1e-6)
+        assert row["cytoplasm_dna_outside_percentile_95"] < 500
+
+
+def test_the_other_rings_and_the_first_definitions_are_unchanged():
+    """Cell and nucleus rings do not change; definitions 1 still count the nucleus as cytoplasm background."""
+    nuclei, cells, image = _field()
+    now, before = _ops(nuclei, cells, image)["cell"], _ops(
+        nuclei, cells, image, feature_definitions=1)["cell"]
+    rings = [c for c in now if "_outside_" in c]
+    for column in rings:
+        same = np.allclose(now[column], before[column], rtol=0, atol=0)
+        assert same == (not column.startswith("cytoplasm_")), column
+    assert (before["cytoplasm_dna_outside_percentile_95"] > 2000).all()
