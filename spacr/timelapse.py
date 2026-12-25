@@ -6972,8 +6972,11 @@ def _infection_qc_pca_clustering(
             ax.set_title(title)
             ax.legend(fontsize=7, loc="best")
 
+            scope = str(settings.get("infection_intensity_qc_scope") or "").lower()
+            tag = (f"_{_infer_plate_well_meta_tag(cell_level)}"
+                   if scope in {"plate", "per_plate", "plateid", "well", "per_well"} else "")
             out_png = os.path.join(
-                motility_dir, f"infection_{embed_method}_qc_embedding.png"
+                motility_dir, f"infection_{embed_method}_qc_embedding{tag}.png"
             )
             out_png = save_figure_to_path(fig, out_png, bbox_inches="tight")
             plt.close(fig)
