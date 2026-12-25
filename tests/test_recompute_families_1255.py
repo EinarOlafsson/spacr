@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -167,6 +168,48 @@ def test_a_changed_family_replaces_its_columns_only_and_can_be_put_back(ops, mon
     assert sir.recompute_status(ops)["runs"][0]["state"] == "restored"
 
 
+def test_only_the_rows_a_rule_names_may_change(ops, monkeypatch):
+    """An unchanged definition with known wrong rows: those change and are counted, no other row may."""
+    before, files = _tables(ops), _files(ops)
+    real = ops_engine._ph_measure_table
+    wrong = {1}
+
+    def corrected(task):
+        """One neighbour more for the cells in ``wrong``."""
+        table, *rest = real(task)
+        mine = table["label"].isin(wrong)
+        table.loc[mine, "cell_neighbors_within_50"] += 1
+        return (table, *rest)
+
+    monkeypatch.setattr(ops_engine, "_ph_measure_table", corrected)
+    with pytest.raises(store.StoreError, match="cell_neighbors_within_50 of cells is not repro"):
+        _run(ops, ["neighbours"])
+    monkeypatch.setattr(sir, "AFFECTED_ROWS", [
+        lambda reader, plate, well, field: [(re.compile("^cell_neighbors_within_"), [1])]])
+    wrong.add(2)
+    with pytest.raises(store.StoreError, match="is not reproduced in 1 row"):
+        _run(ops, ["neighbours", "homogeneity"])
+    assert not _same(before, _tables(ops))
+    wrong.discard(2)
+    report = _run(ops, ["neighbours", "homogeneity"])
+    assert report["state"] == "complete"
+    counts = report["changed_rows"]["P_1/A1"]
+    assert counts["cells"] == {"neighbours": 2}
+    after = _tables(ops)
+    assert _same(before, after, ("cell_neighbors_within_50",)) == {"cell_neighbors_within_50"}
+    old, new = before["cell"], after["cell"]
+    touched = old["object_label"] == 1
+    column = "cell_neighbors_within_50"
+    assert counts["cell"] == {"neighbours": int(touched.sum())}
+    assert (new.loc[touched, column] == old.loc[touched, column] + 1).all()
+    assert new.loc[~touched].equals(old.loc[~touched])
+    assert _same(files, _files(ops), (column,)) == {column}
+    kept = {(r["table_name"], r["family"]): r["changed_rows"]
+            for r in sir.recompute_status(ops)["recomputed"]}
+    assert kept["cell", "neighbours"] == int(touched.sum())
+    assert kept["cell", "homogeneity"] == kept["nucleus", "neighbours"] == 0
+
+
 @pytest.mark.parametrize("where", ["measuring", "committing", "moving"])
 def test_a_stopped_recompute_goes_on(ops, monkeypatch, where, caplog):
     """Stopped while measuring, inside the catalog transaction and before the run tables move."""
@@ -278,7 +321,9 @@ def test_a_dry_run_writes_nothing_to_the_store(ops):
         assert handle.read() == before
 
 
-def test_a_rescued_cell_is_recomputed_on_its_rescue_masks(tmp_path, monkeypatch):
+@pytest.fixture
+def rescued(tmp_path, monkeypatch):
+    """A two-field OPS well measured from its images, with one seam cell rescued into field 1."""
     from tests import test_seam_rescue_1139b as seam
 
     tiles = tmp_path / "tiles"
@@ -290,7 +335,8 @@ def test_a_rescued_cell_is_recomputed_on_its_rescue_masks(tmp_path, monkeypatch)
                              rng.integers(50, 900, (seam.SIDE, seam.SIDE)).astype(np.uint16))
     plain = seam._settings
     monkeypatch.setattr(seam, "_settings", lambda **extra: plain(
-        phenotype_source=str(tiles), ops_ph_register_files="none", **extra))
+        phenotype_source=str(tiles), ops_ph_register_files="none",
+        ops_ph_profile_features=["neighbours", "outside"], **extra))
     run = tmp_path / "run"
     run.mkdir()
     db, report = seam._run(run, seam.NORMAL + [seam.SEAM], raw=True)
@@ -300,6 +346,39 @@ def test_a_rescued_cell_is_recomputed_on_its_rescue_masks(tmp_path, monkeypatch)
     ops_engine._ph_fields(db, seam.PLATE, "A1", index["A1"], settings, False, str(run),
                           segment=False, measure=True)
     ops_engine._ph_tables(db, seam.PLATE, ["A1"], settings, str(run))
+    return str(run)
+
+
+def test_neighbour_and_ring_values_change_only_beside_a_rescued_cell(rescued):
+    """Every row but those the rule of item 1253 names is reproduced, and the changed rows are counted."""
+    before = _tables(rescued)
+    report = _run(rescued, ["neighbours", "outside"])
+    after = _tables(rescued)
+    allowed = {}
+    if hasattr(ops_engine, "_ph_context_rows"):
+        stored = pd.read_parquet(ops_engine._ph_cross_field_path(rescued, "A1"))
+        rows = ops_engine._ph_context_rows(rescued, "A1", stored, ops_engine._ph_mask_paths(
+            rescued, "P1", "A1", sir._recompute_job(sir._project_store(rescued), ["neighbours"],
+                                                    rescued, 0.0)["settings"].popitem()[1]))
+        for kind in rows.values():
+            for feature, keys in kind.items():
+                allowed.setdefault(feature.split("_")[0], set()).update(keys)
+    for table in ("cell", "nucleus", "cytoplasm"):
+        old, new = before[table], after[table]
+        keys = list(zip(old["field"].astype(int), old["object_label"].astype(int)))
+        differ = np.zeros(len(old), bool)
+        for column in old.columns:
+            if not old[column].equals(new[column]):
+                assert sir.family_of(column) in ("neighbours", "outside_ring"), column
+                differ |= ~((old[column] == new[column])
+                            | (old[column].isna() & new[column].isna())).to_numpy(bool)
+        assert {k for k, d in zip(keys, differ) if d} <= allowed.get(table, set())
+        counted = report["changed_rows"]["P1/A1"].get(table, {})
+        assert max(counted.values(), default=0) <= differ.sum() <= sum(counted.values())
+
+
+def test_a_rescued_cell_is_recomputed_on_its_rescue_masks(rescued, monkeypatch):
+    run = rescued
     before, files = _tables(str(run)), _files(str(run))
     assert (before["cell"]["owner_status"] == "rescued").sum() == 1
     same = _run(str(run), ["intensity_histogram"])

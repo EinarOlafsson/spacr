@@ -563,6 +563,10 @@ def _recompute_lines(args, result) -> list:
         lines.append("note: the definition of "
                      f"{', '.join(result['changed_elsewhere'])} differs from the stored one "
                      "and is not recomputed by this call")
+    lines += [f"changed rows {well} {table}: "
+              + ", ".join(f"{family} {rows}" for family, rows in families.items())
+              for well, tables in result.get("changed_rows", {}).items()
+              for table, families in tables.items()]
     lines += [f"REFUSED {why}" for reasons in result["wells"]["refused"].values()
               for why in reasons[:5]]
     lines.append(f"{result['run_id']}: {result['state']}; {len(result['wells']['replaced'])} "
