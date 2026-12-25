@@ -73,3 +73,5 @@ DELIBERATELY NOT DONE
 --------------------------------------------------------------------------------
 
 Nothing yet.
+
+2026-12-25 (train 1626): tests/qt/test_ops_live_graphs_are_qt_1227.py added: no matplotlib in the OPS live code, every graph of every tab is a pyqtgraph PlotWidget with mouse zoom/pan, a keyed scatter reports clicks. Open: hover value tiles (no hover handler exists yet), the live-equals-run and zoom-quality tests, screenshots.
