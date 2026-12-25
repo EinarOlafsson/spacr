@@ -10354,6 +10354,53 @@ def _class_confusion(y_true, y_pred, arms):
                         columns=[f'predicted_{label}' for label in labels])
 
 
+def _match_control_values(series, control):
+    """
+    Return a boolean mask selecting rows in `series` that match `control`.
+
+    Matching is attempted in this order:
+    1. exact value match
+    2. numeric coercion match
+    3. stripped string match
+
+    `control` can be a scalar or a list/tuple/set of values.
+    """
+
+    if isinstance(control, (list, tuple, set, np.ndarray, pd.Series)):
+        controls = list(control)
+    else:
+        controls = [control]
+
+    mask = pd.Series(False, index=series.index)
+
+    for c in controls:
+        current_mask = pd.Series(False, index=series.index)
+
+        try:
+            current_mask |= (series == c)
+        except Exception:
+            pass
+
+        try:
+            s_num = pd.to_numeric(series, errors='coerce')
+            c_num = pd.to_numeric(pd.Series([c]), errors='coerce').iloc[0]
+            if pd.notna(c_num):
+                current_mask |= (s_num == c_num)
+        except Exception:
+            pass
+
+        try:
+            s_str = series.astype(str).str.strip()
+            c_str = str(c).strip()
+            current_mask |= (s_str == c_str)
+        except Exception:
+            pass
+
+        mask |= current_mask
+
+    return mask
+
+
 def _resolve_controls(df, location_column, negative_control,
                       positive_control, matches):
     """The control values to match, and whether they had to be derived.
@@ -10540,52 +10587,6 @@ def ml_analysis(
     
     _flowview_advance("dataset")
 
-    def _match_control_values(series, control):
-        """
-        Return a boolean mask selecting rows in `series` that match `control`.
-
-        Matching is attempted in this order:
-        1. exact value match
-        2. numeric coercion match
-        3. stripped string match
-
-        `control` can be a scalar or a list/tuple/set of values.
-        """
-
-        if isinstance(control, (list, tuple, set, np.ndarray, pd.Series)):
-            controls = list(control)
-        else:
-            controls = [control]
-
-        mask = pd.Series(False, index=series.index)
-
-        for c in controls:
-            current_mask = pd.Series(False, index=series.index)
-
-            try:
-                current_mask |= (series == c)
-            except Exception:
-                pass
-
-            try:
-                s_num = pd.to_numeric(series, errors='coerce')
-                c_num = pd.to_numeric(pd.Series([c]), errors='coerce').iloc[0]
-                if pd.notna(c_num):
-                    current_mask |= (s_num == c_num)
-            except Exception:
-                pass
-
-            try:
-                s_str = series.astype(str).str.strip()
-                c_str = str(c).strip()
-                current_mask |= (s_str == c_str)
-            except Exception:
-                pass
-
-            mask |= current_mask
-
-        return mask
-    
     from .utils import filter_dataframe_features
     from .plot import plot_permutation, plot_feature_importance
 
@@ -11252,15 +11253,9 @@ def _calculate_similarity(df, features, col_to_compare, val1, val2):
     Returns:
     pandas.DataFrame: DataFrame with similarity scores.
     """
-    if isinstance(val1, str):
-        pos_control = df[df[col_to_compare] == val1][features].mean()
-    elif isinstance(val1, list):
-        pos_control = df[df[col_to_compare].isin(val1)][features].mean()
-    if isinstance(val2, str):
-        neg_control = df[df[col_to_compare] == val2][features].mean()
-    elif isinstance(val2, list):
-        neg_control = df[df[col_to_compare].isin(val2)][features].mean()
-    
+    pos_control = df[_match_control_values(df[col_to_compare], val1)][features].mean()
+    neg_control = df[_match_control_values(df[col_to_compare], val2)][features].mean()
+
     scaler = StandardScaler()
     scaled_features = scaler.fit_transform(df[features])
     
