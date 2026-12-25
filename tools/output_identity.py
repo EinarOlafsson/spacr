@@ -394,7 +394,8 @@ def _loose_tables(root: Path):
 
     for path in sorted([*root.rglob("*.parquet"), *root.rglob("*.csv")]):
         rel = path.relative_to(root)
-        if rel.parts[0] in ("measurements", "settings", "logs") or any(p.endswith(".zarr") for p in rel.parts):
+        stored = rel.parts[:2] in (("measurements", "tables"), ("measurements", "_pending"))
+        if rel.parts[0] in ("settings", "logs") or stored or any(p.endswith(".zarr") for p in rel.parts):
             continue
         if path.suffix == ".parquet":
             frame = pd.read_parquet(path)

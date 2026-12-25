@@ -433,3 +433,12 @@ def test_the_settings_and_log_files_of_a_run_are_not_tables(tmp_path):
     (tmp_path / "reports").mkdir()
     (tmp_path / "reports" / "table.csv").write_text("a\n1\n")
     assert [name for name, _ in identity._loose_tables(tmp_path)] == ["file__reports__table"]
+
+
+def test_the_well_and_run_tables_of_a_v2_project_are_compared(tmp_path):
+    """The Parquet files below measurements/wells and measurements/run are tables; the store's own are not."""
+    for folder in ("wells/A1", "run", "tables", "_pending"):
+        (tmp_path / "measurements" / folder).mkdir(parents=True)
+        pd.DataFrame({"a": [1]}).to_parquet(tmp_path / "measurements" / folder / "t.parquet", index=False)
+    names = [name for name, _ in identity._loose_tables(tmp_path)]
+    assert names == ["file__measurements__run__t", "file__measurements__wells__A1__t"]
