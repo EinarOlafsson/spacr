@@ -632,7 +632,7 @@ def _group_statistics(frame, x, y, *, order, force, paired, pair,
     import pandas as pd
     from scipy import stats
 
-    data = frame.copy()
+    data = frame.dropna(subset=[x]).copy()
     data[x] = data[x].astype(str)
     labels = [str(v) for v in (order or pd.unique(data[x].dropna()))]
     labels = [label for label in labels if (data[x] == label).any()]
@@ -925,7 +925,8 @@ def _contingency_statistics(frame, x, y, *, force, correction,
         table = frame.pivot_table(index=x, columns=y, values=count,
                                   aggfunc="sum", fill_value=0)
     else:
-        table = pd.crosstab(frame[x].astype(str), frame[y].astype(str))
+        known = frame.dropna(subset=[x, y])
+        table = pd.crosstab(known[x].astype(str), known[y].astype(str))
     if table.shape[0] < 2 or table.shape[1] < 2:
         return [_row("contingency", "none", groups=f"{x} x {y}",
                      reason="the table needs at least two rows and two "
