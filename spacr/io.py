@@ -3232,6 +3232,7 @@ def _concatenate_and_normalize_impl(
 
     if settings['timelapse']:
         os.makedirs(archive_output_fldr, exist_ok=True)
+        from .cancellation import PipelineCancelled
         try:
             from .image_store import _read_stack, _stack_names
             source_npy_names = _stack_names(src)
@@ -3254,47 +3255,58 @@ def _concatenate_and_normalize_impl(
                 for group in time_stack_path_lists for filename in group
             ]
             for i, time_stack_list in enumerate(time_stack_path_lists):
-                start = time.time()
-                stack_region = []
-                filenames_region = []
-                for idx, file in enumerate(time_stack_list):
-                    path = os.path.join(src, file)
-                    if idx == 0:
-                        parts = file.split('_')
-                        name = parts[0] + '_' + parts[1] + '_' + parts[2]
-                    array = _read_stack(path)
-                    stack_region.append(array)
-                    filenames_region.append(os.path.basename(path))
-                stop = time.time()
-                duration = stop - start
-                time_ls.append(duration)
-                files_processed = i+1
-                files_to_process = len(time_stack_path_lists)
-                print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="Concatinating")
-                stack = np.stack(stack_region)
-                stack, _field_ids = _correct_v1_segmentation_batch(
-                    stack, filenames_region, channels, settings,
-                    illumination_session, psf_session)
+                try:
+                    start = time.time()
+                    stack_region = []
+                    filenames_region = []
+                    for idx, file in enumerate(time_stack_list):
+                        path = os.path.join(src, file)
+                        if idx == 0:
+                            parts = file.split('_')
+                            name = parts[0] + '_' + parts[1] + '_' + parts[2]
+                        array = _read_stack(path)
+                        stack_region.append(array)
+                        filenames_region.append(os.path.basename(path))
+                    stop = time.time()
+                    duration = stop - start
+                    time_ls.append(duration)
+                    files_processed = i+1
+                    files_to_process = len(time_stack_path_lists)
+                    print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="Concatinating")
+                    stack = np.stack(stack_region)
+                    stack, _field_ids = _correct_v1_segmentation_batch(
+                        stack, filenames_region, channels, settings,
+                        illumination_session, psf_session)
 
-                normalized_stack = _normalize_img_batch(
-                    stack=stack, channels=channels, save_dtype=save_dtype,
-                    settings=settings,
-                    progress=_normalizing_reporter(i, len(time_stack_path_lists)))
+                    normalized_stack = _normalize_img_batch(
+                        stack=stack, channels=channels, save_dtype=save_dtype,
+                        settings=settings,
+                        progress=_normalizing_reporter(i, len(time_stack_path_lists)))
                 
-                normalized_stack = normalized_stack[..., channels]
+                    normalized_stack = normalized_stack[..., channels]
                 
-                save_loc = os.path.join(
-                    archive_output_fldr, f'{name}_norm_timelapse.npz')
-                arrays = dict(data=normalized_stack,
-                              filenames=filenames_region,
-                              source_channels=np.asarray(channels, dtype=np.int64))
-                _save_npz_atomic(save_loc, **arrays)
+                    save_loc = os.path.join(
+                        archive_output_fldr, f'{name}_norm_timelapse.npz')
+                    arrays = dict(data=normalized_stack,
+                                  filenames=filenames_region,
+                                  source_channels=np.asarray(channels, dtype=np.int64))
+                    _save_npz_atomic(save_loc, **arrays)
                 
-                if i == 0 and settings.get('plot'):
-                    plot_arrays(save_loc, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=False)
+                    if i == 0 and settings.get('plot'):
+                        plot_arrays(save_loc, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=False)
                 
-                print(save_loc)
-                del stack, normalized_stack
+                    print(save_loc)
+                    del stack, normalized_stack
+                except PipelineCancelled:
+                    raise
+                except Exception as e:
+                    if illumination_session is not None or psf_session is not None:
+                        raise
+                    ledger.record_failure(name, stage='concatenate_series', exc=e)
+                    print("Error processing files, make sure filenames metadata is structured plate_well_field_time.npy")
+                    print(f"Error: {name}: {e}")
+        except PipelineCancelled:
+            raise
         except Exception as e:
             print(f"Error processing files, make sure filenames metadata is structured plate_well_field_time.npy")
             print(f"Error: {e}")
