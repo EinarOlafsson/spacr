@@ -2736,7 +2736,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1184
+SETTINGS_SCHEMA_VERSION = 1253
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2863,6 +2863,7 @@ DEFAULT_CHANGES = {
     1182: {'ops_flatfield_final_map': 'sample'},
     1183: {'ops_ph_segment_overlap': False},
     1184: {'extra_nuclei': 'drop'},
+    1253: {},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3640,6 +3641,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1253 is item 1253 and changes no default. The neighbour and
+    ``outside`` columns of a cell rescued at a field seam are measured among
+    all cells around it; settings stamped before belong to runs that measured
+    them among the rescued cells of the field only. The ``ownership_stamp``
+    of ``ops_cross_field_<well>.parquet`` records the same number per well.
 
     Version 1184 is item 1214 (G8 in Measure): ``extra_nuclei`` is now
     ``'drop_exclude'``, the OPS rule. A cell with several nuclei keeps one
