@@ -261,7 +261,7 @@ STORE_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.deep_spacr:register_model_card": ("register",),
     "spacr.embedder:write_embedding_table": ("*",),
     "spacr.embedder_bench:_write_s": ("*",),
-    "spacr.embedding_profiles:embed_crop_shard": ("embedding",),
+    "spacr.embedding_profiles:_embed_shard_wells": ("embedding",),
     "spacr.measure:_add_original_filename_columns_store": ("register",),
     "spacr.measure:_write_measure_store": ("*",),
     "spacr.measurement_store:ensure_store": ("register",),
