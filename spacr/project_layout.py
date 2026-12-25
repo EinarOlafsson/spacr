@@ -1172,26 +1172,227 @@ def _rewritten(value: Any, pairs: List[Tuple[str, str]]) -> Optional[str]:
 
 
 def _json_records(root: str, plan: Mapping[str, str]) -> List[str]:
-    """The JSON records a reorganize may need to rewrite: every ``*.json``
-    outside Zarr folders, and the moved ones."""
-    found = set(t for t in plan.values() if t.endswith(".json"))
+    """The records a reorganize may need to rewrite: every ``*.json`` and
+    ``*.jsonl`` outside Zarr folders, and the moved ones with the moved
+    ``*.db`` files."""
+    found = set(t for t in plan.values() if t.endswith((".json", ".jsonl", ".db")))
     for folder, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.endswith(".zarr"))
-        found.update(os.path.join(folder, n) for n in names if n.endswith(".json"))
+        found.update(os.path.join(folder, n) for n in names
+                     if n.endswith((".json", ".jsonl")))
     return sorted(found)
+
+
+class _Relinker:
+    """Where the paths inside a project's records point after a reorganize.
+
+    :param root: the project folder.
+    :param plan: ``source file -> destination file`` of the move.
+    :param moved: the moved plan rows.
+    :param pairs: absolute ``(old prefix, new prefix)`` of the moved entries.
+    :param swaps: ``old value -> new value``.
+    :param aliases: every spelling of the project folder.
+    """
+
+    def __init__(self, root: str, plan: Mapping[str, str], moved: Any,
+                 pairs: List[Tuple[str, str]], swaps: Mapping[str, str], aliases: Any):
+        """Index the files and folders the project held before the move."""
+        self.root = root
+        self.pairs = pairs
+        self.swaps = swaps
+        self.moved = list(moved)
+        self.aliases = list(aliases) or [root]
+        self.entries = sorted(((r["source"], r["target"]) for r in self.moved),
+                              key=lambda pair: -len(pair[0]))
+        self.held = set()
+        for path in plan:
+            while path != root and path not in self.held:
+                self.held.add(path)
+                path = os.path.dirname(path)
+
+    def concerns(self, text: str) -> bool:
+        """False when no value of the JSON ``text`` can need a rewrite, so it is not parsed."""
+        return ("\\" in text or '"../' in text
+                or any(source in text for source, _target in self.entries)
+                or any(old in text for old in self.swaps))
+
+    def new_value(self, value: str, source: Optional[str], target: str) -> Optional[str]:
+        """``value`` as it must read after the move, or None when it stays.
+
+        :param value: a string of the record.
+        :param source: the record's place before the move, None when it stays.
+        :param target: its place after the move.
+        """
+        if value in self.swaps:
+            return self.swaps[value]
+        if os.path.isabs(value):
+            return _rewritten(value, self.pairs)
+        folder = os.path.dirname(source or target)
+        if value.startswith("../"):
+            if source is None:
+                return None
+            named = os.path.normpath(os.path.join(folder, value))
+            return os.path.relpath(_rewritten(named, self.pairs) or named,
+                                   os.path.dirname(target)).replace(os.sep, "/")
+        return self._relative(value, folder, target)
+
+    def _relative(self, value: str, folder: str, target: str) -> Optional[str]:
+        """:meth:`new_value` of a path without ``/`` or ``../`` in front.
+
+        It names a file beside the record when there is one, and an entry of
+        the project otherwise (``ops_crop_source.json`` names its image store
+        and masks this way). A single word is a path only when it names a
+        Zarr store: ``merged`` or ``labels`` is also an ordinary word.
+        """
+        new = _rewritten(value, self.entries)
+        if new is None or _plain_word(value):
+            return None
+        beside = os.path.normpath(os.path.join(folder, value))
+        if folder != self.root and beside in self.held:
+            moved = _rewritten(beside, self.pairs) or beside
+            return os.path.relpath(moved, os.path.dirname(target)).replace(os.sep, "/")
+        if os.path.normpath(os.path.join(self.root, value)) not in self.held:
+            return None
+        return new
+
+    def fixed(self, value: Any, source: Optional[str], target: str,
+              changed: List[str], unmapped: List[Tuple[str, str]]) -> Any:
+        """A JSON value with every path in it rewritten.
+
+        :param changed: filled with each old value.
+        :param unmapped: filled with ``(target, value)`` of each path into the
+            project that cannot be mapped.
+        """
+        if isinstance(value, dict):
+            return {k: self.fixed(v, source, target, changed, unmapped)
+                    for k, v in value.items()}
+        if isinstance(value, list):
+            return [self.fixed(v, source, target, changed, unmapped) for v in value]
+        if not isinstance(value, str) or not value:
+            return value
+        new = self.new_value(value, source, target)
+        if new is not None and new != value:
+            changed.append(value)
+            return new
+        if _unmapped(value, self.root, self.aliases, self.moved):
+            unmapped.append((target, value))
+        return value
+
+
+def _relink_json(path: str, relink: _Relinker, source: Optional[str], target: str,
+                 unmapped: List[Tuple[str, str]], apply: bool) -> bool:
+    """Rewrite one ``*.json`` record; True when it changes."""
+    import json
+
+    from .checkpoint import _atomic_json
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        if not relink.concerns(text):
+            return False
+        record = json.loads(text)
+    except (OSError, ValueError):
+        return False
+    changed: List[str] = []
+    style = _json_style(text, record)
+    record = relink.fixed(record, source, target, changed, unmapped)
+    if changed and apply:
+        _atomic_json(path, record, normalize=False, **style)
+    return bool(changed)
+
+
+def _relink_lines(path: str, relink: _Relinker, source: Optional[str], target: str,
+                  unmapped: List[Tuple[str, str]], apply: bool) -> bool:
+    """Rewrite one ``*.jsonl`` record line by line; a line that names no moved path keeps its bytes."""
+    import json
+
+    def line_after(line: str) -> str:
+        """``line`` with its paths rewritten."""
+        body = line.rstrip("\r\n")
+        if not body or not relink.concerns(body):
+            return line
+        try:
+            record = json.loads(body)
+        except ValueError:
+            return line
+        before = len(changed)
+        fixed = relink.fixed(record, source, target, changed, unmapped)
+        if len(changed) == before:
+            return line
+        style = dict(_json_style(body, record), indent=None)
+        style.pop("newline")
+        return json.dumps(fixed, **style) + line[len(body):]
+
+    changed: List[str] = []
+    temporary = f"{path}.relink-tmp"
+    try:
+        with open(path, encoding="utf-8", newline="") as lines:
+            if not apply:
+                for line in lines:
+                    line_after(line)
+                return bool(changed)
+            with open(temporary, "w", encoding="utf-8", newline="") as out:
+                for line in lines:
+                    out.write(line_after(line))
+                out.flush()
+                os.fsync(out.fileno())
+        if changed:
+            os.replace(temporary, path)
+    except UnicodeDecodeError:
+        return False
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+    return bool(changed)
+
+
+def _relink_sqlite(path: str, relink: _Relinker, source: Optional[str], target: str,
+                   unmapped: List[Tuple[str, str]], apply: bool) -> bool:
+    """Rewrite the text values of one moved SQLite file (``artifacts.db``)."""
+    import sqlite3
+    from contextlib import closing
+
+    with open(path, "rb") as handle:
+        if handle.read(16) != b"SQLite format 3\x00":
+            return False
+    changed: List[str] = []
+    with closing(sqlite3.connect(path, timeout=30.0)) as conn:
+        tables = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%'").fetchall()]
+        for table in tables:
+            quoted = '"' + table.replace('"', '""') + '"'
+            for row in conn.execute(f"PRAGMA table_info({quoted})").fetchall():
+                column = '"' + str(row[1]).replace('"', '""') + '"'
+                values = conn.execute(f"SELECT DISTINCT {column} FROM {quoted} "
+                                      f"WHERE typeof({column}) = 'text'").fetchall()
+                for (value,) in values:
+                    if not relink.concerns(value):
+                        continue
+                    new = relink.fixed(value, source, target, changed, unmapped)
+                    if new != value and apply:
+                        conn.execute(f"UPDATE {quoted} SET {column} = ? "
+                                     f"WHERE {column} = ?", (new, value))
+        if apply:
+            conn.commit()
+    return bool(changed)
 
 
 def _rewrite_records(root: str, plan: Mapping[str, str], pairs: List[Tuple[str, str]],
                      swaps: Mapping[str, str], *, aliases: Any = (),
-                     moved: Any = (), unmapped: Optional[List[Tuple[str, str]]] = None
-                     ) -> List[str]:
-    """Rewrite the paths and cut names inside the project's JSON records.
+                     moved: Any = (), unmapped: Optional[List[Tuple[str, str]]] = None,
+                     apply: bool = True) -> List[str]:
+    """Rewrite the paths and cut names inside the project's records.
 
+    The records are its JSON and JSON-lines files and its moved SQLite files.
     An absolute path into a moved entry is given its new place; a relative
     path (``../...``) inside a moved record is written again so it names
     what it named from the old place (a crop store's ``spacr_commit.json``
-    names its index store this way); a value of ``swaps`` (an old
-    ``cut_id`` or ``index_sha256``) becomes the new one.
+    names its index store this way); a path relative to the project (the
+    image store and masks of ``ops_crop_source.json``) is given the entry's
+    new place; a value of ``swaps`` (an old ``cut_id`` or ``index_sha256``)
+    becomes the new one.
 
     :param root: the project folder.
     :param plan: ``source file -> destination file`` of the move.
@@ -1200,55 +1401,34 @@ def _rewrite_records(root: str, plan: Mapping[str, str], pairs: List[Tuple[str, 
     :param aliases: every spelling of the project folder (:func:`_root_aliases`).
     :param moved: the moved plan rows, to find paths the rewrite cannot map.
     :param unmapped: filled with ``(record, value)`` of each such path.
+    :param apply: False reads the records where they are before the move and
+        changes nothing, to fill ``unmapped``.
     :returns: the records rewritten. A record is written back with the
         ``json.dump`` arguments it was written with (:func:`_json_style`),
         so only its path strings change.
     """
-    import json
-
-    from .checkpoint import _atomic_json
-
+    relink = _Relinker(root, plan, moved, pairs, swaps, aliases)
     origin = {target: source for source, target in plan.items()}
+    listed: List[Tuple[str, str]] = []
     done = []
     for path in _json_records(root, plan):
-        try:
-            with open(path, encoding="utf-8") as handle:
-                text = handle.read()
-            record = json.loads(text)
-        except (OSError, ValueError):
+        if not apply and path in plan:
             continue
         source = origin.get(path)
-        changed = []
-
-        def fixed(value: Any) -> Any:
-            """``value`` with its moved paths and cut identities rewritten."""
-            if isinstance(value, dict):
-                return {k: fixed(v) for k, v in value.items()}
-            if isinstance(value, list):
-                return [fixed(v) for v in value]
-            if not isinstance(value, str):
-                return value
-            new = swaps.get(value)
-            if new is None and os.path.isabs(value):
-                new = _rewritten(value, pairs)
-            if new is None and source is not None and value.startswith("../"):
-                named = os.path.normpath(os.path.join(os.path.dirname(source), value))
-                new = os.path.relpath(_rewritten(named, pairs) or named,
-                                      os.path.dirname(path)).replace(os.sep, "/")
-            if new is not None and new != value:
-                changed.append(value)
-                return new
-            return value
-
-        style = _json_style(text, record)
-        record = fixed(record)
-        if unmapped is not None:
-            unmapped.extend((path, value) for value in _strings(record)
-                            if _unmapped(value, root, list(aliases) or [root], list(moved)))
-        if changed:
-            _atomic_json(path, record, normalize=False, **style)
+        read = path if apply or source is None else source
+        kind = {".json": _relink_json, ".jsonl": _relink_lines}.get(
+            os.path.splitext(path)[1], _relink_sqlite)
+        if kind(read, relink, source, path, listed, apply):
             done.append(path)
+    if unmapped is not None:
+        unmapped.extend(listed if apply else [(origin.get(p, p), v) for p, v in listed])
     return done
+
+
+def _plain_word(value: Any) -> bool:
+    """True for text without a ``/`` that does not name a Zarr store:
+    ``merged``, ``data`` and ``labels`` are folders but also ordinary words."""
+    return isinstance(value, str) and "/" not in value and not value.endswith(".zarr")
 
 
 def _rewrite_path_columns(root: str, pairs: List[Tuple[str, str]]) -> List[str]:
@@ -1278,6 +1458,8 @@ def _rewrite_path_columns(root: str, pairs: List[Tuple[str, str]]) -> List[str]:
         for name in names:
             values = part.read(columns=[name]).column(name).to_pylist()
             for row, value in enumerate(values):
+                if _plain_word(value):
+                    continue
                 new = _rewritten(value, pairs)
                 if new is not None:
                     found.setdefault(name, ([], []))
@@ -1449,9 +1631,11 @@ def reorganize(project: Any, *, dry_run: bool = True,
         matched under the project path as given, its real path and any
         prefix the records name that resolves to the same folder; a path
         into the project that none of these maps is listed under
-        ``unmapped`` and raises a :class:`RuntimeWarning`.
+        ``unmapped`` by the dry run and refuses the move.
     :raises FileExistsError: when a destination file exists already;
         nothing is moved then.
+    :raises ValueError: when a record names a path into the project that
+        cannot be mapped; nothing is moved then.
     :raises OSError: when a moved file's MD5 changed.
     """
     root = _norm(project)
@@ -1459,18 +1643,28 @@ def reorganize(project: Any, *, dry_run: bool = True,
     moving = [r for r in rows if r["action"] == "move"]
     plan = _file_plan(root, moving)
     conflicts = _conflicts(root, plan)
+    aliases = _root_aliases(root, _json_records(root, {})) if plan else [root]
+    unmapped: List[Tuple[str, str]] = []
+    if plan:
+        _rewrite_records(root, plan, _path_rewrites(root, moving, relative=False,
+                                                    aliases=aliases),
+                         {}, aliases=aliases, moved=moving, unmapped=unmapped, apply=False)
     if dry_run:
-        return {"plan": rows, "moved": 0, "patched": [], "relinked": [], "unmapped": [],
+        return {"plan": rows, "moved": 0, "patched": [], "relinked": [],
+                "unmapped": [list(pair) for pair in unmapped],
                 "conflicts": [os.path.relpath(c, root) for c in conflicts], "record": None}
     if conflicts:
         raise FileExistsError(f"reorganize would overwrite {conflicts[0]}; "
                               "nothing was moved")
+    if unmapped:
+        raise ValueError(f"reorganize cannot rewrite {len(unmapped)} path(s) into the "
+                         f"project; first: {unmapped[0][1]} in {unmapped[0][0]}; "
+                         "nothing was moved")
     if not plan:
         if not Layout.of(root).is_v2:
             start(root, {LAYOUT_SETTING: V2})
         return {"plan": rows, "moved": 0, "patched": [], "relinked": [], "unmapped": [],
                 "conflicts": [], "record": None}
-    aliases = _root_aliases(root, _json_records(root, {}))
     records = _cut_records(root)
     intact = [path for path, plate, well, done in records
               if _cut_matches(root, plate, well, done)]
@@ -1502,16 +1696,9 @@ def reorganize(project: Any, *, dry_run: bool = True,
     moved_records = [(plan.get(path, path),) + tuple(rest) for path, *rest in records
                      if path in intact]
     swaps = _restamp_cuts(root, moved_records) if patched else {}
-    unmapped: List[Tuple[str, str]] = []
     relinked = _rewrite_records(root, plan, _path_rewrites(root, moving, relative=False,
                                                            aliases=aliases),
                                 swaps, aliases=aliases, moved=moving, unmapped=unmapped)
-    if unmapped:
-        import warnings
-
-        warnings.warn(f"reorganize could not rewrite {len(unmapped)} path(s) into the "
-                      f"project; first: {unmapped[0][1]} in {unmapped[0][0]}",
-                      RuntimeWarning, stacklevel=2)
     start(root, {LAYOUT_SETTING: V2})
     _seal(Layout.of(root))
     done = {"plan": rows, "moved": len(plan), "patched": patched, "relinked": relinked,

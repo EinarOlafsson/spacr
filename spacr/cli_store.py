@@ -225,9 +225,11 @@ def _reorganize(args) -> int:
             plan = reorganize(args.project, dry_run=True, md5=not args.no_checksums)
             lines = format_plan(plan["plan"]).splitlines() + [""] + [
                 f"CONFLICT: {path} exists already" for path in plan["conflicts"]] + [
+                f"UNMAPPED: {path} in {record}" for record, path in plan["unmapped"]] + [
                 "dry run: nothing was moved; add --apply to move the project"]
             return _emit(args, {"ok": True, "dry_run": True, "plan": plan["plan"],
-                                "conflicts": plan["conflicts"]}, lines)
+                                "conflicts": plan["conflicts"],
+                                "unmapped": plan["unmapped"]}, lines)
         done = reorganize(args.project, dry_run=False)
     except Exception as exc:
         return _fail(args, "reorganize", exc)
@@ -235,8 +237,6 @@ def _reorganize(args) -> int:
         "", f"moved {done['moved']} files; rewrote {len(done['patched'])} store parts"]
     if done.get("record"):
         lines.append(f"record: {done['record']}")
-    for record, path in done.get("unmapped", []):
-        print(f"WARNING: not rewritten: {path} in {record}", file=sys.stderr)
     return _emit(args, {"ok": True, "dry_run": False, **done}, lines)
 
 

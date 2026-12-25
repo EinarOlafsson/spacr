@@ -1,6 +1,6 @@
 """spacr.project_layout.reorganize: records written through a link are rewritten
-whichever spelling of the project is given, a path the rewrite cannot map is
-reported, and a rewritten record differs from the original only in its path
+whichever spelling of the project is given, a path the rewrite cannot map
+refuses the move, and a rewritten record differs from the original only in its path
 strings (same json.dump arguments as the writer: indent=1, insertion order,
 ASCII escapes, the original line end)."""
 from __future__ import annotations
@@ -64,24 +64,16 @@ def test_records_written_through_a_link_are_rewritten_either_way(tmp_path, call_
     assert report["dst_root"] == str(link)
 
 
-def test_path_under_an_unknown_root_is_reported(tmp_path):
+def test_path_under_an_unknown_root_refuses_the_move(tmp_path):
+    """Item 1259: listed by the dry run; the move stops before it starts."""
     real = _project(tmp_path / "CP257K")
     gone = tmp_path / "gone_mount" / "CP257K"
     _write_like_ops_engine(real / "A1" / "ops_report.json", _report(gone))
-    with pytest.warns(RuntimeWarning, match="could not rewrite"):
-        done = pl.reorganize(real, dry_run=False)
-    assert any(path == str(gone / "fov.ome.zarr") for _rec, path in done["unmapped"])
-
-
-def test_cli_prints_unmapped_paths(tmp_path, capsys):
-    from spacr.cli_store import main
-
-    real = _project(tmp_path / "CP257K")
-    _write_like_ops_engine(real / "A1" / "ops_report.json",
-                           _report(tmp_path / "elsewhere" / "CP257K"))
-    with pytest.warns(RuntimeWarning):
-        assert main(["reorganize", str(real), "--apply"]) == 0
-    assert "WARNING: not rewritten" in capsys.readouterr().err
+    listed = pl.reorganize(real)["unmapped"]
+    assert [str(real / "A1" / "ops_report.json"), str(gone / "fov.ome.zarr")] in listed
+    with pytest.raises(ValueError, match="nothing was moved"):
+        pl.reorganize(real, dry_run=False)
+    assert (real / "fov.ome.zarr").is_dir() and not (real / "images").exists()
 
 
 @pytest.mark.parametrize("writer", ["ops_engine", "crop_store"])
