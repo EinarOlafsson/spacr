@@ -389,7 +389,7 @@ def check_cpg_complete(index: pd.DataFrame, channels: Sequence[str], *,
 
 
 def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any],
-                         root: str) -> Dict[str, Any]:
+                         root: str, whole: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
     """Leave out the complete sites that cannot be analysed (item 1221).
 
     A site is left out when the file of one of its planes is smaller than
@@ -400,9 +400,17 @@ def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any]
     shift, the log itself is missing: no site is left out for it, and the
     decode reports the missing file.
 
+    The rule is judged on every complete site of the well, also when only
+    some of them are asked for (``whole``, item 1256). Judged on a selection,
+    the median depends on the sites that were chosen: the decode was handed
+    the sites the placement had kept, without the small ones the median rose,
+    and a site just above the limit was placed and segmented but not decoded.
+
     :param checked: from :func:`check_cpg_complete`.
     :param settings: read for ``cpg_align_source`` and ``cpg_align_table``.
     :param root: the images folder.
+    :param whole: the index of every complete site of the wells, when
+        ``checked`` holds a selection of them; None when it holds them all.
     :returns: ``checked`` without those sites, each listed in ``missing`` with
         its reason under ``expected`` and in ``skipped``.
     :raises ValueError: when no site is left.
@@ -410,12 +418,13 @@ def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any]
     index = checked["index"]
     if index.empty:
         return dict(checked)
-    by_channel = index.groupby(["plate", "well", "channel"])["size"]
-    small = index[index["size"] < EMPTY_SITE_SHARE * by_channel.transform("median")]
+    judged = index if whole is None else whole
+    by_channel = judged.groupby(["plate", "well", "channel"])["size"]
+    small = judged[judged["size"] < EMPTY_SITE_SHARE * by_channel.transform("median")]
     reasons = {(r.plate, r.well, int(r.site)): f"{r.channel}: nearly empty image"
                for r in small.itertuples()}
     if str(settings.get("cpg_align_source") or "periscope_logged") == "periscope_logged":
-        sites = {(r.plate, r.well, int(r.site)) for r in index.itertuples()} - set(reasons)
+        sites = {(r.plate, r.well, int(r.site)) for r in judged.itertuples()} - set(reasons)
         unlogged = {}
         for key in sorted(sites):
             try:
@@ -424,6 +433,9 @@ def _drop_unusable_sites(checked: Mapping[str, Any], settings: Mapping[str, Any]
                 unlogged[key] = "no 04Align record"
         if len(unlogged) < len(sites):
             reasons.update(unlogged)
+    if whole is not None:
+        asked = {(r.plate, r.well, int(r.site)) for r in index.itertuples()}
+        reasons = {key: why for key, why in reasons.items() if key in asked}
     if not reasons:
         return dict(checked)
     keep = [(p, w, int(s)) not in reasons
@@ -1497,7 +1509,11 @@ def cpg_site_index(settings: Mapping[str, Any], *, md5: Optional[bool] = None
                                  pinned["cpg_sbs_dapi"])
     checked = check_cpg_complete(index, channels, missing=pinned["cpg_missing"])
     if pinned["cpg_missing"] == "skip_site":
-        checked = _drop_unusable_sites(checked, settings, pinned["cpg_root"])
+        whole = None
+        if pinned["cpg_sites"] is not None:
+            every = cpg_cropped_index(pinned["cpg_root"], wells=pinned["cpg_wells"], headers=False)
+            whole = check_cpg_complete(every, channels, missing="skip_site")["index"]
+        checked = _drop_unusable_sites(checked, settings, pinned["cpg_root"], whole)
     return {**checked, "channels": channels, "pinned": pinned,
             "skipped_wells": list(index.attrs.get("skipped_wells", []))}
 
