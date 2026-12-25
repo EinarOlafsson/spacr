@@ -4208,8 +4208,10 @@ CYCLE_BELOW_WELLS_PCT = 10.0
 CYCLE_MIN_WELLS = 2
 CYCLE_MIN_READS = 500
 
-#: The most reads of one field the cycle check uses.
+#: The most reads of one field the cycle check uses, and the fewest that take
+#: a cycle out of the comparison of the others.
 _CYCLE_CHECK_READS = 50_000
+_CYCLE_FIELD_READS = 30
 
 
 @lru_cache(maxsize=64)
@@ -4287,7 +4289,8 @@ def cycle_information(reads: Sequence[str], values, library: Sequence[str]) -> O
             hit = keys[at] == asked if len(keys) else np.zeros(len(asked), bool)
             out["judged"][cycle] = int(hit.sum())
             out["right"][cycle] = int((bases[at[hit]] == whole[hit, cycle]).sum())
-        share = {c: out["right"][c] / out["judged"][c] for c in judge if out["judged"][c]}
+        share = {c: out["right"][c] / out["judged"][c] for c in judge
+                 if out["judged"][c] >= _CYCLE_FIELD_READS}
         worst = min(share, key=share.get) if share else None
         if worst is None or 100.0 * share[worst] >= CYCLE_NEAR_CHANCE_PCT:
             break
@@ -4311,7 +4314,7 @@ def cycle_information(reads: Sequence[str], values, library: Sequence[str]) -> O
 
 def write_cycle_report(folder: str, plate: str, well: str, fields: Mapping[int, Any], *,
                        stem: str, channels: Sequence[str], masks: bool,
-                       log=print) -> Optional[Dict[str, Any]]:
+                       log=None) -> Optional[Dict[str, Any]]:
     """Write the cycle check of a well and warn about a cycle without information (item 1268).
 
     Writes ``cycle_information_<stem>.csv``, one row per field and cycle, and
@@ -4326,7 +4329,7 @@ def write_cycle_report(folder: str, plate: str, well: str, fields: Mapping[int, 
     :param channels: the base of each channel, in order.
     :param masks: whether the decode reads ``ops_cycle_mask``, which the
         warning then proposes.
-    :param log: called with each warning.
+    :param log: called with each warning; None logs them.
     :returns: ``cycles`` (per cycle ``cycle``, ``reads``, ``right_pct``,
         ``same_as_previous_pct``, ``similarity`` and ``problems``), ``warnings``
         and ``paths``; None when no field was judged.
@@ -4417,8 +4420,9 @@ def write_cycle_report(folder: str, plate: str, well: str, fields: Mapping[int, 
     _atomic_json(paths["well"], report, indent=1, sort_keys=False, normalize=False,
                  ensure_ascii=True, newline=False)
     for message in warnings_:
-        _LOG.warning("%s", message)
-        if log is not None:
+        if log is None:
+            _LOG.warning("%s", message)
+        else:
             log(message)
     return {"cycles": cycles, "warnings": warnings_, "paths": paths}
 
@@ -4782,6 +4786,9 @@ def fdr_report(field_stats, *, plate: str, well: str, k: float, scale: float,
         report["decoy_multiplicity"] = round(float(k), 6)
     if derivation:
         report["fdr_scale_derivation"] = dict(derivation)
+        if asked_k is not None and k and "factor" in derivation:
+            report["fdr_scale_derivation"].update(k=round(float(k), 6),
+                                                  factor=float(derivation["scale"]) / float(k))
     report.update(_fdr_measurability(report))
     report.update(_fdr_by_source(field_stats, real, decoy, k, scale))
 
