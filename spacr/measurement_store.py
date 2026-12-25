@@ -1239,7 +1239,7 @@ class _Session:
         for name, view in self.store._labels().items():
             if name in self.editable:
                 held = '"' + ('__shadow_labeled_' + name).replace('"', '""') + '"'
-                self._hold_labeled(name, view, held)
+                self.db.execute(f'CREATE TABLE {held} AS SELECT * FROM "{view}"')
                 labeled[name] = held
         for name in self.tables:
             quoted = '"' + name.replace('"', '""') + '"'
@@ -1259,6 +1259,8 @@ class _Session:
             select = ('SELECT * EXCLUDE (' + ', '.join(
                 f'"{c}"' for c in hidden) + ')') if hidden else 'SELECT *'
             kind = 'TABLE' if name in self.editable else 'VIEW'
+            if name in labeled:
+                source = _in_stored_order(name, source, columns)
             self.db.execute(f'CREATE {kind} {quoted} AS {select} FROM {source}')
         for name in self.editable:
             quoted = '"' + name.replace('"', '""') + '"'
@@ -1282,31 +1284,6 @@ class _Session:
             self.tables.append(_WRITE_TICKETS_TABLE)
             self.materialized.add(_WRITE_TICKETS_TABLE)
         self._master()
-
-    def _hold_labeled(self, name: str, view: str, held: str) -> None:
-        """Hold a labelled crop table in memory, its rows in their stored order.
-
-        The view joins the labels onto the rows, and a join may return them
-        in another order once many rows are labelled. Annotate pages by
-        position, so its pages would then skip some crops and repeat others.
-
-        :param name: the crop table.
-        :param view: its labelled view.
-        :param held: the quoted name of the table to create.
-        """
-        from . import store
-
-        identity = store._identity(name)
-        columns = [r[0] for r in self.db.execute(
-            f'DESCRIBE SELECT * FROM "{view}"').fetchall()]
-        if identity not in columns:
-            self.db.execute(f'CREATE TABLE {held} AS SELECT * FROM "{view}"')
-            return
-        self.db.execute(
-            f'CREATE TABLE {held} AS SELECT v.* FROM "{view}" v LEFT JOIN '
-            f'(SELECT "{identity}" AS _id, min(_n) AS _n FROM (SELECT '
-            f'"{identity}", row_number() OVER () AS _n FROM "{name}") '
-            f'GROUP BY 1) o ON v."{identity}" = o._id ORDER BY o._n')
 
     def unseal_for_write(self) -> None:
         """Unseal the store and rebuild this session over it: a write is about to happen.
@@ -1536,6 +1513,29 @@ class _Session:
         """This session's cache key: the project and its catalog's stamp."""
         self.key = _catalog_key(self.project)
         return self.key
+
+
+def _in_stored_order(name: str, source: str, columns: Sequence[str]) -> str:
+    """The FROM source that gives labelled crop rows back in their stored order.
+
+    The labels are joined onto the rows, and a join may return them in
+    another order once many rows are labelled. Annotate pages by position, so
+    its pages would then skip some crops and repeat others.
+
+    :param name: the crop table; its stored rows are in ``__store_<name>``.
+    :param source: the quoted name of the labelled rows.
+    :param columns: the columns of the labelled rows.
+    :returns: a subquery, or ``source`` when the table has no identity column.
+    """
+    from . import store
+
+    identity = store._identity(name)
+    if identity not in columns:
+        return source
+    stored = '"' + ('__store_' + name).replace('"', '""') + '"'
+    return (f'(SELECT v.* FROM {source} v LEFT JOIN (SELECT "{identity}" AS _id, '
+            f'min(_n) AS _n FROM (SELECT "{identity}", row_number() OVER () AS _n '
+            f'FROM {stored}) GROUP BY 1) o ON v."{identity}" = o._id ORDER BY o._n)')
 
 
 def _sql_text(value: str) -> str:
