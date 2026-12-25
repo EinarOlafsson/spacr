@@ -444,7 +444,8 @@ def test_a_test_set_is_not_scored_by_a_model_of_other_classes(tmp_path, trained)
 def test_a_test_set_is_scored_by_a_model_of_its_classes(tmp_path):
     src = _two_class_dataset(tmp_path)
     _model_file(tmp_path / "model" / "old", ["wt", "ko"], mark=True)
-    table = pd.read_csv(D.train_test_model(_test_only(src, ["wt", "ko"])))
+    D.train_test_model(_test_only(src, ["wt", "ko"]))
+    table = pd.read_csv(next(tmp_path.rglob("*_test_acc.csv")))
     assert set(table["true_label"]) == {0, 1}
 
 
