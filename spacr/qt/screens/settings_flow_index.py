@@ -1945,6 +1945,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_scoring_string_file',
     'ops_scoring_string_thresholds',
     'ops_scoring_workers',
+    'ops_seal_store',
     'ops_single_read_quality',
     'ops_sites',
     'ops_spot_detector',
