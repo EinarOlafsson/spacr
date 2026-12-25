@@ -429,6 +429,53 @@ def unseal_locked(root: str, tables: Optional[Iterable[str]] = None) -> List[str
     return done
 
 
+def _rewrite_catalog(root: str) -> None:
+    """Write the catalog again as a file without the space its dropped tables held.
+
+    DuckDB keeps that space inside the file. The new file is made beside the
+    old one, its tables and views are compared with it, and it takes the old
+    one's name in one step; a difference or an error leaves the old file.
+
+    :param root: the store folder, whose register lock the caller holds.
+    :raises spacr.store.StoreError: when the copy differs.
+    """
+    from . import store
+
+    catalog = os.path.join(root, store.CATALOG)
+    temporary = f"{catalog}.rewrite-tmp"
+    store._remove(temporary)
+    conn = store._connect()
+    try:
+        conn.execute(f"SET file_search_path = {store._literal(root)}")
+        conn.execute(f"ATTACH {store._literal(catalog)} AS old (READ_ONLY)")
+        conn.execute(f"ATTACH {store._literal(temporary)} AS new")
+        conn.execute("COPY FROM DATABASE old TO new")
+        listed = ("SELECT {kind}_name, sql FROM duckdb_{kind}s() WHERE database_name = '{base}' "
+                  "AND NOT internal ORDER BY ALL")
+        same = all(
+            conn.execute(listed.format(kind=kind, base="old")).fetchall()
+            == conn.execute(listed.format(kind=kind, base="new")).fetchall()
+            for kind in ("table", "view"))
+        for (name, _sql) in conn.execute(listed.format(kind="table", base="old")).fetchall():
+            table = store._ident(name)
+            for first, second in (("old", "new"), ("new", "old")):
+                same = same and not conn.execute(
+                    f"SELECT count(*) FROM (SELECT * FROM {first}.main.{table} EXCEPT ALL "
+                    f"SELECT * FROM {second}.main.{table})").fetchone()[0]
+        if not same:
+            raise store.StoreError(f"{temporary} differs from {catalog}; the catalog was not "
+                                   "replaced")
+        conn.execute("DETACH new")
+        conn.close()
+        store._fsync(temporary)
+        os.replace(temporary, catalog)
+        store._fsync_dir(root)
+    finally:
+        conn.close()
+        store._remove(temporary)
+        store._remove(f"{temporary}.wal")
+
+
 def _unseal_for_good(project: Any) -> Dict[str, Any]:
     """Put every sealed table back as Parquet parts and stop sealing the store.
 
@@ -463,18 +510,16 @@ def _unseal_for_good(project: Any) -> Dict[str, Any]:
                 f"{free / 1e9:.1f} GB is free; nothing was changed")
         done = unseal(root)
     with store._register_lock(root):
-        for number in range(4):
-            conn = store._connect(catalog)
-            try:
-                if number == 0:
-                    conn.execute(f"DROP TABLE IF EXISTS {SEALED_FILES}")
-                conn.execute("FORCE CHECKPOINT")
-                total, free_blocks = conn.execute(
-                    "SELECT total_blocks, free_blocks FROM pragma_database_size()").fetchone()
-            finally:
-                conn.close()
-            if free_blocks * 2 <= total:
-                break
+        conn = store._connect(catalog)
+        try:
+            conn.execute(f"DROP TABLE IF EXISTS {SEALED_FILES}")
+            conn.execute("FORCE CHECKPOINT")
+            total, unused = conn.execute(
+                "SELECT total_blocks, free_blocks FROM pragma_database_size()").fetchone()
+        finally:
+            conn.close()
+        if unused * 2 > total:
+            _rewrite_catalog(root)
     return {"store": root, "unsealed": done, "bytes_before": before,
             "bytes_after": os.path.getsize(catalog)}
 

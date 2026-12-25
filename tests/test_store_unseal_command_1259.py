@@ -60,4 +60,8 @@ def test_the_catalog_file_is_small_again(tmp_path):
     done = store_seal._unseal_for_good(root)
     assert done["bytes_before"] > 3 * small
     assert done["bytes_after"] < done["bytes_before"] / 2
-    assert len(_read(root)) == 100_000
+    pd.testing.assert_frame_equal(_read(root)[list(frame)], frame)
+    store.write_table(root, "cells", frame.head(5), plate="p1", well="B1")
+    store.register(root)
+    assert len(_read(root)) == 100_005
+    assert not [n for n in os.listdir(root) if "tmp" in n]

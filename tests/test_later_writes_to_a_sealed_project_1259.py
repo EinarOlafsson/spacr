@@ -9,6 +9,7 @@ run a second time over its sealed store.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 
 import numpy as np
@@ -26,7 +27,7 @@ from tests import test_ops_ome_zarr_defaults_986 as ops_defaults
 from tests import test_ops_phenotype_run_v2 as ops_run
 from tests import test_project_layout_v2_ops as ops_layout
 from tests import test_v2_classic_mask_measure_writes_no_npy as classic_run
-from tests.layout_equivalence import store_tables
+from tests.layout_equivalence import store_tables, text_column
 from tests.test_every_reader_opens_a_sealed_project_1259 import SMALL, _store
 
 yokogawa = classic_run.plate
@@ -76,13 +77,15 @@ def _predictions(project):
     db = os.path.join(project, "measurements", "measurements.db")
     with store.open(_store(project)) as opened:
         crops = opened.query(table="png_list")
-    results = pd.DataFrame({"prcfo": crops["prcfo"], "pred": np.linspace(0, 1, len(crops))})
-    report = merge_prediction_results(results, db, {"cv_pred": ("pred", "REAL")}, verbose=False)
+    results = pd.DataFrame({"png_path": crops["png_path"], "pred": np.arange(len(crops)) / 8})
+    report = merge_prediction_results(results, db, {"cv_pred": ("pred", "REAL")},
+                                      key="png_path", verbose=False)
     assert report is not None
 
 
 def _embeddings(project):
-    choice = embed.E.EmbedderChoice(name="demo")
+    choice = embed.E.EmbedderChoice(
+        "dinov3", channels=(0, 1), channel_scale=(300.0, 300.0), stains=("DNA", "GFP"))
     embed.E.write_embedding_table(_store(project), choice, embed._result(choice), embed._keys())
 
 
@@ -108,8 +111,19 @@ def _content(project):
             if name in opened.tables():
                 tables[name] = opened.query(table=name).sort_values(
                     "png_path", ignore_index=True)
-    return {name: frame.drop(columns=[c for c in frame if c in STAMPS])
-            for name, frame in tables.items() if name not in RUN_TABLES}
+    found = {}
+    for name, frame in tables.items():
+        if name in RUN_TABLES:
+            continue
+        frame = frame.drop(columns=[c for c in frame if c in STAMPS])
+        for column in frame:
+            if text_column(frame[column]):
+                frame[column] = [
+                    re.sub(r"measure_run_[0-9a-f]{32}", "measure_run",
+                           value.replace(str(project), "<project>"))
+                    if isinstance(value, str) else value for value in frame[column]]
+        found[name] = frame
+    return found
 
 
 STAMPS = ("created_utc", "run_id", "recorded_utc", "time", "timestamp", "saved_at")
@@ -139,7 +153,7 @@ def test_every_later_write_gives_the_tables_of_an_unsealed_project(
         store_seal.seal(_store(projects["sealed"]))
         readers.forget()
     found = readers.failures(projects["sealed"], tmp_path, False)
-    assert found == {}, found
+    assert sorted(found) == sorted(readers.NOT_FROM_SEALING["classic"]), found
 
 
 def test_a_second_ops_run_over_a_sealed_project_gives_the_same_project(tmp_path, models):
