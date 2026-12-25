@@ -23,7 +23,9 @@ def _actual_suggest_controls_and_console_use_reviewed_language_case(qtbot, monke
     assert 'may have been cleared' in retired[0]['source']
     replacement = json.loads((root / 'docs/i18n/reviewed/runtime' / language /
                               '2026-10-18-issue152-suggest-choice-dialog.json').read_text(encoding="utf-8"))
-    records = records + [r for r in replacement['records']
+    later = json.loads((root / 'docs/i18n/reviewed/runtime' / language /
+                        '2026-12-24-source-updates.json').read_text(encoding="utf-8"))
+    records = records + [r for r in replacement['records'] + later['records']
                          if r['source'].startswith('Stop the suggestion run')]
     assert len(records) == 14
     targets = {r['source']: r['translation'] for r in records}

@@ -27,6 +27,11 @@ def _actual_checkpoint_labels_and_help_use_compiled_targets_case(qtbot, tmp_path
               / '2026-10-15-counterfactual-pinned-reuse.json')
     rows = json.loads(review.read_text(encoding="utf-8"))['records']
     expected = {(row['table'], row['key']): row for row in rows}
+    later = review.with_name('2026-12-24-source-updates.json')
+    expected.update({(row['table'], row['key']): row
+                     for row in json.loads(later.read_text(encoding="utf-8"))['records']
+                     if row['key'] in ('counterfactual_checkpoint', 'counterfactual_checkpoint_sha256')
+                     and row['table'] in ('setting_labels', 'setting_tooltips')})
     screen = AppScreen('activation')
     qtbot.addWidget(screen)
     try:

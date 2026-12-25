@@ -1,0 +1,33 @@
+1237 — EVERY SHIPPED LANGUAGE MATCHES THE CURRENT ENGLISH TEXT
+================================================================
+Lifecycle: new
+Status: done
+
+Request (maintainer, 2026-12-24, translation hold lifted, train 1617): bring the nine runtime
+catalogs (sv, de, es, zh_CN, pt, hi, ko, is, fr) up to date with the English settings labels,
+tooltips, category help, UI strings, module summaries and messages, written by direct
+translation and not by the checkpoint pipeline.
+
+What changed.
+- The English runtime manifest was rebuilt (tools/build_i18n_catalogs.py --sources-only) and every
+  missing or hash-stale row of each language was filled: about 800 sources per language (1065
+  distinct English sources) plus the 5 sources of trains 1620 and 1621.
+- The catalogs are written by the repo writer (write_language) from the existing valid rows and the
+  new translations; the strict audit (--audit) passes for all nine languages.
+- Runtime reviews are published in spacr-translations (branch ws-1617-translations-b) and pinned in
+  docs/translation_reviews_revision.json: stale records retired with their replacements and a
+  record for every caption arrival in 2026-12-24-source-updates.json.
+- tools/TRANSLATIONS_ON_HOLD is removed; the held tests run again.
+- Pins rebound: reviewed UI vocabulary (two unused rows removed), the 411 cohort receipt, the 697
+  archives, the caption arrival contract (refreshed with the repo tool), counts in
+  tests/test_runtime_i18n_syntax.py, and module_workflow_map's cellpose_tiff_masks wording.
+- tools/i18n_caption_arrivals.py: a format-only caption (no prose, identical to English) needs no
+  review record.
+
+Open: the reviewed API documentation records (docs/i18n/reviewed/api) are stale against the current
+docstrings (10 errors in tests/qt/test_external_i18n_catalogs.py and tests/test_i18n_coverage_audit.py,
+train 1619's lane); the README paragraphs of the install sections have no reviewed translation yet
+(tests/test_the_light_install_numbers_are_honest.py, 2 tests).
+
+NOTES
+2026-12-24: train 1617. Register used: cold, factual, plain; placeholders, setting names and identifiers unchanged. English source text was not edited.
