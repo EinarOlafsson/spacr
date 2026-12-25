@@ -694,20 +694,20 @@ def _measurement_settings(channels: int, texture: bool,
         ``prefilter`` of :func:`spacr.measure.measure_granularity`.
     :param feature_definitions: ``ops_ph_feature_definitions``; None is the
         current definitions
-        (:func:`spacr.measurement_schema.resolve_feature_definitions`).
+        (:func:`spacr.measurement_schema._resolve_feature_definitions`).
     :returns: the settings :func:`spacr.measure._measure_field_objects`
         reads.
     """
     from .measure import (_granularity_prefilter, _resolve_outside_rule,
                           profile_feature_families)
-    from .measurement_schema import resolve_feature_definitions
+    from .measurement_schema import _resolve_feature_definitions
     from .ops_settings import OPS_TO_MEASURE_KEYS
 
     families = profile_feature_families(profile_features)
     ops = {"ops_ph_texture": bool(texture), "ops_ph_measure_gpu": bool(gpu),
            "ops_ph_funk_features": bool(funk_features),
            "ops_ph_zernike": bool(zernike),
-           "ops_ph_feature_definitions": resolve_feature_definitions(
+           "ops_ph_feature_definitions": _resolve_feature_definitions(
                feature_definitions, setting="ops_ph_feature_definitions"),
            "ops_ph_profile_features": list(families) or None,
            "ops_ph_granularity_subsample": float(granularity_subsample),

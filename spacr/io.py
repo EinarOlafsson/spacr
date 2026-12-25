@@ -7598,8 +7598,8 @@ def _read_and_merge_data(
 
     from .schema import CANONICAL_OBJECT_TABLES
     from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
-                                     frame_feature_definitions,
-                                     require_one_feature_definition)
+                                     _frame_feature_definitions,
+                                     _require_one_feature_definition)
 
     def _with_definitions(table, names):
         """The columns the caller reads, with the definitions column beside them."""
@@ -7620,7 +7620,7 @@ def _read_and_merge_data(
                           columns=None if columns is None else _with_definitions)
         for table, df in zip(tables, db_dfs):
             if table in CANONICAL_OBJECT_TABLES:
-                definitions[f'{table} of {loc}'] = frame_feature_definitions(df)
+                definitions[f'{table} of {loc}'] = _frame_feature_definitions(df)
                 measured_columns.update(df.columns)
             if table in not_asked_for:
                 df.drop(columns=FEATURE_DEFINITIONS_COLUMN, inplace=True)
@@ -7634,7 +7634,7 @@ def _read_and_merge_data(
             data_dict[table].append(df)
 
     if acquisition_conflict == "raise":
-        require_one_feature_definition(definitions, sorted(measured_columns))
+        _require_one_feature_definition(definitions, sorted(measured_columns))
 
     for table, dfs in data_dict.items():
         if dfs:

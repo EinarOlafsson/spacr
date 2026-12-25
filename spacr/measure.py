@@ -108,7 +108,7 @@ from .logging_util import _legacy_text_encoding
 settings = _settings_module
 from . import measurement_schema as _measurement_schema
 MEASUREMENT_STAMP_COLUMNS = _measurement_schema.MEASUREMENT_STAMP_COLUMNS
-_feature_definitions = _measurement_schema.resolve_feature_definitions
+_feature_definitions = _measurement_schema._resolve_feature_definitions
 from .errors import RunLedger, ConfigurationError, raise_if_strict
 from .runctx import run_context, _DeferredOverloadRetries, _is_overload_failure
 from ._gpu_governor import _guarded, _path_scope

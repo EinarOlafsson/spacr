@@ -843,14 +843,14 @@ def _refuse_mixed_definitions(plan: MergePlan) -> None:
         columns that hold different quantities under one name.
     """
     from .measurement_schema import (MixedFeatureDefinitionsError,
-                                     require_one_feature_definition)
+                                     _require_one_feature_definition)
     from .utils import _stored_feature_definitions
 
     held = {source.label: _stored_feature_definitions(source.path, source.table)
             for source in plan.sources}
     columns = {column for source in plan.sources for column in source.columns}
     try:
-        require_one_feature_definition(held, sorted(columns))
+        _require_one_feature_definition(held, sorted(columns))
     except MixedFeatureDefinitionsError as error:
         raise MergeRefused(str(error)) from error
 

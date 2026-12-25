@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 
 from .checkpoint import _atomic_json
-from .measurement_schema import resolve_feature_definitions
+from .measurement_schema import _resolve_feature_definitions
 from .qt.i18n import tr
 from .project_layout import reports_dir as _reports_dir
 
@@ -294,7 +294,7 @@ def measure_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     for key, default in (("ops_ph_texture", True), ("ops_ph_funk_features", False),
                          ("ops_ph_zernike", False)):
         out[key] = bool(default if settings.get(key) is None else settings.get(key))
-    out["ops_ph_feature_definitions"] = resolve_feature_definitions(
+    out["ops_ph_feature_definitions"] = _resolve_feature_definitions(
         settings.get("ops_ph_feature_definitions"),
         setting="ops_ph_feature_definitions")
     out["cpg_painting_frame_shift"] = painting_frame_mode(settings)

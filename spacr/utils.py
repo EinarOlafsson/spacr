@@ -2537,7 +2537,7 @@ def _assert_measurement_units_compatible(db_path, table, stamp):
         different units.
     """
     _assert_feature_definitions_compatible(
-        db_path, table, _measurement_schema.resolve_feature_definitions(
+        db_path, table, _measurement_schema._resolve_feature_definitions(
             (stamp or {}).get(_measurement_schema.FEATURE_DEFINITIONS_COLUMN)
             or _measurement_schema.FIRST_FEATURE_DEFINITIONS))
     incoming = _stamp_identity(stamp)
@@ -2571,7 +2571,7 @@ def _stored_feature_definitions(db_path, table):
         lambda path, name: _distinct_stamps(
             path, name, (_measurement_schema.FEATURE_DEFINITIONS_COLUMN,)),
         db_path, table)
-    return _measurement_schema.feature_definitions_held(
+    return _measurement_schema._feature_definitions_held(
         row[0] for row in rows)
 
 

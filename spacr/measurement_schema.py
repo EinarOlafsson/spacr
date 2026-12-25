@@ -44,7 +44,7 @@ class MixedFeatureDefinitionsError(ValueError):
     """
 
 
-def resolve_feature_definitions(value=None, *, setting="feature_definitions"):
+def _resolve_feature_definitions(value=None, *, setting="feature_definitions"):
     """The feature definitions a setting asks for, as an integer.
 
     :param value: the setting; None or empty is
@@ -69,7 +69,7 @@ def resolve_feature_definitions(value=None, *, setting="feature_definitions"):
     return number
 
 
-def feature_definitions_held(values):
+def _feature_definitions_held(values):
     """The distinct feature definitions of stored ``feature_definitions`` values.
 
     :param values: the column's values; None or NaN counts as
@@ -80,7 +80,7 @@ def feature_definitions_held(values):
             else int(value) for value in values}
 
 
-def frame_feature_definitions(frame):
+def _frame_feature_definitions(frame):
     """The distinct feature definitions of a pandas table's rows.
 
     :param frame: a measurement table.
@@ -98,7 +98,7 @@ def frame_feature_definitions(frame):
     return found
 
 
-def changed_between_definitions(columns, definitions):
+def _changed_between_definitions(columns, definitions):
     """The columns whose values differ between the given feature definitions.
 
     :param columns: column names.
@@ -115,7 +115,7 @@ def changed_between_definitions(columns, definitions):
                    for pattern in patterns)]
 
 
-def require_one_feature_definition(sources, columns=None):
+def _require_one_feature_definition(sources, columns=None):
     """Refuse to put rows measured with different feature definitions together.
 
     :param sources: ``{source name: definitions numbers}``; a source without
@@ -138,7 +138,7 @@ def require_one_feature_definition(sources, columns=None):
                          if min(found) < number <= max(found)
                          for pattern in names})
     else:
-        differ = changed_between_definitions(columns, found)
+        differ = _changed_between_definitions(columns, found)
         if not differ:
             return max(found)
     shown = ", ".join(str(name) for name in differ[:8])

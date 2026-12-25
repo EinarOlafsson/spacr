@@ -527,13 +527,13 @@ def train_mitotic_classifier(cells: pd.DataFrame, labels: Sequence[bool],
     features = list(features) if features is not None else mitotic_features(cells.columns)
     if not features:
         raise ValueError("no features to learn from; pass features explicitly")
-    from .measurement_schema import (frame_feature_definitions,
-                                     require_one_feature_definition)
+    from .measurement_schema import (_frame_feature_definitions,
+                                     _require_one_feature_definition)
 
-    definitions = require_one_feature_definition(
-        {"cells": frame_feature_definitions(cells),
+    definitions = _require_one_feature_definition(
+        {"cells": _frame_feature_definitions(cells),
          "reference_cells": (set() if reference_cells is None else
-                             frame_feature_definitions(reference_cells))},
+                             _frame_feature_definitions(reference_cells))},
         features)
     if normalise_by is not None and normalise_by not in cells:
         raise ValueError(f"normalise_by column {normalise_by!r} is not in the cell table")

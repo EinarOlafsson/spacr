@@ -60,7 +60,7 @@ def test_new_settings_measure_with_the_current_definitions_and_old_files_with_th
 def test_an_unknown_definition_is_refused(value):
     """Only the known numbers are accepted; the error names the setting."""
     with pytest.raises(ValueError, match="feature_definitions must be"):
-        D.resolve_feature_definitions(value)
+        D._resolve_feature_definitions(value)
 
 
 def test_every_measured_row_is_stamped():
@@ -186,8 +186,8 @@ def test_ops_wells_and_classifiers_of_two_definitions_are_not_combined(tmp_path)
         (path, set(pd.read_parquet(path).columns)) for path in paths.values()])
     assert list(held.values()) == [{1}, {2}]
     with pytest.raises(D.MixedFeatureDefinitionsError):
-        D.require_one_feature_definition(held, ["nucleus_dapi_entropy_intensity"])
-    assert D.require_one_feature_definition(held, ["nucleus_area"]) == 2
+        D._require_one_feature_definition(held, ["nucleus_dapi_entropy_intensity"])
+    assert D._require_one_feature_definition(held, ["nucleus_area"]) == 2
     old = {"features": ["nucleus_dapi_entropy_intensity"]}
     E._ph_check_model_definitions(old, {1})
     E._ph_check_model_definitions({"features": ["nucleus_area"]}, {2})

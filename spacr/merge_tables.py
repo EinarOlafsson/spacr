@@ -1190,8 +1190,8 @@ def _refuse_mixed_definitions(frames: Mapping[str, pd.DataFrame]) -> None:
     """
     from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
                                      MixedFeatureDefinitionsError,
-                                     feature_definitions_held,
-                                     require_one_feature_definition)
+                                     _feature_definitions_held,
+                                     _require_one_feature_definition)
 
     held: Dict[str, set] = {}
     columns: List[str] = []
@@ -1202,12 +1202,12 @@ def _refuse_mixed_definitions(frames: Mapping[str, pd.DataFrame]) -> None:
             continue
         columns += [str(c) for c in frame.columns]
         if not stamps:
-            held[name] = feature_definitions_held([None])
+            held[name] = _feature_definitions_held([None])
         for stamp in stamps:
-            held[f"{name}.{stamp}"] = feature_definitions_held(
+            held[f"{name}.{stamp}"] = _feature_definitions_held(
                 frame[stamp].drop_duplicates().tolist())
     try:
-        require_one_feature_definition(held, columns)
+        _require_one_feature_definition(held, columns)
     except MixedFeatureDefinitionsError as error:
         raise MergeError(str(error)) from error
 

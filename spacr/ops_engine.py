@@ -12577,16 +12577,16 @@ def _ph_feature_definitions_option(settings: Mapping[str, Any]
     """``{"feature_definitions": n}``, or ``{}`` for the first definitions.
 
     :param settings: read for ``ops_ph_feature_definitions``
-        (:func:`spacr.measurement_schema.resolve_feature_definitions`).
+        (:func:`spacr.measurement_schema._resolve_feature_definitions`).
     :returns: the option the per-field parts record, so a well never mixes
         fields measured with two definitions. The first definitions add
         nothing: the options and the cell tables of a replayed run are those
         it had (item 1252).
     """
     from .measurement_schema import (FIRST_FEATURE_DEFINITIONS,
-                                     resolve_feature_definitions)
+                                     _resolve_feature_definitions)
 
-    number = resolve_feature_definitions(
+    number = _resolve_feature_definitions(
         settings.get("ops_ph_feature_definitions"),
         setting="ops_ph_feature_definitions")
     return ({} if number == FIRST_FEATURE_DEFINITIONS
@@ -12604,9 +12604,9 @@ def _ph_cells_definitions(sources) -> Dict[str, set]:
     import pyarrow.parquet as pq
 
     from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
-                                     feature_definitions_held)
+                                     _feature_definitions_held)
 
-    return {path: feature_definitions_held(
+    return {path: _feature_definitions_held(
         pc.unique(pq.read_table(path, columns=[FEATURE_DEFINITIONS_COLUMN])
                   .column(0)).to_pylist()
         if FEATURE_DEFINITIONS_COLUMN in names else [None])
@@ -12624,11 +12624,11 @@ def _ph_check_model_definitions(model, definitions, path: str = "") -> None:
         column the classifier reads differs between the two.
     """
     from .measurement_schema import (FIRST_FEATURE_DEFINITIONS,
-                                     require_one_feature_definition)
+                                     _require_one_feature_definition)
 
     if model is None:
         return
-    require_one_feature_definition(
+    _require_one_feature_definition(
         {f"ops_mitotic_model {path}".strip():
          {int(model.get("feature_definitions") or FIRST_FEATURE_DEFINITIONS)},
          "the cell tables": set(definitions)}, model["features"])
@@ -15704,10 +15704,10 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     channels = [c.lower() for c in _ph_channels(settings)]
     dna_column, mitotic_inputs, mitotic_model = _ph_mitotic_inputs(
         columns, settings)
-    from .measurement_schema import require_one_feature_definition
+    from .measurement_schema import _require_one_feature_definition
 
     definitions = _ph_cells_definitions([(p, n) for p, n, _r in sources])
-    require_one_feature_definition(definitions, features)
+    _require_one_feature_definition(definitions, features)
     _ph_check_model_definitions(
         mitotic_model, set().union(*definitions.values()),
         str(settings.get("ops_mitotic_model") or ""))
