@@ -1984,6 +1984,8 @@ def _replaced_column(data, name: str, values, path: str):
     new = np.where(nulls, 0.0, np.asarray(values.fill_null(0.0).to_numpy(
         zero_copy_only=False), dtype="float64"))
     finite = new[np.isfinite(new)]
+    if not pa.types.is_floating(kind) and finite.size and np.max(np.abs(finite)) > 2 ** 53:
+        raise StoreError(f"{path}: {name} holds integers beyond 2**53, which are not replaced")
     target = np.dtype(bool) if pa.types.is_boolean(kind) else np.dtype(kind.to_pandas_dtype())
     if pa.types.is_floating(kind):
         fits = not finite.size or np.max(np.abs(finite)) <= float(np.finfo(target).max)
@@ -10868,7 +10870,8 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                  widen: Optional[Mapping[str, Mapping[str, str]]] = None,
                  snapshot: Optional[Mapping[str, tuple]] = None,
                  wells: Sequence[str] = (), tables: Optional[Sequence[str]] = None,
-                 record=None, verify: bool = False) -> Dict[str, Any]:
+                 record=None, verify: bool = False,
+                 add: Optional[Mapping[str, Mapping[str, str]]] = None) -> Dict[str, Any]:
     """:func:`patch_values`, also for whole columns, with a record in the same transaction (item 1255).
 
     :param project: as for :func:`patch_values`.
@@ -10884,6 +10887,8 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
     :param verify: compare every rewritten part with its old copy before the
         commit; a value changed outside the patched columns, or a type changed
         outside ``widen``, refuses and nothing is changed.
+    :param add: table -> ``{column: Arrow type name}`` of columns every part
+        of the table gets, null but for the parts ``patches`` gives values.
     :returns: as :func:`patch_values`.
     """
     pa = _require("pyarrow")
@@ -10892,6 +10897,7 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
     widen = {t: dict(k) for t, k in (widen or {}).items() if k}
     done: Dict[str, Any] = {"patched": [], "widened": [], "row_copies": [],
                             "pending_conform": []}
+    add = dict(add or {})
     with _register_lock(project):
         from .store_seal import unseal_locked
 
@@ -10924,10 +10930,21 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                          and pa.types.is_floating(schema.field(n).type)
                          and schema.field(n).type.bit_width
                          < _arrow_float(k).bit_width}
-                if rel not in patches and not kinds:
+                lacks = {n: k for n, k in (add.get(table) or {}).items()
+                         if n not in schema.names}
+                if rel not in patches and not kinds and not lacks:
                     continue
-                target = pa.schema([f.with_type(kinds[f.name])
-                                    if f.name in kinds else f for f in schema])
+                target = pa.schema([*(f.with_type(kinds[f.name])
+                                      if f.name in kinds else f for f in schema),
+                                    *(pa.field(n, pa.type_for_alias(k))
+                                      for n, k in lacks.items())])
+                if lacks:
+                    version = conn.execute(
+                        "SELECT max(dtype_map_version) FROM spacr_columns WHERE table_name = ?",
+                        [table]).fetchone()[0]
+                    conn.execute("DELETE FROM spacr_columns WHERE table_name = ?", [table])
+                    conn.executemany("INSERT INTO spacr_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                     _columns_rows(table, target, version))
                 _widen_registered(conn, project, rel, target, table, backups,
                                   retypes=list(kinds),
                                   patches=dict(patches.get(rel) or {}))
@@ -10968,7 +10985,8 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                 for full, backup in backups:
                     rel = os.path.relpath(full, project).replace(os.sep, "/")
                     _refuse_other_changes(backup, full, patches.get(rel) or {},
-                                          widen.get(live[rel][0]) or {})
+                                          widen.get(live[rel][0]) or {},
+                                          add.get(live[rel][0]) or {})
             if record is not None:
                 record(conn)
             conn.execute("COMMIT")
@@ -10989,7 +11007,7 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
     return done
 
 
-def _refuse_other_changes(before: str, after: str, patched, widened) -> None:
+def _refuse_other_changes(before: str, after: str, patched, widened, added=()) -> None:
     """Refuse a rewritten part that differs from its old copy outside the patched columns (item 1255).
 
     :param before: the old copy.
@@ -10997,6 +11015,7 @@ def _refuse_other_changes(before: str, after: str, patched, widened) -> None:
     :param patched: the columns whose values were replaced.
     :param widened: the columns given a wider type, whose values must cast
         back exactly.
+    :param added: the columns the part may have got.
     :raises StoreError: naming the first column that differs.
     """
     pa = _require("pyarrow")
@@ -11006,7 +11025,7 @@ def _refuse_other_changes(before: str, after: str, patched, widened) -> None:
     old, new = first.schema_arrow, second.schema_arrow
     changed = [n for n in old.names if n in new.names and n not in widened
                and old.field(n).type != new.field(n).type]
-    if old.names != new.names or changed or first.metadata.num_rows != second.metadata.num_rows:
+    if old.names != [n for n in new.names if n in old.names or n not in added] or changed or first.metadata.num_rows != second.metadata.num_rows:
         raise StoreError(f"{after}: its rows, columns or types ({', '.join(changed)}) are "
                          "not those of the old part; nothing was changed")
     keep = [n for n in old.names if n not in patched]

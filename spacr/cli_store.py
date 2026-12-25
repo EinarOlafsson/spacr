@@ -196,7 +196,9 @@ def build_parser() -> argparse.ArgumentParser:
     recompute.add_argument("project", help="the project folder or its store")
     recompute.add_argument("--family", action="append", default=[],
                            help="a family or group of feature-families "
-                                "(repeatable, or comma separated)")
+                                "(repeatable, or comma separated); 'changed' is "
+                                "every family whose definition changed since the "
+                                "project was measured")
     recompute.add_argument("--well", action="append", default=[],
                            help="replace only this well, as stored, e.g. B3 or "
                                 "r2c3 (repeatable); the recompute is complete "

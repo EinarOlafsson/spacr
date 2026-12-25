@@ -10,6 +10,7 @@ are removed on either side, and the recorded inputs are changed.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -70,6 +71,10 @@ def _same(before, after, changed=()):
     differ = set()
     for name, old in before.items():
         new = after[name]
+        added = [c for c in new.columns if c not in old.columns]
+        assert added in ([], ["feature_definitions"]), name
+        assert changed or not added or new[added[0]].isna().all(), name
+        new = new[[c for c in new.columns if c not in added]]
         assert list(old.columns) == list(new.columns), name
         assert old.dtypes.tolist() == new.dtypes.tolist(), name
         for column in old.columns:
@@ -79,22 +84,36 @@ def _same(before, after, changed=()):
     return differ
 
 
-def _changed_entropy(monkeypatch):
-    """A test-only definition 2 of the entropy: the measured one plus 1."""
-    real = measure._measure_field_objects
+def _changed_entropy(monkeypatch, removed=()):
+    """Test-only definitions 2: the entropy is the measured one plus 1, and ``removed`` is not written."""
+    field, cells = measure._measure_field_objects, ops_engine._ph_measure_table
 
-    def changed(*args, **kwargs):
-        """The measured field with every entropy column raised by 1."""
-        out = real(*args, **kwargs)
-        for frame in out["intensity"].values():
-            for column in list(frame.columns):
-                if str(column).endswith("_entropy_intensity"):
-                    frame[column] = frame[column] + 1.0
+    def new(frame):
+        """``frame`` under definitions 2."""
+        for column in list(frame.columns):
+            if str(column).endswith("_entropy_intensity"):
+                frame[column] = frame[column] + 1.0
+        return frame[[c for c in frame.columns
+                      if not any(fnmatch.fnmatch(str(c), p) for p in removed)]]
+
+    def objects(masks, arrays, settings, **options):
+        """Measure's field with the definitions its settings name."""
+        out = field(masks, arrays, settings, **options)
+        if settings.get("feature_definitions") == 2:
+            out["intensity"] = {k: new(f) for k, f in out["intensity"].items()}
         return out
 
-    monkeypatch.setattr(measure, "_measure_field_objects", changed)
+    def table(task):
+        """The OPS field with the definitions its task names."""
+        found, *rest = cells(task)
+        return (new(found) if task.get("feature_definitions") == 2 else found, *rest)
+
+    monkeypatch.setattr(measure, "_measure_field_objects", objects)
+    monkeypatch.setattr(ops_engine, "_ph_measure_table", table)
     monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_CHANGES",
                         {2: ("*_entropy_intensity",)}, raising=False)
+    monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_REMOVED",
+                        {2: dict.fromkeys(removed, "")}, raising=False)
 
 
 @pytest.fixture
@@ -154,6 +173,14 @@ def test_a_changed_family_replaces_its_columns_only_and_can_be_put_back(ops, mon
         assert np.allclose(after["cell"][column], before["cell"][column] + 1.0, atol=1e-3)
     changed = _files(ops)
     assert _same(files, changed, ("_entropy_intensity",)) == differ
+    assert set(after["cell"]["feature_definitions"]) == {2}
+    assert "feature_definitions" not in after["nucleus"]
+    marker = os.path.join(ops, "A1", "phenotype_cells", "part_options.json")
+    with open(marker, encoding="utf-8") as handle:
+        assert json.load(handle)["feature_definitions"] == 2
+    stamped = [v for v in sir._run_settings(os.path.join(ops, "measurements")).values()
+               if v.get("ops_ph_feature_definitions") == 2]
+    assert stamped
     stale = {m["name"] for m in report["outdated"]}
     assert {t for t in before if t.startswith(("genes_", "guides_"))} <= stale
     listed = {f["family"]: f for f in sir.feature_families(ops)}
@@ -166,6 +193,66 @@ def test_a_changed_family_replaces_its_columns_only_and_can_be_put_back(ops, mon
     assert back["wells"] == ["P_1/A1"] and back["outdated"] == []
     assert not _same(before, _tables(ops)) and not _same(files, _files(ops))
     assert sir.recompute_status(ops)["runs"][0]["state"] == "restored"
+    with open(marker, encoding="utf-8") as handle:
+        assert "feature_definitions" not in json.load(handle)
+    assert not [v for v in sir._run_settings(os.path.join(ops, "measurements")).values()
+                if v.get("ops_ph_feature_definitions")]
+
+
+def test_definitions_that_changed_together_are_replaced_together(ops, monkeypatch):
+    """One changed family alone is refused; ``changed`` takes all, and removed columns become null."""
+    before = _tables(ops)
+    removed = ("cytoplasm_*_outside_*", "cytoplasm_enclosed")
+    _changed_entropy(monkeypatch, removed)
+    monkeypatch.setitem(measurement_schema.FEATURE_DEFINITION_CHANGES, 2,
+                        ("*_entropy_intensity", "*_homogeneity_distance_*"))
+    with pytest.raises(store.StoreError, match="homogeneity, intensity_entropy changed together"):
+        _run(ops, ["entropy"])
+    unchanged = _run(ops, ["neighbours"])
+    assert unchanged["state"] == "complete" and unchanged["changed_elsewhere"]
+    assert not _same(before, _tables(ops))
+    report = _run(ops, ["changed"])
+    assert report["families"] == ["homogeneity", "intensity_entropy"]
+    after = _tables(ops)
+    _same(before, after, ("_entropy_intensity", "_enclosed", *(
+        c for c in before["cytoplasm"].columns if "_outside_" in c)))
+    gone = [c for c in before["cytoplasm"].columns
+            if any(fnmatch.fnmatch(c, p) for p in removed)]
+    assert len(gone) > 4 and after["cytoplasm"][gone].isna().all().all()
+    assert after["cell"]["cell_enclosed"].equals(before["cell"]["cell_enclosed"])
+    with pytest.raises(store.StoreError, match="no feature definition changed"):
+        _run(ops, ["changed"])
+
+
+def test_rounded_object_keys_do_not_move_a_value(ops, monkeypatch):
+    """Finished plates hold ``object_key`` rounded to a multiple of 8; rows go by field and label."""
+    import duckdb
+
+    conn = duckdb.connect(os.path.join(ops, "measurements", "spacr.duckdb"))
+    for table in ("cell", "nucleus", "cytoplasm"):
+        conn.execute(f"UPDATE spacr_sealed__{table} SET object_key = (object_key // 8) * 8")
+    conn.close()
+    before = _tables(ops)
+    assert before["cell"]["object_key"].duplicated().any()
+    _changed_entropy(monkeypatch)
+    report = _run(ops, ["entropy"])
+    assert any("matched by field and label" in n for n in report["notes"])
+    after = _tables(ops)
+    _same(before, after, ("_entropy_intensity",))
+    for column in ("cell_dapi_entropy_intensity", "cell_af750_entropy_intensity"):
+        assert np.allclose(after["cell"][column], before["cell"][column] + 1, atol=1e-3)
+
+
+def test_two_stored_rows_of_one_cell_are_refused(ops):
+    import duckdb
+
+    conn = duckdb.connect(os.path.join(ops, "measurements", "spacr.duckdb"))
+    conn.execute("UPDATE spacr_sealed__cell SET object_label = 1 WHERE object_label = 2")
+    conn.close()
+    before = _tables(ops)
+    with pytest.raises(store.StoreError, match="object key.s. of cell are not unique"):
+        _run(ops, ["entropy"])
+    assert not _same(before, _tables(ops))
 
 
 def test_only_the_rows_a_rule_names_may_change(ops, monkeypatch):
@@ -345,6 +432,7 @@ def rescued(tmp_path, monkeypatch):
     settings = seam._settings()
     ops_engine._ph_fields(db, seam.PLATE, "A1", index["A1"], settings, False, str(run),
                           segment=False, measure=True)
+    ops_engine._ph_cross_field_ownership(db, seam.PLATE, "A1", settings, str(run))
     ops_engine._ph_tables(db, seam.PLATE, ["A1"], settings, str(run))
     return str(run)
 
