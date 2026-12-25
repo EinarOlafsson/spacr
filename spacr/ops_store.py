@@ -221,10 +221,10 @@ def _object_keys(frame, table: str, well: str):
     column, field and label), as ``ph_tables`` and Measure key their rows,
     for the tables whose rows are phenotype cells (``site``, ``label``). A
     frame that already has it, lacks those columns, or whose well is not a
-    letter and a number is returned as it is.
+    letter and a number is returned as it is; so is one whose ``site`` or
+    ``label`` holds a missing or fractional value, with a warning that names
+    the table and the well (:func:`_whole_numbers`).
     """
-    import numpy as np
-
     if ("object_key" not in _KEY_COLUMNS.get(table, ()) or "object_key"
             in frame.columns or not {"site", "label"} <= set(frame.columns)
             or not len(frame)):
@@ -234,15 +234,41 @@ def _object_keys(frame, table: str, well: str):
 
     try:
         row, column = schema.parse_well(well, strict=True)
-        site = frame["site"].to_numpy()
-        label = frame["label"].to_numpy()
-        if not (np.issubdtype(site.dtype, np.integer)
-                and np.issubdtype(label.dtype, np.integer)):
-            return frame
-        keys = integer_cell_key(int(row[1:]), int(column[1:]), site, label)
     except (ValueError, TypeError):
         return frame
+    site = _whole_numbers(frame["site"])
+    label = _whole_numbers(frame["label"])
+    if site is None or label is None:
+        LOG.warning("%s, well %s: object_key is not written, because site or label "
+                    "holds a missing or fractional value (%s, %s)", table, well,
+                    frame["site"].dtype, frame["label"].dtype)
+        return frame
+    keys = integer_cell_key(int(row[1:]), int(column[1:]), site, label)
     return frame.assign(object_key=keys)
+
+
+def _whole_numbers(column):
+    """``column`` as int64 when every value is a whole number, else None (item 1239).
+
+    A ``site`` or ``label`` read back as floats after a merge with missing
+    rows, or as a nullable integer, still keys its rows when no value is
+    missing or fractional; before, such a frame was written without
+    ``object_key`` and nothing said so.
+    """
+    import numpy as np
+    import pandas as pd
+
+    if pd.api.types.is_integer_dtype(column.dtype):
+        if column.isna().any():
+            return None
+        return column.to_numpy(dtype=np.int64)
+    values = pd.to_numeric(column, errors="coerce")
+    if values.isna().any():
+        return None
+    floats = values.to_numpy(dtype="float64")
+    if not np.all(floats == np.round(floats)):
+        return None
+    return floats.astype(np.int64)
 
 
 def _partitions(frame) -> Dict[Tuple[str, str], Any]:

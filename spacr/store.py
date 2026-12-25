@@ -578,8 +578,8 @@ def _float_evidence(values) -> Optional[Dict[str, Any]]:
     """What a float column's own values say about the 16- and 32-bit stores.
 
     :param values: the column as a float64 array, NaN included.
-    :returns: ``{"sd", "integral", "abs_max", "error": {dtype: max abs
-        rounding error}}`` over the finite values, or None when there are
+    :returns: ``{"sd", "n", "mean", "integral", "abs_max", "error": {dtype:
+        max abs rounding error}}`` over the finite values, or None when there are
         none. ``abs_max`` is the largest finite magnitude, so a column that
         also holds a real inf is sized by its finite values (item 1201). A
         value too big for the dtype rounds to inf and counts as an infinite
@@ -593,10 +593,31 @@ def _float_evidence(values) -> Optional[Dict[str, Any]]:
         for name in ("float16", "float32"):
             error[name] = float(np.max(np.abs(
                 finite - finite.astype(name).astype("float64"))))
-    return {"sd": float(np.std(finite)),
+    return {"sd": float(np.std(finite)), "n": int(finite.size),
+            "mean": float(np.mean(finite)),
             "integral": bool(np.all(finite == np.round(finite))),
             "abs_max": float(np.max(np.abs(finite))),
             "error": error}
+
+
+def _pooled_spread(first: Mapping[str, Any], second: Mapping[str, Any]) -> Dict[str, Any]:
+    """The SD, count and mean of two parts' values together, from their :func:`_float_evidence`.
+
+    :param first: one part's evidence.
+    :param second: the other's.
+    :returns: ``{"sd", "n", "mean"}``, the population SD of the rows of both
+        parts; with evidence that lacks ``n`` or ``mean`` (written before
+        item 1239) the smaller of the two SDs, which no pooled SD is below.
+    """
+    if not all(k in e for k in ("n", "mean") for e in (first, second)):
+        return {"sd": min(float(first["sd"]), float(second["sd"]))}
+    n1, n2 = int(first["n"]), int(second["n"])
+    total = n1 + n2
+    m1, m2 = float(first["mean"]), float(second["mean"])
+    mean = (n1 * m1 + n2 * m2) / total
+    variance = (n1 * float(first["sd"]) ** 2 + n2 * float(second["sd"]) ** 2
+                + n1 * n2 / total * (m1 - m2) ** 2) / total
+    return {"sd": float(np.sqrt(max(variance, 0.0))), "n": total, "mean": float(mean)}
 
 
 def _parts_ranges(parts) -> Dict[str, tuple]:

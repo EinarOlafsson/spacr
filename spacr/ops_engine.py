@@ -11469,6 +11469,38 @@ def _append_provenance_log(folder: str, provenance: Any, before: Any = None) -> 
         os.fsync(handle.fileno())
 
 
+def _read_report_or_keep_copy(path: str) -> Any:
+    """A JSON report read for a merge; an unreadable one is kept as a copy beside it (item 1239).
+
+    The report writers merge this run's entries into the file on disk. A
+    file that cannot be parsed (a write torn by a crash) was read as empty,
+    so the merge wrote this run's wells only and the other wells' entries
+    were lost without a word. Its bytes are now copied to
+    ``<name>.unreadable-<UTC time>`` before it is replaced, and the copy is
+    named in the log.
+
+    :param path: the report.
+    :returns: the parsed JSON, or {} when the file is missing or unreadable.
+    """
+    import shutil
+
+    from .qt.i18n import tr
+
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle) or {}
+    except (OSError, ValueError) as error:
+        copy = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+        shutil.copy2(path, copy)
+        _say(tr("{path} cannot be read ({error}); it is kept as {copy} and the "
+                "report is written again from this run's entries, so the entries "
+                "of other wells are in the copy only", path=path, error=error,
+                copy=copy))
+        return {}
+
+
 def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool,
                        base: Optional[Mapping[str, Any]] = None) -> None:
     """Write one well's ``ops_report.json`` under its lock (items 1100, 1228).
@@ -11489,13 +11521,7 @@ def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool,
     folder = os.path.dirname(path)
     os.makedirs(folder, exist_ok=True)
     with _report_lock(os.path.join(folder, ".ops_report.json.lock")):
-        disk: Dict[str, Any] = {}
-        if os.path.isfile(path):
-            try:
-                with open(path, encoding="utf-8") as handle:
-                    disk = json.load(handle) or {}
-            except (OSError, ValueError):
-                disk = {}
+        disk: Dict[str, Any] = _read_report_or_keep_copy(path)
         merged = _merged_well_report(disk if isinstance(disk, dict) else {}, report,
                                      base, merge)
         _atomic_json(path, merged, indent=1, sort_keys=False, default=str,
@@ -11532,13 +11558,7 @@ def _write_plate_report(path: str, report: Mapping[str, Any], *,
     os.makedirs(folder, exist_ok=True)
     name = os.path.basename(path)
     with _report_lock(os.path.join(folder, f".{name}.lock")):
-        disk: Any = {}
-        if os.path.isfile(path):
-            try:
-                with open(path, encoding="utf-8") as handle:
-                    disk = json.load(handle)
-            except (OSError, ValueError):
-                disk = {}
+        disk: Any = _read_report_or_keep_copy(path)
         merged = dict(report)
         for key in per_well:
             if isinstance(disk, dict) and isinstance(disk.get(key), Mapping) \
@@ -12706,14 +12726,17 @@ def _ph_digest_check(mask_dir: str, well: str, reads: Mapping[int, Any]) -> None
     :param reads: ``site -> read spec`` of the fields to measure.
     :raises ValueError: naming the field, the digest recorded with its masks
         and the digest of the current transforms. A field whose masks have no
-        recorded digest (segmented before item 1212) is measured.
+        recorded digest (segmented before item 1212) is measured, and the log
+        names those fields (item 1239).
     """
     from .qt.i18n import tr
 
     recorded = _ph_digests(mask_dir)
+    unchecked = []
     for site, spec in reads.items():
         stored = recorded.get(str(site))
         if stored is None:
+            unchecked.append(site)
             continue
         current = _ph_transform_digest(spec) or "none"
         if current != stored:
@@ -12724,6 +12747,12 @@ def _ph_digest_check(mask_dir: str, well: str, reads: Mapping[int, Any]) -> None
                 "so the masks match the registration", well=well, site=site,
                 stored=stored, current=current,
                 path=os.path.join(mask_dir, _PH_DIGEST_FILE)))
+    if unchecked:
+        _say(tr("well {well}: {count} fields have no registration digest in {path} "
+                "and are measured without the transform check (masks segmented "
+                "before item 1212, or the record is lost): {sites}", well=well,
+                count=len(unchecked), path=os.path.join(mask_dir, _PH_DIGEST_FILE),
+                sites=", ".join(str(s) for s in sorted(unchecked, key=str)[:20])))
 
 
 def _ph_measure_options(settings: Mapping[str, Any],
@@ -24855,7 +24884,13 @@ def _ph_read_cell_parts(paths: Sequence[str], columns: Sequence[str],
 
 
 def _ph_cell_ranges(paths: Sequence[str]) -> Dict[str, tuple]:
-    """:func:`spacr.store._file_ranges` over a well's cell parts (item 1139h)."""
+    """:func:`spacr.store._file_ranges` over a well's cell parts (item 1139h).
+
+    The value evidence of a column in two parts is that of their rows
+    together: the SD the float guard judges the rounding error against is
+    pooled over both parts (:func:`spacr.store._pooled_spread`, item 1239),
+    not the main part's alone.
+    """
     from . import store
 
     ranges = dict(store._file_ranges(paths[0]))
@@ -24877,7 +24912,7 @@ def _ph_cell_ranges(paths: Sequence[str]) -> Dict[str, tuple]:
                 evidence = first if second is None else second
             else:
                 evidence = {
-                    "sd": first["sd"],
+                    **store._pooled_spread(first, second),
                     "integral": bool(first["integral"] and second["integral"]),
                     **({"abs_max": max(first["abs_max"], second["abs_max"])}
                        if "abs_max" in first and "abs_max" in second else {}),
@@ -28481,13 +28516,32 @@ def _revote_cache_index(destination: str, wells) -> Dict[str, Any]:
 
 
 def _revote_report_json(destination: str, well: str) -> Dict[str, Any]:
-    """The well report the earlier decode wrote, or {}."""
+    """The well report the earlier decode wrote, or {} when there is none.
+
+    :raises ValueError: when the report is there but cannot be read: a
+        revote would otherwise decode cycle 1 only and write a new
+        sequencing report over the earlier one (item 1239).
+    """
+    from .qt.i18n import tr
+
     path = os.path.join(_well_dir(destination, well), "ops_report.json")
+    if not os.path.isfile(path):
+        return {}
     try:
         with open(path, encoding="utf-8") as handle:
-            return json.load(handle) or {}
-    except (OSError, ValueError):
-        return {}
+            found = json.load(handle) or {}
+    except (OSError, ValueError) as error:
+        raise ValueError(tr(
+            "well {well}: ops_decode_revote reads the cycles and the reference "
+            "cycle of the earlier decode from {path}, which cannot be read "
+            "({error}); repair or restore the file, or decode the well again "
+            "without ops_decode_revote", well=well, path=path,
+            error=error)) from error
+    if not isinstance(found, dict):
+        raise ValueError(tr(
+            "well {well}: {path} does not hold a well report; ops_decode_revote "
+            "reads the cycles of the earlier decode from it", well=well, path=path))
+    return found
 
 
 def _revote_cycles(destination: str, well: str) -> List[int]:

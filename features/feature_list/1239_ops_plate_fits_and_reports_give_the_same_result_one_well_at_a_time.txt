@@ -1,0 +1,58 @@
+1239 — OPS PLATE FITS AND REPORTS GIVE THE SAME RESULT ONE WELL AT A TIME
+=========================================================================
+Lifecycle: new
+Status: done
+Owner: WS train 1630
+Related: 1231 (per-plate run records keep every well), 1228 (ops_report.json lock),
+         1209 (stale ownership guard), 1229 (PERISCOPE re-run, cpg_full).
+
+Request (maintainer via master, 2026-12-25, URGENT): an independent read-only review of the OPS
+path at nightly 66e740f1ad (trains/t1630/OPS_REVIEW_20261225.md) found that a plate run one well,
+or a few wells, at a time, as Funk is run, loses or changes data. Verify each finding with a test
+that runs one well at a time against all wells at once, fix the confirmed ones on nightly, and say
+whether each fix cherry-picks onto the Funk code df39bff6d0.
+
+Acceptance: for each fix, a run of one well at a time ends with the result of a run of every well.
+
+What changed.
+- F1 ph_cell_cycle (ops_cell_cycle._plate_wells): a run classifies its wells again together with
+  every well of the plate already in ops_cell_cycle; ops_cell_cycle_checks and the collapsed stages
+  are those of the whole plate, not the last well.
+- F2 aggregate (ops_engine._ph_plate_wells_to_pool): the plate-named guide, gene, cell and funnel
+  tables pool every merged well of the plate with a cell table (and an ownership table when it is
+  read), not only the wells of the run; ops_pool_wells still writes _wells- tables. The report
+  lists the added wells under wells_from_earlier_runs.
+- F3 genotype confidence (ops_decode._confidence_wells, _with_confidence): fitted on the run's
+  wells and every well of the plate scored before; a scored well without calls_<well>.parquet is
+  refused; only the plate's rows change; calls below ops_confidence_min are kept in
+  results/ops_decode_qc/barcodes_below_confidence_<plate>.parquet and put back before the next fit.
+- F4 ownership (ops_engine._ph_check_cross_field_table, _ph_unlisted_copies): a table made with
+  other ops_cross_field_* settings, or one that lacks measured copies, is made again before the
+  merge and the tables, instead of being kept with a warning; _ph_linked_unmeasured also counts a
+  linked, measured copy that the table does not list.
+- F5 ph_segment: a field segmented again loses its earlier per-field cell part
+  (phenotype_cells/site-<n>.parquet) and is measured from the new masks; before, the old rows
+  were kept and joined by label to the new masks.
+- F6 ph_crops: CROPS_DONE.json records selection_sha256 (the site, label, reason and object_id
+  of every chosen cell); a resume needs the same selection, and an older record is compared by
+  its crop_index rows. A well whose cells, ownership or links changed since the cut is cut again.
+- F7 revote refuses an ops_report.json it cannot read. F8 the float guard of two cell parts pools
+  their SD (store._pooled_spread). F9 object_key is written for whole-number float or nullable
+  site/label, and a warning names a table written without it. F10 the report merges keep an
+  unreadable report as <name>.unreadable-<UTC time> and say so. F12 the digest check names the
+  fields it measures without a registration digest.
+
+Tests: test_ops_cell_cycle_990 (one_well_at_a_time), test_ops_aggregate_blockwise
+(one_well_at_a_time, pooled_wells_still_get_their_own_tables), test_ops_decode_qc_876_877
+(one_well_at_a_time x2, refused_not_left_unscored, keeps_the_confidence_of_another),
+test_field_edge_distances_1209 (made_again x2, linked_copy_the_table_does_not_list; the 1209
+test that pinned "kept with a warning" now pins "made again"), test_crops_resume_rebuild_p0
+(links_changed x2), test_ops_phenotype_run_v2 (segmented_again), test_ops_reports_and_checks_1239
+(F7, F8, F9, F10, F12).
+
+Left open: F11, a refused cpg site (placed at the well median shift, not decoded) takes part in
+owner selection; on the PERISCOPE re-run 48 physical cells in 3 wells (CP186C W3 33, CP186D W3 1,
+CP186H W1 14) are owned by a copy in a refused site. F10's plain open("w") JSON writers are not
+made atomic here.
+
+2026-12-25: implemented and landed by train 1630.
