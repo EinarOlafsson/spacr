@@ -114,6 +114,29 @@ def test_organelles_stay_inside_the_cells_when_asked(tmp_path, segmented):
         assert organelles.any() and not (organelles & ~binary_dilation(cells)).any()
 
 
+def test_an_ingest_error_is_reported_and_not_called_complete(
+        tmp_path, segmented, monkeypatch, capsys):
+    import spacr.image_store as IS
+    real = IS._write_stack_field
+
+    def full_disk(writer, name, *args, **kwargs):
+        if name == FIELDS[1]:
+            raise OSError("No space left on device")
+        return real(writer, name, *args, **kwargs)
+
+    plate = _plate(tmp_path / "plate1")
+    with monkeypatch.context() as patch:
+        patch.setattr(IS, "_write_stack_field", full_disk)
+        _run(plate)
+        out = capsys.readouterr().out
+        assert "RUN INCOMPLETE" in out and "No space left on device" in out
+        assert "1 field(s) have a stack and 2 do not (plate1_A01_2_1, plate1_A01_3_1)" in out
+        with pytest.raises(Exception, match="reading the raw images stopped"):
+            _run(plate, strict_errors=True)
+    _run(plate)
+    assert sorted(merged_field_arrays(plate)) == FIELDS
+
+
 def test_masks_left_by_an_earlier_role_do_not_drop_new_fields(tmp_path, segmented, capsys):
     plate = _plate(tmp_path / "plate1", fields=(1, 2))
     _run(plate, pathogen_channel=1, keep_intermediate=True, output_layout="v1")

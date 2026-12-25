@@ -57,7 +57,7 @@ from torchvision import transforms
 
 pyczi = None
 
-from .errors import RunLedger
+from .errors import RunLedger, raise_if_strict
 from .checkpoint import _atomic_json
 from .image_colors import read_image_rgb
 from .classification_pixels import DECLARED_UINT8, read_classification_image, validate_policy
@@ -4072,6 +4072,40 @@ def _report_unrebuilt_stacks(stack_path, src):
     return missing
 
 
+def _report_stopped_ingest(settings, src, stack_path, error, regex, source_plate):
+    """Report that reading the raw images stopped before every field had its stack.
+
+    The run goes on with the fields that were stacked. The raw images that
+    were not reached stay in place, so a later run reads them. With
+    ``strict_errors`` the run stops instead.
+
+    :param settings: the preprocessing settings.
+    :param src: the plate folder.
+    :param stack_path: the ``stack/`` path of the project.
+    :param error: the exception that stopped the reading.
+    :param regex: the filename pattern the raw images are read with.
+    :param source_plate: the plate name of images whose names hold none.
+    """
+    held = _stack_field_stems(stack_path)
+    try:
+        keys = _raw_images_by_key(
+            src, re.compile(regex), settings['metadata_type'], list(_RAW_IMAGE_SUFFIXES),
+            metadata_well_map=settings.get('metadata_well_map'), source_plate=source_plate)
+        waiting = sorted({_escaped_field_stem(key[0], key[1], key[2], key[4])
+                          for key in keys} - held)
+        absent = f'{len(waiting)} do not' + (f' ({_name_list(waiting)})' if waiting else '')
+    except Exception as exc:
+        absent = f'the others could not be listed ({type(exc).__name__}: {exc})'
+    message = (f'reading the raw images stopped at an error; {len(held)} field(s) have a '
+               f'stack and {absent}. Correct the cause and run again to add the missing '
+               f'fields')
+    ledger = RunLedger('field_stacks')
+    ledger.record_failure(src, stage='read_raw_images',
+                          exc=f'{type(error).__name__}: {error}; {message}')
+    ledger.finalize()
+    raise_if_strict(f'{src}: {message}', exc=error, settings=settings)
+
+
 def _check_normalized_archives(masks_path):
     """Check every ``masks/*.npz`` before it is reused, and set the damaged ones aside.
 
@@ -5398,6 +5432,7 @@ def preprocess_img_data(settings):
     raw_waiting = bool(_raw_image_names(src) or
                        _raw_image_names(_layout_dir(src, 'orig')))
     if not resuming or raw_waiting:
+        from .cancellation import PipelineCancelled
         stacks_before = len(_stack_field_stems(stack_path))
         try:
             img_format = ['.tif', '.tiff', '.png', '.jpg', '.jpeg', '.bmp', '.nd2', '.czi', '.lif']
@@ -5445,8 +5480,12 @@ def preprocess_img_data(settings):
                     plot_arrays(stack_path, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=settings['normalize'])
 
 
+        except PipelineCancelled:
+            raise
         except Exception as e:
             print(f"Error: {e}")
+            _report_stopped_ingest(settings, src, stack_path, e, regex,
+                                   os.path.basename(os.path.normpath(requested_src)))
 
     _report_unrebuilt_stacks(stack_path, src)
     stacked = _stack_names(stack_path)
