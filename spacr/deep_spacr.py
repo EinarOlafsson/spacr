@@ -446,6 +446,34 @@ def _train_batch(model, data, target, *, loss_fn, scaler, mixed_precision,
             metrics.add(logits.to(device), labels.to(device), loss.to(device))
 
 
+def _trained_plane_steps(metadata):
+    """The transform step that zeroes the colour planes a model was trained without.
+
+    Training zeroes the planes missing from ``train_channels`` before it
+    normalises, so scoring has to do the same or the model reads a stain it
+    never saw.
+
+    :param metadata: checkpoint metadata; ``selected_channels`` of its
+        preprocessing record, or the ``channels`` an older file names.
+    :returns: a list with one step, empty when the model saw every plane or
+        records none.
+    """
+    from .io import _resolve_channel_indices
+    from .utils import SelectChannels
+
+    saved = metadata or {}
+    planes = (saved.get('preprocessing') or {}).get('selected_channels')
+    if planes is None:
+        names = saved.get('channels') or []
+        planes = (_resolve_channel_indices(names)
+                  if names and set(map(str, names)) <= {'r', 'g', 'b'} else None)
+    if not planes or {1, 2, 3} <= set(planes):
+        return []
+    print(f"The model was trained on colour planes {list(planes)} (1 red, 2 green, "
+          "3 blue); the other planes are set to 0 for scoring.")
+    return [SelectChannels(list(planes))]
+
+
 def _inference_contract_check(metadata, *, image_size, stats, on_mismatch):
     """Compare an inference transform with the model's recorded preprocessing.
 
@@ -541,17 +569,16 @@ def apply_model(src, model_path, image_size=224, batch_size=64, normalize=True,
     if normalize:
         from .normalization import normalization_stats
         stats = normalization_stats(input_statistics)
-        steps = [transforms.ToTensor(),
-                 transforms.CenterCrop(size=(image_size, image_size))]
-        if stats is not None:
-            steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
-        transform = transforms.Compose(steps)
     else:
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            transforms.CenterCrop(size=(image_size, image_size))])
-    
+        stats = None
+
     model, metadata = _load_inference_model(model_path, device)
+    steps = [transforms.ToTensor(),
+             transforms.CenterCrop(size=(image_size, image_size)),
+             *_trained_plane_steps(metadata)]
+    if stats is not None:
+        steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
+    transform = transforms.Compose(steps)
     _inference_contract_check(
         metadata, image_size=image_size,
         stats=(normalization_stats(input_statistics) if normalize else None),
@@ -672,27 +699,24 @@ def apply_model_to_tar(settings=None):
             mode, mean=settings.get('input_mean'),
             std=settings.get('input_std'),
             channels=len(settings.get('channels') or (0, 1, 2)))
-        steps = [transforms.ToTensor(),
-                 transforms.CenterCrop(size=(settings['image_size'],
-                                             settings['image_size']))]
-        if stats is not None:
-            steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
         print(describe_normalization(
             mode, mean=settings.get('input_mean'),
             std=settings.get('input_std'),
             channels=len(settings.get('channels') or (0, 1, 2))))
-        transform = transforms.Compose(steps)
     else:
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            transforms.CenterCrop(size=(settings['image_size'], settings['image_size'])),
-        ])
+        stats = None
 
     if settings['verbose']:
         print(f"Loading model from {model_path}")
         print(f"Loading dataset from {tar_path}")
 
     model, metadata = _load_inference_model(_classifier_model_input(settings, 'model_path'), device)
+    steps = [transforms.ToTensor(),
+             transforms.CenterCrop(size=(settings['image_size'], settings['image_size'])),
+             *_trained_plane_steps(metadata)]
+    if stats is not None:
+        steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
+    transform = transforms.Compose(steps)
     _inference_contract_check(
         metadata, image_size=settings['image_size'],
         stats=(normalization_stats(
@@ -3817,6 +3841,7 @@ def generate_activation_map(settings):
     transform_steps = [
         transforms.ToTensor(),
         transforms.CenterCrop(size=(settings['image_size'], settings['image_size'])),
+        SelectChannels(settings['channels']),
     ]
     stats = None
     if settings['normalize_input']:
@@ -3828,7 +3853,6 @@ def generate_activation_map(settings):
         if stats is not None:
             transform_steps.append(
                 transforms.Normalize(mean=stats[0], std=stats[1]))
-    transform_steps.append(SelectChannels(settings['channels']))
     transform = transforms.Compose(transform_steps)
 
     if not os.path.exists(settings['dataset']):
