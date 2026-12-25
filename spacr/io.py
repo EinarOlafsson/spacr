@@ -8920,8 +8920,7 @@ def _write_crop_tar(items, tar_name, settings=None):
                     print(f"Could not read crop {item!r}: {exc}")
                 continue
             if name in used:
-                stem, ext = os.path.splitext(name)
-                name = f"{stem}__{i}{ext}"
+                name = f"repeat_{i}/{name}"
             used.add(name)
             info = tarfile.TarInfo(name)
             info.size = len(payload)
