@@ -20,7 +20,8 @@ from spacr.store_browse import StoreDb, bind_parameters
 def _cells(n=30, plate="p1", well="r1c1", wide=0):
     """A small cell table; ``wide`` adds that many feature columns."""
     frame = pd.DataFrame({
-        "plate": plate, "well": well, "object_key": np.arange(1, n + 1, dtype=np.int64),
+        "plate": plate, "well": well,
+        "object_key": np.arange(1, n + 1, dtype=np.int64) + 1000 * int(well.rpartition("c")[2]),
         "area": np.arange(n, dtype="float64") + 0.5,
         "label": ["a" if i % 3 else "b" for i in range(n)]})
     for index in range(wide):
@@ -131,7 +132,7 @@ def test_a_store_project_pages_by_keyset_and_caches_pages(project):
     _, rows3, _ = db.chunk("cell", ["area"], limit=25, after=keys2[-1])
     assert len(rows3) == 10
     _, tail, _ = db.chunk("cell", ["area"], limit=25, after=((keys3 := db.chunk("cell", ["area"], limit=60)[2][-1])))
-    assert tail == [] and keys3[-1] == 30
+    assert tail == [] and keys3[-1] == 2030
 
 
 def test_a_page_is_rebuilt_after_the_cursor_cache_is_lost_but_not_for_a_sort(project):
