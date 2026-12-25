@@ -178,6 +178,49 @@ def test_a_label_for_a_crop_no_longer_in_the_table_is_reported(tmp_path):
     assert engine.class_counts(db, "annotate") == [(1, 1)]
 
 
+def test_a_store_label_for_a_crop_not_in_the_table_is_reported(tmp_path):
+    from spacr import store
+
+    folder = _browser_store(tmp_path)
+    db = str(Path(folder) / "measurements.db")
+    engine.ensure_annotation_column(db, "annotate")
+    worker = engine.SaveWorker(db, "annotate")
+    worker.start()
+    worker.submit({"/c/1.png": 1, "/c/gone.png": 1})
+    worker.stop(wait=True)
+    with store.open(folder) as held:
+        assert held.edits(column="annotate")["key"].tolist() == ["/c/1.png"]
+    assert worker.last_error is None and worker._unmatched == 1
+
+
+def test_a_label_added_while_the_journal_is_folded_is_kept(tmp_path, monkeypatch):
+    """compact() in the process that is annotating folds the open journal."""
+    import threading
+
+    from spacr import store
+
+    folder = _browser_store(tmp_path)
+    real, late = store._publish_edit_file, []
+    with store.journal(folder, kind="annotation", source="annotator") as journal:
+        journal.add("/c/1.png", 1, column="annotate", table="png_list")
+
+        def _slow(*args, **kwargs):
+            if not late:
+                late.append(threading.Thread(target=lambda: journal.add(
+                    "/c/2.png", 2, column="annotate", table="png_list")))
+                late[0].start()
+                late[0].join(2)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(store, "_publish_edit_file", _slow)
+        store.compact(folder)
+        late[0].join(30)
+    with store.open(folder) as held:
+        labels = held.edits(column="annotate")
+    assert dict(zip(labels["key"], labels["value_num"])) == {
+        "/c/1.png": 1, "/c/2.png": 2}
+
+
 def test_the_screen_says_when_a_label_found_no_crop(opened, kbd_source):
     path = opened._page_paths[0][0]
     with sqlite3.connect(kbd_source / "measurements" / "measurements.db") as conn:

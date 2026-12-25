@@ -9,7 +9,7 @@ Request (spacr master, 2026-12-25): independent review of Annotate and the Datab
 land on the crop shown on screen after sorting, filtering or paging; two windows or a running job must not
 silently overwrite each other; a failed save must be shown.
 
-Tests: tests/qt/test_annotate_browser_review_1247.py; every test fails on nightly 2a4be09b71.
+Tests: tests/qt/test_annotate_browser_review_1247.py; every test fails on nightly d1baff044d.
 
 Fixed, Annotate:
 - The class and count questions keep the crops they were asked about when the page is reloaded behind them.
@@ -26,6 +26,8 @@ Fixed, Annotate:
 - A threshold move is refused when the round came from another source, table or column.
 - Crop sets: the last crop is kept when sorted or blinded; two windows annotate one set without undoing each
   other (lock file .spacr-crop-sets.lock).
+- Store projects: a label for a crop the table no longer holds is counted too and not logged; a label added
+  while the edit journal is folded (spacr store compact) is kept.
 - Store projects: pages keep the stored order while labels are added.
 
 Fixed, Database Browser:
@@ -36,6 +38,8 @@ Fixed, Database Browser:
   row is refused. Typing the measured value again undoes an edit.
 - = and != on a text column compare text, so fieldID = 01 finds 01.
 
-Decisions left to the maintainer:
-- A crop set stores labels in one column, annotate, whatever annotation column is set.
-- A base store table keeps showing measured values after an edit; the edited ones are in <table>_labeled.
+Known limits (decided 2026-12-25: unchanged in 1.6.0.2):
+- A crop set stores labels in one column, annotate, whatever annotation column is set. A second annotator who
+  sets another column name overwrites the labels of the first.
+- After an edit in the Database Browser the base table shows the measured value again when it is reloaded; the
+  edited value is in <table>_labeled.

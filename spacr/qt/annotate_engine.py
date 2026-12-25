@@ -1765,6 +1765,37 @@ class SaveWorker:
             for name, batch in others.items():
                 self._failed_extra.setdefault(name, {}).update(batch)
 
+    def _without_missing(self, columns: Dict[str, dict], identity: str) -> int:
+        """Drop from ``columns`` the crops a store project's table no longer holds.
+
+        An older database changes no row for such a crop and says so; the
+        edit log of a store would record a label that belongs to nothing.
+
+        :param columns: ``{column: {identity: value}}``, changed in place.
+        :param identity: the table's identity column.
+        :returns: how many labels were dropped; 0 when the table cannot be read.
+        """
+        paths = list(dict.fromkeys(p for batch in columns.values() for p in batch))
+        held = set()
+        try:
+            with contextlib.closing(connect_database(
+                    self.db_path, readonly=True, timeout=30)) as conn:
+                for start in range(0, len(paths), 500):
+                    part = paths[start:start + 500]
+                    held.update(str(row[0]) for row in conn.execute(
+                        f'SELECT "{identity}" FROM "{self.table}" WHERE '
+                        f'"{identity}" IN ({",".join("?" * len(part))})',
+                        part).fetchall())
+        except Exception:
+            LOG.debug("The crop table could not be compared", exc_info=True)
+            return 0
+        dropped = 0
+        for batch in columns.values():
+            for path in [p for p in batch if str(p) not in held]:
+                del batch[path]
+                dropped += 1
+        return dropped
+
     def _count_replaced(self, pending: dict, identity: str) -> int:
         """How many labels of ``pending`` overwrite one saved by another window.
 
@@ -1912,6 +1943,8 @@ class SaveWorker:
                         if batch:
                             columns[name] = self._column_batch(batch)
                     replaced = self._count_replaced(pending, identity)
+                    missing = (self._without_missing(columns, identity)
+                               if journal.where == "store" else 0)
                     written = journal.add_batch(self.table, columns,
                                                 key_column=identity)
                 except BaseException as exc:
@@ -1929,7 +1962,7 @@ class SaveWorker:
                     break
                 else:
                     self._replaced += replaced
-                    self._unmatched += max(0, sum(
+                    self._unmatched += missing + max(0, sum(
                         map(len, columns.values())) - int(written or 0))
                     with self._lock:
                         self._pending_batches -= 1
