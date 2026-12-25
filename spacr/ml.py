@@ -7043,7 +7043,8 @@ def _call_level_hits(coef_df, level, settings, regression_type,
               + (", NOT corrected for multiple testing."
                  if cut_kind == 'raw' else "."))
 
-    significant = coef_df.loc[coef_df[cut_column] < cut_alpha].copy()
+    significant = coef_df.loc[
+        tested & (coef_df[cut_column] < cut_alpha)].copy()
     coef_df['effect_size_threshold'] = (
         np.nan if not reg_threshold else abs(float(reg_threshold)))
     coef_df['effect_size_rule'] = effect_rule
