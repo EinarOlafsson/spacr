@@ -265,7 +265,7 @@ def moa_folds(wells: pd.DataFrame, protocol: str) -> List[Tuple[str, np.ndarray,
         assign = {}
         for _, g in cm.groupby(cm):
             for i, c in enumerate(rng.permutation(sorted(g.index))):
-                assign[c] = i
+                assign[c] = i % 4
         fold_of = np.array([assign[c] for c in comp])
         for k in range(4):
             out.append((f'A{k}', fold_of != k, fold_of == k))
