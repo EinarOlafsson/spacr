@@ -14,3 +14,4 @@ Decisions:
 - 2: the well report gains uncut_cells and uncut_fields only when nonzero (done record and Funk/PERISCOPE crop files unchanged otherwise); spacr crops exits 1 and names them on stderr.
 
 2026-12-25 item 1 landed with tests/test_check_rescued_measured_tool.py.
+2026-12-25 item 2: spacr crops --rebuild reports chosen cells whose field has no stored image or mask (uncut_cells/uncut_fields, exit 1); tests/test_crops_rebuild_1238.py. A rebuild over an intact store and over a real v2 plate (reference CP257K copy, 29,150 crops) was already correct.

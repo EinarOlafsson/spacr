@@ -4990,7 +4990,9 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         cut of every field, ``cut_fields`` None), ``fields`` and, for
         OME-Zarr crops, ``cut_id`` and ``index_sha256`` (also in the well's
         ``CROPS_DONE.json``, item 1193c), or ``resumed`` / ``skipped``),
-        ``options`` and ``seconds``. A well is ``resumed`` only when its done
+        ``options`` and ``seconds``; a well whose chosen cells lie in fields
+        with no stored image or no mask also has ``uncut_cells`` and
+        ``uncut_fields``. A well is ``resumed`` only when its done
         record, its committed pools, the crop source record of a streamed
         cut and the well's ``crop_index`` rows all agree
         (:func:`_crops_intact`); otherwise it is cut again and its rows
@@ -5283,6 +5285,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                        "reasons": dict(reasons), "unreadable": unreadable,
                        "owned_cells": int(len(cells)),
                        "counts_scope": "well" if sites_wanted is None else "cut"}
+        cut_sites = {task["site"] for task in tasks}
+        uncut = {int(site): len(labels) for site, labels in chosen.items()
+                 if site not in cut_sites}
+        if uncut:
+            well_report["uncut_cells"] = int(sum(uncut.values()))
+            well_report["uncut_fields"] = sorted(uncut)
         if crop_format == "ome-zarr":
             well_report.update(_cut_identity(index_store, plate, well, options))
         oe._atomic_json(done_path, {"options": options, **well_report,
@@ -5367,8 +5375,10 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
     per well.
 
     :param argv: arguments after ``crops``; ``sys.argv[1:]`` when None.
-    :returns: 0 when the crops are cut, 2 when the project is not a folder
-        or the crops cannot be cut.
+    :returns: 0 when the crops are cut, 1 when chosen cells got no crop
+        (their field has no stored image or no mask; ``uncut_cells`` in
+        the report), 2 when the project is not a folder or the crops cannot
+        be cut.
     """
     args = build_crops_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
     if not os.path.isdir(args.project):
@@ -5386,6 +5396,7 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
     except ValueError as error:
         print(f"spacr crops: {error}", file=sys.stderr)
         return 2
+    failed = False
     for well, entry in report["wells"].items():
         if entry.get("skipped"):
             print(f"{well}: skipped ({entry['skipped']})")
@@ -5393,4 +5404,9 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"{well}: {entry.get('crops')} crops, already cut with these options")
         else:
             print(f"{well}: {entry['crops']} crops")
-    return 0
+        if entry.get("uncut_cells"):
+            failed = True
+            print(f"{well}: {entry['uncut_cells']} chosen cells in fields "
+                  f"{entry['uncut_fields'][:20]} got no crop: the field has no "
+                  f"stored image or no mask", file=sys.stderr)
+    return 1 if failed else 0
