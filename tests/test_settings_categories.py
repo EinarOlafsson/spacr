@@ -1689,6 +1689,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # its default 0 keeps the whole-copy rule the code had): the field-edge
     # margin a whole copy must keep.
     "ops_cross_field_whole_margin_px",
+    "ops_failed_field_links",
     # NEW SETTINGS, not a regrouping (item 541, 2026-09-26): Measure's
     # confluency switch, its source, channel, texture window and monolayer
     # QC cut, under their own "Confluency α" heading.

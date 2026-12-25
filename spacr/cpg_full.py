@@ -450,7 +450,8 @@ class Prepared:
         :returns: the merge report.
         :raises ValueError: when the well has no masks for a site.
         """
-        from .ops_engine import (_ph_with_owner_provenance, _replace_well_rows,
+        from .ops_engine import (_ph_with_owner_provenance,
+                                 _ph_write_field_rates, _replace_well_rows,
                                  _require_ph_masks, _well_rows)
 
         calls = _well_rows(db, "ops_barcodes", self.plate, well)
@@ -464,8 +465,11 @@ class Prepared:
                               "refined": 0})
         frame = _ph_with_owner_provenance(frame, destination, [well], settings)
         _replace_well_rows(db, "ops_merge", frame, self.plate, well)
+        rates = _ph_write_field_rates(
+            db, self.plate, well, settings, destination, None, frame,
+            _well_rows(db, "ops_phenotype", self.plate, well))
         return {"route": "cpg_cropped", "links": int(len(frame)),
-                "fields": int(frame["site"].nunique())}
+                "fields": int(frame["site"].nunique()), "field_rates": rates}
 
 
 #: Two fields whose rectangles overlap are neighbours when their centres are at

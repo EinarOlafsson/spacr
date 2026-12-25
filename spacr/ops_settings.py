@@ -215,6 +215,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_shared_cell_split_min_nucleus_px": 200.0,
     "ops_ph_shared_cell_split_cellprob": False,
     "ops_drop_failed_fields": False,
+    "ops_failed_field_links": "keep",
     "ops_drop_nonfinite_rows": False,
     "ops_profile_normalisation": "robust_z",
     "ops_tvn_engine": "profiles",
@@ -991,6 +992,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_shared_cell_split_min_nucleus_px": (float, int),
     "ops_ph_shared_cell_split_cellprob": bool,
     "ops_drop_failed_fields": bool,
+    "ops_failed_field_links": str,
     "ops_drop_nonfinite_rows": bool,
     "ops_profile_normalisation": str,
     "ops_tvn_engine": str,
@@ -1863,7 +1865,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_owner_link_inherit",
         "ops_label_prefetch", "ops_rescue_max_clipped",
         "ops_rescue_bias_threshold", "ops_profile_include_biased_rescues",
-        "ops_drop_failed_fields",
+        "ops_drop_failed_fields", "ops_failed_field_links",
     ],
     "Yield report": [
         "ops_reference_counts", "ops_reference_counts_level",
@@ -2839,6 +2841,17 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "links under twice chance, is dropped from the aggregate and listed "
         "with its reason in dropped_fields_<plate>.csv. Default False. "
         "Alpha.",
+    "ops_failed_field_links":
+        "(str) - What a phenotype field whose alignment to the sequencing "
+        "nuclei failed contributes. A field fails when its alignment "
+        "re-solve failed and its link rate is below 3 times the chance rate, "
+        "or when its link rate is below 2 times the chance rate. 'keep': its "
+        "cells are linked to the nuclei within ops_merge_threshold of the "
+        "predicted position and may own a cell. 'drop': its cells get no "
+        "link and own no cell; a copy in another field can own the cell. "
+        "The merge report lists the fields, the counts and the reason under "
+        "failed_alignment. Not applied with ops_layout 'cpg_cropped'. "
+        "Default 'keep'. Alpha.",
     "ops_drop_nonfinite_rows":
         "(bool) - Leave out cells with more than 1 % of their features "
         "missing or infinite, as Brieflow does. The aggregate report says "

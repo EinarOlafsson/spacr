@@ -405,6 +405,56 @@ def footprint_depth(points, low, high) -> np.ndarray:
                       np.minimum(p[:, 1] - low[1], high[1] - p[:, 1]))
 
 
+def interior_fields(centres) -> np.ndarray:
+    """Which fields of a well have imaged area on all four sides.
+
+    :param centres: ``(N, 2)`` well-frame ``(y, x)`` field centres.
+    :returns: ``(N,)`` bool: True where the four points 0.8 field pitches
+        above, below, left and right of the centre lie inside the convex hull
+        of all centres. The pitch is the median distance of a centre to its
+        nearest other one. A field beside a missing field stays interior.
+        All False for fewer than four fields or fields on one line.
+    """
+    from scipy.spatial import Delaunay, QhullError, cKDTree
+
+    points = np.asarray(centres, float).reshape(-1, 2)
+    inside = np.zeros(len(points), bool)
+    if len(points) < 4:
+        return inside
+    try:
+        hull = Delaunay(points)
+    except QhullError:
+        return inside
+    step = 0.8 * float(np.median(cKDTree(points).query(points, k=2)[0][:, 1]))
+    inside[:] = True
+    for direction in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        inside &= hull.find_simplex(
+            points + step * np.asarray(direction, float)) >= 0
+    return inside
+
+
+def low_rate_outliers(rates, taking, *, spreads: float = 5.0,
+                      least: float = 0.1) -> np.ndarray:
+    """The fields whose rate lies far below that of the well's other fields.
+
+    :param rates: ``(N,)`` one rate per field, NaN where unknown.
+    :param taking: ``(N,)`` bool: the fields compared; the others are never
+        flagged and do not enter the median.
+    :param spreads: how many robust standard deviations (1.4826 times the
+        median absolute deviation) below the median a rate must lie.
+    :param least: the smallest distance below the median that is flagged.
+    :returns: ``(N,)`` bool.
+    """
+    values = np.asarray(rates, float)
+    used = np.asarray(taking, bool) & np.isfinite(values)
+    if not used.any():
+        return np.zeros(len(values), bool)
+    middle = float(np.median(values[used]))
+    spread = 1.4826 * float(np.median(np.abs(values[used] - middle)))
+    limit = middle - max(float(spreads) * spread, float(least))
+    return used & (np.where(used, values, np.inf) < limit)
+
+
 def overlapping_fields(footprints) -> dict:
     """The fields whose footprints overlap each field's.
 
@@ -1284,7 +1334,8 @@ def _match_copies_by_centroid(cells, neighbours: Mapping[int, Sequence[int]],
 def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
                         centres: Mapping[int, Sequence[float]] = None,
                         centroid: str = "nucleus_linked",
-                        unplaced: Sequence[int] = ()):
+                        unplaced: Sequence[int] = (),
+                        failed: Sequence[int] = ()):
     """Physical cells and the one field that owns each.
 
     :param cells: one row per copy: ``site``, ``label``; ``area`` for
@@ -1339,6 +1390,13 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         moved to a checked copy and ``attrs["unplaced_owners_kept"]`` the
         cells kept on an unchecked field. Without such fields the table has
         no ``placed_at_well_median`` column.
+    :param failed: fields whose alignment to the sequencing nuclei failed
+        (item 1254). Their well positions are wrong, so no copy edge to them
+        is used, they are never ``nearest_field`` and no copy on them owns a
+        cell, also where it is the only one: ``is_owner`` is False and
+        ``owner_status`` ``'failed_field'``.
+        ``attrs["failed_field_owners"]`` counts the cells such a field would
+        own otherwise.
     """
     import pandas as pd
 
@@ -1348,6 +1406,11 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         columns=[c for c in _DERIVED_OWNER_COLUMNS if c in cells])
     index = pd.Series(np.arange(len(cells)), index=pd.MultiIndex.from_arrays(
         [cells["site"].astype(np.int64), cells["label"].astype(np.int64)]))
+    present = set(int(s) for s in cells["site"])
+    shut = sorted(set(int(s) for s in failed) & present)
+    if shut and len(edges):
+        edges = edges[~(edges["site_a"].isin(shut)
+                        | edges["site_b"].isin(shut))]
     if len(edges):
         first = index.reindex(pd.MultiIndex.from_arrays(
             [edges["site_a"].astype(np.int64),
@@ -1373,8 +1436,9 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         np.argsort(key, kind="stable"))
     cells["component"] = component
     cells["n_copies"] = cells.groupby("component")["label"].transform("size")
-    skip = sorted(set(int(s) for s in unplaced)
-                  & set(int(s) for s in cells["site"]))
+    median_placed = sorted((set(int(s) for s in unplaced) & present)
+                           - set(shut))
+    skip = sorted(set(median_placed) | set(shut))
     barred = cells["site"].isin(skip).to_numpy()
 
     def rank_owners(view, out: bool, left_out: Sequence[int]):
@@ -1405,7 +1469,7 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         found.columns = ["component", "owner_field", "owner_label"]
         return found
 
-    moved = 0
+    moved = failed_owners = 0
     kept_on_unplaced: set = set()
     if skip:
         plain = rank_owners(cells, False, ())
@@ -1415,6 +1479,9 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
                 view[column] = np.asarray(view[column], bool) & ~barred
         owners = rank_owners(view, True, skip)
         rest = plain[~plain["component"].isin(owners["component"])]
+        lost = rest["owner_field"].isin(shut)
+        failed_owners = int(lost.sum())
+        rest = rest[~lost]
         kept_on_unplaced = set(int(c) for c in rest["component"])
         moved = int(plain.loc[plain["owner_field"].isin(skip), "component"]
                     .isin(owners["component"]).sum())
@@ -1422,7 +1489,7 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
     else:
         owners = rank_owners(cells, True, ())
     cells = cells.merge(owners, on="component", how="left")
-    if skip:
+    if median_placed:
         cells["placed_at_well_median"] = cells["component"].isin(
             sorted(kept_on_unplaced)).to_numpy()
     cells["is_owner"] = ((cells["site"] == cells["owner_field"])
@@ -1437,13 +1504,15 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
             owned, "owned", np.where(single, "cut_single", "cut_everywhere"))
         nearest = cells["nearest_field"].to_numpy(np.int64)
         missed = cells["owner_fallback"].to_numpy(bool) & (nearest >= 0)
-        if skip:
+        if median_placed:
             missed &= ~cells["placed_at_well_median"].to_numpy(bool)
         held = pd.MultiIndex.from_arrays(
             [cells["component"].to_numpy(np.int64), nearest]).isin(
             pd.MultiIndex.from_arrays(
                 [cells["component"].to_numpy(np.int64),
                  cells["site"].to_numpy(np.int64)]))
+        if shut:
+            status = np.where(cells["site"].isin(shut), "failed_field", status)
         cells["owner_status"] = np.where(missed, "nearest_missed", status)
         cells["nearest_missed_reason"] = pd.Series(
             np.where(missed, np.where(held, "cut", "no_copy"), None),
@@ -1457,6 +1526,8 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
     if skip:
         cells.attrs["unplaced_owners_moved"] = int(moved)
         cells.attrs["unplaced_owners_kept"] = len(kept_on_unplaced)
+    if shut:
+        cells.attrs["failed_field_owners"] = failed_owners
     return cells
 
 

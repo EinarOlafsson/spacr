@@ -10368,6 +10368,9 @@ ALPHA_KINDS = ('settings', 'choices', 'widgets', 'apps', 'models',
 
 
 ALPHA_FEATURES = {
+    1254: {
+        'settings': ('ops_failed_field_links',),
+    },
     1180: {
         'settings': ('ops_flatfield_final_map', 'ops_flatfield_skip_wells'),
     },
