@@ -12,7 +12,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Object classification scores** — Saved score CSVs and, when merged, measurements/measurements.db, table png_list.
+* **Object classification scores** — Saved score CSVs and, when merged, measurements/spacr.duckdb, table png_list.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``pred``, ``cv_predictions``, ``ml_pred``, ``predictions``.
 * **Guide counts per well** — Map Barcodes per-sample output folder: unique_combinations.csv and qc.csv, plus annotated_reads.h5 when save_h5 is True (the default). Well identity requires the corresponding barcode references.

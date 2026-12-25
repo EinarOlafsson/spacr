@@ -12,7 +12,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
 * **Quality-control results** — Stored project checks and QC reports; a missing check is not a passing result.

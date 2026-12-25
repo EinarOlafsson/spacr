@@ -13,7 +13,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 **Inputs**
 
 * **Screen design and power estimates** — Saved planning tables or figures based on explicitly chosen effect sizes, variability and sampling assumptions.
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
 

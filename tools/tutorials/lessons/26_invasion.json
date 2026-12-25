@@ -30,7 +30,7 @@
     },
     {
       "visual": "02_setting_src",
-      "narration": "Extract the sample and set Source to its invasion folder, which contains measurements/measurements.db. Enter the accompanying settings reference and replace its Source placeholder. The sample contains baseline wells and two assay conditions.",
+      "narration": "Extract the sample and set Source to its invasion folder, which contains measurements/spacr.duckdb. Enter the accompanying settings reference and replace its Source placeholder. The sample contains baseline wells and two assay conditions.",
       "focus": [
         346,
         170,
@@ -154,7 +154,7 @@
     },
     {
       "visual": "14_actual_completion",
-      "narration": "Everything lands in results/analyze_invasion inside Source. parasite_calls.csv holds each parasite's call, field_thresholds.csv the cutoffs behind them, well_invasion.csv the per-well fractions and condition_summary.csv the pooled comparison. Keep figures and settings with them, and compare conditions across independent replicates.",
+      "narration": "Everything lands in reports/analyze_invasion inside Source. parasite_calls.csv holds each parasite's call, field_thresholds.csv the cutoffs behind them, well_invasion.csv the per-well fractions and condition_summary.csv the pooled comparison. Keep figures and settings with them, and compare conditions across independent replicates.",
       "focus": [
         1510,
         1200,

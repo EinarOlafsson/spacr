@@ -750,3 +750,18 @@ never show or mention an old layout) continues under the 2026-09-30 layout
 audit.
 
 VERIFIED 2026-10-04: 1 referenced test files pass on nightly 85c3e41c2 (CPU, offscreen, -n 4).
+
+2026-12-24 -- train 1618 (WS agent, tutorial hold lifted by the maintainer). The tutorial text describes only the
+current layout and defaults: the six-folder v2 project (images, measurements, settings, logs, reports, cache; v2 is the
+default of project_layout.DEFAULT_NEW), OME-Zarr images, the sealed measurements/spacr.duckdb, gpu_fields_in_flight
+'auto' (lesson 76) and mask_inference_precision 'auto' (lesson 07: bfloat16 on a CUDA GPU, float32 on a CPU or a Mac).
+Decisions:
+- measurements.db became spacr.duckdb, results/ became reports/, "merged" folders and arrays became the project images
+  folder, and NPY/NPZ and SQLite wording was removed from lessons 07-85 and the authoring overrides.
+- The workflow map prose in spacr/resources/module_workflows.json was edited the same way; the declared port paths,
+  patterns and summaries stay as they are, because tools/build_module_workflows.py pins them to spacr/submodules.py
+  and the classic Mask/Measure writers still use images/merged under v2. tools/tutorials/workflows/ and lessons 78-81
+  and docs/source/_generated/module_workflows/ were regenerated from it.
+- Published catalogs under docs/source/_extra/tutorials and the translated phrase banks are not touched: they follow
+  the recordings (and train 1617). Recordings were not redone.
+- Alpha features got no lessons; no TEM (N690) or 3D FIB-SEM lesson was created.

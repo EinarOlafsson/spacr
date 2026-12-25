@@ -12,17 +12,17 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
-* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from merged arrays and masks.
+* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from the project images and masks.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``png_path``, ``prcfo``.
 * **Reusable gates** — Saved threshold/polygon gate definitions or a selected object set; apply a gate to the same feature definitions.
 
 **Outputs**
 
-* **Training annotations** — A chosen annotation column in measurements/measurements.db, table png_list; labels belong to object identities.
+* **Training annotations** — A chosen annotation column in measurements/spacr.duckdb, table png_list; labels belong to object identities.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``prcfo``.
 

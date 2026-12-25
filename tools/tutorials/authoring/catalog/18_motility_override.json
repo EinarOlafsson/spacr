@@ -8,18 +8,18 @@
   "section": "Core",
   "description": "Measure tracked motion, apply physical calibration and quality filters, and compare trajectories by infection state.",
   "objectives": [
-    "Connect tracked merged arrays and verify the object and channel mapping.",
+    "Connect tracked images and verify the object and channel mapping.",
     "Review calibration, motion filters, infection classification, plots, and runtime categories.",
     "Generate frame-level measurements, track summaries, correlations, and motility figures."
   ],
-  "prerequisite": "Run Timelapse first so the source contains merged arrays with stable object labels across frames.",
+  "prerequisite": "Run Timelapse first so the source contains images with stable object labels across frames.",
   "scenes": [
     {
-      "narration": "Motility Assay rebuilds measurements from tracked merged arrays, calculates displacement, velocity, path length, and straightness, and compares trajectories by infection state. The console records every derived table and figure.",
+      "narration": "Motility Assay rebuilds measurements from tracked images, calculates displacement, velocity, path length, and straightness, and compares trajectories by infection state. The console records every derived table and figure.",
       "visual": "01_console",
       "focus_key": "console",
       "hold_after": 0.45,
-      "speech_text": "Motility Assay rebuilds measurements from tracked merged arrays, calculates displacement, velocity, path length, and straightness, and compares trajectories by infection state. The console records every derived table and figure."
+      "speech_text": "Motility Assay rebuilds measurements from tracked images, calculates displacement, velocity, path length, and straightness, and compares trajectories by infection state. The console records every derived table and figure."
     },
     {
       "narration": "The chat field accepts local commands or workflow questions. Enable AI for a configured provider, and use the adjacent arrow to choose a provider or open its controls.",
@@ -176,19 +176,19 @@
       "speech_text": "The demonstration uses one second per frame and one pixel per micrometer. With both values equal to one, each measured pixel per frame converts directly before the report expresses velocity per minute."
     },
     {
-      "narration": "Run reads each merged frame, measures cell, nucleus, cytoplasm, pathogen, and channel intensities, smooths tracks, assigns infection status, computes velocity summaries and correlations, and saves database tables and figures. Stop requests a safe interruption.",
+      "narration": "Run reads each frame, measures cell, nucleus, cytoplasm, pathogen, and channel intensities, smooths tracks, assigns infection status, computes velocity summaries and correlations, and saves database tables and figures. Stop requests a safe interruption.",
       "visual": "21_run",
       "focus_key": "actions",
       "click_key": "run",
       "hold_after": 0.45,
-      "speech_text": "Run reads each merged frame, measures cell, nucleus, cytoplasm, pathogen, and channel intensities, smooths tracks, assigns infection status, computes velocity summaries and correlations, and saves database tables and figures. Stop requests a safe interruption."
+      "speech_text": "Run reads each frame, measures cell, nucleus, cytoplasm, pathogen, and channel intensities, smooths tracks, assigns infection status, computes velocity summaries and correlations, and saves database tables and figures. Stop requests a safe interruption."
     },
     {
-      "narration": "During processing, the console reports merged-array shapes, objects and frames measured, smoothing results, infected and uninfected track counts, velocity units, and every output path.",
+      "narration": "During processing, the console reports image shapes, objects and frames measured, smoothing results, infected and uninfected track counts, velocity units, and every output path.",
       "visual": "22_running",
       "focus_key": "console",
       "hold_after": 0.45,
-      "speech_text": "During processing, the console reports merged array shapes, objects and frames measured, smoothing results, infected and uninfected track counts, velocity units, and every output path."
+      "speech_text": "During processing, the console reports image shapes, objects and frames measured, smoothing results, infected and uninfected track counts, velocity units, and every output path."
     },
     {
       "narration": "The completed assay produced 128 frame-level observations from 16 tracks, classified 12 tracks as infected and four as uninfected, computed velocities in micrometers per minute, and saved measurement tables, correlations, and a per-well motility panel.",

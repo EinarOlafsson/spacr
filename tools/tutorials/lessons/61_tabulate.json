@@ -12,7 +12,7 @@
     "Choose values, statistics and filters while checking contributing counts.",
     "Export CSV summaries and refresh their Graph Builder plots."
   ],
-  "prerequisite": "Download the measurement example from the Annotate tutorial and work with a copy of measurements.db. Its cell table has 2,341 objects across four wells. Keep spatial labels distinct from treatment labels, and choose the grouping level appropriate to your experiment.",
+  "prerequisite": "Download the measurement example from the Annotate tutorial and work with a copy of spacr.duckdb. Its cell table has 2,341 objects across four wells. Keep spatial labels distinct from treatment labels, and choose the grouping level appropriate to your experiment.",
   "scenes": [
     {
       "visual": "02_database_host",
@@ -25,7 +25,7 @@
     },
     {
       "visual": "03_choose_real_measurements",
-      "narration": "Inside Tabulate, click Load table, open measurements.db and choose cell. Use Tabulate’s own controls to select its input and export. Check the table and the two thousand three hundred forty-one loaded objects.",
+      "narration": "Inside Tabulate, click Load table, open spacr.duckdb and choose cell. Use Tabulate’s own controls to select its input and export. Check the table and the two thousand three hundred forty-one loaded objects.",
       "hold_after": 0.7
     },
     {

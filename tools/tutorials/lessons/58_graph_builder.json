@@ -14,7 +14,7 @@
     "Assign exact-value labels in separate output columns and combine them without changing source measurements.",
     "Extract text into columns, save and load an annotation schema, and merge tables."
   ],
-  "prerequisite": "Download and extract Graph_Builder_real_measurements.zip. It contains measurements.db. To inspect image crops later, also keep the matching Annotate project and its images available.",
+  "prerequisite": "Download and extract Graph_Builder_real_measurements.zip. It contains spacr.duckdb. To inspect image crops later, also keep the matching Annotate project and its images available.",
   "example_files": [
     "Graph_Builder_real_measurements.zip"
   ],
@@ -120,7 +120,7 @@
     },
     {
       "visual": "16b_save_annotated",
-      "narration": "Save chart preserves the view and annotation recipe for reloading. Export table includes the generated columns. For a SQLite source, Save annotated table asks for a new table name, suggesting cell_annotated, and never overwrites an existing table. These are separate persistence actions; Apply conditions alone does not write the source database.",
+      "narration": "Save chart preserves the view and annotation recipe for reloading. Export table includes the generated columns. For a spacr.duckdb source, Save annotated table asks for a new table name, suggesting cell_annotated, and never overwrites an existing table. These are separate persistence actions; Apply conditions alone does not write the source database.",
       "hold_after": 0.7
     },
     {

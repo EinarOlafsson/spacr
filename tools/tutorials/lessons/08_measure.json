@@ -12,11 +12,11 @@
     "Inspect fields and choose saved-crop normalization deliberately.",
     "Run Measure and locate the database, object crops and figures."
   ],
-  "prerequisite": "Use the merged outputs from Mask, or choose Load test data in Measure. The example supplies sixteen fields with intensity planes 0–3 and cell, nucleus and pathogen masks in planes 4, 5 and 6.",
+  "prerequisite": "Use the project that Mask wrote, or choose Load test data in Measure. The example supplies sixteen fields with intensity planes 0–3 and cell, nucleus and pathogen masks in planes 4, 5 and 6.",
   "scenes": [
     {
       "visual": "preview_03_data_ready",
-      "narration": "From Home, open Measure. Under Input and Experiment, use Source to select the merged folder containing your images and object masks, or click Load test data. Here the example is already loaded. Measure extracts features such as area and intensity, pairs related objects, and can save object crops for Annotate and Classify.",
+      "narration": "From Home, open Measure. Under Input and Experiment, use Source to select the project folder containing your images and object masks, or click Load test data. Here the example is already loaded. Measure extracts features such as area and intensity, pairs related objects, and can save object crops for Annotate and Classify.",
       "related_lessons": [
         "07_mask",
         "43_illumination",
@@ -27,7 +27,7 @@
     },
     {
       "visual": "preview_03_data_ready",
-      "narration": "Click Load test data and wait for the example to load, or select your own merged project. Check the plane mapping: this example has four intensity channels followed by cell, nucleus and pathogen masks in planes four, five and six. When you press Run, Measure compares these mask planes with the layout stored for the folder; if they disagree, it offers Use stored image layout and asks you to review the mapping and run again.",
+      "narration": "Click Load test data and wait for the example to load, or select your own project. Check the plane mapping: this example has four intensity channels followed by cell, nucleus and pathogen masks in planes four, five and six. When you press Run, Measure compares these mask planes with the layout stored for the folder; if they disagree, it offers Use stored image layout and asks you to review the mapping and run again.",
       "hold_after": 0.7
     },
     {
@@ -70,7 +70,7 @@
     },
     {
       "visual": "preview_08_saved_normalization_restored",
-      "narration": "Turn Live off and restore Normalize off for this example. Choose normalization deliberately when saving crops: per-crop scaling changes the intensity differences visible to a later image classifier. Keep the original merged arrays for quantitative measurements.",
+      "narration": "Turn Live off and restore Normalize off for this example. Choose normalization deliberately when saving crops: per-crop scaling changes the intensity differences visible to a later image classifier. Keep the original images for quantitative measurements.",
       "related_lessons": [
         "09_annotate"
       ],
@@ -103,7 +103,7 @@
     },
     {
       "visual": "batch_25_measure_figure_02",
-      "narration": "Inspect the crop figure, then locate measurements.db in the measurements folder and the saved object images in the project’s crop output. Keep the database and image paths together. Continue to Annotate to label example objects, or to Classify when you already have labelled training data.",
+      "narration": "Inspect the crop figure, then locate spacr.duckdb in the measurements folder and the saved object images in the project’s images folder. Keep the database and image paths together. Continue to Annotate to label example objects, or to Classify when you already have labelled training data.",
       "related_lessons": [
         "09_annotate",
         "11_classify_ml"

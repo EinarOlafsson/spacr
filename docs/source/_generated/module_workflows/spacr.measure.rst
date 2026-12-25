@@ -12,25 +12,25 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Images and label masks** — merged/\*.npy in the project; channels and integer label planes share each field array.
+* **Images and label masks** — The images folder of the project (images/); channels and integer label planes share each field.
 * **Label masks** — masks/ when retained, or explicitly saved image/mask pairs. Intermediate masks may be removed by cleanup.
 
 **Outputs**
 
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
-* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from merged arrays and masks.
+* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from the project images and masks.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``png_path``, ``prcfo``.
 
 **Before this module**
 
 * :ref:`Mask <workflow-module-mask>`: Use the same project and the correct image/mask channel indices.
-* :ref:`Make Masks <workflow-module-make_masks>`: Use Organize for Measure to merge images and their masks into the arrays Measure reads; standalone masks are not merged arrays.
+* :ref:`Make Masks <workflow-module-make_masks>`: Use Organize for Measure to bring images and their masks into the project Measure reads; standalone masks are not a Measure project.
 * :ref:`External Masks <workflow-module-external_masks>`: Re-measure only when needed; External Masks can already perform measurement.
 * :ref:`Timelapse <workflow-module-timelapse>`: Use the time-series project with stable frame/object identities.
-* :ref:`Import <workflow-module-foreign>`: Import matching images and external integer masks to build merged project arrays, then open Measure on that project. Skip this step when compatible measurements have already been imported or computed. Do not append duplicate measurements to an existing imported table.
+* :ref:`Import <workflow-module-foreign>`: Import matching images and external integer masks to build the project images, then open Measure on that project. Skip this step when compatible measurements have already been imported or computed. Do not append duplicate measurements to an existing imported table.
 
 **After this module**
 

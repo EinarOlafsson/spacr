@@ -17,7 +17,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 **Outputs**
 
 * **Microscope images** — Source image folder; original files, supported vendor files or imported TIFFs.
-* **Images and label masks** — merged/\*.npy in the project; channels and integer label planes share each field array.
+* **Images and label masks** — The images folder of the project (images/); channels and integer label planes share each field.
 * **Label masks** — masks/ when retained, or explicitly saved image/mask pairs. Intermediate masks may be removed by cleanup.
 
 **After this module**

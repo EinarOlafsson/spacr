@@ -22,11 +22,11 @@
       "speech_text": "Model Compare runs two Cellpose configurations on the same small field set. It reports what changed without treating either model as ground truth, combining object counts, foreground agreement, matching, fragmentation, and visual overlays."
     },
     {
-      "narration": "Drop a folder of TIFF, PNG, NPY, or NPZ fields, or choose it with the source controls. The Fields value limits an interactive comparison; this tutorial loads three real ER-channel cell crops.",
+      "narration": "Drop a folder of TIFF or PNG fields, or choose it with the source controls. The Fields value limits an interactive comparison; this tutorial loads three real ER-channel cell crops.",
       "visual": "02_fields_loaded",
       "focus_key": "source_controls",
       "hold_after": 0.5,
-      "speech_text": "Drop a folder of Tiff, P N G, N P Y, or N P Z fields, or choose it with the source controls. The Fields value limits an interactive comparison; this tutorial loads three real E R channel cell crops."
+      "speech_text": "Drop a folder of Tiff or P N G fields, or choose it with the source controls. The Fields value limits an interactive comparison; this tutorial loads three real E R channel cell crops."
     },
     {
       "narration": "Model A uses stock CPSAM. Model B uses the custom calibration checkpoint from Train Cellpose. Both retain diameter thirty, flow threshold zero point four, probability zero, minimum size fifteen, normalization, and full-resolution dynamics.",

@@ -10,7 +10,7 @@
   "objectives": [
     "Load the microscopy example and identify its intensity channels.",
     "Compare model settings and object-size filters in Live preview.",
-    "Run segmentation, inspect its figures and find the merged outputs."
+    "Run segmentation, inspect its figures and find the saved images, labels and measurements."
   ],
   "prerequisite": "Open Mask and choose Load test data. For your own images, prepare a source folder with consistent filenames and known channel identities. This example uses nucleus channel 0, cell channel 1 and pathogen channel 2, with an additional intensity channel 3.",
   "scenes": [
@@ -71,7 +71,7 @@
     },
     {
       "visual": "run_20_batch_settings",
-      "narration": "For a quick first run, use centred crops of two example fields as Source. With your own data, turn on Test mode and choose a few test images. Keep Plot on, check the per-object diameters and flow thresholds, keep Save on under Quality Control, then click Run.",
+      "narration": "For a quick first run, use centred crops of two example fields as Source. With your own data, turn on Test mode and choose a few test images. Keep Plot on, check the per-object diameters and flow thresholds, keep Save on under Quality Control, then click Run. Under Advanced, Mask inference precision stays on auto: Cellpose runs in bfloat16 on a GPU and in float32 on a CPU or a Mac.",
       "hold_after": 0.7
     },
     {
@@ -81,7 +81,7 @@
     },
     {
       "visual": "run_25_mask_figure_02",
-      "narration": "The other figures show each channel and the mask and flow arrays the model produced. The run writes a merged folder with the image intensities and the final object labels, and keeps its plane-layout metadata beside the arrays so Measure can identify each channel and mask. Keep the inputs, settings, masks and quality reports together, then continue to Measure to extract object features and crops.",
+      "narration": "The other figures show each channel and the mask and flow arrays the model produced. The run writes the image intensities and the final object labels into the project’s images folder, with the plane-layout metadata stored alongside so Measure can identify each channel and mask. A new project has six folders: images, measurements, settings, logs, reports and cache. The tables go to measurements/spacr.duckdb, which spaCR seals when the run ends, and spaCR removes cache after a successful run. Keep the inputs, settings, masks and quality reports together, then continue to Measure to extract object features and crops.",
       "hold_after": 0.7,
       "related_lessons": [
         "08_measure"

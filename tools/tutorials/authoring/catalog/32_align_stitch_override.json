@@ -12,7 +12,7 @@
     "Run the read-only plan and inspect registration confidence, fallbacks, residuals, canvas size, and memory estimate.",
     "Write the mosaic in bounded-memory bands and save the solved tile coordinates for downstream traceability."
   ],
-  "prerequisite": "A folder of two-dimensional NPY or TIFF tiles whose filenames retain plate, well, and field identity.",
+  "prerequisite": "A folder of two-dimensional TIFF tiles whose filenames retain plate, well, and field identity.",
   "scenes": [
     {
       "narration": "Align and Stitch registers microscopy tiles into one canvas without first allocating the entire mosaic. Open it from Data and batch runs. The plan-first layout is deliberate: registration confidence, fallback placement, output size, and memory use are visible before spaCR writes anything.",
@@ -23,11 +23,11 @@
       "speech_text": "Align and Stitch registers microscopy tiles into one canvas without first allocating the entire mosaic. Open it from Data and batch runs. The plan first layout is deliberate: registration confidence, fallback placement, output size, and memory use are visible before spacer writes anything."
     },
     {
-      "narration": "Drop a folder of NPY or TIFF tiles, or choose it here. This lesson exports one real four-channel microscopy field as nine overlapping tiles solely to emulate a 3 by 3 acquisition. The source pixels remain real, while the known overlap gives us a reproducible registration example.",
+      "narration": "Drop a folder of TIFF tiles, or choose it here. This lesson exports one real four-channel microscopy field as nine overlapping tiles solely to emulate a 3 by 3 acquisition. The source pixels remain real, while the known overlap gives us a reproducible registration example.",
       "visual": "02_source",
       "focus_key": "source_row",
       "hold_after": 0.72,
-      "speech_text": "Drop a folder of N P Y or T I F F tiles, or choose it here. This lesson exports one real four channel microscopy field as nine overlapping tiles solely to emulate a three by three acquisition. The source pixels remain real, while the known overlap gives us a reproducible registration example."
+      "speech_text": "Drop a folder of T I F F tiles, or choose it here. This lesson exports one real four channel microscopy field as nine overlapping tiles solely to emulate a three by three acquisition. The source pixels remain real, while the known overlap gives us a reproducible registration example."
     },
     {
       "narration": "Describe the acquisition layout. The grid is 3 by 3 with 25 percent nominal overlap in row-major order. Reference channel 1 is the endoplasmic-reticulum channel; spaCR solves registration once on that plane and applies the same transform to all four channels, preventing channel-to-channel shear.",
@@ -67,11 +67,11 @@
       "speech_text": "Click an individual tile to audit its solved Y and X position, method, confidence, residual, and number of supporting pairs. This field was placed by registration, not merely by its nominal grid position; use the same inspection to investigate weak or isolated tiles before committing a large mosaic."
     },
     {
-      "narration": "Choose a new destination for the stitched NPY stack. The optional measurements database records the solved tile coordinates and output path. Keep Overwrite off on the first run so an existing mosaic is refused rather than silently replaced.",
+      "narration": "Choose a new destination for the stitched stack. The optional measurements database records the solved tile coordinates and output path. Keep Overwrite off on the first run so an existing mosaic is refused rather than silently replaced.",
       "visual": "08_output_settings",
       "focus_key": "output",
       "hold_after": 0.64,
-      "speech_text": "Choose a new destination for the stitched N P Y stack. The optional measurements database records the solved tile coordinates and output path. Keep Overwrite off on the first run so an existing mosaic is refused rather than silently replaced."
+      "speech_text": "Choose a new destination for the stitched stack. The optional measurements database records the solved tile coordinates and output path. Keep Overwrite off on the first run so an existing mosaic is refused rather than silently replaced."
     },
     {
       "narration": "Click Write stack only after the plan is acceptable. spaCR composites the tiles one horizontal band at a time, applies feather blending in overlaps, and writes coordinates after the image succeeds. The output can therefore exceed available RAM while memory stays within the declared budget.",

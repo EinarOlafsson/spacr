@@ -29,7 +29,7 @@
     },
     {
       "visual": "04_choose_real_measurements",
-      "narration": "Browse to measurements.db from the Annotate example and click Build tree. Widen the Object column and divider to read the labels. Identify an object by its field and type as well as its number.",
+      "narration": "Browse to spacr.duckdb from the Annotate example and click Build tree. Widen the Object column and divider to read the labels. Identify an object by its field and type as well as its number.",
       "hold_after": 0.7
     },
     {

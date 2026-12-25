@@ -1,6 +1,6 @@
 # Measure objects and crop images
 
-**Purpose**: Compute per-object morphology, intensity, and spatial measurements from merged image-mask arrays, with optional object-centred crops.
+**Purpose**: Compute per-object morphology, intensity, and spatial measurements from the image fields and their masks, with optional object-centred crops.
 
 **Recommended use**: Use after segmentation when quantitative features or classifier training images are required.
 

@@ -44,11 +44,11 @@
       "speech_text": "A I Settings controls assistant context, credentials, and optional error reporting. These preferences do not change stain channels, thresholds, classification, or statistics."
     },
     {
-      "narration": "Choose or drop the experiment root containing measurements/measurements.db. The transferred microscopy experiment lacks the required invasion stains, so this tutorial clearly uses a synthetic two-color measurement database while running the real spaCR assay backend.",
+      "narration": "Choose or drop the experiment root containing measurements/spacr.duckdb. The transferred microscopy experiment lacks the required invasion stains, so this tutorial clearly uses a synthetic two-color measurement database while running the real spaCR assay backend.",
       "visual": "05_inputs",
       "focus_key": "inputs",
       "hold_after": 0.7,
-      "speech_text": "Choose or drop the experiment root containing measurements slash measurements dot D B. The transferred microscopy experiment lacks the required invasion stains, so this tutorial clearly uses a synthetic two color measurement database while running the real spacer assay backend."
+      "speech_text": "Choose or drop the experiment root containing measurements slash spacr dot duck D B. The transferred microscopy experiment lacks the required invasion stains, so this tutorial clearly uses a synthetic two color measurement database while running the real spacer assay backend."
     },
     {
       "narration": "Essentials exposes the inputs, channels, thresholding, controls, filters, condition metadata, and outputs needed for a first analysis. Verify the stain order before interpreting any result.",

@@ -12,7 +12,7 @@
     "Compare MAD, IQR and log-transformed rules.",
     "Read scoring limitations and export rows, flags and a report."
   ],
-  "prerequisite": "Use a working copy of measurements.db from the Annotate example. Flags identify observations for inspection; choose thresholds for your analysis. The example has four wells, fewer than the five needed for the across-well comparison. Keep unscored wells distinct from wells that were scored without flags.",
+  "prerequisite": "Use a working copy of spacr.duckdb from the Annotate example. Flags identify observations for inspection; choose thresholds for your analysis. The example has four wells, fewer than the five needed for the across-well comparison. Keep unscored wells distinct from wells that were scored without flags.",
   "scenes": [
     {
       "visual": "02_qc_host",

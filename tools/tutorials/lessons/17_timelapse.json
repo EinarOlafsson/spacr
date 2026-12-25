@@ -132,7 +132,7 @@
     },
     {
       "visual": "08_actual_figure_04",
-      "narration": "Inspect the intensity and label planes in the output figures. The run saves tracked arrays in merged and track tables in tracks under the project folder. Continue to Measure, then Motility, to calculate object features and movement from those tracks.",
+      "narration": "Inspect the intensity and label planes in the output figures. The run saves the tracked images in the project’s images folder and the track tables in the measurements folder. Continue to Measure, then Motility, to calculate object features and movement from those tracks.",
       "hold_after": 0.7,
       "focus": [
         366,

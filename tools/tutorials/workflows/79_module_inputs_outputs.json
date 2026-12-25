@@ -110,7 +110,7 @@
         "counts",
         "image_measurements"
       ],
-      "guidance": "Select channels and models, inspect a preview, then run Mask. Measure consumes the merged arrays; the counts database is not yet a feature table.",
+      "guidance": "Select channels and models, inspect a preview, then run Mask. Measure reads the images and labels that Mask saves in the project; the object counts are not yet a feature table.",
       "documentation_note": "Folder watching uses ``watch_normalization_pool='per_field'`` by default. For a declared static projected acquisition, ``'fixed_map'`` waits for every image in ``conversion_map.csv`` before running the ordinary Mask or Mask/Measure batch with shared percentile normalization and padding. Set ``randomize=False`` and ``batch_size`` greater than one. A timeout never releases an incomplete pool; restart checkpoints bind the declared members, recipes and original input hashes.\n\nNative time-volume Mask accepts a complete fixed Convert map of explicitly identified C/Z/T planes with both ``z_stack`` and ``t_stack`` enabled. Declare TZYX axis order, physical Z spacing and frame interval. Batch ingest and folder watching retain the original planes and build TZYXC archives for 4-D segmentation. This route supports Mask only; it does not enable Measure, tracking or Classify for native time volumes.",
       "declared_ports": {
         "key": "mask",
@@ -500,7 +500,7 @@
         "merged",
         "masks"
       ],
-      "guidance": "Import external measurements with explicit object/column mappings, or choose Import Images, Format Converter or External Masks. Imported measurements are not a fresh Measure run. With matching source images and external integer masks, Import builds the merged project arrays used by Measure. Choose the route matching your files and inspect object identities before measuring; imported feature tables can be used directly when they already contain the required measurements."
+      "guidance": "Import external measurements with explicit object/column mappings, or choose Import Images, Format Converter or External Masks. Imported measurements are not a fresh Measure run. With matching source images and external integer masks, Import builds the project images and labels that Measure reads. Choose the route matching your files and inspect object identities before measuring; imported feature tables can be used directly when they already contain the required measurements."
     },
     "external_masks": {
       "name": "External Masks",
@@ -534,7 +534,7 @@
       "guidance": "Run the chosen pipeline across plates. Outputs are those of each queued module; retain each plate and its settings separately."
     },
     "batch": {
-      "name": "Batch Runner",
+      "name": "Job queue",
       "home": null,
       "parent": null,
       "api_module": "spacr.batch",
@@ -839,7 +839,7 @@
       "outputs": [
         "mosaic"
       ],
-      "guidance": "Press Plan to compute the tile layout and list tiles that fell back to their stage positions; Plan writes nothing. Write stack then writes the stitched stack to the Write to folder or .npy file and records tile coordinates in measurements.db when the Database field is set. Every channel uses the registration measured on Ref. channel. OPS also needs the original cycle/site identities."
+      "guidance": "Press Plan to compute the tile layout and list tiles that fell back to their stage positions; Plan writes nothing. Write stack then writes the stitched stack to the Write to folder or .npy file and records tile coordinates in spacr.duckdb when the Database field is set. Every channel uses the registration measured on Ref. channel. OPS also needs the original cycle/site identities."
     },
     "make_masks": {
       "name": "Make Masks",
@@ -961,7 +961,7 @@
       "outputs": [
         "figures"
       ],
-      "guidance": "Load a table or use Merge tables to combine compatible measurements. For converted images, use Merge original filenames to recover names from a conversion map. Use Annotate conditions to assign a named column with metadata regex rules or dragged rows; save an annotated SQLite table or export CSV with its rules. Choose variables, groups and plotting settings, then export the figure with its analysis context."
+      "guidance": "Load a table or use Merge tables to combine compatible measurements. For converted images, use Merge original filenames to recover names from a conversion map. Use Annotate conditions to assign a named column with metadata regex rules or dragged rows; save an annotated table or export CSV with its rules. Choose variables, groups and plotting settings, then export the figure with its analysis context."
     },
     "investigate_hit": {
       "name": "Investigate Hit",
@@ -1810,7 +1810,7 @@
       "outputs": [
         "cellpose_tiff_masks"
       ],
-      "guidance": "Run a stock or custom Cellpose model on TIFF fields through the Python API. Despite its historical identify_masks_finetune name, this function performs inference, not training. Review normalization, channels, resizing and model parameters; masks are written only when save is enabled. Import compatible image/mask pairs through External Masks before Measure, or curate the pairs before training. This call does not build a Measure-ready merged project."
+      "guidance": "Run a stock or custom Cellpose model on TIFF fields through the Python API. Despite its historical identify_masks_finetune name, this function performs inference, not training. Review normalization, channels, resizing and model parameters; masks are written only when save is enabled. Import compatible image/mask pairs through External Masks before Measure, or curate the pairs before training. This call does not build a Measure-ready project."
     },
     "simulation": {
       "name": "Pooled-screen simulation sweep",
@@ -2322,7 +2322,7 @@
           "targets": [
             "measure"
           ],
-          "description": "Use merged image arrays and matching object-label planes from Mask or Import. Check channel roles, object identities and crop settings before measuring."
+          "description": "Use the project images and matching object-label planes from Mask or Import. Check channel roles, object identities and crop settings before measuring."
         }
       ]
     },
@@ -2517,7 +2517,7 @@
       "artifacts": [
         "masks"
       ],
-      "handoff": "Use Organize for Measure to merge images and their masks into the arrays Measure reads; standalone masks are not merged arrays."
+      "handoff": "Use Organize for Measure to bring images and their masks into the project Measure reads; standalone masks are not a Measure project."
     },
     {
       "from": "external_masks",
@@ -2833,7 +2833,7 @@
       "artifacts": [
         "cellpose_tiff_masks"
       ],
-      "handoff": "Provide the saved label TIFFs and their original images to External Masks, assign object roles and create the merged project before Measure."
+      "handoff": "Provide the saved label TIFFs and their original images to External Masks, assign object roles and create the project before Measure."
     },
     {
       "from": "foreign",
@@ -2842,7 +2842,7 @@
         "merged",
         "masks"
       ],
-      "handoff": "Import matching images and external integer masks to build merged project arrays, then open Measure on that project. Skip this step when compatible measurements have already been imported or computed. Do not append duplicate measurements to an existing imported table."
+      "handoff": "Import matching images and external integer masks to build the project images, then open Measure on that project. Skip this step when compatible measurements have already been imported or computed. Do not append duplicate measurements to an existing imported table."
     },
     {
       "from": "foreign",

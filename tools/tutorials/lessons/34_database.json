@@ -12,7 +12,7 @@
     "Select columns and filter rows.",
     "Export the matching records."
   ],
-  "prerequisite": "Have a spaCR measurements.db file or a run folder containing one. Measure’s example project provides a database after measurement.",
+  "prerequisite": "Have a spaCR spacr.duckdb file or a run folder containing one. Measure’s example project provides a database after measurement.",
   "scenes": [
     {
       "narration": "Open Help, then Database Browser to inspect and export measurement tables.",
@@ -21,7 +21,7 @@
       "focus_key": "screen"
     },
     {
-      "narration": "Choose measurements.db, or the run folder containing it, and open the database.",
+      "narration": "Choose spacr.duckdb, or the run folder containing it, and open the database.",
       "visual": "02_open",
       "hold_after": 0.7,
       "focus_key": "source"

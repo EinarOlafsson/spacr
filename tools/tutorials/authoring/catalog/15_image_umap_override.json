@@ -12,7 +12,7 @@
     "Review feature, embedding, clustering, correction, and display categories.",
     "Generate and interpret a real crop-glyph embedding and its saved results."
   ],
-  "prerequisite": "Run Measure with database output and cell crops, or retain merged arrays that Image UMAP can crop on demand.",
+  "prerequisite": "Run Measure with database output and cell crops, or retain the project images that Image UMAP can crop on demand.",
   "scenes": [
     {
       "narration": "Image UMAP reduces high-dimensional per-object measurements to two coordinates and places real microscopy crops on the map. The console records data joins, preprocessing, embedding progress, clustering, plots, and output paths.",
@@ -97,12 +97,12 @@
       "speech_text": "Distributed Jobs maps project paths and compute resources to a remote workstation, Slurm cluster, or configured command, then submits and monitors the same embedding run."
     },
     {
-      "narration": "Paths selects the measured project. Image UMAP locates measurements.db and either existing crop images or merged arrays beneath that source.",
+      "narration": "Paths selects the measured project. Image UMAP locates spacr.duckdb and either existing crop images or the project images beneath that source.",
       "visual": "12_category_01_paths",
       "focus_key": "category",
       "click_key": "category_header",
       "hold_after": 0.45,
-      "speech_text": "Paths selects the measured project. Image U Map locates measurements D B and either existing crop images or merged arrays beneath that source."
+      "speech_text": "Paths selects the measured project. Image U Map locates measurements D B and either existing crop images or the project images beneath that source."
     },
     {
       "narration": "Measurements chooses joined object tables, a channel-based feature filter, explicit exclusions, and correlated-feature removal. These choices determine the geometry represented by the map.",
@@ -137,12 +137,12 @@
       "speech_text": "Plot sets the maximum sampled rows and an optional metadata column used to color points. A row limit is a cap, so smaller datasets remain valid."
     },
     {
-      "narration": "Advanced chooses PNG crops or on-demand crops from merged arrays, plus worker count and verbose reporting. Auto selects an available crop source for most projects.",
+      "narration": "Advanced chooses PNG crops or on-demand crops from the project images, plus worker count and verbose reporting. Auto selects an available crop source for most projects.",
       "visual": "12_category_06_advanced",
       "focus_key": "category",
       "click_key": "category_header",
       "hold_after": 0.45,
-      "speech_text": "Advanced chooses P N G crops or on demand crops from merged arrays, plus worker count and verbose reporting. Auto selects an available crop source for most projects."
+      "speech_text": "Advanced chooses P N G crops or on demand crops from the project images, plus worker count and verbose reporting. Auto selects an available crop source for most projects."
     },
     {
       "narration": "Plate and Batch Correction can center or scale plate effects, use reference controls, or apply ComBat when its biological covariate is defined. This one-plate tutorial leaves correction off.",

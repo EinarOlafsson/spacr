@@ -13,7 +13,7 @@
     "Choose prediction columns, a backend and held-out groups.",
     "Read fidelity, confusion and saved feature summaries."
   ],
-  "prerequisite": "Use measurements.db and the predictions CSV from the same Annotate/Classify example objects. Select the saved model class calls as the target. This example has limited surrogate fidelity, so its feature attributions should not be used to explain the vision model. Evaluate the original classifier separately with independent data.",
+  "prerequisite": "Use spacr.duckdb and the predictions CSV from the same Annotate/Classify example objects. Select the saved model class calls as the target. This example has limited surrogate fidelity, so its feature attributions should not be used to explain the vision model. Evaluate the original classifier separately with independent data.",
   "scenes": [
     {
       "visual": "01_classify_host",
@@ -32,7 +32,7 @@
     },
     {
       "visual": "04_recorded_predictions_picker",
-      "narration": "Select measurements.db and the matching predictions CSV. Check the filenames and object identities before continuing. This example uses two hundred thirty-four saved predictions.",
+      "narration": "Select spacr.duckdb and the matching predictions CSV. Check the filenames and object identities before continuing. This example uses two hundred thirty-four saved predictions.",
       "hold_after": 0.7
     },
     {

@@ -16,7 +16,7 @@
   "example_files": [
     "Classify_existing_split_example.zip"
   ],
-  "prerequisite": "Download the measured example through Annotate using Load test data, then Load. Keep its plate1 folder with measurements/measurements.db and the png crops. Download Classify_existing_split_example.zip below and extract the helper. In your spaCR environment, run prepare_classify_split.py --source /path/to/plate1 --destination /path/to/new_split. Select the new_split folder in Classify. The helper is for this four-well example; it copies 64 labelled RGB crops into train and test folders.",
+  "prerequisite": "Download the measured example through Annotate using Load test data, then Load. Keep its plate1 folder with measurements/spacr.duckdb and the png crops. Download Classify_existing_split_example.zip below and extract the helper. In your spaCR environment, run prepare_classify_split.py --source /path/to/plate1 --destination /path/to/new_split. Select the new_split folder in Classify. The helper is for this four-well example; it copies 64 labelled RGB crops into train and test folders.",
   "scenes": [
     {
       "visual": "gui_19_setting_classifier_family",

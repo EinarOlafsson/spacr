@@ -13,7 +13,7 @@
     "Choose scaling, missing-value handling and filters.",
     "Inspect component scores and loadings, then export three result tables."
   ],
-  "prerequisite": "Download the example from the Annotate tutorial and work with a copy of measurements.db. This walkthrough uses its cell table, with 2,341 measured objects across four wells. Keep the original database and record your feature list, filters, scaling and missing-value policy.",
+  "prerequisite": "Download the example from the Annotate tutorial and work with a copy of spacr.duckdb. This walkthrough uses its cell table, with 2,341 measured objects across four wells. Keep the original database and record your feature list, filters, scaling and missing-value policy.",
   "scenes": [
     {
       "visual": "01_image_umap_host",
@@ -26,7 +26,7 @@
     },
     {
       "visual": "03_real_measurement_picker",
-      "narration": "Click Load table beside the PCA heading. Open measurements.db and select cell. Check the displayed table and object count. You can also load a CSV containing measurement columns.",
+      "narration": "Click Load table beside the PCA heading. Open spacr.duckdb and select cell. Check the displayed table and object count. You can also load a CSV containing measurement columns.",
       "hold_after": 0.7
     },
     {

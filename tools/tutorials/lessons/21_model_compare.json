@@ -43,7 +43,7 @@
     },
     {
       "visual": "api_00_inputs",
-      "narration": "Extract the linked example. The inputs are image.tif, batch.tif and preview.npy. Both masks describe the same field; they were produced with the same model and different preprocessing settings. Keep their original filenames for the supplied helper.",
+      "narration": "Extract the linked example. The inputs are image.tif and batch.tif. Both masks describe the same field; they were produced with the same model and different preprocessing settings. Keep their original filenames for the supplied helper.",
       "focus": [
         200,
         100,

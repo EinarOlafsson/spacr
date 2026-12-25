@@ -4,7 +4,7 @@ Workflow inputs and outputs
 Mask
 ~~~~
 
-Select channels and models, inspect a preview, then run Mask. Measure consumes the merged arrays; the counts database is not yet a feature table.
+Select channels and models, inspect a preview, then run Mask. Measure reads the images and labels that Mask saves in the project; the object counts are not yet a feature table.
 
 Folder watching uses ``watch_normalization_pool='per_field'`` by default. For a declared static projected acquisition, ``'fixed_map'`` waits for every image in ``conversion_map.csv`` before running the ordinary Mask or Mask/Measure batch with shared percentile normalization and padding. Set ``randomize=False`` and ``batch_size`` greater than one. A timeout never releases an incomplete pool; restart checkpoints bind the declared members, recipes and original input hashes.
 
@@ -21,10 +21,10 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Outputs**
 
-* **Images and label masks** — merged/\*.npy in the project; channels and integer label planes share each field array.
+* **Images and label masks** — The images folder of the project (images/); channels and integer label planes share each field.
 * **Label masks** — masks/ when retained, or explicitly saved image/mask pairs. Intermediate masks may be removed by cleanup.
-* **Object counts** — measurements/measurements.db; Mask counts alone are not per-object feature measurements.
-* **Whole-image measurements** — Overview writes one row per image to the fov table of measurements/measurements.db under the first loaded source root; exported tables preserve that source ownership.
+* **Object counts** — measurements/spacr.duckdb; Mask counts alone are not per-object feature measurements.
+* **Whole-image measurements** — Overview writes one row per image to the fov table of measurements/spacr.duckdb under the first loaded source root; exported tables preserve that source ownership.
   Relevant tables, depending on the route: ``fov``.
 
 **Before this module**
@@ -54,10 +54,10 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
-* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from merged arrays and masks.
+* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from the project images and masks.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``png_path``, ``prcfo``.
 * **Image embeddings** — Object-indexed encoder features, with channel policy and encoder provenance. The encoding API returns features; persistence is caller-dependent.
@@ -65,7 +65,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 **Outputs**
 
 * **Projection and clusters** — Image UMAP/PCA coordinate tables, selected clusters and figures for the loaded measurement data.
-* **Training annotations** — A chosen annotation column in measurements/measurements.db, table png_list; labels belong to object identities.
+* **Training annotations** — A chosen annotation column in measurements/spacr.duckdb, table png_list; labels belong to object identities.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``prcfo``.
 
@@ -100,7 +100,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Outputs**
 
-* **Images and label masks** — merged/\*.npy in the project; channels and integer label planes share each field array.
+* **Images and label masks** — The images folder of the project (images/); channels and integer label planes share each field.
 * **Label masks** — masks/ when retained, or explicitly saved image/mask pairs. Intermediate masks may be removed by cleanup.
 * **Linked time-series objects** — Tracked labels and frame/object associations from the time-series project, with frame interval and units.
 

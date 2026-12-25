@@ -10,7 +10,7 @@
   "objectives": [
     "Choose between segmenting plaque fields and reusing existing labeled masks.",
     "Review the six settings categories without confusing model thresholds with downstream measurement.",
-    "Run plaque quantification and verify the resulting SQLite tables and per-image counts."
+    "Run plaque quantification and verify the resulting database tables and per-image counts."
   ],
   "prerequisite": "Prepare TIFF plaque-assay images; for mask reuse, place identically named labeled TIFF masks in the masks subfolder.",
   "scenes": [

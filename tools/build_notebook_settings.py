@@ -132,8 +132,8 @@ _NOTEBOOK_OVERVIEWS = {
         "organelles from microscopy images.",
         "Use for static microscopy acquisitions before object measurement, "
         "cropping, annotation, or classification.",
-        "Per-object label images under `masks/` and merged image-mask arrays "
-        "under `merged/`.",
+        "Per-object label images and the image fields, stored in the "
+        "project's `images/` folder.",
     ),
     "01b_generate_timelapse_masks.ipynb": (
         "Generate and track timelapse masks",
@@ -141,13 +141,13 @@ _NOTEBOOK_OVERVIEWS = {
         "objects across consecutive frames.",
         "Use when the acquisition contains a time axis and object identity "
         "must be preserved across frames.",
-        "Per-frame masks, merged image-mask arrays, tracking tables, and "
+        "Per-frame masks, the image fields, tracking tables, and "
         "time-series movies.",
     ),
     "02_measure_and_crop.ipynb": (
         "Measure objects and crop images",
         "Compute per-object morphology, intensity, and spatial measurements "
-        "from merged image-mask arrays, with optional object-centred crops.",
+        "from the image fields and their masks, with optional object-centred crops.",
         "Use after segmentation when quantitative features or classifier "
         "training images are required.",
         "`measurements/measurements.db` and, when enabled, object crops under "

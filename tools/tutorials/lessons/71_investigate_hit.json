@@ -65,7 +65,7 @@
     },
     {
       "visual": "08_choose_database",
-      "narration": "Next to Measurements database, click Browse and choose measurements.db from the example. It holds shape, size and mean channel intensity for eight thousand nine hundred fifteen cells in fifty-two wells.",
+      "narration": "Next to Measurements database, click Browse and choose spacr.duckdb from the example. It holds shape, size and mean channel intensity for eight thousand nine hundred fifteen cells in fifty-two wells.",
       "hold_after": 0.7
     },
     {

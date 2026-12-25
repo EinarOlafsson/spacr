@@ -12,7 +12,7 @@
     "Read rankings and distributions, then explore filters and computed columns.",
     "Export the intended number of ranked features."
   ],
-  "prerequisite": "Download the Annotate example and open a working copy of its measurements.db. It contains 2,341 cells. This walkthrough compares rowID groups r12 and r5, which identify spatial plate rows. Choose a group column appropriate to your own experiment and account for cells sharing wells when interpreting the comparison.",
+  "prerequisite": "Download the Annotate example and open a working copy of its spacr.duckdb. It contains 2,341 cells. This walkthrough compares rowID groups r12 and r5, which identify spatial plate rows. Choose a group column appropriate to your own experiment and account for cells sharing wells when interpreting the comparison.",
   "scenes": [
     {
       "visual": "01_classify_host",
@@ -24,7 +24,7 @@
     },
     {
       "visual": "04_real_row_comparison",
-      "narration": "Click Load table, choose measurements.db and select cell. Set Split by to rowID. The example groups are spatial plate rows; check that your grouping column represents the comparison you intend.",
+      "narration": "Click Load table, choose spacr.duckdb and select cell. Set Split by to rowID. The example groups are spatial plate rows; check that your grouping column represents the comparison you intend.",
       "hold_after": 0.7,
       "focus": [
         345,

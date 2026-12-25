@@ -12,10 +12,10 @@
     "Choose a table, search hundreds of feature columns, and understand chunked preview paging.",
     "Apply a complete structured SQL filter and export its result without modifying the source database."
   ],
-  "prerequisite": "A spaCR measurements database, or a run folder containing measurements/measurements.db.",
+  "prerequisite": "A spaCR measurements database, or a run folder containing measurements/spacr.duckdb.",
   "scenes": [
     {
-      "narration": "Database Browser inspects large spaCR result databases without a command line. Open it from Results and quality control. It starts read-only at both layers: the interface does not offer cell editors, and SQLite uses read-only and query-only modes unless editing is deliberately enabled elsewhere.",
+      "narration": "Database Browser inspects large spaCR result databases without a command line. Open it from Results and quality control. It starts read-only at both layers: the interface does not offer cell editors, and the database uses read-only and query-only modes unless editing is deliberately enabled elsewhere.",
       "visual": "01_overview",
       "focus_key": "screen",
       "click_key": "nav",
@@ -23,12 +23,12 @@
       "speech_text": "Database Browser inspects large spacer result databases without a command line. Open it from Results and quality control. It starts read only at both layers: the interface does not offer cell editors, and S Q Lite uses read only and query only modes unless editing is deliberately enabled elsewhere."
     },
     {
-      "narration": "Enter a measurements.db path and click Open. You may instead choose the database, choose its run folder, or drop either anywhere on this screen. Here we open the transferred tutorial experiment's real measurements database.",
+      "narration": "Enter a spacr.duckdb path and click Open. You may instead choose the database, choose its run folder, or drop either anywhere on this screen. Here we open the transferred tutorial experiment's real measurements database.",
       "visual": "02_open",
       "focus_key": "source",
       "click_key": "open",
       "hold_after": 0.64,
-      "speech_text": "Enter a measurements dot D B path and click Open. You may instead choose the database, choose its run folder, or drop either anywhere on this screen. Here we open the transferred tutorial experiment's real measurements database."
+      "speech_text": "Enter a spacr dot duck D B path and click Open. You may instead choose the database, choose its run folder, or drop either anywhere on this screen. Here we open the transferred tutorial experiment's real measurements database."
     },
     {
       "narration": "spaCR resolves the path, opens it read-only, and lists ten tables. These include object measurements, image records, settings, counts, and annotation history. Edit mode remains off; this tutorial never enables it and never writes to the source.",
@@ -91,11 +91,11 @@
       "speech_text": "Click Export filtered C S V. Exports stream the entire current table and filter rather than only the loaded preview, and they honor the visible column search if one is active. With the search cleared, this export retains all two hundred eighteen columns."
     },
     {
-      "narration": "The status confirms an export of 12,907 rows by 218 columns. The derived CSV is the only new file created. A before-and-after SHA-256 check confirms that measurements.db is byte-identical, and no journal or write-ahead-log file appeared beside it.",
+      "narration": "The status confirms an export of 12,907 rows by 218 columns. The derived CSV is the only new file created. A before-and-after SHA-256 check confirms that spacr.duckdb is byte-identical, and no journal or write-ahead-log file appeared beside it.",
       "visual": "11_exported",
       "focus_key": "status",
       "hold_after": 0.82,
-      "speech_text": "The status confirms an export of twelve thousand nine hundred seven rows by two hundred eighteen columns. The derived C S V is the only new file created. A before and after S H A two fifty six check confirms that measurements dot D B is byte identical, and no journal or write ahead log file appeared beside it."
+      "speech_text": "The status confirms an export of twelve thousand nine hundred seven rows by two hundred eighteen columns. The derived C S V is the only new file created. A before and after S H A two fifty six check confirms that spacr dot duck D B is byte identical, and no journal or write ahead log file appeared beside it."
     },
     {
       "narration": "Click Clear to remove the predicate and reload the first bounded chunk. Filters are reversible view state: clearing one does not alter rows in the database or the previously exported file.",

@@ -26,7 +26,7 @@
     },
     {
       "visual": "03_choose_real_measurements",
-      "narration": "Click Browse and open measurements.db. Keep the project’s data folder and crop-format files with the database so thumbnails can be found.",
+      "narration": "Click Browse and open spacr.duckdb. Keep the project’s data folder and crop-format files with the database so thumbnails can be found.",
       "hold_after": 0.7
     },
     {

@@ -114,7 +114,7 @@
     },
     {
       "visual": "13_imported",
-      "narration": "Press Import and read the completion report. The example writes two image files, two masks and two merged arrays, with one hundred and three rows in each of two object tables.",
+      "narration": "Press Import and read the completion report. The example writes two image files, two masks and two project image fields, with one hundred and three rows in each of two object tables.",
       "hold_after": 0.7
     },
     {

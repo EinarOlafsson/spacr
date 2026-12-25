@@ -12,7 +12,7 @@
     "Review dataset, architecture, optimization, validation, evaluation, inference, and runtime settings.",
     "Understand grouped cross-validation, hyperparameter search, training, testing, and full-dataset inference."
   ],
-  "prerequisite": "Complete Measure so the project contains cell crops and measurements.db; define biologically valid control wells before training.",
+  "prerequisite": "Complete Measure so the project contains cell crops and spacr.duckdb; define biologically valid control wells before training.",
   "scenes": [
     {
       "narration": "Classify CV trains Torch image models on single-object crops. The console reports dataset selection, leakage checks, training epochs, held-out metrics, inference progress, warnings, and output paths.",

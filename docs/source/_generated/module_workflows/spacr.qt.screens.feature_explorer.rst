@@ -12,10 +12,10 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
-* **Training annotations** — A chosen annotation column in measurements/measurements.db, table png_list; labels belong to object identities.
+* **Training annotations** — A chosen annotation column in measurements/spacr.duckdb, table png_list; labels belong to object identities.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``prcfo``.
 

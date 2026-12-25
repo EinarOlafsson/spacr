@@ -166,7 +166,7 @@
     },
     {
       "visual": "11_external_measurement_summary",
-      "narration": "Open measurements/measurements.db for the object tables and data for annotation crops. Keep conversion_map.csv and the source manifest with the project so imported fields remain traceable. Continue in Annotate to label the crops, or use the measurement tables in a downstream analysis.",
+      "narration": "Open measurements/spacr.duckdb for the object tables and data for annotation crops. Keep conversion_map.csv and the source manifest with the project so imported fields remain traceable. Continue in Annotate to label the crops, or use the measurement tables in a downstream analysis.",
       "hold_after": 0.7,
       "focus": [
         990,

@@ -14,7 +14,7 @@
     "Run a small image trial and inspect the resulting masks and quality summaries.",
     "Measure object diameters from your own fields in the Model Zoo popup of Mask generation."
   ],
-  "prerequisite": "Extract the linked example and use its images folder for the three-field trial. Choose an installed Cellpose segmentation model, or download a suitable checkpoint through Model Zoo. For your own trial, prepare a few representative TIFF, PNG, NPY or NPZ images.",
+  "prerequisite": "Extract the linked example and use its images folder for the three-field trial. Choose an installed Cellpose segmentation model, or download a suitable checkpoint through Model Zoo. For your own trial, prepare a few representative TIFF or PNG images.",
   "scenes": [
     {
       "visual": "00_home",

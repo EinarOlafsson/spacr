@@ -13,7 +13,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 **Inputs**
 
 * **Trained image classifier** — Saved classifier checkpoint, model settings and matching channel/preprocessing configuration.
-* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from merged arrays and masks.
+* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from the project images and masks.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``png_path``, ``prcfo``.
 
@@ -40,19 +40,19 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 
 **Inputs**
 
-* **Measured objects** — measurements/measurements.db; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
+* **Measured objects** — measurements/spacr.duckdb; object tables depend on the enabled cell, nucleus, pathogen and organelle masks.
   Relevant tables, depending on the route: ``cell``, ``nucleus``, ``pathogen``, ``cytoplasm``.
   Relevant columns, depending on the route: ``plateID``, ``rowID``, ``columnID``, ``fieldID``.
-* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from merged arrays and masks.
+* **Object crops** — data/\*\*/\*_png when save_png is enabled; png_list indexes saved crops. Supported workflows can instead stream crops from the project images and masks.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``png_path``, ``prcfo``.
-* **Training annotations** — A chosen annotation column in measurements/measurements.db, table png_list; labels belong to object identities.
+* **Training annotations** — A chosen annotation column in measurements/spacr.duckdb, table png_list; labels belong to object identities.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``prcfo``.
 
 **Outputs**
 
-* **Object classification scores** — Saved score CSVs and, when merged, measurements/measurements.db, table png_list.
+* **Object classification scores** — Saved score CSVs and, when merged, measurements/spacr.duckdb, table png_list.
   Relevant tables, depending on the route: ``png_list``.
   Relevant columns, depending on the route: ``pred``, ``cv_predictions``, ``ml_pred``, ``predictions``.
 * **Trained image classifier** — Saved classifier checkpoint, model settings and matching channel/preprocessing configuration.

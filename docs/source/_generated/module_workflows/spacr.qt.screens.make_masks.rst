@@ -23,7 +23,7 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 **After this module**
 
 * :ref:`Cellpose Workbench <workflow-module-train_cellpose>`: Use independently checked image/mask pairs.
-* :ref:`Measure <workflow-module-measure>`: Use Organize for Measure to merge images and their masks into the arrays Measure reads; standalone masks are not merged arrays.
+* :ref:`Measure <workflow-module-measure>`: Use Organize for Measure to bring images and their masks into the project Measure reads; standalone masks are not a Measure project.
 * :ref:`Plaque Assay <workflow-module-analyze_plaques>`: Use plaque masks with matching source images; cell masks are not automatically plaque labels.
 
 :doc:`API reference </api/spacr/qt/screens/make_masks/index>`.

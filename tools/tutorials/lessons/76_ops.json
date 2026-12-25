@@ -110,7 +110,7 @@
     },
     {
       "visual": "10_run",
-      "narration": "Check OPS performance, then press Run. GPU enables acceleration where available. Workers controls how many fields are decoded at once; lower it if memory is limited. Follow the progress in Console.",
+      "narration": "Check OPS performance, then press Run. GPU enables acceleration where available. Workers controls how many fields are decoded at once; lower it if memory is limited. GPU fields in flight stays on auto: spaCR measures the first field and runs as many fields at once as fit in free GPU memory, or you can enter a whole number. Follow the progress in Console.",
       "hold_after": 0.7,
       "focus": [
         360,
@@ -121,7 +121,7 @@
     },
     {
       "visual": "11_output_folder",
-      "narration": "When Console shows Finished, open Help, then Database Browser, and choose measurements.db in the selected output folder. Beside it, each well has a folder, here A1, holding its OPS report with the decoding summary and any warnings.",
+      "narration": "When Console shows Finished, open Help, then Database Browser, and choose spacr.duckdb in the selected output folder. Beside it, each well has a folder, here A1, holding its OPS report with the decoding summary and any warnings.",
       "hold_after": 0.7,
       "focus": [
         1020,

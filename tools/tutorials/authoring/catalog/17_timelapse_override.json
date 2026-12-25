@@ -15,11 +15,11 @@
   "prerequisite": "Use a time series with reliable frame ordering, channel identity, and a spatial scale appropriate for the selected segmentation models.",
   "scenes": [
     {
-      "narration": "Timelapse segments every frame and links the selected objects into stable tracks. The console records preprocessing, masks, tracking attempts, quality control, movies, merged arrays, and reproducibility files.",
+      "narration": "Timelapse segments every frame and links the selected objects into stable tracks. The console records preprocessing, masks, tracking attempts, quality control, movies, image fields, and reproducibility files.",
       "visual": "01_console",
       "focus_key": "console",
       "hold_after": 0.45,
-      "speech_text": "Timelapse segments every frame and links the selected objects into stable tracks. The console records preprocessing, masks, tracking attempts, quality control, movies, merged arrays, and reproducibility files."
+      "speech_text": "Timelapse segments every frame and links the selected objects into stable tracks. The console records preprocessing, masks, tracking attempts, quality control, movies, image fields, and reproducibility files."
     },
     {
       "narration": "The chat field accepts local commands or workflow questions. Enable AI for a configured provider, and use the adjacent arrow to choose a provider or open its controls.",
@@ -185,12 +185,12 @@
       "speech_text": "Visualization and Diagnostics controls color maps, example plots, plot normalization, and the figure canvas used to inspect segmentation and tracking behavior."
     },
     {
-      "narration": "Output and Storage controls merged arrays, masks, per-channel movies, tracked-mask animations, compression, and retention of intermediate or original files.",
+      "narration": "Output and Storage controls image fields, masks, per-channel movies, tracked-mask animations, compression, and retention of intermediate or original files.",
       "visual": "12_category_12_output_storage",
       "focus_key": "category",
       "click_key": "category_header",
       "hold_after": 0.45,
-      "speech_text": "Output and Storage controls merged arrays, masks, per channel movies, tracked mask animations, compression, and retention of intermediate or original files."
+      "speech_text": "Output and Storage controls image fields, masks, per channel movies, tracked mask animations, compression, and retention of intermediate or original files."
     },
     {
       "narration": "Runtime and Reliability controls test mode, batching, workers, reproducible order, resuming, dry runs, verbosity, and failure policy. Start with one representative field before scaling up.",
@@ -208,12 +208,12 @@
       "speech_text": "This example tracks cells over frame indices zero through seven, keeps transient tracks for inspection, exports movies at one frame per second, and leaves the nucleus masks unlinked."
     },
     {
-      "narration": "Run validates filenames and channels, groups frames, normalizes the sequence, segments each requested object, links cell masks, calculates quality control, writes movies and merged arrays, and records reproducibility. Stop requests a safe interruption.",
+      "narration": "Run validates filenames and channels, groups frames, normalizes the sequence, segments each requested object, links cell masks, calculates quality control, writes movies and image fields, and records reproducibility. Stop requests a safe interruption.",
       "visual": "21_run",
       "focus_key": "actions",
       "click_key": "run",
       "hold_after": 0.45,
-      "speech_text": "Run validates filenames and channels, groups frames, normalizes the sequence, segments each requested object, links cell masks, calculates quality control, writes movies and merged arrays, and records reproducibility. Stop requests a safe interruption."
+      "speech_text": "Run validates filenames and channels, groups frames, normalizes the sequence, segments each requested object, links cell masks, calculates quality control, writes movies and image fields, and records reproducibility. Stop requests a safe interruption."
     },
     {
       "narration": "During processing, the console reports Cellpose startup, resolved settings, per-frame progress, tracking search behavior, object filters, time remaining, and output paths.",
@@ -223,11 +223,11 @@
       "speech_text": "During processing, the console reports Cellpose startup, resolved settings, per frame progress, tracking search behavior, object filters, time remaining, and output paths."
     },
     {
-      "narration": "The completed run linked 16 cells across all eight frames, removed no transient objects, passed cell and nucleus quality control with no warnings or failures, wrote tracked movies and eight merged arrays, and saved a successful 26-second run record.",
+      "narration": "The completed run linked 16 cells across all eight frames, removed no transient objects, passed cell and nucleus quality control with no warnings or failures, wrote tracked movies and eight image fields, and saved a successful 26-second run record.",
       "visual": "23_output",
       "focus_key": "console",
       "hold_after": 0.65,
-      "speech_text": "The completed run linked sixteen cells across all eight frames, removed no transient objects, passed cell and nucleus quality control with no warnings or failures, wrote tracked movies and eight merged arrays, and saved a successful twenty six second run record."
+      "speech_text": "The completed run linked sixteen cells across all eight frames, removed no transient objects, passed cell and nucleus quality control with no warnings or failures, wrote tracked movies and eight image fields, and saved a successful twenty six second run record."
     }
   ]
 }

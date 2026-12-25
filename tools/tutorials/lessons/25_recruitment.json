@@ -12,7 +12,7 @@
     "Set the marker channel, plate conditions and object filters.",
     "Run Recruitment and read the host-cell and well CSV results."
   ],
-  "prerequisite": "Start with a project from Measure containing measurements/measurements.db and linked cell, nucleus, pathogen and cytoplasm tables. Include merged images to display image overlays. The example uses an ER marker on channel 1; use the channel mapping and condition labels recorded for your own project.",
+  "prerequisite": "Start with a project from Measure containing measurements/spacr.duckdb and linked cell, nucleus, pathogen and cytoplasm tables. Include the project images to display image overlays. The example uses an ER marker on channel 1; use the channel mapping and condition labels recorded for your own project.",
   "scenes": [
     {
       "visual": "01_module",
@@ -24,7 +24,7 @@
     },
     {
       "visual": "19_setting_src",
-      "narration": "Set Source to the project folder containing measurements/measurements.db. Keep the cell, nucleus, pathogen and cytoplasm tables together. Include the merged image folder if you want image overlays.",
+      "narration": "Set Source to the project folder containing measurements/spacr.duckdb. Keep the cell, nucleus, pathogen and cytoplasm tables together. Keep the project images with it if you want image overlays.",
       "hold_after": 0.7,
       "focus": [
         450,
@@ -176,7 +176,7 @@
     },
     {
       "visual": "26_recruitment_console_counts",
-      "narration": "Open results/cells.csv for retained host-cell measurements and results/wells.csv for well summaries. Keep both files with the saved settings. Check cell counts, condition labels and finite ratios before comparing experiments, and use independent wells as the experimental replicates.",
+      "narration": "Open reports/cells.csv for retained host-cell measurements and reports/wells.csv for well summaries. Keep both files with the saved settings. Check cell counts, condition labels and finite ratios before comparing experiments, and use independent wells as the experimental replicates.",
       "hold_after": 0.7,
       "focus": [
         1300,

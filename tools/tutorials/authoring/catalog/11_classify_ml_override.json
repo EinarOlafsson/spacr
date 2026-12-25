@@ -12,7 +12,7 @@
     "Review feature preparation, plate correction, validation, importance, output, plot, and runtime categories.",
     "Configure leakage-aware hyperparameter search and understand what Run will write."
   ],
-  "prerequisite": "Complete Measure so the project contains measurements/measurements.db, and define biologically valid control wells before fitting.",
+  "prerequisite": "Complete Measure so the project contains measurements/spacr.duckdb, and define biologically valid control wells before fitting.",
   "scenes": [
     {
       "narration": "Classify ML trains a classical machine-learning model on per-object measurements. The console reports database loading, filtering, plate correction, model fitting, validation metrics, feature importance, saved predictions, and errors.",
@@ -44,11 +44,11 @@
       "speech_text": "A I Settings controls response depth, automatic error explanations, optional Git Hub issue reporting, sign in, and the spacer aware system prompt."
     },
     {
-      "narration": "Drag the measured tutorial project into Classify ML. The drop handler resolves measurements/measurements.db, which describes 81,969 real cell crops; 6,598 are in column c1 and 6,487 are in column c2.",
+      "narration": "Drag the measured tutorial project into Classify ML. The drop handler resolves measurements/spacr.duckdb, which describes 81,969 real cell crops; 6,598 are in column c1 and 6,487 are in column c2.",
       "visual": "05_folder",
       "focus_key": "console",
       "hold_after": 0.45,
-      "speech_text": "Drag the measured tutorial project into Classify M L. The drop handler resolves measurements slash measurements dot D B, which describes eighty one thousand nine hundred sixty nine real cell crops. Six thousand five hundred ninety eight are in column C one, and six thousand four hundred eighty seven are in column C two."
+      "speech_text": "Drag the measured tutorial project into Classify M L. The drop handler resolves measurements slash spacr dot duck D B, which describes eighty one thousand nine hundred sixty nine real cell crops. Six thousand five hundred ninety eight are in column C one, and six thousand four hundred eighty seven are in column C two."
     },
     {
       "narration": "Essentials shows the database, control mapping, ER channel, and model family needed for a first feature-based classification run.",

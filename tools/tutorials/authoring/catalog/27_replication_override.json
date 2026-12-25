@@ -44,11 +44,11 @@
       "speech_text": "A I Settings controls assistant context, credentials, and optional error reporting. These preferences do not change vacuole assignment, parasite counts, filters, or statistics."
     },
     {
-      "narration": "Choose or drop the experiment root containing measurements slash measurements dot DB. The transferred experiment lacks independently validated vacuole identities, so this tutorial clearly uses a synthetic measurement database with explicit vacuole IDs while running the real spaCR backend.",
+      "narration": "Choose or drop the experiment root containing measurements slash spacr dot duckdb. The transferred experiment lacks independently validated vacuole identities, so this tutorial clearly uses a synthetic measurement database with explicit vacuole IDs while running the real spaCR backend.",
       "visual": "05_inputs",
       "focus_key": "inputs",
       "hold_after": 0.72,
-      "speech_text": "Choose or drop the experiment root containing measurements slash measurements dot D B. The transferred experiment lacks independently validated vacuole identities, so this tutorial clearly uses a synthetic measurement database with explicit vacuole I D's while running the real spacer backend."
+      "speech_text": "Choose or drop the experiment root containing measurements slash spacr dot duck D B. The transferred experiment lacks independently validated vacuole identities, so this tutorial clearly uses a synthetic measurement database with explicit vacuole I D's while running the real spacer backend."
     },
     {
       "narration": "Essentials exposes the assay source, vacuole assignment, condition map, object filters, replication scoring, output, and runtime controls needed for a first analysis.",

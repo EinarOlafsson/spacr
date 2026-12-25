@@ -9,14 +9,14 @@
   "host_app_key": "measure",
   "description": "Measure movement from tracked objects, inspect track filters, and save per-frame and per-well results.",
   "objectives": [
-    "Load a project containing tracked merged arrays.",
+    "Load a project containing tracked images.",
     "Choose mask planes, track filters and acquisition units.",
     "Run the analysis and find the movement tables and plots."
   ],
   "example_files": [
     "SYNTHETIC_motility_tracks.zip"
   ],
-  "prerequisite": "Complete a Timelapse run, or download and extract SYNTHETIC_motility_tracks.zip. Select the folder containing merged. The example has eight frames, nucleus intensity in channel 0, cell intensity in channel 1, tracked cell masks in plane 2 and nucleus masks in plane 3. It has no pathogen mask or physical calibration.",
+  "prerequisite": "Complete a Timelapse run, or download and extract SYNTHETIC_motility_tracks.zip. Select the project folder. The example has eight frames, nucleus intensity in channel 0, cell intensity in channel 1, tracked cell masks in plane 2 and nucleus masks in plane 3. It has no pathogen mask or physical calibration.",
   "scenes": [
     {
       "visual": "01_measure_host",
@@ -35,7 +35,7 @@
     },
     {
       "visual": "03_actual_setting_src",
-      "narration": "Extract the example and set Source to the folder containing merged. Choose cells as the tracked objects, nucleus channel zero and cell channel one. Leave the pathogen channel unset for this example.",
+      "narration": "Extract the example and set Source to the project folder. Choose cells as the tracked objects, nucleus channel zero and cell channel one. Leave the pathogen channel unset for this example.",
       "hold_after": 0.7
     },
     {
@@ -80,7 +80,7 @@
     },
     {
       "visual": "05_actual_finished",
-      "narration": "When the run finishes, open measurements, then measurements.db in the project folder. The selected table contains per-frame observations; its well_motility companion summarizes movement by well. Inspect the saved plots and their units before comparing conditions or exporting figures.",
+      "narration": "When the run finishes, open the measurements folder, then spacr.duckdb in the project folder. The selected table contains per-frame observations; its well_motility companion summarizes movement by well. Inspect the saved plots and their units before comparing conditions or exporting figures.",
       "hold_after": 0.7
     }
   ]

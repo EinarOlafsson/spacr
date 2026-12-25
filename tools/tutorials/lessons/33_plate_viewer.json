@@ -12,7 +12,7 @@
     "Choose a feature, aggregation and minimum object count.",
     "Inspect well details and export the current well grid."
   ],
-  "prerequisite": "Use Load test data in Plate Viewer for the downloadable example, or open your measured project’s measurements.db. The example contains 2,341 cells across four wells; use measurements spanning your own plate when assessing spatial patterns.",
+  "prerequisite": "Use Load test data in Plate Viewer for the downloadable example, or open your measured project’s spacr.duckdb. The example contains 2,341 cells across four wells; use measurements spanning your own plate when assessing spatial patterns.",
   "scenes": [
     {
       "visual": "01_graph_builder_host",

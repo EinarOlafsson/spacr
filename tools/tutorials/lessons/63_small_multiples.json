@@ -12,7 +12,7 @@
     "Choose shared, independent or grouped axis limits.",
     "Inspect filters and displayed groups, then add or remove a derived column."
   ],
-  "prerequisite": "Download the measurement example from the Annotate tutorial and work with a copy of measurements.db. This walkthrough uses its cell table, with 2,341 objects across four wells. Small Multiples displays plots; use Tabulate to export grouped CSV summaries.",
+  "prerequisite": "Download the measurement example from the Annotate tutorial and work with a copy of spacr.duckdb. This walkthrough uses its cell table, with 2,341 objects across four wells. Small Multiples displays plots; use Tabulate to export grouped CSV summaries.",
   "scenes": [
     {
       "visual": "01_graph_builder_host",
@@ -25,7 +25,7 @@
     },
     {
       "visual": "03_choose_real_measurements",
-      "narration": "Click Load table beside the Small Multiples heading. Open a copy of measurements.db and select cell. Check the table and its two thousand three hundred forty-one objects before assigning plot channels.",
+      "narration": "Click Load table beside the Small Multiples heading. Open a copy of spacr.duckdb and select cell. Check the table and its two thousand three hundred forty-one objects before assigning plot channels.",
       "hold_after": 0.7
     },
     {

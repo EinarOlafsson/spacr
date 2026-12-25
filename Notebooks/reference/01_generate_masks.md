@@ -4,7 +4,7 @@
 
 **Recommended use**: Use for static microscopy acquisitions before object measurement, cropping, annotation, or classification.
 
-**Primary outputs**: Per-object label images under `masks/` and merged image-mask arrays under `merged/`.
+**Primary outputs**: Per-object label images and the image fields, stored in the project's `images/` folder.
 
 ---
 
@@ -362,7 +362,7 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`mask_parallel`** *(optional)* — (bool) - Segment the prepared cell, nucleus and pathogen batches on several GPUs at once, one model process per GPU. Each batch goes to exactly one GPU, finished batches are kept and a rerun with the same settings resumes the rest. Masks match the single-GPU run. Needs two or more CUDA or ROCm GPUs and the Cellpose backend; not for timelapse or t_stack runs. With adjust_cells, adjusted cells are written to masks/adjusted_cell_mask_stack and the raw cell masks are kept. Default False. Default: `False`.
 - **`mask_gpu_indices`** *(optional)* — (str) - GPUs used when mask_parallel is on, as comma-separated numbers such as 0,1. Blank uses every GPU the process can see, which on a cluster means the GPUs allocated to the job; with fewer than two the run uses one device. Default blank. Default: `''`.
 - **`mask_workers_per_gpu`** *(optional)* — (int) - How many mask workers share each GPU. Above 1, Make Masks segments in that many processes per GPU, so one worker loads, normalises, filters and saves while another runs Cellpose and a single GPU stays busy. Without mask_parallel the first GPU is used, with it every GPU it selects. Workers share the card under the GPU memory governor; fewer start when memory within gpu_memory_fraction, less gpu_memory_margin_gb, cannot hold about 5 GB per worker. Each plate's GPU use is printed and written to gpu_utilisation.json. Not for timelapse or t_stack runs. Default 1. Default: `1`.
-- **`mask_inference_precision`** *(optional)* — (str) - Number format of the Cellpose network in Make Masks: auto, bf16 or fp32. auto keeps what the run always used: bfloat16 weights on a CUDA GPU, float32 on a CPU or a Mac. bf16 forces bfloat16 weights, which need less GPU memory and run faster on a card that supports them; fp32 forces float32 weights, which use about twice the GPU memory and can move a few mask pixels. Changing it changes the masks, so a resumed run refuses to mix the two. Default auto. Default: `'auto'`.
+- **`mask_inference_precision`** *(optional)* — (str) - Number format of the Cellpose network in Make Masks: auto, bf16 or fp32. auto keeps what the run always used: bfloat16 weights on a CUDA GPU, float32 on a CPU or a Mac. bf16 forces bfloat16 weights; fp32 forces float32 weights. The two do not give pixel-identical masks: matched objects overlap almost fully and object counts differ by under 0.2 %, and bf16 runs faster; see System requirements for the measured table. Changing it changes the masks, so a resumed run refuses to mix the two. Default auto. Default: `'auto'`.
 - **`gpu_deterministic`** *(optional)* — (bool) - Make every GPU segmentation repeatable: torch uses only deterministic algorithms, cuDNN is set to deterministic with benchmarking off, and CUBLAS_WORKSPACE_CONFIG is set to :4096:8 before the model is built. Two runs of the same data then give identical masks, where otherwise they can differ by an object. It is a little slower, and an operation without a deterministic version stops the run with an error naming this setting. It does not change the masks of a run that was already repeatable. Set it before the first model is built in the session. Default False. Default: `False`.
 - **`mask_eval_batch_size`** *(optional)* — (int or str) - How many 256-pixel tiles Cellpose passes through the network at once in Mask Generation and OPS. 'auto_vram' measures the GPU working memory and resolves the largest tile batch that fits, up to mask_eval_batch_cap, before segmentation. CPU and external backends use at most 8. Use 0 for one tile per resident field, or a positive number to fix the tile batch, which is then not lowered when GPU memory is short. The number can change the masks slightly (37 objects at 1, 36 at 8 in one field): compare wells run at one number. Resume keeps the recorded value. Default 'auto_vram'. Default: `'auto_vram'`.
 
@@ -553,4 +553,4 @@ Return to the notebook, configure inputs, and run its analysis cell only when re
 
 ## Outputs and next steps
 
-Per-object label images under `masks/` and merged image-mask arrays under `merged/`.
+Per-object label images and the image fields, stored in the project's `images/` folder.

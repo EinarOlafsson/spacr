@@ -160,7 +160,7 @@ class Module:
 _MODULE_LIST: Tuple[Module, ...] = (
     Module(
         key="mask",
-        summary="Segment cells / nuclei / pathogens with Cellpose and write merged stacks.",
+        summary="Segment cells / nuclei / pathogens with Cellpose and save the image fields with their masks in the project.",
         entry="spacr.core:preprocess_generate_masks",
         defaults="set_default_settings_preprocess_generate_masks",
         validate_key="mask",

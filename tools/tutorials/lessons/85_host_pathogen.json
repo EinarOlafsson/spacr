@@ -26,7 +26,7 @@
     },
     {
       "visual": "02_source",
-      "narration": "Everything the module reads comes through Source, which should point at the project holding measurements/measurements.db. It can also read a database directly, or combine several projects while keeping each one's identity separate.",
+      "narration": "Everything the module reads comes through Source, which should point at the project holding measurements/spacr.duckdb. It can also read a database directly, or combine several projects while keeping each one's identity separate.",
       "hold_after": 0.7
     },
     {
@@ -56,7 +56,7 @@
     },
     {
       "visual": "08_run",
-      "narration": "When the preview looks right, turn Live off and expand Actions if it is folded. Keep Save on and press Run. The console prints the output path when it finishes, and the results land in results/host_pathogen inside the first selected project.",
+      "narration": "When the preview looks right, turn Live off and expand Actions if it is folded. Keep Save on and press Run. The console prints the output path when it finishes, and the results land in reports/host_pathogen inside the first selected project.",
       "hold_after": 0.7
     },
     {

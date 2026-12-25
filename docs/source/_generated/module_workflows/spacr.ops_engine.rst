@@ -13,11 +13,11 @@ Inputs and outputs below include conditional alternatives. The guidance and hand
 **Inputs**
 
 * **Microscope images** — Source image folder; original files, supported vendor files or imported TIFFs.
-* **Aligned mosaic and coordinates** — The Write to folder or .npy file: the stitched stack. Tile coordinates are saved to the measurements.db named in Database only when that field is set.
+* **Aligned mosaic and coordinates** — The Write to folder or .npy file: the stitched stack. Tile coordinates are saved to the spacr.duckdb named in Database only when that field is set.
 
 **Outputs**
 
-* **Optical barcode assignments** — OPS destination measurements.db: per-well geometry, phenotype alignment, nuclei and barcode tables; optional per-cycle reads.
+* **Optical barcode assignments** — OPS destination spacr.duckdb: per-well geometry, phenotype alignment, nuclei and barcode tables; optional per-cycle reads.
   Relevant tables, depending on the route: ``ops_geometry``, ``ops_phenotype``, ``ops_objects``, ``ops_barcodes``, ``ops_reads``.
 
 **Before this module**

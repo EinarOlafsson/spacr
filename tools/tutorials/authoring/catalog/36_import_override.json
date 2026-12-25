@@ -12,7 +12,7 @@
     "Preview joins, units, conflicts, and editable column mappings without writing data.",
     "Save the reviewed mapping and create a traceable spaCR project in a new destination."
   ],
-  "prerequisite": "External microscopy images, one label-mask folder per available object class, and a CSV, TSV, Excel, Parquet, or SQLite measurement table.",
+  "prerequisite": "External microscopy images, one label-mask folder per available object class, and a CSV, TSV, Excel, or Parquet measurement table.",
   "scenes": [
     {
       "narration": "Import Project brings another laboratory's images, label masks, and measurements into a spaCR project without treating an inferred mapping as truth. Open it from Data and batch runs. The upper controls describe their inputs, the middle is an editable review, and the lower controls save that decision or start the separate import.",
@@ -30,12 +30,12 @@
       "speech_text": "Choose or drop the external image folder and select a new destination. This lesson uses two real two thousand by two thousand fields, each with four fluorescence channels. The source spacer arrays were decoded into neutral T I F F inputs only for the cross tool import demonstration; no synthetic pixels were created."
     },
     {
-      "narration": "A merged spaCR field can carry one label plane for each object class. Select a class, choose its folder, and click Add. Repeat for cell, nucleus, pathogen, and organelle masks. Every field must have every declared class; unmatched image or mask files are listed rather than guessed.",
+      "narration": "A spaCR field can carry one label plane for each object class. Select a class, choose its folder, and click Add. Repeat for cell, nucleus, pathogen, and organelle masks. Every field must have every declared class; unmatched image or mask files are listed rather than guessed.",
       "visual": "03_masks",
       "focus_key": "mask_entry",
       "click_key": "add",
       "hold_after": 0.74,
-      "speech_text": "A merged spacer field can carry one label plane for each object class. Select a class, choose its folder, and click Add. Repeat for cell, nucleus, pathogen, and organelle masks. Every field must have every declared class; unmatched image or mask files are listed rather than guessed."
+      "speech_text": "A spacer field can carry one label plane for each object class. Select a class, choose its folder, and click Add. Repeat for cell, nucleus, pathogen, and organelle masks. Every field must have every declared class; unmatched image or mask files are listed rather than guessed."
     },
     {
       "narration": "Add the real measurement CSV and declare 0.65 micrometres per pixel so square-micrometre areas can be converted correctly. The table intentionally contains a column named cell_area. Rename to the foreign prefix preserves that external value without silently replacing a spaCR feature. The original files remain read-only, and output goes to the new destination.",
@@ -90,19 +90,19 @@
       "speech_text": "The reviewed mapping is saved beside the isolated tutorial output. Load mapping restores the same decisions later. The destination must be new or belong to the same experiment; Import Project refuses a destination containing measurements from different fields before writing a file."
     },
     {
-      "narration": "After reviewing the images, four mask classes, join report, units, conflicts, and destination, click Import. This separate action converts image names, writes intensity and mask stacks, builds merged arrays with spaCR's native plane order, and creates the database and provenance records.",
+      "narration": "After reviewing the images, four mask classes, join report, units, conflicts, and destination, click Import. This separate action converts image names, writes intensity and mask stacks, builds image fields with spaCR's native plane order, and creates the database and provenance records.",
       "visual": "11_import",
       "focus_key": "actions",
       "click_key": "import",
       "hold_after": 0.78,
-      "speech_text": "After reviewing the images, four mask classes, join report, units, conflicts, and destination, click Import. This separate action converts image names, writes intensity and mask stacks, builds merged arrays with spacer's native plane order, and creates the database and provenance records."
+      "speech_text": "After reviewing the images, four mask classes, join report, units, conflicts, and destination, click Import. This separate action converts image names, writes intensity and mask stacks, builds image fields with spacer's native plane order, and creates the database and provenance records."
     },
     {
-      "narration": "The import completes with two fields, eight converted channel TIFFs, eight mask arrays, and two merged arrays containing four intensity planes followed by cell, nucleus, pathogen, and organelle labels. All 207 external rows are preserved in foreign_cell and a canonical convenience copy, while measurements.db and the applied mapping record which columns came from outside spaCR.",
+      "narration": "The import completes with two fields, eight converted channel TIFFs, eight mask arrays, and two image fields containing four intensity planes followed by cell, nucleus, pathogen, and organelle labels. All 207 external rows are preserved in foreign_cell and a canonical convenience copy, while spacr.duckdb and the applied mapping record which columns came from outside spaCR.",
       "visual": "12_result",
       "focus_key": "report",
       "hold_after": 0.9,
-      "speech_text": "The import completes with two fields, eight converted channel T I F F files, eight mask arrays, and two merged arrays containing four intensity planes followed by cell, nucleus, pathogen, and organelle labels. All two hundred seven external rows are preserved in foreign cell and a canonical convenience copy, while measurements dot D B and the applied mapping record which columns came from outside spacer."
+      "speech_text": "The import completes with two fields, eight converted channel T I F F files, eight mask arrays, and two image fields containing four intensity planes followed by cell, nucleus, pathogen, and organelle labels. All two hundred seven external rows are preserved in foreign cell and a canonical convenience copy, while spacr dot duck D B and the applied mapping record which columns came from outside spacer."
     }
   ]
 }

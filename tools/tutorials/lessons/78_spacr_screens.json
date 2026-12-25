@@ -24,7 +24,7 @@
     },
     {
       "visual": "module_mask",
-      "narration": "Everything starts with your microscope images. Open Mask from Home, choose the channels and a segmentation model, and check the preview before you run it. Mask finds the objects in every field and saves each field as a merged array, the image channels stacked with their label masks. Those merged arrays are what Measure opens next. The small counts database Mask leaves behind is only a tally, not yet a feature table.",
+      "narration": "Everything starts with your microscope images. Open Mask from Home, choose the channels and a segmentation model, and check the preview before you run it. Mask finds the objects in every field and saves each field in the project's images folder, the image channels together with their label masks. Those images are what Measure opens next. The small counts table Mask leaves behind is only a tally, not yet a feature table.",
       "hold_after": 0.7,
       "related_lessons": [
         "07_mask",
@@ -33,7 +33,7 @@
     },
     {
       "visual": "module_measure",
-      "narration": "Next, open Measure from Home and point it at the same project, with the image and mask channel indices set correctly. Measure reads each merged array, images and label planes together, and writes every cell, nucleus or parasite as a row in measurements.db. With crop saving on, the default, it also cuts a small PNG around each object, indexed in png_list. From here the story forks. Annotate shows those crops so you can label examples, and Classify learns from either the crops or the measured features, so keep object identities stable.",
+      "narration": "Next, open Measure from Home and point it at the same project, with the image and mask channel indices set correctly. Measure reads each field, images and label planes together, and writes every cell, nucleus or parasite as a row in the sealed spacr.duckdb of the measurements folder. With crop saving on, the default, it also cuts a small PNG around each object, indexed in png_list. From here the story forks. Annotate shows those crops so you can label examples, and Classify learns from either the crops or the measured features, so keep object identities stable.",
       "hold_after": 0.7,
       "related_lessons": [
         "07_mask",

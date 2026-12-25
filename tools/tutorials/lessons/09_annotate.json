@@ -8,12 +8,12 @@
   "section": "Core",
   "description": "Load example crops, choose an annotation column, label objects, adjust the view and prepare your labels for classification.",
   "objectives": [
-    "Load saved crops or stream crops from merged images.",
+    "Load saved crops or stream crops from the project images.",
     "Choose an annotation column, assign and clear labels, and save your changes.",
     "Adjust channel colours and review class counts and coverage.",
     "Find Agreement and the image and feature training routes."
   ],
-  "prerequisite": "Open Annotate from Home. Use Load test data and choose Load for the example crops and measurements database. For your own project, use the folder containing its measurements database and crops or merged images.",
+  "prerequisite": "Open Annotate from Home. Use Load test data and choose Load for the example crops and measurements database. For your own project, use the project folder containing its measurements database and its crops or images.",
   "scenes": [
     {
       "visual": "01_module",
@@ -39,7 +39,7 @@
         460,
         477
       ],
-      "narration": "Choose Stream when you want to read crops directly from merged images. Choose Load for already exported crops. We will use Load for this walkthrough.",
+      "narration": "Choose Stream when you want to read crops directly from the project images. Choose Load for already exported crops. We will use Load for this walkthrough.",
       "hold_after": 0.7
     },
     {
