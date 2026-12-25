@@ -7116,37 +7116,114 @@ def confidence_outputs(result: Mapping[str, Any], folder: str) -> Dict[str, Any]
     return metrics
 
 
+#: The column of ``barcodes_below_confidence_<plate>.parquet`` that records
+#: how many ``ops_barcodes`` rows its well kept when the calls were set
+#: aside; a well decoded again since then has another count, and its calls
+#: set aside earlier are not put back (item 1239).
+_KEPT_ROWS = "kept_rows_of_well"
+
+
+def _calls_set_aside(path: str, barcodes, plate: str):
+    """The calls an earlier confidence run set aside that still belong to their well.
+
+    :param path: ``barcodes_below_confidence_<plate>.parquet``.
+    :param barcodes: the current ``ops_barcodes`` rows.
+    :param plate: the plate.
+    :returns: the rows, with the columns of ``barcodes``; a well whose row
+        count in ``barcodes`` is not the count recorded with its calls, or
+        a call ``barcodes`` already holds, is left out.
+    """
+    from .tabular import read_table as read_file
+
+    earlier = read_file(path, canonicalise=False, report=None)
+    if not len(earlier) or _KEPT_ROWS not in earlier.columns:
+        return earlier.iloc[:0][[c for c in earlier.columns if c in barcodes.columns]]
+    here = barcodes[barcodes["plate"].astype(str) == str(plate)]
+    counts = here["well"].astype(str).value_counts()
+    same = np.array([int(counts.get(str(w), 0)) == int(n) for w, n in
+                     zip(earlier["well"], earlier[_KEPT_ROWS])], bool)
+    held = set(zip(here["well"].astype(str), here["object_id"].astype(np.int64)))
+    fresh = np.array([(str(w), int(o)) not in held for w, o in
+                      zip(earlier["well"], earlier["object_id"])], bool)
+    return earlier.loc[same & fresh, [c for c in earlier.columns
+                                      if c in barcodes.columns]]
+
+
 def _with_confidence(db: str, plate: str, table, minimum) -> Dict[str, Any]:
-    """Add ``genotype_confidence`` to ``ops_barcodes``, dropping calls below
-    ``minimum``.
+    """Add ``genotype_confidence`` to the plate's ``ops_barcodes`` rows, setting aside calls below ``minimum``.
+
+    Only the rows of ``plate`` change: other plates keep their confidence.
+    A call below ``minimum`` leaves ``ops_barcodes`` and is kept in
+    ``results/ops_decode_qc/barcodes_below_confidence_<plate>.parquet``; a
+    later run of the plate puts those calls back before it scores again, so
+    a plate scored one well at a time ends with the calls a run of every
+    well keeps (item 1239).
 
     :param db: the measurements database.
     :param plate: the plate.
     :param table: the confidence table: ``well``, ``object_id``,
         ``is_decoy``, ``genotype_confidence``.
     :param minimum: the lowest confidence kept, or None.
-    :returns: rows updated and rows dropped.
+    :returns: rows updated, rows set aside and the file they are kept in.
     """
+    import pandas as pd
+
     from .ops_store import read_table, row_count, write_table
+    from .tabular import write_table as write_file
 
     if row_count(db, "ops_barcodes") is None:
         return {"updated": 0, "dropped": 0}
     barcodes = read_table(db, "ops_barcodes")
+    aside = os.path.join(results_folder(db, "ops_decode_qc"),
+                         f"barcodes_below_confidence_{plate}.parquet")
+    if os.path.isfile(aside):
+        barcodes = pd.concat([barcodes, _calls_set_aside(aside, barcodes, plate)],
+                             ignore_index=True)
     real = table[~table["is_decoy"].astype(bool)][
         ["well", "object_id", "genotype_confidence"]].copy()
     real["plate"] = plate
-    barcodes = barcodes.drop(columns=[c for c in ("genotype_confidence",)
-                                      if c in barcodes.columns])
-    merged = barcodes.merge(real, on=["plate", "well", "object_id"], how="left")
-    dropped = 0
+    here = (barcodes["plate"].astype(str) == str(plate)).to_numpy()
+    others = barcodes[~here]
+    mine = barcodes[here].drop(columns=[c for c in ("genotype_confidence",)
+                                        if c in barcodes.columns])
+    mine = mine.merge(real, on=["plate", "well", "object_id"], how="left")
+    low = np.zeros(len(mine), bool)
     if minimum is not None:
-        low = (merged["plate"].astype(str) == str(plate)) & (
-            merged["genotype_confidence"] < float(minimum))
-        dropped = int(low.sum())
-        merged = merged[~low].reset_index(drop=True)
+        low = (mine["genotype_confidence"] < float(minimum)).to_numpy()
+    below = mine[low].reset_index(drop=True)
+    kept = mine.loc[~low, "well"].astype(str).value_counts()
+    below[_KEPT_ROWS] = [int(kept.get(str(w), 0)) for w in below["well"]]
+    if len(below) or os.path.isfile(aside):
+        write_file(below, aside, canonicalise=False)
+    merged = pd.concat([others, mine[~low]], ignore_index=True)
     write_table(db, "ops_barcodes", merged, if_exists="replace")
-    return {"updated": int(merged["genotype_confidence"].notna().sum()),
-            "dropped": dropped}
+    return {"updated": int(mine.loc[~low, "genotype_confidence"].notna().sum()),
+            "dropped": int(low.sum()),
+            "below_confidence": aside if len(below) else None}
+
+
+def _confidence_wells(db: str, plate: str, wells: Sequence[str]) -> List[str]:
+    """The wells the genotype confidence is fitted on: the run's and the plate's scored ones.
+
+    The confidence model is one fit over a plate, so a run of some wells
+    fits it again on them and on every well of the plate that an earlier
+    run scored (``genotype_confidence`` present in ``ops_barcodes``): a
+    plate scored one well at a time ends as a run of every well (item 1239).
+
+    :param db: the measurements database.
+    :param plate: the plate.
+    :param wells: the wells of the run.
+    :returns: the wells, sorted.
+    """
+    from .ops_store import _read_rows, row_count
+
+    chosen = {str(w) for w in wells}
+    if row_count(db, "ops_barcodes") is not None:
+        rows = _read_rows(db, "ops_barcodes", plate)
+        if rows is not None and "genotype_confidence" in rows.columns:
+            scored = rows.loc[rows["genotype_confidence"].notna(), "well"]
+            chosen |= {str(w) for w in scored.dropna().unique()}
+    return sorted(chosen)
 
 
 def false_call_outputs(result: Mapping[str, Any], cells, folder: str) -> Dict[str, Any]:
@@ -7222,13 +7299,17 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
     folder = results_folder(db, "ops_decode_qc")
     report: Dict[str, Any] = {}
     if _flag_or(settings, "ops_genotype_confidence"):
-        names = [os.path.join(results_folder(db), f"calls_{w}.parquet")
-                 for w in sorted(wells)]
-        present = [n for n in names if os.path.isfile(n)]
-        if not present:
-            raise ValueError("ops_genotype_confidence needs the per-call evidence "
-                             "the decode writes under results/ops_decode; decode "
-                             "with ops_decode_preset rule_a_s2 first")
+        scored = _confidence_wells(db, plate, wells)
+        names = {w: os.path.join(results_folder(db), f"calls_{w}.parquet")
+                 for w in scored}
+        missing = [w for w, n in names.items() if not os.path.isfile(n)]
+        if missing:
+            raise ValueError(f"ops_genotype_confidence needs the per-call evidence "
+                             f"the decode writes under results/ops_decode for every "
+                             f"well it scores; wells {missing} of plate {plate} have "
+                             f"none (calls_<well>.parquet). Decode them with "
+                             f"ops_decode_preset rule_a_s2 first")
+        present = list(names.values())
         calls = pd.concat([read_table(n, canonicalise=False, report=None) for n in present], ignore_index=True)
         result = genotype_confidence(
             calls, model=str(settings.get("ops_confidence_model") or "hist_gbm"),

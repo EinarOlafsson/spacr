@@ -279,3 +279,68 @@ def test_the_qc_settings_are_alpha_and_declared():
     assert ops_settings.OPS_DEFAULTS["ops_confidence_seed"] == ops_decode.CONFIDENCE_SEED
     rule = ops_decode.decode_rule({"ops_decode_qc": True})
     assert rule["active"] and rule["store_cache"] and rule["features"]
+
+
+def _confidence_plate(folder, calls, wells):
+    """``ops_barcodes`` of every well and the per-call evidence of ``wells``."""
+    folder.mkdir(exist_ok=True)
+    db = str(folder / "measurements.db")
+    evidence = ops_decode.results_folder(db)
+    for well, group in calls.groupby("well"):
+        if well in wells:
+            write_file(group, os.path.join(evidence, f"calls_{well}.parquet"),
+                       canonicalise=False)
+    real = calls[~calls["is_decoy"]]
+    write_table(db, "ops_barcodes", pd.DataFrame({
+        "plate": "P", "well": real["well"], "object_id": real["object_id"],
+        "barcode": "GUIDE", "quality": real["q_best"], "n_reads": real["n_reads"],
+        "n_agreeing": 1, "fraction": 1.0, "n_cycles": 6, "mapped_guide": "GUIDE"}))
+    return db
+
+
+def _barcodes(db):
+    return read_table(db, "ops_barcodes").sort_values(
+        ["well", "object_id"]).reset_index(drop=True)
+
+
+@pytest.mark.parametrize("minimum", [None, 0.6])
+def test_a_plate_scored_one_well_at_a_time_ends_as_the_run_of_every_well(tmp_path, minimum):
+    calls = _calls(np.random.default_rng(4))
+    settings = {"ops_genotype_confidence": True, "ops_confidence_min": minimum,
+                "ops_decoy_library_k": 4}
+    together = _confidence_plate(tmp_path / "together", calls, ("A1", "A2"))
+    ops_decode.run_decode_qc(together, "P", ["A1", "A2"], settings, ["GUIDE"])
+    apart = _confidence_plate(tmp_path / "apart", calls, ("A1", "A2"))
+    for well in ("A1", "A2"):
+        ops_decode.run_decode_qc(apart, "P", [well], settings, ["GUIDE"])
+    pd.testing.assert_frame_equal(_barcodes(apart), _barcodes(together))
+    assert _barcodes(apart)["genotype_confidence"].notna().all()
+
+
+def test_a_scored_well_without_its_evidence_is_refused_not_left_unscored(tmp_path):
+    calls = _calls(np.random.default_rng(4))
+    settings = {"ops_genotype_confidence": True, "ops_confidence_min": 0.6,
+                "ops_decoy_library_k": 4}
+    db = _confidence_plate(tmp_path / "plate", calls, ("A1", "A2"))
+    ops_decode.run_decode_qc(db, "P", ["A1"], settings, ["GUIDE"])
+    os.remove(os.path.join(ops_decode.results_folder(db), "calls_A1.parquet"))
+    with pytest.raises(ValueError, match="A1"):
+        ops_decode.run_decode_qc(db, "P", ["A2"], settings, ["GUIDE"])
+    partial = _confidence_plate(tmp_path / "partial", calls, ("A1",))
+    with pytest.raises(ValueError, match="A2"):
+        ops_decode.run_decode_qc(partial, "P", ["A1", "A2"], settings, ["GUIDE"])
+
+
+def test_scoring_one_plate_keeps_the_confidence_of_another(tmp_path):
+    calls = _calls(np.random.default_rng(4))
+    settings = {"ops_genotype_confidence": True, "ops_decoy_library_k": 4}
+    db = _confidence_plate(tmp_path / "plate", calls, ("A1", "A2"))
+    ops_decode.run_decode_qc(db, "P", ["A1", "A2"], settings, ["GUIDE"])
+    scored = _barcodes(db)
+    other = scored.assign(plate="Q", genotype_confidence=0.5)
+    write_table(db, "ops_barcodes", pd.concat([scored, other], ignore_index=True))
+    ops_decode.run_decode_qc(db, "P", ["A1", "A2"], settings, ["GUIDE"])
+    table = read_table(db, "ops_barcodes")
+    kept = table[table["plate"] == "P"].sort_values(["well", "object_id"]).reset_index(drop=True)
+    pd.testing.assert_series_equal(kept["genotype_confidence"], scored["genotype_confidence"])
+    assert (table.loc[table["plate"] == "Q", "genotype_confidence"] == 0.5).all()
