@@ -493,3 +493,19 @@ def test_foci_are_measured_only_when_named_and_alike_in_both_paths():
         alone = M.measure_foci(_masks(nuclei, cells)[role], image)
         np.testing.assert_array_equal(
             alone["channel_1_foci_count"], table[f"{role}_actin_foci_count"])
+
+
+def test_new_runs_have_no_skeleton_columns_unless_the_block_is_named():
+    """The defaults, 'profiling' and 'all' leave the skeleton out in both paths; a named block writes it."""
+    from spacr.ops_settings import ops_defaults
+    from spacr.settings import get_measure_crop_settings
+
+    assert not get_measure_crop_settings({})["profile_features"]
+    assert not ops_defaults({})["ops_ph_profile_features"]
+    nuclei, cells, image = _field()
+    for families, written in ((None, False), ("profiling", False), (["cytoskeleton"], True)):
+        ops = measure_phenotype_field(nuclei, cells, image, NAMES, profile_features=families)
+        classic = _classic(nuclei, cells, image, profile_features=families)["cell"]
+        for table in (ops, classic):
+            assert any("skeleton" in str(c) for c in table) is written
+    assert "cytoskeleton" not in M.profile_feature_families("all", True)

@@ -798,6 +798,9 @@ OPS_TO_MEASURE_KEYS: Dict[str, str] = {
 #: ``ops_ph_zernike`` on, so a family that adds no information to the
 #: clustering of known pairs and complexes is dropped by deleting its name.
 #: No code path reads it; it is the list for the documentation and the tests.
+#: A new run leaves ``cytoskeleton`` out: with feature definitions 2 it is an
+#: alpha block that marks bright ridges and is not a filament length (item
+#: 1252; the ridge filter of item 1264 replaces it).
 FINAL_RUN_FAMILIES_1008: Tuple[str, ...] = (
     "edge_intensity", "intensity_moments", "radial_distribution",
     "shape_extended", "texture_haralick", "texture_pftas", "texture_lbp",
@@ -2707,9 +2710,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Measure does with mahotas. They describe the shape of each object "
         "and slow measurement. Needs spacr[zernike]. Default False. Alpha.",
     "ops_ph_profile_features":
-        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (cell-only skeleton measurements using ops_ph_cytoskeleton_channels) and foci (number, area share and contrast of bright spots per channel). Empty measures exactly as before. Default None. Alpha.",
+        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (bright ridges of the cell in ops_ph_cytoskeleton_channels, not a filament length) and foci (number, area share and contrast of bright spots per channel). Empty measures exactly as before. Default None. Alpha.",
     "ops_ph_cytoskeleton_channels":
-        "(str, list or None) - Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
+        "(str, list or None) - Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features, which no preset selects. The block marks bright ridges: it misses most stress fibres and does not resolve single microtubules at 20X, so skeleton_length is not a filament length. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
     "ops_ph_profile_optional_families":
         "(bool, str, list or None) - The slow families that 'profiling' in "
         "ops_ph_profile_features also measures, as Measure's "

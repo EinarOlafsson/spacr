@@ -859,7 +859,10 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "spacr.measure._extended_regionprops_table",
         "It describes the histogram, NOT spatial texture; pixel positions are "
         "irrelevant to it, and exposure and offset do not change it. 0.0 for "
-        "a flat object. With feature_definitions 1 (and in rows without that "
+        "a flat object. The value does not drift with the object's size, but "
+        "small objects are noisy: the random error is 0.47 of the standard "
+        "deviation between cells at 200 pixels and 0.30 at 500 pixels, so it "
+        "is usable from about 200 pixels. With feature_definitions 1 (and in rows without that "
         "column) it is the entropy of the distinct pixel values, which on "
         "corrected float pixels equals log2 of the object's area.",
     ),
@@ -1538,12 +1541,14 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     ),
     "skeleton_length": PropertyInfo(
         "morphology",
-        "Total pixel count of the morphological skeleton of the thresholded "
-        "cytoskeleton signal inside the object — a proxy for filament length.",
+        "Pixel count of the skeleton of this channel's bright ridges inside "
+        "the cell (alpha). Not a filament length.",
         "px (pixels; an unspaced skeleton pixel count)",
         "skimage.morphology.skeletonize + regionprops area sum in "
         "spacr.measure._analyze_cytoskeleton",
-        "Written for the cell when profile_features names cytoskeleton. "
+        "Written for the cell when profile_features names cytoskeleton; no "
+        "preset does. It misses most stress fibres in phalloidin images and "
+        "does not resolve single microtubules at 20X. "
         "A filament pixel is brighter than the local mean of the cell (35 px "
         "window) by more than the cell's 90th percentile less its median. "
         "Skeleton pieces shorter than 8 px are left out as noise. "
@@ -1556,7 +1561,7 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     "skeleton_branch_points": PropertyInfo(
         "morphology",
         "Number of skeleton pixels with 3 or more skeleton neighbours — a "
-        "count of filament branch points.",
+        "count of branch points of the bright ridges (alpha).",
         "count",
         "8-neighbour convolution of the skeleton in "
         "spacr.measure._analyze_cytoskeleton",

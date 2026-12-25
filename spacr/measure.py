@@ -880,7 +880,12 @@ def _skeleton_rows(array, mask, channel, *, object_support=True,
 
 def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
                          feature_definitions=None):
-    """Measure skeleton length and branch points in each cell and selected channel.
+    """Skeleton of the bright ridges in each cell and selected channel (alpha).
+
+    The skeleton marks bright ridges. In phalloidin images it misses most
+    stress fibres, and at 20X it does not resolve single microtubules, so
+    ``skeleton_length`` is not a filament length. No preset of
+    ``profile_features`` selects it; a list has to name ``cytoskeleton``.
 
     :param labels: Two-dimensional cell label mask; zero is background.
     :param image: Intensity image with channels last, or a single 2-D plane.
