@@ -4321,6 +4321,35 @@ class Store:
                     raise
         return 0
 
+    def _base_table(self, table: str) -> str:
+        """The stored table a ``<table>_labeled`` view reads; ``table`` otherwise."""
+        base = table[:-len("_labeled")] if table.endswith("_labeled") else table
+        return base if self._labeled.get(base) == table else table
+
+    def _page_sort(self, table: str) -> List[str]:
+        """The columns that order the rows of ``table`` within a well, ties broken.
+
+        A keyset page continues after the last key, so rows that share a key
+        would be skipped at a page boundary. A crop table holds several crops
+        of one object and a table stored without a sort order promises
+        nothing, so their identity columns follow the stored sort keys.
+
+        :param table: the table.
+        :returns: the sort columns; empty when the table has none.
+        """
+        present = self._columns(table)
+        info = self._tables[table]
+        stored = [c for c in (info.get("sort_by") or []) if c in present]
+        keys = [c for c in (info.get("key_columns") or []) if c in present]
+        sort = stored or [c for c in ("object_key",) if c in present] or keys[:1]
+        if not sort:
+            return []
+        identity = _identity(self._base_table(table))
+        ties = ["timeID", *(() if stored else keys),
+                *([identity] if identity else [])]
+        return list(dict.fromkeys([*sort, *(
+            c for c in ties if c in present and c not in ("plate", "well"))]))
+
     @_tolerant
     def page(self, table: str, *, columns=None, where=None, order_by=None,
              after=None, limit: int = 200):
@@ -4356,11 +4385,8 @@ class Store:
                 "page needs a spaCR store; read an older project with "
                 "query()"))
         present = self._columns(table)
-        sort = [c for c in (self._tables[table].get("sort_by") or [])
-                if c in present] or [c for c in ("object_key",)
-                                     if c in present] or [
-            c for c in (self._tables[table].get("key_columns") or [])
-            if c in present][:1]
+        stored = self._base_table(table)
+        sort = self._page_sort(table)
         if not sort:
             raise StoreError(_message(
                 "{table} has no sort key to page by", table=table))
@@ -4377,7 +4403,7 @@ class Store:
         limit = max(int(limit), 0)
         if order_by is None:
             wells = sorted({(f["plate"], f["well"]) for f in self._files
-                            if f["table_name"] == table
+                            if f["table_name"] == stored
                             and f["kind"] in _DATA_KINDS})
             start, resume = 0, None
             if after is not None:

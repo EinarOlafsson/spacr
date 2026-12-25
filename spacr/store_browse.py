@@ -206,6 +206,7 @@ class StoreDb:
             self.kind = "duckdb"
         #: A short description of the most recent read, for tests and reports.
         self.last_sql: str = ""
+        self._edits = self.store._edit_state
         self._tables: Optional[List[str]] = None
         self._row_keys: Dict[str, Tuple[str, List[str]]] = {}
         self._types: Dict[str, Dict[str, str]] = {}
@@ -236,9 +237,10 @@ class StoreDb:
             and schema were dropped.
         """
         current = _store.shared(self.path)
-        if current is self.store:
+        edits = self._edit_stamp(current)
+        if current is self.store and edits == self._edits:
             return False
-        self.store = current
+        self.store, self._edits = current, edits
         self._tables = None
         self._row_keys.clear()
         self._types.clear()
@@ -247,6 +249,14 @@ class StoreDb:
             self._pages.clear()
             self._cursors.clear()
         return True
+
+    @staticmethod
+    def _edit_stamp(store) -> Any:
+        """What changes when an edit is recorded, with ``store``'s label views rebuilt."""
+        if store.legacy:
+            return None
+        store._labels()
+        return store._edit_state
 
     def _twin(self):
         """A twin of the shared store for the calling thread, held as active."""
@@ -392,9 +402,9 @@ class StoreDb:
         if self.kind != "store":
             return []
         present = set(self.columns(table))
-        info = self.store._tables.get(table, {})
-        sort = [c for c in (info.get("sort_by") or []) if c in present] or [
-            c for c in ("object_key",) if c in present]
+        if table not in self.store._tables:
+            return [c for c in ("plate", "well") if c in present]
+        sort = self.store._page_sort(table)
         return [c for c in ("plate", "well", *sort) if c in present]
 
     def default_columns(self, table: str) -> Optional[List[str]]:
@@ -857,14 +867,40 @@ class StoreDb:
         if len(names) != len(key):
             raise _store.StoreError("that row's key is incomplete; reload")
         row = dict(zip(names, key))
-        row.update({"table": table, "column": column, "value": value,
+        stored = self.store._base_table(table)
+        identity = _store._identity(stored)
+        if identity in row:
+            row["key"] = row[identity]
+        row.update({"table": stored, "column": column, "value": value,
                     "op": "clear" if value is None else "set"})
         try:
             author = getpass.getuser()
         except (KeyError, OSError):
             author = "unknown"
-        return int(_store.edit(self.path, [row], kind="browser",
-                               author=author, source="browser"))
+        written = int(_store.edit(self.path, [row], kind="browser",
+                                  author=author, source="browser"))
+        if not written:
+            raise _store.StoreError("that row's key is incomplete; reload")
+        return written
+
+    def _has_edit(self, table: str, column: str, key: Sequence[Any]) -> bool:
+        """Whether the edit log holds an edit of one cell.
+
+        :param table: a store table.
+        :param column: the column.
+        :param key: the row's key, as :meth:`chunk` returned it.
+        :returns: True when an edit of that cell was recorded before.
+        """
+        if self.kind != "store":
+            return False
+        row = dict(zip(self.key_columns(table), key))
+        stored = self.store._base_table(table)
+        with _store.open(self.path, verify="none") as opened:
+            log = opened.edits(latest=False, table=stored, column=column)
+        identity = _store._identity(stored)
+        if identity in row:
+            return str(row[identity]) in set(log["key"])
+        return row.get("object_key") in set(log["object_key"])
 
     def _execute(self, con, sql: str, params: Sequence = ()):
         """Run one statement on an older file's connection, remembering it."""

@@ -2121,6 +2121,13 @@ class DbBrowserScreen(LinkedView, QWidget):
         self._raw_edit.clear()
         self.refresh()
 
+    def _declared_type(self, column: str) -> str:
+        """The declared type of a column, with a store's text type named ``TEXT``."""
+        declared = str(self._db.column_types(self._table).get(column) or "")
+        if self._db.is_store() and "string" in declared.lower():
+            return "TEXT"
+        return declared
+
     def _collect_filter(self) -> Tuple[Optional[str], tuple, str]:
         """Return ``(where, params, human_label)`` from the filter widgets."""
         if self._raw_toggle.isChecked():
@@ -2133,6 +2140,9 @@ class DbBrowserScreen(LinkedView, QWidget):
         if nargs and not value.strip():
             return None, (), ""
         where, params = build_where(column, op, value, self._all_columns)
+        if op in ("=", "!=") and column_affinity(
+                self._declared_type(column)) == "TEXT":
+            params = (value,)
         label = f"{column} {op}" + (f" {value}" if nargs else "")
         return where, params, label
 
@@ -2356,11 +2366,12 @@ class DbBrowserScreen(LinkedView, QWidget):
                 f"{self._table!r}.", error=True)
             return False
         try:
-            value = coerce_for_column(text, types[column], column)
+            value = coerce_for_column(text, self._declared_type(column), column)
         except ValueError as e:
             self._set_status(f"Edit refused: {e}", error=True)
             return False
-        if value == self._model.value(row, column):
+        if (value == self._model.value(row, column)
+                and not self._db._has_edit(self._table, column, key)):
             self._set_status(f"{column} is already that value — nothing "
                              f"written.")
             return True
