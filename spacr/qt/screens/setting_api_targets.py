@@ -1026,7 +1026,7 @@ SETTING_API_TARGETS = {
     'ops_fusion_blocks': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_genotype_auto': ('spacr.ops_decode', 'decode_rule', True),
     'ops_genotype_confidence': ('spacr.ops_decode', 'run_decode_qc', True),
-    'ops_genotype_table': ('spacr.crops', 'cut_project_crops', True),
+    'ops_genotype_table': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_gpu': ('spacr.ops_engine', 'run_ops', True),
     'ops_gpu_admission': ('spacr.ops_engine', 'run_ops', True),
     'ops_gpu_idle_checks': ('spacr.gpu_admission', 'admission_from_settings', True),

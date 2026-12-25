@@ -177,7 +177,7 @@ def test_a_shading_reference_image_is_normalised_and_applied(tmp_path):
     truth = np.full((H, W, 2), 500.0, dtype=np.float32)
     flat = shading / shading.mean()
     raw = (truth * flat[..., None] + 100.0).astype(np.float32)
-    np.testing.assert_allclose(_correct(model, raw), truth, rtol=1e-4)
+    np.testing.assert_allclose(_correct(model, raw), truth + 100.0, rtol=1e-4)
 
 
 def test_an_unknown_file_kind_is_refused(tmp_path):

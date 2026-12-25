@@ -164,8 +164,8 @@ def test_corrected_pixels_equal_ops_correct_field(tmp_path):
     expected = F.correct_field(stack[..., :1], planes, {"DAPI": OFFSET}, ["DAPI"])
     assert corrected.dtype == np.float32
     assert np.array_equal(corrected[..., 0], expected[..., 0])
-    gain = (1.0 / item.flatfield[1]).astype(np.float32)
-    assert np.array_equal(corrected[..., 1], (stack[..., 1] - np.float32(0.0)) * gain)
+    other = F.correct_field(stack[..., 1:], {"x": item.flatfield[1]}, {"x": item.dark[1]}, ["x"])
+    assert np.array_equal(corrected[..., 1], other[..., 0])
     window = item.correct_window(stack[40:90, 200:280], [0, 1], y0=40, x0=200)
     assert np.array_equal(window, corrected[40:90, 200:280])
 
@@ -249,9 +249,10 @@ def test_default_estimators_are_untouched(tmp_path):
     stack = np.load(sorted(glob.glob(os.path.join(src, "*.npy")))[0])[..., :2].astype(np.float32)
     context = types.SimpleNamespace(file_name="plateX_A01_1_1.npy", channels=[0, 1])
     corrected = ill.IlluminationCorrector(model, verbose=False)(stack.copy(), context)
-    gains = np.stack([1.0 / item.flatfield[0], 1.0 / item.flatfield[1]], -1).astype(np.float32)
-    assert np.array_equal(corrected, (stack - np.float32(5.0)) * gains)
-    assert not np.any(item._restore_stack([0, 1]))
+    expected = F.correct_field(stack, {0: item.flatfield[0], 1: item.flatfield[1]},
+                               {0: np.float32(5.0), 1: np.float32(5.0)}, [0, 1])
+    assert np.array_equal(corrected, expected)
+    assert item._restore_stack([0, 1]).tolist() == [5.0, 5.0]
 
 
 def test_the_defaults_keep_the_polynomial_and_add_only_alpha_keys():

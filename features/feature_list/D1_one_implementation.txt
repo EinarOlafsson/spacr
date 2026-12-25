@@ -157,6 +157,19 @@ every changed caller and checks the old reader body is gone):
      float32 pixels). Measure's estimator (illumination.estimate_illumination)
      and diameter._illumination (background subtraction) are not the OPS
      estimator and stay.
+     Train 1628 (port 3) routes the rest of the classic correction and the
+     shared steps of the estimate to the OPS owner: IlluminationField.
+     correct_field and correct_window (every field kind, not only the
+     nuclear one), the Measure hook IlluminationCorrector and the crop
+     windows of embedding_profiles.write_crop_shard correct with
+     ops_flatfield.correct_field, (I - b) / flat + b; the estimate bins with
+     ops_flatfield.field_blocks and the 'smooth' estimator reads its map at
+     every pixel with ops_flatfield.flat_to_field ('block_centre'). The
+     polynomial trimmed fit, the mean-1 normalisation and the floor stay
+     classic policy (another estimator). gain_stack, dark_stack,
+     _offset_stack and _restore_stack stay as aliases for callers.
+     validate_illumination keeps 1 / flat on relative profiles (a QC
+     ratio, not a correction). No ops_* code changed.
  10. Crop reading: owner spacr.ops_run_infra._decode_crop. ops_engine.
      _ph_read_crop (OPS, byte-identical: the same TiffFile calls) and
      gene_class_images.read_shard_crop (keeps its fd cache, returns the
@@ -278,6 +291,25 @@ RELEASE NOTES (train 1613 additions)
     (for example .dat) now raises spacr.tabular.TabularFormatError instead of
     being read with a guessed separator; a .txt is still sniffed (by pandas).
   - spacr.checkpoint.file_hash replaces the phase-1 spacr.file_hash module.
+
+RELEASE NOTES (train 1628, illumination bug fix outside OPS)
+  - Bug fix: the classic illumination correction (Measure with
+    illumination_correction, Make Masks preprocessing, crop windows for
+    embedding profiles) subtracted the camera dark offset and did not add
+    it back, so a non-zero illumination_dark lowered every corrected pixel
+    by that offset and set the background to 0. It now uses the OPS
+    correction, (observed - dark) / flat + dark, so the background keeps
+    its level and the same map gives the same float32 pixels in OPS and
+    the classic modules. With illumination_dark 0 (the default) the
+    values are unchanged apart from float32 rounding (division instead of
+    multiplication by 1 / flat). Estimated fields are binned with the OPS
+    block means (float32) and the 'smooth' estimator upsamples with the
+    OPS block-centre lookup, so a re-estimated model can differ in the
+    last float32 digits. The same holds for vendor flat-field profiles
+    (Harmony, shading references) and for the channels of a
+    'nuclear_median' model other than the nuclear one; a vendor spatial
+    background is still subtracted and not added back. OPS and PERISCOPE
+    output is unchanged.
 
 OPEN
   - The Help search index (spacr/qt/help_api_index.py) is generated from the

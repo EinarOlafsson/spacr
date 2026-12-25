@@ -96,9 +96,9 @@ def test_the_flat_field_divides_the_window(tmp_path, monkeypatch):
     import spacr.illumination as illumination
 
     merged = _plate(tmp_path)
-    stub = types.SimpleNamespace(
-        gain_stack=lambda channels: np.full((64, 64, len(channels)), 2.0, np.float32),
-        _offset_stack=lambda channels: np.full((64, 64, len(channels)), 100.0, np.float32))
+    stub = illumination.IlluminationField(
+        plate="Wk%5F1", channels=(0, 1, 2), flatfield=np.full((3, 64, 64), 0.5, np.float32),
+        dark=np.full(3, 100.0, np.float32), n_fields=1, estimator="polynomial", degree=0, bin_size=1)
     seen = {}
 
     def load(path):
@@ -111,7 +111,7 @@ def test_the_flat_field_divides_the_window(tmp_path, monkeypatch):
                                illumination="model.npz")
     assert seen == {"path": "model.npz", "key": "Wk%5F1"}
     image = _read(info)[0][0]
-    expected = np.clip(np.rint((_field(0)[6:22, 6:22, :3] - 100.0) * 2.0), 0, 65535)
+    expected = np.clip(np.rint((_field(0)[6:22, 6:22, :3] - 100.0) / 0.5 + 100.0), 0, 65535)
     np.testing.assert_array_equal(image, expected.astype(np.uint16))
 
 

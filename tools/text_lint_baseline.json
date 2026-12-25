@@ -2,7 +2,7 @@
  "about": "Violations of docs/STYLE_USER_TEXT.md present when tools/text_lint.py was introduced. Keys are file|surface|rule|sentence-hash; values are occurrence counts. Counts may only fall: after removing a violation run python tools/text_lint.py --update-baseline.",
  "by_rule": {
   "banned-word": 505,
-  "bold-opener": 502,
+  "bold-opener": 501,
   "exclamation": 4,
   "first-person": 12,
   "idiom": 32,
@@ -10,14 +10,14 @@
   "second-person": 559
  },
  "by_surface": {
-  "api": 1084,
+  "api": 1083,
   "cli": 9,
   "docs": 232,
   "errors": 88,
   "qt": 321,
   "settings": 6
  },
- "total": 1740,
+ "total": 1739,
  "violations": {
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|2bafe93918ae": 1,
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|a34b706143c1": 1,
@@ -460,7 +460,6 @@
   "spacr/hyperparam.py|errors|second-person|d6b0f0621bc9": 1,
   "spacr/illumination.py|api|bold-opener|070f688eeef1": 1,
   "spacr/illumination.py|api|bold-opener|3a5f3e862cfe": 1,
-  "spacr/illumination.py|api|bold-opener|960423580926": 1,
   "spacr/illumination.py|api|idiom|caf0b72c2522": 1,
   "spacr/illumination.py|api|second-person|1ae37f69e4f4": 2,
   "spacr/illumination.py|api|second-person|f2d6105bacc9": 1,

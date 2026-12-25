@@ -228,7 +228,8 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
     centroid in the ``cell`` label plane is read from
     ``merged/<plate>_<well>_<site>_1.npy`` (zero padded past the edge). With
     ``illumination`` the plate's flat field is applied as Measure applies
-    it: ``rint((window - offset) * gain)``, clipped to uint16 and the
+    it, the OPS correction: ``rint((window - offset) / flat + offset)``
+    (:meth:`spacr.illumination.IlluminationField.correct_window`), clipped to uint16 and the
     clipped pixels counted. ``mask_flags`` adds the bit mask of
     :data:`MASK_BITS`. The windows go through
     :class:`spacr.crop_store.CropPoolWriter` into
@@ -258,15 +259,11 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
         cells = cells[cells['well'].isin(list(only_wells))].reset_index(drop=True)
     channels = [int(c) for c in channels]
     key = _field_key(plate)
-    gain = dark = None
+    flat = None
     if illumination:
         from .illumination import load_illumination_model
 
-        field = load_illumination_model(os.fspath(illumination)).field_for(key)
-        gain = field.gain_stack(channels)
-        dark = np.broadcast_to(field._offset_stack(channels), gain.shape)
-        restore = (field._restore_stack(channels) if hasattr(field, '_restore_stack')
-                   else np.zeros(len(channels), np.float32))
+        flat = load_illumination_model(os.fspath(illumination)).field_for(key)
     n, k = len(cells), len(channels)
     geometry = crop_store.CropGeometry(box='window', size=(int(size), int(size)), edge='pad',
                                        mask='flags', channels=tuple(channels))
@@ -274,7 +271,7 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
     folder.mkdir(parents=True, exist_ok=True)
     attributes = {'size': int(size), 'channels_used': channels, 'mask_flags': bool(mask_flags),
                   'mask_bits': {str(b): t for b, t in MASK_BITS.items()},
-                  'illumination': 'gain_offset' if gain is not None else 'none',
+                  'illumination': 'gain_offset' if flat is not None else 'none',
                   'window': 'raw windows centred on the cell centroid'}
     writers: Dict[str, Any] = {}
     for well in cells['well'].drop_duplicates():
@@ -304,18 +301,8 @@ def write_crop_shard(merged: Any, cells: pd.DataFrame, out: Any, *, plate: str,
             got = cut[label]
             y0, y1, x0, x1 = got['bbox_y0'], got['bbox_y1'], got['bbox_x0'], got['bbox_x1']
             window = got['pixels'].transpose(1, 2, 0).astype(np.float32)
-            sy0, sy1, sx0, sx1 = max(y0, 0), min(y1, height), max(x0, 0), min(x1, width)
-            if gain is not None:
-                g = np.ones((size, size, k), np.float32)
-                d = np.zeros((size, size, k), np.float32)
-                g[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = gain[sy0:sy1, sx0:sx1]
-                d[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = dark[sy0:sy1, sx0:sx1]
-                if np.any(restore):
-                    r = np.zeros((size, size, k), np.float32)
-                    r[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = restore
-                    window = np.rint((window - d) * g + r)
-                else:
-                    window = np.rint((window - d) * g)
+            if flat is not None:
+                window = np.rint(flat.correct_window(window, channels, y0=y0, x0=x0))
             clipped = int((window > 65535).sum())
             bits = got['mask'].astype(np.uint8) if mask_flags else (got['mask'] & 1).astype(np.uint8)
             pixels = np.clip(window, 0, 65535).astype(np.uint16)

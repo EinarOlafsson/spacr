@@ -94,8 +94,7 @@ def test_a_single_channel_window_stays_two_dimensional():
     corrected = item.correct_window(image[8:24, 8:40], [2], y0=8, x0=8)
 
     assert corrected.shape == (16, 32)
-    expected = (image[8:24, 8:40] - np.float32(20.0)) * (
-        np.float32(1.0) / _flat(1)[8:24, 8:40])
+    expected = (image[8:24, 8:40] - np.float32(20.0)) / _flat(1)[8:24, 8:40] + np.float32(20.0)
     np.testing.assert_allclose(corrected, expected, rtol=1e-6)
 
 

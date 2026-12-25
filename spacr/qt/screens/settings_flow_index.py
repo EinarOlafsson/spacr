@@ -1886,7 +1886,6 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_read_mismatches',
     'ops_read_mode',
     'ops_read_neighbour_discount',
-    'ops_read_neighbour_discount_applied',
     'ops_read_neighbour_reach',
     'ops_read_threshold',
     'ops_recomb_min_quality',

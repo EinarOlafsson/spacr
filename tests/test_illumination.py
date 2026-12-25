@@ -515,14 +515,17 @@ def test_an_integer_overflow_is_rescaled_not_clipped(capsys):
 
 
 def test_clipping_below_zero_is_counted_and_reported(capsys):
-    """A dark offset above a pixel leaves a negative an unsigned dtype cannot hold."""
-    model = hand_model([np.full((1, 3), 1.0, np.float32)], dark=100.0)
+    """A pixel far enough below the dark offset leaves a negative an unsigned dtype cannot hold.
+
+    (40 - 100) / 0.5 + 100 is -20 (train 1628: the offset is added back).
+    """
+    model = hand_model([np.full((1, 3), 0.5, np.float32)], dark=100.0)
     corrector = ill.IlluminationCorrector(model)
     array = np.array([[40, 0, 300]], dtype=np.uint16)[..., None]
 
     result = corrector(array, context(channels=[0]))
 
-    assert result[..., 0].tolist() == [[0, 0, 200]]
+    assert result[..., 0].tolist() == [[0, 0, 500]]
     # 40 was signal and is now zero: counted. 0 was already zero: not.
     assert corrector.stats['clipped_pixels'] == 1
     assert corrector.stats['clipped_fields'] == 1
@@ -534,7 +537,7 @@ def test_clipping_below_zero_is_counted_and_reported(capsys):
 
 def test_clipping_warnings_are_rate_limited_but_the_total_is_not(capsys):
     """One line per field over 384 wells is noise; a wrong total is a lie."""
-    model = hand_model([np.full((1, 1), 1.0, np.float32)], dark=100.0)
+    model = hand_model([np.full((1, 1), 0.5, np.float32)], dark=100.0)
     corrector = ill.IlluminationCorrector(model)
     array = np.array([[40]], dtype=np.uint16)[..., None]
     for index in range(12):
@@ -560,15 +563,15 @@ def test_a_float_stack_keeps_its_float_dtype_and_is_never_clipped():
     assert corrector.stats['clipped_pixels'] == 0
 
 
-def test_a_dark_offset_is_subtracted_before_the_gain_is_applied():
-    """(observed - dark) / flat, in that order -- the model in the docstring."""
+def test_a_dark_offset_is_subtracted_before_the_flat_divides_and_added_back():
+    """(observed - dark) / flat + dark, the OPS correction (train 1628)."""
     model = hand_model([np.full((1, 2), 0.5, np.float32)], dark=100.0)
     corrector = ill.IlluminationCorrector(model)
     array = np.array([[300, 1100]], dtype=np.uint16)[..., None]
 
     result = corrector(array, context(channels=[0]))
 
-    assert result[..., 0].tolist() == [[400, 2000]]
+    assert result[..., 0].tolist() == [[500, 2100]]
 
 
 def test_the_hook_contract_is_satisfied_end_to_end(tmp_path):

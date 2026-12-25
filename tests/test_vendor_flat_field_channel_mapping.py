@@ -43,7 +43,7 @@ def test_reordered_channels_keep_their_own_gain_and_spatial_background(tmp_path)
     raw = np.stack([truth[..., i] * gains[j] + backgrounds[j] + 3
                     for i, j in enumerate((1, 0))], axis=-1).astype(np.float32)
     before = raw.copy()
-    np.testing.assert_allclose(correct(model, raw, [0, 1]), truth, rtol=1e-6)
+    np.testing.assert_allclose(correct(model, raw, [0, 1]), truth + 3, rtol=1e-6)
     np.testing.assert_array_equal(raw, before)
     assert model.meta['vendor_channel_map'] == {'0': 2, '1': 1}
     assert model.meta['vendor_channel_map_explicit'] is True
@@ -80,7 +80,7 @@ def test_reference_image_planes_are_one_based_and_reordered(tmp_path):
     model = ill._vendor_illumination(path, [0, 2], channel_map='0:2,2:1', dark=5, verbose=False)
     truth = np.full((5, 7, 2), 400, dtype=np.float32)
     raw = np.stack([400 * planes[j] / planes[j].mean() + 5 for j in (1, 0)], axis=-1)
-    np.testing.assert_allclose(correct(model, raw, [0, 2]), truth, rtol=1e-6)
+    np.testing.assert_allclose(correct(model, raw, [0, 2]), truth + 5, rtol=1e-6)
 
 
 def test_single_reference_broadcast_stays_default_but_explicit_invalid_plane_fails(tmp_path):

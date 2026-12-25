@@ -30,9 +30,13 @@ Per channel, per plate::
 1 -- the plate's overall intensity level is preserved, so a corrected number
 stays on the same scale as an uncorrected one and only its *position
 dependence* is removed. ``dark`` is the additive camera offset. The
-correction the hook applies is::
+correction the hook applies is the OPS one
+(:func:`spacr.ops_flatfield.correct_field`, train 1628)::
 
-    corrected = (observed - dark) / flat
+    corrected = (observed - dark) / flat + dark
+
+so a corrected pixel stays on the camera's scale and the background keeps
+its level. A vendor profile's spatial darkfield is subtracted before.
 
 What is estimated, and why
 --------------------------
@@ -320,10 +324,10 @@ class IlluminationField:
         stack*, i.e. exactly the values in ``settings['channels']``.
     :param flatfield: ``(C, Y, X)`` float32 multiplicative field, normalised so
         each channel's mean is 1.0. ``corrected = (observed - dark) /
-        flatfield``.
-    :param dark: per-channel additive offset subtracted before dividing. Zero
-        unless the user supplied a measured camera offset -- see the module
-        docstring for why it is not estimated.
+        flatfield + dark``, the OPS correction.
+    :param dark: per-channel additive offset subtracted before dividing and
+        added back after. Zero unless the user supplied a measured camera
+        offset -- see the module docstring for why it is not estimated.
     :param n_fields: how many fields the estimate was made from.
     :param estimator: ``'polynomial'`` or ``'smooth'``.
     :param degree: polynomial degree, or 0 for the smooth estimator.
@@ -412,17 +416,52 @@ class IlluminationField:
                 + scalars)
 
     def _restore_stack(self, channels: Sequence[int]) -> np.ndarray:
-        """``(C,)`` offsets added back after dividing; none for this field."""
-        return np.zeros(len(list(channels)), dtype=np.float32)
+        """``(C,)`` offsets added back after dividing: :meth:`dark_stack` (train 1628)."""
+        return self.dark_stack(channels)
+
+    def _corrected(self, array, channels: Sequence[int], rows: slice = slice(None),
+                   cols: slice = slice(None)) -> np.ndarray:
+        """``array`` corrected with the maps at ``rows``, ``cols``, by the OPS correction.
+
+        :param array: ``(..., Y, X, C)`` intensities.
+        :param channels: the merged-stack channel of each plane.
+        :param rows: the rows of the field ``array`` covers.
+        :param cols: the columns of the field ``array`` covers.
+        :returns: float32, in ``array``'s shape.
+        """
+        from .ops_flatfield import correct_field
+
+        channels = [int(c) for c in channels]
+        positions = [self.index_of(c) for c in channels]
+        out = np.asarray(array).astype(np.float32)
+        if self.darkfield is not None:
+            out = out - np.stack([self.darkfield[p, rows, cols] for p in positions],
+                                 axis=-1).astype(np.float32, copy=False)
+        planes = {c: self.flatfield[p, rows, cols] for c, p in zip(channels, positions)}
+        offsets = {c: self.dark[p] for c, p in zip(channels, positions)}
+        return correct_field(out, planes, offsets, channels)
+
+    def correct_field(self, array, channels: Sequence[int]) -> np.ndarray:
+        """Correct a whole field: ``(observed - dark) / flatfield + dark``, in float32.
+
+        The OPS correction, :func:`spacr.ops_flatfield.correct_field`, so the
+        classic modules and OPS give the same float32 pixels for the same map
+        and offset. A spatial :attr:`darkfield` is subtracted first.
+
+        :param array: ``(Y, X, C)`` or ``(Z, Y, X, C)`` intensities, one
+            plane per channel along the last axis.
+        :param channels: the merged-stack channel of each plane, in order.
+        :returns: the corrected float32 array, in ``array``'s shape.
+        :raises IlluminationError: when the model does not cover a channel.
+        """
+        return self._corrected(array, channels)
 
     def correct_window(self, window, channels: Sequence[int],
                        y0: int = 0, x0: int = 0) -> np.ndarray:
         """Correct a crop window cut from a field, without the rest of the field.
 
-        The gain and offset maps are sliced to the window's place in the
-        field, so every pixel gets exactly the value the whole-field
-        correction gives it: ``(observed - dark) * (1 / flatfield)`` in
-        float32.
+        The maps are sliced to the window's place in the field, so every
+        pixel gets exactly the value :meth:`correct_field` gives it.
 
         :param window: ``(h, w, C)`` intensities, or ``(h, w)`` for one
             channel, cut from a field of this plate at rows ``y0:y0 + h`` and
@@ -461,19 +500,10 @@ class IlluminationField:
                 f"the crop window at row {y0}, column {x0} ({rows}x{cols}) "
                 f"lies outside the {height}x{width} field of plate "
                 f"{self.plate!r}.")
-        positions = [self.index_of(c) for c in channels]
-        gains = np.stack(
-            [1.0 / self.flatfield[p, top:bottom, left:right]
-             for p in positions], axis=-1).astype(np.float32, copy=False)
-        offsets = self.dark_stack(channels)
-        if self.darkfield is not None:
-            offsets = (np.stack(
-                [self.darkfield[p, top:bottom, left:right] for p in positions],
-                axis=-1).astype(np.float32, copy=False) + offsets)
-        inside = array[top - y0:bottom - y0, left - x0:right - x0]
         out = np.zeros(array.shape, dtype=np.float32)
-        out[top - y0:bottom - y0, left - x0:right - x0] = (
-            (inside.astype(np.float32) - offsets) * gains)
+        out[top - y0:bottom - y0, left - x0:right - x0] = self._corrected(
+            array[top - y0:bottom - y0, left - x0:right - x0], channels,
+            slice(top, bottom), slice(left, right))
         return out[..., 0] if single else out
 
     def nonuniformity(self) -> Dict[int, float]:
@@ -519,8 +549,9 @@ class NuclearIlluminationField(IlluminationField):
 
         corrected = (observed - b) / flatfield + b
 
-    Every other channel keeps the estimator it was given and today's
-    formula, ``(observed - dark) * (1 / flatfield)``.
+    Every other channel keeps the estimator it was given; every channel is
+    corrected by the same OPS formula (:meth:`IlluminationField.correct_field`,
+    train 1628).
 
     :param plate: as for :class:`IlluminationField`.
     :param channels: as for :class:`IlluminationField`.
@@ -535,7 +566,8 @@ class NuclearIlluminationField(IlluminationField):
     :param floored: as for :class:`IlluminationField`.
     :param darkfield: as for :class:`IlluminationField`; None here.
     :param restore: per channel, in :attr:`channels` order, whether the
-        offset is added back after dividing; True for the nuclear channel.
+        channel is corrected by the nuclear map; True for the nuclear
+        channel. Since train 1628 every channel has its offset added back.
     :param block_maps: ``{channel: (rows, cols) float32 map}`` of the
         nuclear channels, the map before it is read at field pixels.
     :param map_records: ``{channel: record}``, the record
@@ -547,93 +579,10 @@ class NuclearIlluminationField(IlluminationField):
     block_maps: Optional[Dict[int, np.ndarray]] = None
     map_records: Optional[Dict[int, Dict[str, Any]]] = None
 
-    def _restore_stack(self, channels: Sequence[int]) -> np.ndarray:
-        """``(C,)`` offsets added back after dividing: the dark where restored, else 0."""
-        return np.asarray([self.dark[self.index_of(c)] if self._restored(c) else 0.0
-                           for c in channels], dtype=np.float32)
-
     def _restored(self, channel: int) -> bool:
-        """Whether ``channel`` is corrected with its offset added back."""
+        """Whether ``channel`` is corrected by the nuclear map (its :attr:`restore` flag)."""
         position = self.index_of(channel)
         return bool(self.restore[position]) if position < len(self.restore) else False
-
-    def correct_field(self, array, channels: Sequence[int]) -> np.ndarray:
-        """Correct a whole field, channel by channel, in float32.
-
-        A restored channel is ``(observed - b) / flatfield + b``, computed
-        by :func:`spacr.ops_flatfield.correct_field`, the OPS correction, so
-        the two give the same float32 pixels for the same map. Any other channel is
-        ``(observed - dark) * (1 / flatfield)``, as for every other field.
-
-        :param array: ``(Y, X, C)`` or ``(Z, Y, X, C)`` intensities, one
-            plane per channel along the last axis.
-        :param channels: the merged-stack channel of each plane, in order.
-        :returns: the corrected float32 array, in ``array``'s shape.
-        :raises IlluminationError: when the model does not cover a channel.
-        """
-        from .ops_flatfield import correct_field
-
-        out = np.asarray(array).astype(np.float32)
-        for index, channel in enumerate(int(c) for c in channels):
-            position = self.index_of(channel)
-            plane = self.flatfield[position]
-            offset = self.dark[position]
-            if self._restored(channel):
-                out[..., index] = correct_field(
-                    out[..., index:index + 1], {channel: plane},
-                    {channel: offset}, [channel])[..., 0]
-            else:
-                out[..., index] = (out[..., index] - offset) * (1.0 / plane)
-        return out
-
-    def correct_window(self, window, channels: Sequence[int],
-                       y0: int = 0, x0: int = 0) -> np.ndarray:
-        """Correct a crop window with the pixels' values of the whole-field correction.
-
-        :param window: ``(h, w, C)`` intensities, or ``(h, w)`` for one
-            channel, cut at rows ``y0:y0 + h`` and columns ``x0:x0 + w``.
-        :param channels: the merged-stack channel of each plane of
-            ``window``.
-        :param y0: the field row of the window's first row; may be negative.
-        :param x0: the field column of the window's first column; may be
-            negative.
-        :returns: the corrected float32 window in ``window``'s shape, with
-            the pixels outside the field set to 0.
-        :raises IlluminationError: when the window has no pixel inside the
-            field or does not match ``channels``.
-        """
-        array = np.asarray(window)
-        single = array.ndim == 2
-        if single:
-            array = array[..., np.newaxis]
-        channels = [int(c) for c in channels]
-        if array.ndim != 3 or array.shape[-1] != len(channels):
-            raise IlluminationError(
-                f"a crop window of shape {np.shape(window)} does not match "
-                f"channels {channels}; pass (h, w, C) with one channel per "
-                f"plane, or (h, w) with one channel.")
-        height, width = self.shape
-        rows, cols = int(array.shape[0]), int(array.shape[1])
-        y0, x0 = int(y0), int(x0)
-        top, bottom = max(0, y0), min(height, y0 + rows)
-        left, right = max(0, x0), min(width, x0 + cols)
-        if bottom <= top or right <= left:
-            raise IlluminationError(
-                f"the crop window at row {y0}, column {x0} ({rows}x{cols}) "
-                f"lies outside the {height}x{width} field of plate "
-                f"{self.plate!r}.")
-        out = np.zeros(array.shape, dtype=np.float32)
-        inside = array[top - y0:bottom - y0, left - x0:right - x0].astype(np.float32)
-        for index, channel in enumerate(channels):
-            position = self.index_of(channel)
-            plane = self.flatfield[position, top:bottom, left:right]
-            offset = self.dark[position]
-            if self._restored(channel):
-                value = (inside[..., index] - offset) / plane + offset
-            else:
-                value = (inside[..., index] - offset) * (1.0 / plane)
-            out[top - y0:bottom - y0, left - x0:right - x0, index] = value
-        return out[..., 0] if single else out
 
     def describe(self) -> str:
         """One line per channel; a nuclear channel names its map and offset."""
@@ -913,14 +862,13 @@ def _bin_factor(shape: Tuple[int, int], grid: int) -> int:
 
 
 def _bin_image(plane: np.ndarray, factor: int) -> np.ndarray:
-    """Block-average ``plane`` by ``factor``, dropping any partial edge blocks."""
-    if factor == 1:
-        return np.asarray(plane, dtype=np.float32)
-    height = (plane.shape[0] // factor) * factor
-    width = (plane.shape[1] // factor) * factor
-    block = np.asarray(plane[:height, :width], dtype=np.float64)
-    block = block.reshape(height // factor, factor, width // factor, factor)
-    return block.mean(axis=(1, 3)).astype(np.float32)
+    """Block-average ``plane`` by ``factor``, dropping any partial edge blocks.
+
+    The OPS block means, :func:`spacr.ops_flatfield.field_blocks` (train 1628).
+    """
+    from .ops_flatfield import field_blocks
+
+    return field_blocks(plane, int(factor))[..., 0]
 
 
 def _bin_centres(length: int, factor: int) -> np.ndarray:
@@ -1001,19 +949,19 @@ def _smooth_surface(stat: np.ndarray, shape: Tuple[int, int],
     The alternative estimator, for illumination a polynomial cannot express.
     Sigma is 1/16 of the binned short side: large enough that cell-scale
     structure (a few binned pixels at most) cannot survive it, small enough to
-    keep a real lamp profile or a dust shadow.
+    keep a real lamp profile or a dust shadow. The map is read at every field
+    pixel by the OPS lookup, :func:`spacr.ops_flatfield.flat_to_field` with
+    ``'block_centre'`` (train 1628).
     """
-    from scipy.ndimage import gaussian_filter, map_coordinates
+    from scipy.ndimage import gaussian_filter
+
+    from .ops_flatfield import flat_to_field
 
     sigma = max(1.0, min(stat.shape) / 16.0)
     smoothed = gaussian_filter(np.asarray(stat, dtype=np.float64), sigma,
                                mode='nearest')
-    height, width = shape
-    rows = (np.arange(height, dtype=np.float64) - (factor - 1) / 2.0) / factor
-    cols = (np.arange(width, dtype=np.float64) - (factor - 1) / 2.0) / factor
-    grid_rows, grid_cols = np.meshgrid(rows, cols, indexing='ij')
-    return map_coordinates(smoothed, [grid_rows, grid_cols], order=1,
-                           mode='nearest')
+    return flat_to_field(smoothed, shape, lookup='block_centre', block=int(factor),
+                         centre_offset=(factor - 1) / 2.0)
 
 
 def _read_binned_field(path: str, channels: Sequence[int],
@@ -2250,9 +2198,10 @@ class IlluminationCorrector:
       Clipping would remove real signal from exactly the brightest objects,
       so the whole field is instead multiplied by ``dtype max / field max``.
       That factor is printed and kept per field in ``.stats['scales']``.
-    * **clip, and count, at the bottom.** A dark offset larger than a pixel
-      gives a negative value, which an unsigned dtype cannot hold; those
-      pixels are clipped to zero, counted and reported.
+    * At the bottom, pixels are clipped and counted. A pixel far enough
+      below the dark offset (below ``dark * (1 - flatfield)``) gives a
+      negative value, which an unsigned dtype cannot hold; those pixels are
+      clipped to zero, counted and reported.
 
     :param model: the estimated :class:`IlluminationModel`.
     :param on_missing: ``'error'`` (default) or ``'skip'`` for a field whose
@@ -2289,7 +2238,6 @@ class IlluminationCorrector:
                       'clipped_pixels': 0, 'clipped_fields': 0,
                       'rescaled_fields': 0, 'scales': {}}
         self._warned = 0
-        self._cache: Dict[Tuple[str, Tuple[int, ...]], Tuple] = {}
 
     def __call__(self, channel_arrays: np.ndarray, context) -> np.ndarray:
         """Return ``channel_arrays`` corrected, in the same shape and dtype.
@@ -2311,7 +2259,6 @@ class IlluminationCorrector:
                       f"(illumination_on_missing='skip').")
             return channel_arrays
 
-        gains, darks = self._gains_for(item, context.channels)
         spatial = tuple(array.shape[-3:-1])
         if spatial != item.shape:
             raise IlluminationError(
@@ -2321,20 +2268,8 @@ class IlluminationCorrector:
                 f"onto a different sensor geometry; re-estimate over these "
                 f"fields.")
 
-        if isinstance(item, NuclearIlluminationField) and any(item.restore):
-            corrected = item.correct_field(array, context.channels)
-        else:
-            corrected = (array.astype(np.float32) - darks) * gains
+        corrected = item.correct_field(array, context.channels)
         return self._to_input_dtype(corrected, array, context)
-
-    def _gains_for(self, item: IlluminationField, channels: Sequence[int]):
-        """Cache the ``(Y, X, C)`` gain stack per (plate, channel order)."""
-        key = (item.plate, tuple(int(c) for c in channels))
-        cached = self._cache.get(key)
-        if cached is None:
-            cached = (item.gain_stack(channels), item._offset_stack(channels))
-            self._cache[key] = cached
-        return cached
 
     def _to_input_dtype(self, corrected: np.ndarray, original: np.ndarray,
                         context) -> np.ndarray:
@@ -2387,8 +2322,8 @@ class IlluminationCorrector:
                 'is on the corrector\'s .stats.')
         print(f"WARNING: illumination correction clipped {lost} pixel(s) "
               f"({100.0 * lost / max(total, 1):.4f}% of "
-              f"{context.file_name}) at zero: the dark offset is larger than "
-              f"those pixels, and an unsigned dtype cannot hold the negative "
+              f"{context.file_name}) at zero: those pixels are far below the "
+              f"dark offset, and an unsigned dtype cannot hold the negative "
               f"remainder. Check illumination_dark against a dark frame.{tail}")
 
     def report(self) -> str:
@@ -3734,7 +3669,7 @@ _TOOLTIPS = {
         'surviving into the gain map. Default 50.'),
     'illumination_dark': (
         '(float) - Camera dark offset in raw counts, subtracted before the '
-        'gain is applied. The offset cannot be estimated from the images, and an estimated value can subtract genuine background signal; set it only from a dark-frame measurement. Default 0.0.'),
+        'flat field divides the pixels and added back after it. The offset cannot be estimated from the images, and an estimated value can subtract genuine background signal; set it only from a dark-frame measurement. Default 0.0.'),
     'illumination_on_missing': (
         "(str) - What to do with a field whose plate the model does not "
         "cover: 'error' fails that field and stamps the run incomplete, "

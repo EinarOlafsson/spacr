@@ -50,10 +50,9 @@ def compute(tmp: Path) -> dict:
     from spacr import embedding_profiles as ep
 
     merged = make_plate(tmp / "src")
-    stub = types.SimpleNamespace(
-        gain_stack=lambda channels: np.full((72, 80, len(channels)), 1.25, np.float32),
-        _offset_stack=lambda channels: np.full((72, 80, len(channels)), 80.0, np.float32),
-        _restore_stack=lambda channels: np.full(len(channels), 3.0, np.float32))
+    stub = illumination.IlluminationField(
+        plate="Wk%5F1", channels=(0, 1, 2, 3), flatfield=np.full((4, 72, 80), 0.8, np.float32),
+        dark=np.full(4, 80.0, np.float32), n_fields=1, estimator="polynomial", degree=0, bin_size=1)
     original = illumination.load_illumination_model
     illumination.load_illumination_model = lambda path: types.SimpleNamespace(field_for=lambda key: stub)
     out = {}
