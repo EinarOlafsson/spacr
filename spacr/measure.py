@@ -15967,6 +15967,54 @@ def _measure_native_source(path, settings):
     return group, layout
 
 
+#: Starts the error text of a field Measure left out for a damaged or unreadable file.
+_LEFT_OUT = 'left_out: '
+
+
+class _FieldLeftOut(Exception):
+    """A field whose file could not be read is left out (item 1214), carrying its record."""
+
+    def __init__(self, record):
+        """Keep the record of :func:`spacr.raw_integrity.guarded_read`."""
+        super().__init__(record.get('reason'))
+        self.record = dict(record)
+
+
+def _read_field_or_leave_out(path, settings, field):
+    """Read one Measure field as OPS reads its tiles: retried once, else left out (item 1214).
+
+    Through :func:`spacr.raw_integrity.guarded_read`, the guard of every OPS
+    field read. A run set up wrongly (:class:`spacr.errors.ConfigurationError`)
+    still stops with its message.
+
+    :param path: the merged field.
+    :param settings: Measure settings.
+    :param field: the field name, for the record.
+    :returns: the field, as :func:`_read_measure_field` returns it.
+    :raises _FieldLeftOut: when the field cannot be read.
+    """
+    from .raw_integrity import guarded_read
+
+    data, record = guarded_read(lambda: _read_measure_field(path, settings), path=str(path),
+                                phase='measure', field=field, raises=(ConfigurationError,))
+    if record is not None:
+        raise _FieldLeftOut(record)
+    return data
+
+
+def _left_out_record(error_text):
+    """The record of a field a worker left out, or None for any other result.
+
+    :param error_text: the error text a worker returned.
+    """
+    if not isinstance(error_text, str) or not error_text.startswith(_LEFT_OUT):
+        return None
+    try:
+        return json.loads(error_text[len(_LEFT_OUT):])
+    except ValueError:
+        return None
+
+
 def _read_measure_field(path, settings, *, mmap_mode=None):
     """Read selected native images and masks in the exact existing Measure plane layout.
 
@@ -16330,7 +16378,8 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
         source_folder = _layout_project(settings['src'])
 
         file_name = os.path.splitext(file)[0]
-        data = _read_measure_field(os.path.join(settings['src'], file), settings)
+        data = _read_field_or_leave_out(os.path.join(settings['src'], file), settings,
+                                        file_name)
         data_type_before = data.dtype
         vacuole_planes = _vacuole_planes(data, settings)
         rescale_record = _resolve_intensity_rescale_record(
@@ -16922,6 +16971,10 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
         error_text = ""
     except PipelineCancelled:
         raise
+    except _FieldLeftOut as left:
+        cells = 0
+        error_text = _LEFT_OUT + json.dumps(left.record, sort_keys=True)
+        print(f"[measure] {os.path.basename(str(file))} left out: {left.record['reason']}")
     except Exception as e:
         from .database_concurrency import _write_capture_active
 
@@ -18612,6 +18665,9 @@ def measure_crop(settings):
                 from .raw_integrity import RawLoadProgress
 
                 load_progress = RawLoadProgress(len(files), "Measure raw read")
+                from .run_journal import current_run
+
+                journal = current_run()
                 ledger = RunLedger('measure_crop')
                 run.adopt(ledger)
                 _record_organelle_caveats(settings, run)
@@ -18646,13 +18702,22 @@ def measure_crop(settings):
                     :param result: index, average duration, surviving labels,
                         figures, error text and an optional queued-write ticket.
                         An integer zero labels value records the original field
-                        failure. SQLite success is recorded separately by the
+                        failure; a field left out for a damaged or unreadable
+                        file (item 1214) goes into the run record instead,
+                        not the failures. SQLite success is recorded separately by the
                         writer after committing all scientific rows. Other
                         backends keep their existing synchronous worker verdict.
                     """
                     completed_jobs.add(result[0])
                     item = index_to_file.get(result[0], result[0])
-                    if isinstance(result[2], int) and result[2] == 0:
+                    left_out = _left_out_record(result[4] if len(result) > 4 else "")
+                    if left_out is not None:
+                        from .raw_integrity import note_left_out
+
+                        with verdict_lock:
+                            reported_files.add(item)
+                        note_left_out(left_out, say=lambda line: None, run=journal)
+                    elif isinstance(result[2], int) and result[2] == 0:
                         detail = (result[4] if len(result) > 4 else "") or (
                             'field failed inside _measure_crop_core, and the '
                             'worker returned no traceback')

@@ -33,6 +33,7 @@ tile that was renamed is read when its own plane index shows it whole
 from __future__ import annotations
 
 import argparse
+import contextvars
 import csv
 import logging
 import math
@@ -1049,6 +1050,125 @@ def require_intact_raw(paths: Iterable[str], *,
     """
     raise_for_problems(check_raw_files(paths, group_key=group_key, deep=deep))
 
+
+
+def guarded_read(read, *, path: str, phase: Optional[str] = None,
+                 field: Any = None, retries: int = 1, raises: tuple = ()
+                 ) -> Tuple[Any, Optional[dict]]:
+    """THE one guard of a per-field image read (item 1117): retry once, then a failed record.
+
+    Every per-field reader of the OPS phases (objects, decode, ph_segment,
+    ph_measure and the flat-field workers), the raw read of Make Masks and the
+    field read of Measure read through this (``ops_engine._guarded_field_read``
+    is this function), so a file that cannot be read is a field left out, not
+    a well or a run lost. One bad
+    phenotype TIFF ("TiffFrame ... missing required tags", then tifffile's
+    "incompatible keyframe", a RuntimeError the earlier handlers did not
+    name) ended a whole well; any ``Exception`` is caught here, because
+    the file is damaged whatever tifffile calls it. A memory-overload failure
+    is not a damaged file and is raised, as before.
+
+    :param read: a no-argument callable doing the read.
+    :param path: the file, for the record.
+    :param phase: the phase, for the record (None when the caller sets it).
+    :param field: the site, for the record (None when not known).
+    :param retries: how many more times to try after a failure (default 1).
+    :param raises: exception types that are raised, not recorded: a run set
+        up wrongly is not a damaged file (none for OPS).
+    :returns: ``(value, None)``, or ``(None, record)`` with the record
+        ``{"phase", "site", "path", "reason"}`` (reason: exception type and
+        message, at most 200 characters; ``raw_excluded: ...`` for a file the
+        raw preflight excluded, item 1214, ``raw_read_error: ...`` for a
+        damaged file found on reading).
+    """
+    failure: Optional[BaseException] = None
+    for _ in range(int(retries) + 1):
+        try:
+            return read(), None
+        except Exception as caught:
+            from .runctx import _is_overload_failure
+
+            if _is_overload_failure(caught) or isinstance(caught, raises):
+                raise
+            failure = caught
+    label = ("raw_excluded" if isinstance(failure, RawExcludedError)
+             else "raw_read_error" if isinstance(failure, RawIntegrityError)
+             else type(failure).__name__)
+    return None, {"phase": phase, "site": field, "path": str(path),
+                  "reason": f"{label}: {failure}"[:200]}
+
+def raw_exclusions(paths: Iterable[str], *,
+                   group_key: Optional[Callable[[str], Any]] = None) -> dict:
+    """The raw files a run leaves out before reading them (items 1140, 1214).
+
+    THE check before a run, for OPS, Make Masks and Measure alike:
+    :func:`check_raw_files` with ``deep="outliers"``.
+
+    :param paths: the raw files.
+    :param group_key: see :func:`check_raw_files`.
+    :returns: normalised path -> ``{"path", "kind", "reason"}``, one per
+        :class:`Problem`.
+    """
+    return {os.path.normpath(p.path): {"path": p.path, "kind": p.kind, "reason": p.detail}
+            for p in check_raw_files(paths, group_key=group_key, deep="outliers")}
+
+
+_LEFT_OUT_FILES: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "spacr_raw_left_out_files", default=None)
+
+
+@contextmanager
+def leaving_out(found: Optional[dict]) -> Iterator[None]:
+    """Have :func:`checked_raw_read` refuse the files of ``found`` while the block runs.
+
+    :param found: from :func:`raw_exclusions`; None or empty leaves every file in.
+    """
+    token = _LEFT_OUT_FILES.set(dict(found or {}))
+    try:
+        yield
+    finally:
+        _LEFT_OUT_FILES.reset(token)
+
+
+def checked_raw_read(path: str, read: Callable[[], Any]) -> Any:
+    """``read()`` of one raw image, under the checks OPS reads its tiles with (items 1184, 1214).
+
+    A file the check before the run left out (:func:`leaving_out`) is not
+    opened: :class:`RawExcludedError`. A TIFF whose strip or tile table does
+    not fit the file is refused before its pixels are read
+    (:func:`refuse_bad_header`). A plane cut short, with an all-zero tail,
+    is refused after (:func:`refuse_zero_tail`).
+
+    :param path: the file.
+    :param read: returns the image of ``path``.
+    :returns: the image.
+    :raises RawIntegrityError: for a file left out or damaged.
+    """
+    excluded = (_LEFT_OUT_FILES.get() or {}).get(os.path.normpath(str(path)))
+    if excluded is not None:
+        raise RawExcludedError(str(path), excluded["kind"], excluded["reason"])
+    if _is_tiff_file(path):
+        unreadable = refuse_bad_header(path)
+        if unreadable:
+            raise RawIntegrityError(unreadable)
+    image = read()
+    refuse_zero_tail(path, image)
+    return image
+
+
+def note_left_out(record: dict, *, say: Callable[[str], None] = print, run: Any = None) -> None:
+    """Say that a field was left out, and keep it with its reason in the open run's record.
+
+    :param record: from :func:`guarded_read`: ``{"phase", "site", "path", "reason"}``.
+    :param say: prints the line.
+    :param run: the run record (:class:`spacr.run_journal.Run`); the one open
+        on this thread when None.
+    """
+    from .run_journal import note_left_out_field
+
+    say(f"{record.get('phase') or 'run'}: field {record.get('site')} left out "
+        f"({record.get('reason')})")
+    note_left_out_field(record, run)
 
 #: First characters of the subfolder names that hold no tiles of a run (item 1214).
 IGNORED_FOLDER_PREFIXES = ("_", ".")

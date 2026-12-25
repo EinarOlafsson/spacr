@@ -33,6 +33,7 @@ import shutil
 import time
 from collections import Counter
 from .checkpoint import _atomic_json
+from .raw_integrity import guarded_read
 from .gpu_determinism import gpu_deterministic_on
 from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
 from .ops_settings import OPS_DEFAULTS, ops_defaults, ops_setting
@@ -922,7 +923,7 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
         "channel", "path", "kind", "reason"}``; ``acquisition`` is ``"sbs"``
         or ``"phenotype"``.
     """
-    from .raw_integrity import check_raw_files
+    from .raw_integrity import raw_exclusions
 
     acquisition = "sbs" if source == "genotype_source" else "phenotype"
     refill = _REFILL_SITES.get()
@@ -939,13 +940,13 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
                                         "channel": str(channel), "path": str(path)}
     missing = {path: hit for path, hit in where.items()
                if os.path.basename(path).startswith(_MISSING_REIMAGE)}
-    problems = check_raw_files(
+    problems = raw_exclusions(
         [path for path in where if path not in missing],
-        group_key=lambda path: where[str(path)]["channel"], deep="outliers")
-    found = {os.path.normpath(p.path): {**where[p.path], "kind": p.kind,
-                                        "source": "preflight",
-                                        "reason": f"{source}: {p.detail}"}
-             for p in problems if p.path in where}
+        group_key=lambda path: where[str(path)]["channel"])
+    found = {key: {**where[hit["path"]], "kind": hit["kind"],
+                   "source": "preflight",
+                   "reason": f"{source}: {hit['reason']}"}
+             for key, hit in problems.items() if hit["path"] in where}
     found.update({os.path.normpath(path): {
         **hit, "kind": "absent", "source": "preflight",
         "reason": (f"no {hit['channel']} re-image file in {os.path.dirname(path)}; "
@@ -1203,48 +1204,9 @@ def _run_with_held_wells():
             held.pop(path).close()
 
 
-def _guarded_field_read(read, *, path: str, phase: Optional[str] = None,
-                        field: Any = None, retries: int = 1
-                        ) -> Tuple[Any, Optional[Dict[str, Any]]]:
-    """THE one guard of a per-field image read (item 1117): retry once, then a failed record.
-
-    Every per-field reader of the OPS phases (objects, decode, ph_segment,
-    ph_measure and the flat-field workers) reads its TIFFs through this, so a
-    file that cannot be read is a field left out, not a well lost. One bad
-    phenotype TIFF ("TiffFrame ... missing required tags", then tifffile's
-    "incompatible keyframe", a RuntimeError the earlier handlers did not
-    name) ended a whole well; any ``Exception`` is caught here, because
-    the file is damaged whatever tifffile calls it. A memory-overload failure
-    is not a damaged file and is raised, as before.
-
-    :param read: a no-argument callable doing the read.
-    :param path: the file, for the record.
-    :param phase: the phase, for the record (None when the caller sets it).
-    :param field: the site, for the record (None when not known).
-    :param retries: how many more times to try after a failure (default 1).
-    :returns: ``(value, None)``, or ``(None, record)`` with the record
-        ``{"phase", "site", "path", "reason"}`` (reason: exception type and
-        message, at most 200 characters; ``raw_excluded: ...`` for a file the
-        raw preflight excluded, item 1214, ``raw_read_error: ...`` for a
-        damaged file found on reading).
-    """
-    failure: Optional[BaseException] = None
-    for _ in range(int(retries) + 1):
-        try:
-            return read(), None
-        except Exception as caught:
-            from .runctx import _is_overload_failure
-
-            if _is_overload_failure(caught):
-                raise
-            failure = caught
-    from .raw_integrity import RawExcludedError, RawIntegrityError
-
-    label = ("raw_excluded" if isinstance(failure, RawExcludedError)
-             else "raw_read_error" if isinstance(failure, RawIntegrityError)
-             else type(failure).__name__)
-    return None, {"phase": phase, "site": field, "path": str(path),
-                  "reason": f"{label}: {failure}"[:200]}
+#: THE one guard of a per-field image read (item 1117), shared with Make Masks and
+#: Measure: :func:`spacr.raw_integrity.guarded_read`.
+_guarded_field_read = guarded_read
 
 
 def _failed_records(phase: str, unreadable: Sequence[Any],

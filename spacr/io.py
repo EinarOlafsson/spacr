@@ -1209,6 +1209,36 @@ def load_images_from_paths(images_by_key):
     ledger.finalize()
     return images_dict
 
+def _read_raw_planes(path, *, field, phase='mask_preprocess'):
+    """One raw image of a Make Masks field, read as OPS reads its tiles (items 1117, 1214).
+
+    The checks of :func:`spacr.raw_integrity.checked_raw_read` (a file the
+    check before the run left out, a damaged TIFF header, an all-zero tail)
+    under the guard of :func:`spacr.raw_integrity.guarded_read` (one retry,
+    then a record). A file that fails leaves its whole field out, with the
+    reason in the run record (:func:`spacr.raw_integrity.note_left_out`),
+    instead of stopping the run or building the field from its other
+    channels.
+
+    :param path: the raw image.
+    :param field: the field it belongs to, for the record.
+    :param phase: the phase, for the record.
+    :returns: ``([image], None)``, or ``(None, record)`` for a field left out.
+    """
+    from .raw_integrity import checked_raw_read, guarded_read, note_left_out
+
+    def read():
+        """The image of ``path``, as Pillow reads it."""
+        with Image.open(_long_path(path)) as img:
+            return np.array(img)
+
+    image, record = guarded_read(lambda: checked_raw_read(path, read), path=str(path),
+                                 phase=phase, field=field)
+    if record is not None:
+        note_left_out(record)
+        return None, record
+    return [image], None
+
 _RAW_IMAGE_SUFFIXES = ('.tif', '.tiff', '.png', '.jpg', '.jpeg', '.bmp', '.nd2',
                        '.czi', '.lif')
 
@@ -1689,14 +1719,20 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
         for stem in stems:
             checkpoint()
             by_channel = {}
+            left_out = None
             for key in sorted(field_keys[stem], key=z_order):
                 for path in image_paths_by_key[key]:
                     checkpoint()
-                    loaded = load_images_from_paths({key: [path]})[key]
-                    if loaded:
-                        by_channel.setdefault(key[3], []).extend(loaded)
-                        channels_seen.add(key[3])
+                    loaded, left_out = _read_raw_planes(path, field=stem)
                     files_processed += 1
+                    if left_out is not None:
+                        break
+                    by_channel.setdefault(key[3], []).extend(loaded)
+                    channels_seen.add(key[3])
+                if left_out is not None:
+                    break
+            if left_out is not None:
+                continue
             present = []
             for channel in sorted_channels:
                 if by_channel.get(channel):
@@ -1884,11 +1920,15 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
             channels_seen.update(key[3] for key in keys)
             continue
         chan_mips = {}
+        left_out = None
         for key in keys:
             channel = key[3]
             for path in image_paths_by_key[key]:
                 checkpoint()
-                loaded = load_images_from_paths({key: [path]})[key]
+                loaded, left_out = _read_raw_planes(path, field=stem)
+                if left_out is not None:
+                    files_processed += 1
+                    break
                 for plane in loaded:
                     previous = chan_mips.get(channel)
                     if previous is None:
@@ -1901,6 +1941,11 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                 loaded.clear()
                 plane = previous = None
                 files_processed += 1
+            if left_out is not None:
+                break
+        if left_out is not None:
+            chan_mips.clear()
+            continue
         planes = []
         plane_channels = []
         for channel in sorted_channels:

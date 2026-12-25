@@ -821,6 +821,20 @@ def _collect_run_status(src: Path, artifacts: Dict[str, Any],
             "processed. Absence of a stamp is not evidence of success.</p>")
         lines.append("  No run-status stamp was found — completeness is unknown.")
 
+    left_out = [(run, entry) for run in runs
+                for entry in ((run.get("manifest") or {}).get("left_out_fields") or [])
+                if isinstance(entry, dict)]
+    if left_out:
+        body.append(f"<p>Fields left out because a file was damaged or unreadable "
+                    f"({len(left_out)}), with the reason:</p><ul>")
+        lines.append(f"  {len(left_out)} field(s) left out for damaged or unreadable files:")
+        for run, entry in left_out[:50]:
+            text = (f"{entry.get('phase') or 'run'} field {entry.get('site')}: "
+                    f"{entry.get('reason')}")
+            body.append(f"<li><code>{_esc(run['dir'].name)}</code> {_esc(text)}</li>")
+            lines.append(f"    {text}")
+        body.append("</ul>")
+
     if partial:
         body.append("<p class='bad'>Failures recorded, worst first:</p><ul>")
         for path, rec in sorted(partial, key=lambda pr: -int(pr[1].get("n_failed") or 0))[:20]:

@@ -791,6 +791,9 @@ class Run:
     :ivar stdout_path: captured standard-output log path, when one is attached.
     :ivar error_traceback: formatted exception traceback for failed or
         cancelled runs; empty for successful runs.
+    :ivar left_out_fields: the fields the run left out because a file was
+        damaged or unreadable, each ``{"phase", "site", "path", "reason"}``
+        (item 1214; :func:`note_left_out_field`).
     :ivar diameters: per object, the diameter it was segmented with, e.g.
         ``"120 px (magnification 20x default)"`` or ``"auto (Cellpose
         estimated 57.3 px)"`` (item 696).
@@ -815,6 +818,7 @@ class Run:
     error_traceback: str = ""
     diameters: Dict[str, str] = field(default_factory=dict, init=False)
     tile_batches: Dict[str, Any] = field(default_factory=dict, init=False)
+    left_out_fields: List[Dict[str, Any]] = field(default_factory=list, init=False)
     _diameter_estimates: Dict[str, List[float]] = field(
         default_factory=dict, init=False, repr=False,
     )
@@ -1252,6 +1256,7 @@ class Run:
             "stages":         self.stages,
             "diameters":      self.diameters,
             "tile_batches":   self.tile_batches,
+            "left_out_fields": self.left_out_fields,
             "performance":    performance,
             "n_settings":    len(self.settings),
             "traceback":     self.error_traceback or None,
@@ -1747,6 +1752,33 @@ def _record_tile_batches(source: str, summary: Mapping[str, Any]) -> None:
     run = current_run()
     if run is not None and summary:
         run.tile_batches[str(source)] = dict(summary)
+
+
+#: Most left-out fields one run record keeps.
+_LEFT_OUT_LIMIT = 5000
+
+
+def note_left_out_field(record: Mapping[str, Any], run: Optional["Run"] = None) -> None:
+    """Keep one field the run left out, with its reason, in the open run's record (item 1214).
+
+    The fields go into ``manifest.json`` (``left_out_fields``) and the run
+    report. A field is kept once per phase and file. Never raises: the
+    record must not replace a result.
+
+    :param record: ``{"phase", "site", "path", "reason"}``
+        (:func:`spacr.raw_integrity.guarded_read`).
+    :param run: the run; the one open on this thread when None.
+    """
+    run = run if run is not None else current_run()
+    if run is None:
+        return
+    try:
+        entry = {key: (None if record.get(key) is None else str(record.get(key)))
+                 for key in ("phase", "site", "path", "reason")}
+        if entry not in run.left_out_fields and len(run.left_out_fields) < _LEFT_OUT_LIMIT:
+            run.left_out_fields.append(entry)
+    except Exception:
+        LOG.debug("could not note a left-out field", exc_info=True)
 
 
 def current_run() -> Optional["Run"]:
@@ -2249,6 +2281,9 @@ def _run_qc_summary(run: "Run") -> List[str]:
                          else str(value))
                 numbers.append(f"{label} {name}: {shown}")
         lines.extend(numbers[:6])
+    if run.left_out_fields:
+        lines.append(f"Fields left out for damaged or unreadable files: "
+                     f"{len(run.left_out_fields)}")
     if run.run_warnings:
         lines.append(f"Warnings: {len(run.run_warnings)}")
     if run.output_hashes:

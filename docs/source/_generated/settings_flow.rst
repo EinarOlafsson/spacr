@@ -26943,8 +26943,9 @@ mask_image_format
 | ``_field_table_folder`` **-- reads it**
 | ``_measure_crop_queued``
 |     ``_measure_crop_core``
-|         ``_read_measure_field``
-|             ``_measure_native_source`` **-- reads it**
+|         ``_read_field_or_leave_out``
+|             ``_read_measure_field``
+|                 ``_measure_native_source`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_import_label_images_for_measure``
@@ -113933,8 +113934,9 @@ timelapse
 |             ``_plate_id`` **-- reads it**
 |             :py:func:`~spacr.intensity_rescale.fallback_record`
 |                 ``_plate_id`` **-- reads it**
-|         ``_read_measure_field``
-|             ``_measure_native_source`` **-- reads it**
+|         ``_read_field_or_leave_out``
+|             ``_read_measure_field``
+|                 ``_measure_native_source`` **-- reads it**
 |         ``_write_confluency_record`` **-- reads it**
 |         ``_write_image_record`` **-- reads it**
 |         ``_write_intensity_rescale_record`` **-- reads it**

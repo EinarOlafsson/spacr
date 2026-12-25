@@ -1,4 +1,5 @@
 """Raw plate preprocessing must write/release fields before reading more."""
+import re
 import weakref
 
 import numpy as np
@@ -23,22 +24,19 @@ def _plate(folder, fields=8):
 def test_memory_is_field_bounded_even_with_large_batch_and_many_z_slices(
         tmp_path, monkeypatch):
     _plate(tmp_path)
-    real_load = io.load_images_from_paths
+    real_read = io._read_raw_planes
     real_save = io._save_array_atomic
     references = []
     written = []
 
-    def load(paths):
-        # A regex without sliceID must not collect an entire z-series.
-        assert sum(map(len, paths.values())) == 1
-        key = next(iter(paths))
-        field = int(key[2])
+    def load(path, **keywords):
+        field = int(re.search(r"F(\d+)Z", str(path)).group(1))
         assert len(written) == field, "next field read before previous was saved"
-        result = real_load(paths)
-        for arrays in result.values():
-            references.extend(weakref.ref(array) for array in arrays)
+        result, record = real_read(path, **keywords)
+        assert record is None
+        references.extend(weakref.ref(array) for array in result)
         assert sum(ref() is not None for ref in references) <= 3
-        return result
+        return result, record
 
     def save(path, array):
         field = len(written)
@@ -47,7 +45,7 @@ def test_memory_is_field_bounded_even_with_large_batch_and_many_z_slices(
         real_save(path, array)
         written.append(path)
 
-    monkeypatch.setattr(io, "load_images_from_paths", load)
+    monkeypatch.setattr(io, "_read_raw_planes", load)
     monkeypatch.setattr(io, "_save_array_atomic", save)
     assert io._rename_and_organize_image_files(
         str(tmp_path), PATTERN, batch_size=10000, metadata_type="custom",

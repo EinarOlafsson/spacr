@@ -634,12 +634,18 @@ def preprocess_generate_masks(settings):
 
     settings['src'] = normalize_src_path(settings['src'])
 
+    raw_left_out = {}
     if not settings.get('dry_run', False):
-        from .raw_integrity import raw_files_in, require_intact_raw
+        from .raw_integrity import raw_exclusions, raw_files_in
         for _folder in (settings['src'] if isinstance(settings['src'], list)
                         else [settings['src']]):
             if isinstance(_folder, str) and os.path.isdir(_folder):
-                require_intact_raw(raw_files_in(_folder))
+                raw_left_out.update(raw_exclusions(raw_files_in(_folder)))
+        if raw_left_out:
+            print(f'{len(raw_left_out)} raw file(s) are damaged or partly downloaded; '
+                  f'their fields are left out and listed in the run record: '
+                  + '; '.join(f"{hit['path']} ({hit['kind']}: {hit['reason']})"
+                              for hit in list(raw_left_out.values())[:5]))
 
     from .ome_zarr import _needs_cloud_run, _run_with_cloud_sources
     if _needs_cloud_run(settings):
@@ -888,9 +894,11 @@ def preprocess_generate_masks(settings):
 
                     if settings['preprocess']:
                         from .io import _ORIGINALS_WAIT
+                        from .raw_integrity import leaving_out
                         wait = _ORIGINALS_WAIT.set(bool(settings['masks']))
                         try:
-                            settings, src = preprocess_img_data(settings)
+                            with leaving_out(raw_left_out):
+                                settings, src = preprocess_img_data(settings)
                         finally:
                             _ORIGINALS_WAIT.reset(wait)
                         _save_resolved_mask_settings(settings, source_folder)

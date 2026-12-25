@@ -1007,8 +1007,9 @@ def test_measure_crop_marks_measurements_db_partial_when_a_field_fails(tmp_path,
     rng = np.random.default_rng(0)
     for name in ('plate1_A01_F001.npy', 'plate1_A02_F001.npy', 'plate1_A03_F001.npy'):
         np.save(merged / name, _synthetic_merged_stack(rng))
-    # The deliberately corrupt field.
-    (merged / 'plate1_A04_F001.npy').write_bytes(b'not a numpy file at all')
+    # A field that reads but cannot be measured. A file that cannot be read at
+    # all is left out instead (item 1214, tests/test_damaged_tiles_left_out_1214.py).
+    np.save(merged / 'plate1_A04_F001.npy', np.zeros((5, 5), np.uint16))
 
     settings = get_measure_crop_settings(settings={})
     settings.update({

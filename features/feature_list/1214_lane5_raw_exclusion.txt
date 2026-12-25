@@ -198,3 +198,32 @@ OPEN
     decoded from its remaining cycles (at least three) and is counted as a
     left-out field in the gate. Dropping the whole field from decode would
     change the run-time 1117 behaviour as well; not done without a decision.
+
+--------------------------------------------------------------------------------
+2026-12-25  TRAIN 1628 PORT 2: MAKE MASKS AND MEASURE LEAVE DAMAGED FILES OUT
+--------------------------------------------------------------------------------
+  Einar 2026-12-16: OPS findings apply to all modules as their default.
+  - One implementation: the OPS read guard (ops_engine._guarded_field_read)
+    moved to spacr.raw_integrity.guarded_read; ops_engine keeps the name as
+    an alias. The OPS preflight list (_raw_exclusions) is built by
+    raw_integrity.raw_exclusions with the same check_raw_files(deep=
+    "outliers") call. No ops_* behaviour change.
+  - Make Masks: core.preprocess_generate_masks no longer refuses the run
+    when the raw check finds a damaged file (require_intact_raw). The files
+    it finds are left out (raw_integrity.leaving_out), and the ingest
+    (io._read_raw_planes, both the store and the classic loop) reads every
+    raw file through checked_raw_read under guarded_read: a left-out,
+    unreadable, bad-header or zero-tail file leaves its whole field out
+    with the reason.
+  - Measure: a merged field that cannot be read is left out with the reason
+    instead of counted as a failure (a ConfigurationError still fails).
+  - The reason goes into the run record (manifest "left_out_fields", the
+    QC summary line) and the report (_collect_run_status lists each field).
+    Left-out fields are not RunLedger failures, so a run that left fields
+    out still finishes as success.
+  - Same kinds as OPS: partial marker, size outlier,
+    unreadable, bad header, zero tail. OPS does not drop all-zero files
+    (it notes them) or saturated tiles, so neither do these modules.
+  - OPEN: the OPS gate ops_max_failed_field_share (1 %) was not ported;
+    Make Masks and Measure leave any number of fields out and say so.
+  - Tests: tests/test_damaged_tiles_left_out_1214.py.
