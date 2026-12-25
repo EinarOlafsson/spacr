@@ -86,7 +86,7 @@ def test_size_proxy_inference_and_simulation_keep_their_scientific_boundaries():
     assert "not measured volume or a parasite count" in data["modules"]["endodyogeny"]["guidance"]
     assert "multiple vacuoles in one cell are combined" in data["modules"]["endodyogeny"]["guidance"]
     assert "inference, not training" in data["modules"]["cellpose_masks"]["guidance"]
-    assert "does not produce merged arrays or measurements.db" in data["artifacts"]["cellpose_tiff_masks"]["location"]
+    assert "does not produce project images or spacr.duckdb" in data["artifacts"]["cellpose_tiff_masks"]["location"]
     assert "not measured experimental hits" in data["artifacts"]["simulation_summary"]["location"]
     assert "transfer those assumptions manually" in data["modules"]["simulation"]["guidance"]
     assert not any("simulation" in (edge["from"], edge["to"])

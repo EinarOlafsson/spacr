@@ -8,7 +8,7 @@
       "current_total": 1700,
       "historical_cohort_retired": 9,
       "older_cohort_retired": 4,
-      "later_distinct_additions": 766,
+      "later_distinct_additions": 748,
       "current_historical_cohort": 261,
       "files": [
         {
@@ -21,7 +21,7 @@
           "name": "2026-09-22-lock-levels-parascape-controls.json",
           "records": 73,
           "sources": 73,
-          "sha256": "eaa96ec7f80c0533db54c9ea9f009ee1f3dd8d30a5f8fe215d25ee1f726916d7"
+          "sha256": "2a4b5fd28ad047b46204ad18d430df2a3f725cc122e694722d882845a316757e"
         },
         {
           "name": "2026-09-22-ops-first-pathway.json",
@@ -49,9 +49,9 @@
         },
         {
           "name": "2026-09-22-section-headings.json",
-          "records": 80,
-          "sources": 80,
-          "sha256": "18b8886a57572634af4674b81c9b316781d6ba38177c40ae19502e58ce3f83e9"
+          "records": 78,
+          "sources": 78,
+          "sha256": "4292dc85d77f0a8d1d706beb89f8f721a66700d284ce9eeb734489e605c7dcad"
         },
         {
           "name": "2026-09-22-shared-ruler.json",
@@ -121,15 +121,15 @@
         },
         {
           "name": "2026-09-23-pipeline-descriptions.json",
-          "records": 35,
-          "sources": 35,
-          "sha256": "6f8c1a4c458fb8bbb156f8452b4d83a0645773237577252bb941ccf6044a1693"
+          "records": 34,
+          "sources": 34,
+          "sha256": "c8fc03d658a23593d3e517bc0619b6324377ce51a55577c4cb6fabbf60d2983d"
         },
         {
           "name": "2026-09-23-pipeline-workflow-phrases.json",
-          "records": 7,
-          "sources": 7,
-          "sha256": "93e0fc92c43557e7ab75004349a0a6b3496d5c6a8efdc1c00e08e49381e4a6a0"
+          "records": 5,
+          "sources": 5,
+          "sha256": "0d1d1a0a32844aab1e72ff76bcd54e223ba238f7aae8d64826e4714d3bf9a032"
         },
         {
           "name": "2026-09-23-preview-compatibility.json",
@@ -218,9 +218,9 @@
         },
         {
           "name": "2026-09-23-workflow-map-phrases.json",
-          "records": 195,
-          "sources": 195,
-          "sha256": "28cc817ae1b54e24de1126fc54fe1009f85bbc9a8ce1915a8460ac92a46a42a7"
+          "records": 182,
+          "sources": 182,
+          "sha256": "cbb134b342e0618f9421a82e976bfa8c8afa4f3905009f2568576aa2c4c5407d"
         },
         {
           "name": "2026-09-24-cellpose-inversion.json",
@@ -277,14 +277,14 @@
           "sha256": "2ad1f04060ecb740e69ba91e478d9d1b914a7e6576802d18201d61b5b64a1263"
         }
       ],
-      "added_sources_sha256": "ff65d938e087cde9ba1b6e23d21eba762c7bc437c18b1e22358f88913002b797"
+      "added_sources_sha256": "fb376e1ad8090b540487a23752a9aca380ca22d07925806154f484e9b4c325f5"
     },
     "fr": {
       "previous_total": 926,
       "current_total": 1696,
       "historical_cohort_retired": 9,
       "older_cohort_retired": 3,
-      "later_distinct_additions": 766,
+      "later_distinct_additions": 748,
       "current_historical_cohort": 260,
       "files": [
         {
@@ -297,7 +297,7 @@
           "name": "2026-09-22-lock-levels-parascape-controls.json",
           "records": 73,
           "sources": 73,
-          "sha256": "ce04333cd350a32a1e5577e563d381d83d38af0ea6a1edb2439663e6fa178f23"
+          "sha256": "9786233ebd88e317f1edb1b41eba2b1daa890b546d96017060b90c94f10ae5b4"
         },
         {
           "name": "2026-09-22-ops-first-pathway.json",
@@ -325,9 +325,9 @@
         },
         {
           "name": "2026-09-22-section-headings.json",
-          "records": 80,
-          "sources": 80,
-          "sha256": "45f27581d4998a7590ca705bda9d81e819608667319a9a1a6f59dd656142ccb1"
+          "records": 78,
+          "sources": 78,
+          "sha256": "8b4d8eff8cae2c490c02180586218578c0bb47512c3a193a6c7288cb4b716c7e"
         },
         {
           "name": "2026-09-22-shared-ruler.json",
@@ -397,15 +397,15 @@
         },
         {
           "name": "2026-09-23-pipeline-descriptions.json",
-          "records": 35,
-          "sources": 35,
-          "sha256": "cc284f43b6689cf55ee6c7ec47731aa71e9f7ff3c8f6805ff867f7373b65c94a"
+          "records": 34,
+          "sources": 34,
+          "sha256": "89f27849afc8a4b597f0925ec3a1361d662a6fd4ff3a099ca3d2717064fbbf28"
         },
         {
           "name": "2026-09-23-pipeline-workflow-phrases.json",
-          "records": 7,
-          "sources": 7,
-          "sha256": "f7f35ab7e78c0e27be4b7a8f435f17080f4bbd9297582474bd4aaeca99d01f34"
+          "records": 5,
+          "sources": 5,
+          "sha256": "b56e48c70085181670abf99a13198cd363e89976e8c893f0922170be2ec253de"
         },
         {
           "name": "2026-09-23-preview-compatibility.json",
@@ -494,9 +494,9 @@
         },
         {
           "name": "2026-09-23-workflow-map-phrases.json",
-          "records": 195,
-          "sources": 195,
-          "sha256": "5d455dac25e9171003013cbfe720c1792bb96fae7a20a9e7ccc60b118ab97e63"
+          "records": 182,
+          "sources": 182,
+          "sha256": "e6c0a35b67a9d3e0ac4ed5c4f5e88a1111bacd778138649188f229cc10c8319f"
         },
         {
           "name": "2026-09-24-cellpose-inversion.json",
@@ -553,7 +553,7 @@
           "sha256": "53917479df2ce0a03389ccd24e558ca7c32a5580fac313c766372750bd52b87c"
         }
       ],
-      "added_sources_sha256": "ff65d938e087cde9ba1b6e23d21eba762c7bc437c18b1e22358f88913002b797"
+      "added_sources_sha256": "fb376e1ad8090b540487a23752a9aca380ca22d07925806154f484e9b4c325f5"
     }
   }
 }

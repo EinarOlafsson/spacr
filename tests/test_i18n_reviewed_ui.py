@@ -29,12 +29,12 @@ REVIEWED_UI_ADDED_SINCE_87 = {
     "Hold {key} and scroll the mouse wheel to zoom. Drag empty space to move around. Fit shows the whole map.",
     "Solid arrows: documented handoffs. Dashed arrows: matching data types, requiring compatibility checks.",
 }
-REVIEWED_UI_REMOVED_SINCE_87 = {"Plates", "Save recipe"}
-REVIEWED_UI_SOURCE_COUNT = 100
-REVIEWED_UI_SOURCE_SHA256 = "f8d531d92d420467fe5a60e835f3eb2ab510bee142a5827a9585bb73f7cfeb3d"
-REVIEWED_UI_CONTENT_SHA256 = "336695bfc199d6b968bd940ea738173b12463291d470f20cb051bb7cc424e868"
-PRE_EXPORT_SOURCE_SHA256 = "2297822cfe2c67022c3897dfb0d26790b5f4651b69278e6c6b02b2faf6b29036"
-PRE_EXPORT_CONTENT_SHA256 = "e10495ddb859192ac68deda6c017eaa06e0ff3a58fd8587437ab017e4d631c65"
+REVIEWED_UI_REMOVED_SINCE_87 = {"Plates", "Save recipe", "Load queue…", "Save queue…"}
+REVIEWED_UI_SOURCE_COUNT = 98
+REVIEWED_UI_SOURCE_SHA256 = "85225a23d7fa15d678d873b60b165bf9c7897b20f22363f0c0d48b1b02fcfd80"
+REVIEWED_UI_CONTENT_SHA256 = "3491010d99e259acee942f4e8ae396b9c874dc38f1a120baba9ccf94cda50918"
+PRE_EXPORT_SOURCE_SHA256 = "ef0dae907c61b55fffcee38edc0c27b5853d538e8aaeca944a35a7834f526926"
+PRE_EXPORT_CONTENT_SHA256 = "8ae9b5926ed8f6e4b1fd91b349b116dd9e8018fdd176c60db91577ad0acd076c"
 EXPORT_ROW = {
     "sv": "Exportera…", "de": "Exportieren…", "es": "Exportar…",
     "zh_CN": "导出…", "pt": "Exportar…", "hi": "निर्यात…",
@@ -88,7 +88,7 @@ def test_reviewed_ui_vocabulary_is_complete_and_pinned():
     assert content_digest == REVIEWED_UI_CONTENT_SHA256
     assert historical["Export…"] == EXPORT_ROW
     previous = {source: row for source, row in historical.items() if source != "Export…"}
-    assert len(previous) == 99
+    assert len(previous) == 97
     assert hashlib.sha256("\0".join(sorted(previous)).encode()).hexdigest() == PRE_EXPORT_SOURCE_SHA256
     assert hashlib.sha256(json.dumps(previous, ensure_ascii=False, sort_keys=True,
                                     separators=(",", ":")).encode()).hexdigest() == PRE_EXPORT_CONTENT_SHA256
