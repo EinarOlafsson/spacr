@@ -32,3 +32,19 @@ What changed.
 
 Expected failures that are not from sealing, for 1.6.0.3 (tests/reader_entry_points.py): OPS projects
 in Classify ML and Image UMAP (prcf), Recruitment (plateID), build_queue without predictions.
+
+Decision (maintainer via master, 2026-12-25): 1.6.0.2 seals nothing unless asked by name.
+- ops_seal_store (default off) seals at the end of a run. A store that was sealed before is sealed
+  again at the end of a run, so PERISCOPE projects stay as they are; reorganize follows the same rule.
+- "spacr store unseal <project>" puts the parts back, checks free space first (the size of
+  spacr.duckdb), writes the catalog again without the freed space and ends the sealing.
+- Sealing as the default again: item 1262.
+
+Measured: seal and unseal each need 0.82 x the sealed size as extra disk (CP186N 3.8 GB, CP257D
+15.9 GB); a seal of CP257D took 34 GB RAM with the code of fef0238416. SIGKILL at 64 points and a full
+disk at 70 fill levels lost no row; a killed seal or unseal can leave unlisted parts under
+measurements/tables, and its lock file stops the next writer until it is 600 s old.
+
+Seen, not changed: a resumed ph_merged with the merged export empties image_rows (sealed or not);
+predictions merged with key "auto" on cell and nucleus crops match nothing and stop with "is not a
+table of this store"; the order of crops in Annotate changes once a project has labels.
