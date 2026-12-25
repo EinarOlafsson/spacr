@@ -32,3 +32,41 @@ def parse_merged_filename(fname):
         fieldID=fieldID, timeID=timeID, prcf=prcf, prcft=f"{prcf}_{timeID}",
         filename=os.path.basename(fname),
     )
+
+
+def time_steps(table):
+    """The smallest step between the timepoints of each field.
+
+    :param table: rows with ``plateID``, ``wellID``, ``fieldID`` and, when
+        the file names carried one, a numeric ``timeID``.
+    :returns: ``{(plateID, wellID, fieldID): step}``; empty without ``timeID``.
+    """
+    if 'timeID' not in table:
+        return {}
+    steps = {}
+    keys = ['plateID', 'wellID', 'fieldID']
+    for key, field in table.drop_duplicates(keys + ['timeID']).groupby(keys):
+        gaps = field['timeID'].astype(float).sort_values().diff()
+        gaps = gaps[gaps > 0]
+        if len(gaps):
+            steps[key] = float(gaps.min())
+    return steps
+
+
+def elapsed_frames(track, step=None):
+    """Frame intervals between consecutive observations of one track.
+
+    An object missed in a frame, or a frame missing from the movie, leaves a
+    step that spans several intervals; a speed per frame divides by them.
+
+    :param track: one track's rows in time order, with ``frame`` and
+        optionally ``timeID``.
+    :param step: the field's time step from :func:`time_steps`; without it
+        the intervals are counted from ``frame``.
+    :returns: a float array one shorter than ``track``.
+    """
+    if step:
+        elapsed = track['timeID'].astype(float).diff().to_numpy()[1:] / step
+        if (elapsed > 0).all():
+            return elapsed
+    return track['frame'].astype(float).diff().to_numpy()[1:]
