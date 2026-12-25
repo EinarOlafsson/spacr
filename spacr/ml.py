@@ -6491,12 +6491,13 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
             f"analysis_unit='well' (with an agg_type such as 'mean'), or "
             f"choose analysis_mode='regression', which can model objects.")
 
+    nuisance = _usable_nuisance_columns(data, settings)
     results = analyse_long_guide_table(
         data,
         outcomes,
         min_wells=thresholds,
         block_column=str(settings.get('guide_permutation_block', 'plateID')),
-        nuisance_columns=_usable_nuisance_columns(data, settings),
+        nuisance_columns=nuisance,
         n_permutations=int(settings.get('guide_permutations', 200000)),
         random_state=int(settings.get('guide_permutation_seed', 0)),
         multiple_testing=str(settings.get('multiple_testing_method', 'fdr_bh')),
@@ -6578,7 +6579,7 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
         fractions, well_outcomes, _metadata = prepare_long_guide_data(
             data, outcomes,
             block_column=str(settings.get('guide_permutation_block', 'plateID')),
-            nuisance_columns=list(settings.get('guide_nuisance_columns') or []))
+            nuisance_columns=nuisance)
         for response in outcomes:
             family = results.loc[
                 (results['outcome'] == response)
@@ -6628,8 +6629,7 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
                 min_wells=thresholds,
                 block_column=str(settings.get('guide_permutation_block',
                                               'plateID')),
-                nuisance_columns=list(settings.get('guide_nuisance_columns')
-                                      or []),
+                nuisance_columns=nuisance,
                 n_permutations=int(settings.get('guide_permutations', 200000)),
                 random_state=int(settings.get('guide_permutation_seed', 0)),
                 multiple_testing=str(settings.get('multiple_testing_method',
