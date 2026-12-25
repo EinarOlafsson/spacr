@@ -194,34 +194,76 @@ def _record_text(row: Dict[str, Any]) -> str:
     return json.dumps(row, default=str, sort_keys=True)
 
 
+def _part_source(path: str) -> str:
+    """The ``read_parquet`` expression over one part, with its row number."""
+    from .store import _literal
+
+    return (f"read_parquet([{_literal(path)}], hive_partitioning = true, "
+            f"hive_types = {{'plate': VARCHAR, 'well': VARCHAR}}, "
+            f"filename = true, file_row_number = true)")
+
+
 def _seal_table(conn, store, name: str, rows, paths) -> int:
-    """Create the native table of ``name`` from its parts and check it; returns its rows."""
+    """Create the native table of ``name`` one part at a time and check it; returns its rows.
+
+    The table is created from the first part, read with the columns of
+    all parts united, then each later part is inserted by column name in
+    part order (not created empty and filled in the same transaction: DuckDB
+    2.0.0 then loses the inserted rows). Each part is checked against
+    its own rows (``EXCEPT ALL`` both ways, and the row count) before the
+    next part is read, so the memory peak is that of one part and not of
+    the whole table. The rows and their order are those of reading every
+    part through the view, each row keeping its part number and row number.
+    """
     from .store import StoreError
 
     native = store._ident(native_name(name))
     same = store._uniform([r.get("schema_digest") for r in rows])
     listed = ", ".join(store._literal(p) for p in paths)
-    source = (f"read_parquet([{listed}], hive_partitioning = true, "
+    united = (f"read_parquet([{listed}], hive_partitioning = true, "
               f"hive_types = {{'plate': VARCHAR, 'well': VARCHAR}}, "
-              f"union_by_name = {'false' if same else 'true'}, filename = true, "
-              f"file_row_number = true)")
+              f"union_by_name = {'false' if same else 'true'}, "
+              f"filename = true, file_row_number = true)")
     conn.execute(f"DROP TABLE IF EXISTS {native}")
-    conn.execute(
-        f"CREATE TABLE {native} AS SELECT * EXCLUDE (filename, file_row_number), "
-        f"CAST(list_position([{listed}], filename) - 1 AS INTEGER) AS {PART_COLUMN}, "
-        f"file_row_number AS {ROW_COLUMN} FROM {source} "
-        f"ORDER BY {PART_COLUMN}, {ROW_COLUMN}")
-    view = f"SELECT * FROM {store._source(paths, uniform=same)}"
-    sealed = f"SELECT * EXCLUDE ({PART_COLUMN}, {ROW_COLUMN}) FROM {native}"
-    expected = conn.execute(f"SELECT count(*) FROM ({view})").fetchone()[0]
-    found = conn.execute(f"SELECT count(*) FROM {native}").fetchone()[0]
-    extra = conn.execute(f"SELECT count(*) FROM ({sealed} EXCEPT ALL {view})").fetchone()[0]
-    lost = conn.execute(f"SELECT count(*) FROM ({view} EXCEPT ALL {sealed})").fetchone()[0]
-    if expected != found or extra or lost:
-        raise StoreError(f"sealing {name}: the native table holds {found} rows "
-                         f"({extra} not in the parts, {lost} missing) for the "
-                         f"{expected} rows of its parts; nothing was changed")
-    return int(found)
+    columns: List[str] = []
+    total = 0
+    for number, path in enumerate(paths):
+        if number == 0:
+            conn.execute(
+                f"CREATE TABLE {native} AS SELECT * EXCLUDE (filename, file_row_number), "
+                f"CAST(0 AS INTEGER) AS {PART_COLUMN}, "
+                f"file_row_number AS {ROW_COLUMN} FROM {united} "
+                f"WHERE filename = {store._literal(path)}")
+            columns = [d[0] for d in conn.execute(
+                f"SELECT * EXCLUDE ({PART_COLUMN}, {ROW_COLUMN}) FROM {native} LIMIT 0"
+            ).description]
+        else:
+            conn.execute(
+                f"INSERT INTO {native} BY NAME SELECT * EXCLUDE (filename, file_row_number), "
+                f"CAST({number} AS INTEGER) AS {PART_COLUMN}, "
+                f"file_row_number AS {ROW_COLUMN} FROM {_part_source(path)}")
+        view = f"SELECT * FROM {store._source([path], uniform=True)}"
+        own = [d[0] for d in conn.execute(f"{view} LIMIT 0").description]
+        ident = ", ".join(store._ident(c) for c in own)
+        sealed = f"SELECT {ident} FROM {native} WHERE {PART_COLUMN} = {number}"
+        expected = conn.execute(f"SELECT count(*) FROM ({view})").fetchone()[0]
+        found = conn.execute(
+            f"SELECT count(*) FROM {native} WHERE {PART_COLUMN} = {number}").fetchone()[0]
+        extra = conn.execute(f"SELECT count(*) FROM ({sealed} EXCEPT ALL {view})").fetchone()[0]
+        lost = conn.execute(f"SELECT count(*) FROM ({view} EXCEPT ALL {sealed})").fetchone()[0]
+        other = [c for c in columns if c not in own]
+        stray = 0
+        if other:
+            filled = " OR ".join(f"{store._ident(c)} IS NOT NULL" for c in other)
+            stray = conn.execute(
+                f"SELECT count(*) FROM {native} WHERE {PART_COLUMN} = {number} "
+                f"AND ({filled})").fetchone()[0]
+        if expected != found or extra or lost or stray:
+            raise StoreError(f"sealing {name}: the native table holds {found} rows "
+                             f"({extra + stray} not in the parts, {lost} missing) for the "
+                             f"{expected} rows of part {path}; nothing was changed")
+        total += int(found)
+    return total
 
 
 def _insert_sealed_rows(conn, name: str, parts: Sequence[Dict[str, Any]] = ()) -> None:

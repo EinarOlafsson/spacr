@@ -15,3 +15,4 @@ Decisions:
 
 2026-12-25 item 1 landed with tests/test_check_rescued_measured_tool.py.
 2026-12-25 item 2: spacr crops --rebuild reports chosen cells whose field has no stored image or mask (uncut_cells/uncut_fields, exit 1); tests/test_crops_rebuild_1238.py. A rebuild over an intact store and over a real v2 plate (reference CP257K copy, 29,150 crops) was already correct.
+2026-12-25 item 3: store_seal fills each native table part by part (first part CREATE TABLE AS with the united columns and a filename filter, later parts INSERT BY NAME, each part checked EXCEPT ALL both ways before the next) instead of one sorted CREATE TABLE AS plus whole-table EXCEPT ALL. Synthetic store (6 wells x 300,000 rows x 60 float32 columns, 2 tables): peak RSS 3.65 GB before, 1.85 GB after, sealed content md5 identical. DuckDB 2.0.0 loses rows inserted into a table created empty (LIMIT 0) in the same transaction, hence the first-part CREATE. tests/test_store_seal_streaming_1238.py.
