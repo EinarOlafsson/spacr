@@ -478,3 +478,25 @@ def test_crops_can_divide_by_flats_scaled_to_mean_one(measured):
 
 
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
+
+
+def test_a_field_segmented_again_is_measured_again(measured, monkeypatch):
+    """Item 1239 (F5): new masks never keep the cell rows of the masks they replace."""
+    run = str(measured / "run")
+    part = os.path.join(ops_engine._well_dir(run, "A1"), "phenotype_cells", "site-0.parquet")
+    old = pd.read_parquet(part)
+    old["nucleus_area"] = -1.0
+    old.to_parquet(part)
+    stored = ops_engine._ph_mask_paths
+
+    def without_site_0(*args, **kwargs):
+        """The stored masks as a changed storage mode finds them: field 0 is not among them."""
+        found = stored(*args, **kwargs)
+        return {site: path for site, path in found.items() if int(site) != 0}
+
+    monkeypatch.setattr(ops_engine, "_ph_mask_paths", without_site_0)
+    _run(measured, ("ph_segment", "ph_measure"))
+    again = pd.read_parquet(part)
+    assert len(again) and (again["nucleus_area"] > 0).all()
+    cells = pd.read_parquet(ops_engine._ph_cells_path(run, "A1"))
+    assert (cells.loc[cells["site"] == 0, "nucleus_area"] > 0).all()

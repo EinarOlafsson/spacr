@@ -13102,6 +13102,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             for s in sorted(rows["site"])
             if (wanted is None or int(s) in wanted) and int(s) not in files
             and int(s) not in missing and int(s) not in unregistered}
+    stale_parts = [s for s in todo if os.path.isfile(cell_path(s))]
+    for site in stale_parts:
+        os.remove(cell_path(site))
+    if stale_parts:
+        _say(tr("{well}: {count} fields are segmented again, so their earlier cell "
+                "measurements are removed and the fields are measured from the new masks: "
+                "{sites}", well=well, count=len(stale_parts),
+                sites=", ".join(str(s) for s in stale_parts[:20])))
     to_measure = ({s for s in sites if not os.path.isfile(cell_path(s))
                    and (s in stored_masks or s in todo)}
                   if measure else set())
