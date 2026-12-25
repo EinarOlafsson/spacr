@@ -5481,7 +5481,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         oe._atomic_json(done_path, {"options": options, **well_report,
                                     "fields": sites_wanted}, indent=1,
                         sort_keys=False, default=str, normalize=False,
-                        ensure_ascii=True, newline=False)
+                        ensure_ascii=True, newline=False, sync_directory=True)
         report["wells"][well] = {**well_report, **left_out, "cut_fields": sites_wanted,
                                  "fields": {k: v for k, v in field_report.items()
                                             if k != "fields"}}

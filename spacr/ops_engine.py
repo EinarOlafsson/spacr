@@ -11501,6 +11501,22 @@ def _read_report_or_keep_copy(path: str) -> Any:
         return {}
 
 
+def _write_phase_json(path: str, record: Any) -> None:
+    """Write one phase record of a run (``ops_aggregate_<plate>.json`` and the like) atomically.
+
+    The bytes are those ``json.dump(record, indent=1, default=str)`` wrote
+    before; they go through :func:`spacr.checkpoint._atomic_json` with the
+    folder synced, so a crash leaves the old file or the new one, never a
+    torn one (item 1240).
+
+    :param path: the record file.
+    :param record: the phase report.
+    """
+    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                 normalize=False, ensure_ascii=True, newline=False,
+                 sync_directory=True)
+
+
 def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool,
                        base: Optional[Mapping[str, Any]] = None) -> None:
     """Write one well's ``ops_report.json`` under its lock (items 1100, 1228).
@@ -11525,7 +11541,8 @@ def _write_well_report(path: str, report: Dict[str, Any], *, merge: bool,
         merged = _merged_well_report(disk if isinstance(disk, dict) else {}, report,
                                      base, merge)
         _atomic_json(path, merged, indent=1, sort_keys=False, default=str,
-                     normalize=False, ensure_ascii=True, newline=False)
+                     normalize=False, ensure_ascii=True, newline=False,
+                     sync_directory=True)
         _append_provenance_log(folder, merged.get("provenance"), disk.get("provenance")
                                if isinstance(disk, dict) else None)
 
@@ -11565,7 +11582,7 @@ def _write_plate_report(path: str, report: Mapping[str, Any], *,
                     and isinstance(report.get(key), Mapping):
                 merged[key] = {**disk[key], **report[key]}
         _atomic_json(path, merged, indent=1, sort_keys=False, default=str, normalize=False,
-                     ensure_ascii=True, newline=False)
+                     ensure_ascii=True, newline=False, sync_directory=True)
 
 
 def _flat_record(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -22780,11 +22797,62 @@ def _ph_pair_edges(label_a, label_b, inter, area_a, area_b, *,
     return mutual[mutual["score"] >= float(min_overlap)].reset_index(drop=True)
 
 
+#: The ``transform_source`` of a field placed without a checked shift: the
+#: CPG cropped path places a site whose logged shift fails the image check
+#: at the median shift of the well (:meth:`spacr.cpg_full.Prepared.well_shifts`).
+#: A copy in a checked field is preferred over its copies (item 1240).
+_PH_UNCHECKED_PLACEMENT = "cpg_cropped_well_median"
+
+
+def _ph_unchecked_sites(placed, sites) -> Tuple[int, ...]:
+    """The fields of ``sites`` whose placement is not checked (item 1240).
+
+    :param placed: the well's ``ops_phenotype`` rows.
+    :param sites: the fields taking part in the ownership.
+    :returns: the sorted fields whose ``transform_source`` is
+        :data:`_PH_UNCHECKED_PLACEMENT`; empty without that column.
+    """
+    if placed is None or "transform_source" not in placed:
+        return ()
+    taking = set(int(s) for s in sites)
+    found = placed.loc[placed["transform_source"].astype(str).eq(
+        _PH_UNCHECKED_PLACEMENT), "site"]
+    return tuple(sorted(set(int(s) for s in found) & taking))
+
+
+def _ph_unplaced_owner_counts(well: str, cells, unplaced) -> Dict[str, Any]:
+    """The report counts of the owners on unchecked fields, and its line.
+
+    :param well: the well name.
+    :param cells: :func:`spacr.ops_merge._assign_field_owners` output.
+    :param unplaced: :func:`_ph_unchecked_sites` output.
+    :returns: ``unchecked_placement_fields``,
+        ``owners_moved_off_unchecked_placement`` (cells whose owner moved
+        from a copy on such a field to a checked copy) and
+        ``cells_owned_at_well_median`` (cells with no checked copy, kept and
+        owned on such a field, ``placed_at_well_median`` in the table).
+    """
+    from .qt.i18n import tr
+
+    moved = int(cells.attrs.get("unplaced_owners_moved", 0))
+    kept = int(cells.attrs.get("unplaced_owners_kept", 0))
+    if unplaced:
+        _say(tr("well {well}: fields {fields} are placed at the well median "
+                "shift, without a checked shift; {moved} cells there are now "
+                "owned by a copy in a checked field and {kept} cells imaged "
+                "only there are kept, flagged placed_at_well_median",
+                well=well, fields=list(unplaced)[:10], moved=moved, kept=kept))
+    return {"unchecked_placement_fields": list(unplaced),
+            "owners_moved_off_unchecked_placement": moved,
+            "cells_owned_at_well_median": kept}
+
+
 def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
                            metric: str, min_overlap: float = 0.5,
                            rule: str = "nearest_centre",
                            radius: float = 24.0, load=None, log=None,
-                           centroid: str = "nucleus_linked"):
+                           centroid: str = "nucleus_linked",
+                           unplaced: Sequence[int] = ()):
     """Cross-field ownership over a set of fields.
 
     :param fields: ``{site: record}``; each record holds ``"transform"``,
@@ -22807,6 +22875,10 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
     :param log: called with a progress line every 250 field pairs.
     :param centroid: the centroid the ``'nearest_centre'`` rule measures
         from (:data:`spacr.ops_merge._FIELD_OWNER_CENTROIDS`).
+    :param unplaced: the fields placed without a checked shift
+        (:func:`_ph_unchecked_sites`), whose copies own a cell only when it has
+        no checked copy; kept
+        in ``attrs["unplaced_sites"]`` for the rescue.
     :returns: ``(cells, edges, pairs)``: the table of
         :func:`spacr.ops_merge._assign_field_owners`, the edges
         (``site_a, site_b, label_a, label_b`` and ``inter, score`` or
@@ -22892,7 +22964,9 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
     centres = {s: _field_centre(fields[s]["transform"], fields[s]["shape"])
                for s in sites}
     owned = _assign_field_owners(cells, edges, rule=rule, centres=centres,
-                                 centroid=centroid)
+                                 centroid=centroid, unplaced=unplaced)
+    if unplaced:
+        owned.attrs["unplaced_sites"] = sorted(int(s) for s in unplaced)
     return owned, edges, len(pairs)
 
 
@@ -23277,6 +23351,9 @@ def _ph_cross_field_table(cells, plate: str, well: str, rule: str):
     for column in ("well_y", "well_x", "centre_distance_px"):
         if column not in cells:
             cells[column] = np.nan
+    if "placed_at_well_median" in cells:
+        cells["placed_at_well_median"] = cells["placed_at_well_median"].fillna(
+            False).astype(bool)
     cells["owner_rule"] = rule
     columns = list(_PH_CROSS_FIELD_COLUMNS)
     columns += [c for c in declared("ops_cross_field") if c in cells]
@@ -24087,6 +24164,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                               "no_copy_truly_unsegmented": 0}
     if "owner_status" not in cells:
         return cells, counts
+    unplaced = tuple(cells.attrs.get("unplaced_sites", ()))
     cells = cells.reset_index(drop=True)
     for column in ("rescue_source_field", "rescue_source_label"):
         cells[column] = pd.array([pd.NA] * len(cells), dtype="Int64")
@@ -24275,7 +24353,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     if merged:
         cells, split = _ph_split_merged(cells, merged)
         counts.update(split)
-        cells, pieces, fixed = _ph_split_pieces(cells, centres, centroid)
+        cells, pieces, fixed = _ph_split_pieces(cells, centres, centroid,
+                                                unplaced=unplaced)
         if len(pieces):
             linked = _linked_centroids(cells,
                                        cells["component"].to_numpy(np.int64))
@@ -24629,7 +24708,8 @@ def _ph_split_merged(cells, merged):
     return cells, counts
 
 
-def _ph_split_pieces(cells, centres=None, centroid: str = "nucleus_linked"):
+def _ph_split_pieces(cells, centres=None, centroid: str = "nucleus_linked",
+                     unplaced: Sequence[int] = ()):
     """Give every split piece to the field nearest it (item 1139f).
 
     A piece of a merged cell (``owner_status`` ``'split_in_source'``,
@@ -24645,6 +24725,8 @@ def _ph_split_pieces(cells, centres=None, centroid: str = "nucleus_linked"):
     :param centres: ``{site: (y, x)}`` well centre of every field; None
         keeps the stored ``nearest_field``.
     :param centroid: the centroid rule the owners were named with.
+    :param unplaced: fields that are never the nearest field
+        (:func:`_ph_unchecked_sites`).
     :returns: ``(cells, pieces, fixed)``: the table, the owner copies to
         rescue (sorted by nearest field, field, label) and one entry per
         piece whose owner was not its nearest field: ``component``,
@@ -24663,7 +24745,8 @@ def _ph_split_pieces(cells, centres=None, centroid: str = "nucleus_linked"):
         part = cells.loc[rows]
         number = np.unique(part["component"].to_numpy(np.int64),
                            return_inverse=True)[1]
-        nearest = _nearest_centre_keys(part, number, centres, centroid)[1]
+        nearest = _nearest_centre_keys(part, number, centres, centroid,
+                                       unplaced=unplaced)[1]
         if nearest is not None:
             cells.loc[rows, "nearest_field"] = np.asarray(nearest, np.int64)
     part = cells[mine]
@@ -25172,7 +25255,8 @@ def _ph_apply_relinks(cells, links, reassign):
 
 
 def _ph_reassigner(base, edges, centres, options, destination: str,
-                   plate: str, well: str, transforms, settings, labels=None):
+                   plate: str, well: str, transforms, settings, labels=None,
+                   unplaced: Sequence[int] = ()):
     """``reassign(extra_edges)`` for :func:`_ph_rescue_and_check`.
 
     The owners of ``base`` named again by
@@ -25181,6 +25265,8 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
     (:func:`_ph_flag_cellless_nearest`); the one way the phase and the
     re-own command name owners, so both relink alike. ``labels`` is the
     well's label reader (:func:`_ph_label_reader`), shared with the rescue.
+    ``unplaced``: the fields whose copies own a cell only without a checked copy
+    (:func:`_ph_unchecked_sites`).
     """
     import pandas as pd
 
@@ -25197,7 +25283,10 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
             else extra
         owned = _assign_field_owners(base, both, rule=options["rule"],
                                      centres=centres,
-                                     centroid=options["centroid"])
+                                     centroid=options["centroid"],
+                                     unplaced=unplaced)
+        if unplaced:
+            owned.attrs["unplaced_sites"] = sorted(int(s) for s in unplaced)
         _ph_flag_cellless_nearest(owned, destination, plate, well, options,
                                   transforms, settings, labels=labels)
         return owned
@@ -25289,7 +25378,10 @@ def _ph_owned_farther(cells):
 
     Every owned cell is owned by its nearest field unless ``rescue_failed``
     says why not (the rescue could not place it there); a cell without a
-    finite centroid (``nearest_field`` -1) has no nearest field.
+    finite centroid (``nearest_field`` -1) has no nearest field. A cell
+    with ``placed_at_well_median`` (item 1240) is owned in a field placed at
+    the well median shift, which is never a nearest field, and that is its
+    reason.
 
     :param cells: an owner table with ``nearest_field`` and ``rescue_failed``.
     :returns: the offending owner rows (empty when the table lacks the
@@ -25298,6 +25390,8 @@ def _ph_owned_farther(cells):
     if not {"nearest_field", "rescue_failed", "is_owner"} <= set(cells):
         return cells.iloc[:0]
     owners = cells[cells["is_owner"].astype(bool)]
+    if "placed_at_well_median" in owners:
+        owners = owners[~owners["placed_at_well_median"].fillna(False).astype(bool)]
     near = owners["nearest_field"].astype(float)
     return owners[(near >= 0) & (owners["owner_field"].astype(float) != near)
                   & owners["rescue_failed"].isna()]
@@ -25644,9 +25738,14 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                   for r in placed.to_dict("records")}
         centres = {site: _field_centre(transforms[site], shapes[site])
                    for site in sites}
+        unplaced = _ph_unchecked_sites(placed, sites)
         owned = _assign_field_owners(copies, edges, rule=options["rule"],
                                      centres=centres,
-                                     centroid=options["centroid"])
+                                     centroid=options["centroid"],
+                                     unplaced=unplaced)
+        if unplaced:
+            owned.attrs["unplaced_sites"] = list(unplaced)
+        _ph_unplaced_owner_counts(well, owned, unplaced)
         labels = _ph_label_reader(destination, plate, well, run_settings)
         try:
             _ph_flag_cellless_nearest(owned, destination, plate, well,
@@ -25668,7 +25767,8 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                 workers=n_workers,
                 reassign=_ph_reassigner(
                     owned, edges, centres, options, destination, plate, well,
-                    transforms, run_settings, labels=labels))
+                    transforms, run_settings, labels=labels,
+                    unplaced=unplaced))
         finally:
             labels.close()
         table = _ph_cross_field_table(
@@ -26443,11 +26543,13 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         sources.update(refill["sources"])
         for site, field in fields.items():
             field["transform"] = transforms[site]
+    unplaced = _ph_unchecked_sites(placed, fields)
     cells, edges, pairs = _ph_cross_field_fields(
         fields, metric=options["metric"], min_overlap=options["min_overlap"],
         rule=options["rule"], radius=options["radius"], load=load, log=log,
-        centroid=options["centroid"])
+        centroid=options["centroid"], unplaced=unplaced)
     refused_edges = cells.attrs.get("refused_edges")
+    unplaced_counts = _ph_unplaced_owner_counts(well, cells, unplaced)
     from .ops_merge import _field_centre
 
     centres = {s: _field_centre(f["transform"], f["shape"])
@@ -26472,7 +26574,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
             options["radius"], labels=labels, centres=centres,
             centroid=options["centroid"], reassign=_ph_reassigner(
                 cells, edges, centres, options, destination, plate, well,
-                transforms, settings, labels=labels))
+                transforms, settings, labels=labels, unplaced=unplaced))
     finally:
         labels.close()
     cells = _ph_cross_field_table(cells, plate, well, options["rule"])
@@ -26523,6 +26625,7 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         "refused_same_field_edges": (None if refused_edges is None
                                      else int(refused_edges)),
         **_ph_cross_field_counts(cells),
+        **unplaced_counts,
         "table": _ph_cross_field_path(destination, well),
         **({"refill": refill_report} if refill_report is not None else {}),
         "seconds": round(time.perf_counter() - started, 1)}
@@ -28954,9 +29057,8 @@ def run_ops(settings: Mapping[str, Any], *,
         with _report_lock(_ph_flat_folder(settings, destination) + ".lock"):
             out["ph_flatfield"] = _ph_flatfield(plate, chosen, phenotype_index,
                                                 settings, destination, db)
-        with open(_run_file(destination, f"ops_flatfield_{plate}.json"),
-                  "w", encoding="utf-8") as handle:
-            json.dump(out["ph_flatfield"], handle, indent=1, default=str)
+        _write_phase_json(_run_file(destination, f"ops_flatfield_{plate}.json"),
+                          out["ph_flatfield"])
     if "ph_flatfield_objects" in phases and not own_maps:
         mask_folder = "phenotype_masks"
         if _ph_segment_flat_pending(settings, destination, _ph_channels(settings)) and (
@@ -28986,9 +29088,8 @@ def run_ops(settings: Mapping[str, Any], *,
         out["ph_flatfield_objects"] = _ph_flatfield_objects(plate, chosen, registered_index,
                                                             settings, destination,
                                                             mask_folder=mask_folder)
-        with open(_run_file(destination, f"ops_flatfield_objects_{plate}.json"),
-                  "w", encoding="utf-8") as handle:
-            json.dump(out["ph_flatfield_objects"], handle, indent=1, default=str)
+        _write_phase_json(_run_file(destination, f"ops_flatfield_objects_{plate}.json"),
+                          out["ph_flatfield_objects"])
     archive_root = settings.get("ops_archive_root") or None
     if archive_root and record_wells:
         from .qt.i18n import tr
@@ -29226,20 +29327,17 @@ def run_ops(settings: Mapping[str, Any], *,
         from .ops_decode import results_folder, run_decode_qc
 
         out["decode_qc"] = run_decode_qc(db, plate, chosen, settings, barcodes)
-        with open(os.path.join(results_folder(db, "ops_decode_qc"),
-                               f"decode_qc_{plate}.json"),
-                  "w", encoding="utf-8") as handle:
-            json.dump(out["decode_qc"], handle, indent=1, default=str)
+        _write_phase_json(os.path.join(results_folder(db, "ops_decode_qc"),
+                                       f"decode_qc_{plate}.json"), out["decode_qc"])
     if "compare_calls" in phases or ("decode" in phases
                                      and settings.get("ops_compare_tables")):
         from .ops_decode import results_folder, run_compare_calls
 
         out["compare_calls"] = run_compare_calls(db, plate, chosen, settings,
                                                  barcodes)
-        with open(os.path.join(results_folder(db, "ops_compare"),
-                               f"compare_calls_{plate}.json"),
-                  "w", encoding="utf-8") as handle:
-            json.dump(out["compare_calls"], handle, indent=1, default=str)
+        _write_phase_json(os.path.join(results_folder(db, "ops_compare"),
+                                       f"compare_calls_{plate}.json"),
+                          out["compare_calls"])
     if archive_root and not only_qc and "stopped_before" not in out:
         from .ops_run_infra import mark_plate_done
 
@@ -29256,17 +29354,15 @@ def run_ops(settings: Mapping[str, Any], *,
 
         out["ph_cell_cycle"] = run_cell_cycle_phase(db, plate, chosen, settings,
                                                     destination)
-        with open(_run_file(destination, f"ops_ph_cell_cycle_{plate}.json"),
-                  "w", encoding="utf-8") as handle:
-            json.dump(out["ph_cell_cycle"], handle, indent=1, default=str)
+        _write_phase_json(_run_file(destination, f"ops_ph_cell_cycle_{plate}.json"),
+                          out["ph_cell_cycle"])
     if "aggregate" in phases:
         out["aggregate"] = _ph_aggregate(db, plate, chosen, settings,
                                          destination,
                                          keep_cells="ph_tables" in phases)
         out["aggregate"]["peak_rss_gb"] = _peak_rss_gb()
-        with open(_run_file(destination, f"ops_aggregate_{plate}.json"),
-                  "w", encoding="utf-8") as handle:
-            json.dump(out["aggregate"], handle, indent=1, default=str)
+        _write_phase_json(_run_file(destination, f"ops_aggregate_{plate}.json"),
+                          out["aggregate"])
     if "ph_tables" in phases:
         out["ph_tables"] = _ph_tables(
             db, plate, chosen, settings, destination,

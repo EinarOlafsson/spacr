@@ -1,0 +1,53 @@
+1240: a copy in a checked field is preferred over one placed at the well median shift; the OPS phase records are written atomically
+
+Source: the OPS review of 2026-12-25 (trains/t1630/OPS_REVIEW_20261225.md), items F11 and F10,
+left open by item 1239; asked by master as train 1630b for 1.6.0.2.
+
+F11. The CPG cropped path places a site whose logged painting shift fails the image check, and
+that no measured shift fits, at the median shift of the well (painting_shift_refused). Its cells
+were segmented, measured and owned under that unverified placement, also where a copy in a
+checked field could own them. On the PERISCOPE re-run (read-only scan, 2026-12-25), 10 wells have
+refused sites: 131 cells there also have a copy in a checked field, and 50,472 cells are imaged
+only on a refused site (not decoded, so they have no reads).
+
+Einar (2026-12-25): those wells are to be redone and the code made to handle such sites better;
+the cells are not dropped. Making refused sites register properly is a separate task.
+
+Now:
+- place_phenotype stores such a site with transform_source 'cpg_cropped_well_median'
+  (ops_engine._PH_UNCHECKED_PLACEMENT); the other sites keep 'cpg_cropped'.
+- Ownership (the ph_ownership phase and reown-fields) reads those sites from ops_phenotype
+  (_ph_unchecked_sites). ops_merge._assign_field_owners prefers a copy in a checked field, under
+  both owner rules: while a checked copy can own the cell, the unchecked copies take no part in its
+  centroid, and an unchecked field is never nearest_field. A cell whose only eligible copies lie on
+  unchecked fields is kept, owned by the best of them as before, with placed_at_well_median True in
+  the ownership table and owner_status 'owned' (never 'nearest_missed', so the seam rescue does not
+  move it through an unchecked placement).
+- The ownership report gains unchecked_placement_fields, owners_moved_off_unchecked_placement and
+  cells_owned_at_well_median, and a log line names the fields and both counts.
+- The cell tables do not carry placed_at_well_median yet; they can be joined on the ownership table
+  or on the site's transform_source.
+
+Output that changes: ops_phenotype transform_source of refused sites; ownership tables of wells
+with a refused site (the cells with a checked copy change owner, the column placed_at_well_median
+is added); the three new report keys. A well without refused sites gives the same tables as before;
+its report gains the three keys with empty or zero values.
+
+F10. The phase records a run writes (ops_aggregate_<plate>.json, ops_ph_cell_cycle_<plate>.json,
+decode_qc_<plate>.json, compare_calls_<plate>.json, ops_flatfield_<plate>.json and
+ops_flatfield_objects_<plate>.json) were written with a plain open("w"). A crash left a torn file.
+They now go through _write_phase_json, which calls the one atomic JSON writer of the package
+(checkpoint._atomic_json): the bytes go to a temporary file in the same folder, which is flushed,
+fsynced and moved into place with os.replace, and then the folder is fsynced. The bytes are those
+of the plain writer. The well and plate report writers and CROPS_DONE.json already used that
+writer; they now also sync the folder.
+
+Tests: test_ops_unchecked_placement_1240 (a checked copy owns and a cell only on an unchecked field
+is kept and flagged; a well without one reports none; both owner rules; a refused cpg site is stored as an unchecked placement),
+test_ops_atomic_reports_1240 (an interrupted write leaves the old file intact, x3 writers; the
+folder is synced, x3; the phase record keeps the bytes of the plain writer).
+
+Funk (df39bff6d0): F7, F8 and F9 can change Funk output and have hand ports under
+trains/t1630/funk_patches/ (not pushed). F12 only adds a log line, so it is nightly-only.
+
+2026-12-25: implemented by train 1630b.

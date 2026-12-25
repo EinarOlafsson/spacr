@@ -1011,7 +1011,8 @@ def _linked_centroids(cells, component, centroid: str = "nucleus_linked"):
 
 
 def _nearest_centre_keys(cells, component, centres: Mapping[int,
-                         Sequence[float]], centroid: str = "nucleus_linked"):
+                         Sequence[float]], centroid: str = "nucleus_linked",
+                         unplaced: Sequence[int] = ()):
     """The distance each copy is ranked by under the ``'nearest_centre'`` rule.
 
     The one implementation of "the field whose centre is nearest the cell"
@@ -1027,6 +1028,9 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
     :param centres: ``{site: (y, x)}``, the well centre of every field
         (:func:`_field_centre`).
     :param centroid: one of :data:`_FIELD_OWNER_CENTROIDS`.
+    :param unplaced: fields whose placement is not checked (item 1240): the
+        caller leaves their copies out of the centroid, and they are never
+        ``nearest``.
     :returns: ``(key, nearest)``. With ``'linked'`` the cell has one
         centroid, the mean of its whole copies (of all its copies when none
         is whole, which then has no owner), and ``key`` is its distance to
@@ -1059,7 +1063,9 @@ def _nearest_centre_keys(cells, component, centres: Mapping[int,
     linked = _linked_centroids(cells, component, centroid)
     mine = linked[component]
     key = np.hypot(mine[:, 0] - centre[:, 0], mine[:, 1] - centre[:, 1])
-    field_ids = np.array(sorted(int(s) for s in centres), np.int64)
+    skip = set(int(s) for s in unplaced)
+    field_ids = np.array(sorted(int(s) for s in centres if int(s) not in skip),
+                         np.int64)
     nearest = np.full(count, -1, np.int64)
     if field_ids.size and count:
         field_xy = np.array([centres[int(s)] for s in field_ids],
@@ -1277,7 +1283,8 @@ def _match_copies_by_centroid(cells, neighbours: Mapping[int, Sequence[int]],
 
 def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
                         centres: Mapping[int, Sequence[float]] = None,
-                        centroid: str = "nucleus_linked"):
+                        centroid: str = "nucleus_linked",
+                        unplaced: Sequence[int] = ()):
     """Physical cells and the one field that owns each.
 
     :param cells: one row per copy: ``site``, ``label``; ``area`` for
@@ -1319,6 +1326,19 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         stored masks (:func:`_mark_cellless_nucleus`).
         ``'linked_970'`` and ``'per_copy'`` reproduce earlier runs and
         write none of these columns.
+    :param unplaced: fields placed without a checked shift (item 1240,
+        :data:`spacr.ops_engine._PH_UNCHECKED_PLACEMENT`). A copy on a
+        checked field is preferred: copies on these fields take no part in
+        the cell centroid while a checked copy can own the cell, and these
+        fields are never ``nearest_field``. A cell whose only eligible copies
+        lie on such fields is kept, owned by the best of them as before,
+        with ``placed_at_well_median`` True on its rows and ``owner_status``
+        ``'owned'`` (never ``'nearest_missed'``, so the seam rescue does not
+        move it into a field through an unchecked placement).
+        ``attrs["unplaced_owners_moved"]`` counts the cells whose owner
+        moved to a checked copy and ``attrs["unplaced_owners_kept"]`` the
+        cells kept on an unchecked field. Without such fields the table has
+        no ``placed_at_well_median`` column.
     """
     import pandas as pd
 
@@ -1353,27 +1373,58 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         np.argsort(key, kind="stable"))
     cells["component"] = component
     cells["n_copies"] = cells.groupby("component")["label"].transform("size")
-    rank = cells[["component", "site", "label"]].copy()
-    eligible = np.ones(count, bool)
-    if rule == "nearest_centre":
-        distance, nearest = _nearest_centre_keys(cells, component, centres,
-                                                 centroid)
-        cells["centre_distance_px"] = distance
-        if nearest is not None:
-            cells["nearest_field"] = nearest
-        eligible = np.asarray(cells["whole"], bool)
-        if centroid in _STATUS_CENTROIDS:
-            distance = np.round(np.asarray(distance, float), 6)
-            distance = np.where(np.isfinite(distance), distance, np.inf)
-        rank["key"] = distance
+    skip = sorted(set(int(s) for s in unplaced)
+                  & set(int(s) for s in cells["site"]))
+    barred = cells["site"].isin(skip).to_numpy()
+
+    def rank_owners(view, out: bool, left_out: Sequence[int]):
+        """The owner copy of every component, its rank columns written to
+        ``cells`` when ``out``."""
+        rank = view[["component", "site", "label"]].copy()
+        eligible = np.ones(count, bool)
+        if rule == "nearest_centre":
+            distance, nearest = _nearest_centre_keys(
+                view, component, centres, centroid, unplaced=left_out)
+            if out:
+                cells["centre_distance_px"] = distance
+                if nearest is not None:
+                    cells["nearest_field"] = nearest
+            eligible = np.asarray(view["whole"], bool)
+            if centroid in _STATUS_CENTROIDS:
+                distance = np.round(np.asarray(distance, float), 6)
+                distance = np.where(np.isfinite(distance), distance, np.inf)
+            rank["key"] = distance
+        else:
+            rank["key"] = -view["area"].to_numpy(float)
+        if left_out:
+            eligible = eligible & ~barred
+        order = rank[eligible].sort_values(
+            ["component", "key", "site", "label"], kind="mergesort")
+        found = order.drop_duplicates("component")[["component", "site",
+                                                    "label"]]
+        found.columns = ["component", "owner_field", "owner_label"]
+        return found
+
+    moved = 0
+    kept_on_unplaced: set = set()
+    if skip:
+        plain = rank_owners(cells, False, ())
+        view = cells.copy()
+        for column in ("whole", "nucleus_whole"):
+            if column in view:
+                view[column] = np.asarray(view[column], bool) & ~barred
+        owners = rank_owners(view, True, skip)
+        rest = plain[~plain["component"].isin(owners["component"])]
+        kept_on_unplaced = set(int(c) for c in rest["component"])
+        moved = int(plain.loc[plain["owner_field"].isin(skip), "component"]
+                    .isin(owners["component"]).sum())
+        owners = pd.concat([owners, rest], ignore_index=True)
     else:
-        rank["key"] = -cells["area"].to_numpy(float)
-    order = rank[eligible].sort_values(["component", "key", "site", "label"],
-                                       kind="mergesort")
-    owners = order.drop_duplicates("component")[["component", "site",
-                                                 "label"]]
-    owners.columns = ["component", "owner_field", "owner_label"]
+        owners = rank_owners(cells, True, ())
     cells = cells.merge(owners, on="component", how="left")
+    if skip:
+        cells["placed_at_well_median"] = cells["component"].isin(
+            sorted(kept_on_unplaced)).to_numpy()
     cells["is_owner"] = ((cells["site"] == cells["owner_field"])
                          & (cells["label"] == cells["owner_label"]))
     if rule == "nearest_centre" and centroid in _STATUS_CENTROIDS:
@@ -1386,6 +1437,8 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
             owned, "owned", np.where(single, "cut_single", "cut_everywhere"))
         nearest = cells["nearest_field"].to_numpy(np.int64)
         missed = cells["owner_fallback"].to_numpy(bool) & (nearest >= 0)
+        if skip:
+            missed &= ~cells["placed_at_well_median"].to_numpy(bool)
         held = pd.MultiIndex.from_arrays(
             [cells["component"].to_numpy(np.int64), nearest]).isin(
             pd.MultiIndex.from_arrays(
@@ -1401,6 +1454,9 @@ def _assign_field_owners(cells, edges, *, rule: str = "nearest_centre",
         cells["owned_area_share"] = cells["area"] / cells["component"].map(
             owner_area)
     cells.attrs["refused_edges"] = int(refused)
+    if skip:
+        cells.attrs["unplaced_owners_moved"] = int(moved)
+        cells.attrs["unplaced_owners_kept"] = len(kept_on_unplaced)
     return cells
 
 

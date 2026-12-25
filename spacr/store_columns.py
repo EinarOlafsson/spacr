@@ -142,7 +142,7 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "rescue_failed": "string", "rescue_clipped_fraction": "double",
         "rescue_unclipped": "bool", "rescue_biased": "bool",
         "cell_edge_distance_px": "int32", "nucleus_edge_distance_px": "int32",
-        "nucleus_near_field_edge": "bool"},
+        "nucleus_near_field_edge": "bool", "placed_at_well_median": "bool"},
     "ops_cross_field_edges": {"distance": "double", "inter": "int64",
                               "score": "double"},
     "ops_maskpass": {

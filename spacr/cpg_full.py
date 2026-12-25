@@ -229,10 +229,14 @@ class Prepared:
 
         No anchor is aligned, so ``alignment_residual_px`` and
         ``raster_residual_px`` are null, also over an earlier aligned
-        placement of the well (item 1211).
+        placement of the well (item 1211). A site placed at the well median
+        shift (``check`` ``'refused'``) gets ``transform_source``
+        :data:`spacr.ops_engine._PH_UNCHECKED_PLACEMENT`, so a copy in a
+        checked field is preferred over its copies (item 1240).
         """
-        from .ops_engine import (_PH_UNALIGNED_RESIDUALS, _placements,
-                                 _ph_transform_columns, _replace_well_rows)
+        from .ops_engine import (_PH_UNALIGNED_RESIDUALS, _PH_UNCHECKED_PLACEMENT,
+                                 _placements, _ph_transform_columns,
+                                 _replace_well_rows)
 
         if ("phenotype", well) in self._placed:
             return self._placed[("phenotype", well)]
@@ -251,7 +255,9 @@ class Prepared:
                          "alignment_residual_px": float("nan"),
                          "raster_residual_px": float("nan")})
         frame = _ph_transform_columns(pd.DataFrame(rows), 1.0, 0.0, shape)
-        frame["transform_source"] = "cpg_cropped"
+        frame["transform_source"] = [
+            _PH_UNCHECKED_PLACEMENT if checked[int(site)].get("check") == "refused"
+            else "cpg_cropped" for site in frame["site"]]
         _replace_well_rows(db, "ops_phenotype", frame, self.plate, well,
                            allow_nulled=_PH_UNALIGNED_RESIDUALS)
         checks = pd.Series([r.get("check", "") for r in checked.values()])
