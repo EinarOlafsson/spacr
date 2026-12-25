@@ -287,6 +287,7 @@
   "spacr.image_store.PlateWriter.refresh": "Read the ledger lines other processes appended (item 1077).\n\nTakes the ledger lock, so it never reads a half-written line;\n:meth:`committed` then answers for every process.\n\n:returns: None.",
   "spacr.image_store.PlateWriter.set_field_registration": "Rewrite a field's registration coordinate metadata only (item 1077).\n\nThe ``zarr.json`` of the field image and of each of its labels get the\ncoordinate systems and transformations of ``row`` (an OPS phenotype\nor shift row, see :func:`spacr.ome_zarr_registration.registration_metadata`);\narray bytes, plane checksums and the ledger are not touched. Needs an\nOME-Zarr 0.6 store.\n\n:param well: the well name.\n:param field: the field number.\n:param row: the phenotype or shift row holding the registration.\n:returns: the field's store key.\n:raises ValueError: the field is not committed or the store is 0.5.",
   "spacr.image_store.PlateWriter.set_pixel_size": "Record the physical pixel size of the fields of the store (item 1138).\n\nKept in the store root as ``spacr.pixel_size_um`` (``{\"y\", \"x\"[, \"z\"]}``\nin micrometres), so every writer of the store (images and labels)\nwrites the same scale. A value that is not known is left out rather\nthan guessed; a store that already holds another size is refused.\n\n:param pixel_size_um: the y and x pixel size, one number or ``(y, x)``;\n    None records nothing.\n:param z_step_um: the distance between z planes; None when unknown.",
+  "spacr.image_store.channel_transforms": "How the stored channels of a field were moved before it was measured (item 1253).\n\n:param path: a field group of ``fov.ome.zarr``.\n:returns: channel name -> ``{\"coordinate_system\", \"dy\", \"dx\", \"m\",\n    \"order\", \"unit\"}``. Field pixel ``i`` shows the stored plane at\n    ``m @ (i - c0) + c0 - (dy, dx)``, ``c0`` the centre index of the\n    field; with ``m`` the identity a stored pixel lies at itself plus\n    ``(dy, dx)``. Channels not named were not moved. Empty when nothing\n    is recorded.",
   "spacr.image_store.open_zarr_group": "Open a Zarr group: the one call modules outside the store owners use (rule 43).\n\n:param path: the group directory.\n:param mode: ``zarr.open_group``'s mode (``'r'``, ``'a'``, ``'w'``).\n:param zarr_format: the format of a group created here (3 for every new\n    spaCR store); None lets Zarr read whichever format is on disk.\n:returns: the :class:`zarr.Group`.",
   "spacr.image_store.record_mask_layout": "Record the merged plane layout of a store whose labels a pipeline wrote (item 1138).\n\nThe ``merged_layout`` Make Masks keeps in the ``spacr`` attributes of\nthe store root (``version`` 1, ``intensity_channels``, ``mask_plane_order``,\n``mask_dims``), for the segmented classes among ``classes`` in\n:data:`spacr.crops.MASK_PLANE_ORDER`. A layout already stored keeps its\nplanes; classes new to it are appended. A store whose layout names other\nintensity channels is refused.\n\n:param store: the ``fov.ome.zarr`` folder.\n:param channels: the intensity channels, in plane order.\n:param classes: the label classes the fields hold (``cell_raw`` and other\n    classes that are not segmented roles get no plane).\n:returns: the layout stored.\n:raises ValueError: the stored layout has other intensity channels.",
   "spacr.image_store.split_key": "The ``(row, column)`` of a store key ``<row>/<column>/<field>``.",
@@ -297,6 +298,7 @@
   "spacr.measure._grow_cells_for_cellless_nuclei._left": "Leave every cell-less nucleus without a cell, recording ``reason`` for each.",
   "spacr.measure._split_evidence.find": "Return the representative label of part ``i`` (union-find with path halving).\n\n:param i: Part label.\n:returns: The label that stands for every part merged with ``i``.",
   "spacr.measure._write_field_table_store.fields": "Each row as ``(name, merged array)``, read when the writer asks.",
+  "spacr.napari_bridge.store_field_specs": "The layers of one field of a spaCR ``fov.ome.zarr``, as :func:`layer_specs` gives them.\n\nOne image layer per channel and one labels layer per label image, the\nrescued cells of an OPS field (``cell_rescued``, ``nucleus_rescued``)\namong them. A channel of a second acquisition gets the ``affine`` that\nputs it where it was measured\n(:func:`spacr.image_store.channel_transforms`); its pixels are the\nstored ones. World units are pixels.\n\n:param path: the field group, ``<project>/images/fov.ome.zarr/<row>/<column>/<field>``.\n:returns: the image specs in channel order, then the labels specs by name.",
   "spacr.object.generate_cellpose_masks_sam.advance": "Run one archive to its next Cellpose call and hand that call to the flight.\n\n:param steps: the archive generator.\n:param box: ``None`` to start it, else a one-item list with the\n    result of its last call, which the generator empties.",
   "spacr.object.generate_cellpose_masks_sam.archive_steps": "Segment one archive, handing each Cellpose-SAM call out as a field in flight (item 1226).\n\nA generator: at each plain 2-D Cellpose-SAM call it yields\n``(images, keywords, bytes)`` and is sent back a one-item list holding\n``(masks, flows, tiles)``, so the call may run on a helper thread while\nearlier batches are filtered and saved here. The list is emptied on\nreceipt, so the driver holds no reference to a finished batch while\nthe next one is segmented. Every other route runs inline, as before.",
   "spacr.object.generate_cellpose_masks_sam.settle": "Send each finished call back to its archive, oldest first.",
@@ -415,6 +417,7 @@
   "spacr.ops_engine._ph_build_final_maps.unfinished": "The needed wells that are not segmented, with the reason.",
   "spacr.ops_engine._ph_cellless_probe.plan": "Read ahead the fields of ``sites`` not asked about before.",
   "spacr.ops_engine._ph_cellless_probe.probe": "Per well point: True where field ``site`` holds a nucleus without\na cell; with raw masks False where it holds none or a paired one;\nNone where its stored masks cannot tell (paired masks only).",
+  "spacr.ops_engine._ph_context_columns.put": "Write the columns ``table`` has, by label, in their dtypes.",
   "spacr.ops_engine._ph_drop_embedded_rescues.kept": "Each row group without its rescued rows.",
   "spacr.ops_engine._ph_edge_sides.cytoplasm": "The cytoplasmic planes of one acquisition's files that hold no nuclear plane.",
   "spacr.ops_engine._ph_fields.drain": "Collect written fields, oldest first, until at most ``keep`` are pending.",
@@ -487,6 +490,7 @@
   "spacr.ops_field_store.ops_mask_name": "The inverse of :func:`label_class`: ``cell_raw`` -> ``cells_raw``.\n\n:param name: the stored class name.\n:returns: the OPS mask name.",
   "spacr.ops_field_store.plain_label_name": "The inverse of :func:`stored_label_name`.\n\n:param stored: the name stored in the plate store.\n:param set_name: the label set.\n:returns: the plain label name.",
   "spacr.ops_field_store.plate_store_path": "The plate store of a run folder: ``<destination>/fov.ome.zarr``.\n\n:param destination: the run folder.\n:returns: the store path.",
+  "spacr.ops_field_store.publish_field_metadata": "Bring the ``fov.ome.zarr`` of a finished OPS run up to its tables; ``spacr store publish-fields`` (item 1253).\n\nPer well :func:`_publish_rescued_labels` and\n:func:`_store_channel_transforms`. No image, no segmentation label and\nno table is written; repeating it changes nothing.\n\n:param destination: the run folder.\n:param wells: the wells; every well of the store when None.\n:param settings: the run's OPS settings; those of\n    ``ops_run_record.json`` (else of the run journal) when None.\n:param db: the run's OPS database; the project's own when None.\n:param dry_run: count what would change; write nothing.\n:returns: ``{\"destination\", \"dry_run\", \"wells\": [{\"well\", \"plate\",\n    \"rescued\", \"channels\"}]}``.\n:raises ValueError: when the run folder has no ``fov.ome.zarr``, no\n    such well, or no recorded settings and none are given.",
   "spacr.ops_field_store.read_options_marker": "The options :func:`set_options_marker` stored for a set and well, or None.\n\n:param store: the plate store folder.\n:param set_name: the label set.\n:param well: the well name.\n:returns: the stored options, or None. A field-layout store (item 1138)\n    answers from ``ph_segment.wells.<well>`` for set ``final``.",
   "spacr.ops_field_store.read_ph_masks": "Read the masks of one field, from an NPZ bundle or a store field group.\n\n:param path: what :func:`mask_paths` returned.\n:param set_name: the label set (plate layout only; an old-layout field\n    has one set, whatever its name).\n:param names: the plain label names wanted (``'nuclei'``, ``'cells'``,\n    roles); all of the set when None. A name the field lacks is left out.\n:returns: plain label name to array, dtype and values preserved. A\n    field-layout field (item 1138) answers with OPS names (its\n    ``nucleus`` is ``nuclei``) and gives ``nuclei`` and ``cells`` as\n    uint32, the dtype every earlier layout gave them.",
   "spacr.ops_field_store.read_provenance": "The provenance stored per well, ``{well: provenance}``.\n\nThe ``ph_segment.wells`` of the field layout (:func:`record_ph_segment`,\nitem 1138, set ``final``) and the label set of an item 1077 store\n(:func:`set_provenance`); the field layout wins for a well in both.\n\n:param well: one well, or every well of the set when None.\n:param store: the plate store path.\n:param set_name: the label set.",
@@ -2132,6 +2136,10 @@
    "commit": "d06e8d18fc",
    "item": "Item 1138 stage 1 (1/3): shared field writer metadata for Ma"
   },
+  "spacr.image_store.channel_transforms": {
+   "commit": "41b6539cd7",
+   "item": "Publish rescued labels and channel registration in fov.ome.z"
+  },
   "spacr.image_store.open_zarr_group": {
    "commit": "27c2a6df1d",
    "item": "CI red 12-04: raw preflight confirms size outliers, fixtures"
@@ -2171,6 +2179,10 @@
   "spacr.measure._write_field_table_store.fields": {
    "commit": "5b44ff5402",
    "item": "1"
+  },
+  "spacr.napari_bridge.store_field_specs": {
+   "commit": "41b6539cd7",
+   "item": "Publish rescued labels and channel registration in fov.ome.z"
   },
   "spacr.object.generate_cellpose_masks_sam.advance": {
    "commit": "680c557b27",
@@ -2644,6 +2656,10 @@
    "commit": "255a61baf0",
    "item": "OPS phenotype nuclei and cells at full resolution by default"
   },
+  "spacr.ops_engine._ph_context_columns.put": {
+   "commit": "1108575e00",
+   "item": "Measure rescued seam cells among all cells around them"
+  },
   "spacr.ops_engine._ph_drop_embedded_rescues.kept": {
    "commit": "1a8b53c4bd",
    "item": "Item 1024 (alpha, schema 967): nucleus fragments and cell-le"
@@ -2931,6 +2947,10 @@
   "spacr.ops_field_store.plate_store_path": {
    "commit": "6cd96a1752",
    "item": "1077"
+  },
+  "spacr.ops_field_store.publish_field_metadata": {
+   "commit": "41b6539cd7",
+   "item": "Publish rescued labels and channel registration in fov.ome.z"
   },
   "spacr.ops_field_store.read_options_marker": {
    "commit": "6cd96a1752",

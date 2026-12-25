@@ -24732,7 +24732,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         reader.plan(pd.unique(missed["nearest_field"].astype(int)))
 
     def source_window(site: int, label: int, point):
-        """The source cell's mask and its window (:func:`_ph_label_window`)."""
+        """The source cell's mask and origin: a window grown until the cell
+        does not touch its edge (or is the whole field)."""
         return _ph_label_window(reader, site, "cells", label, point, margin)
 
     def plan(component: int, target: int, source: int, label: int,
