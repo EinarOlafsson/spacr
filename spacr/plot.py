@@ -7082,7 +7082,8 @@ def create_grouped_plot(df, grouping_column, data_column, graph_type='jitter_box
     test_name = ', '.join(dict.fromkeys(chosen_names)) or 'not testable'
 
     if is_normal and len(unique_groups) > 2:
-        tukey_result = pairwise_tukeyhsd(df[data_column], df[grouping_column], alpha=0.05)
+        measured = df[np.isfinite(df[data_column].astype(float))]
+        tukey_result = pairwise_tukeyhsd(measured[data_column], measured[grouping_column], alpha=0.05)
         for comparison, p_value in zip(tukey_result._results_table.data[1:], tukey_result.pvalues):
             test_results.append({
                 'Comparison': f'{comparison[0]} vs {comparison[1]}',
