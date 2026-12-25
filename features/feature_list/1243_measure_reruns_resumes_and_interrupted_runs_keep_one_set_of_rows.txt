@@ -1,0 +1,46 @@
+1243 — MEASURE RERUNS, RESUMES AND INTERRUPTED RUNS KEEP ONE SET OF ROWS PER FIELD
+===================================================================================
+Lifecycle: new
+Status: in progress
+Owner: WS train 1643
+Related: 1084 and 0aj (crop index in the one store), 1028/1029/1024/1214 (nuclei per cell),
+         1211 (NulledColumnError), 898 (vacuole tables).
+
+Request (maintainer, 2026-12-25): an independent review of the Measure module for lost, duplicated,
+mixed-up or stale results. Formula correctness is reviewed by another train. Each finding is
+confirmed by a test that fails on nightly 2a4be09b71 before it is fixed.
+
+Acceptance: a run that is stopped and resumed, or run again, ends with the rows and crops of one
+uninterrupted run; the tests in tests/test_measure_review_1643.py pass.
+
+What changed.
+- Resume over fov.ome.zarr lists the fields of the store. It listed .npy files, found none, measured
+  nothing and printed that every field was already measured.
+- measurement_store.compact replaces the rows of the fields it writes. A run killed while it wrote
+  its tables, or before it removed its spool, doubled every object row on the next resume.
+- An interrupted run commits the crops of its finished fields, and a resume measures again a field
+  whose crops were never committed. Before, those fields kept their rows and had no crops.
+- measure_fields gains source_stamp (bytes and newest time of the field's files). A resume measures
+  a field again when its image or masks changed; rows written before this have no stamp and are kept.
+- A fresh run archives vacuole, vacuole_host, confluency, cell-cycle, wound, viability,
+  time-to-event, bleach-correction and CellProfiler tables with the objects they describe. vacuole
+  rows doubled with every fresh run; the others stayed as results of the earlier cells when the
+  step was off in the new run.
+- A well whose objects are all gone leaves the crop index.
+- An upsert table (image, confluency, intensity_rescale) stores a new missing value, as SQLite did.
+- Tracking by nucleus writes only the relabelled masks into merged/*.npy, not the rescaled or
+  calibrated intensities; its GIF step skips a mask that is not set.
+- A resume measures again the fields of a plate whose rescaling factor changed because brighter
+  fields were added; before, one plate held two factors, both marked comparable.
+- Viability, wound closure and the CellProfiler export list the fields of fov.ome.zarr.
+- The exclusion guard of a resume reads the store.
+- The cell table may hold nucleus_count and nucleus_ids: with extra_nuclei='keep_all',
+  nucleus_fragment_merge='rule' or another pairing option every field was refused at the write.
+
+Not changed: OPS output, formulas, English user text.
+
+Left open: streamed time-lapse crops carry the same crop_key and object_key at every timepoint
+(crop_store.record_measure_field_crops writes no timepoint), so a lookup by key can return another
+timepoint; the key format needs a decision.
+
+2026-12-25: implemented on branch ws-1643-measure-review, not landed (release freeze).
