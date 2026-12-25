@@ -39,7 +39,9 @@ What changed.
 - A pathogen over two or more cells, when merge_edge_pathogen_cells is off or its label is in
   separate pieces, no longer refuses the whole field. It keeps all its pixels and one row, with the
   cell_id of the cell it overlaps most, as organelles do; the log gives the count per field. Nuclei
-  have followed that rule since 1.6.0.0 (2c5995b87b); 1.5.1.7 and earlier lost the field.
+  have had one cell since 1.6.0.0 (2c5995b87b), and lose their pixels in any other cell. Before,
+  each connected piece was assigned alone (trimmed to a cell holding 90 % of it, else the cells were
+  merged), so a speck of 1 to 3 px left in another cell lost the field: 50 of 13,200 in BBBC021.
 - The end of a run counts and names, apart, the fields that failed (with the reason), were left out
   for a damaged file, were left out by the image-quality policy, or were measured and have no object
   of the main class. With a failed or damaged field it no longer says "Successfully completed run".
