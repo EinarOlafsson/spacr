@@ -5039,17 +5039,15 @@ def annotate_filter_vision(settings):
         before_datasets = csv_file.split(marker, 1)[0]
         train_fldr = os.path.join(before_datasets, 'datasets', 'training', 'train')
 
-        nc_folder = os.path.join(train_fldr, 'nc')
-        pc_folder = os.path.join(train_fldr, 'pc')
-
         df = pd.read_csv(csv_file)
 
-        png_files = set()
-        for folder in [nc_folder, pc_folder]:
-            if os.path.exists(folder):
-                png_files.update({file for file in os.listdir(folder) if file.endswith(".png")})
+        from .classifier_evaluation import dataset_split_paths
 
-        filtered_df = df[~df['path'].isin(png_files)]
+        training = {os.path.basename(str(path))
+                    for path in dataset_split_paths(os.path.dirname(train_fldr), 'train')}
+        filtered_df = df[~df['path'].map(lambda path: os.path.basename(str(path))).isin(training)]
+        print(f'Removed {len(df) - len(filtered_df)} scored crops that are among the '
+              f'{len(training)} training crops in {train_fldr}.')
 
         return filtered_df
     
