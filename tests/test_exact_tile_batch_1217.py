@@ -308,7 +308,9 @@ def _no_room(src, settings, role, *, batch_paths, on_batch_done, run_qc):
     raise G._GpuBatchError("mask_eval_batch_size 8 did not fit on cuda:0")
 
 
-def test_a_mask_worker_hands_the_error_to_the_run(tmp_path):
+def test_a_mask_worker_hands_the_error_to_the_run(tmp_path, monkeypatch):
+    for key in ("CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES"):
+        monkeypatch.delenv(key, raising=False)
     import tests.test_mask_workers_persist_across_roles as pool_tests
     from spacr import _mask_workers as mw
 

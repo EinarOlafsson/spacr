@@ -53,8 +53,13 @@ PATH_KEYS = ("genotype_source", "phenotype_source", "ops_library",
 #: The phases of the first of the two pipeline calls: up to the masks.
 SEGMENT_PHASES = "stitch,phenotype,objects,ph_flatfield,ph_segment"
 
-#: What the first call leaves for the second, and what ``--reuse-masks`` copies.
-SEGMENT_OUTPUTS = ("sbs_masks", "fov.ome.zarr", "{well}/phenotype_masks")
+#: What the first call leaves for the second, and what ``--reuse-masks`` copies:
+#: the ``images`` folder of a v2 project (``fov.ome.zarr``, ``sbs.ome.zarr`` and
+#: the window labels), whose masks are label images in the stores.
+SEGMENT_OUTPUTS = ("images",)
+
+#: The folders of the older layout, copied when a reference holds them instead.
+LEGACY_SEGMENT_OUTPUTS = ("sbs_masks", "fov.ome.zarr", "{well}/phenotype_masks")
 
 #: The Zarr group of a reference folder that holds its whole arrays.
 ARRAYS_STORE = "arrays.zarr"
@@ -269,10 +274,23 @@ def _replay_older_settings(settings: dict):
 
 
 def _copy_masks(source: Path, target: Path, well: str) -> None:
-    for name in SEGMENT_OUTPUTS:
-        name = name.format(well=well)
-        if not (source / name).is_dir():
-            raise IdentityError(f"no segmentation output {name} in {source}")
+    """Copy the first call's segmentation output from ``source`` to ``target``.
+
+    A v2 project keeps its masks in the stores below ``images``; a reference
+    recorded before that holds the folders of :data:`LEGACY_SEGMENT_OUTPUTS`.
+
+    :param source: the output folder of the first call, or a reference's ``segmentation`` folder.
+    :param target: the folder that receives the copy.
+    :param well: the fixture's well, for the ``{well}`` folder of the older layout.
+    :raises IdentityError: when ``source`` holds neither layout.
+    """
+    names = [name for name in SEGMENT_OUTPUTS if (source / name).is_dir()]
+    if not names:
+        names = [name.format(well=well) for name in LEGACY_SEGMENT_OUTPUTS]
+        missing = [name for name in names if not (source / name).is_dir()]
+        if missing:
+            raise IdentityError(f"no segmentation output {' or '.join([SEGMENT_OUTPUTS[0], *missing])} in {source}")
+    for name in names:
         shutil.copytree(source / name, target / name)
 
 
