@@ -74,6 +74,14 @@ KEY_COLUMNS = ('prcfo', 'prcf', 'plateID', 'rowID', 'columnID', 'fieldID',
                'timeID', 'object_label', 'object_key', 'file_name',
                'condition', 'crop_format')
 
+#: The packet entry that carries the stamp of the field's source files
+#: (:func:`spacr.image_store._field_stamp`) to its ``measure_fields`` row.
+_SOURCE_STAMP = '_source_stamp'
+
+#: The key columns an upsert never empties: a writer that does not know one
+#: leaves it blank.
+_IDENTITY_COLUMNS = frozenset(KEY_COLUMNS) | {'prc', 'plate', 'well', 'field'}
+
 #: The open field packet of this thread: table -> list of frames.
 _PACKET: contextvars.ContextVar = contextvars.ContextVar(
     'spacr_measurement_store_packet', default=None)
@@ -410,12 +418,17 @@ def append(db_path: Any, table: str, frame, *, run_id: Optional[str] = None):
     return len(frame)
 
 
-def _merge_upsert(old, new, keys: Sequence[str]):
+def _merge_upsert(old, new, keys: Sequence[str], nulled: Optional[set] = None):
     """``old`` with the rows of ``new`` merged in by ``keys``.
 
-    A key present in both keeps one row; each column takes the new value
-    where the new row has one and the old value otherwise, as the SQLite
-    upserts did. Row order is the old order, then new keys in their order.
+    A key present in both keeps one row, as the SQLite upserts did: every
+    column ``new`` holds takes the new value, a missing one included (the
+    key columns of :data:`_IDENTITY_COLUMNS` keep a value they have), and a
+    column only ``old`` holds is kept. Row order is the old order, then new
+    keys in their order.
+
+    :param nulled: a set that receives the columns whose earlier value was
+        replaced by a missing one.
     """
     import pandas as pd
 
@@ -430,7 +443,21 @@ def _merge_upsert(old, new, keys: Sequence[str]):
     frame = frame.assign(_upsert_key=ident.to_numpy())
     merged = frame.groupby('_upsert_key', sort=False, dropna=False).last()
     first = frame.drop_duplicates('_upsert_key')['_upsert_key']
-    merged = merged.loc[first.to_numpy()].reset_index(drop=True)
+    merged = merged.loc[first.to_numpy()]
+    if old is not None and len(old) and all(k in new.columns for k in keys):
+        fresh = new.assign(_upsert_key=new[keys].astype(str).agg(
+            '\x1f'.join, axis=1).to_numpy())
+        fresh = fresh.groupby('_upsert_key', sort=False, dropna=False).last()
+        for column in fresh.columns:
+            if column in keys or column in _IDENTITY_COLUMNS:
+                continue
+            empty = fresh.index[fresh[column].isna()]
+            stale = empty[merged.loc[empty, column].notna().to_numpy()]
+            if len(stale):
+                merged[column] = merged[column].mask(merged.index.isin(stale))
+                if nulled is not None:
+                    nulled.add(column)
+    merged = merged.reset_index(drop=True)
     return merged[[c for c in frame.columns if c != '_upsert_key']]
 
 
@@ -670,6 +697,18 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
     :param register: register the parts afterwards.
     :returns: ``{"wells": n, "rows": n}``.
     """
+    return _write_rows(project, table, frame, run_id=run_id, narrow=narrow,
+                       nulled=set(), register=register)
+
+
+def _write_rows(project: str, table: str, frame, *, run_id: Optional[str],
+                narrow: bool, nulled: set, register: bool = False) -> Dict[str, Any]:
+    """:func:`write_rows`, for a caller that registers several tables at once.
+
+    :param nulled: receives the columns an upsert emptied
+        (:func:`_merge_upsert`); :func:`spacr.store.register` is told of them.
+    :param register: register the parts here.
+    """
     import pandas as pd
 
     from . import store
@@ -686,7 +725,7 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
         before = old.get((plate, well))
         before = None if before is None else store._exact_pandas(before)
         if table in UPSERT_KEYS:
-            part = _merge_upsert(before, part, UPSERT_KEYS[table])
+            part = _merge_upsert(before, part, UPSERT_KEYS[table], nulled)
         elif before is not None:
             part = pd.concat([before, part], ignore_index=True, sort=False)
         new[(plate, well)] = _arrow(_clean(part))
@@ -696,7 +735,9 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
         everything.update(new)
         new = everything
     rewrite_table(project, table, new, run_id=run_id, narrow=narrow,
-                  register=register, adds_columns=added or ())
+                  register=False, adds_columns=added or ())
+    if register:
+        store.register(project, allow_nulled=tuple(sorted(nulled)))
     return {'wells': len(touched), 'rows': int(len(frame))}
 
 

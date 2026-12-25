@@ -269,6 +269,7 @@ STORE_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.measurement_store:spool_field": ("*",),
     "spacr.measurement_store:spooled_fields": ("register",),
     "spacr.measurement_store:compact": ("register",),
+    "spacr.measurement_store:_write_rows": ("register",),
     "spacr.measurement_store:retire_legacy_database": ("register",),
     "spacr.measurement_store:_Session.persist": ("register",),
     "spacr.ops_clusters:write_cluster_arrays": ("*",),
