@@ -534,6 +534,14 @@ def _trackpy_track_cells(src, name, batch_filenames, object_type, masks, timelap
 
         masks = np.asarray(masks)
 
+        if not masks.any():
+            print(f'No {object_type} objects in any frame of {name}; nothing to track.')
+            tracks_path = os.path.join(_layout_project(src), 'tracks')
+            os.makedirs(tracks_path, exist_ok=True)
+            pd.DataFrame(columns=['frame', 'y', 'x', 'original_label', 'track_id']).to_csv(
+                os.path.join(tracks_path, f'trackpy_tracks_{object_type}_{name}.csv'), index=False)
+            return _masks_to_masks_stack(masks)
+
         if timelapse_displacement is None:
             features = _prepare_for_tracking(masks)
             timelapse_displacement = _find_optimal_search_range(features, initial_search_range=500, increment=10, max_attempts=49, memory=3)
