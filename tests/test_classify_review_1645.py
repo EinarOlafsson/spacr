@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import random
+import sqlite3
 import tarfile
 from pathlib import Path
 
@@ -365,3 +366,122 @@ def test_every_compound_of_a_large_class_is_held_out_once():
                           "moa": ["x"] * 6 + ["y"] * 2, "week": "Week1", "concentration": 1.0})
     tested = sum(test.astype(int) for _, _, test in moa_folds(wells, "NSC"))
     assert tested.tolist() == [1] * 8
+
+
+def _model_file(folder, classes, *, mark, name="tiny_best_channels_rgb.pth", settings=None):
+    """A model file of two linear outputs, with or without the class-order mark."""
+    from spacr.torch_artifacts import make_model_artifact
+    from spacr.utils import TorchModel
+
+    folder.mkdir(parents=True, exist_ok=True)
+    if settings is not None:
+        pd.DataFrame(list(settings.items()), columns=["Key", "Value"]).to_csv(
+            folder / "settings.csv", index=False)
+    payload = make_model_artifact(TorchModel("resnet18", pretrained=False, num_classes=len(classes)),
+                                  classes=classes, artifact_role="best", metrics={"accuracy": 0.9})
+    if not mark:
+        del payload["class_order"]
+    torch.save(payload, folder / name)
+    return str(folder / name)
+
+
+@pytest.mark.parametrize("order, loss, counts, said", [
+    (["wt", "ko"], "cross_entropy", {"wt": 6, "ko": 2}, "Retrain"),
+    (["wt", "ko"], "cross_entropy", {"wt": 4, "ko": 4}, "It was trained with the order"),
+    (["wt", "ko"], "focal_loss", {"wt": 6, "ko": 2}, "It was trained with the order"),
+    (["ko", "wt"], "cross_entropy", {"wt": 6, "ko": 2}, ""),
+])
+def test_an_older_model_file_is_read_in_its_training_order(tmp_path, capsys, order, loss, counts, said):
+    import json
+
+    from spacr.torch_artifacts import load_model_artifact
+
+    path = _model_file(tmp_path / "m", ["ko", "wt"], mark=False, settings={
+        "train": True, "classes": {}, "class_folder_names": order, "loss_type": loss})
+    Path(path).with_suffix(".card.json").write_text(json.dumps(
+        {"training_set": {"class_balance": {"train": counts}}}))
+    capsys.readouterr()
+    _, metadata = load_model_artifact(path)
+    out = capsys.readouterr().out
+    assert metadata["classes"] == order
+    assert (said in out) if said else "WARNING" not in out
+    assert ("Retrain" in out) == (said == "Retrain")
+
+
+def test_an_older_model_file_without_a_record_is_not_guessed_at(tmp_path, capsys):
+    from spacr.torch_artifacts import load_model_artifact
+
+    path = _model_file(tmp_path / "m", ["ko", "wt"], mark=False)
+    _, metadata = load_model_artifact(path)
+    assert metadata["classes"] == ["ko", "wt"] and D._model_class_names(metadata) is None
+    marked = _model_file(tmp_path / "n", ["wt", "ko"], mark=True)
+    assert D._model_class_names(load_model_artifact(marked)[1]) == ["wt", "ko"]
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def _two_class_dataset(root):
+    """``test/`` crops of the classes wt and ko."""
+    for label, well in (("wt", "A01"), ("ko", "B01")):
+        _png(root / "test" / label / f"plate1_{well}_1_1.png", (9, 9, 9))
+    return str(root)
+
+
+def _test_only(src, classes):
+    """Settings that score ``src/test`` with the best model below ``src/model``."""
+    return {"src": src, "train": False, "test": True, "class_folder_names": classes,
+            "image_size": 32, "batch_size": 2, "n_jobs": 0, "pin_memory": False, "plot": False,
+            "model_type": "resnet18", "epochs": 1, "leakage_audit_train_test": False}
+
+
+@pytest.mark.parametrize("trained", [["ko", "wt"], ["a", "b"], ["ko", "wt", "x"]])
+def test_a_test_set_is_not_scored_by_a_model_of_other_classes(tmp_path, trained):
+    src = _two_class_dataset(tmp_path)
+    _model_file(tmp_path / "model" / "old", trained, mark=True)
+    with pytest.raises(ValueError, match="was trained on the classes"):
+        D.train_test_model(_test_only(src, ["wt", "ko"]))
+
+
+def test_a_test_set_is_scored_by_a_model_of_its_classes(tmp_path):
+    src = _two_class_dataset(tmp_path)
+    _model_file(tmp_path / "model" / "old", ["wt", "ko"], mark=True)
+    table = pd.read_csv(D.train_test_model(_test_only(src, ["wt", "ko"])))
+    assert set(table["true_label"]) == {0, 1}
+
+
+def test_well_scores_are_named_after_the_classes_of_the_model(tmp_path):
+    model_path = _model_file(tmp_path / "m", ["wt", "ko"], mark=True)
+    crop = _png(tmp_path / "plate1_A01_1_1.png", (9, 9, 9))
+    with tarfile.open(tmp_path / "t.tar", "w") as tar:
+        tar.add(crop, arcname=os.path.basename(crop))
+    out = D.apply_model_to_tar({
+        "tar_path": str(tmp_path / "t.tar"), "model_path": model_path, "image_size": 32,
+        "batch_size": 1, "normalize": True, "n_jobs": 0, "verbose": False,
+        "score_threshold": 0.5, "class_folder_names": ["nc", "pc"], "classes": {}})
+    wells = pd.read_csv(next(tmp_path.glob("*_per_well.csv")))
+    assert {"mean_prob_wt", "mean_prob_ko"} <= set(wells.columns)
+    assert out.attrs["class_names"] == ["wt", "ko"]
+
+
+def test_the_image_classifier_keeps_a_held_out_plate_out_of_training(tmp_path):
+    src = Path(_png_src(tmp_path / "A", n=40))
+    with sqlite3.connect(src / "measurements" / "measurements.db") as con:
+        rows = pd.read_sql("SELECT * FROM png_list", con)
+        moved = []
+        for i, path in enumerate(rows["png_path"]):
+            if i % 20 < 10:
+                moved.append(path)
+                continue
+            new = path.replace("plate1_", "plate2_")
+            os.rename(path, new)
+            moved.append(new)
+        rows["png_path"] = moved
+        rows.to_sql("png_list", con, index=False, if_exists="replace")
+    settings = _gtd(str(src), class_metadata=[["c1"], ["c2"]], metadata_type_by="columnID",
+                    crop_source="png")
+    train, test = IO.generate_training_dataset({**settings, "holdout_plate": "plate2"})
+    plates = [{p.name.split("_")[0] for p in Path(d).rglob("*.png")} for d in (train, test)]
+    assert plates == [{"plate1"}, {"plate2"}]
+    mixed, _ = IO.generate_training_dataset(settings)
+    with pytest.raises(ValueError, match="holdout_plate names"):
+        D.train_test_model({"src": os.path.dirname(mixed), "holdout_plate": "plate2",
+                            "class_folder_names": ["c1", "c2"], "leakage_audit_train_test": False})
