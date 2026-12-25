@@ -24375,15 +24375,14 @@ def _ph_rescue_reads(settings: Mapping[str, Any], destination: str, plate: str, 
                      files: Mapping[int, Any]) -> Dict[int, Any]:
     """The read specs a rescued cell's target field is measured with (item 1212).
 
-    The fields whose transforms come from ``ops_phenotype_registration``
-    (:func:`_ph_flat_first`); a well read with the whole-pixel shifts of the
-    ``secondary_*`` columns gets none, and its rescued cells are measured as
-    before item 1212.
+    Those of the field's own cells (:func:`_ph_field_reads`), under every
+    rule of ``ops_ph_register_files``. Until item 1253 a well read with the
+    whole-pixel shift of the ``secondary_*`` columns (``'none'``) gave none,
+    so its rescued cells were measured on unshifted channels.
     """
     from .ports import run_db_path
 
-    reads = _ph_field_reads(run_db_path(destination), plate, well, settings, files)
-    return {site: spec for site, spec in reads.items() if _ph_flat_first(spec)}
+    return _ph_field_reads(run_db_path(destination), plate, well, settings, files)
 
 
 def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
