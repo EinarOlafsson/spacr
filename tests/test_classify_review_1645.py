@@ -486,3 +486,14 @@ def test_the_image_classifier_keeps_a_held_out_plate_out_of_training(tmp_path):
     with pytest.raises(ValueError, match="holdout_plate names"):
         D.train_test_model({"src": os.path.dirname(mixed), "holdout_plate": "plate2",
                             "class_folder_names": ["c1", "c2"], "leakage_audit_train_test": False})
+
+
+def test_rows_marked_test_were_not_trained_on_with_cross_validation():
+    frame = _objects(rows=5, per_well=20)
+    output, _ = ML.ml_analysis(frame, positive_control="c2", negative_control="c1",
+                               model_type="random_forest", n_estimators=50, top_features=3,
+                               **{**COMMON, "cross_validation": True, "split_by": "well"})
+    rows = output[0][output[0]["data_usage"] == "test"]
+    accuracy = ((rows["columnID"] == "c2").astype(int) == rows["predictions"]).mean()
+    assert len(rows) == len(frame)
+    assert accuracy == pytest.approx(output[8].loc["accuracy", "precision"], abs=0.02)

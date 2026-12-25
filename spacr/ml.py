@@ -10923,13 +10923,15 @@ def ml_analysis(
 
         metrics_df = pd.concat(fold_metrics).groupby(level=0).mean()
 
-        model.fit(X, y)  
-        all_predictions = model.predict(df[features])
-        df['predictions'] = all_predictions
-
-        prediction_probabilities = model.predict_proba(df[features])
-        for i in range(prediction_probabilities.shape[1]):
-            df[f'prediction_probability_class_{i}'] = prediction_probabilities[:, i]
+        model.fit(X, y)
+        others = ~df.index.isin(combined_df.index)
+        df['data_usage'] = np.where(others, 'not_used', 'test')
+        if others.any():
+            df.loc[others, 'predictions'] = model.predict(df.loc[others, features])
+            prediction_probabilities = model.predict_proba(df.loc[others, features])
+            for i in range(prediction_probabilities.shape[1]):
+                df.loc[others, f'prediction_probability_class_{i}'] = prediction_probabilities[:, i]
+        df['predictions'] = df['predictions'].astype(int)
 
 
     
