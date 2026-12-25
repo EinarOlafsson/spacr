@@ -4198,6 +4198,8 @@ def _easy_paired_layout(images, root):
             continue
         if merged:
             break
+    if merged is None and any(len(shape) == 3 for shape in _easy_store_shapes(root)):
+        merged = root
     return dict(kind='spacr' if merged else 'unstructured', pairs=pairs,
                 project=str(merged or root), filename_evidence=True)
 
@@ -4234,6 +4236,10 @@ def _easy_run_evidence(root, files, include_runs=True):
         if status in ('failed', 'partial', 'running', 'cancelled', 'incomplete'):
             expected = {'mask': ('merged',), 'measure': ('measurements/measurements.db',)}.get(value['app_key'], ())
             missing = [name for name in expected if not (root / name).exists()]
+            if value['app_key'] == 'mask' and missing:
+                from spacr.image_store import merged_source
+
+                missing = [] if os.path.exists(merged_source(root)) else missing
             manifests.append(dict(path=str(path), status=status, app_key=str(value['app_key']),
                                   missing_outputs=missing))
     results = []
@@ -4281,15 +4287,39 @@ def _easy_small_json(path):
     return value if isinstance(value, dict) else {}
 
 
+def _easy_store_shapes(project, limit=3):
+    """The shapes of at most ``limit`` merged fields kept in the project's ``fov.ome.zarr``.
+
+    Read from the store ledger (:func:`spacr.image_store._field_header`); no
+    pixels are opened. Empty when the project has no merged store.
+    """
+    from itertools import islice
+
+    from spacr.image_store import _field_header, _is_merged_store, _list_fields, merged_source
+
+    try:
+        source = merged_source(project)
+        if not _is_merged_store(source):
+            return []
+        return [_field_header(os.path.join(source, name))[0]
+                for name in islice(_list_fields(source), limit)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 def _easy_merged_evidence(project):
-    """Verify a bounded numeric merged-image header before suggesting spatial mapping."""
+    """Verify a bounded numeric merged-image header before suggesting spatial mapping.
+
+    ``merged/*.npy`` headers, or the ledger of merged fields kept in
+    ``fov.ome.zarr`` (every ``v2`` project).
+    """
     from itertools import islice
 
     from spacr.project_layout import merged_dir
 
     folder = type(project)(merged_dir(project))
     if not folder.is_dir() or folder.is_symlink():
-        return False
+        return any(len(shape) == 3 and shape[-1] > 1 for shape in _easy_store_shapes(project))
     try:
         with os.scandir(folder) as entries:
             candidates = [type(project)(entry.path) for entry in islice(entries, 32)

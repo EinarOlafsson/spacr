@@ -161,6 +161,7 @@ LEGACY_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("*/phenotype_rescue/site-*.parquet", "measurements:ops_rescue_site", TABLE),
     ("*/phenotype_*/*.json", "measurements:run_markers", TABLE),
     ("*/phenotype_*/*.jsonl", "measurements:run_markers", TABLE),
+    (".spacr-measure-run.lock", "measurements/.spacr-measure-run.lock", MOVE),
     ("*.lock", "cache/locks/{name}", CACHE_KIND),
     ("*/ops_report.json", "measurements:run_records", TABLE),
     ("*/decode_cache", "cache/decode_cache/{first}", CACHE_KIND),
@@ -294,6 +295,7 @@ CLASSIC_FOLDERS: Dict[str, Tuple[str, ...]] = {
     "streamed": (CACHE, "streamed"),
     "cell_cycle": (CACHE, "cell_cycle"),
     "illumination": (REPORTS, "illumination"),
+    "merged_tiff": (REPORTS, "merged_tiff"),
 }
 
 #: Outputs of the other modules that follow one rule by their name: human

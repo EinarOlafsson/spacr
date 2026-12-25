@@ -1,7 +1,7 @@
 """Motility live preview — tracks, velocity, straightness, infection split.
 
-Point it at a plate folder holding ``merged/*.npy`` (or at the ``merged``
-folder itself) and it rebuilds, for a handful of frames, exactly what
+Point it at a plate folder holding ``merged/*.npy`` or merged fields in
+``fov.ome.zarr`` (or at the ``merged`` folder or the store itself) and it rebuilds, for a handful of frames, exactly what
 :func:`spacr.timelapse.automated_motility_assay` computes: per-track
 velocity and straightness from the cell-mask centroids, split by infection
 state read off the pathogen mask.
@@ -125,49 +125,53 @@ class Calibration:
 
 
 def resolve_merged_dir(path) -> str:
-    """Return the ``merged`` directory for ``path``.
+    """Return the folder or store holding the merged fields of ``path``.
 
-    Accepts the plate folder (which holds ``merged/``) or the ``merged``
-    folder itself, which is what a user dragging a folder in will most
-    likely grab.
+    Accepts the plate folder, the ``merged`` folder or the ``fov.ome.zarr``
+    store itself, which is what a user dragging a folder in will most
+    likely grab. The plate folder is resolved by
+    :func:`spacr.image_store.merged_source`: ``merged/`` where it exists
+    (a ``v1`` project), otherwise the merged store (every ``v2`` project).
 
-    :param path: a plate folder holding ``merged/``, the ``merged`` folder
-        itself, or a file inside either (its parent folder is used).
-    :raises MotilityInputError: when neither exists or it holds no ``.npy``.
+    :param path: a plate folder, the ``merged`` folder, a merged store, or
+        a field inside any of them (its folder or store is used).
+    :raises MotilityInputError: when the path does not exist or holds no
+        merged field.
     """
+    from spacr.image_store import _list_fields, _store_field, merged_source
+
     p = Path(path)
+    if not p.exists() and _store_field(p) is not None:
+        p = p.parent
     if not p.exists():
         raise MotilityInputError(f"No such folder: {p}")
     if not p.is_dir():
         p = p.parent
-    from spacr.project_layout import merged_dir
-
-    merged = Path(merged_dir(p))
+    merged = Path(merged_source(p, "npy"))
     candidate = merged if merged.is_dir() else p
-    files = sorted(f for f in candidate.iterdir()
-                   if f.is_file() and f.suffix.lower() == ".npy")
-    if not files:
+    if not _list_fields(candidate):
         raise MotilityInputError(
-            f"{p.name} holds no merged/*.npy arrays. Point the preview at a "
-            "plate folder produced by the Timelapse module.")
+            f"{p.name} holds no merged fields (merged/*.npy or fov.ome.zarr). "
+            "Point the preview at a plate folder produced by the Timelapse module.")
     return str(candidate)
 
 
 def group_merged_files(merged_dir: str) -> "Dict[tuple, List[dict]]":
-    """Group ``merged/*.npy`` by (plate, well, field) and sort each by time.
+    """Group the merged fields by (plate, well, field) and sort each by time.
 
     Shares the lightweight parser behind
     :func:`spacr.timelapse._parse_merged_filename`, so grouping agrees with
     the assay without importing plotting or model dependencies.
 
-    :param merged_dir: folder of merged ``.npy`` arrays; only groups with at
-        least two time points are returned.
+    :param merged_dir: folder of merged ``.npy`` arrays or a merged store,
+        listed by :func:`spacr.image_store._list_fields`; only groups with
+        at least two time points are returned.
     """
     from spacr._merged_names import parse_merged_filename
+    from spacr.image_store import _list_fields
+
     groups: "Dict[tuple, List[dict]]" = {}
-    for name in sorted(os.listdir(merged_dir)):
-        if not name.endswith(".npy"):
-            continue
+    for name in sorted(_list_fields(merged_dir)):
         meta = parse_merged_filename(name)
         key = (meta["plateID"], meta["wellID"], meta["fieldID"])
         groups.setdefault(key, []).append(meta)
@@ -210,13 +214,14 @@ def build_point_table(merged_dir: str, metas: "List[dict]", n_channels: int,
                       max_frames: int = 12):
     """Extract one row per object per frame from a group of merged arrays.
 
-    Loads each ``.npy`` memory-mapped and touches only the two planes it
+    Reads each field with :func:`spacr.image_store._read_field` (an ``.npy``
+    memory-mapped, or a store frame) and touches only the two planes it
     needs, so a 10-plane 2048² merged array costs two planes of I/O, not ten.
     Objects keep their mask label as ``cellID`` — merged arrays written by
     the Timelapse module are already relabelled by track id, which is the
     same assumption the assay makes.
 
-    :param merged_dir: folder holding the merged ``.npy`` arrays.
+    :param merged_dir: folder holding the merged ``.npy`` arrays, or a merged store.
     :param metas: parsed file names of one (plate, well, field) group in time
         order; each supplies ``filename``, ``plateID``, ``wellID`` and
         ``fieldID``, and its position becomes ``frame``.
@@ -230,10 +235,12 @@ def build_point_table(merged_dir: str, metas: "List[dict]", n_channels: int,
     import pandas as pd
     from skimage.measure import regionprops_table
 
+    from spacr.image_store import _read_field
+
     rows = []
     for t, meta in enumerate(metas[:max(2, int(max_frames))]):
         path = os.path.join(merged_dir, meta["filename"])
-        arr = np.load(path, mmap_mode="r")
+        arr = _read_field(path, mmap_mode="r")
         if np.asarray(arr).ndim != 3:
             continue
         labels = _plane(arr, tracked_plane, n_channels).astype(np.int32)
@@ -669,15 +676,18 @@ def read_plane_count(merged_dir: str, filename: str) -> int:
     ``autofs`` mount whose share was asleep -- had not returned after twenty
     seconds.
 
-    :param merged_dir: the ``merged`` folder holding the array.
-    :param filename: the array's basename inside it.
+    :param merged_dir: the ``merged`` folder or merged store holding the field.
+    :param filename: the field's name inside it; its shape is read from the
+        ``.npy`` header or the store ledger (:func:`spacr.image_store._field_header`).
     :returns: the plane count, or ``0`` when the array cannot be read. Zero
         is a soft failure: the spinners keep the values they had and the
         channel dropdown empties, rather than the panel raising.
     """
     try:
-        arr = np.load(os.path.join(merged_dir, filename), mmap_mode="r")
-        return int(min(np.asarray(arr).shape))
+        from spacr.image_store import _field_header
+
+        shape, _dtype = _field_header(os.path.join(merged_dir, filename))
+        return int(min(shape))
     except Exception:
         LOG.debug("plane count unavailable for %s", filename, exc_info=True)
         return 0
@@ -772,8 +782,8 @@ class MotilityPreviewPanel(LivePreviewContract, QWidget):
         pick = QHBoxLayout()
         self._pick_row = pick
         self._path_label = QLabel(
-            "No plate loaded — drop a folder holding merged/*.npy here, "
-            "or choose one")
+            "No plate loaded — drop a folder holding merged/*.npy or "
+            "fov.ome.zarr here, or choose one")
         self._path_label.setSizePolicy(QSizePolicy.Expanding,
                                        QSizePolicy.Preferred)
         self._max_sets_box = FlatSpinBox(self, value=DEFAULT_MAX_SETS,

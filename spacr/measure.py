@@ -18118,9 +18118,43 @@ def _archive_measurement_run(settings):
     return plans
 
 
+#: The lock file one Measure run holds on its project.
+_MEASURE_RUN_LOCK = '.spacr-measure-run.lock'
+
+
+def _measure_run_lock_paths(project):
+    """The lock files a Measure run holds on ``project``, in the order they are taken.
+
+    ``<project>/.spacr-measure-run.lock`` in a ``v1`` project. A ``v2``
+    project keeps it beside the measurement catalog it guards,
+    ``measurements/.spacr-measure-run.lock`` (``measurements/`` is never
+    removed by :func:`spacr.project_layout.finish`, unlike ``cache/``); a
+    lock file an earlier version left at the project root is taken as well,
+    so a run of that version on the same project is still kept out.
+
+    :param project: the project folder.
+    :returns: the lock file paths.
+    """
+    from .project_layout import Layout
+
+    legacy = os.path.join(project, _MEASURE_RUN_LOCK)
+    layout = Layout.of(project)
+    if not layout.is_v2:
+        return [legacy]
+    folder = layout.measurements()
+    os.makedirs(folder, exist_ok=True)
+    paths = [os.path.join(folder, _MEASURE_RUN_LOCK)]
+    if os.path.exists(legacy):
+        paths.append(legacy)
+    return paths
+
+
 @contextlib.contextmanager
 def _measurement_run_locks(sources):
-    """Keep two Measure pipelines from interleaving populations in one project."""
+    """Keep two Measure pipelines from interleaving populations in one project.
+
+    Each project's lock files come from :func:`_measure_run_lock_paths`.
+    """
     from .qt.i18n import tr
     from .validate import _resolve_measure_src
 
@@ -18128,8 +18162,8 @@ def _measurement_run_locks(sources):
     try:
         roots = sorted({os.path.realpath(_layout_project(_resolve_measure_src(
             os.fspath(source))[0])) for source in sources})
-        for root in roots:
-            handle = open(os.path.join(root, '.spacr-measure-run.lock'), 'a+b')
+        for lock_path in [path for root in roots for path in _measure_run_lock_paths(root)]:
+            handle = open(lock_path, 'a+b')
             try:
                 if os.name == 'nt':
                     import msvcrt

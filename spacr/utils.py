@@ -8985,11 +8985,33 @@ def delete_folder(folder_path):
     else:
         print(f"Folder '{folder_path}' does not exist or is not a directory.")
 
+def _sampled_fields(source, chosen):
+    """The sampled merged fields of ``source``, read one field at a time, for :func:`write_merged_fields`.
+
+    The sampled frames of one time-lapse field are kept together, in time
+    order, as one ``(frame names, arrays)`` pair; any other field is one
+    ``(name, array)`` pair.
+
+    :param source: a merged store or ``merged/`` folder.
+    :param chosen: the sampled field file names.
+    """
+    from .image_store import _read_field, _time_key, merged_field_path, split_field_name
+
+    frames = {}
+    for name in sorted(chosen, key=_time_key):
+        frames.setdefault(split_field_name(name), []).append(name)
+    for names in frames.values():
+        stacks = [_read_field(merged_field_path(source, name)) for name in names]
+        yield (names[0], stacks[0]) if len(names) == 1 else (names, stacks)
+
+
 def _measure_test_store(settings):
     """:func:`measure_test_mode` in a ``v2`` project: the sample goes to an OME-Zarr store.
 
     ``test_nr`` fields drawn at random from ``src`` (the project's
-    ``images/fov.ome.zarr``, or an older ``merged/`` folder) are written, with
+    ``images/fov.ome.zarr``, or an older ``merged/`` folder; each time-lapse
+    frame counts as one, and the sampled frames of one field are kept
+    together as one field with a t axis) are written, with
     their plane layout, to ``cache/measure_test/fov.ome.zarr``
     (:meth:`spacr.project_layout.Layout.cache`) through
     :func:`spacr.image_store.write_merged_fields`, and ``src`` points there.
@@ -9001,8 +9023,8 @@ def _measure_test_store(settings):
     """
     import json
     from .crops import MERGED_LAYOUT_SIDECAR
-    from .image_store import (_is_merged_store, _list_fields, _read_field, _store_layout,
-                              merged_field_path, split_field_name, write_merged_fields)
+    from .image_store import (_is_merged_store, _list_fields, _store_layout,
+                              split_field_name, write_merged_fields)
     from .project_layout import Layout
 
     source = settings['src']
@@ -9032,10 +9054,8 @@ def _measure_test_store(settings):
     else:
         with open(os.path.join(source, MERGED_LAYOUT_SIDECAR), encoding='utf-8') as handle:
             layout = json.load(handle)
-    write_merged_fields(
-        target, plates.pop(), layout,
-        ((name, _read_field(merged_field_path(source, name))) for name in chosen),
-        replace=True)
+    write_merged_fields(target, plates.pop(), layout, _sampled_fields(source, chosen),
+                        replace=True)
     settings['src'] = target
     print(f'Changed source folder to {target} for test mode')
     return settings

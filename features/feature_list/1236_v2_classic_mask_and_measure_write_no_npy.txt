@@ -53,7 +53,47 @@ OPS unchanged: the OPS v2 fixture tests (ops_phenotype_run_v2, project_layout_v2
 ops_default_funk_decode_946) give byte-identical outputs (564 zarr/parquet/tif
 files) on nightly and on this change.
 
+TRAIN 1621 (follow-up of the open points of 1620)
+Request: the measure, motility, home and host-pathogen previews read fields kept
+in the OME-Zarr store through the shared readers (merged_source, _list_fields,
+_read_field, _field_header; no new reader), v1 keeps reading .npy; merged_tiff/
+and .spacr-measure-run.lock leave the v2 project root, `spacr store reorganize`
+moves both for a v1 project; a test of v2 Measure test_mode on time-lapse frames
+from .npy input. No ops_* change; Funk and PERISCOPE output identical.
+
+What changed.
+- Previews: measure_preview.resolve_merged_source / load_merged_array / crop and
+  unmixing reads, preview_controls._file_names (a merged store lists its field
+  names), motility_preview.resolve_merged_dir / group_merged_files /
+  build_point_table / read_plane_count, home._easy_merged_evidence and
+  _easy_paired_layout (store ledger shapes, no pixels), the failed-mask-run
+  missing-output check, host_pathogen_preview._field_image. merged_source(.., 'npy')
+  is asked, so merged/*.npy reads first where it exists (v1) and the store otherwise.
+- merged_tiff: CLASSIC_FOLDERS['merged_tiff'] = reports/merged_tiff;
+  export_merged writes to classic_dir(src, 'merged_tiff'), so v1 keeps
+  <project>/merged_tiff and reorganize moves it (the routed rule).
+- Measure test_mode in v2: the sampled frames of one time-lapse field are written
+  together as one field with a t axis (write_merged_fields accepts a
+  (frame names, arrays) pair, written by _write_merged_series). Before, two
+  sampled frames of one field overwrote each other and a frame was lost.
+
+Decision: the Measure run lock moves, to measurements/.spacr-measure-run.lock in
+v2 (measure._measure_run_lock_paths). It follows item 1234 (a lock stays beside
+what it guards): it guards the measurement catalog in measurements/, which
+finish() never removes, so it does not go to cache/. A root lock an earlier
+version left in a v2 project is taken as well, so a run of that version on the
+same project is still excluded. v1 keeps the root lock; reorganize moves it with
+the project (rename keeps the inode, so a held flock still excludes). The
+spatial-transcriptomics path in ops_engine calls export_merged with 'tiff' only
+on request; in a v2 project that copy now goes to reports/merged_tiff as well
+(no ops_* file changed; Funk and PERISCOPE never write it).
+
+HOW TO KNOW IT WORKED (1621)
+tests/test_v2_previews_read_the_store_and_six_folders.py (11 tests; 9 fail on
+nightly f01c319511, the 2 v1 .npy regression checks pass on both).
+
 NOTES
+2026-12-24: train 1621. Previews read the store; merged_tiff under reports/; Measure lock under measurements/; test_mode keeps time-lapse frames. Open: streaming_experimental (pipeline_v2) still writes merged/*.npy by design.
 2026-12-24: train 1620. Open: the streaming_experimental engine (pipeline_v2) still
 writes merged/stack_<field>.npy by design; measure/motility/home/host-pathogen
 previews read .npy only (store fields not previewed); merged_tiff/ and the

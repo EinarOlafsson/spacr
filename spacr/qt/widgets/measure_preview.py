@@ -76,6 +76,13 @@ from ...organelle_types import (
 LOG = logging.getLogger("spacr.qt.measure_preview")
 
 
+def _read_field(path, mmap_mode=None):
+    """One merged field, through :func:`spacr.image_store._read_field` (imported on first use)."""
+    from ...image_store import _read_field as read_field
+
+    return read_field(path, mmap_mode=mmap_mode)
+
+
 def _preview_crop_pixels(crop, primaries):
     """Return the full-size RGB pixels used to draw a crop, without decoration."""
     array = np.ascontiguousarray(crop.astype(np.uint8))
@@ -343,7 +350,7 @@ def _slots_the_settings_speak_for(settings: Dict[str, Any]) -> int:
 
 
 def resolve_merged_source(path, rng=None):
-    """Resolve the user-supplied path to one concrete merged ``.npy`` file.
+    """Resolve the user-supplied path to one merged field: an ``.npy`` file or a store field.
 
     THREE THINGS ARE A VALID ANSWER TO "where are the crops", and only one of
     them used to be accepted:
@@ -355,6 +362,13 @@ def resolve_merged_source(path, rng=None):
       names carry a well and a field and nothing about which is interesting;
     * a `merged/` folder directly.
 
+    A project that keeps its fields in ``fov.ome.zarr`` (every ``v2``
+    project) is read from there: the folder comes from
+    :func:`spacr.image_store.merged_source`, the field names from
+    :func:`spacr.image_store._list_fields`, and the answer is the field's
+    path inside the store, which :func:`spacr.image_store._read_field`
+    reads. ``merged/*.npy`` is read first where it exists (a ``v1`` project).
+
     A field is picked at RANDOM rather than taking the first. Sorted first is
     always the same well and the same field, so a preview that always opens on
     `E01` field 1 tells the user about one corner of one condition -- and if
@@ -363,41 +377,43 @@ def resolve_merged_source(path, rng=None):
 
     No Qt and no widgets: this runs on the worker with the load it feeds.
 
-    :param path: a file, a run folder, or a merged folder.
+    :param path: a file, a store field, a run folder, a merged folder or a
+        ``fov.ome.zarr`` store.
     :param rng: something with ``choice``; defaults to :mod:`random`.
-    :returns: a :class:`Path` to one array, or ``None``.
+    :returns: a :class:`Path` to one field, or ``None``.
     """
     import random as _random
+
+    from spacr.image_store import _list_fields, _store_field, merged_source
 
     if not path:
         return None
     candidate = Path(str(path).strip())
-    if candidate.is_file():
+    if candidate.is_file() or _store_field(candidate) is not None:
         return candidate
     if not candidate.is_dir():
         return None
-    from spacr.project_layout import merged_dir
-
-    for folder in (Path(merged_dir(candidate)), candidate):
+    for folder in (Path(merged_source(candidate, "npy")), candidate):
         if not folder.is_dir():
             continue
-        arrays = sorted(folder.glob("*.npy"))
-        if arrays:
-            return (rng or _random).choice(arrays)
+        names = sorted(_list_fields(folder))
+        if names:
+            return folder / (rng or _random).choice(names)
     return None
 
 
 def load_merged_array(path: str, enumerate_sets: bool = True
                       ) -> Dict[str, Any]:
-    """Read one merged ``(H, W, C)`` array. No Qt, so it runs on a worker.
+    """Read one merged ``(H, W, C)`` field (``.npy`` or store field). No Qt, so it runs on a worker.
 
     Also lists the sibling arrays, by name only, for the same reason
     ``live_preview.load_source_payload`` does: ``_refresh_source_selectors``
     enumerates the folder on every load, and doing that on the GUI thread cost
     124 ms of the 2469 ms freeze this replaced.
 
-    :param path: NumPy array file to open; a usable payload must decode to one
-        merged ``(height, width, channels)`` array.
+    :param path: NumPy array file or merged-store field to open
+        (:func:`spacr.image_store._read_field`); a usable payload must decode
+        to one merged ``(height, width, channels)`` array.
     :param enumerate_sets: ``False`` reuses the sampler's cached listing --
         the FOV dropdown hands out a path it already enumerated.
     :returns: ``{path, data, directory, sets, channels, error}``. ``data`` is
@@ -407,7 +423,7 @@ def load_merged_array(path: str, enumerate_sets: bool = True
                            "sets": None, "channels": None, "error": ""}
     resolved = resolve_merged_source(path)
     if resolved is None:
-        out["error"] = (f"No merged .npy found at {path}"
+        out["error"] = (f"No merged field found at {path}"
                         if Path(str(path)).is_dir()
                         else f"Not a file or folder: {path}")
         return out
@@ -425,7 +441,7 @@ def load_merged_array(path: str, enumerate_sets: bool = True
         from spacr.measure import _validate_measurement_coordinate_source
 
         _validate_measurement_coordinate_source(Path(path).parent)
-        data = np.load(path)
+        data = _read_field(path)
     except Exception as exc:
         out["error"] = f"Failed to load: {exc}"
         return out
@@ -682,7 +698,7 @@ def _unmixed_crop_source(data, path, settings, cancelled, plans):
     def load_control(filename):
         """Read each control without changing it or accepting a wrong layout."""
         checkpoint()
-        control = np.load(filename, mmap_mode='r', allow_pickle=False)
+        control = _read_field(filename, mmap_mode='r')
         if control.ndim != 3 or control.shape[-1] != data.shape[-1]:
             raise ValueError('Unmixing controls and preview must have the same plane layout')
         return control
@@ -736,7 +752,7 @@ def _compute_checked_crops(paths, current_path, current_data, crop_kwargs,
         data = None
         try:
             data = (current_data if path == current_path else
-                    np.load(path, mmap_mode="r", allow_pickle=False))
+                    _read_field(path, mmap_mode="r"))
             if data.ndim != 3:
                 raise ValueError("Expected a merged (H,W,C) array")
             kwargs = dict(crop_kwargs, limit=count)
@@ -1289,8 +1305,8 @@ class MeasurePreviewPanel(LivePreviewContract, QWidget):
         self._paste_box = QLineEdit(self)
         self._paste_box.setPlaceholderText("…or paste a path")
         self._paste_box.setToolTip(
-            "Paste a merged .npy, a merged folder, or a run folder (the one "
-            "you would put in src). Press Enter to load a field from it.")
+            "Paste a merged .npy, a merged folder, a fov.ome.zarr store, or a "
+            "run folder (the src of Measure). Enter loads a field from it.")
         self._paste_box.setClearButtonEnabled(True)
         self._paste_box.returnPressed.connect(self._load_the_pasted_path)
         pick_row.addWidget(self._path_label, 1)

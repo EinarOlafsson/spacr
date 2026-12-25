@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from contextlib import closing
 from pathlib import Path
-from .project_layout import merged_dir as _layout_merged_dir
 import sqlite3
 
 from .measurement_store import connect as _connect_measurements
@@ -130,10 +129,17 @@ def preview_field(settings, field, *, planes=None, image_channel=0, row_limit=10
 
 
 def _field_image(database, identity, settings, planes, image_channel):
-    """Resolve a recorded field to a merged stack and read only display planes."""
+    """Resolve a recorded field to a merged stack and read only display planes.
+
+    The field is found by name in ``merged/`` where it exists (a ``v1``
+    project), otherwise in the project's ``fov.ome.zarr``
+    (:func:`spacr.image_store.merged_source`), and read with
+    :func:`spacr.image_store._read_field`.
+    """
     import numpy as np
     from . import schema
     from .crops import read_merged_plane_layout
+    from .image_store import _read_field, merged_field_path, merged_source
     from .utils import _time_column
 
     root = database.parent.parent if database.parent.name == 'measurements' else database.parent
@@ -149,8 +155,9 @@ def _field_image(database, identity, settings, planes, image_channel):
         names.append(f'{base}.npy')
     if field.plateID == 'synthetic_hp' and (root / 'example_manifest.json').is_file():
         names.append(f'synthetic_hp_{field.well}_{field.fieldID.removeprefix("f")}_{time}.npy')
-    merged = Path(_layout_merged_dir(root))
-    paths = [merged / name for name in names if (merged / name).is_file()]
+    source = merged_source(root, 'npy')
+    paths = [Path(found) for found in dict.fromkeys(
+        merged_field_path(source, name) for name in names) if found]
     empty = dict(image=None, masks={}, planes={}, path='', image_note='No matching merged image; measurements remain available.')
     if len(paths) != 1:
         if paths:
@@ -158,7 +165,7 @@ def _field_image(database, identity, settings, planes, image_channel):
         return empty
     path = paths[0]
     try:
-        data = np.load(path, mmap_mode='r', allow_pickle=False)
+        data = _read_field(path, mmap_mode='r')
         if data.ndim != 3 or not np.issubdtype(data.dtype, np.number):
             raise ValueError('Merged image must have numeric H × W × planes data')
         if not 0 <= image_channel < data.shape[-1]:

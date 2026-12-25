@@ -97,10 +97,10 @@ def test_the_loader_accepts_a_folder(tmp_path):
 
 
 def test_an_empty_folder_says_what_is_wrong(tmp_path):
-    """"No merged .npy found" is an answer; a bare load failure is not."""
+    """"No merged field found" is an answer; a bare load failure is not."""
     (tmp_path / "merged").mkdir()
     payload = load_merged_array(str(tmp_path))
-    assert "No merged .npy found" in payload["error"]
+    assert "No merged field found" in payload["error"]
     assert payload["data"] is None
 
 

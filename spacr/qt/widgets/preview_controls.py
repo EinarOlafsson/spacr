@@ -616,11 +616,19 @@ def _file_names(directory) -> Tuple[str, ...]:
     that time to the second, and a file added in the same second would
     otherwise be missed.
 
+    A merged ``fov.ome.zarr`` store lists the names of its merged fields
+    (:func:`spacr.image_store._list_fields`), which are not files.
+
     :param directory: the folder.
     :returns: the file names, in directory order.
     :raises OSError: when the folder cannot be read.
     """
     path = os.fspath(directory)
+    if path.rstrip("/\\").endswith(".ome.zarr"):
+        from spacr.image_store import _is_merged_store, _list_fields
+
+        if _is_merged_store(path):
+            return tuple(_list_fields(path))
     stamp = os.stat(path).st_mtime_ns
     settled = time.time() - stamp / 1e9 > _LISTING_SETTLE_S
     if settled:

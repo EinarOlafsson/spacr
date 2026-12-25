@@ -7,7 +7,7 @@
   "first-person": 12,
   "idiom": 32,
   "question": 127,
-  "second-person": 570
+  "second-person": 569
  },
  "by_surface": {
   "api": 1084,
@@ -15,10 +15,10 @@
   "docs": 232,
   "errors": 88,
   "generated": 25,
-  "qt": 322,
+  "qt": 321,
   "settings": 6
  },
- "total": 1766,
+ "total": 1765,
  "violations": {
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|2bafe93918ae": 1,
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|a34b706143c1": 1,
@@ -1360,7 +1360,6 @@
   "spacr/qt/widgets/measure_input_table.py|qt|second-person|a987c3419644": 1,
   "spacr/qt/widgets/measure_preview.py|api|banned-word|504b5ab0d2b1": 1,
   "spacr/qt/widgets/measure_preview.py|api|banned-word|5c2b3a3e9dda": 1,
-  "spacr/qt/widgets/measure_preview.py|qt|second-person|89f7a3f53fdb": 1,
   "spacr/qt/widgets/measurement_scan_panel.py|api|banned-word|3d514d4345dc": 1,
   "spacr/qt/widgets/measurement_scan_panel.py|api|bold-opener|965c74dae06c": 1,
   "spacr/qt/widgets/measurement_scan_panel.py|qt|second-person|c355e61f12fc": 1,

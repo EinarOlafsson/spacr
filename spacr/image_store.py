@@ -1218,9 +1218,11 @@ def export_merged(src: Any, fmt: str, *, workers: int = 1,
         ``<src>/fov.ome.zarr`` (item 0aj), one shard file per field image
         and label image, with the masks as labels and the field names and
         plane layout recorded, so Measure reads it in place of the stacks.
-        ``'tiff'``: ``<src>/merged_tiff/<field>.tif`` (the image, planes
+        ``'tiff'``: ``merged_tiff/<field>.tif`` (the image, planes
         first) and ``<field>_<object>_mask.tif`` beside it, each in its own
-        dtype. ``'npy'`` writes nothing.
+        dtype; ``merged_tiff/`` is ``<src>/merged_tiff`` in ``v1`` and
+        ``<src>/reports/merged_tiff`` in ``v2``
+        (:func:`spacr.project_layout.classic_dir`). ``'npy'`` writes nothing.
     :param workers: processes reading the merged stacks; the parent writes.
     :param channel_names: names for the intensity channels.
     :returns: per plate, what :func:`run_fields` reports; or ``tiff``, the
@@ -1242,7 +1244,9 @@ def export_merged(src: Any, fmt: str, *, workers: int = 1,
     if fmt == "tiff":
         from .tiff_io import write_tiff
 
-        out_dir = Path(src) / "merged_tiff"
+        from .project_layout import classic_dir
+
+        out_dir = Path(classic_dir(src, "merged_tiff"))
         out_dir.mkdir(parents=True, exist_ok=True)
         written: List[str] = []
         for name in names:
@@ -1433,7 +1437,9 @@ def write_merged_fields(project: Any, plate: str, layout: Mapping[str, Any],
     :param plate: the one plate every field belongs to.
     :param layout: the merged plane layout (``intensity_channels``,
         ``mask_plane_order``, ``mask_dims``).
-    :param fields: ``(field file name, merged array)`` pairs.
+    :param fields: ``(field file name, merged array)`` pairs; a time-lapse
+        field is one ``(frame file names, merged arrays)`` pair of sequences,
+        written as one field with a t axis by :func:`_write_merged_series`.
     :param image_dtype: the dtype to keep the intensity planes in.
     :param replace: remove an existing store first, so a re-import with a
         different layout leaves no field of the earlier one.
@@ -1451,8 +1457,13 @@ def write_merged_fields(project: Any, plate: str, layout: Mapping[str, Any],
     for name, stack in fields:
         if writer is None:
             writer = _merged_writer(project, plate, layout)
-        _write_merged_field(writer, name, stack, layout, image_dtype=image_dtype)
-        written.append(os.path.join(os.fspath(store), os.path.basename(str(name))))
+        if isinstance(name, (str, os.PathLike)):
+            _write_merged_field(writer, name, stack, layout, image_dtype=image_dtype)
+            names = [name]
+        else:
+            names = list(name)
+            _write_merged_series(writer, names, list(stack), layout)
+        written.extend(os.path.join(os.fspath(store), os.path.basename(str(n))) for n in names)
     return written
 
 
