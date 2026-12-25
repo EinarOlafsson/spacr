@@ -3921,7 +3921,7 @@ README_BADGE_SUBSTITUTIONS = (
     "Docs", "Tutorials", "PyPI", "Python", "Test counts", "Qt",
     "Issues", "License", "Preprint", "DOI", "Conda",
     "Release date", "PyPI Downloads", "Platforms",
-    "Cite", "PyPI rank", "Coverage", "Docker",
+    "Cite", "PyPI rank", "Website", "Coverage", "Docker",
 )
 README_INSTALLER_SUBSTITUTIONS = (
     "InstallerWindows", "InstallerMacOS", "InstallerLinux",

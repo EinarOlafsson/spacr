@@ -5037,10 +5037,10 @@ def test_localized_readmes_keep_the_badge_row_structurally_intact():
     # other. The row a reader sees is the English one, so that is what the
     # nine are held to.
     expected = readme_words().splitlines()[0]
-    # |Website| led the row from N687 (2026-10-10) until the maintainer removed
-    # it on 2026-12-15 (the repository already links the website), so
-    # |Platforms| leads now; |Coverage| follows |Test counts| since N688.
-    assert expected.startswith("|Platforms|") and "|Website|" not in expected and expected.endswith(
+    # |Website| leads the row since N687 (2026-10-10); the maintainer removed it
+    # on 2026-12-15 and asked for it back on 2026-12-25. |Coverage| follows
+    # |Test counts| since N688.
+    assert expected.startswith("|Website|") and expected.endswith(
         "|PyPI rank|"), expected
     for path in (ROOT / "docs" / "i18n" / "readme").glob("README.*.rst"):
         assert path.read_text(encoding="utf-8").splitlines()[0] == expected, (
@@ -5110,7 +5110,8 @@ def test_localized_readme_images_have_reviewed_accessible_text():
     canonical = readme_words()
     canonical_gallery = gallery_alternatives(model_gallery(canonical))
     assert canonical_gallery == gallery_alternatives(scorecards._readme_model_zoo_block())
-    # 19 since 2026-12-15, when the maintainer removed |Website|.
+    # 20 again since 2026-12-25, when the maintainer asked for |Website| back
+    # (19 from 2026-12-15).
     # 20 since the maintainer's 2026-10-11 badge clean-up removed |Source|,
     # |Release| (installers) and |Conda Downloads|.
     # 23 since 2026-10-10: |Docker| joined, after |Website| (N687) and
@@ -5121,7 +5122,7 @@ def test_localized_readme_images_have_reviewed_accessible_text():
     # rank, Platforms and Cite arrived together.
     assert len(_readme_substitution_alt_text(
         canonical, README_BADGE_SUBSTITUTIONS,
-    )) + int(bool(_readme_logo_alt_text(canonical))) == 19
+    )) + int(bool(_readme_logo_alt_text(canonical))) == 20
     # 3 since 2026-10-12, when the maintainer removed the "Earlier spaCR
     # installers" button; the archive page is no longer linked from here.
     assert len(raw_icon_alternatives(
@@ -5172,8 +5173,8 @@ def test_localized_readme_images_have_reviewed_accessible_text():
         assert len(alt_text) - len(gallery) == len(
             re.findall(r"(?m)^   :alt: (.+)$", canonical)
         ) + len(canonical_alt) + 4 == (
-                19 + len(module_names) + 4 + 5)
-        assert len(alt_text) == 47 + 8
+                20 + len(module_names) + 4 + 5)
+        assert len(alt_text) == 48 + 8
         assert ".. image:: ../../source/_static/deck/slides/slide_01.jpg" in text
         assert "logo_spacr_readme.png" not in text
         assert all(
