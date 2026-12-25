@@ -5956,9 +5956,9 @@ def _smooth_tracks_and_features(df, max_displacement=50.0, track_outlier_zscore=
         if col in df.columns and not pd.api.types.is_float_dtype(df[col]):
             df[col] = df[col].astype(float)
 
-    from ._merged_names import elapsed_frames, time_steps
+    from ._merged_names import _elapsed_frames, _time_steps
 
-    field_steps = time_steps(df)
+    field_steps = _time_steps(df)
     grouped = df.groupby(["plateID", "wellID", "fieldID", "cellID"], sort=False)
 
     n_tracks_processed = 0
@@ -6007,7 +6007,7 @@ def _smooth_tracks_and_features(df, max_displacement=50.0, track_outlier_zscore=
                     updates.setdefault(col, {})[idx[i_local]] = s_new
 
             drop_track = False
-            elapsed = elapsed_frames(g, field_steps.get((plateID, wellID, fieldID)))
+            elapsed = _elapsed_frames(g, field_steps.get((plateID, wellID, fieldID)))
             for i_local in range(1, n):
                 d = np.hypot(y[i_local] - y[i_local - 1], x[i_local] - x[i_local - 1])
                 if (
@@ -7284,9 +7284,9 @@ def _compute_velocities_and_well_summary(
         )
         return track_df, per_well_tracks, well_summary_df, vel_unit
 
-    from ._merged_names import elapsed_frames, time_steps
+    from ._merged_names import _elapsed_frames, _time_steps
 
-    field_steps = time_steps(all_df)
+    field_steps = _time_steps(all_df)
     gtracks = all_df.groupby(["plateID", "wellID", "fieldID", "cellID"])
     track_records = []
 
@@ -7303,7 +7303,7 @@ def _compute_velocities_and_well_summary(
         if d.size == 0 or not np.isfinite(d).any():
             continue
 
-        v_px = float(np.nanmean(d / elapsed_frames(
+        v_px = float(np.nanmean(d / _elapsed_frames(
             g, field_steps.get((plateID, wellID, fieldID)))))
         path_length = float(np.nansum(d))
         net_dx = float(x_px[-1] - x_px[0])

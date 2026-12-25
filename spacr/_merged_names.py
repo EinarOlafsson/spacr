@@ -34,7 +34,7 @@ def parse_merged_filename(fname):
     )
 
 
-def time_steps(table):
+def _time_steps(table):
     """The smallest step between the timepoints of each field.
 
     :param table: rows with ``plateID``, ``wellID``, ``fieldID`` and, when
@@ -53,7 +53,7 @@ def time_steps(table):
     return steps
 
 
-def elapsed_frames(track, step=None):
+def _elapsed_frames(track, step=None):
     """Frame intervals between consecutive observations of one track.
 
     An object missed in a frame, or a frame missing from the movie, leaves a
@@ -61,7 +61,7 @@ def elapsed_frames(track, step=None):
 
     :param track: one track's rows in time order, with ``frame`` and
         optionally ``timeID``.
-    :param step: the field's time step from :func:`time_steps`; without it
+    :param step: the field's time step from :func:`_time_steps`; without it
         the intervals are counted from ``frame``.
     :returns: a float array one shorter than ``track``.
     """

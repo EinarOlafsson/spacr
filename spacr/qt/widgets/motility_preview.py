@@ -293,10 +293,10 @@ def smooth_and_filter_tracks(points, max_displacement: float):
     import pandas as pd
     if points is None or points.empty:
         return points, 0, 0
-    from spacr._merged_names import elapsed_frames, time_steps
+    from spacr._merged_names import _elapsed_frames, _time_steps
 
     limit = float(max_displacement)
-    field_steps = time_steps(points)
+    field_steps = _time_steps(points)
     kept: List[Any] = []
     glitches = 0
     dropped = 0
@@ -318,7 +318,7 @@ def smooth_and_filter_tracks(points, max_displacement: float):
             y[i] = 0.5 * (y[i - 1] + y[i + 1])
             glitches += 1
         impossible = False
-        elapsed = elapsed_frames(g, field_steps.get(_key[:3]))
+        elapsed = _elapsed_frames(g, field_steps.get(_key[:3]))
         for i in range(1, n):
             d = float(np.hypot(x[i] - x[i - 1], y[i] - y[i - 1]))
             if d > limit * elapsed[i - 1] and i not in glitch_at and (i - 1) not in glitch_at:
@@ -362,9 +362,9 @@ def track_metrics(points, calibration: Calibration, min_length: int = 3):
 
     factor = calibration.factor
     unit = calibration.unit
-    from spacr._merged_names import elapsed_frames, time_steps
+    from spacr._merged_names import _elapsed_frames, _time_steps
 
-    field_steps = time_steps(points)
+    field_steps = _time_steps(points)
     records = []
     for key, g in points.sort_values(TRACK_KEYS + ["frame"]).groupby(
             TRACK_KEYS, sort=False):
@@ -376,7 +376,7 @@ def track_metrics(points, calibration: Calibration, min_length: int = 3):
         d = np.hypot(np.diff(x), np.diff(y))
         if d.size == 0 or not np.isfinite(d).any():
             continue
-        v_px = float(np.nanmean(d / elapsed_frames(g, field_steps.get(key[:3]))))
+        v_px = float(np.nanmean(d / _elapsed_frames(g, field_steps.get(key[:3]))))
         path_length = float(np.nansum(d))
         net = float(np.hypot(x[-1] - x[0], y[-1] - y[0]))
         straightness = net / path_length if path_length > 0 else np.nan
