@@ -184,7 +184,8 @@ class Comparison:
         if np.isfinite(self.effect_size):
             text += f"; {self.effect_name} = {self.effect_size:.3g}"
         if self.ci is not None:
-            text += f" [{self.ci[0]:.3g}, {self.ci[1]:.3g}]"
+            text += (f"; difference in means 95% CI "
+                     f"[{self.ci[0]:.3g}, {self.ci[1]:.3g}]")
         return text + f". {CONVENTION}."
 
 
@@ -397,7 +398,8 @@ def compare(groups: Mapping[str, Sequence], *, unit: str = "observation",
 
     if len(arrays) == 2:
         effect, effect_name = _hedges_g(arrays[0], arrays[1])
-        ci = _difference_ci(arrays[0], arrays[1], equal=equal)
+        ci = _difference_ci(arrays[0], arrays[1], equal=equal, paired=chosen
+                            in ("paired t", "Wilcoxon signed-rank"))
     elif chosen == "Kruskal-Wallis":
         effect, effect_name = _epsilon_squared(arrays, statistic)
         ci = None
@@ -472,21 +474,23 @@ def _welch_anova(arrays: Sequence[np.ndarray]) -> tuple:
 
 
 def _difference_ci(a: np.ndarray, b: np.ndarray, *, equal: bool,
-                   level: float = 0.95):
-    """95% interval for the difference in means."""
+                   level: float = 0.95, paired: bool = False):
+    """95% interval for the difference in means, of the pairs when paired."""
     from scipy import stats
 
     na, nb = a.size, b.size
     diff = float(np.mean(a) - np.mean(b))
     va, vb = np.var(a, ddof=1), np.var(b, ddof=1)
-    if equal:
+    if paired:
+        se = np.std(a - b, ddof=1) / np.sqrt(na)
+    elif equal:
         pooled = ((na - 1) * va + (nb - 1) * vb) / (na + nb - 2)
         se = np.sqrt(pooled * (1 / na + 1 / nb))
     else:
         se = np.sqrt(va / na + vb / nb)
     if not np.isfinite(se) or se == 0:
         return None
-    df = (na + nb - 2) if equal else (
+    df = na - 1 if paired else (na + nb - 2) if equal else (
         (va / na + vb / nb) ** 2
         / ((va / na) ** 2 / (na - 1) + (vb / nb) ** 2 / (nb - 1)))
     margin = float(stats.t.ppf(0.5 + level / 2, df) * se)
