@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'tests/data/release_contracts/1013_neighbour_api_changes_2026-11-22.json'
 BIRTH = ROOT / 'tests/data/release_contracts/1013_neighbour_bleed_api_arrivals_2026-11-22.json'
+SUCCESSOR = ROOT / 'tests/data/release_contracts/ops_decode_successor_2026-12-25.json'
 ADDITION = 'spacr.ops_sbs.neighbour_bleed_flags'
 REVISIONS = frozenset({
     'spacr.ops_decode.decode_rule', 'spacr.ops_decode.resolve_settings',
@@ -17,13 +18,37 @@ FILES = frozenset({'spacr/ops_sbs.py', 'spacr/ops_decode.py', 'spacr/ops_prefix.
                    'spacr/ops_settings.py', 'spacr/settings.py'})
 
 
+def _ops_successor_records(records, group):
+    """Advance the records of one contract group to the dated 2026-12-25 successor, hash-chained to their predecessor.
+
+    The 1013 and 1014 contracts stay as written. Each successor entry names the items that changed the
+    symbol on purpose and is bound to the exact predecessor source and signature it replaces.
+    """
+    change = json.loads(SUCCESSOR.read_text(encoding='utf-8'))
+    assert change['date'] == '2026-12-25' and change['train'] == '1623'
+    result = dict(records)
+    for symbol, entry in change['symbols'].items():
+        if entry['group'] != group or symbol not in result:
+            continue
+        previous = result[symbol]
+        assert previous['source_sha256'] == entry['before_sha256'], symbol
+        assert previous['signature'] == entry['before_signature'], symbol
+        assert previous['return_annotation'] == entry['return_annotation'], symbol
+        assert entry['items'] and hashlib.sha256(entry['source'].encode()).hexdigest() == entry['source_sha256']
+        current = dict(previous)
+        for key in ('source', 'source_sha256', 'signature'):
+            current[key] = entry[key]
+        result[symbol] = current
+    return result
+
+
 @lru_cache(maxsize=1)
 def _neighbour_api_sources():
     """Bind six exact API bodies and signatures while retaining file provenance."""
     contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
     assert contract['base'] == '299179d9530ac618d82f11cc823f3ad8abd1c001'
     assert contract['before_api_count'] == 14961 and contract['after_api_count'] == 14962
-    records = contract['symbols']
+    records = _ops_successor_records(contract['symbols'], '1013')
     assert set(records) == REVISIONS | {ADDITION}
     assert set(contract['source_sha256']) == FILES
     trees = {}

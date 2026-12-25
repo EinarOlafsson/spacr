@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "date": "2026-12-25",
+  "train": "1623",
+  "decision": "Einar 2026-12-25 (question tool): keep the 1013 (2026-11-22) and 1014 (2026-11-22) contracts as they are and record the current decode behaviour as their dated successor. The successor changes docstrings, signatures and defaults that landed items changed on purpose; no behaviour is rebound silently.",
+  "predecessors": [
+    "1013_neighbour_api_changes_2026-11-22.json",
+    "1014_never_api_sources_2026-11-22.json"
+  ],
+  "symbols": {
+    "spacr.ops_decode.decode_rule": {
+      "group": "1013",
+      "file": "spacr/ops_decode.py",
+      "items": [
+        "N7",
+        "1025",
+        "1052",
+        "1129",
+        "1214"
+      ],
+      "change": "The stored decode rule gains cache_floor, read_assignment, bleed_gate, bleed_model, decoy_seed (and, from the same items, min_top_share, neighbour_reach, pixel_read_gate, pixel_ownership, pixel_footprint, ring, fdr_scale_derivation); a negative ops_read_cache_floor is refused. fdr_scale is resolved by fdr_scale_resolution.",
+      "before_sha256": "c012ff0ef5d3c25a6049527c02efd487000701ac84cbbca3a97f4af340dfd974",
+      "before_signature": "settings: Mapping[str, Any]",
+      "source": "The field rule's parameters, read from resolved settings.\n\n:param settings: settings after :func:`resolve_settings`.\n:returns: the parameters :func:`field_calls` takes, plus ``active`` --\n    True when any rule of this module is on, which routes the well\n    through :func:`field_calls` -- and ``decoy_k``. With the item-988\n    alpha distance weight or the neighbour discount on, ``read_weight``\n    holds their settings. The default discount is skipped with a\n    notice when rules are off; applied flags are recorded per path.\n    ``cache_floor`` is ``ops_read_cache_floor`` (item N7), the weakest\n    spot strength the field cache keeps. Under ``ops_read_assignment``\n    'cell_mask' (item 1025) it carries ``read_assignment`` 'cell_mask';\n    under 'nucleus_first' (item 1052) ``read_assignment``\n    'nucleus_first', ``bleed_gate`` and, for a stored curve,\n    ``bleed_model`` (:func:`_nucleus_first_rule`); the default\n    'nucleus_reach' adds no key, so its rule is the rule before item 1025.\n    ``decoy_seed`` is the seed the decoys are drawn with\n    (:func:`spacr.settings.decoy_seed`); every reader of the rule draws\n    them with it, and it is stored with the rule in ``decode_rules`` of\n    ``ops_report.json``.\n:raises ValueError: for a negative count or a fraction outside (0, 1],\n    for a negative ``ops_read_cache_floor``, or for explicit nondefault\n    item-988 weighting without decode rules.",
+      "source_sha256": "743d314c68fae43c1d4b4bb3f731e6c98b0c78a7efd23731e760bdc11a73a9e1",
+      "signature": "settings: Mapping[str, Any]",
+      "return_annotation": "Dict[str, Any]"
+    },
+    "spacr.ops_decode.resolve_settings": {
+      "group": "1013",
+      "file": "spacr/ops_decode.py",
+      "items": [
+        "1051",
+        "1214"
+      ],
+      "change": "Keys the user set keep their value even at the default when the settings carry the record of them (item 1051); the preset reads OPS_DEFAULTS.",
+      "before_sha256": "47b14f731f29a663ddc4b24ca5a129f2b43ed90e135e42002774487b516380c9",
+      "before_signature": "settings: Mapping[str, Any], defaults: Optional[Mapping[str, Any]]=None",
+      "source": "The settings with ``ops_decode_preset`` applied.\n\n:param settings: the run's settings.\n:param defaults: the panel defaults, used only when the settings carry no\n    record of the keys the user set; then a key at its default takes the\n    preset's value. None reads :data:`spacr.ops_settings.OPS_DEFAULTS`.\n    With the record (item 1051) a key the user set keeps its value, even\n    at the default.\n:returns: a copy with the preset (for 'none' or no preset, :data:`NO_RULES`\n    when the mapping holds OPS keys) and a shared private notice context\n    when OPS settings enable the neighbour discount. Explicit nondefault\n    values keep their entered values; applied-path flags are journal metadata.\n:raises ValueError: for an unknown preset.",
+      "source_sha256": "c1792905a11790e377a7f787bacdca59510ae17f30437624d80d8fc64d20172f",
+      "signature": "settings: Mapping[str, Any], defaults: Optional[Mapping[str, Any]]=None",
+      "return_annotation": "Dict[str, Any]"
+    },
+    "spacr.ops_prefix.prefix_settings": {
+      "group": "1013",
+      "file": "spacr/ops_prefix.py",
+      "items": [
+        "1129"
+      ],
+      "change": "ops_prefix_fdr_scale is replaced by ops_fdr_scale (item 1129).",
+      "before_sha256": "6e4031621c224d9560b86a6a8a5dc6cf3364a811d3fdfa92c3f020a5b0a4fb24",
+      "before_signature": "settings: Mapping[str, Any]",
+      "source": "The item-920 settings, checked and with defaults filled in.\n\n:param settings: the OPS settings: ``ops_library``,\n    ``ops_library_sequence_col``, ``ops_library_gene_col``,\n    ``ops_prefix_length``, ``ops_sbs_cycles``, ``ops_cycle_mask``,\n    ``ops_prefix_collision``, ``ops_prefix_metric``,\n    ``ops_prefix_max_distance``, ``ops_prefix_crosstalk``,\n    ``ops_quality_min_reads``, ``ops_prefix_quality_method``,\n    ``ops_random_barcode_control``, ``ops_control_seed``,\n    ``ops_prefix_masks``, ``ops_read_threshold`` and the item-942 decoy\n    and tuning settings (``ops_prefix_decoy_k``,\n    ``ops_prefix_decoy_seed``, ``ops_fdr_scale``,\n    ``ops_prefix_min_read_quality``, ``ops_prefix_threshold_tuning``,\n    ``ops_prefix_fdr_target_pct``, ``ops_prefix_tuning_grid``) and the\n    item-949 ``ops_prefix_nearmiss_decoy_k`` and\n    ``ops_prefix_fdr_calibration``, the item-967\n    ``ops_prefix_minority_min_reads``, the opt-in item-1013\n    ``ops_prefix_bleed_in_recipe`` (default False), the item-982 small-well guard\n    ``ops_prefix_tuning_min_sites``, and the item-988 weighted-majority\n    settings: ``ops_prefix_distance_weight``,\n    ``ops_prefix_distance_decay_px``, ``ops_prefix_distance_interior_px``,\n    ``ops_prefix_distance_min_weight``, ``ops_prefix_weighted_quality``,\n    ``ops_prefix_weighted_min_share``, ``ops_read_neighbour_discount``,\n    ``ops_prefix_nuclei_masks``, ``ops_keep_multi_guide_cells`` and\n    ``ops_multi_guide_min_reads``, and shared controls\n    ``ops_never_barcode_k``, ``ops_never_barcode_seed`` and\n    ``ops_never_barcode_sets``. Never calibration without decoys keeps\n    the entered scale and reports the fallback.\n:returns: the normalised values under the same keys.\n:raises ValueError: without a library, for an unknown choice, for\n    tuning or a shuffle calibration without decoys, for a negative\n    decoy count, minority-read floor or small-well site count, or for a\n    weight setting that is out of range or an explicit nondefault\n    weight without a compatible method. The default discount can be\n    unavailable on a valid path; the run records that outcome.",
+      "source_sha256": "d72974eec6b76af996a481f7712279400d41c83efb8ec67aeaf0c37fc931285d",
+      "signature": "settings: Mapping[str, Any]",
+      "return_annotation": "Dict[str, Any]"
+    },
+    "spacr.ops_decode.compare_summary": {
+      "group": "1014",
+      "file": "spacr/ops_decode.py",
+      "items": [
+        "1129"
+      ],
+      "change": "The fdr_scale default is 1.0, not 1.268 (item 1129: auto scale is 1.0, FDR = 100 x decoy / (k x real); old files replay 1.268 for the barcode decode and 1.0 for the prefix decode).",
+      "before_sha256": "c9174f08da5b11ef1a2361b78eca5be5a272f956495d838157c129e6d155dae2",
+      "before_signature": "units, names: Sequence[str], *, decoy_k: int=4, fdr_scale: float=1.268, labels: Optional[Mapping[str, str]]=None",
+      "source": "Category counts with a decoy FDR per table, and per-table totals.\n\n:param units: rows from :func:`compare_field` with ``plate`` and\n    ``field`` added. Optional per-row ``fdr_scale`` values carry the\n    applied well scales; pooling weights decoy counts by those scales.\n:param names: the table names, in order.\n:param decoy_k: decoys per guide.\n:param fdr_scale: the FDR calibration.\n:param labels: display names for the columns.\n:returns: ``(categories, tables)`` DataFrames: per plate and category,\n    ``n``, ``pct_of_matched_triples``, ``fields`` and real calls for each table\n    with decoy calls and FDR; per plate and table over the units every\n    table holds, real calls, assigned % and FDR.",
+      "source_sha256": "c9174f08da5b11ef1a2361b78eca5be5a272f956495d838157c129e6d155dae2",
+      "signature": "units, names: Sequence[str], *, decoy_k: int=4, fdr_scale: float=1.0, labels: Optional[Mapping[str, str]]=None",
+      "return_annotation": null
+    },
+    "spacr.ops_decode.fdr_report": {
+      "group": "1014",
+      "file": "spacr/ops_decode.py",
+      "items": [
+        "1129"
+      ],
+      "change": "New optional derivation argument, recorded as fdr_scale_derivation (item 1129).",
+      "before_sha256": "04b42dbbeabee30537f20418810e6171e88fbf9e33e4a019cf84648e1813611c",
+      "before_signature": "field_stats, *, plate: str, well: str, k: int, scale: float, skipped_sites: Sequence[int]=(), calibration=None",
+      "source": "The decoy FDR report for one well.\n\n:param field_stats: one row per decoded field with ``nuclei``,\n    ``assigned_real`` and ``assigned_decoy``.\n:param plate: the plate.\n:param well: the well.\n:param k: decoys per guide.\n:param scale: the FDR calibration (:func:`fdr`).\n:param skipped_sites: the sites not decoded because the stitch did not\n    place them.\n:param derivation: how the entered scale was obtained\n    (:func:`fdr_scale_resolution`, item 1129); recorded as\n    ``fdr_scale_derivation``.\n:param calibration: optional shared calibration report; supplied only\n    after controls were measured. Available shuffle fields retain\n    their existing names. Never calibration adds its full report,\n    point estimates and confidence intervals.\n:returns: the report: nuclei, assigned, assigned %, decoy calls, FDR per\n    100, and the skipped sites.",
+      "source_sha256": "47f3405fda0dc3047322ed428988b3ef495c2f42b468f298351bc263da9e9394",
+      "signature": "field_stats, *, plate: str, well: str, k: int, scale: float, skipped_sites: Sequence[int]=(), calibration=None, derivation: Optional[Mapping[str, Any]]=None",
+      "return_annotation": "Dict[str, Any]"
+    },
+    "spacr.ops_prefix.run_prefix_decode": {
+      "group": "1014",
+      "file": "spacr/ops_prefix.py",
+      "items": [
+        "1224"
+      ],
+      "change": "Sites are decoded in n_workers processes; no output depends on the process count (item 1224).",
+      "before_sha256": "bf083411d43111ab67ce1ac5b9f51128d65adf79c91041ee433656a78a6d290b",
+      "before_signature": "settings: Mapping[str, Any], report: Optional[Callable[[str], None]]=None",
+      "source": "The ``prefix_decode`` phase: decode every indexed site against spacer prefixes.\n\nReads the cropped-site layout (item 919, ``ops_layout='cpg_cropped'``),\nbuilds the whitelist, decodes each complete site's sequencing stack\n(cycles 1 to the prefix's last cycle), takes each read's cell from\n``ops_prefix_masks`` (or the site's ``merged/`` labels), calls cells and\nwrites, under ``<dst_root>/results/ops_prefix/``:\n\n* ``library_prefix_collisions.csv`` and ``library_summary.json``;\n* ``quality_classes.json`` (the quality method, its class definitions\n  and the settings);\n* ``reads_<plate>_<well_id>.parquet`` (one row per read) and\n  ``cells_<plate>_<well_id>.csv`` (:func:`prefix_cell_calls`);\n* ``site_summary.csv`` (per site: :func:`read_fractions`, cells with\n  reads, cells with an exact read, cells per class);\n* ``cells_per_guide.csv`` and ``cells_per_gene.csv`` (perfect and great\n  cells);\n* with decoys (``ops_prefix_decoy_k`` above 0, item 942): a ``decoy``\n  column in the cell tables (a decoy call keeps its prefix but no\n  genotype), ``cells_in_labels``, ``cells_real``, ``cells_decoy`` and\n  ``fdr_pct`` in ``site_summary.csv``, and ``fdr_<plate>_<well_id>.json``\n  (:func:`spacr.ops_decode.fdr_report`);\n* with ``ops_prefix_threshold_tuning`` 'per_well_decoy': per well\n  ``threshold_tuning_<plate>_<well_id>.csv`` and ``.png`` (every grid\n  setting's tuning numbers and the genotyped-vs-FDR curve,\n  :func:`spacr.ops_decode.write_tuning_curve`) and ``.json`` (the choice,\n  :func:`spacr.ops_decode.tune_thresholds`); each site's spots are found\n  once, down to the lowest read threshold, and the chosen setting's reads\n  and cells are written;\n* with near-miss decoys (``ops_prefix_nearmiss_decoy_k`` above 0, item\n  949, :func:`prefix_nearmiss_decoys`): a ``decoy_class`` column\n  (``'far'`` or ``'nearmiss'``) in the cell tables,\n  ``cells_decoy_nearmiss`` and ``fdr_nearmiss_pct`` (near-miss calls per\n  100 real calls over ``ops_prefix_nearmiss_decoy_k``, scale 1) in\n  ``site_summary.csv``, and the near-miss count, FDR and its interval in\n  ``fdr_<plate>_<well_id>.json``; ``cells_decoy`` and ``fdr_pct`` keep\n  counting the far decoys only;\n* with ``ops_prefix_fdr_calibration`` 'shuffle' (item 949): every read is\n  also matched against :data:`spacr.ops_decode.SHUFFLE_SEEDS` shuffled\n  whitelists (:func:`shuffled_library`, seeds ``ops_control_seed`` and\n  up), and each well's FDR scale is raised from that control\n  (:func:`spacr.ops_decode.calibrate_fdr_scale`; without tuning at the\n  entered setting); ``fdr_pct`` uses the calibrated scale, and\n  ``site_summary.csv`` gains ``shuffle_called`` (mean over the shuffled\n  whitelists), ``shuffle_call_rate_pct`` and ``fdr_scale``; the FDR\n  report gains the entered scale, the calibration, the FDR's interval\n  and the shuffle call rate with its interval\n  (:func:`spacr.ops_decode.shuffle_call_rate`). With both item-949\n  settings off the outputs are those of item 942;\n* with ``ops_prefix_minority_min_reads`` 2 or more (item 967, alpha): the\n  cell calls and the tuning leave out minority stray reads\n  (:func:`prefix_cell_calls`), the cell table gains\n  ``minority_ignored`` and ``minority_rescued``, ``site_summary.csv``\n  gains ``cells_minority_rescued`` (genotyped cells called only because\n  of the rule), and one line per well reports the rescued cells. 0, the\n  default, writes what the run wrote before;\n* with ``ops_prefix_quality_method`` 'weighted_majority' (item 988,\n  alpha): cells are called by their barcodes' summed read weights\n  (:func:`prefix_cell_calls`, classes :data:`WEIGHTED_CLASSES`), the\n  tuning also tries the weight axes (:data:`WEIGHT_GRID_KEYS`;\n  :data:`PREFIX_TUNING_GRID_WEIGHTED` when the grid is empty), and the\n  cell table gains the weight columns. With a distance term the read\n  table gains ``nuc_gap_px`` and ``nuc_gap_fallback``, measured to the\n  nuclei of ``ops_prefix_nuclei_masks``;\n* with ``ops_keep_multi_guide_cells`` (item 988, alpha): per well\n  ``guide_multiplicity_<plate>_<well_id>.csv`` (the share of cells by\n  number of guides, and the share of two-guide cells whose runner-up is\n  a touching cell's top guide) and ``multi_guide_cells_<plate>_<well_id>.csv``\n  (the cells with two or more guides of ``ops_multi_guide_min_reads``\n  reads, none of them from a neighbour). With both item-988 settings\n  off the run writes what it wrote before.\n* with ``ops_prefix_tuning_min_sites`` above 0 (item 982 small-well\n  guard, alpha): a tuned well with fewer sites keeps the read-quality\n  floor at :data:`SMALL_WELL_FLOOR` and tunes only the other settings;\n  the log says so, and the well's tuning json and ``tuning`` entry gain\n  ``small_well_floor`` and ``small_well_sites``. 0, the default, writes\n  what the run wrote before.\n\nNever-barcode calibration (item 1014) adds independent distance-one\nand distance-two control passes through the same prefix matcher and\ncell votes. Their calls never replace production calls. The shared\nestimator calibrates on tuning sites and reports held-out sites;\nfixed thresholds use a one-setting grid. The shuffle call rate is\nreported alongside never calibration and enters its scale only with\n``'never+shuffle'``. Each well writes ``fdr_calibration_<well>.json``.\n\n``n_workers`` sites are decoded at once, each in its own process (item\n1224), fewer when the free RAM does not hold them. The sites are put\ntogether in order, so no output depends on the number of processes.\n\n:param settings: the OPS settings: ``dst_root``, the ``cpg_*`` reader\n    settings, the item-920, item-942, item-949, item-967 and item-988\n    settings\n    (:func:`prefix_settings`)\n    and, for tuning, the shared tuner's settings\n    (``ops_decode_auto_objective``, ``ops_decode_auto_f_beta``,\n    ``ops_decode_auto_unreachable``, ``ops_decode_auto_ci``,\n    ``ops_decode_auto_tune_fraction`` and ``ops_decode_auto_seed``).\n:param report: called with progress lines.\n:returns: the output paths, the library summary and the run's totals;\n    with any item-942 setting on also ``seconds_per_well``, ``fdr`` (per\n    well) and ``tuning`` (per well: the choice and its numbers); with\n    the shuffle calibration also ``calibration`` (per well); with the\n    minority-read rule (item 967) also ``minority_rescued`` (genotyped\n    cells rescued, per well); with ``ops_keep_multi_guide_cells`` (item\n    988) also ``multi_guide`` (per well: the two table paths and the\n    number of multi-guide cells); with tuning also ``well_choices``, one\n    line per well (item 966): the read mode and thresholds chosen and\n    the decoy FDR on the tuning and the report sites, also sent to\n    ``report`` last. An empty ``ops_read_mode`` is\n    ``'auto'`` with tuning and ``'log'`` without.\n:raises ValueError: without ``dst_root`` or a library, when the layout\n    has fewer sequencing cycles than the prefix needs, for tuning,\n    near-miss decoys or a shuffle calibration without decoys, or for a\n    distance term or the touching cells without the labels they need.",
+      "source_sha256": "db37de1c4dd5c67d3abfeab04b4f151087dec054363bf5109be6d03f33d935bf",
+      "signature": "settings: Mapping[str, Any], report: Optional[Callable[[str], None]]=None",
+      "return_annotation": "Dict[str, Any]"
+    }
+  }
+}

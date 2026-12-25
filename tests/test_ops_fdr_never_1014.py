@@ -482,7 +482,10 @@ def _never_api_contracts():
     from tests.test_ops_never_s2j_parity_1014 import _current_s2j_records
     from tests.test_docfix_never_docstrings_1014 import _current_docfix_records
 
-    return _current_docfix_records(_current_s2j_records(json.loads(path.read_text())['symbols']))
+    from tests.test_ops_neighbour_sources_1013 import _ops_successor_records
+
+    return _ops_successor_records(
+        _current_docfix_records(_current_s2j_records(json.loads(path.read_text())['symbols'])), '1014')
 
 
 def _validate_never_api_source(symbol, record, source=None):
