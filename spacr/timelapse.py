@@ -9235,6 +9235,44 @@ def _infection_qc_xgboost(all_df, settings, infection_col, pathogen_chan, motili
 
     return all_df, infection_col
 
+def _motility_source_stamp(merged_dir, settings):
+    """What cached motility measurements were extracted from.
+
+    :param merged_dir: the merged fields, a folder or a store.
+    :param settings: the assay settings; the channels and mask roles decide
+        which columns are extracted.
+    :returns: the file count, total bytes and newest modification time under
+        ``merged_dir``, with the channel settings.
+    """
+    files = total = newest = 0
+    for folder, _folders, names in os.walk(merged_dir):
+        for name in names:
+            stat = os.stat(os.path.join(folder, name))
+            files += 1
+            total += stat.st_size
+            newest = max(newest, stat.st_mtime_ns)
+    return {'files': files, 'bytes': total, 'newest_ns': newest,
+            'channels': [str(c) for c in settings.get('channels') or []],
+            **{key: settings.get(key) for key in
+               ('cell_channel', 'nucleus_channel', 'pathogen_channel')}}
+
+
+def _motility_cache_is_stale(stamp_path, stamp):
+    """Whether cached motility measurements came from other merged fields or channels.
+
+    A cache without a stamp, written before stamps existed, is not stale.
+    """
+    import json
+
+    if not os.path.isfile(stamp_path):
+        return False
+    try:
+        with open(stamp_path, encoding='utf-8') as handle:
+            return json.load(handle) != stamp
+    except (OSError, ValueError):
+        return True
+
+
 def automated_motility_assay(settings):
     """End-to-end merged-npy pipeline for cell/pathogen motility and infection QC.
 
@@ -9314,6 +9352,13 @@ def automated_motility_assay(settings):
 
     all_df = None
     loaded_from_db = False
+    from .image_store import merged_source
+    stamp_path = os.path.join(measurements_dir, f'{db_table_name}_source.json')
+    stamp = _motility_source_stamp(merged_source(src), settings)
+    if reuse_existing and _motility_cache_is_stale(stamp_path, stamp):
+        print("[summarise_tracks_from_merged] The merged fields or channel settings "
+              "changed since the stored measurements were made; recomputing them.")
+        reuse_existing = False
 
     from .measurement_store import exists as _measurements_exist
     if reuse_existing and _measurements_exist(db_path):
@@ -9724,6 +9769,9 @@ def automated_motility_assay(settings):
         src=src,
         db_table_name=db_table_name,
     )
+    if not loaded_from_db:
+        from ._lineage_measurements import _atomic_json
+        _atomic_json(stamp_path, stamp)
 
     _feature_velocity_correlations(all_df, track_df, measurements_dir)
 
