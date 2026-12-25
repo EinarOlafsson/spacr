@@ -1524,6 +1524,33 @@ def _needed_columns(path: str, options: Mapping[str, Any], base: Optional[Mappin
     return wanted + features + [f"nucleus_{dna}_integrated_intensity", "nucleus_area"] + pairs
 
 
+def _plate_wells(db: str, plate: str, wells: Sequence[str], destination: str) -> List[str]:
+    """The wells the phase classifies: those of the run and those an earlier run classified.
+
+    The self-checks, the stages they collapse and ``ops_cell_cycle_checks``
+    are one result per plate, so a run of some wells classifies them again
+    together with every well of the plate already in ``ops_cell_cycle``
+    whose phenotype cell table is in ``destination``: a plate run one well
+    at a time ends with the rows a run of every well writes (item 1239).
+
+    :param db: the measurements database.
+    :param plate: the plate.
+    :param wells: the wells of the run.
+    :param destination: the run folder holding the cell tables.
+    :returns: ``wells`` when no other well qualifies, else every qualifying
+        well in natural well order.
+    """
+    from .ops_engine import _ph_cell_parts, _well_order_key
+    from .ops_store import stored_wells
+
+    asked = {str(w) for w in wells}
+    added = [w for w in stored_wells(db, "ops_cell_cycle", plate)
+             if w not in asked and _ph_cell_parts(destination, w)]
+    if not added:
+        return [str(w) for w in wells]
+    return sorted([*asked, *added], key=_well_order_key)
+
+
 def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
                          settings: Mapping[str, Any], destination: str, *,
                          permutations: int = PERMUTATIONS,
@@ -1570,6 +1597,7 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
                             "user labels (ops_cell_cycle_labels); no shipped base model is "
                             "registered yet"))
     base = load_cell_cycle_checkpoint(options["base"]) if options["base"] else None
+    wells = _plate_wells(db, plate, wells, destination)
     frames = []
     for well in wells:
         path = _ph_cells_path(destination, well)

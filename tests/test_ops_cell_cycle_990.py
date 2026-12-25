@@ -586,3 +586,40 @@ def test_two_plates_give_a_plate_held_out_score():
 
 
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
+
+
+def _write_cells(destination, seed=3):
+    """Two wells of planted cells in ``destination``."""
+    destination.mkdir(exist_ok=True)
+    for well, rows in _cells(seed=seed).groupby("well"):
+        rows.drop(columns=["well", "stage", "true_phase"]).to_parquet(
+            ops_engine._ph_cells_path(str(destination), well), index=False)
+    return str(destination / "measurements.db")
+
+
+def _sorted(frame, by):
+    """``frame`` in a fixed row order, so two runs compare row for row."""
+    return frame.sort_values(by, kind="mergesort").reset_index(drop=True)
+
+
+def test_a_plate_run_one_well_at_a_time_ends_as_the_run_of_every_well(tmp_path):
+    from spacr.ops_store import read_table
+
+    base = _base(tmp_path)
+    settings = {"ops_cell_cycle": "DNA", "ops_cell_cycle_base_model": base,
+                "nucleus_channel": "dapi"}
+    together = _write_cells(tmp_path / "together")
+    cc.run_cell_cycle_phase(together, PLATE, ["A1", "A2"], settings,
+                            str(tmp_path / "together"), permutations=cc.PERMUTATIONS)
+    apart = _write_cells(tmp_path / "apart")
+    for well in ("A1", "A2"):
+        cc.run_cell_cycle_phase(apart, PLATE, [well], settings, str(tmp_path / "apart"),
+                                permutations=cc.PERMUTATIONS)
+    keys = ["plate", "well", "site", "label"]
+    pd.testing.assert_frame_equal(_sorted(read_table(apart, "ops_cell_cycle"), keys),
+                                  _sorted(read_table(together, "ops_cell_cycle"), keys))
+    checks = ["plate", "check", "well", "stage"]
+    first = read_table(together, "ops_cell_cycle_checks")
+    by = [c for c in checks if c in first.columns]
+    pd.testing.assert_frame_equal(_sorted(read_table(apart, "ops_cell_cycle_checks"), by),
+                                  _sorted(first, by))
