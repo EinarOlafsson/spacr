@@ -214,3 +214,41 @@ def test_a_writer_waits_for_a_reader_on_another_thread(tmp_path):
         store.register(root)
         thread.join()
         assert handle.count("cells", "object_key >= 0") == 200
+
+
+@pytest.mark.parametrize("sealed", [False, True])
+def test_the_key_lookup_is_exact_and_refuses_shared_keys_in_a_sealed_store(tmp_path, sealed):
+    """store._base_keys of items 1259 and 1261 together: keys of well W1, beyond 2**53,
+    beside a missing one, come back whole; two rows with one key are refused."""
+    import numpy as np
+    import pandas as pd
+    import pyarrow as pa
+
+    from spacr.ops_run_infra import integer_cell_key
+
+    keys = [int(k) for k in integer_cell_key(23, 1, 4, np.arange(33, 41))]
+    assert min(keys) > 2 ** 53
+    roots = {}
+    for name, held in (("exact", keys), ("shared", [keys[0], *keys[:-1]])):
+        root = roots[name] = str(tmp_path / name)
+        store.write_table(root, "cell", pa.table({
+            "object_key": pa.array(held, pa.int64()),
+            "parent_cell_key": pa.array([None, *held[1:]], pa.int64()),
+            "crop_name": [f"c{i}" for i in range(8)]}),
+            plate="P1", well="W1", key_columns=("object_key",))
+        store.register(root)
+        if sealed:
+            store_seal.seal(root)
+        assert store_seal.is_sealed(root) is sealed
+    names = ["c0", "c3", "c7"]
+    found = store._base_keys(roots["exact"], "cell", "crop_name", names,
+                             want=["object_key", "parent_cell_key"]).sort_values("crop_name")
+    assert found["object_key"].tolist() == [keys[0], keys[3], keys[7]]
+    assert found["parent_cell_key"].tolist()[1:] == [keys[3], keys[7]]
+    assert pd.isna(found["parent_cell_key"].iloc[0])
+    by_key = store._base_keys(roots["exact"], "cell", "object_key", [keys[3]], want=["crop_name"])
+    assert by_key["crop_name"].tolist() == ["c3"]
+    assert store._base_keys(roots["exact"], "cell", "crop_name", [], want=["object_key"]).empty
+    with pytest.raises(store.StoreError, match="cannot be matched by object_key"):
+        store._base_keys(roots["shared"], "cell", "crop_name", names, want=["object_key"])
+    assert store_seal.is_sealed(roots["exact"]) is sealed
