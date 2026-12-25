@@ -3813,7 +3813,7 @@ class Store:
         self._views: List[str] = []
         self._alias_tables: set = set()
         self._described: Dict[str, List[str]] = {}
-        self._parts: Dict[str, Any] = {}
+        self._parts = _threading.local()
         self._pending: Dict[str, List[Dict[str, Any]]] = {}
         self._column_rows: List[tuple] = []
         self._active: List[tuple] = []
@@ -3915,7 +3915,7 @@ class Store:
         self._sealed = {f["table_name"] for f in self._files if f["kind"] == _SEALED}
         self._sealed_hold = _SealedHold(os.path.join(self.project, CATALOG))
         self._described = {}
-        self._parts = {}
+        self._parts = _threading.local()
         self._alias_tables = set()
         self._sources: Dict[str, str] = {}
         self._aliased: set = set()
@@ -4917,11 +4917,16 @@ class Store:
         return pa.Table.from_arrays(arrays, names=list(columns))
 
     def _part(self, rel: str):
-        """A Parquet file of the store, opened once."""
-        if rel not in self._parts:
+        """A Parquet file of the store, opened once by each thread.
+
+        An open Parquet file answers one read at a time; two threads reading
+        it at once fail in pyarrow.
+        """
+        held = self._parts.__dict__
+        if rel not in held:
             pq = _require("pyarrow.parquet")
-            self._parts[rel] = pq.ParquetFile(os.path.join(self.project, rel))
-        return self._parts[rel]
+            held[rel] = pq.ParquetFile(os.path.join(self.project, rel))
+        return held[rel]
 
     def _read_located(self, located, columns: List[str]):
         """The located rows, reading only their row groups and ``columns``."""
@@ -5236,9 +5241,13 @@ class Store:
         if base is None or cursors is None or thread == self._owner:
             return base
         with _CURSOR_LOCK:
-            if cursors.get(thread) is None:
-                cursors[thread] = base.cursor()
-            return cursors[thread]
+            cursor = cursors.pop(thread, None)
+            if cursor is None:
+                cursor = base.cursor()
+            cursors[thread] = cursor
+            while len(cursors) > _THREAD_CURSORS:
+                del cursors[next(iter(cursors))]
+            return cursor
 
     @_conn.setter
     def _conn(self, value) -> None:
@@ -8680,6 +8689,10 @@ _BUILD_LOCK = _threading.RLock()
 
 #: Held while a thread gets its own cursor of a shared store (:attr:`Store._conn`).
 _CURSOR_LOCK = _threading.Lock()
+
+#: Cursors a shared store keeps for its threads; the one unused longest is let
+#: go, and closes when its last read ends.
+_THREAD_CURSORS = 64
 
 #: Guards :data:`_SHARED`.
 _SHARED_LOCK = _threading.Lock()
