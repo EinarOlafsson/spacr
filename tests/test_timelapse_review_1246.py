@@ -156,7 +156,7 @@ def test_a_cell_without_a_peak_is_not_counted_as_a_peak():
     assert split["peaks_per_cell"].tolist() == [0.5]
 
 
-def _calcium_database(path):
+def _calcium_database(path, short_field=False):
     from spacr.measurement_store import ensure_store
     from spacr.tabular import write_database
 
@@ -165,6 +165,9 @@ def _calcium_database(path):
              "cell_area": 100.0,
              "cell_channel_1_mean_intensity": 100 * np.exp(-0.05 * t) + 20 * (t == 4 + label)}
             for label in (1, 2) for t in range(1, 11)]
+    if short_field:
+        rows += [dict(row, fieldID="f2", prcf=row["prcf"].replace("_f1_", "_f2_"))
+                 for row in rows if int(row["timeID"][1:]) <= 6]
     os.makedirs(path.parent)
     ensure_store(str(path))
     write_database(pd.DataFrame(rows), str(path), "cell", if_exists="replace",
@@ -324,3 +327,89 @@ def test_every_well_keeps_its_own_embedding_figure(tmp_path):
         "infected", 0, str(tmp_path))
     names = [path.name for path in tmp_path.iterdir() if "qc_embedding" in path.name]
     assert len(names) == 2 and all(any(w in n for n in names) for w in ("A01", "A02"))
+
+
+def test_a_trackastra_release_that_returns_the_masks_too_is_read():
+    graph, masks = object(), _squares()
+    assert T._trackastra_graph((graph, masks)) is graph
+    assert T._trackastra_graph(graph) is graph
+
+
+def test_ultrack_contours_stay_on_the_cpu_when_cucim_is_missing(monkeypatch):
+    import importlib.util
+
+    from scipy import ndimage
+
+    gpu = types.SimpleNamespace(name="cupy")
+    module = types.ModuleType("ultrack.utils.edge")
+    module.xp, module.import_module = gpu, None
+
+    def convert(labels, sigma=None):
+        """Read the array module the way Ultrack does."""
+        assert module.import_module("scipy", "ndimage") is ndimage
+        return module.xp.asarray(labels[0]) > 0, sigma
+
+    monkeypatch.setitem(sys.modules, "ultrack.utils.edge", module)
+    find = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a: None if name == "cucim" else find(name, *a))
+    found = T._ultrack_labels_to_contours(types.SimpleNamespace(labels_to_contours=convert))
+    foreground, sigma = found([_squares()], sigma=2.0)
+    assert type(foreground) is np.ndarray and sigma == 2.0
+    assert module.xp is gpu and module.import_module is None
+
+
+def test_resume_merges_again_when_a_mask_is_newer(tmp_path):
+    from spacr.io import _load_and_concatenate_arrays
+
+    stack, masks = tmp_path / "stack", tmp_path / "masks" / "cell_mask_stack"
+    stack.mkdir()
+    masks.mkdir(parents=True)
+    names = [f"plate1_A01_1_{t}.npy" for t in (1, 2)]
+    for name in names:
+        np.save(stack / name, np.zeros((16, 16, 1), np.uint16))
+        np.save(masks / name, np.full((16, 16), 1, np.uint16))
+
+    def merge(resume):
+        """Merge the two frames and return the label of each."""
+        _load_and_concatenate_arrays(str(tmp_path), [0], 0, None, None, None, resume=resume)
+        return [int(np.load(tmp_path / "merged" / name)[..., 1].max()) for name in names]
+
+    assert merge(False) == [1, 1]
+    np.save(masks / names[0], np.full((16, 16), 5, np.uint16))
+    later = os.path.getmtime(tmp_path / "merged" / names[0]) + 10
+    os.utime(masks / names[0], (later, later))
+    kept = os.stat(tmp_path / "merged" / names[1]).st_mtime_ns
+    assert merge(True) == [5, 1]
+    assert os.stat(tmp_path / "merged" / names[1]).st_mtime_ns == kept
+
+
+def test_btrack_says_which_objects_it_left_out(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("btrack")
+    from btrack import datasets
+    from tests.test_cov_timelapse_btrack import _install_fake_tracker, _tracks_from_masks
+
+    masks = _squares()
+    monkeypatch.setattr(datasets, "cell_config", lambda: "config")
+    _install_fake_tracker(monkeypatch, _tracks_from_masks(masks)[:1])
+    T._btrack_track_cells(str(tmp_path / "masks"), "plate1_A01_1", ["a"] * 3,
+                          "cell", False, False, masks, "btrack", False)
+    assert "3 of 6 cell objects of plate1_A01_1 in no track" in capsys.readouterr().out
+
+
+def test_frames_left_out_by_image_quality_are_said(tmp_path, monkeypatch, capsys):
+    from tests.test_object_sam_masks import _names, _run_generator, _tl
+
+    obs = _run_generator(tmp_path, "excluded frame", monkeypatch, capsys, {
+        "npz": {"n": 3}, "settings": _tl(timelapse_mode="trackpy", batch_size=3,
+                                         image_qc_excluded_fields=[_names(2)[0]])})
+    assert obs["rec"]["trackpy"][0]["batch_filenames"] == _names(1, 3)
+    assert "left out 1 of 3 frames" in obs["out"]
+
+
+def test_a_shorter_movie_keeps_its_calcium_tracks(tmp_path):
+    path = tmp_path / "measurements" / "measurements.db"
+    _calcium_database(path, short_field=True)
+    result = T.analyze_calcium_oscillations(str(path))
+    assert result is not None
+    assert result[0].groupby("fieldID")["object_label"].nunique().to_dict() == {"f1": 2, "f2": 2}
