@@ -2936,7 +2936,9 @@ def _mask_folders(masks_dir: Any) -> Dict[str, str]:
                 found[name] = path
     except OSError:
         pass
-    store = _merged_store_path(Path(masks_dir).parent)
+    from .project_layout import classic_project
+
+    store = _merged_store_path(classic_project(masks_dir))
     if Path(masks_dir).name == "masks" and (store / _LEDGER).is_file():
         for entry in _field_mask_entries(_image_entries(store)).values():
             labels = Path(store) / entry["key"] / "labels"

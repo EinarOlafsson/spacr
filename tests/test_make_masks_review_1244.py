@@ -1,0 +1,103 @@
+"""Item 1244: a Mask run that is repeated, interrupted or limited to some fields gives the right masks."""
+from __future__ import annotations
+
+import os
+import types
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("zarr")
+tifffile = pytest.importorskip("tifffile")
+matplotlib = pytest.importorskip("matplotlib")
+matplotlib.use("Agg", force=True)
+
+from tests.conftest import merged_field_arrays  # noqa: E402
+
+FIELDS = [f"plate1_A01_{field}_1.npy" for field in (1, 2, 3)]
+
+
+def _run(src, **over):
+    from spacr.core import preprocess_generate_masks
+    from spacr.settings import set_default_settings_preprocess_generate_masks
+
+    settings = {
+        "src": str(src), "metadata_type": "cellvoyager", "custom_regex": None,
+        "channels": [0, 1], "nucleus_channel": 0, "cell_channel": 1,
+        "pathogen_channel": None, "organelle_channel": None, "plot": False,
+        "batch_size": 1, "test_mode": False, "timelapse": False, "normalize": True,
+        "randomize": False, "verbose": False, "preprocess": True, "masks": True,
+        "save": True, "adjust_cells": False, "keep_intermediate": False,
+        "keep_original_images": True, "n_jobs": 1, "cell_diameter": 40,
+        "nucleus_diameter": 20, "magnification": 20}
+    settings.update(over)
+    preprocess_generate_masks(set_default_settings_preprocess_generate_masks(settings))
+
+
+def _plate(root, fields=(1, 2, 3), channels=(1, 2), without=()):
+    """Raw CellVoyager images of well A01; channel ``c`` has a background near ``1000 * c``."""
+    root.mkdir(parents=True, exist_ok=True)
+    for field in fields:
+        for channel in channels:
+            if (field, channel) in without:
+                continue
+            rng = np.random.default_rng(field * 10 + channel)
+            image = rng.integers(100, 200, (96, 96)).astype(np.uint16) + 1000 * channel
+            image[10:30, 10:30] += 3000
+            tifffile.imwrite(
+                root / f"plate1_A01_T0001F{field:03d}L01A01Z01C{channel:02d}.tif", image)
+    return root
+
+
+@pytest.fixture
+def segmented(monkeypatch):
+    """CPU stand-in for Cellpose: one square whose side is the diameter; lists the diameters used."""
+    import torch
+    import spacr.object as O
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    calls = []
+
+    class Model:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def eval(self, x, diameter=None, **kwargs):
+            side = int(diameter or 10)
+            calls.extend([side] * len(x))
+            masks = []
+            for image in x:
+                mask = np.zeros(np.asarray(image).shape[:2], np.uint16)
+                mask[5:5 + side, 5:5 + side] = 1
+                masks.append(mask)
+            return masks, [np.zeros_like(m, np.float32) for m in masks], None
+
+    monkeypatch.setattr(O, "cp_models", types.SimpleNamespace(CellposeModel=Model))
+    return calls
+
+
+def _areas(src, plane):
+    return {name: int(np.count_nonzero(field[..., plane]))
+            for name, field in merged_field_arrays(src).items()}
+
+
+@pytest.mark.parametrize("layout", ["v1", "v2"])
+def test_cells_grown_from_nuclei_are_merged_in_both_layouts(tmp_path, segmented, layout):
+    plate = _plate(tmp_path / "plate1")
+    _run(plate, cell_channel=None, cell_from_nucleus_expand_px=5,
+         cell_from_nucleus_min_nucleus_size=10, output_layout=layout)
+    merged = merged_field_arrays(plate)
+    assert {name: field.shape[-1] for name, field in merged.items()} == dict.fromkeys(FIELDS, 4)
+    assert all((field[..., 2] > 0).sum() > (field[..., 3] > 0).sum() for field in merged.values())
+
+
+@pytest.mark.parametrize("layout", ["v1", "v2"])
+def test_kept_masks_are_found_in_both_layouts(tmp_path, segmented, layout):
+    from spacr.image_store import _mask_folders
+    from spacr.project_layout import classic_dir
+
+    plate = _plate(tmp_path / "plate1", fields=(1,))
+    _run(plate, keep_intermediate=True, output_layout=layout)
+    assert list(_mask_folders(classic_dir(str(plate), "masks"))) == [
+        "cell_mask_stack", "nucleus_mask_stack"]
