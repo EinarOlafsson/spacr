@@ -623,3 +623,23 @@ def test_a_plate_run_one_well_at_a_time_ends_as_the_run_of_every_well(tmp_path):
     by = [c for c in checks if c in first.columns]
     pd.testing.assert_frame_equal(_sorted(read_table(apart, "ops_cell_cycle_checks"), by),
                                   _sorted(first, by))
+
+
+def test_rows_without_a_well_keep_a_part_when_text_keeps_its_missing_values():
+    """pandas 3 keeps NaN under ``astype(str)``; the double does so on pandas 2 too."""
+    from spacr.ops_store import _partitions
+
+    class KeepsMissing(pd.Series):
+        def astype(self, dtype, **kwargs):
+            names = pd.Series(self).astype(dtype, **kwargs)
+            return names.astype(object).where(pd.Series(self).notna(), np.nan) if dtype is str else names
+
+    class Frame(pd.DataFrame):
+        def __getitem__(self, key):
+            got = super().__getitem__(key)
+            return KeepsMissing(got) if isinstance(key, str) else pd.DataFrame(got)
+
+    frame = Frame({"plate": ["P", "P", "P"], "well": ["A1", None, None], "v": [1, 2, 3]})
+    parts = _partitions(frame)
+    assert sorted(parts) == [("P", "A1"), ("P", "nan")]
+    assert sum(len(part) for part in parts.values()) == 3

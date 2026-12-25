@@ -87,7 +87,10 @@ def test_s2j_doc_revision_composes_without_altering_unrelated_api_snapshots():
     assert original.keys() == current.keys()
     from tests.test_docfix_never_docstrings_1014 import _current_docfix_records
 
-    expected_records = _current_docfix_records(original)
+    from tests.test_ops_neighbour_sources_1013 import _ops_successor_records
+
+    expected_records = _ops_successor_records(
+        {**_current_docfix_records(original), SYMBOL: current[SYMBOL]}, '1014')
     assert all(current[key] == expected_records[key] for key in original if key != SYMBOL)
     assert original[SYMBOL]['source'] == change['before']
     assert current[SYMBOL]['source'] == change['source']

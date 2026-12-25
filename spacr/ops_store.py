@@ -271,6 +271,19 @@ def _whole_numbers(column):
     return floats.astype(np.int64)
 
 
+def _partition_names(column):
+    """``column`` as the partition names of its rows, a missing value as ``'nan'``.
+
+    pandas 3 keeps a missing value of a text column missing under
+    ``astype(str)``; such a name equals no key, so its rows, which the plate
+    checks of ``ops_cell_cycle_checks`` have, were left out of every part.
+    """
+    names = column.astype(str)
+    if names.isna().any():
+        names = names.astype(object).where(names.notna(), "nan")
+    return names
+
+
 def _partitions(frame) -> Dict[Tuple[str, str], Any]:
     """``frame`` split into its ``(plate, well)`` parts, in first-seen order.
 
@@ -278,9 +291,8 @@ def _partitions(frame) -> Dict[Tuple[str, str], Any]:
     """
     if not len(frame):
         return {(_WHOLE, _WHOLE): frame}
-    plates = (frame["plate"].astype(str) if "plate" in frame.columns
-              else None)
-    wells = frame["well"].astype(str) if "well" in frame.columns else None
+    plates = _partition_names(frame["plate"]) if "plate" in frame.columns else None
+    wells = _partition_names(frame["well"]) if "well" in frame.columns else None
     if plates is None and wells is None:
         return {(_WHOLE, _WHOLE): frame}
     import pandas as pd
