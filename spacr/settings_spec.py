@@ -274,6 +274,7 @@ def convert_settings_dict_for_gui(settings):
         'plaque_mode': ('combo', ['plaque', 'figure', 'figure_score', 'figure_sizes', 'figure_merge'], 'plaque'),
         'ops_channel_registration': ('combo', ['spots_refine', 'spots', 'background'], 'spots_refine'),
         'ops_cycle_subpixel': ('combo', ['per_plane', 'cycle_channel', 'off'], 'per_plane'),
+        'ops_cycle_interpolation': ('combo', ['linear', 'cubic'], 'linear'),
         'ops_read_edge_margin': ('combo', ['largest_shift', 'plane_shift'], 'largest_shift'),
         'ops_registration_precision': ('combo', ['float32', 'float64'], 'float32'),
         'ops_registration_backend': ('combo', ['gpu', 'cpu'], 'gpu'),

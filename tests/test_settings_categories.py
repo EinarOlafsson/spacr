@@ -697,7 +697,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Subpixel cycle registration (item 1214, schema 1168).
     "ops_cycle_subpixel",
     "ops_stitch_subpixel",
-    "ops_stitch_robust_solve", "ops_read_edge_margin",
+    "ops_stitch_robust_solve", "ops_read_edge_margin", "ops_cycle_interpolation",
     # The pixel fallback judged on its own FDR (item 1214, schema 1169) and
     # decodes without decoys declared (item 1214, schema 1170).
     "ops_decode_fdr_per_source",

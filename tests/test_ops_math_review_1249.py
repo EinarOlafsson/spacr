@@ -141,3 +141,42 @@ def test_robust_solve_setting_reaches_the_stitch_and_its_report():
     result = SimpleNamespace(residuals=np.array([0.1]), seam_statistic=lambda: {}, rejected_edges=((1, 2),))
     assert "robust_rejected_edges" not in _stitch_residuals(result, {})
     assert _stitch_residuals(result, {"ops_stitch_robust_solve": True})["robust_rejected_edges"] == [[1, 2]]
+
+
+def test_cubic_interpolation_keeps_the_spot_strength_the_linear_blend_loses():
+    from scipy import ndimage
+
+    from spacr.ops_cycles import _shift_cubic_into, _shift_into, _translate_into
+
+    grid = np.arange(41.0) - 20
+    spot = np.exp(-(grid[:, None] ** 2 + grid[None] ** 2) / 2).astype(np.float32)
+    peak = lambda image: float((-ndimage.gaussian_laplace(image, 1.0)).max())  # noqa: E731
+    true = np.exp(-((grid[:, None] - 0.5) ** 2 + (grid[None] - 0.5) ** 2) / 2).astype(np.float32)
+    linear, cubic = np.empty_like(spot), np.empty_like(spot)
+    _shift_into(linear, spot, 0.5, 0.5)
+    _shift_cubic_into(cubic, spot, 0.5, 0.5)
+    assert peak(linear) / peak(true) < 0.85
+    assert peak(cubic) / peak(true) > 0.95
+    assert np.array_equal(_shift_cubic_into(cubic, spot, 3.0, -2.0),
+                          _translate_into(np.empty_like(spot), spot, 3, -2))
+
+
+def test_the_interpolation_setting_is_passed_only_when_it_is_not_linear():
+    from spacr.ops_cycles import align_field
+    from spacr.ops_engine import _registration_settings
+    from tests.test_ops_cycles_subpixel_1214 import _field
+
+    assert "interpolation" not in _registration_settings({})
+    assert _registration_settings({"ops_cycle_interpolation": "cubic"})["interpolation"] == "cubic"
+    with pytest.raises(ValueError, match="ops_cycle_interpolation"):
+        _registration_settings({"ops_cycle_interpolation": "nearest"})
+    truth = np.random.default_rng(2).uniform(-1.5, 1.5, (3, 4, 2))
+    truth[0, 0] = 0.0
+    planes = _field(truth, size=160, reads=200)
+    call = dict(gpu=False, backend="cpu", channel_mode="spots", subpixel="per_plane")
+    linear, cubic = align_field(planes, **call), align_field(planes, interpolation="cubic", **call)
+    assert np.array_equal(linear.stack, align_field(planes, interpolation="linear", **call).stack)
+    assert linear.channel_shifts == cubic.channel_shifts and linear.cycle_shifts == cubic.cycle_shifts
+    assert not np.array_equal(linear.stack, cubic.stack)
+    with pytest.raises(ValueError, match="interpolation"):
+        align_field(planes, interpolation="nearest", **call)

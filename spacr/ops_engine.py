@@ -5999,11 +5999,17 @@ def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
     :param settings: the run's settings.
     :returns: ``refine_px``, ``spot_min_peak``, ``spot_overrule_share``,
-        ``precision``, ``backend`` and ``subpixel``.
-    :raises ValueError: for a precision, backend or ``ops_cycle_subpixel``
-        the registration does not offer.
+        ``precision``, ``backend`` and ``subpixel``, and ``interpolation``
+        when ``ops_cycle_interpolation`` is not ``linear``.
+    :raises ValueError: for a precision, backend, ``ops_cycle_subpixel`` or
+        ``ops_cycle_interpolation`` the registration does not offer.
     """
-    from .ops_cycles import SUBPIXEL_MODES
+    from .ops_cycles import INTERPOLATIONS, SUBPIXEL_MODES
+
+    interpolation = str(ops_setting(settings, "ops_cycle_interpolation") or "linear").strip().lower()
+    if interpolation not in INTERPOLATIONS:
+        raise ValueError(f"ops_cycle_interpolation must be one of {list(INTERPOLATIONS)}; "
+                         f"got {interpolation!r}")
 
     subpixel = str(ops_setting(settings, "ops_cycle_subpixel") or "off").strip().lower()
     if subpixel not in SUBPIXEL_MODES:
@@ -6022,6 +6028,7 @@ def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "backend": _registration_choice(
             settings.get("ops_registration_backend"), "ops_registration_backend"),
         "subpixel": subpixel,
+        **({"interpolation": interpolation} if interpolation != "linear" else {}),
     }
 
 

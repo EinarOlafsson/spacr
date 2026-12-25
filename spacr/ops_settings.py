@@ -72,6 +72,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_crosstalk": "argmax_median",
     "ops_channel_registration": "spots_refine",
     "ops_cycle_subpixel": "per_plane",
+    "ops_cycle_interpolation": "linear",
     "ops_read_edge_margin": "largest_shift",
     "ops_registration_precision": "float32",
     "ops_registration_backend": "gpu",
@@ -859,6 +860,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_crosstalk": str,
     "ops_channel_registration": str,
     "ops_cycle_subpixel": str,
+    "ops_cycle_interpolation": str,
     "ops_read_edge_margin": str,
     "ops_registration_precision": str,
     "ops_registration_backend": str,
@@ -1630,7 +1632,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Spot detection & registration": [
         "ops_base_channels", "ops_read_threshold", "ops_decode_read_threads", "ops_spot_detector",
         "ops_spot_min_peak", "ops_spot_overrule_share",
-        "ops_channel_registration", "ops_cycle_subpixel",
+        "ops_channel_registration", "ops_cycle_subpixel", "ops_cycle_interpolation",
         "ops_read_edge_margin",
         "ops_registration_precision",
         "ops_registration_backend", "ops_registration_refine_px",
@@ -2264,6 +2266,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "0.71 px off. On a PERISCOPE field the residual median was 0.59 px "
         "under 'off' and 0.02 px under 'per_plane'. Default 'per_plane'. "
         "Item 1214.",
+    "ops_cycle_interpolation":
+        "(str) - How a base channel is read between its pixels when "
+        "ops_cycle_subpixel moves it by part of a pixel. 'linear' blends the "
+        "four nearest pixels and lowers the measured spot strength by about "
+        "12 %. 'cubic' uses a cubic spline, which keeps the strength and takes "
+        "longer. On 8 fields of a Funk et al. 2022 well, 'cubic' matched 2.8 % "
+        "more reads at ops_read_threshold 315, and 1.2 % more at an equal "
+        "decoy rate. Default 'linear'. Item 1249.",
     "ops_read_edge_margin":
         "(str) - The width of the field border in which no read is called, "
         "where a registered channel can hold empty pixels. The width is 5 px "
