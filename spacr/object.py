@@ -2081,6 +2081,13 @@ def _tracking_workers(settings):
     return _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
 
 
+def _say_excluded_frames(name, acquired, kept):
+    """Say that image quality control shortened a series, which renumbers its frames."""
+    if kept < acquired:
+        print(f'{name}: image quality control left out {acquired - kept} of {acquired} frames; '
+              'the frame column of the tracks table counts the remaining frames.')
+
+
 def _series_must_restart(name, pending, filenames):
     """Whether a tracked series with some masks on disk is segmented whole again.
 
@@ -2345,7 +2352,10 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
 
                     batch_filenames = filenames[i: i+batch_size].tolist()
                     from .image_quality import filter_batch
+                    acquired = len(batch_filenames)
                     batch, batch_filenames = filter_batch(batch, batch_filenames, settings)
+                    if timelapse and object_type in timelapse_objects:
+                        _say_excluded_frames(name, acquired, len(batch_filenames))
 
                     if not settings['plot'] and not (
                             z_plan is None and t_plan is None and _mask_replay(settings)):
@@ -2911,7 +2921,10 @@ def generate_cellpose_masks(src, settings, object_type):
 
             batch_filenames = filenames[i: i+batch_size].tolist()
             from .image_quality import filter_batch
+            acquired = len(batch_filenames)
             batch, batch_filenames = filter_batch(batch, batch_filenames, settings)
+            if timelapse and object_type in timelapse_objects:
+                _say_excluded_frames(name, acquired, len(batch_filenames))
 
             if not settings['plot'] and not _mask_replay(settings):
                 pending = _check_masks(
