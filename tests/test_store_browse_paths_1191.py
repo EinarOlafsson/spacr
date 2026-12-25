@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 
 import numpy as np
 import pandas as pd
@@ -318,21 +319,114 @@ def test_an_older_duckdb_file_pages_by_offset(duck_db, tmp_path):
     assert db.export(str(tmp_path / "d.csv"), "cell") == 30
 
 
-def test_pages_are_read_by_several_threads_at_once(project):
-    """Each reader works on its own twin, so concurrent pages do not interfere."""
-    db = StoreDb(project)
-    results, errors = [], []
+def _at_once(calls, rounds=5):
+    """Run every call on its own thread, all started together; raises their first error."""
+    start, errors, results = threading.Barrier(len(calls)), [], {}
 
-    def read(size):
-        """Read one page and record its length."""
+    def run(number, call):
         try:
-            results.append(len(db.chunk("cell", ["area"], limit=size)[1]))
+            start.wait()
+            for _ in range(rounds):
+                results[number] = call()
         except Exception as error:                       # noqa: BLE001
             errors.append(error)
 
-    threads = [threading.Thread(target=read, args=(n,)) for n in (3, 5, 7)]
+    threads = [threading.Thread(target=run, args=item) for item in enumerate(calls)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
-    assert not errors and sorted(results) == [3, 5, 7]
+    if errors:
+        raise errors[0]
+    return [results[number] for number in range(len(calls))]
+
+
+@pytest.fixture(params=["unsealed", "sealed", "unsealed-labels", "sealed-labels"])
+def threaded(request, project):
+    """The project unsealed or sealed, without and with an edited column."""
+    from spacr import store_seal
+
+    if request.param.endswith("labels"):
+        with store.open(project) as opened:
+            key = int(opened.sql("SELECT min(object_key) AS k FROM cell")["k"][0])
+        store.edit(project, [{"table": "cell", "column": "label", "value": "edited",
+                              "object_key": key, "op": "set"}], kind="browser", source="test")
+    if request.param.startswith("sealed"):
+        store_seal.seal(project)
+    store.release_shared()
+    yield project
+    store.release_shared()
+
+
+def test_pages_are_read_by_several_threads_at_once(threaded):
+    """The first pages of a table, asked for by every thread together, and their neighbours."""
+    db = StoreDb(threaded)
+    found = _at_once([lambda n=n: len(db.chunk("cell", ["area"], limit=n)[1])
+                      for n in (3, 5, 7)]
+                     + [lambda: db.count("cell", "area >= 0"),
+                        lambda: len(db.distinct("cell", "label")),
+                        lambda: len(db.key_columns("cell"))])
+    assert found[:4] == [3, 5, 7, 60] and found[4] > 0 and found[5] == 3
+
+
+def test_one_shared_store_is_read_by_several_threads_at_once(threaded):
+    """Every kind of read of store.shared, also as the first use of its tables."""
+    shared = store.shared(threaded)
+    calls = [lambda: len(shared.sql("SELECT * FROM cell")),
+             lambda: len(shared.query(table="cell")),
+             lambda: len(shared.query({"well": "r1c1"}, table="cell", features=["area"])),
+             lambda: len(shared.page("cell", limit=9)[0]),
+             lambda: shared.count("cell", "area >= 0"),
+             lambda: len(shared._table_columns("cell")) > 3,
+             lambda: sum(len(b) for b in shared.batches(table="cell", as_="pandas")),
+             lambda: len(store._select_rows(shared, "cell", ["well"])),
+             lambda: len(store.fork(shared).sql("SELECT * FROM cell"))]
+    for _ in range(3):
+        assert _at_once(calls) == [60, 60, 30, 9, 60, True, 60, 60, 60]
+        store.release_shared()
+        shared = store.shared(threaded)
+
+
+def test_threads_read_a_shared_store_while_another_thread_writes_wells(threaded):
+    """Each new well makes the shared store be read again, between the reads of its threads."""
+    done = threading.Event()
+    seen = []
+
+    def read():
+        while not done.is_set():
+            shared = store.shared(threaded)
+            seen.append(len(shared.query(table="cell")))
+            assert sum(len(b) for b in shared.batches(table="cell", as_="pandas")) >= 60
+            time.sleep(0.01)
+        return 0
+
+    def write():
+        try:
+            for number in range(3, 7):
+                well = f"r1c{number}"
+                store.write_table(threaded, "cell", _cells(well=well), plate="p1", well=well,
+                                  run_id="r", sort_by=["object_key"])
+                store.register(threaded)
+                time.sleep(0.2)
+        finally:
+            done.set()
+        return 1
+
+    _at_once([read, read, read, write], rounds=1)
+    assert set(seen) <= {60, 90, 120, 150, 180}
+    store.release_shared()
+    assert len(store.shared(threaded).query(table="cell")) == 180
+
+
+def test_an_older_sqlite_file_is_read_by_several_threads_at_once(tmp_path):
+    """Its DuckDB views are made by the first of them, and the others wait for them."""
+    from contextlib import closing
+
+    path = str(tmp_path / "measurements.db")
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE cell (object_label INTEGER, area REAL)")
+        conn.executemany("INSERT INTO cell VALUES (?, ?)", [(i, i / 2) for i in range(40)])
+        conn.commit()
+    opened = store.shared(path)
+    assert _at_once([lambda: len(opened.sql("SELECT * FROM cell"))] * 6) == [40] * 6
+    store.release_shared()

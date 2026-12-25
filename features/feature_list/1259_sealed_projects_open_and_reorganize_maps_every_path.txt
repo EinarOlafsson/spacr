@@ -48,3 +48,11 @@ measurements/tables, and its lock file stops the next writer until it is 600 s o
 Seen, not changed: a resumed ph_merged with the merged export empties image_rows (sealed or not);
 predictions merged with key "auto" on cell and nucleus crops match nothing and stop with "is not a
 table of this store"; the order of crops in Annotate changes once a project has labels.
+
+Several threads on one store (2026-12-25). A DuckDB connection refuses a second thread, and
+store.shared gives one Store to every screen. Each thread now gets its own cursor of the store's
+database (Store._conn); the nesting count of a read is per thread, so a second thread also holds a
+sealed catalog; a refresh waits for the reads of other threads (_Gate). Five threads reading without
+pause while a sixth writes a well: 31,000 read errors before, none after. Under that load a write to a
+SEALED store of the same process waits until the readers pause, as on nightly, where it mostly failed.
+Labels go to the journal and do not wait.

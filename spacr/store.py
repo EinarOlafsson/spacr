@@ -1599,7 +1599,8 @@ _CONNECT_WAIT = 120.0
 def _lock_conflict(error: BaseException) -> bool:
     """Whether a DuckDB error is another process, or another thread's database, holding the file."""
     return any(text in str(error) for text in (
-        "Could not set lock", "Unique file handle conflict"))
+        "Could not set lock", "Unique file handle conflict",
+        "same database file with a different configuration"))
 
 
 def _connect_file(duckdb, path: str, read_only: bool):
@@ -3453,6 +3454,9 @@ def _reader_of(conn, sql: str, params, rows: int):
     raise StoreError("this DuckDB has no Arrow batch reader")
 
 
+#: Longest wait, in seconds, of a read for a refresh of its store and of a refresh for reads.
+_GATE_WAIT = 30.0
+
 #: Times a read reads the catalog again when a part it named is gone (item 1101).
 _READ_RETRIES = 10
 
@@ -3603,11 +3607,14 @@ def _tolerant(method):
         """The wrapped read, run again on the current catalog when a part is gone."""
         if self.legacy is not None:
             return method(self, *args, **kwargs)
-        if self._depth:
+        nesting = self._nesting
+        if getattr(nesting, "depth", 0):
             self._touch(self._read_names(signature, args, kwargs))
             return method(self, *args, **kwargs)
         for attempt in range(_READ_RETRIES + 1):
-            self._depth += 1
+            self._gate.enter()
+            generation = self._files
+            nesting.depth = 1
             try:
                 with self._sealed_read():
                     self._touch(self._read_names(signature, args, kwargs))
@@ -3617,9 +3624,10 @@ def _tolerant(method):
                     raise
                 failed = error
             finally:
-                self._depth -= 1
+                nesting.depth = 0
+                self._gate.leave()
             self._recover(failed, self._read_names(signature, args, kwargs),
-                          attempt)
+                          attempt, generation)
         raise AssertionError("unreachable")
 
     return read
@@ -3638,10 +3646,16 @@ def _tolerant_iter(method):
         if self.legacy is not None:
             yield from method(self, *args, **kwargs)
             return
+        nesting = self._nesting
         for attempt in range(_READ_RETRIES + 1):
+            outer = getattr(nesting, "depth", 0)
+            if not outer:
+                self._gate.enter()
+            generation = self._files
+            nesting.depth = 1
             held = self._sealed_read()
-            held.__enter__()
             try:
+                held.__enter__()
                 self._touch(self._read_names(signature, args, kwargs))
                 stream = method(self, *args, **kwargs)
                 first = next(stream)
@@ -3654,8 +3668,12 @@ def _tolerant_iter(method):
                 if self.legacy is not None or _gone_path(error) is None:
                     raise
                 failed = error
+            finally:
+                nesting.depth = outer
+                if not outer:
+                    self._gate.leave()
             self._recover(failed, self._read_names(signature, args, kwargs),
-                          attempt)
+                          attempt, generation)
         try:
             yield first
             yield from stream
@@ -3663,6 +3681,59 @@ def _tolerant_iter(method):
             held.__exit__(None, None, None)
 
     return read
+
+
+class _Gate:
+    """Lets the reads of one store run together, and a refresh of it alone.
+
+    A refresh replaces the store's views and connection, so it waits for the
+    reads other threads are in, and new ones wait for it. It waits at most
+    :data:`_GATE_WAIT` seconds: two threads that each refresh inside a read
+    would otherwise wait for one another.
+    """
+
+    def __init__(self):
+        """A gate nobody has passed yet."""
+        self.changed = _threading.Condition()
+        self.readers: Dict[int, int] = {}
+        self.alone_in: Optional[int] = None
+
+    def enter(self) -> None:
+        """Start a read of the calling thread."""
+        me = _threading.get_ident()
+        with self.changed:
+            self.changed.wait_for(
+                lambda: self.alone_in in (None, me) or me in self.readers,
+                _GATE_WAIT)
+            self.readers[me] = self.readers.get(me, 0) + 1
+
+    def leave(self) -> None:
+        """End a read of the calling thread."""
+        me = _threading.get_ident()
+        with self.changed:
+            self.readers[me] -= 1
+            if not self.readers[me]:
+                del self.readers[me]
+            self.changed.notify_all()
+
+    @contextmanager
+    def alone(self):
+        """Run without the reads of other threads; may be nested by its thread."""
+        me = _threading.get_ident()
+        with self.changed:
+            nested = self.alone_in == me
+            if not nested:
+                self.changed.wait_for(lambda: self.alone_in is None, _GATE_WAIT)
+                self.alone_in = me
+                self.changed.wait_for(lambda: not set(self.readers) - {me}, _GATE_WAIT)
+        try:
+            yield
+        finally:
+            if not nested:
+                with self.changed:
+                    if self.alone_in == me:
+                        self.alone_in = None
+                    self.changed.notify_all()
 
 
 class _SealedHold:
@@ -3733,6 +3804,7 @@ class Store:
         self.project = os.path.abspath(os.fspath(project))
         self.threads = threads
         self.busy_timeout = timeout
+        self._cursors: Optional[Dict[int, Any]] = {}
         self._lazy_legacy: Optional[List[str]] = None
         self._conn = None
         self._files: List[Dict[str, Any]] = []
@@ -3749,7 +3821,8 @@ class Store:
         self._labeled: Dict[str, str] = {}
         self._verify = verify
         self._checked: set = set()
-        self._depth = 0
+        self._nesting = _threading.local()
+        self._gate = _Gate()
         self.legacy: Optional[str] = None
         self.refresh(verify=verify)
 
@@ -3770,6 +3843,11 @@ class Store:
         :raises StoreError: when a registered file is missing although the
             catalog, read again, still lists it, or a file changed.
         """
+        with self._gate.alone():
+            return self._refreshed(verify)
+
+    def _refreshed(self, verify: str) -> "Store":
+        """:meth:`refresh` while no other thread reads this store."""
         previous = None
         for attempt in range(_READ_RETRIES + 1):
             try:
@@ -3785,8 +3863,12 @@ class Store:
         return self
 
     def _load(self, verify: str) -> "Store":
-        """One :meth:`refresh`: read the catalog once and build its views."""
-        self.close()
+        """One :meth:`refresh`: read the catalog once and build its views.
+
+        The database of the earlier views is let go, not closed: a stream
+        another thread still reads (:meth:`batches`) ends on it.
+        """
+        self._duck = self._lazy_legacy = None
         self._verify = verify
         self._checked = set()
         self._arrays = {}
@@ -4054,7 +4136,9 @@ class Store:
         state = _edit_signature(self.project) + tuple(self._active)
         if state == self._edit_state:
             return self._labeled
-        with self._sealed_read():
+        with _BUILD_LOCK, self._sealed_read():
+            if state == self._edit_state:
+                return self._labeled
             return self._make_labels(state)
 
     def _make_labels(self, state: tuple) -> Dict[str, str]:
@@ -4638,18 +4722,23 @@ class Store:
                       if re.search(rf"\b{re.escape(v)}\b", text)]
         return names
 
-    def _recover(self, error: BaseException, names, attempt: int) -> None:
+    def _recover(self, error: BaseException, names, attempt: int,
+                 generation: Optional[list] = None) -> None:
         """Read the catalog again after a read met a missing part (item 1101).
 
         Returns when the catalog moved on, so the read can run again on the
         new generation; raises when it did not (a real loss) or after
         :data:`_READ_RETRIES` attempts.
         """
-        previous = self._snapshot()
         time.sleep(_backoff(attempt))
-        self.refresh(verify="none" if self._verify == "none" else "quick")
-        if self._snapshot() != previous and attempt < _READ_RETRIES:
-            return
+        with self._gate.alone():
+            if (generation is not None and self._files is not generation
+                    and attempt < _READ_RETRIES):
+                return
+            previous = self._snapshot()
+            self.refresh(verify="none" if self._verify == "none" else "quick")
+            if self._snapshot() != previous and attempt < _READ_RETRIES:
+                return
         self._raise_lost(names, error, attempt)
 
     def _raise_lost(self, names, error: BaseException, attempt: int) -> None:
@@ -4683,12 +4772,14 @@ class Store:
 
     def _columns(self, table: str) -> List[str]:
         """The columns of ``table``, read once."""
-        if table not in self._described:
+        columns = self._described.get(table)
+        if columns is None:
             with self._sealed_read():
                 self._build([table])
-                self._described[table] = [row[0] for row in self._conn.execute(
+                columns = [row[0] for row in self._conn.execute(
                     f"DESCRIBE SELECT * FROM {_ident(table)}").fetchall()]
-        return self._described[table]
+            self._described[table] = columns
+        return columns
 
     def _wanted(self, table: str, source: str, features) -> List[str]:
         """The key columns, the crop pointer and ``features``, as present."""
@@ -5103,6 +5194,11 @@ class Store:
     def close(self) -> None:
         """Close the in-memory connection."""
         self._lazy_legacy = None
+        if self._cursors:
+            with _CURSOR_LOCK:
+                held, self._cursors = list(self._cursors.values()), {}
+            for cursor in held:
+                cursor.close()
         if self._duck is not None:
             self._duck.close()
             self._duck = None
@@ -5117,21 +5213,40 @@ class Store:
 
     @property
     def _conn(self):
-        """The in-memory DuckDB connection.
+        """The calling thread's connection to the in-memory DuckDB database.
 
-        An older SQLite file gets it, and its views, on first use, so a
-        caller that only reads whole tables never starts DuckDB.
+        A DuckDB connection runs one query at a time and refuses a second
+        thread, and one store is read by several (:func:`shared`). The thread
+        that opened the store uses its connection; every other thread gets
+        its own cursor of the same database, kept for its next read. A
+        :func:`fork` belongs to one reader and has one connection only, so
+        :func:`interrupt` stops what it runs on any thread.
+
+        An older SQLite file gets the database, and its views, on first use,
+        so a caller that only reads whole tables never starts DuckDB.
         """
-        if self._duck is None and self._lazy_legacy is not None:
-            names, self._lazy_legacy = self._lazy_legacy, None
-            self._duck = _connect(threads=self.threads)
-            self._legacy_views(names)
-        return self._duck
+        if self._lazy_legacy is not None:
+            with _BUILD_LOCK:
+                if self._duck is None and self._lazy_legacy is not None:
+                    self._conn = _connect(threads=self.threads)
+                    self._legacy_views(self._lazy_legacy)
+                    self._lazy_legacy = None
+        base, cursors = self._duck, self._cursors
+        thread = _threading.get_ident()
+        if base is None or cursors is None or thread == self._owner:
+            return base
+        with _CURSOR_LOCK:
+            if cursors.get(thread) is None:
+                cursors[thread] = base.cursor()
+            return cursors[thread]
 
     @_conn.setter
     def _conn(self, value) -> None:
-        """Hold ``value`` as the DuckDB connection."""
+        """Hold ``value`` as the DuckDB connection of the calling thread."""
         self._duck = value
+        self._owner = _threading.get_ident()
+        if self._cursors is not None:
+            self._cursors = {}
 
     def _known(self, table: str) -> None:
         """Refuse a table this store does not hold."""
@@ -8563,6 +8678,9 @@ _SHARED: Dict[str, Dict[str, Any]] = {}
 #: connection, and two threads creating the same view collide in DuckDB.
 _BUILD_LOCK = _threading.RLock()
 
+#: Held while a thread gets its own cursor of a shared store (:attr:`Store._conn`).
+_CURSOR_LOCK = _threading.Lock()
+
 #: Guards :data:`_SHARED`.
 _SHARED_LOCK = _threading.Lock()
 
@@ -8699,8 +8817,11 @@ def fork(store: Store) -> Store:
     import copy
 
     twin = copy.copy(store)
-    twin._lazy_legacy = None
     base = store._conn
+    twin._lazy_legacy = None
+    twin._cursors = None
+    twin._nesting = _threading.local()
+    twin._gate = _Gate()
     twin._duck = base.cursor() if base is not None else None
     return twin
 
