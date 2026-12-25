@@ -38,8 +38,23 @@ nine languages. The exact-source contract tests held by conftest (1013, 1014, do
 extractor, documentation i18n inventory counts, README badge and alt text) also drifted from the English
 source while they were held.
 
+Train 1624. The API blocks new in the 1619 English, and those rewritten on nightly while the train ran, are
+translated in all nine languages, written by agents (no external service, no model pipeline): 5,261 distinct
+English blocks per language (5,260 for zh_CN, hi, ko and is, where one block already had a review), about 99k
+English words, in 10 batches checked with the API review gates before acceptance. The assembler admits a reviewed
+block only for a symbol whose own label is in the rebuild set, so records are written per symbol and block: 5,875-5,876
+per language in spacr-translations docs/i18n/reviewed/api/<lang>/2026-12-25-api-1619-*.json; where an identical
+block already had a review its translation is reused, so identical sources keep one target. Docstrings changed on
+nightly during the train: 14 older records per language were rebound and 10 retired in place. Four setting tooltips
+rewritten on nightly (png_size, illumination_dark, gpu_fields_in_flight, extra_nuclei) got new runtime reviews in
+2026-12-25-source-updates.json; the stale runtime records were deleted, as that lane requires. Pinned in
+docs/translation_reviews_revision.json. Row spacr.store_inf_repair.remeasure_fields#3 keeps an English stretch in
+every language: the gate's |substitution| pattern pairs the pipes of the two <site|rescue> literals. The runtime
+catalogs (spacr/qt/i18n_catalogs) were not rebuilt for the four tooltips.
+
 NOTES
 2026-12-24: train 1617. Register used: cold, factual, plain; placeholders, setting names and identifiers unchanged. English source text was not edited.
 2026-12-24: train 1622. Same register as 1617; English source text was not edited.
 2026-12-25: train 1623 (English pins). The exact-source tests held by conftest were rebound to the current English where only wording or a count moved: Easy mode backticks (preferences docstrings), MitoNet "checksum" to "hash", run_spatial_masks cpsam_v1 sentence, 17 new documented special members and utils.CPSAM_WEIGHTS named in the API extractor, the README Python range (3.11 through 3.14) and the removed Website line in the in-code README reviews, the |Website| badge and the plaque v9 default in the README tests. NOT rebound: tests/test_ops_neighbour_sources_1013.py and tests/test_ops_fdr_never_1014.py, because decode_rule now builds more keys in the stored decode rule (read_assignment, bleed_gate, decoy_seed, cache_floor, min_top_share, ring, fdr_scale_derivation and others, items 1025, 1052, 1129, 1214) and compare_summary fdr_scale defaults to 1.0 instead of 1.268; that changes ops_report.json and the FDR numbers, so it needs the OPS owner. The nine localized README.<lang>.rst still carry |Website| and an old Python badge alt text; rebuilding them needs uharfbuzz in the spacr env (missing).
 2026-12-25: train 1623 second commit (Einar, question tool): the 1013 and 1014 OPS contracts stay as written and tests/data/release_contracts/ops_decode_successor_2026-12-25.json records the current decode_rule, resolve_settings, prefix_settings, compare_summary, fdr_report and run_prefix_decode (items N7, 1025, 1051, 1052, 1129, 1214, 1224; fdr_scale default 1.268 to 1.0 is item 1129). The frozen API arrival contracts were checked entry by entry: tests/data/release_contracts/api_docs_rebind_2026-12-25.json lists every body rebound in place (with the commits that touched it), the bodies advanced by tests/api_docs_successor_hooks.py (hash-bound), and the retired nested helpers (plaque_papers.compare_reported.value_of, item 846; ops_engine._ph_crops.ordered_results, item 1187). Still open: the public documentation symbol ratchet (14,326 against the pinned 13,247) needs a dated arrival contract for the symbols added since the hold (978 new, 52 retired against 3079123523; list in trains/1623_api_symbols_new_and_retired_since_2026-11-25.json), and the extractor and docstring tests then reach further count pins after it.
+2026-12-25: train 1624. Register cold, factual, plain; placeholders, code, identifiers, RST and links unchanged. English source text was not edited.
