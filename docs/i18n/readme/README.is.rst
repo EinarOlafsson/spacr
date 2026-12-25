@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/is/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/is/pypi-installation-2.desktop.svg"><img src="../../readme_images/is/pypi-installation-2.svg" alt="spaCR styður Python 3.9 til 3.14, nema Python 3.14.1, sem torchvision útilokar. Mælt er með Linux fyrir þyngstu CUDA- og ROCm-verkflæðin; macOS og Windows eru einnig studd og nýta bæði GPU sín — macOS í gegnum Metal, sem nær yfir Apple Silicon og AMD-kortin í Intel-Mac-tölvum, og Windows í gegnum CUDA eða DirectML. Hefðbundin uppsetning inniheldur Qt-skjáborðsviðmótið. Á þjóni, reikniklasa eða CI-keyrsluumhverfi má keyra skipanalínuverkflæðin án þess að opna það:"></picture></a></div>
+   <div><a href="../../readme_text/is/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/is/pypi-installation-2.desktop.svg"><img src="../../readme_images/is/pypi-installation-2.svg" alt="spaCR styður Python 3.11 til 3.14, nema Python 3.14.1, sem torchvision útilokar. Mælt er með Linux fyrir þyngstu CUDA- og ROCm-verkflæðin; macOS og Windows eru einnig studd og nýta bæði GPU sín — macOS í gegnum Metal, sem nær yfir Apple Silicon og AMD-kortin í Intel-Mac-tölvum, og Windows í gegnum CUDA eða DirectML. Hefðbundin uppsetning inniheldur Qt-skjáborðsviðmótið. Á þjóni, reikniklasa eða CI-keyrsluumhverfi má keyra skipanalínuverkflæðin án þess að opna það:"></picture></a></div>
 
 .. code-block:: bash
 
@@ -262,7 +262,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/is/install-from-source-light-3.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/is/install-from-source-light-3.desktop.svg"><img src="../../readme_images/is/install-from-source-light-3.svg" alt="--dir velur slóð klónunarinnar; --branch velur grein eða merki; --no-install sækir án þess að setja upp; --help sýnir valkostina. packaging/source_install_excludes.txt telur upp allar slóðir sem er sleppt. Full klónun nightly sótti 9.25 GiB. Að bæta --filter=blob:none við grunna klónið minnkar ekki vinnueintakið: Git-hlutasafnið tekur enn 2032 MB. Git tilkynnir ekki um hluti sem eru sóttir síðar eftir þörfum, svo heildarniðurhal var ekki mælt. Útgáfustýrðu skrárnar í nightly taka 467 MB í vinnueintakinu (mælt 2026-11-07), án Git-sögunnar. Stærð og tími niðurhals eru mismunandi eftir grein."></picture></a></div>
+   <div><a href="../../readme_text/is/install-from-source-light-3.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/is/install-from-source-light-3.desktop.svg"><img src="../../readme_images/is/install-from-source-light-3.svg" alt="--dir velur slóð klónunarinnar; --branch velur grein eða merki; --no-install sækir án þess að setja upp; --help sýnir valkostina. packaging/source_install_excludes.txt telur upp allar slóðir sem er sleppt. Full klónun nightly sótti 9.25 GiB. Að bæta --filter=blob:none við grunna klónið minnkar ekki vinnueintakið: Git-hlutasafnið tekur enn 2032 MB. Git tilkynnir ekki um hluti sem eru sóttir síðar eftir þörfum, svo heildarniðurhal var ekki mælt. Útgáfustýrðu skrárnar í nightly taka 554 MB í vinnueintakinu (mælt 2026-12-13), án Git-sögunnar. Stærð og tími niðurhals eru mismunandi eftir grein."></picture></a></div>
 
 .. raw:: html
 

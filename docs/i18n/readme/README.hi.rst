@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/hi/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/hi/pypi-installation-2.desktop.svg"><img src="../../readme_images/hi/pypi-installation-2.svg" alt="spaCR, Python 3.9 through 3.14 का समर्थन करता है, Python 3.14.1 को छोड़कर, जिसे torchvision बाहर रखता है। सबसे भारी CUDA और ROCm कार्यप्रवाहों के लिए Linux की अनुशंसा की जाती है; macOS और Windows भी समर्थित हैं, और दोनों अपने GPU का उपयोग करते हैं — macOS, Metal के माध्यम से, जो Apple Silicon और Intel Mac में लगे AMD कार्डों को कवर करता है, और Windows, CUDA या DirectML के माध्यम से। मानक इंस्टॉलेशन में Qt डेस्कटॉप इंटरफ़ेस शामिल है। सर्वर, क्लस्टर या CI रनर पर इसे खोले बिना कमांड-लाइन पाइपलाइन चलाएँ:"></picture></a></div>
+   <div><a href="../../readme_text/hi/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/hi/pypi-installation-2.desktop.svg"><img src="../../readme_images/hi/pypi-installation-2.svg" alt="spaCR, Python 3.11 से 3.14 का समर्थन करता है, Python 3.14.1 को छोड़कर, जिसे torchvision बाहर रखता है। सबसे भारी CUDA और ROCm कार्यप्रवाहों के लिए Linux की अनुशंसा की जाती है; macOS और Windows भी समर्थित हैं, और दोनों अपने GPU का उपयोग करते हैं — macOS, Metal के माध्यम से, जो Apple Silicon और Intel Mac में लगे AMD कार्डों को कवर करता है, और Windows, CUDA या DirectML के माध्यम से। मानक इंस्टॉलेशन में Qt डेस्कटॉप इंटरफ़ेस शामिल है। सर्वर, क्लस्टर या CI रनर पर इसे खोले बिना कमांड-लाइन पाइपलाइन चलाएँ:"></picture></a></div>
 
 .. code-block:: bash
 
@@ -262,7 +262,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/hi/install-from-source-light-3.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/hi/install-from-source-light-3.desktop.svg"><img src="../../readme_images/hi/install-from-source-light-3.svg" alt="--dir क्लोन का पथ चुनता है; --branch शाखा या टैग चुनता है; --no-install बिना इंस्टॉल किए डाउनलोड करता है; --help विकल्प दिखाता है। packaging/source_install_excludes.txt में छोड़े गए सभी पथ दिए गए हैं। nightly के पूर्ण क्लोन ने 9.25 GiB डाउनलोड किया। उथले क्लोन में --filter=blob:none जोड़ने से चेकआउट छोटा नहीं होता: उसका Git ऑब्जेक्ट भंडार अब भी 2032 MB है। Git आवश्यकता पड़ने पर बाद में लाए गए ऑब्जेक्ट की सूचना नहीं देता, इसलिए कुल डाउनलोड नहीं मापा गया। nightly की संस्करण-नियंत्रित फ़ाइलें चेकआउट में 467 MB लेती हैं (2026-11-07 को मापी गईं), जिसमें Git इतिहास शामिल नहीं है। डाउनलोड का आकार और समय शाखा के अनुसार बदलते हैं।"></picture></a></div>
+   <div><a href="../../readme_text/hi/install-from-source-light-3.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/hi/install-from-source-light-3.desktop.svg"><img src="../../readme_images/hi/install-from-source-light-3.svg" alt="--dir क्लोन का पथ चुनता है; --branch शाखा या टैग चुनता है; --no-install बिना इंस्टॉल किए डाउनलोड करता है; --help विकल्प दिखाता है। packaging/source_install_excludes.txt में छोड़े गए सभी पथ दिए गए हैं। nightly के पूर्ण क्लोन ने 9.25 GiB डाउनलोड किया। उथले क्लोन में --filter=blob:none जोड़ने से चेकआउट छोटा नहीं होता: उसका Git ऑब्जेक्ट भंडार अब भी 2032 MB है। Git आवश्यकता पड़ने पर बाद में लाए गए ऑब्जेक्ट की सूचना नहीं देता, इसलिए कुल डाउनलोड नहीं मापा गया। nightly की संस्करण-नियंत्रित फ़ाइलें चेकआउट में 554 MB लेती हैं (2026-12-13 को मापी गईं), जिसमें Git इतिहास शामिल नहीं है। डाउनलोड का आकार और समय शाखा के अनुसार बदलते हैं।"></picture></a></div>
 
 .. raw:: html
 

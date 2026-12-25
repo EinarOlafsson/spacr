@@ -24,10 +24,20 @@ What changed.
 - tools/i18n_caption_arrivals.py: a format-only caption (no prose, identical to English) needs no
   review record.
 
-Open: the reviewed API documentation records (docs/i18n/reviewed/api) are stale against the current
-docstrings (10 errors in tests/qt/test_external_i18n_catalogs.py and tests/test_i18n_coverage_audit.py,
-train 1619's lane); the README paragraphs of the install sections have no reviewed translation yet
-(tests/test_the_light_install_numbers_are_honest.py, 2 tests).
+Train 1622 (partial, not landed). Reviewed API records (spacr-translations, branch ws-1622-translations
+on the 1617 pin): per language, 232 records whose English sentence moved inside its docstring were rebound
+by label, and 393 records whose sentence was rewritten or removed were retired in place with "retired" and
+"retired_reason" (394 for German); nothing was deleted. The README paragraphs on the Python range (3.11 through
+3.14) and on the 554 MB checkout were translated in nine languages (docs/i18n/readme/source/<lang>.yaml,
+review records 2026-12-24-python-range-and-checkout-size.json), the two panels per language and the nine
+README.<lang>.rst were rebuilt, and docs/i18n/COVERAGE.md and REVIEW_SCOPE.md were regenerated with
+tools/audit_i18n_coverage.py. Still open: 1254 symbols (4656 distinct prose blocks) that are new in the 1619 English have no reviewed
+translation and no entry in the pinned API memory, so the nine translated API catalogs omit them and
+tests/qt/test_external_i18n_catalogs.py::test_api_doc_catalog_is_symbol_keyed_and_source_hashed fails for the
+nine languages. The exact-source contract tests held by conftest (1013, 1014, docstring correctness, API
+extractor, documentation i18n inventory counts, README badge and alt text) also drifted from the English
+source while they were held.
 
 NOTES
 2026-12-24: train 1617. Register used: cold, factual, plain; placeholders, setting names and identifiers unchanged. English source text was not edited.
+2026-12-24: train 1622. Same register as 1617; English source text was not edited.

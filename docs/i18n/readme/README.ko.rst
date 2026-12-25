@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/ko/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/ko/pypi-installation-2.desktop.svg"><img src="../../readme_images/ko/pypi-installation-2.svg" alt="spaCR는 Python 3.9 through 3.14 버전을 지원하며, torchvision이 제외하는 Python 3.14.1은 예외입니다. 가장 부하가 큰 CUDA 및 ROCm 워크플로에는 Linux를 권장합니다. macOS와 Windows도 지원되며, 두 플랫폼 모두 GPU를 사용합니다 — macOS는 Apple Silicon과 Intel Mac의 AMD 카드를 모두 포괄하는 Metal을 통해, Windows는 CUDA 또는 DirectML을 통해 GPU를 사용합니다. 표준 설치에는 Qt 데스크톱 인터페이스가 포함됩니다. 서버, 클러스터 또는 CI 실행기에서는 인터페이스를 열지 않고 명령줄 파이프라인을 실행하세요:"></picture></a></div>
+   <div><a href="../../readme_text/ko/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/ko/pypi-installation-2.desktop.svg"><img src="../../readme_images/ko/pypi-installation-2.svg" alt="spaCR는 Python 3.11~3.14 버전을 지원하며, torchvision이 제외하는 Python 3.14.1은 예외입니다. 가장 부하가 큰 CUDA 및 ROCm 워크플로에는 Linux를 권장합니다. macOS와 Windows도 지원되며, 두 플랫폼 모두 GPU를 사용합니다 — macOS는 Apple Silicon과 Intel Mac의 AMD 카드를 모두 포괄하는 Metal을 통해, Windows는 CUDA 또는 DirectML을 통해 GPU를 사용합니다. 표준 설치에는 Qt 데스크톱 인터페이스가 포함됩니다. 서버, 클러스터 또는 CI 실행기에서는 인터페이스를 열지 않고 명령줄 파이프라인을 실행하세요:"></picture></a></div>
 
 .. code-block:: bash
 
@@ -262,7 +262,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/ko/install-from-source-light-3.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/ko/install-from-source-light-3.desktop.svg"><img src="../../readme_images/ko/install-from-source-light-3.svg" alt="--dir은 클론 경로를, --branch는 브랜치나 태그를 선택합니다. --no-install은 설치 없이 가져오며, --help는 옵션을 표시합니다. packaging/source_install_excludes.txt에 제외된 모든 경로가 나열되어 있습니다. nightly 전체 클론은 9.25 GiB를 다운로드했습니다. 얕은 클론에 --filter=blob:none을 추가해도 체크아웃 크기는 줄어들지 않습니다. Git 객체 저장소는 여전히 2032 MB입니다. Git은 필요할 때 나중에 가져오는 객체를 보고하지 않으므로 전체 다운로드 총량은 측정하지 않았습니다. nightly의 버전 관리 파일을 체크아웃하면 Git 이력을 제외하고 467 MB를 차지합니다(2026-11-07 측정). 다운로드 크기와 시간은 브랜치에 따라 달라집니다."></picture></a></div>
+   <div><a href="../../readme_text/ko/install-from-source-light-3.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/ko/install-from-source-light-3.desktop.svg"><img src="../../readme_images/ko/install-from-source-light-3.svg" alt="--dir은 클론 경로를, --branch는 브랜치나 태그를 선택합니다. --no-install은 설치 없이 가져오며, --help는 옵션을 표시합니다. packaging/source_install_excludes.txt에 제외된 모든 경로가 나열되어 있습니다. nightly 전체 클론은 9.25 GiB를 다운로드했습니다. 얕은 클론에 --filter=blob:none을 추가해도 체크아웃 크기는 줄어들지 않습니다. Git 객체 저장소는 여전히 2032 MB입니다. Git은 필요할 때 나중에 가져오는 객체를 보고하지 않으므로 전체 다운로드 총량은 측정하지 않았습니다. nightly의 버전 관리 파일을 체크아웃하면 Git 이력을 제외하고 554 MB를 차지합니다(2026-12-13 측정). 다운로드 크기와 시간은 브랜치에 따라 달라집니다."></picture></a></div>
 
 .. raw:: html
 

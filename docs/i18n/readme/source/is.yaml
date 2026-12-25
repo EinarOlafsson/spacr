@@ -169,7 +169,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR styður Python **3.9 til 3.14**, nema Python 3.14.1, sem torchvision útilokar.
+- p: spaCR styður Python **3.11 til 3.14**, nema Python 3.14.1, sem torchvision útilokar.
     Mælt er með Linux fyrir þyngstu CUDA- og ROCm-verkflæðin; macOS og Windows eru
     einnig studd og nýta bæði GPU sín — macOS í gegnum Metal, sem nær yfir Apple
     Silicon og AMD-kortin í Intel-Mac-tölvum, og Windows í gegnum CUDA eða DirectML.
@@ -238,7 +238,7 @@ blocks:
 - p: 'Full klónun nightly sótti 9.25 GiB. Að bæta ``--filter=blob:none`` við grunna klónið
     minnkar ekki vinnueintakið: Git-hlutasafnið tekur enn 2032 MB. Git tilkynnir ekki um hluti
     sem eru sóttir síðar eftir þörfum, svo heildarniðurhal var ekki mælt. Útgáfustýrðu skrárnar
-    í nightly taka 467 MB í vinnueintakinu (mælt 2026-11-07), án Git-sögunnar. Stærð og tími
+    í nightly taka 554 MB í vinnueintakinu (mælt 2026-12-13), án Git-sögunnar. Stærð og tími
     niðurhals eru mismunandi eftir grein.'
 - h2: Skipanalínuskipanir
 - code: |-

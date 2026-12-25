@@ -170,7 +170,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR stöder Python **3.9 through 3.14**, utom Python 3.14.1, som torchvision
+- p: spaCR stöder Python **3.11 till 3.14**, utom Python 3.14.1, som torchvision
     utesluter. Linux rekommenderas för de tyngsta CUDA- och ROCm-arbetsflödena; macOS
     och Windows stöds också, och båda använder sina GPU:er — macOS via Metal, som
     täcker Apple Silicon och AMD-korten i Intel-Mac-datorer, och Windows via CUDA
@@ -244,7 +244,7 @@ blocks:
 - p: 'Den fullständiga nightly-klonen laddade ner 9.25 GiB. Att lägga till ``--filter=blob:none``
     till den grunda klonen minskar inte utcheckningen: dess Git-objektlager är fortfarande
     2032 MB. Git rapporterar inte lata hämtningar av objekt, så ingen total nedladdning uppmättes.
-    De versionshanterade filerna i nightly ger en utcheckning på 467 MB (uppmätt 2026-11-07),
+    De versionshanterade filerna i nightly ger en utcheckning på 554 MB (uppmätt 2026-12-13),
     utan Git-historiken. Nedladdningens storlek och tid varierar med grenen.'
 - h2: Kommandoradskommandon
 - code: |-

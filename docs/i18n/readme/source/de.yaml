@@ -176,7 +176,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR unterstützt Python **3.9 through 3.14**, außer Python 3.14.1, das von
+- p: spaCR unterstützt Python **3.11 bis 3.14**, außer Python 3.14.1, das von
     torchvision ausgeschlossen wird. Linux wird für die anspruchsvollsten CUDA- und
     ROCm-Workflows empfohlen; macOS und Windows werden ebenfalls unterstützt und
     nutzen beide ihre GPUs — macOS über Metal, das Apple Silicon und die AMD-Karten
@@ -254,7 +254,7 @@ blocks:
     Klon hinzuzufügen verkleinert das ausgecheckte Arbeitsverzeichnis nicht: Sein Git-Objektspeicher
     umfasst weiterhin 2032 MB. Git meldet bei Bedarf nachgeladene Objekte nicht, daher wurde
     keine Gesamtgröße des Downloads gemessen. Die versionierten Dateien von nightly belegen
-    im ausgecheckten Arbeitsverzeichnis 467 MB (gemessen am 2026-11-07), ohne Git-Historie.
+    im ausgecheckten Arbeitsverzeichnis 554 MB (gemessen am 2026-12-13), ohne Git-Historie.
     Downloadgröße und Dauer hängen vom Branch ab.'
 - h2: Befehle für die Kommandozeile
 - code: |-
