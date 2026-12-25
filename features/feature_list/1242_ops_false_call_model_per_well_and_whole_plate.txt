@@ -1,0 +1,55 @@
+1242: the false-call model of the decode QC is kept per well, and for the plate only when every well is in
+
+Lifecycle: new
+Status: done
+Owner: WS train 1633
+Related: 876 (false-call model), 877 (genotype confidence), 1079 (decode_cache.zarr), 1102 (cache reuse).
+
+Request (spacr master, 2026-12-25, OPS review): with ops_decode_qc on, run_decode_qc fitted the
+false-call model on the wells of the current run and wrote it under fixed plate-level names
+(results/ops_decode_qc/model_metrics.csv, model.json, shap_mean_abs.csv, permutation_importance.csv,
+false_call_cells.parquet). A plate run one well at a time kept only its last well under those names,
+and the cell table had no well column: the Funk plate A file holds 1,267,390 rows, the count of B3.
+
+Now (spacr/ops_decode.py, private helpers before run_decode_qc; spacr/ops_engine.py run_ops):
+- Every well of the run gets its own model, fitted on its own fields, in
+  results/ops_decode_qc/false_call/<plate>/wells/<well>/ (the five files above plus fitted_on.json).
+  No other well writes there, and the model is the same whether the well runs alone or with others.
+- The plate model goes to results/ops_decode_qc/false_call/<plate>/plate/, fitted on the field
+  caches of every well the plate has, in well and site order, so a plate run one well at a time
+  (in any order) ends with the files of a run of all wells. fitted_on.json names the plate, wells,
+  field count and cell count. The plate's wells come from the sequencing tile index of
+  genotype_source (cropped layouts: the cropped index); without tiles, from ops_barcodes and the run.
+- While a well of the plate lacks a usable cache, no plate model is written: the wells and reasons
+  are printed, logged and reported (false_call_model.plate_wells_missing), and a plate folder from an
+  earlier, other set of wells is moved to plate.superseded-<UTC>. The fixed-name files of earlier
+  versions in results/ops_decode_qc/ are moved to <name>.superseded-<UTC> on the next QC run.
+- A well of the run without a cache, with a cache written with ops_decode_qc off (no spot features)
+  or with a cache lacking sites that ops_barcodes has calls for is refused by name, before anything
+  is written.
+- false_call_cells.parquet starts with plate, well and site.
+- The report keeps paths and metrics (now the plate model's, absent while the plate is incomplete)
+  and adds wells, plate, plate_wells, plate_wells_source, plate_wells_missing and superseded.
+- Every file name inside the folders is unchanged, so the ops_decode_qc tooltip stays true; no
+  English string of a GUI, tooltip or public docstring changed.
+
+QC-only run of a finished plate (the existing route, no new phase): run_ops with phases
+["decode_qc"], ops_decode_qc true and ops_genotype_confidence, ops_genotype_auto false. It reads the
+kept decode_cache of every decoded well, decodes nothing and writes only results/ops_decode_qc.
+
+Output with ops_decode_qc off: unchanged (run_decode_qc only enters the new code with the flag on,
+and run_ops looks up the plate wells only then); proved by a digest of the item 1191 synthetic plate
+(stitch, phenotype, objects, decode, ph_segment, ph_measure, then decode_qc with ops_decode_qc off
+and the bleed panel on) on nightly and on this branch.
+
+Same fault, not changed here: confidence_reliability.csv, confidence_metrics.json,
+confidence_strata.csv and confidence_calls.parquet (ops_genotype_confidence) have no plate in their
+names, so two plates of one run folder overwrite each other; the QC panel files
+(bleed_panel_<well>.parquet, depth_curve_<well>.parquet) name the well but not the plate.
+barcodes_below_confidence_<plate>.parquet names its plate and is fine.
+
+Tests: tests/test_ops_false_call_per_well_1242.py (one well at a time in two orders equals all at
+once, model.json included; per-well folders; plate, well and site columns; an incomplete plate writes
+no plate folder and names its missing wells; an old plate folder and the fixed-name files are set
+aside; missing and stale caches refused by well; a QC-only run leaves ops_barcodes, ops_merge and the
+store byte-identical; plate wells from the tile index). All six fail on nightly 14e6f2130d.

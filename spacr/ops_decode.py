@@ -23,6 +23,7 @@ that asks for none of them is the decode it was before.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import logging
@@ -7269,6 +7270,234 @@ def _cached_fields(destination: str, plate: str, wells: Sequence[str]):
     return fields
 
 
+#: The wells the plate has, set by :func:`spacr.ops_engine.run_ops` from the
+#: genotype source for the decode QC (item 1242); None takes the wells
+#: ``ops_barcodes`` holds for the plate, with the run's wells.
+_PLATE_WELLS: "contextvars.ContextVar[Optional[Tuple[str, ...]]]" = contextvars.ContextVar(
+    "ops_decode_qc_plate_wells", default=None)
+
+#: The arrays the false-call tables read from every field cache, with the
+#: spot features that ``ops_decode_qc`` stores (item 1242).
+_QC_CACHE_ARRAYS = ("strength", "values", "gap", "id0", "owned0", "peaks",
+                    "owned_ids", "owned_areas", "f_raw")
+
+#: The false-call report files, written per well and for the whole plate.
+_FALSE_CALL_FILES = ("model_metrics.csv", "shap_mean_abs.csv",
+                     "permutation_importance.csv", "model.json",
+                     "false_call_cells.parquet")
+
+
+def _qc_plate_wells(db: str, plate: str, wells: Sequence[str]) -> Tuple[List[str], str]:
+    """The wells of the plate the plate-level false-call model needs (item 1242).
+
+    :param db: the measurements database.
+    :param plate: the plate.
+    :param wells: the wells of the run.
+    :returns: ``(wells, source)``: the wells :data:`_PLATE_WELLS` names
+        (``'genotype_source'``), else the plate's wells in ``ops_barcodes``
+        and the run's (``'ops_barcodes'``).
+    """
+    given = _PLATE_WELLS.get()
+    if given is not None:
+        return sorted({str(w) for w in given}), "genotype_source"
+    from .ops_store import _read_rows, row_count
+
+    found = {str(w) for w in wells}
+    if row_count(db, "ops_barcodes") is not None:
+        rows = _read_rows(db, "ops_barcodes", plate)
+        if rows is not None and "well" in rows.columns:
+            found |= {str(w) for w in rows["well"].dropna().unique()}
+    return sorted(found), "ops_barcodes"
+
+
+def _qc_decoded_sites(db: str, plate: str) -> Dict[str, set]:
+    """The sites with calls in ``ops_barcodes``, per well of the plate; {} without the table."""
+    from .ops_store import _read_rows, row_count
+
+    if row_count(db, "ops_barcodes") is None:
+        return {}
+    rows = _read_rows(db, "ops_barcodes", plate)
+    if rows is None or not {"well", "site"} <= set(rows.columns):
+        return {}
+    return {str(w): {int(s) for s in group["site"].dropna()}
+            for w, group in rows.groupby("well")}
+
+
+def _qc_cache_problem(destination: str, well: str, decoded: Optional[set]) -> Optional[str]:
+    """Why a well's field cache cannot feed the false-call model, or None (item 1242).
+
+    :param destination: ``dst_root``.
+    :param well: the well.
+    :param decoded: the sites with calls, or None when unknown.
+    :returns: the reason: no cache, an empty one, one without the arrays and
+        spot features :data:`_QC_CACHE_ARRAYS` (a decode with
+        ``ops_decode_qc`` off), or one lacking decoded sites (an older decode).
+    """
+    folder = os.path.join(_well_dir(destination, well), "decode_cache")
+    if not cache_folder_exists(folder):
+        return f"no decode_cache at {folder}"
+    sites = field_cache_sites(folder)
+    if not sites:
+        return f"{folder} holds no field"
+    with load_field_cache(os.path.join(folder, f"site{sites[0]:04d}.npz")) as first:
+        lacking = [k for k in _QC_CACHE_ARRAYS if k not in first.files]
+    if lacking:
+        return (f"{folder} lacks {lacking}: it was written by a decode with "
+                f"ops_decode_qc off")
+    if decoded:
+        absent = sorted(set(decoded) - set(sites))
+        if absent:
+            return (f"{folder} lacks decoded sites {absent[:10]}: it is older "
+                    f"than the calls")
+    return None
+
+
+def _false_call_folder(folder: str, plate: str, well: Optional[str] = None) -> str:
+    """``results/ops_decode_qc/false_call/<plate>/wells/<well>``, or ``.../<plate>/plate``."""
+    base = os.path.join(folder, "false_call", str(plate))
+    return os.path.join(base, "wells", str(well)) if well is not None else os.path.join(base, "plate")
+
+
+def _set_aside(path: str, why: str) -> Optional[str]:
+    """Move a false-call output that is not current to ``<path>.superseded-<UTC>``, saying why."""
+    import time
+
+    if not os.path.exists(path):
+        return None
+    aside = f"{path}.superseded-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+    os.replace(path, aside)
+    _LOG.warning("%s is set aside as %s: %s", path, aside, why)
+    print(f"{path} is set aside as {aside}: {why}", flush=True)
+    return aside
+
+
+def _set_aside_flat_false_call(folder: str) -> List[str]:
+    """Set aside the false-call files written before item 1242 under fixed names.
+
+    They held the last run's wells only, under a plate-level name, so they
+    must not stay looking current beside the per-well and plate folders.
+    """
+    moved = []
+    for name in _FALSE_CALL_FILES:
+        aside = _set_aside(os.path.join(folder, name),
+                           "written before the per-well and plate false-call "
+                           "folders, from the wells of one run only")
+        if aside:
+            moved.append(aside)
+    return moved
+
+
+def _false_call_fit(fields, library: Sequence[str], decoys, settings: Mapping[str, Any],
+                    out: str, plate: str, wells: Sequence[str]) -> Dict[str, Any]:
+    """Fit the false-call model on ``fields`` and write it into ``out`` whole (item 1242).
+
+    The files of :func:`false_call_outputs` are written into a folder beside
+    ``out`` and moved into place at once, with ``fitted_on.json`` naming the
+    plate, the wells and the field count; the cell table gets ``well`` and
+    ``site`` beside ``plate``.
+
+    :returns: :func:`false_call_outputs`' answer with ``fitted_on`` and the
+        paths inside ``out``.
+    """
+    import shutil
+
+    _, cells = false_call_tables(fields, library, decoys)
+    chosen = settings.get("ops_decode_qc_features")
+    features = ([f.strip() for f in str(chosen).split(",") if f.strip()]
+                if chosen else None)
+    result = false_call_model(
+        cells, model=str(settings.get("ops_decode_qc_model") or "xgboost"),
+        seed=_qc_number(settings, "ops_decode_qc_seed", 0, int),
+        shap_sample=_qc_number(settings, "ops_decode_qc_max_calls", 20000, int),
+        features=features)
+    keyed = cells.copy()
+    if len(keyed):
+        position = keyed["field"].to_numpy()
+        keyed.insert(0, "site", np.array([int(f["site"]) for f in fields])[position])
+        keyed.insert(0, "well", np.array([str(f["well"]) for f in fields])[position])
+        keyed.insert(0, "plate", keyed.pop("plate"))
+    parent = os.path.dirname(out)
+    os.makedirs(parent, exist_ok=True)
+    staging = f"{out}.part-{os.getpid()}"
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    written = false_call_outputs(result, keyed, staging)
+    fitted_on = {"plate": str(plate), "wells": sorted(str(w) for w in wells),
+                 "fields": len(fields), "cells": int(len(keyed))}
+    _atomic_json(os.path.join(staging, "fitted_on.json"), fitted_on, indent=1,
+                 sort_keys=True)
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    os.replace(staging, out)
+    written["paths"] = {name: os.path.join(out, name) for name in
+                        (*_FALSE_CALL_FILES, "fitted_on.json")}
+    written["fitted_on"] = fitted_on
+    return written
+
+
+def _false_call_phase(db: str, plate: str, wells: Sequence[str], settings: Mapping[str, Any],
+                      library: Sequence[str], rule: Mapping[str, Any], folder: str
+                      ) -> Dict[str, Any]:
+    """The false-call part of the decode QC: a model per well of the run, and one for the plate (item 1242).
+
+    Each well of the run gets its own model and files under
+    :func:`_false_call_folder`, which no other well writes. The plate model is
+    fitted on the field caches of every well the plate has
+    (:func:`_qc_plate_wells`), and only when each of them holds a usable cache,
+    so a plate run one well at a time ends with the plate model of a run of
+    every well. Otherwise the wells missing are named in the log and the
+    report, no plate model is written, and one written before for another
+    set of wells is set aside (:func:`_set_aside`), as are the fixed-name
+    files of earlier versions.
+
+    :raises ValueError: naming each well of the run whose cache cannot be used
+        (:func:`_qc_cache_problem`).
+    """
+    from .ops_sbs import decoy_library
+
+    destination = os.path.dirname(os.path.abspath(db))
+    decoded = _qc_decoded_sites(db, plate)
+    run_wells = sorted({str(w) for w in wells})
+    problems = {w: _qc_cache_problem(destination, w, decoded.get(w)) for w in run_wells}
+    bad = {w: why for w, why in problems.items() if why}
+    if bad:
+        raise ValueError(
+            "ops_decode_qc needs the field evidence the decode stores with "
+            "ops_decode_qc on, for every well it runs on; "
+            + "; ".join(f"well {w}: {why}" for w, why in bad.items())
+            + ". Decode those wells again with ops_decode_qc on")
+    decoys = decoy_library(library, k=max(rule["decoy_k"], 1), seed=rule["decoy_seed"])
+    out: Dict[str, Any] = {"superseded": _set_aside_flat_false_call(folder)}
+    out["wells"] = {w: _false_call_fit(_cached_fields(destination, plate, [w]), library,
+                                       decoys, settings, _false_call_folder(folder, plate, w),
+                                       plate, [w])
+                    for w in run_wells}
+    plate_wells, source = _qc_plate_wells(db, plate, run_wells)
+    missing = {w: problems.get(w) or _qc_cache_problem(destination, w, decoded.get(w))
+               for w in plate_wells}
+    missing = {w: why for w, why in missing.items() if why}
+    out.update({"plate_wells": plate_wells, "plate_wells_source": source,
+                "plate_wells_missing": missing})
+    target = _false_call_folder(folder, plate)
+    if missing:
+        print(f"ops_decode_qc: plate {plate} has no plate false-call model yet: wells "
+              f"{sorted(missing)} of {plate_wells} lack a usable field cache "
+              f"({'; '.join(f'{w}: {why}' for w, why in missing.items())})", flush=True)
+        _LOG.warning("ops_decode_qc: plate %s: wells %s lack a usable field cache",
+                     plate, sorted(missing))
+        aside = _set_aside(target, f"fitted on other wells than the {len(plate_wells)} "
+                                   f"wells plate {plate} has")
+        if aside:
+            out["superseded"].append(aside)
+        out["plate"] = None
+        return out
+    out["plate"] = _false_call_fit(_cached_fields(destination, plate, plate_wells), library,
+                                   decoys, settings, target, plate, plate_wells)
+    out["paths"] = out["plate"]["paths"]
+    out["metrics"] = out["plate"]["metrics"]
+    return out
+
+
 def run_decode_qc(db: str, plate: str, wells: Sequence[str],
                   settings: Mapping[str, Any], library: Sequence[str]
                   ) -> Dict[str, Any]:
@@ -7287,7 +7516,6 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
     """
     import pandas as pd
 
-    from .ops_sbs import decoy_library
     from .tabular import read_table
 
     from .settings import record_explicit_keys
@@ -7324,22 +7552,8 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
         split = str(settings.get("ops_decode_qc_split") or "field").strip().lower()
         if split != "field":
             raise ValueError(f"ops_decode_qc_split must be 'field'; got {split!r}")
-        destination = os.path.dirname(os.path.abspath(db))
-        fields = _cached_fields(destination, plate, wells)
-        if not fields:
-            raise ValueError("ops_decode_qc needs the field evidence the decode "
-                             "stores with ops_decode_qc on; decode again with it")
-        decoys = decoy_library(library, k=max(rule["decoy_k"], 1), seed=rule["decoy_seed"])
-        _, cells = false_call_tables(fields, library, decoys)
-        chosen = settings.get("ops_decode_qc_features")
-        features = ([f.strip() for f in str(chosen).split(",") if f.strip()]
-                    if chosen else None)
-        result = false_call_model(
-            cells, model=str(settings.get("ops_decode_qc_model") or "xgboost"),
-            seed=_qc_number(settings, "ops_decode_qc_seed", 0, int),
-            shap_sample=_qc_number(settings, "ops_decode_qc_max_calls", 20000, int),
-            features=features)
-        report["false_call_model"] = false_call_outputs(result, cells, folder)
+        report["false_call_model"] = _false_call_phase(db, plate, wells, settings,
+                                                       library, rule, folder)
     if (_flag_or(settings, "ops_decode_qc_bleed_panel")
             or _flag_or(settings, "ops_decode_qc_depth_curve")):
         from .ops_decode_qc_panels import run_qc_panels

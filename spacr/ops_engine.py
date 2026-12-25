@@ -29324,9 +29324,16 @@ def run_ops(settings: Mapping[str, Any], *,
             db, plate, [w for w in well_list if w in out["wells"]], index, out,
             settings, gpu, barcodes, destination)
     if _wants_decode_qc(settings, phases):
+        from . import ops_decode
         from .ops_decode import results_folder, run_decode_qc
 
-        out["decode_qc"] = run_decode_qc(db, plate, chosen, settings, barcodes)
+        token = ops_decode._PLATE_WELLS.set(_decode_qc_plate_wells(
+            index if sequencing and not tile_free else None, cropped, root,
+            destination) if ops_decode._flag_or(settings, "ops_decode_qc") else None)
+        try:
+            out["decode_qc"] = run_decode_qc(db, plate, chosen, settings, barcodes)
+        finally:
+            ops_decode._PLATE_WELLS.reset(token)
         _write_phase_json(os.path.join(results_folder(db, "ops_decode_qc"),
                                        f"decode_qc_{plate}.json"), out["decode_qc"])
     if "compare_calls" in phases or ("decode" in phases
@@ -29693,6 +29700,33 @@ def _wants_decode_qc(settings: Mapping[str, Any], phases: Sequence[str]) -> bool
                                    or _flag_or(settings, "ops_decode_qc_bleed_panel")
                                    or _flag_or(settings, "ops_decode_qc_depth_curve")
                                    or _flag_or(settings, "ops_genotype_auto"))
+
+
+def _decode_qc_plate_wells(index: Optional[Mapping[str, Any]], cropped: Any,
+                           root: str, destination: str) -> Optional[List[str]]:
+    """Every well the plate has, for the plate-level false-call model of decode_qc.
+
+    :param index: the run's cycled tile index, or None when the run did not
+        index the tiles.
+    :param cropped: the cropped-layout source, or None.
+    :param root: ``genotype_source``.
+    :param destination: the run folder.
+    :returns: the wells of the tile index, of the cropped source or of a
+        fresh walk of ``root``; None when none of those is at hand, and
+        :func:`spacr.ops_decode.run_decode_qc` then takes the wells of
+        ``ops_barcodes``.
+    """
+    if index:
+        return sorted(str(w).upper() for w in index)
+    if cropped is not None:
+        return sorted(str(w).upper() for w in cropped.index)
+    if root and os.path.isdir(root):
+        try:
+            found = _cached_tile_index(destination, root, "cycled")
+        except (OSError, ValueError):
+            return None
+        return sorted(str(w).upper() for w in found) or None
+    return None
 
 
 def _decoded_wells(db: str, plate: str, wells) -> List[str]:
