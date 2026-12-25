@@ -1972,7 +1972,8 @@ def _decode_site(stack: np.ndarray, library: PrefixLibrary, *, bases: Sequence[s
                  labels: Optional[np.ndarray], threshold: float, crosstalk: str,
                  metric: str, max_distance: int, control: Optional[PrefixLibrary],
                  read_mode: str = "log", peak: bool = False, quality_floor: float = 0.0,
-                 cache: Optional[Mapping[str, Any]] = None) -> pd.DataFrame:
+                 cache: Optional[Mapping[str, Any]] = None,
+                 spots: Optional[Dict[str, np.ndarray]] = None) -> pd.DataFrame:
     """:func:`decode_prefix_site` with the read mode of item 952 and the shared field stage.
 
     The site's spots become field evidence (:func:`prefix_field_evidence`);
@@ -1997,6 +1998,8 @@ def _decode_site(stack: np.ndarray, library: PrefixLibrary, *, bases: Sequence[s
         ``floor`` (the weakest spot strength stored): the evidence is written
         to the field cache with :func:`spacr.ops_field_cache.save_field_arrays`
         and spots down to ``floor`` are kept.
+    :param spots: a mapping that receives the ``values`` of the spots above
+        ``threshold``, for the cycle check (item 1268).
     :returns: :func:`decode_prefix_site`'s rows.
     :raises ValueError: when ``labels`` is not the stack's grid.
     """
@@ -2007,6 +2010,8 @@ def _decode_site(stack: np.ndarray, library: PrefixLibrary, *, bases: Sequence[s
                              f"stack {stack.shape[1:3]}")
     floor = threshold if cache is None else min(float(threshold), float(cache["floor"]))
     peaks, strength, values = _spot_candidates(stack, floor=floor)
+    if spots is not None:
+        spots["values"] = values[strength > float(threshold)]
     raw = _raw_candidates(stack, (peaks, strength, values))[2] if read_mode == "raw" else None
     evidence = prefix_field_evidence(peaks, strength, values, labels,
                                      cycles=range(1, stack.shape[0] + 1),
@@ -3491,15 +3496,19 @@ def _call_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
         setting) and ``well_mode``; ``tuned`` None decodes the site at the entered thresholds
         and stores its field cache.
     :returns: ``reads``, ``cells``, ``row`` (its ``site_summary.csv`` row), ``frame``,
-        ``cells_n`` and ``multiplicity`` (:func:`_guide_multiplicity`, or None).
+        ``cells_n``, ``multiplicity`` (:func:`_guide_multiplicity`, or None) and
+        ``cycle_information`` (:func:`spacr.ops_decode.cycle_information`).
     """
     chosen, plan, method, insitu = run["chosen"], run["plan"], run["method"], run["insitu"]
     plate, well, well_id, site = (task[key] for key in ("plate", "well", "well_id", "site"))
     metric, limit = chosen["ops_prefix_metric"], chosen["ops_prefix_max_distance"]
     minority_k = chosen["ops_prefix_minority_min_reads"]
     tuned, shuffled, never_row = task["tuned"], task["shuffled"], None
+    spots: Dict[str, np.ndarray] = {}
     if tuned is not None:
         reads = _chosen_reads(run, task)
+        held = tuned["held"].get("log") or tuned["held"]["raw"]
+        spots["values"] = held[2][held[1] > float(task["best"]["ops_read_threshold"])]
         pairs, frame, labelled = tuned["pairs"], None, tuned["labelled"]
         cells_n = n_labelled = tuned["cells_n"]
     else:
@@ -3509,7 +3518,7 @@ def _call_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
             threshold=chosen["ops_read_threshold"], crosstalk=chosen["ops_prefix_crosstalk"],
             metric=metric, max_distance=limit, control=run["control"],
             read_mode=run["read_mode"], peak=insitu["call_sort"] == "peak",
-            quality_floor=chosen["ops_prefix_min_read_quality"],
+            quality_floor=chosen["ops_prefix_min_read_quality"], spots=spots,
             cache=(None if run["cache_floor"] is None else
                    {"folder": os.path.join(run["destination"], well_id, "decode_cache"),
                     "site": site, "floor": run["cache_floor"]}))
@@ -3553,8 +3562,12 @@ def _call_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
     multiplicity = (_guide_multiplicity(reads, pairs, chosen["ops_multi_guide_min_reads"],
                                         ["plate", "well", "site", "cell"])
                     if plan["multi"] else None)
+    from .ops_decode import cycle_information
+
     return {"reads": reads, "cells": cells, "row": row, "frame": frame, "cells_n": cells_n,
-            "multiplicity": multiplicity}
+            "multiplicity": multiplicity,
+            "cycle_information": cycle_information(reads["read"].tolist(), spots.get("values"),
+                                                   run["spacers"])}
 
 
 def run_prefix_decode(settings: Mapping[str, Any],
@@ -3677,7 +3690,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
     """
     from . import __version__
     from .cpg_cropped import cpg_site_index
-    from .ops_decode import _warn_one_decoy, fdr, fdr_report, tune_thresholds, _tuning_options, \
+    from .ops_decode import _warn_one_decoy, write_cycle_report, fdr, fdr_report, tune_thresholds, _tuning_options, \
         write_tuning_curve, calibrate_fdr_scale, SHUFFLE_SEEDS, _write_calibration_report
     from .tabular import write_table
 
@@ -3802,11 +3815,13 @@ def run_prefix_decode(settings: Mapping[str, Any],
     calibrated: Dict[str, Any] = {}
     rescued_wells: Dict[str, int] = {}
     multi_paths: Dict[str, Dict[str, Any]] = {}
+    cycle_reports: Dict[str, Any] = {}
     run = {"index": index, "neighbours": neighbours,
            "shifts": {str(k): {int(s): v for s, v in found.items()}
                       for k, found in (settings.get("cpg_checked_shifts") or {}).items()},
            "pinned": pinned, "cycles": cycles, "destination": str(destination),
            "chosen": chosen, "insitu": insitu, "plan": plan, "matching": matching,
+           "spacers": tuple(sorted({guide for held in library.guides.values() for guide in held})),
            "control": control, "shuffles": shuffles, "never_context": never_context,
            "read_mode": read_mode, "method": method, "class_names": class_names, "axes": axes,
            "report_shuffles": report_shuffles, "legacy": legacy,
@@ -3824,6 +3839,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
             tuned_sites: Dict[int, Dict[str, Any]] = {}
             well_multi: Dict[str, int] = {}
             multi_rows: List[pd.DataFrame] = []
+            site_cycles: Dict[int, Any] = {}
             multi_cells = 0
             scale = chosen["ops_fdr_scale"]
             choice: Dict[str, Any] = {}
@@ -3920,6 +3936,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
                                        "shuffled": site_shuffled.get(site, 0.0)}
                                       for site in site_list))):
                 reads, cells = found["reads"], found["cells"]
+                site_cycles[site] = found["cycle_information"]
                 if found["frame"] is not None:
                     site_frames[site] = found["frame"]
                 if plan["multi"]:
@@ -3933,6 +3950,11 @@ def run_prefix_decode(settings: Mapping[str, Any],
                     f"{len(cells)} cells")
                 site_reads[site] = reads
                 site_cells[site] = cells
+            checked = write_cycle_report(folder, plate, well_id, site_cycles,
+                                         stem=f"{plate}_{well_id}",
+                                         channels=list(pinned["cpg_sbs_bases"]), masks=True, log=say)
+            if checked is not None:
+                cycle_reports[f"{plate}_{well_id}"] = checked
             reads_all = pd.concat([site_reads.pop(s) for s in site_list], ignore_index=True)
             cells_all = pd.concat([site_cells.pop(s) for s in site_list], ignore_index=True)
             write_table(reads_all, os.path.join(folder, f"reads_{plate}_{well_id}.parquet"),
@@ -4050,6 +4072,8 @@ def run_prefix_decode(settings: Mapping[str, Any],
         out["ring_skipped"] = RING_SKIPPED
     if not legacy:
         out.update({"seconds_per_well": well_seconds, "fdr": well_fdr, "tuning": tuned})
+    if cycle_reports:
+        out["cycle_information"] = cycle_reports
     if calibration:
         out["calibration"] = calibrated
     if minority:

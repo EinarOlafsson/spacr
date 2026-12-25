@@ -6488,7 +6488,32 @@ def _rule_a_from_evidence(task: Mapping[str, Any], rule: Mapping[str, Any],
     if rule["store_cache"] and task.get("cache_folder"):
         out["cache"] = save_field_cache(task["cache_folder"], task["site"],
                                         evidence, objects=task)
+    out["cycle_information"] = _field_cycle_information(evidence, rule, task)
     return out
+
+
+def _field_cycle_information(evidence: Mapping[str, Any], rule: Mapping[str, Any],
+                             task: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """:func:`spacr.ops_decode.cycle_information` of one barcode field (item 1268).
+
+    The spots above the read threshold are called without the library
+    calibration, so the library does not decide the bases it is compared with.
+
+    :param evidence: the field evidence.
+    :param rule: the rule of the field.
+    :param task: the field task, read for ``crosstalk``.
+    :returns: the record, or None without reads.
+    """
+    from .ops_decode import _CYCLE_CHECK_READS, _call, cycle_information
+
+    spots = np.flatnonzero(np.asarray(evidence["strength"]) > float(rule["threshold"]))
+    spots = spots[::max(1, -(-len(spots) // _CYCLE_CHECK_READS))]
+    if not len(spots):
+        return None
+    values = np.asarray(evidence["values"])[spots]
+    reads = _call(values, {**rule, "calibration": False, "read_mode": "log"}, (),
+                  str(task.get("crosstalk") or "none"))[1]
+    return cycle_information(reads, values, tuple(_LIBRARY))
 
 
 def _pixel_votes(calls: Mapping[str, Any], spots) -> Dict[float, Dict[int, dict]]:
@@ -14693,8 +14718,9 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
         ``ops_genotype_table`` when set, else the non-empty ``ops_barcodes``
         calls; ``call_source`` is missing where the table has no such
         column), the design of
-        :func:`_ph_design` at the prefix length of the calls, and how many
-        prefixes it dropped as ambiguous. The aggregate and ph_tables both
+        :func:`_ph_design` at every barcode length among the calls, so a well
+        decoded at another length than the rest of the plate keeps its calls
+        (item 1268), and how many prefixes it dropped as ambiguous. The aggregate and ph_tables both
         map a link to its guide and gene through this one function.
     :raises ValueError: when the calls or the design table are missing.
     """
@@ -14720,9 +14746,53 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
         raise ValueError(tr(
             "ops_design must be the guide design table with sgRNA and "
             "gene_symbol columns; got {path}", path=design_path))
-    length = int(called["mapped_guide"].str.len().mode().iloc[0]) if len(called) else 11
-    design, ambiguous = _ph_design(str(design_path), length)
+    design, ambiguous = _ph_design_of_calls(str(design_path), called["mapped_guide"], settings)
+    absent = called[~called["mapped_guide"].isin(design["prefix"])]
+    if len(absent):
+        counts = absent.groupby("well").size()
+        _say(tr("{plate}: calls whose barcode names no single gene of {path}, left without a "
+                "guide: {wells}", plate=plate, path=design_path,
+                wells=", ".join(f"{well} {int(n)}" for well, n in counts.items())))
     return called, design, ambiguous
+
+
+def _ph_design_of_calls(path: str, called, settings: Mapping[str, Any]):
+    """The design table at every barcode length among some calls (item 1268).
+
+    :param path: the guide design table.
+    :param called: the called barcodes, a series of strings.
+    :param settings: see :func:`_ph_design_cycles`.
+    :returns: :func:`_ph_design`'s ``(frame, ambiguous)``, the rows of every
+        length in one frame and the ambiguous prefixes summed.
+    """
+    import pandas as pd
+
+    lengths = sorted(called.str.len().unique()) if len(called) else [11]
+    cycles = _ph_design_cycles(settings)
+    found = [_ph_design(path, int(length), cycles.get(int(length))) for length in lengths]
+    if len(found) == 1:
+        return found[0]
+    return (pd.concat([part for part, _ in found], ignore_index=True),
+            sum(count for _, count in found))
+
+
+def _ph_design_cycles(settings: Mapping[str, Any]) -> Dict[int, Tuple[int, ...]]:
+    """Barcode length to the cycles a masked spacer-prefix decode read it from (item 1268).
+
+    :param settings: read for ``ops_library_mode``, ``ops_prefix_length`` and
+        ``ops_cycle_mask``.
+    :returns: one entry with ``ops_cycle_mask`` set, else none: a barcode is
+        then the first bases of its guide.
+    """
+    mask = settings.get("ops_cycle_mask") or []
+    if isinstance(mask, str):
+        mask = [part for part in mask.strip(" []").replace(";", ",").split(",") if part.strip()]
+    if not mask or str(settings.get("ops_library_mode") or "") != "spacer_prefix":
+        return {}
+    from .ops_prefix import prefix_positions
+
+    cycles = prefix_positions(int(ops_setting(settings, "ops_prefix_length")), [int(c) for c in mask])
+    return {len(cycles): cycles}
 
 
 def _ph_link_genotypes(db: str, plate: str, wells: Sequence[str], links,
@@ -14761,12 +14831,14 @@ def _ph_link_genotypes(db: str, plate: str, wells: Sequence[str], links,
                           call_source=joined["call_source"].to_numpy())
 
 
-def _ph_design(path: str, prefix_length: int):
+def _ph_design(path: str, prefix_length: int, cycles: Optional[Sequence[int]] = None):
     """``prefix -> (guide, gene)`` from a guide design table.
 
     :param path: a CSV/TSV/XLSX with ``sgRNA`` and ``gene_symbol`` (or
         ``gene``) columns.
     :param prefix_length: how many leading bases the decoded barcodes keep.
+    :param cycles: the cycles, from 1, a barcode was read from when a cycle is
+        masked; None for the leading bases.
     :returns: ``(frame, ambiguous)``: one row per unambiguous prefix with
         ``prefix``, ``sgRNA`` and ``gene``, and how many prefixes were
         dropped because two genes share them. A prefix two guides of one
@@ -14789,7 +14861,9 @@ def _ph_design(path: str, prefix_length: int):
             columns=list(design.columns)[:20]))
     table = design[[guide, gene]].dropna().astype(str)
     table.columns = ["sgRNA", "gene"]
-    table["prefix"] = table["sgRNA"].str.upper().str[:int(prefix_length)]
+    guides = table["sgRNA"].str.upper()
+    table["prefix"] = (guides.str[:int(prefix_length)] if cycles is None else
+                       guides.map(lambda guide: "".join(guide[c - 1:c] for c in cycles)))
     genes = table.groupby("prefix")["gene"].nunique()
     ambiguous = set(genes[genes > 1].index)
     table = table[~table["prefix"].isin(ambiguous)]
@@ -27998,11 +28072,11 @@ def _ph_report(db: str, plate: str, wells: Sequence[str],
                 called = called[called["mapped_guide"].fillna("").astype(str)
                                 != ""]
             counts = called.groupby("mapped_guide").size()
-            length = int(pd.Series(counts.index).str.len().mode().iloc[0]) \
-                if len(counts) else 11
-            guides = reference.assign(
-                spacr=reference["guide"].astype(str).str.upper().str[:length]
-                .map(counts).fillna(0).astype(float))
+            spacers = reference["guide"].astype(str).str.upper()
+            guides = reference.assign(spacr=sum(
+                (spacers.str[:int(length)].map(counts).fillna(0).astype(float)
+                 for length in sorted({len(name) for name in counts.index})),
+                pd.Series(0.0, index=reference.index)))
             genes = guides.groupby("gene")[["count", "spacr"]].sum().reset_index()
         else:
             from .ops_store import _read_rows

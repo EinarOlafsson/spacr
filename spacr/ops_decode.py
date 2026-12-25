@@ -31,7 +31,7 @@ import warnings
 from functools import lru_cache
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .ops_settings import OPS_DEFAULTS, ops_setting
-from .ops_sbs import NO_DECOY_RULE, DecoyRule
+from .ops_sbs import BASES, NO_DECOY_RULE, DecoyRule
 
 import numpy as np
 
@@ -4195,6 +4195,234 @@ def write_tuning_curve(choice: Mapping[str, Any], folder: str, name: str,
     return paths
 
 
+#: The limits of the cycle check (item 1268), in percent of the reads. A cycle
+#: is near chance when fewer reads than ``CYCLE_NEAR_CHANCE_PCT`` hold the base
+#: the other cycles give (chance is 25), repeats the cycle before it when more
+#: than ``CYCLE_REPEAT_PCT`` hold the same base in both (25 in a random library),
+#: and is low when it lies ``CYCLE_BELOW_WELLS_PCT`` points under the median of the
+#: same cycle in ``CYCLE_MIN_WELLS`` or more other wells. A well with fewer reads
+#: than ``CYCLE_MIN_READS`` to judge a cycle by gets no warning for it.
+CYCLE_NEAR_CHANCE_PCT = 40.0
+CYCLE_REPEAT_PCT = 60.0
+CYCLE_BELOW_WELLS_PCT = 10.0
+CYCLE_MIN_WELLS = 2
+CYCLE_MIN_READS = 500
+
+#: The most reads of one field the cycle check uses.
+_CYCLE_CHECK_READS = 50_000
+
+
+@lru_cache(maxsize=64)
+def _bases_without_cycle(library: Tuple[str, ...], cycle: int, used: Tuple[int, ...]):
+    """The library keyed by the bases of ``used`` without ``cycle``, and the base each key gives there.
+
+    :param library: barcodes of one length.
+    :param cycle: the position left out, from 0.
+    :param used: the positions compared, ``cycle`` among them.
+    :returns: ``(keys, bases)``: sorted keys and the base code 0 to 3 at
+        ``cycle``, for the keys that give one base only.
+    """
+    codes = _base_codes(library)
+    keys = _packed_bases(codes, [c for c in used if c != cycle])
+    pairs = np.unique(np.stack([keys, codes[:, cycle].astype(np.uint64)]), axis=1)
+    single = np.concatenate([pairs[0][1:] != pairs[0][:-1], [True]]) \
+        & np.concatenate([[True], pairs[0][1:] != pairs[0][:-1]])
+    return pairs[0][single], pairs[1][single].astype(np.int8)
+
+
+def _base_codes(entries: Sequence[str]) -> np.ndarray:
+    """``(entries, length)`` int8: A, C, G, T as 0 to 3 and any other letter as -1."""
+    table = np.full(256, -1, np.int8)
+    table[[65, 67, 71, 84]] = [0, 1, 2, 3]
+    letters = np.frombuffer("".join(entries).encode("ascii"), np.uint8)
+    return table[letters].reshape(len(entries), -1)
+
+
+def _packed_bases(codes: np.ndarray, positions: Sequence[int]) -> np.ndarray:
+    """The bases at ``positions`` as one integer per row, two bits a base."""
+    out = np.zeros(len(codes), np.uint64)
+    for position in positions:
+        out = (out << np.uint64(2)) | codes[:, position].astype(np.uint64)
+    return out
+
+
+def cycle_information(reads: Sequence[str], values, library: Sequence[str]) -> Optional[Dict[str, Any]]:
+    """What each sequencing cycle of one field tells about the guide (item 1268).
+
+    A read is compared with the library on every cycle but one; when the other
+    bases match one library base at the cycle left out, the read's own base
+    there is right or wrong. A cycle without information is right in 25 % of
+    the reads. The worst cycle is taken out and the others are judged again as
+    long as it is near chance, so a failed cycle does not lower the others.
+
+    :param reads: the called reads, one letter per cycle, before any match.
+        ``N`` is a base not measured.
+    :param values: ``(reads, cycles, channels)`` spot intensities of the same
+        field, for the similarity of a cycle to the one before it; None for none.
+    :param library: the guide sequences, at least as long as a read.
+    :returns: arrays with one entry per cycle: ``judged`` and ``right`` (reads),
+        ``paired`` and ``same`` (reads with a base in this cycle and the one
+        before, and with the same base in both), and ``similarity``
+        ``(cycles, channels)``, the correlation of the spot intensities with
+        those of the cycle before in the same channel. None without reads or a
+        library, or for more than 32 cycles.
+    """
+    if not len(reads) or not len(library):
+        return None
+    step = max(1, -(-len(reads) // _CYCLE_CHECK_READS))
+    codes = _base_codes(list(reads)[::step])
+    n = codes.shape[1]
+    guides = tuple(sorted({str(entry)[:n] for entry in library if len(str(entry)) >= n}))
+    if not guides or n > 32 or n < 2:
+        return None
+    out = {name: np.zeros(n, np.int64) for name in ("judged", "right", "paired", "same")}
+    used = tuple(c for c in range(n) if (codes[:, c] >= 0).mean() > 0.5)
+    judge = used
+    while len(judge) > 2:
+        whole = codes[(codes[:, list(judge)] >= 0).all(1)]
+        for cycle in judge:
+            keys, bases = _bases_without_cycle(guides, cycle, judge)
+            asked = _packed_bases(whole, [c for c in judge if c != cycle])
+            at = np.minimum(np.searchsorted(keys, asked), max(len(keys) - 1, 0))
+            hit = keys[at] == asked if len(keys) else np.zeros(len(asked), bool)
+            out["judged"][cycle] = int(hit.sum())
+            out["right"][cycle] = int((bases[at[hit]] == whole[hit, cycle]).sum())
+        share = {c: out["right"][c] / out["judged"][c] for c in judge if out["judged"][c]}
+        worst = min(share, key=share.get) if share else None
+        if worst is None or 100.0 * share[worst] >= CYCLE_NEAR_CHANCE_PCT:
+            break
+        judge = tuple(c for c in judge if c != worst)
+    both = (codes[:, 1:] >= 0) & (codes[:, :-1] >= 0)
+    out["paired"][1:] = both.sum(0)
+    out["same"][1:] = (both & (codes[:, 1:] == codes[:, :-1])).sum(0)
+    if values is not None and len(values) > 2:
+        spots = np.asarray(values, np.float64)
+        spots = spots[np.isfinite(spots).all((1, 2))] if not np.isfinite(spots).all() else spots
+        similarity = np.full(spots.shape[1:], np.nan)
+        if len(spots) > 2:
+            spots = spots - spots.mean(0)
+            norm = np.sqrt((spots ** 2).sum(0))
+            scale = norm[1:] * norm[:-1]
+            np.divide((spots[:, 1:] * spots[:, :-1]).sum(0), scale, out=similarity[1:],
+                      where=scale > 0)
+        out["similarity"] = similarity
+    return out
+
+
+def write_cycle_report(folder: str, plate: str, well: str, fields: Mapping[int, Any], *,
+                       stem: str, channels: Sequence[str], masks: bool,
+                       log=print) -> Optional[Dict[str, Any]]:
+    """Write the cycle check of a well and warn about a cycle without information (item 1268).
+
+    Writes ``cycle_information_<stem>.csv``, one row per field and cycle, and
+    ``cycle_information_<stem>.json``, one entry per cycle of the well.
+
+    :param folder: the report folder of the decode.
+    :param plate: the plate.
+    :param well: the well.
+    :param fields: site to :func:`cycle_information` of its reads.
+    :param stem: the name of the well in the file names. The other wells of the
+        plate are read from the files of the same folder.
+    :param channels: the base of each channel, in order.
+    :param masks: whether the decode reads ``ops_cycle_mask``, which the
+        warning then proposes.
+    :param log: called with each warning.
+    :returns: ``cycles`` (per cycle ``cycle``, ``reads``, ``right_pct``,
+        ``same_as_previous_pct``, ``similarity`` and ``problems``), ``warnings``
+        and ``paths``; None when no field was judged.
+    """
+    import glob
+
+    import pandas as pd
+
+    from .qt.i18n import tr
+    from .tabular import write_table
+
+    fields = {int(site): found for site, found in fields.items() if found is not None}
+    if not fields:
+        return None
+    n = max(len(found["judged"]) for found in fields.values())
+    fields = {site: found for site, found in fields.items() if len(found["judged"]) == n}
+
+    def share(part, whole):
+        """A percentage to two decimals, or None without reads."""
+        return round(100.0 * float(part) / float(whole), 2) if whole else None
+
+    rows = []
+    for site, found in sorted(fields.items()):
+        for c in range(n):
+            alike = found["similarity"][c] if "similarity" in found else [np.nan] * len(channels)
+            rows.append({"plate": plate, "well": well, "site": site, "cycle": c + 1,
+                         "reads": int(found["judged"][c]),
+                         "right_pct": share(found["right"][c], found["judged"][c]),
+                         "same_as_previous_pct": share(found["same"][c], found["paired"][c]),
+                         **{f"similarity_{base}": float(r) for base, r in zip(channels, alike)}})
+    table = pd.DataFrame(rows)
+    others: Dict[int, List[float]] = {}
+    own = f"cycle_information_{stem}.json"
+    for path in sorted(glob.glob(os.path.join(folder, "cycle_information_*.json"))):
+        if os.path.basename(path) == own:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            held = json.load(handle)
+        if held.get("plate") == plate:
+            for entry in held["cycles"]:
+                if entry["right_pct"] is not None and not entry["problems"]:
+                    others.setdefault(int(entry["cycle"]), []).append(float(entry["right_pct"]))
+    cycles, bad, warnings_ = [], [], []
+    for c in range(n):
+        total = {name: sum(int(found[name][c]) for found in fields.values())
+                 for name in ("judged", "right", "paired", "same")}
+        right, same = share(total["right"], total["judged"]), share(total["same"], total["paired"])
+        here = table[table["cycle"] == c + 1]
+        alike = {}
+        for base in channels:
+            middle = here[f"similarity_{base}"].median()
+            alike[base] = None if pd.isna(middle) else round(float(middle), 3)
+        entry = {"cycle": c + 1, "reads": total["judged"], "right_pct": right,
+                 "same_as_previous_pct": same, "similarity": alike, "problems": []}
+        judged = total["judged"] >= CYCLE_MIN_READS and right is not None
+        around = others.get(c + 1, [])
+        if judged and right < CYCLE_NEAR_CHANCE_PCT:
+            entry["problems"].append("near_chance")
+            warnings_.append(tr(
+                "{well}: sequencing cycle {cycle} holds the right base in {right} % of the reads "
+                "(chance is 25 %)", well=well, cycle=c + 1, right=f"{right:.1f}"))
+        elif judged and len(around) >= CYCLE_MIN_WELLS \
+                and right < float(np.median(around)) - CYCLE_BELOW_WELLS_PCT:
+            entry["problems"].append("below_other_wells")
+            warnings_.append(tr(
+                "{well}: sequencing cycle {cycle} holds the right base in {right} % of the reads, "
+                "against {others} % in the other wells of the plate", well=well, cycle=c + 1,
+                right=f"{right:.1f}", others=f"{float(np.median(around)):.1f}"))
+        if total["paired"] >= CYCLE_MIN_READS and same > CYCLE_REPEAT_PCT:
+            entry["problems"].append("repeats_previous")
+            warnings_.append(tr(
+                "{well}: sequencing cycle {cycle} repeats cycle {previous}: {same} % of the reads "
+                "hold the same base in both", well=well, cycle=c + 1, previous=c,
+                same=f"{same:.1f}"))
+        if entry["problems"]:
+            bad.append(c + 1)
+        cycles.append(entry)
+    if bad:
+        warnings_.append(
+            tr("{well}: ops_cycle_mask {cycles} leaves out the cycles named", well=well,
+               cycles=bad) if masks else
+            tr("{well}: the barcode decode leaves out cycle {cycles} when its image files are not "
+               "under genotype_source", well=well, cycles=", ".join(map(str, bad))))
+    paths = {"fields": os.path.join(folder, f"cycle_information_{stem}.csv"),
+             "well": os.path.join(folder, own)}
+    write_table(table, paths["fields"], canonicalise=False)
+    report = {"plate": plate, "well": well, "cycles": cycles, "warnings": warnings_}
+    _atomic_json(paths["well"], report, indent=1, sort_keys=False, normalize=False,
+                 ensure_ascii=True, newline=False)
+    for message in warnings_:
+        _LOG.warning("%s", message)
+        if log is not None:
+            log(message)
+    return {"cycles": cycles, "warnings": warnings_, "paths": paths}
+
+
 def _write_calibration_report(folder, plate, well, calibration, *, csv=True, log=print):
     """Write and describe one never-control calibration for either decode path.
 
@@ -6398,6 +6626,11 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
             "ops_decoy_library_k to 1 or more (4 is the default) to measure it; "
             "decode_fdr_%s.json records fdr_measurable false.",
             well, report.get("fdr_unmeasurable_reason"), well)
+    checked = write_cycle_report(
+        folder, plate, well, {int(r["site"]): r.get("cycle_information") for r in decoded},
+        stem=well, channels=BASES, masks=False)
+    if checked is not None:
+        report["cycle_information"] = checked
     calibration_paths = {}
     if calibration and (str(calibration['method']).startswith('never')
                         or str(calibration.get('requested_method', '')).startswith('never')):
