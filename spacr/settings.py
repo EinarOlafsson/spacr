@@ -6914,13 +6914,13 @@ tooltips = {
         "zero. Default True.",
 
     'holdout_plate':
-        "(str | list | None) - Train without this plate and score on it. "
-        "None -- the default -- splits within the available data. "
-        "Cross-validation can otherwise learn plate-associated variation "
-        "rather than the phenotype while retaining apparently strong "
-        "metrics. Performance on a held-out plate directly evaluates "
-        "generalization across plates. The run is rejected if either split "
-        "would omit a class.",
+        "(str | list | None) - Plate, or list of plates, kept out of training "
+        "and used for scoring. In the 'ml' family the model is trained once "
+        "without these plates and cross-validation is skipped. In the 'cv' "
+        "family the plates form test/ when the training dataset is generated, "
+        "and test_split is not used; training stops when an existing train/ "
+        "holds crops of these plates. The run is rejected if either side lacks "
+        "a class. Default None: every plate can be used for training.",
     'barcode_mismatches':
         "(int) - How many mismatched bases a barcode may carry and still be "
         "matched. 0, the default and prior behavior, "
@@ -8085,7 +8085,7 @@ tooltips = {
     'queue_limit': "(int) - Maximum number of crops in the annotation queue. 0 queues the complete unlabelled pool. When the limit is smaller than the number of wells, queue_diversity selects approximately one crop from each represented well rather than the globally highest-uncertainty crops. Default 0.",
     'annotation_counts': "(bool) - Treat the Annotate column as counts rather than classes. The + and - keys change the focused crop's count, # types any number, and counts of 10 and more are stored as entered instead of being read as model suggestions. Suggest is off while it is on. Default False.",
     'class_balance': "(str) - Correction for imbalance among training classes. 'none' preserves sampling and reports class counts, their ratio and a recommendation. 'weighted_sampler' samples classes approximately equally using 1/n. 'sqrt_weighted_sampler' uses 1/sqrt(n), reducing the risk that repeated sampling of a very small class causes memorization. 'weighted_loss' preserves sampling and weights the loss. Use one of the latter three when the reported ratio exceeds approximately 3:1. Default 'none'.",
-    'cross_validation': "(bool) - Score the feature-based classifier (Classify, 'ml' family) with class-stratified cross-validation instead of a single train/test split: up to 5 folds, whole cv_group_by groups per fold, so every control object receives an out-of-fold prediction. Each fold's optimal probability threshold is computed and printed when verbose is on; predictions are not re-thresholded. Gives a less variable accuracy estimate on small control sets, at roughly 5x the training time. Default True.",
+    'cross_validation': "(bool) - Score the feature-based classifier (Classify, 'ml' family) with class-stratified cross-validation instead of a single train/test split: up to 5 folds, whole cv_group_by groups per fold; the metrics are averaged over the folds. Skipped when holdout_plate is set. Each fold's optimal probability threshold is computed and printed when verbose is on; predictions are not re-thresholded. Gives a less variable accuracy estimate on small control sets, at roughly 5x the training time. Default True.",
     'cross_validation_folds': "(int) - Number of k-fold splits used to train the vision classifier instead of one val_split holdout. 0 (the default) or 1 uses one random split; 2 or more trains a separate model per fold, evaluates each model on its held-out fold, and reports the mean, fold-to-fold standard deviation, and range. These statistics quantify sensitivity to the data partition. Runtime is approximately proportional to k. Distinct from 'cross_validation', which controls the feature-based (ml) classifier.",
     'cross_validation_enabled': "(bool) - Enable k-fold validation for Classify. If cross_validation_folds is 0 or 1, enabling this uses 5 folds. Use cv_group_by='plate' to hold out whole plates, or 'well'/'field' for within-plate validation without leaking related crops between training and validation. Default False.",
     'cv_group_by': "(str) - Train/test independence: 'cell', 'field', 'well' (default), or 'plate'. Cell can place sibling crops from one well on both sides; field narrows but does not close that leak; well matches the usual experimental assignment unit; plate holds out a complete batch. Whole groups make the requested fraction approximate, so runs report held-out groups and cells. Legacy 'none'/'off' alias 'cell'. Crop identities come from spaCR's plate_well_field_object.png names; unverifiable grouped designs are refused rather than silently randomized.",
