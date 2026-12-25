@@ -6852,10 +6852,23 @@ def _declared(project: str) -> Dict[tuple, str]:
     return out
 
 
+def _journal_lock(path: str):
+    """Hold the lock of the journal folder of ``path``.
+
+    A fold reads a journal, publishes its lines and empties it. A line added
+    between the read and the emptying would be lost without the lock.
+    """
+    from pathlib import Path
+
+    from .remote_execution import _file_lock
+
+    return _file_lock(Path(os.path.dirname(path)) / ".journal.lock")
+
+
 def _append_lines(path: str, rows: Sequence[Mapping[str, Any]]) -> None:
     """Append JSON lines to ``path`` and fsync before returning."""
     text = "".join(json.dumps(dict(r), sort_keys=True) + "\n" for r in rows)
-    with builtins.open(path, "a", encoding="utf-8") as handle:
+    with _journal_lock(path), builtins.open(path, "a", encoding="utf-8") as handle:
         handle.write(text)
         handle.flush()
         os.fsync(handle.fileno())
@@ -7511,15 +7524,28 @@ def _read_journal(path: str) -> List[Dict[str, Any]]:
     return rows
 
 
-def _fold_journal(project: str, path: str) -> Optional[str]:
-    """Write a journal's lines as one edit file, then empty the journal.
+def _fold_journal(project: str, path: str, *, remove: bool = False) -> Optional[str]:
+    """Write a journal's lines as one edit file, then empty or remove the journal.
 
     A crash between the two leaves the rows twice, once in each; every view
     reads edits ``DISTINCT``, so they count once.
     """
+    if not os.path.isfile(path):
+        return None
+    with _journal_lock(path):
+        rows, folded = _publish_journal(project, path)
+        if remove:
+            _remove(path)
+    if rows:
+        _refresh_training(project, {(r["table"], r["column"]) for r in rows})
+    return folded
+
+
+def _publish_journal(project: str, path: str) -> tuple:
+    """Publish a journal's lines and empty it; ``(rows, last file)``. The lock is held."""
     rows = _read_journal(path)
     if not rows:
-        return None
+        return [], None
     by_kind: Dict[str, List[Dict[str, Any]]] = {}
     fallback = os.path.basename(os.path.dirname(path))
     for row in rows:
@@ -7531,8 +7557,7 @@ def _fold_journal(project: str, path: str) -> Optional[str]:
         handle.truncate(0)
         handle.flush()
         os.fsync(handle.fileno())
-    _refresh_training(project, {(r["table"], r["column"]) for r in rows})
-    return folded
+    return rows, folded
 
 
 def _undo_rows(project: str, undone: Sequence[tuple], *, kind, author,
@@ -7712,9 +7737,8 @@ def compact(project) -> Dict[str, Any]:
         _drop_uncommitted(path)
         for journal_file in _edit_sources(path)[1]:
             if not _owner_alive(journal_file):
-                if _fold_journal(path, journal_file):
+                if _fold_journal(path, journal_file, remove=True):
                     folded += 1
-                _remove(journal_file)
         by_kind: Dict[str, List[str]] = {}
         root = os.path.join(path, EDITS)
         for name in _edit_sources(path)[0]:
