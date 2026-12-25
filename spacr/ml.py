@@ -10319,6 +10319,22 @@ def _multiclass_frames(df, location_column, arms, matches, verbose=False):
     return frames
 
 
+def _single_holdout(cross_validation, held):
+    """Turn cross-validation off for a run that names its held-out plates.
+
+    The folds and the final fit of a cross-validated run use every control
+    object, so the named plates would be trained on.
+
+    :param cross_validation: the setting as given.
+    :param held: the plates named in ``holdout_plate``.
+    :returns: False.
+    """
+    if cross_validation:
+        print(f"holdout_plate {held!r}: the model is trained once without these "
+              "plates and scored on them; cross-validation is skipped.")
+    return False
+
+
 def _class_confusion(y_true, y_pred, arms):
     """The confusion matrix of one test set, labelled by class.
 
@@ -10773,7 +10789,8 @@ def ml_analysis(
         train_index, test_index, split_report = grouped_split(
             split_groups, y.to_numpy(), test_size, seed=random_state,
             group_by=split_level)
-    X_train, X_test = X.iloc[train_index], X.iloc[test_index]
+    if held:
+        cross_validation = _single_holdout(cross_validation, held)
     y_train, y_test = y.iloc[train_index], y.iloc[test_index]
     print(split_report.summary())
 
