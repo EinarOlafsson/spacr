@@ -136,6 +136,19 @@ def test_entropy_does_not_follow_the_area_and_compares_across_pixel_types():
         assert abs(np.median(before[kind] - before["counts"])) > 0.5
 
 
+def test_the_entropy_does_not_drift_with_the_number_of_pixels():
+    """Samples of 100 to 2000 pixels of one distribution have the entropy of all its pixels on average."""
+    rng = np.random.default_rng(8)
+    pool = rng.gamma(3.0, 100.0, 40000)
+    whole = _entropies(pool.reshape(200, 200), np.ones((200, 200), np.int32), 1)[0]
+    for pixels in (100, 200, 500, 2000):
+        count = 200
+        plane = rng.choice(pool, (count, pixels))
+        labels = np.repeat(np.arange(1, count + 1, dtype=np.int32)[:, None], pixels, 1)
+        assert abs(_entropies(plane, labels, count).mean() - whole) < 0.03
+        assert abs(_entropies(plane, labels, count, 1).mean() - np.log2(pixels)) < 0.01
+
+
 def test_a_hot_pixel_or_a_gain_does_not_change_the_entropy():
     """One saturated pixel per object, a gain and an offset leave the histogram levels where they were."""
     nuclei, _cells, counts = _field()
@@ -228,33 +241,33 @@ def test_the_fibre_threshold_is_scikit_images_where_the_object_fills_the_image()
 
 
 @PATHS
-def test_the_cytoplasm_ring_holds_background_only(path):
-    """The ring is the SciPy dilation of the cytoplasm outside every cell, so the nucleus is not in it."""
+def test_the_cytoplasm_has_no_outside_ring_of_its_own(path):
+    """Without the nucleus its ring is the ring of the cell, pixel for pixel by SciPy, so only the cell has the columns."""
     nuclei, cells, image = _field()
     tables = path(nuclei, cells, image)
     cytoplasm = np.where(nuclei > 0, 0, cells)
     for label in (1, 2, 3):
-        ring = ndimage.binary_dilation(cytoplasm == label, iterations=5) & (cells == 0)
-        row = tables["cytoplasm"].loc[label]
+        rings = [ndimage.binary_dilation(mask == label, iterations=5) & (cells == 0)
+                 for mask in (cells, cytoplasm)]
+        np.testing.assert_array_equal(*rings)
+        row = tables["cell"].loc[label]
         for c, name in enumerate(NAMES):
-            values = image[ring][:, c].astype(float)
-            assert row[f"cytoplasm_{name}_outside_mean"] == pytest.approx(values.mean(), rel=1e-6)
-            for q in (5, 50, 95):
-                assert row[f"cytoplasm_{name}_outside_percentile_{q}"] == pytest.approx(
-                    np.percentile(values, q), rel=1e-6)
-        assert row["cytoplasm_dna_outside_percentile_95"] < 500
+            assert row[f"cell_{name}_outside_mean"] == pytest.approx(
+                image[rings[0]][:, c].astype(float).mean(), rel=1e-6)
+    assert not [c for c in tables["cytoplasm"]
+                if c.startswith("cytoplasm_") and ("_outside_" in c or c.endswith("enclosed"))]
 
 
-def test_the_other_rings_and_the_first_definitions_are_unchanged():
-    """Cell and nucleus rings do not change; definitions 1 still count the nucleus as cytoplasm background."""
+def test_definitions_1_keep_the_cytoplasm_ring_with_the_nucleus_in_it():
+    """A replay writes the old columns, which hold nucleus pixels; the other rings do not change."""
     nuclei, cells, image = _field()
     now, before = _ops(nuclei, cells, image)["cell"], _ops(
         nuclei, cells, image, feature_definitions=1)["cell"]
-    rings = [c for c in now if "_outside_" in c]
-    for column in rings:
-        same = np.allclose(now[column], before[column], rtol=0, atol=0)
-        assert same == (not column.startswith("cytoplasm_")), column
     assert (before["cytoplasm_dna_outside_percentile_95"] > 2000).all()
+    assert "cytoplasm_enclosed" in before
+    rings = [c for c in before if "_outside_" in c and not c.startswith("cytoplasm_")]
+    assert rings and set(rings) <= set(now)
+    np.testing.assert_array_equal(now[rings], before[rings])
 
 
 def _reference_homogeneity(values, mask, distances):

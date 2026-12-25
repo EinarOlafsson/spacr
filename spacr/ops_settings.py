@@ -2735,8 +2735,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "1. Default 'none'. Alpha.",
     "ops_ph_feature_definitions":
         "(int) - Definitions of the phenotype features, as Measure's "
-        "feature_definitions. 2: corrected entropy, mode, skeleton, "
-        "homogeneity and cytoplasm outside ring. 1: the definitions before "
+        "feature_definitions. 2: corrected entropy, mode, skeleton and "
+        "homogeneity, no cytoplasm outside ring. 1: the definitions before "
         "settings schema 1185. The value is written to every cell row; "
         "wells with different values are not aggregated together. Settings "
         "files saved before schema 1185 keep 1. Default 2. Alpha.",

@@ -1295,11 +1295,13 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "scipy.ndimage.binary_dilation(iterations=5) — in 3-D a "
         "distance_transform_edt(sampling=spacing) thresholded at 5 xy pixels — "
         "minus the object, in spacr.measure._outside_intensity",
-        "Emitted for cells, nuclei, pathogens and organelles, and for the "
-        "cytoplasm by the outside profiling family. Cell and cytoplasm rings "
-        "exclude every cell pixel, measuring only local background; with "
-        "feature_definitions 1 (and in rows without that column) the "
-        "cytoplasm ring counts the cell's own nucleus as background. Other "
+        "Emitted for cells, nuclei, pathogens and organelles. Cell rings exclude "
+        "every cell pixel, measuring only local background. The outside "
+        "profiling family wrote a cytoplasm ring with feature_definitions 1 "
+        "(and in rows without that column), which counts the cell's own "
+        "nucleus as background; later rows have none, because without the "
+        "nucleus it holds the pixels of the cell ring: read "
+        "cell_<channel>_outside_mean. Other "
         "object rings retain their historical surroundings, including signal "
         "from neighbouring objects. NaN when no eligible ring pixels remain. The "
         "ring width is 5 xy pixels in both 2-D and 3-D: iterated "
@@ -2092,8 +2094,8 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         "meta",
         "Which definitions of the measured features this row was computed "
         "with: 1 for those of spaCR before settings schema 1185, 2 for the "
-        "corrected entropy, mode, skeleton, homogeneity and cytoplasm "
-        "outside ring.",
+        "corrected entropy, mode, skeleton and homogeneity, without a "
+        "cytoplasm outside ring.",
         None,
         "the feature_definitions setting via "
         "spacr.measure.resolve_measurement_spacing",

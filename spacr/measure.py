@@ -3990,8 +3990,9 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
     :param outside_rule: ``profile_outside_rule``, the ring of the
         ``outside`` family (:func:`_outside_excludes_foreground`).
     :param definitions: the feature definitions; from 2 on the cytoplasm
-        ring lies outside the whole cell (``cells`` of
-        :func:`_outside_ring_selections`).
+        has no ``outside`` ring. Without the cell's own nucleus and
+        organelles, which definitions 1 counted as background, it holds the
+        pixels of the cell's ring (item 1252), which the cell table has.
 
     The families that filter the whole field (LBP, Gabor, granularity, foci) run
     once for all masks; the others run per mask through
@@ -4009,9 +4010,7 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
     if image.ndim == 2:
         image = image[..., None]
     per_object = [f for f in families if f not in _PROFILE_FIELD_FAMILIES]
-    cells = (masks[list(roles).index('cell')]
-             if 'cell' in roles and _feature_definitions(definitions) >= 2
-             else None)
+    ringless = ('cytoplasm',) if _feature_definitions(definitions) >= 2 else ()
     checked = [_profile_inputs(masks[m], None)[0] for m in present]
     blocks = {m: [pd.DataFrame({'label': np.unique(mask[mask > 0])})]
               for m, mask in zip(present, checked)}
@@ -4034,9 +4033,11 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
                   else contextlib.nullcontext()):
                 for m in present:
                     blocks[m].append(_measure_profile_features(
-                        masks[m], image, per_object, role=roles[m],
-                        outside_rule=outside_rule, cells=cells
-                        ).drop(columns='label'))
+                        masks[m], image,
+                        [f for f in per_object
+                         if f != 'outside' or roles[m] not in ringless],
+                        role=roles[m],
+                        outside_rule=outside_rule).drop(columns='label'))
         field_frames = (pending.result() if background else
                         _whole_field_frames(checked, image, field_families,
                                             options))
@@ -5696,8 +5697,7 @@ def _outside_excludes_foreground(role=None, rule='object', *, block=False):
 
 
 def _outside_ring_selections(label_mask, role=None, rule='object', *,
-                            distance=5, spacing=None, block=False,
-                            cells=None):
+                            distance=5, spacing=None, block=False):
     """The outside ring of every object of one mask: the one outside region.
 
     Measure's outside ring block and the ``outside`` profiling family, in
@@ -5713,30 +5713,21 @@ def _outside_ring_selections(label_mask, role=None, rule='object', *,
     :param distance: the ring width in xy pixels.
     :param spacing: as :func:`_outside_selections`; None in 2-D.
     :param block: as :func:`_outside_excludes_foreground`.
-    :param cells: the whole-cell mask the cytoplasm was taken from, or None.
-        The ring of a cytoplasm then leaves out every cell pixel: its own
-        nucleus and organelles are zero in the cytoplasm mask but are not
-        background. Other roles do not read it. None, the ring of feature
-        definitions 1, counts them as background.
     :returns: ``(exclude_foreground, selections)``, the selections of
         :func:`_outside_selections`.
     """
     exclude = _outside_excludes_foreground(role, rule, block=block)
-    return exclude, _outside_selections(
-        label_mask, distance, spacing, exclude_foreground=exclude,
-        occupied=cells if str(role) == 'cytoplasm' else None)
+    return exclude, _outside_selections(label_mask, distance, spacing,
+                                        exclude_foreground=exclude)
 
 
 def _outside_selections(label_mask, distance=5, spacing=None, *,
-                        exclude_foreground=False, occupied=None):
+                        exclude_foreground=False):
     """``(label, window, ring pixels)`` of every object, as :func:`_outside_intensity` reads them.
 
     The ring depends on the mask only, so a caller measuring several
     channels over one mask takes it once. The parameters are
     :func:`_outside_intensity`'s.
-
-    :param occupied: a mask of the same shape whose nonzero pixels are left
-        out of every ring too, or None.
     """
     selections = []
     if spacing is not None:
@@ -5759,8 +5750,6 @@ def _outside_selections(label_mask, distance=5, spacing=None, *,
         outside_mask = dilated_mask & ~region_mask
         if exclude_foreground:
             outside_mask &= label_mask[window] == 0
-        if occupied is not None:
-            outside_mask &= occupied[window] == 0
         selections.append((region, window, outside_mask))
     return selections
 
@@ -9090,7 +9079,7 @@ def measure_profile_features(labels, image, families='profiling',
 
 def _measure_profile_features(labels, image, families='profiling',
                               neighbour_radius=50, granularity_subsample=1.0,
-                              role=None, outside_rule='object', cells=None):
+                              role=None, outside_rule='object'):
     """:func:`measure_profile_features` of one compartment of a known object type.
 
     :param labels: 2-D label mask of one compartment.
@@ -9106,8 +9095,6 @@ def _measure_profile_features(labels, image, families='profiling',
         ...), which decides the ring of ``outside``
         (:func:`_outside_excludes_foreground`); None keeps only background.
     :param outside_rule: ``profile_outside_rule``.
-    :param cells: the whole-cell mask, for the ``outside`` ring of a
-        cytoplasm (:func:`_outside_ring_selections`), or None.
     :returns: ``label`` and the families' columns, in
         :data:`PROFILE_FEATURE_FAMILIES` order, one row per label in
         ascending order.
@@ -9138,8 +9125,8 @@ def _measure_profile_features(labels, image, families='profiling',
             elif family == 'periphery':
                 frames.append(measure_periphery(labels, image))
             elif family == 'outside':
-                exclude, ring = _outside_ring_selections(
-                    labels, role, outside_rule, cells=cells)
+                exclude, ring = _outside_ring_selections(labels, role,
+                                                        outside_rule)
                 frames.append(_measure_outside(
                     labels, image, exclude_foreground=exclude,
                     selections=ring))

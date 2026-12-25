@@ -119,8 +119,10 @@ def test_projects_of_two_definitions_are_not_merged(tmp_path):
         with pytest.raises(MergeRefused, match="entropy_intensity"):
             read_merged([old, new], "cell", columns=columns)
     assert len(read_merged([new, same], "cell")) == 4
-    with pytest.raises(D.MixedFeatureDefinitionsError, match="entropy_intensity"):
-        _read_and_merge_data([old, new], ["cell"], nuclei_limit=None, pathogen_limit=None)
+    for policy in ("raise", "prefer_left", "prefer_right"):
+        with pytest.raises(D.MixedFeatureDefinitionsError, match="entropy_intensity"):
+            _read_and_merge_data([old, new], ["cell"], nuclei_limit=None,
+                                 pathogen_limit=None, acquisition_conflict=policy)
 
 
 def test_columns_that_did_not_change_can_be_merged(tmp_path):
@@ -222,3 +224,72 @@ def test_a_rescued_cell_is_measured_as_the_other_cells_of_its_well(tmp_path, mon
         assert E._ph_measure_options(settings).get("feature_definitions", 1) == held
     monkeypatch.setattr(E, "_ph_cell_parts", lambda _folder, _well: [])
     assert E._ph_with_cells_definitions({"a": 1}, str(tmp_path), "A1") == {"a": 1}
+
+
+def _stage_cells(definitions, seed=0):
+    """Labelled cells of two stages that a DNA model separates."""
+    rng = np.random.default_rng(seed)
+    stage = np.repeat(["interphase", "metaphase"], 40)
+    frame = pd.DataFrame({
+        "plate": "p", "well": "A1", "site": np.tile(np.arange(10), 8),
+        "label": np.arange(80),
+        "nucleus_dapi_mean_intensity": rng.normal(np.where(stage == "metaphase", 9, 3), 1),
+        "nucleus_dapi_entropy_intensity": rng.normal(2, 0.2, 80)})
+    if definitions > 1:
+        frame["feature_definitions"] = definitions
+    return frame, stage
+
+
+def test_a_cell_cycle_model_carries_its_definitions_and_warns_on_the_others(tmp_path):
+    """The card keeps the number through a save; predicting or tuning on rows of the other number warns."""
+    import warnings
+
+    from spacr import ops_cell_cycle as C
+
+    cells, stage = _stage_cells(1)
+    bundle = C.train_cell_cycle_model(cells, stage, repeats=1, permutations=2,
+                                      reference_cells=cells)
+    assert bundle["card"]["feature_definitions"] == 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        loaded = C.load_cell_cycle_checkpoint(
+            C.save_cell_cycle_checkpoint(bundle, str(tmp_path)))
+    assert loaded["card"]["feature_definitions"] == 1
+    newer, stages = _stage_cells(2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        C.predict_stages(loaded, cells)
+    with pytest.warns(UserWarning, match="feature_definitions 1"):
+        C.predict_stages(loaded, newer)
+    with pytest.warns(UserWarning, match="feature_definitions 1"):
+        tuned = C.fine_tune(loaded, newer, stages, reference_cells=newer)
+    assert tuned["card"]["feature_definitions"] == 2
+
+
+def test_the_label_pool_keeps_only_rows_of_the_same_definitions(tmp_path):
+    """Labelled rows of another plate that were measured with the other definitions are left out."""
+    from spacr import ops_cell_cycle as C
+
+    features = ["nucleus_dapi_mean_intensity", "nucleus_dapi_entropy_intensity"]
+    path = str(tmp_path / "pool.parquet")
+    for plate, definitions, others in (("p1", 1, 0), ("p2", 1, 80), ("p3", 2, 0)):
+        cells, stage = _stage_cells(definitions)
+        rows = C._labelled_rows(cells, stage, features, plate, reference_cells=cells)
+        assert len(C._screen_pool(path, plate, rows, features)) == others
+
+
+def test_a_saved_round_model_names_its_definitions(tmp_path):
+    """The number an active-learning round stores is that of the project's rows."""
+    from spacr.active_learning import _round_definitions
+
+    assert _round_definitions(_database(tmp_path / "a", _rows(None))) == 1
+    assert _round_definitions(_database(tmp_path / "b", _rows(2))) == 2
+
+
+def test_the_warning_names_only_inputs_that_differ():
+    """A model of unchanged inputs, or of the same definitions, gives no warning."""
+    entropy = ["cell_dapi_entropy_intensity", "cell_area"]
+    assert D._model_definitions_warning("m", 2, {2}, entropy) is None
+    assert D._model_definitions_warning("m", None, {2}, ["cell_area"]) is None
+    text = D._model_definitions_warning("m", None, {2}, entropy)
+    assert "cell_dapi_entropy_intensity" in text and "cell_area" not in text

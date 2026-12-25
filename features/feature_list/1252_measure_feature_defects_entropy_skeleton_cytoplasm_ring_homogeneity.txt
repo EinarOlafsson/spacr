@@ -26,7 +26,9 @@ WHAT IT IS NOW
   columns each number changed.
   - entropy and mode: 8 equal grey levels between the object's 1st and 99th percentile.
   - skeleton: brighter than the local mean of the cell's own pixels by p90 - median.
-  - cytoplasm outside ring: outside every whole cell.
+  - cytoplasm outside ring: not written any more (cytoplasm_*_outside_*, cytoplasm_enclosed).
+    Without the nucleus it holds the pixels of the cell ring (identical in 99.2 % of 9,173 cells,
+    a subset of it in the rest, where the nucleus reaches the cell outline): read cell_*_outside_*.
   - homogeneity: pairs of the object's own pixels, mean of 0, 45, 90, 135 degrees,
     32 levels between the 1st and 99th percentile.
   - profile_granularity_prefilter / ops_ph_granularity_prefilter 'smooth' (default
@@ -47,8 +49,8 @@ WHY 8 LEVELS PER OBJECT (scratch /media/carruthers/mnt3/claude/1652, 681 nuclei,
 
 RELEASE NOTES
   - Measure and OPS: entropy_intensity, mode_intensity, skeleton_length,
-    skeleton_branch_points, cytoplasm_*_outside_* and homogeneity_distance_* hold
-    corrected values (schema 1185). feature_definitions 1 (ops_ph_feature_definitions
+    skeleton_branch_points and homogeneity_distance_* hold
+    corrected values (schema 1185); cytoplasm_*_outside_* and cytoplasm_enclosed are not written. feature_definitions 1 (ops_ph_feature_definitions
     in OPS) gives the earlier values; settings files saved before do so. Rows of the
     two are not merged. A classifier trained on these columns must be retrained.
   - New: the foci family and the granularity prefilter.

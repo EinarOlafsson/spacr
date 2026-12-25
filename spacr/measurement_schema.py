@@ -24,12 +24,20 @@ FIRST_FEATURE_DEFINITIONS = 1
 #: columns whose VALUES it changed under an unchanged name (item 1252).
 #: 2: entropy and mode from 8 grey levels instead of the unique pixel values;
 #: cytoskeleton skeletons of the pixels above, not below, the local mean;
-#: the cytoplasm ring without the cell's own nucleus and organelles;
 #: homogeneity of object pixels only, in four directions.
 FEATURE_DEFINITION_CHANGES: dict[int, tuple[str, ...]] = {
     2: ("*_entropy_intensity", "*_mode_intensity", "*_skeleton_length",
-        "*_skeleton_branch_points", "cytoplasm_*_outside_*",
-        "cytoplasm_enclosed", "*_homogeneity_distance_*"),
+        "*_skeleton_branch_points", "*_homogeneity_distance_*"),
+}
+
+#: Per definitions number, ``{pattern: column that holds the quantity}`` of the
+#: columns it stopped writing (item 1252). 2: the outside ring of the
+#: cytoplasm counted the cell's own nucleus as background; without it the ring
+#: has the pixels of the cell's ring. Older tables keep the columns, whose
+#: values are those of definitions 1.
+FEATURE_DEFINITION_REMOVED: dict[int, dict[str, str]] = {
+    2: {"cytoplasm_*_outside_*": "cell_*_outside_*",
+        "cytoplasm_enclosed": "cell_enclosed"},
 }
 
 #: The definitions a run measures with unless its settings ask for older ones.
@@ -164,3 +172,27 @@ MEASUREMENT_STAMP_COLUMNS: tuple[str, ...] = (
     "voxel_size_xy_um",
     FEATURE_DEFINITIONS_COLUMN,
 )
+
+
+def _model_definitions_warning(name, model_definitions, held, features):
+    """What to say when a saved model is applied to other feature definitions than it was trained on.
+
+    :param name: the model, for the message.
+    :param model_definitions: the definitions stored with it; None, a model
+        saved before they were stored, is :data:`FIRST_FEATURE_DEFINITIONS`.
+    :param held: the definitions numbers of the rows it is applied to.
+    :param features: the model's input columns.
+    :returns: one sentence naming the inputs that differ, or None when none
+        does.
+    """
+    trained = int(model_definitions or FIRST_FEATURE_DEFINITIONS)
+    differ = _changed_between_definitions(features, {trained, *held})
+    if not differ:
+        return None
+    shown = ", ".join(str(column) for column in differ[:8])
+    if len(differ) > 8:
+        shown += f" and {len(differ) - 8} more"
+    return (f"{name} was trained on rows of feature_definitions {trained} and "
+            f"is applied to rows of {', '.join(map(str, sorted(held)))}; its "
+            f"inputs {shown} hold different quantities in the two. Train it "
+            f"again, or measure with feature_definitions {trained}.")

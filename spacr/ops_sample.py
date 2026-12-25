@@ -827,8 +827,9 @@ def measure_phenotype_field(nuclei: np.ndarray, cells: np.ndarray,
         cell-only ``cytoskeleton`` block in ``profile_features``. None
         selects every channel. The block is absent unless selected.
     :param feature_definitions: 1 or 2, the definitions of the entropy,
-        mode, skeleton, homogeneity and cytoplasm outside ring columns
-        (``ops_ph_feature_definitions``). None is the current definitions.
+        mode, skeleton and homogeneity columns
+        (``ops_ph_feature_definitions``); 2 writes no outside ring of the
+        cytoplasm. None is the current definitions.
     :param granularity_prefilter: the ``prefilter`` of the granularity
         family (:func:`spacr.measure.measure_granularity`); None is
         ``'none'``.

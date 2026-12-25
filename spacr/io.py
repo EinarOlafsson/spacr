@@ -7464,7 +7464,8 @@ def _read_and_merge_data(
         stamps differ under the default policy.
     :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when the
         rows were measured with different feature definitions and a column
-        they hold differs between them, under the default policy.
+        they hold differs between them. Every ``acquisition_conflict``
+        policy refuses this: no value of the two could be preferred.
     :raises ValueError: when ``acquisition_conflict`` is not a known policy.
     :returns: merged feature frame and the ungrouped object-table frames.
     """
@@ -7633,8 +7634,7 @@ def _read_and_merge_data(
         for table, df in zip(tables, db_dfs):
             data_dict[table].append(df)
 
-    if acquisition_conflict == "raise":
-        _require_one_feature_definition(definitions, sorted(measured_columns))
+    _require_one_feature_definition(definitions, sorted(measured_columns))
 
     for table, dfs in data_dict.items():
         if dfs:
