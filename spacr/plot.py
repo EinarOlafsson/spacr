@@ -8332,11 +8332,12 @@ class spacrGraph:
                 bar.set_x(bar.get_x() - target_width / 2)
             
         bars = [bar for bar in ax.patches if isinstance(bar, plt.Rectangle)]
-        summary_by_label = summary_df.set_index(x_axis_column) if len(self.data_column) > 1 else None
-        for bar, (_, row) in zip(bars, summary_df.iterrows()):
+        summary_by_label = summary_df.set_index(x_axis_column)
+        for bar in bars:
+            if not bar.get_width():
+                continue
             x_bar = bar.get_x() + bar.get_width() / 2
-            if summary_by_label is not None:
-                row = summary_by_label.loc[plot_order[int(round(x_bar))]]
+            row = summary_by_label.loc[plot_order[int(round(x_bar))]]
             err = self._error_half_width(row)
             if err is None:
                 continue
