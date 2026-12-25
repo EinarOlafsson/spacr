@@ -1196,6 +1196,127 @@ def _batch_paths(masks_dir, listing):
             for batch in plan['batches']]
 
 
+#: The settings each role of an unfinished or kept mask run was segmented with (item 1244).
+_ROLE_SETTINGS_NAME = 'mask_role_settings.json'
+
+#: Settings that change the masks of every role, beside the ones named after the role.
+_SHARED_MASK_SETTINGS = (
+    'magnification', 'pixel_size_um', 'segmentation_backend', 'merge_pathogens',
+    'background', 'Signal_to_noise', 'remove_background', 'lower_percentile',
+    'illumination_correction', 'z_stack', 'z_segmentation_mode', 'z_projection',
+    'z_stitch_threshold', 'timelapse_mode')
+
+
+def _mask_role_settings(settings, role):
+    """The settings that decide the masks of one role, as JSON values.
+
+    :param settings: the run settings.
+    :param role: ``cell``, ``nucleus``, ``pathogen`` or an organelle slot.
+    :returns: ``{setting: value}``.
+    """
+    from .qt.mask_engine import settings_filters
+
+    prefixes = tuple(f'{name}_' for name in ((role, 'nucleus') if role == 'cell' else (role,)))
+    kept = {str(key): value for key, value in settings.items()
+            if str(key).startswith(prefixes) or key in _SHARED_MASK_SETTINGS
+            or str(key).startswith('cellpose3_') or key == f'remove_background_{role}'}
+    kept['object_filters'] = settings_filters(settings, role)
+    return json.loads(json.dumps(kept, sort_keys=True, default=str))
+
+
+def _write_role_settings(masks_dir, record):
+    """Write the role settings record of a mask run atomically.
+
+    :param masks_dir: the ``masks`` folder.
+    :param record: ``{role: {'settings': ..., 'finished': bool}}``.
+    """
+    from .image_store import _mask_run_dir
+    from .io import _replace_atomically
+
+    folder = _mask_run_dir(masks_dir)
+    os.makedirs(folder, exist_ok=True)
+    payload = json.dumps(record, indent=1, sort_keys=True).encode('utf-8')
+    _replace_atomically(os.path.join(folder, _ROLE_SETTINGS_NAME),
+                        lambda handle: handle.write(payload), prefix='.spacr_roles_')
+
+
+def _read_role_settings(masks_dir):
+    """The role settings record of a mask run, ``{}`` when there is none or it is unreadable."""
+    from .image_store import _mask_run_dir
+
+    try:
+        with open(os.path.join(_mask_run_dir(masks_dir), _ROLE_SETTINGS_NAME),
+                  encoding='utf-8') as handle:
+            record = json.load(handle)
+        return {str(role): dict(entry) for role, entry in record.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _match_role_settings(masks_dir, settings, roles, *, redraw=True):
+    """Keep one role from holding masks of two settings after an interrupted run (item 1244).
+
+    The masks an interrupted run left are reused. When the settings of a role
+    changed since, those masks are removed first, so every field is segmented
+    with the settings of this run. Cell masks that were already adjusted to
+    the masks of such a role are removed with them. Masks a finished run kept
+    (``keep_intermediate``) are reused as documented, with a warning that
+    names the settings that differ.
+
+    :param masks_dir: the ``masks`` folder.
+    :param settings: the run settings; ``resume`` is turned off when masks are
+        removed, so fields already merged from them are merged again.
+    :param roles: the roles this run segments.
+    :param redraw: False when the parallel workers check their own record.
+    """
+    from .image_store import _mask_folder_exists, _mask_names, _remove_masks
+    from .utils import _read_adjusted_cells
+
+    record = _read_role_settings(masks_dir)
+    folders = {role: os.path.join(os.fspath(masks_dir), f'{role}_mask_stack') for role in roles}
+    current = {role: _mask_role_settings(settings, role) for role in roles}
+    stale = {}
+    for role in roles:
+        held = _mask_names(folders[role]) if _mask_folder_exists(folders[role]) else []
+        earlier = record.get(role)
+        if not held or earlier is None:
+            if not held or role not in record:
+                record[role] = {'settings': current[role], 'finished': False}
+            continue
+        before = earlier.get('settings') or {}
+        changed = sorted(key for key in {*before, *current[role]}
+                         if before.get(key) != current[role].get(key))
+        if not changed:
+            continue
+        if earlier.get('finished'):
+            print(f'WARNING: {len(held)} {role} mask(s) kept from an earlier run are reused, '
+                  f'although these settings changed: {", ".join(changed)}. Remove '
+                  f'{folders[role]} or run with keep_intermediate off to segment them again.')
+        elif redraw:
+            stale[role] = changed
+    if stale and 'cell' in folders and 'cell' not in stale and _read_adjusted_cells(folders['cell']):
+        stale['cell'] = ['the masks they were adjusted to']
+    for role, changed in stale.items():
+        removed = _remove_masks(folders[role])
+        record[role] = {'settings': current[role], 'finished': False}
+        print(f'Removed {removed} {role} mask(s) of an interrupted run, because these '
+              f'settings changed since: {", ".join(changed)}. They are segmented again.')
+    if stale:
+        settings['resume'] = False
+    _write_role_settings(masks_dir, record)
+
+
+def _finish_role_settings(masks_dir):
+    """Mark every recorded role finished, once its masks are merged.
+
+    :param masks_dir: the ``masks`` folder.
+    """
+    record = _read_role_settings(masks_dir)
+    if record:
+        _write_role_settings(masks_dir, {role: dict(entry, finished=True)
+                                         for role, entry in record.items()})
+
+
 def _supersede_archives(masks_dir, listing):
     """Set old archives aside when a new plan replaces them.
 

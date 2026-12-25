@@ -168,6 +168,65 @@ def test_a_field_without_one_mask_is_named_when_it_is_not_merged(
     assert "RUN INCOMPLETE" in out and f"{FIELDS[1]}: no nucleus mask" in out
 
 
+@pytest.mark.parametrize("resume", [False, True])
+def test_an_interrupted_run_is_not_finished_with_other_settings(
+        tmp_path, segmented, monkeypatch, resume):
+    import spacr.object as O
+    real = O._write_mask
+    written = []
+
+    def killed(path, mask):
+        if len(written) == 2:
+            raise KeyboardInterrupt
+        written.append(path)
+        return real(path, mask)
+
+    plate = _plate(tmp_path / "plate1")
+    with monkeypatch.context() as patch:
+        patch.setattr(O, "_write_mask", killed)
+        with pytest.raises(KeyboardInterrupt):
+            _run(plate, cell_diameter=40)
+    segmented.clear()
+
+    _run(plate, cell_diameter=60, resume=resume)
+
+    assert _areas(plate, 2) == dict.fromkeys(FIELDS, 3600)
+    assert _areas(plate, 3) == dict.fromkeys(FIELDS, 400)
+
+
+def test_an_interrupted_run_keeps_its_masks_when_the_settings_are_the_same(
+        tmp_path, segmented, monkeypatch):
+    import spacr.object as O
+    real = O._write_mask
+    written = []
+
+    def killed(path, mask):
+        if len(written) == 4:
+            raise KeyboardInterrupt
+        written.append(path)
+        return real(path, mask)
+
+    plate = _plate(tmp_path / "plate1")
+    with monkeypatch.context() as patch:
+        patch.setattr(O, "_write_mask", killed)
+        with pytest.raises(KeyboardInterrupt):
+            _run(plate)
+    segmented.clear()
+    _run(plate)
+    assert len(segmented) == 2
+    assert sorted(merged_field_arrays(plate)) == FIELDS
+
+
+def test_kept_masks_of_a_finished_run_warn_when_the_settings_changed(tmp_path, segmented, capsys):
+    plate = _plate(tmp_path / "plate1")
+    _run(plate, keep_intermediate=True)
+    capsys.readouterr()
+    _run(plate, keep_intermediate=True, cell_diameter=60)
+    out = capsys.readouterr().out
+    assert "3 cell mask(s) kept from an earlier run are reused" in out
+    assert "cell_diameter" in out
+
+
 def test_consolidation_refuses_two_images_with_one_name(tmp_path):
     from spacr.utils import copy_images_to_consolidated, generate_image_path_map
 

@@ -944,6 +944,14 @@ def preprocess_generate_masks(settings):
                             print('All fields were excluded by the saved image-quality policy; no masks generated.')
                             break
 
+                        if not _resolved_parameters(settings).replay:
+                            from ._mask_batches import _match_role_settings
+                            _match_role_settings(
+                                mask_src, settings,
+                                [role for role in ('cell', 'nucleus', 'pathogen', *organelle_roles)
+                                 if settings.get(f'{role}_channel') is not None],
+                                redraw=gpu_plan is None)
+
                         if (not settings['preprocess'] and
                                 settings.get('illumination_correction', False)):
                             from .illumination import (
@@ -1129,6 +1137,8 @@ def preprocess_generate_masks(settings):
                                if territory_folders else {}),
                             image_format=merge_format,
                         )
+                        from ._mask_batches import _finish_role_settings
+                        _finish_role_settings(mask_src)
                         from .image_store import _is_merged_store, _merged_store_path, verify_store
                         if merge_format == 'ome-zarr' and _is_merged_store(_merged_store_path(src)):
                             from .qt.i18n import tr
