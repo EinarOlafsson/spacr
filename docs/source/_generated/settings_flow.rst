@@ -3951,6 +3951,7 @@ cell_channel
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
 |         ``_cells_from_nuclei`` **-- reads it**
+|         ``_choose_mask_fields`` **-- reads it**
 |         ``_prepare_mask_batch_plan``
 |             ``_mask_calibration_setup`` **-- reads it**
 |                 ``_mask_model_setup``
@@ -4058,7 +4059,7 @@ cell_channel
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 
-Read by ``_cells_from_nuclei``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_pairing_cell_image``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
+Read by ``_cells_from_nuclei``, ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_pairing_cell_image``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
 
 .. _setting-flow-cell_channels:
 
@@ -12088,6 +12089,7 @@ cytoplasm_channel
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|         ``_choose_mask_fields`` **-- reads it**
 |         ``_prepare_mask_batch_plan``
 |             ``_mask_calibration_setup`` **-- reads it**
 |             ``_legacy_batch_size(...)  [UNRESOLVED]``
@@ -12157,7 +12159,7 @@ cytoplasm_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-cytoplasm_csv:
 
@@ -17976,6 +17978,7 @@ fields
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_choose_mask_fields`` **-- reads it**
 |         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -18004,7 +18007,7 @@ fields
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``cut_project_crops``, ``preprocess_img_data``.
+Read by ``_choose_mask_fields``, ``cut_project_crops``, ``preprocess_img_data``.
 
 .. _setting-flow-figure.autolayout:
 
@@ -23108,6 +23111,7 @@ image_qc_excluded_fields
 |             ``_segment_role_group`` **-- reads it**
 |                 ``update(...)  [UNRESOLVED]``
 |                 ``deepcopy(...)  [UNRESOLVED]``
+|         ``_choose_mask_fields`` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
 |             :py:func:`~spacr.image_quality.filter_batch` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
@@ -23119,7 +23123,7 @@ image_qc_excluded_fields
 |     ``filter_batch`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 
-Read by ``_segment_role_group``, ``preprocess_generate_masks``, ``filter_batch``.
+Read by ``_segment_role_group``, ``_choose_mask_fields``, ``preprocess_generate_masks``, ``filter_batch``.
 
 .. _setting-flow-image_qc_max_nonfinite:
 
@@ -28104,6 +28108,7 @@ metadata_type
 |                 ``_watch_map_manifest(...)  [UNRESOLVED]``
 |             ``_preprocess_volume_tiffs`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``_report_stopped_ingest`` **-- reads it**
 |             ``_resume_normalized_archives``
 |                 ``_rebuild_stacks_from_raw`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -28191,7 +28196,7 @@ metadata_type
 |         ``isinstance(...)  [UNRESOLVED]``
 | :py:func:`~spacr.settings.get_setting_dependencies` **-- reads it**
 
-Read by ``_watch_closed_pool_spec``, ``_watch_folder_and_analyse``, ``_watch_pattern``, ``_watch_source_channels``, ``preprocess_generate_masks``, ``import_project``, ``_original_files``, ``_mask_filename_pattern``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_source_plates``, ``_well_name_refusal``, ``preprocess_img_data``, ``_localize_cloud_source``, ``_run_partitioned_v2``, ``_original_keys``, ``_on_measure_clicked``, ``__init__``, ``get_setting_dependencies``, ``_candidate_patterns``, ``_check_src``.
+Read by ``_watch_closed_pool_spec``, ``_watch_folder_and_analyse``, ``_watch_pattern``, ``_watch_source_channels``, ``preprocess_generate_masks``, ``import_project``, ``_original_files``, ``_mask_filename_pattern``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_report_stopped_ingest``, ``_source_plates``, ``_well_name_refusal``, ``preprocess_img_data``, ``_localize_cloud_source``, ``_run_partitioned_v2``, ``_original_keys``, ``_on_measure_clicked``, ``__init__``, ``get_setting_dependencies``, ``_candidate_patterns``, ``_check_src``.
 
 .. _setting-flow-metadata_type_by:
 
@@ -28220,6 +28225,7 @@ metadata_well_map
 |         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
 |             ``_preprocess_volume_tiffs`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
+|             ``_report_stopped_ingest`` **-- reads it**
 |             ``_resume_normalized_archives``
 |                 ``_rebuild_stacks_from_raw`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -28243,7 +28249,7 @@ metadata_well_map
 |         ``_original_keys`` **-- reads it**
 |     ``migrate_sqlite(...)  [UNRESOLVED]``
 
-Read by ``convert_folder``, ``import_project``, ``_original_files``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_source_plates``, ``_well_name_refusal``, ``preprocess_img_data``, ``_original_keys``.
+Read by ``convert_folder``, ``import_project``, ``_original_files``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_report_stopped_ingest``, ``_source_plates``, ``_well_name_refusal``, ``preprocess_img_data``, ``_original_keys``.
 
 .. _setting-flow-method:
 
@@ -31932,6 +31938,7 @@ nucleus_channel
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
 |         ``_cells_from_nuclei`` **-- reads it**
+|         ``_choose_mask_fields`` **-- reads it**
 |         ``_prepare_mask_batch_plan``
 |             ``_mask_calibration_setup`` **-- reads it**
 |                 ``_mask_model_setup``
@@ -32059,7 +32066,7 @@ nucleus_channel
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 
-Read by ``_cells_from_nuclei``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_classify_viability``, ``_pairing_stain``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_options``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
+Read by ``_cells_from_nuclei``, ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_classify_viability``, ``_pairing_stain``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_options``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
 
 .. _setting-flow-nucleus_csv:
 
@@ -33505,11 +33512,14 @@ object_filters
 |         ``set(...)  [UNRESOLVED]``
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_match_role_settings``
+|             ``_mask_role_settings``
+|                 :py:func:`~spacr.qt.mask_engine.settings_filters` **-- reads it**
 |         ``_prepare_mask_batch_plan``
 |             ``_mask_calibration_setup``
 |                 ``_get_object_settings``
 |                     :py:func:`~spacr.qt.mask_engine.object_filter_area_floor`
-|                         :py:func:`~spacr.qt.mask_engine.settings_filters` **-- reads it**
+|                         ``settings_filters`` **-- reads it**
 |             ``_legacy_batch_size(...)  [UNRESOLVED]``
 |             ``_resolve_plan(...)  [UNRESOLVED]``
 |         ``_run_masks_batch_first``
@@ -99444,6 +99454,7 @@ organelle_channel
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|         ``_choose_mask_fields`` **-- reads it**
 |         ``_prepare_mask_batch_plan``
 |             ``_mask_calibration_setup`` **-- reads it**
 |                 ``_organelle_channel_position`` **-- reads it**
@@ -99518,7 +99529,7 @@ organelle_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_organelle_channel_position``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_organelle_channel_position``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-organelle_clahe:
 
@@ -101813,6 +101824,7 @@ pathogen_channel
 |             :py:func:`~spacr.utils.dense_mask_channel_positions` **-- reads it**
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|         ``_choose_mask_fields`` **-- reads it**
 |         ``_prepare_mask_batch_plan``
 |             ``_mask_calibration_setup`` **-- reads it**
 |                 ``_mask_model_setup``
@@ -101924,7 +101936,7 @@ pathogen_channel
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 |     ``_make_intensity_motility_panel`` **-- reads it**
 
-Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_make_intensity_motility_panel``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_check_app_specific``, ``_describe_objects``.
+Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_make_intensity_motility_panel``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_check_app_specific``, ``_describe_objects``.
 
 .. _setting-flow-pathogen_csv:
 
@@ -107935,6 +107947,8 @@ resume
 | :py:func:`~spacr.convert.convert_folder` **-- reads it**
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|         ``_match_role_settings`` **-- reads it**
+|         ``_choose_mask_fields`` **-- reads it**
 |         ``_mask_role_pending`` **-- reads it**
 |         ``_run_masks_batch_first``
 |             ``_mask_role_pending`` **-- reads it**
@@ -107997,7 +108011,7 @@ resume
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_workflow_plates``, ``convert_folder``, ``_mask_role_pending``, ``preprocess_generate_masks``, ``_concatenate_and_normalize_impl``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``resume_enabled``, ``get_measure_crop_settings``.
+Read by ``_match_role_settings``, ``_workflow_plates``, ``convert_folder``, ``_choose_mask_fields``, ``_mask_role_pending``, ``preprocess_generate_masks``, ``_concatenate_and_normalize_impl``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``resume_enabled``, ``get_measure_crop_settings``.
 
 .. _setting-flow-resume_checkpoint:
 
@@ -111890,6 +111904,11 @@ strict_errors
 |         :py:func:`~spacr.errors.raise_if_strict`
 |             :py:func:`~spacr.errors.strict_errors` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.io.preprocess_img_data`
+|             ``_report_stopped_ingest``
+|                 ``raise_if_strict``
+|                     ``strict_errors`` **-- reads it**
+|                         ``isinstance(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 | ``_measure_crop_queued``
