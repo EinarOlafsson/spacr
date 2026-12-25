@@ -325,15 +325,17 @@ def ensure_no_retained_measurements(root, rejected):
     """
     from contextlib import closing
     from .database_concurrency import connect
+    from .measurement_store import _field_tables, exists, store_native
 
     database = Path(root) / 'measurements' / 'measurements.db'
-    if not rejected or not database.is_file():
+    if not rejected or not exists(database):
         return
+    owned = _field_tables() if store_native(database) else None
     identities = sorted({value for name in rejected for value in (name, Path(name).stem)})
     with closing(connect(database, readonly=True)) as connection:
         tables = [row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         for table in tables:
-            if table == 'image':
+            if table == 'image' or (owned is not None and table not in owned):
                 continue
             quoted = '"' + table.replace('"', '""') + '"'
             columns = {row[1] for row in connection.execute(f'PRAGMA table_info({quoted})')}

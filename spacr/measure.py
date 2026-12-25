@@ -18664,7 +18664,10 @@ def measure_crop(settings):
                             "Measure needs the retained merged field files and plane layout beside the OME-Zarr image stores. Restore merged/ from the Mask Generation output."))
                 from .image_quality import excluded_fields, ensure_no_retained_measurements
                 rejected_quality = excluded_fields(_layout_project(settings['src']))
-                ensure_no_retained_measurements(_layout_project(settings['src']), rejected_quality)
+                from .measurement_store import legacy_database as _legacy_db
+                from .resume import resume_enabled as _resume_enabled
+                if _resume_enabled(settings) or _legacy_db(_measurements_dir) is not None:
+                    ensure_no_retained_measurements(_layout_project(settings['src']), rejected_quality)
                 files = [name for name in files if name not in rejected_quality]
                 _check_measure_field_names(files, settings)
                 if _measure_plan_loader(settings) and not _is_merged_store(settings['src']):
@@ -18680,8 +18683,6 @@ def measure_crop(settings):
                     _validate_measurement_calibration_history(
                         settings, os.path.join(_measurements_dir, 'measurements.db'))
                 os.makedirs(_measurements_dir, exist_ok=True)
-                from .measurement_store import legacy_database as _legacy_db
-                from .resume import resume_enabled as _resume_enabled
                 if (_legacy_db(_measurements_dir) is not None
                         and _resume_enabled(settings)):
                     enable_wal_where_safe(
