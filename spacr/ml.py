@@ -6654,6 +6654,20 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
                 controls=settings.get('nontargeting_control_grnas'))
             gene_primary = gene_results.loc[
                 gene_results['minimum_wells_threshold'] == primary].copy()
+            if wanted_level == 'gene':
+                gene_cut, gene_rule = coefficient_threshold(
+                    gene_primary.loc[gene_primary['condition'].isin(
+                        ('nc', 'control')), 'coefficient'],
+                    method=settings.get('threshold_method', 'std'),
+                    multiplier=settings.get('threshold_multiplier', 3.0),
+                    centre=None)
+                print(f"Effect-size cut (gene): {gene_rule}")
+                called = gene_primary['significant'].astype(bool)
+                if gene_cut is not None:
+                    called &= (gene_primary['coefficient'].abs()
+                               >= float(gene_cut))
+                significant = gene_primary.loc[called].copy()
+                effect_threshold, effect_rule = gene_cut, gene_rule
             print(f"Gene pass: {len(gene_primary)} genes tested as sets in "
                   f"the primary >={primary}-well family, corrected as their "
                   f"OWN BH family beside the {len(primary_table)} guides.")
