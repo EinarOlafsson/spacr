@@ -581,3 +581,27 @@ def test_an_integer_column_measured_as_floats_takes_its_narrowest_integer(
         pa.schema([("a", pa.int64()), ("b", pa.float64())]),
         {"a": (-1.0, 3.0), "b": (0.0, 2.0)}, path=str(path))
     assert str(types["a"]) == "int8" and str(types["b"]) == "double"
+
+
+def test_every_table_names_the_definitions_its_features_were_measured_with(
+        tmp_path, monkeypatch):
+    """cell, nucleus and cytoplasm all hold the stamps of item 1252; a run of the first definitions has none."""
+    plain = _field
+
+    def stamped(site, rng):
+        """A field measured with definitions 2 and the foci family."""
+        return plain(site, rng).assign(feature_definitions=np.int32(2),
+                                       foci_parameters="r5px s1.5px t6")
+
+    for name, field in (("old", plain), ("new", stamped)):
+        monkeypatch.setitem(globals(), "_field", field)
+        run, _cells = _build(tmp_path / name)
+        _tables(run)
+        with store.open(str(run / "measurements")) as opened:
+            for table in ("cell", "nucleus", "cytoplasm"):
+                found = opened.query(table=table)
+                if name == "old":
+                    assert not {"feature_definitions", "foci_parameters"} & set(found)
+                else:
+                    assert set(found["feature_definitions"]) == {2}
+                    assert set(found["foci_parameters"]) == {"r5px s1.5px t6"}

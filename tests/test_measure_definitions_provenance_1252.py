@@ -203,7 +203,7 @@ def test_the_ops_cell_store_declares_the_column():
     from spacr import ops_engine as E
     from spacr.store_columns import declared_type
 
-    for table in ("cell", "cell_wide"):
+    for table in ("cell", "nucleus", "cytoplasm", "cell_wide"):
         assert declared_type(table, "feature_definitions") == "int32"
     assert E._ph_compartment_column("feature_definitions", "cell")
     assert not E._ph_feature_columns(["feature_definitions"])

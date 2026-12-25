@@ -19947,6 +19947,12 @@ _PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfie
                   "feature_definitions": "Int32", "foci_parameters": "string"}
 
 
+#: The :data:`_PH_CELL_FACTS` that say how a row was measured. A store table
+#: without the cell compartment (``nucleus``, ``cytoplasm``) gets them too, so
+#: each table names the definitions of its own features (item 1252).
+_PH_ROW_STAMPS = ("feature_definitions", "foci_parameters")
+
+
 def _ph_compartment_column(name: Any, compartment: str) -> bool:
     """Whether a per-copy column belongs to a compartment's store table.
 
@@ -20890,13 +20896,15 @@ def _ph_stream_well(plate: str, well: str, destination: str,
             source_schema.field(c) for c in source_schema.names
             if _ph_compartment_column(c, compartment)]
     parent = pa.field("parent_cell_key", pa.int64())
+    stamps = [source_schema.field(c) for c in _PH_ROW_STAMPS
+              if c in source_schema.names]
     opened = {}
     key_columns = [f.name for f in key_fields]
     channels = _ph_channels(settings)
     try:
         for table, compartments in layouts.items():
             linked = "cell" not in compartments
-            fields = (key_fields + ([parent] if linked else [])
+            fields = (key_fields + ([parent, *stamps] if linked else [])
                       + provenance_fields
                       + [f for c in compartments for f in by_compartment[c]])
             opened[table] = store.writer(
@@ -20955,6 +20963,9 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                 if "cell" not in compartments:
                     columns.append(arrow_keys.column("object_key"))
                     column_names.append("parent_cell_key")
+                    for stamp in stamps:
+                        columns.append(arrow_features["cell"].column(stamp.name))
+                        column_names.append(stamp.name)
                 columns += list(arrow_provenance.columns)
                 column_names += list(arrow_provenance.column_names)
                 for compartment in compartments:
