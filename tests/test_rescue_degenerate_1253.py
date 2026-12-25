@@ -104,3 +104,13 @@ def test_the_coverage_of_a_moved_channel_reaches_the_cell_table():
         assert not ops_engine._ph_compartment_column(name, "nucleus")
         for table in ("cell", "cell_wide"):
             assert declared_type(table, name) == kind
+
+
+def test_the_coverage_is_metadata_and_the_per_cell_export_takes_it():
+    from spacr.schema import is_provenance_column
+    from spacr.sp_stats import _per_cell_features
+
+    frame = pd.DataFrame({"cell_area": [1.0], "secondary_coverage": [0.5],
+                          "secondary_partial": pd.array([1], dtype="Int8")})
+    assert is_provenance_column("secondary_coverage")
+    assert _per_cell_features(frame, "cell") == ["cell_area"]
