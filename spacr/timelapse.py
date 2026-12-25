@@ -1178,6 +1178,38 @@ def _ultrack_set(section, attr, value, setting_name):
     setattr(section, attr, value)
 
 
+def _ultrack_convert_on_cpu(fn, module, *args, **kwargs):
+    """Run Ultrack's converter with NumPy, SciPy and scikit-image."""
+    import importlib
+
+    kept = module.xp, module.import_module
+    module.xp = np
+    module.import_module = lambda package, part, arr=None: importlib.import_module(
+        f'{package}.{part}')
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        module.xp, module.import_module = kept
+
+
+def _ultrack_cpu_converter(fn):
+    """Ultrack's converter, kept on the CPU when CuPy is installed without cuCIM.
+
+    Ultrack puts the labels on the GPU as soon as CuPy imports, and then falls
+    back to scikit-image, which refuses GPU arrays, when cuCIM is missing.
+    """
+    import functools
+    import importlib.util
+    import sys
+
+    module = sys.modules.get('ultrack.utils.edge')
+    if (module is None or getattr(module, 'xp', np) is np
+            or importlib.util.find_spec('cucim') is not None):
+        return fn
+
+    return functools.partial(_ultrack_convert_on_cpu, fn, module)
+
+
 def _ultrack_labels_to_contours(ultrack_utils):
     """Return the installed Ultrack's labels -> (foreground, contours) converter.
 
@@ -1193,7 +1225,7 @@ def _ultrack_labels_to_contours(ultrack_utils):
     for attr in ('labels_to_contours', 'labels_to_edges'):
         fn = getattr(ultrack_utils, attr, None)
         if fn is not None:
-            return fn
+            return _ultrack_cpu_converter(fn)
     raise RuntimeError(
         "the installed ultrack exposes neither ultrack.utils.labels_to_contours "
         "nor ultrack.utils.labels_to_edges, so spaCR cannot turn the Cellpose "
