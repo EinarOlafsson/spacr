@@ -320,3 +320,40 @@ def test_named_test_features_and_the_calibrated_null_reach_the_report(
         ops_engine._ph_aggregate(
             db, PLATE, wells, _settings(tmp_path, ops_pvalue_null="exact"),
             str(tmp_path))
+
+
+def test_a_plate_run_one_well_at_a_time_ends_with_the_tables_of_every_well(tmp_path):
+    together = tmp_path / "together"
+    apart = tmp_path / "apart"
+    together.mkdir()
+    apart.mkdir()
+    db, wells, _ = _plate(together)
+    full = ops_engine._ph_aggregate(db, PLATE, wells, _settings(together),
+                                    str(together), keep_cells=True)
+    db_apart, _, _ = _plate(apart)
+    for well in wells:
+        last = ops_engine._ph_aggregate(db_apart, PLATE, [well], _settings(apart),
+                                        str(apart), keep_cells=True)
+    assert last["wells"] == full["wells"] == wells
+    for name in ("guides", "genes"):
+        pd.testing.assert_frame_equal(read_ops_output(last["outputs"], name),
+                                      read_ops_output(full["outputs"], name),
+                                      check_exact=True)
+    assert (os.path.basename(str(last["outputs"]["cells_table"]))
+            == os.path.basename(str(full["outputs"]["cells_table"])))
+
+
+def test_pooled_wells_still_get_their_own_tables(tmp_path):
+    db, wells, _ = _plate(tmp_path)
+    full = ops_engine._ph_aggregate(db, PLATE, wells, _settings(tmp_path),
+                                    str(tmp_path))
+    part = ops_engine._ph_aggregate(db, PLATE, wells,
+                                    _settings(tmp_path, ops_pool_wells="A1"),
+                                    str(tmp_path))
+    assert part["wells"] == ["A1"]
+    assert part["outputs"]["funnel_table"] != full["outputs"]["funnel_table"]
+    again = ops_engine._ph_aggregate(db, PLATE, wells, _settings(tmp_path),
+                                     str(tmp_path))
+    pd.testing.assert_frame_equal(read_ops_output(again["outputs"], "genes"),
+                                  read_ops_output(full["outputs"], "genes"),
+                                  check_exact=True)

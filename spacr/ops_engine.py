@@ -15300,6 +15300,47 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
     return rule_calls.to_numpy()
 
 
+def _ph_plate_wells_to_pool(db: str, plate: str, run_wells: Sequence[str],
+                            destination: str) -> Tuple[List[str], List[str]]:
+    """The wells the plate tables pool: those of the run and every merged well of the plate.
+
+    The guide, gene, cell and funnel tables are named after the plate, so
+    they pool every well of the plate that has ``ops_merge`` rows and a
+    phenotype cell table in ``destination``, not only the wells of the run:
+    a plate run one well at a time ends with the tables a run of every well
+    writes. Before item 1239 a run of one well replaced them with that
+    well's tables.
+
+    :param db: the measurements database.
+    :param plate: the plate.
+    :param run_wells: the wells of the run, in run order.
+    :param destination: the run folder.
+    :returns: ``(wells, added)``; ``wells`` is ``run_wells`` when no other
+        well qualifies, else every qualifying well in natural well order;
+        ``added`` lists the wells that were not in the run.
+    """
+    from .ops_store import stored_wells
+    from .qt.i18n import tr
+
+    asked = {str(w) for w in run_wells}
+    added = [w for w in stored_wells(db, "ops_merge", plate)
+             if w not in asked and _ph_cell_parts(destination, w)]
+    if not added:
+        return list(run_wells), []
+    wells = sorted([*run_wells, *added], key=_well_order_key)
+    _say(tr("{plate} aggregate: the plate tables also pool {wells}, merged "
+            "in earlier runs", plate=plate, wells=", ".join(added)))
+    return wells, added
+
+
+def _well_order_key(well: str) -> Tuple[Any, ...]:
+    """Natural order of well names: ``A2`` before ``A10``, ``W2`` before ``W10``."""
+    import re
+
+    return tuple(int(part) if part.isdigit() else part
+                 for part in re.split(r"(\d+)", str(well)))
+
+
 def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                   settings: Mapping[str, Any], destination: str,
                   keep_cells: bool = False) -> Dict[str, Any]:
@@ -15318,9 +15359,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         ``ops_cluster_*`` and ``ops_mitotic_model`` options.
     :param destination: where ``ops_guides_<plate>`` and
         ``ops_genes_<plate>`` (CSV and Parquet) are written. A run that pools
-        only interphase cells or only some wells adds ``_interphase`` or
-        ``_wells-<wells>`` to both names, so it does not replace the full
-        tables.
+        only interphase cells or only the ``ops_pool_wells`` wells adds
+        ``_interphase`` or ``_wells-<wells>`` to both names, so it does not
+        replace the full tables. Without ``ops_pool_wells`` the tables pool
+        every merged well of the plate, also those of earlier runs
+        (:func:`_ph_plate_wells_to_pool`), and the report lists those under
+        ``wells_from_earlier_runs``.
     :param keep_cells: also write ``ops_cells_<plate>[tag].parquet``: each
         pooled cell's ``plate``, ``well``, ``site``, ``label``,
         ``object_id``, ``mapped_guide``, ``sgRNA``, ``gene``, ``mitotic``
@@ -15474,6 +15518,10 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             "ops_pool_wells names wells {unknown} that this run does not "
             "have; it has {wells}", unknown=unknown, wells=run_wells))
     pooled = [w for w in run_wells if not asked or w.upper() in asked]
+    added_wells: List[str] = []
+    if not asked:
+        pooled, added_wells = _ph_plate_wells_to_pool(db, plate, run_wells,
+                                                      destination)
     genotype_path = settings.get("ops_genotype_table") or None
     merged_rows = _ph_merge_links(db, plate, pooled, destination, settings)
     if merged_rows is None:
@@ -15756,7 +15804,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         if "gene" in pvalues.columns:
             genes = genes.merge(pvalues, on="gene", how="left")
     tag = "_interphase" if interphase else ""
-    if len(pooled) < len(run_wells):
+    if asked and len(pooled) < len(run_wells):
         tag += "_wells-" + "-".join(pooled)
     outputs = {}
     from .ops_store import write_table as store_table
@@ -15873,7 +15921,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
 
         flagged = flagged_features(features, list(flat_offsets))
     report = {
-        "wells": pooled, "cells_merged": int(len(with_guide)),
+        "wells": pooled, "wells_from_earlier_runs": added_wells,
+        "cells_merged": int(len(with_guide)),
         "cells_with_guide": int(with_guide.sum()),
         "cells_in_design": int(len(cells)),
         "dropped_fields": field_report,

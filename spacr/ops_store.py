@@ -693,6 +693,31 @@ def read_table(db_path: str, table: str, *, prefer_cache: bool = True):
     return frame
 
 
+def stored_wells(db_path: str, table: str, plate: str) -> List[str]:
+    """The wells of ``plate`` that hold rows of one OPS table, sorted.
+
+    Read from the store catalog, or from the rows of an older run's SQLite
+    file at ``db_path``, so no row of the store is read.
+
+    :param db_path: the run's OPS database path.
+    :param table: one of :data:`OPS_TABLES`.
+    :param plate: the plate.
+    :returns: the well names; empty when the table is not there.
+    """
+    try:
+        _checked(table)
+    except StoreError:
+        return []
+    present = _stored(_store_project(db_path), _store_name(table))
+    if present is not None:
+        return sorted({str(w) for p, w in present
+                       if p == str(plate) and int(present[(p, w)]) > 0})
+    frame = _read_rows(db_path, table, plate)
+    if frame is None or "well" not in frame.columns:
+        return []
+    return sorted({str(w) for w in frame["well"].dropna()})
+
+
 def row_count(db_path: str, table: str) -> Optional[int]:
     """Rows in one OPS table, or ``None`` when the table is not there.
 
