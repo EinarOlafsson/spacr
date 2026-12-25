@@ -10978,14 +10978,40 @@ def _crop_format_of_items(items, db_path=None):
     return None
 
 
-def _write_class_item(item, dst_dir, *, canonicalize=False, db_path=None):
+def _class_item_path(item, dst_dir, taken=None):
+    """Where one crop goes in ``dst_dir``, without replacing another crop.
+
+    Two plates of one name give two crops one file name. The second is
+    written as ``dup2-<name>``: the prefix makes its plate a plate of its own
+    and leaves the well, field and object readable.
+
+    :param item: a crop path or :class:`LazyCropPNG`.
+    :param dst_dir: the class folder.
+    :param taken: ``{path: source}`` of the crops this dataset has written;
+        updated in place. None never renames.
+    :returns: the destination path.
+    """
+    lazy = isinstance(item, LazyCropPNG)
+    name = (item.name or 'crop.png') if lazy else os.path.basename(str(item))
+    out = os.path.join(dst_dir, name)
+    if taken is None:
+        return out
+    source = ((id(item.source), item.name or id(item)) if lazy
+              else os.path.abspath(str(item)))
+    number = 2
+    while taken.setdefault(out, source) != source:
+        out = os.path.join(dst_dir, f'dup{number}-{name}')
+        number += 1
+    return out
+
+
+def _write_class_item(item, dst_dir, *, canonicalize=False, db_path=None, taken=None):
     """Put one crop into ``dst_dir``: copy a path, cut a :class:`LazyCropPNG`."""
+    out = _class_item_path(item, dst_dir, taken)
     if isinstance(item, LazyCropPNG):
-        out = os.path.join(dst_dir, item.name or 'crop.png')
         with open(out, 'wb') as handle:
             handle.write(item.png_bytes())
         return out
-    out = os.path.join(dst_dir, os.path.basename(str(item)))
     if canonicalize:
         from .crops import _read_crop_preferring_store
 
@@ -11044,6 +11070,7 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
     native_index = any(isinstance(item, LazyCropPNG) and item.source.kind == 'ome-zarr'
                        for item in every_item)
     index_rows = []
+    taken = {}
     fmt = _crop_format_of_items(every_item, db_path=db_path)
     canonicalize = bool(every_item and fmt is None)
     if canonicalize:
@@ -11122,10 +11149,11 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
             try:
                 if native_index:
                     index_rows.append(_dataset_index_row(item, dst, cls, 'train',
-                                                          train_class_dir, canonicalize, db_path))
+                                                          train_class_dir, canonicalize, db_path,
+                                                          taken))
                 else:
                     _write_class_item(item, train_class_dir, canonicalize=canonicalize,
-                                       db_path=db_path)
+                                       db_path=db_path, taken=taken)
             except Exception as exc:
                 failed += 1
                 if failed <= 5:
@@ -11140,10 +11168,11 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
             try:
                 if native_index:
                     index_rows.append(_dataset_index_row(item, dst, cls, 'test',
-                                                          test_class_dir, canonicalize, db_path))
+                                                          test_class_dir, canonicalize, db_path,
+                                                          taken))
                 else:
                     _write_class_item(item, test_class_dir, canonicalize=canonicalize,
-                                       db_path=db_path)
+                                       db_path=db_path, taken=taken)
             except Exception as exc:
                 failed += 1
                 if failed <= 5:
@@ -11223,7 +11252,8 @@ def _save_native_dataset(dst, index_rows):
     return out
 
 
-def _dataset_index_row(item, root, class_name, split, destination, canonicalize, db_path):
+def _dataset_index_row(item, root, class_name, split, destination, canonicalize, db_path,
+                       taken=None):
     """Describe one selected crop without exporting native OME pixels.
 
     :param item: selected path or lazy crop.
@@ -11233,13 +11263,15 @@ def _dataset_index_row(item, root, class_name, split, destination, canonicalize,
     :param destination: class folder used only for a legacy fallback export.
     :param canonicalize: existing mixed-format PNG export policy.
     :param db_path: legacy export database.
+    :param taken: the files already written, as :func:`_class_item_path` keeps them.
     :returns: one serialisable row for the shared tabular dataset index.
     """
     if isinstance(item, LazyCropPNG) and item.source.kind == 'ome-zarr':
         return {**item.row, 'source_kind': 'ome-zarr',
                 'source': os.path.relpath(item.source.root, root),
                 'class': str(class_name), 'split': split, 'crop_name': item.name}
-    path = _write_class_item(item, destination, canonicalize=canonicalize, db_path=db_path)
+    path = _write_class_item(item, destination, canonicalize=canonicalize, db_path=db_path,
+                             taken=taken)
     return {'source_kind': 'png', 'source': '.', 'class': str(class_name),
             'split': split, 'crop_name': os.path.basename(path),
             'legacy_path': os.path.relpath(path, root)}
