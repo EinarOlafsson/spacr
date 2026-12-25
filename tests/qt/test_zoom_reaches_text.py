@@ -151,8 +151,13 @@ def test_zoom_reaches_the_home_tab_strip(qtbot, app_theme_restored):
 def _aside_labels(page):
     """Every label with text in Home's right-hand column.
 
-    Item 597 made the column a resizable pane, so it is found by name.
+    Item 597 made the column a resizable pane, so it is found by name. The
+    news panel adds its older releases 300 ms after it is shown; they are
+    added here first, so a slow runner counts the same labels every time.
     """
+    for panel in page.findChildren(QWidget):
+        if hasattr(panel, "_fill_the_rest"):
+            panel._fill_the_rest()
     for widget in page.findChildren(QWidget, "HomeAside"):
         labels = [lab for lab in widget.findChildren(QLabel)
                   if lab.text().strip()]
