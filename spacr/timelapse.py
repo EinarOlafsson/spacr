@@ -583,6 +583,11 @@ def _object_channel(images):
     return images[..., 0] if images.ndim == 4 else images
 
 
+def _trackastra_graph(result):
+    """The track graph of ``Trackastra.track``, which later 0.5 releases return with the masks."""
+    return result[0] if isinstance(result, tuple) else result
+
+
 def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, images=None,
                             timelapse_remove_transient=False, plot=False, save=False,
                             mode='trackastra', model_name='general_2d', device='automatic',
@@ -642,7 +647,7 @@ def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, imag
             f"images shape {imgs.shape} does not match masks shape {masks.shape}")
 
     model = Trackastra.from_pretrained(model_name, device=device)
-    track_graph = model.track(imgs, masks, mode=linking_mode)
+    track_graph = _trackastra_graph(model.track(imgs, masks, mode=linking_mode))
 
     ctc_df, masks_tracked = graph_to_ctc(track_graph, masks, outdir=None)
 
