@@ -415,11 +415,64 @@ def test_a_current_table_passes_quietly_and_a_well_without_one_is_owned(
         _settings(), ["merge"], str(tmp_path), "A1") is True
 
 
-def test_a_table_made_with_other_settings_is_kept_with_a_warning(tmp_path,
-                                                                capsys):
-    _run(tmp_path, NORMAL, ops_cross_field_radius_px=20.0)
+def _owners(tmp_path):
+    """The ownership table without its file metadata, in a fixed row order."""
+    return _table(tmp_path).sort_values(["site", "label"]).reset_index(drop=True)
+
+
+def test_a_table_made_with_other_settings_is_made_again(tmp_path, capsys):
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    _run(fresh, NORMAL)
+    stale = tmp_path / "stale"
+    stale.mkdir()
+    db, _report = _run(stale, NORMAL, ops_cross_field_radius_px=20.0)
     capsys.readouterr()
     assert ops_engine._ph_ownership_with_merge(
-        _settings(), ["merge"], str(tmp_path), "A1") is False
+        _settings(), ["merge"], str(stale), "A1") is True
     said = capsys.readouterr()
     assert "other settings (radius_px)" in said.out + said.err
+    assert set(ops_engine._ph_ownership_before_tables(
+        db, PLATE, ["A1"], _settings(), str(stale), ["aggregate"])) == {"A1"}
+    pd.testing.assert_frame_equal(_owners(stale), _owners(fresh))
+    assert ops_engine._ph_ownership_before_tables(
+        db, PLATE, ["A1"], _settings(), str(stale), ["aggregate"]) == {}
+
+
+def test_a_table_that_lacks_measured_copies_is_made_again(tmp_path):
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    _run(fresh, NORMAL)
+    late = tmp_path / "late"
+    late.mkdir()
+    db, _report = _run(late, NORMAL)
+    path = ops_engine._ph_cross_field_path(str(late), "A1")
+    table = pd.read_parquet(path)
+    attrs = dict(table.attrs)
+    table = table[table["site"] != 1].reset_index(drop=True)
+    table.attrs = attrs
+    table.to_parquet(path, index=False)
+    lacking = int((_owners(fresh)["site"] == 1).sum())
+    found = ops_engine._ph_check_cross_field_table(str(late), "A1", _settings())
+    assert found["unlisted_copies"] == lacking > 0 and found["rebuild"]
+    assert set(ops_engine._ph_ownership_before_tables(
+        db, PLATE, ["A1"], _settings(), str(late), ["aggregate"])) == {"A1"}
+    pd.testing.assert_frame_equal(_owners(late), _owners(fresh))
+
+
+def test_a_linked_copy_the_table_does_not_list_breaks_linked_in_measured():
+    owners = pd.DataFrame({"well": "A1", "site": [0, 0], "label": [1, 2],
+                           "component": [0, 1], "area": 10.0,
+                           "is_owner": [True, True], "owner_field": [0, 0],
+                           "owner_label": [1, 2]})
+    links = pd.DataFrame({"well": "A1", "site": [0, 0, 1], "label": [1, 2, 7],
+                          "object_id": [10, 20, 70]})
+    sites = np.array([0, 0, 1])
+    labels = np.array([1, 2, 7])
+    owned = np.array([True, True, False])
+    missing = ops_engine._ph_linked_unmeasured("A1", links, owners, sites,
+                                               labels, owned)
+    assert missing[["site", "label", "object_id"]].values.tolist() == [[1, 7, 70]]
+    unmeasured = links.assign(label=[1, 2, 9])
+    assert not len(ops_engine._ph_linked_unmeasured(
+        "A1", unmeasured, owners, sites, labels, owned))

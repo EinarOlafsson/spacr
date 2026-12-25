@@ -19548,7 +19548,9 @@ def _ph_linked_unmeasured(well: str, links, owners, sites, labels, owned,
     cell (the cross-field ownership table) and that ``ops_merge`` links to
     a sequencing nucleus must be one of the cells the tables write. A link
     of a copy another field owns is not counted (the merge links every
-    copy; only the owner is measured).
+    copy; only the owner is measured). A linked copy of the cell tables
+    that the ownership table does not list is counted too (item 1239): it
+    gets no row either.
 
     :param well: the well name.
     :param links: ``ops_merge`` rows (``site``, ``label``, ``object_id``,
@@ -19577,9 +19579,14 @@ def _ph_linked_unmeasured(well: str, links, owners, sites, labels, owned,
         links = links[links["object_id"].notna()]
     if not len(links):
         return empty
-    is_owner, _unlisted = _ph_listed_owners(
+    is_owner, unlisted = _ph_listed_owners(
         owners, [well] * len(links), links["site"], links["label"])
-    linked = links.loc[is_owner, ["site", "label", "object_id"]]
+    copies = pd.MultiIndex.from_arrays([np.asarray(sites, dtype=np.int64),
+                                        np.asarray(labels, dtype=np.int64)])
+    measured_copy = pd.MultiIndex.from_arrays([
+        links["site"].astype(np.int64), links["label"].astype(np.int64)]).isin(copies)
+    linked = links.loc[is_owner | (unlisted & measured_copy),
+                       ["site", "label", "object_id"]]
     if not len(linked):
         return empty
     measured = pd.MultiIndex.from_arrays([
@@ -23013,6 +23020,34 @@ def _ph_stale_cross_field(path: str,
             "settings_differ": differ}
 
 
+def _ph_unlisted_copies(destination: str, well: str, path: str) -> int:
+    """How many copies of a well's cell tables its cross-field ownership table does not list.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param path: the ``ops_cross_field_<well>.parquet`` file.
+    :returns: the count of ``(site, label)`` in the per-copy cell table and
+        the rescued cells (:func:`_ph_cell_parts`) that the table lacks; 0
+        without a cell table.
+    """
+    import pyarrow.parquet as pq
+
+    parts = _ph_cell_parts(destination, well)
+    if not parts:
+        return 0
+    listed = pq.read_table(path, columns=["site", "label"])
+    keys = set(zip(listed.column("site").to_numpy().astype(np.int64).tolist(),
+                   listed.column("label").to_numpy().astype(np.int64).tolist()))
+    missing = 0
+    for part in parts:
+        copies = pq.read_table(part, columns=["site", "label"])
+        missing += sum(1 for key in zip(
+            copies.column("site").to_numpy().astype(np.int64).tolist(),
+            copies.column("label").to_numpy().astype(np.int64).tolist())
+            if key not in keys)
+    return missing
+
+
 def _ph_check_cross_field_table(destination: str, well: str,
                                 settings: Mapping[str, Any]) -> Dict[str, Any]:
     """Refuse a stale ownership table that an implicit ownership pass would keep (item 1209).
@@ -23023,16 +23058,19 @@ def _ph_check_cross_field_table(destination: str, well: str,
     kept silently. Now a table without a column this code reads
     (:data:`_PH_CROSS_FIELD_REQUIRED`) is refused, naming the well, the
     columns and the two ways to rebuild it; a table that only lacks
-    informative columns, is older than :data:`_PH_CROSS_FIELD_SCHEMA` or
-    was made with other ``ops_cross_field_*`` settings is used, with a
-    warning that says so. A run that names ``ph_ownership`` rebuilds the
-    table and never comes here.
+    informative columns or is older than :data:`_PH_CROSS_FIELD_SCHEMA` is
+    used, with a warning that says so. A table made with other
+    ``ops_cross_field_*`` settings, or one that lacks a copy of the well's
+    cell tables (:func:`_ph_unlisted_copies`), is marked ``rebuild`` and
+    the caller makes it again (item 1239): before, it was used, and the
+    copies it does not list were left out as not owned. A run that names
+    ``ph_ownership`` rebuilds the table and never comes here.
 
     :param destination: the run folder.
     :param well: the well name.
     :param settings: the OPS settings (:func:`_ph_cross_field_options`).
-    :returns: :func:`_ph_stale_cross_field` of the table; empty when the
-        well has none.
+    :returns: :func:`_ph_stale_cross_field` of the table with
+        ``unlisted_copies`` and ``rebuild``; empty when the well has none.
     :raises ValueError: when the table lacks a required column.
     """
     from .qt.i18n import tr
@@ -23050,7 +23088,20 @@ def _ph_check_cross_field_table(destination: str, well: str,
             "or run the ph_ownership phase for the well.",
             well=well, path=path,
             columns=", ".join(found["missing_required"]), fix=fix))
-    if found["older"] or found["missing_optional"] or found["settings_differ"]:
+    found["unlisted_copies"] = _ph_unlisted_copies(destination, well, path)
+    found["rebuild"] = bool(found["settings_differ"] or found["unlisted_copies"])
+    if found["rebuild"]:
+        _say(tr(
+            "{well}: the cross-field ownership table {path} is made again: "
+            "{reason}. A table kept as it was would leave those cells out as "
+            "copies with no owner.",
+            well=well, path=path,
+            reason=(tr("it was made with other settings ({names})",
+                       names=", ".join(sorted(found["settings_differ"])))
+                    if found["settings_differ"] else
+                    tr("{count} measured copies are not in it (measured after "
+                       "ph_ownership)", count=found["unlisted_copies"]))))
+    elif found["older"] or found["missing_optional"]:
         _say(tr(
             "{well}: the cross-field ownership table {path} was kept as it is "
             "(schema {version}, this code writes {current}); it lacks "
@@ -26535,7 +26586,8 @@ def _ph_ownership_with_merge(settings: Mapping[str, Any],
     ``ph_ownership`` named, the well has a mask pass and no ownership table
     yet, so a run that names ``merge`` keeps one copy per cell. An existing
     table is checked (:func:`_ph_check_cross_field_table`, item 1209): a
-    stale one is refused, never kept silently.
+    stale one is refused, never kept silently, and one made with other
+    settings or lacking measured copies is made again (item 1239).
 
     :raises ValueError: for a stale ownership table.
     """
@@ -26544,8 +26596,8 @@ def _ph_ownership_with_merge(settings: Mapping[str, Any],
             and _ph_can_decide_ownership(destination, well)):
         return False
     if os.path.isfile(_ph_cross_field_path(destination, well)):
-        _ph_check_cross_field_table(destination, well, settings)
-        return False
+        return bool(_ph_check_cross_field_table(destination, well,
+                                                settings).get("rebuild"))
     return True
 
 
@@ -26585,7 +26637,9 @@ def _ph_ownership_before_tables(db: str, plate: str, wells: Sequence[str],
         crops read it, so they keep one copy per cell. A merge that ran
         before it kept the closer match; ``ph_rebuild`` redoes the merge
         with the owner first. An existing table is checked
-        (:func:`_ph_check_cross_field_table`, item 1209).
+        (:func:`_ph_check_cross_field_table`, item 1209) and made again
+        when it was made with other settings or lacks measured copies
+        (item 1239).
     :raises ValueError: for a stale ownership table.
     """
     if "ph_ownership" in phases or not _ph_uses_cross_field_table(settings):
@@ -26594,8 +26648,9 @@ def _ph_ownership_before_tables(db: str, plate: str, wells: Sequence[str],
     for well in wells:
         if not _ph_can_decide_ownership(destination, well):
             continue
-        if os.path.isfile(_ph_cross_field_path(destination, well)):
-            _ph_check_cross_field_table(destination, well, settings)
+        if (os.path.isfile(_ph_cross_field_path(destination, well))
+                and not _ph_check_cross_field_table(
+                    destination, well, settings).get("rebuild")):
             continue
         out[well] = _ph_cross_field_ownership(db, plate, well, settings,
                                               destination)
