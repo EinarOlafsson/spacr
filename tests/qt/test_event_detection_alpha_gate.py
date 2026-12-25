@@ -16,7 +16,6 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 KEYS = ("timelapse_events", "timelapse_events_annotations",
         "timelapse_events_model", "timelapse_events_window",
@@ -38,17 +37,6 @@ WIDGETS = ("TimelapseEventAnnotationButton",
            "TimelapseEventBrowseOutput", "TimelapseEventClose")
 
 
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
-
-
 def test_the_settings_are_registered_under_their_item():
     from spacr.settings import ALPHA_FEATURES, _is_alpha, timelapse_settings
 
@@ -57,14 +45,6 @@ def test_the_settings_are_registered_under_their_item():
     assert set(KEYS) <= set(timelapse_settings)
     assert all(_is_alpha("settings", key) for key in KEYS)
     assert _is_alpha("models", "videomae_v1")
-
-
-def test_the_gate_hides_them_until_alpha_features_are_on(prefs):
-    assert not any(prefs._is_alpha_visible("settings", k) for k in KEYS)
-    assert not prefs._is_alpha_visible("models", "videomae_v1")
-    prefs._set_show_alpha_features(True)
-    assert all(prefs._is_alpha_visible("settings", k) for k in KEYS)
-    assert prefs._is_alpha_visible("models", "videomae_v1")
 
 
 def test_the_timelapse_rows_follow_the_switch(qtbot, prefs):

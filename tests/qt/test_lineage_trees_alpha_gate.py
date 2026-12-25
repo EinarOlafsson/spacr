@@ -16,23 +16,11 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 KEYS = ("timelapse_lineage", "timelapse_lineage_color_by",
         "timelapse_lineage_max_distance", "timelapse_lineage_min_division_h",
         "timelapse_lineage_edge_entry", "timelapse_lineage_vacuole_count",
         "timelapse_lineage_bud_guard", "timelapse_lineage_bud_threshold")
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_the_settings_are_registered_under_their_item():
@@ -41,12 +29,6 @@ def test_the_settings_are_registered_under_their_item():
     assert ALPHA_FEATURES[537] == {"settings": KEYS}
     assert set(KEYS) <= set(timelapse_settings)
     assert all(_is_alpha("settings", key) for key in KEYS)
-
-
-def test_the_gate_hides_them_until_alpha_features_are_on(prefs):
-    assert not any(prefs._is_alpha_visible("settings", k) for k in KEYS)
-    prefs._set_show_alpha_features(True)
-    assert all(prefs._is_alpha_visible("settings", k) for k in KEYS)
 
 
 def test_the_timelapse_rows_follow_the_switch(qtbot, prefs):

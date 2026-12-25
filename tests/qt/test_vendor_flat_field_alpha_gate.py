@@ -16,22 +16,10 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings  # noqa: E402
 
 KEY = "illumination_vendor_profile"
 MAP_KEY = "illumination_vendor_channel_map"
 KEYS = (KEY, MAP_KEY)
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_the_setting_is_registered_under_its_item():
@@ -39,14 +27,6 @@ def test_the_setting_is_registered_under_its_item():
 
     assert ALPHA_FEATURES[543] == {"settings": KEYS}
     assert all(_is_alpha("settings", key) for key in KEYS)
-
-
-@pytest.mark.parametrize("key", KEYS)
-def test_the_gate_answers_for_the_setting(prefs, key):
-    assert not prefs._is_alpha_visible("settings", key)
-    assert prefs._is_alpha_visible("settings", "illumination_model")
-    prefs._set_show_alpha_features(True)
-    assert prefs._is_alpha_visible("settings", key)
 
 
 @pytest.mark.parametrize("app", ["measure", "illumination"])

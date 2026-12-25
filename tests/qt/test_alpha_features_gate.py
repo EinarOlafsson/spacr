@@ -192,6 +192,32 @@ def test_the_switch_is_off_by_default_and_round_trips(prefs):
     assert prefs.get_show_alpha() is True
 
 
+def test_the_gate_hides_every_registered_name_until_alpha_features_are_on(
+        prefs):
+    """Every registered setting, widget, module and model, hidden then shown.
+
+    One walk of the registry in place of a copy of the same two asserts in
+    each feature's own test file; those files still pin what their item
+    registers. Settings that are not alpha stay visible with the gate shut.
+    """
+    from spacr.settings import _alpha_species_names
+
+    kinds = ("settings", "widgets", "apps", "models")
+    names = {kind: sorted(_alpha_names(kind) - _alpha_species_names(kind))
+             for kind in kinds}
+    assert names["settings"] and names["models"]
+    never_alpha = ("src", "anndata_out", "illumination_model")
+
+    shown = {(kind, name) for kind in kinds for name in names[kind]
+             if prefs._is_alpha_visible(kind, name)}
+    assert not shown, sorted(shown)
+    assert all(prefs._is_alpha_visible("settings", key) for key in never_alpha)
+    prefs._set_show_alpha_features(True)
+    hidden = {(kind, name) for kind in kinds for name in names[kind]
+              if not prefs._is_alpha_visible(kind, name)}
+    assert not hidden, sorted(hidden)
+
+
 def test_the_preferences_dialog_loads_and_saves_the_switch(qtbot, prefs,
                                                            monkeypatch):
     from PySide6.QtWidgets import QDialogButtonBox, QWidget

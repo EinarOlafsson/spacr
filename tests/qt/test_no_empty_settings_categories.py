@@ -21,7 +21,6 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 from PySide6.QtWidgets import QFormLayout                         # noqa: E402
 
 from spacr.qt.app import APPS                                     # noqa: E402
@@ -29,17 +28,6 @@ from spacr.qt.app import APPS                                     # noqa: E402
 from tests import locale_cases
 
 APP_KEYS = tuple(dict.fromkeys(row[0] for row in APPS))
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def _visible_rows(section) -> int:

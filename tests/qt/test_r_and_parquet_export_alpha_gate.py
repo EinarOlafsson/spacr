@@ -16,20 +16,8 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 TABLE_SETTINGS = ("anndata_format", "anndata_tidy_dir")
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_both_settings_are_registered_under_their_item():
@@ -38,15 +26,6 @@ def test_both_settings_are_registered_under_their_item():
     assert ALPHA_FEATURES[581] == {"settings": TABLE_SETTINGS}
     for key in TABLE_SETTINGS:
         assert _is_alpha("settings", key)
-
-
-def test_the_gate_answers_for_both_settings(prefs):
-    assert not any(prefs._is_alpha_visible("settings", key)
-                   for key in TABLE_SETTINGS)
-    assert prefs._is_alpha_visible("settings", "anndata_out")
-    prefs._set_show_alpha_features(True)
-    assert all(prefs._is_alpha_visible("settings", key)
-               for key in TABLE_SETTINGS)
 
 
 def test_the_table_settings_follow_the_switch(qtbot, prefs):

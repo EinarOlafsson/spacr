@@ -7,22 +7,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings
 
 from spacr import model_zoo as mz
 from spacr.qt.screens import make_masks as mm
 from spacr.qt.screens.make_masks import MakeMasksScreen
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences through a throwaway INI file, alpha features off."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 @pytest.fixture

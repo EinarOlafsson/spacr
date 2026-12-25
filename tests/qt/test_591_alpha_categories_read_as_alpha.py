@@ -29,7 +29,6 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 from spacr import settings as S                                   # noqa: E402
 
@@ -38,17 +37,6 @@ ALPHA = "α"
 SUBCATEGORIES = ("Spectral Unmixing α", "Illumination Correction α",
                  "Image Deconvolution α", "Image Enhancement α")
 MASK_ALPHA = S.ALPHA_FEATURES[591]["module_settings"]["mask"]
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def _every_category_title():

@@ -16,20 +16,8 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 KEY = "measure_gpu"
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_the_setting_is_registered_under_its_item():
@@ -44,12 +32,6 @@ def test_the_setting_is_registered_under_its_item():
     assert 934 not in ALPHA_FEATURES
     assert _is_alpha("settings", KEY)
     assert not any(_is_alpha("settings", key) for key in checks)
-
-
-def test_the_gate_hides_it_until_alpha_features_are_on(prefs):
-    assert prefs._is_alpha_visible("settings", KEY) is False
-    prefs._set_show_alpha_features(True)
-    assert prefs._is_alpha_visible("settings", KEY) is True
 
 
 def test_the_measure_row_follows_the_switch(qtbot, prefs):

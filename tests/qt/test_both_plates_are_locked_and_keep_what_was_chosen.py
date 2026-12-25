@@ -436,27 +436,9 @@ class TestAWobbleChangesNothingAClickWouldNot:
 class TestTheSharedPartsAreOneCopy:
     """The two drifted apart once already: the same square, the same
     constant and the same header cell written twice, and only one of the
-    copies repaired when the fault was found."""
-
-    def test_one_well_side(self):
-        from spacr.qt.screens import experiment_design
-        from spacr.qt.widgets import plate_map_picker
-
-        assert (experiment_design.well_side
-                is plate_map_picker.well_side)
-
-    def test_one_locked_square(self):
-        from spacr.qt.screens import experiment_design
-        from spacr.qt.widgets import plate_map_picker
-
-        assert (experiment_design._locked_square
-                is plate_map_picker._locked_square)
-
-    def test_one_header_cell(self):
-        from spacr.qt.screens import experiment_design
-        from spacr.qt.widgets import plate_map_picker
-
-        assert experiment_design._Header is plate_map_picker._Header
+    copies repaired when the fault was found. That the well side, the square
+    helper and the header class are one object each is asserted in
+    ``TestTheTwoPlatesShareOneDefinition`` below."""
 
     def test_the_square_is_stated_in_content_box_pixels(self):
         """The shared statement is what the lock is, so it is read here

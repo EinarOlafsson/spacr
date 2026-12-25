@@ -236,20 +236,12 @@ class TestChoosingAWellDoesNotResizeIt:
 
 class TestBothPlatesShareOneImplementation:
     """They had already drifted once: the same square, the same constant and
-    the same header written twice, and only one of the copies fixed."""
+    the same header written twice, and only one of the copies fixed.
 
-    def test_the_header_is_the_picker_s_header(self):
-        from spacr.qt.screens import experiment_design
-        from spacr.qt.widgets import plate_map_picker
-
-        assert experiment_design._Header is plate_map_picker._Header
-
-    def test_the_square_is_stated_by_the_picker_s_function(self):
-        from spacr.qt.screens import experiment_design
-        from spacr.qt.widgets import plate_map_picker
-
-        assert (experiment_design._locked_square
-                is plate_map_picker._locked_square)
+    That the header class and the square helper are the picker's own objects
+    is asserted once, in
+    ``test_both_plates_are_locked_and_keep_what_was_chosen.py``
+    (``TestTheTwoPlatesShareOneDefinition``)."""
 
     def test_the_screen_declares_no_well_side_of_its_own(self):
         """An identity check on the value cannot say this -- 22 is 22

@@ -15,24 +15,12 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 KEYS = ("counterfactuals", "counterfactual_crops", "counterfactual_epochs",
         "counterfactual_condition", "counterfactual_target",
         "counterfactual_generator", "counterfactual_strength",
         "counterfactual_structure_weight", "counterfactual_checkpoint",
         "counterfactual_checkpoint_sha256")
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_the_settings_are_registered_under_their_item():
@@ -43,12 +31,6 @@ def test_the_settings_are_registered_under_their_item():
         "settings": KEYS, "widgets": ("ActivationCounterfactualViewer",)}
     assert set(KEYS) <= set(get_default_generate_activation_map_settings({}))
     assert all(_is_alpha("settings", key) for key in KEYS)
-
-
-def test_the_gate_hides_them_until_alpha_features_are_on(prefs):
-    assert not any(prefs._is_alpha_visible("settings", k) for k in KEYS)
-    prefs._set_show_alpha_features(True)
-    assert all(prefs._is_alpha_visible("settings", k) for k in KEYS)
 
 
 def test_the_activation_rows_follow_the_switch(qtbot, prefs):

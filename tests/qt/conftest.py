@@ -152,6 +152,24 @@ def activate_focus_window(qtbot, qapp):
         yield lambda widget: _activate_focus_window(widget, qtbot)
 
 
+@pytest.fixture
+def prefs(tmp_path, monkeypatch):
+    """Preferences read and written through a throwaway INI file.
+
+    Shared by the alpha-gate tests and every other Qt test that switches a
+    preference; a test file that needs a different store defines its own
+    ``prefs``, which takes precedence over this one.
+    """
+    from PySide6.QtCore import QSettings
+
+    from spacr.qt import preferences
+
+    path = tmp_path / "alpha.ini"
+    monkeypatch.setattr(preferences, "_settings",
+                        lambda: QSettings(str(path), QSettings.IniFormat))
+    return preferences
+
+
 @pytest.fixture(scope="session")
 def qt_theme_applied(qapp):
     """Apply the spacr palette + QSS to the shared QApplication once."""

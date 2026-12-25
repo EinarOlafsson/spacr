@@ -18,23 +18,11 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings  # noqa: E402
 
 WATCH_SETTINGS = ("watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings",
                   "watch_classify_settings",
                   "watch_settle_seconds", "watch_poll_seconds",
                   "watch_idle_minutes")
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_every_part_of_the_watch_is_registered_under_its_item():

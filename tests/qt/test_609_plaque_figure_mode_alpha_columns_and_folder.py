@@ -21,7 +21,6 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings                                  # noqa: E402
 from PySide6.QtWidgets import QApplication                            # noqa: E402
 
 from spacr import plaque_papers as PP                                 # noqa: E402
@@ -29,17 +28,6 @@ from spacr.qt.widgets import plaque_preview as ppv                    # noqa: E4
 
 ESTIMATES = ("Estimated pixels per µm", "Estimated time (hours)",
              "Estimate basis")
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 @pytest.fixture

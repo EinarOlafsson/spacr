@@ -14,7 +14,6 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 FEEDBACK_SETTINGS = (
     "microscope_feedback", "microscope_driver", "microscope_simulated_folder",
@@ -22,17 +21,6 @@ FEEDBACK_SETTINGS = (
     "microscope_event_table", "microscope_event_query",
     "microscope_max_events", "microscope_timepoints",
     "microscope_interval_seconds")
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_every_feedback_setting_is_registered_under_its_item():

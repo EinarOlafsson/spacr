@@ -6,24 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 import tifffile
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 
 from spacr.qt.widgets.timelapse_preview import (
     _EventAnnotationDialog, _annotation_field_payload, render_frame, track_colour,
 )
 from spacr.tabular import write_table
 from spacr.timelapse import _event_read_annotations
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Keep the alpha switch in an isolated per-test settings file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def _field_files(tmp_path):

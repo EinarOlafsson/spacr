@@ -16,7 +16,6 @@ pytest.importorskip("pytestqt")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings                              # noqa: E402
 
 PROFILING_SETTINGS = (
     "profiling", "profiling_metadata", "profiling_treatment_column",
@@ -25,17 +24,6 @@ PROFILING_SETTINGS = (
     "profiling_na_cutoff", "profiling_outlier_cutoff", "profiling_min_variance",
     "profiling_phenotype_column", "profiling_databases",
 )
-
-
-@pytest.fixture
-def prefs(tmp_path, monkeypatch):
-    """Preferences read and written through a throwaway INI file."""
-    from spacr.qt import preferences
-
-    path = tmp_path / "alpha.ini"
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(str(path), QSettings.IniFormat))
-    return preferences
 
 
 def test_every_profiling_setting_is_registered_under_its_item():
@@ -53,14 +41,6 @@ def test_every_profiling_setting_is_registered_under_its_item():
         assert _is_alpha("settings", key)
     for key in PROFILING_SETTINGS:
         assert _is_alpha("settings", key)
-
-
-def test_the_gate_hides_profiling_until_alpha_features_are_on(prefs):
-    for key in PROFILING_SETTINGS:
-        assert prefs._is_alpha_visible("settings", key) is False
-    prefs._set_show_alpha_features(True)
-    for key in PROFILING_SETTINGS:
-        assert prefs._is_alpha_visible("settings", key) is True
 
 
 def test_the_measure_rows_follow_the_switch(qtbot, prefs):
