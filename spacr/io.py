@@ -11414,7 +11414,11 @@ def convert_separate_files_to_yokogawa(folder, regex):
                 img = tifffile.imread(os.path.join(folder, filename))
                 images.append(img)
 
-            if len(unique_slices) > 1:
+            if len(images) > 1:
+                if len(unique_slices) < 2:
+                    print(f"{len(images)} files are the same plate, well, field, time and "
+                          f"channel by the regex, which names no slice; their maximum "
+                          f"projection is saved as {new_filename}: {original_files}")
                 img_to_save = np.max(np.stack(images), axis=0)
             else:
                 img_to_save = images[0]

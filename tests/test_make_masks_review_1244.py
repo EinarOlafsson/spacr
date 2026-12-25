@@ -176,6 +176,20 @@ def test_a_second_run_merges_the_same_channels_as_the_first(tmp_path, segmented)
     assert {name: field.shape for name, field in merged_field_arrays(plate).items()} == first
 
 
+def test_conversion_projects_slices_the_regex_does_not_name(tmp_path, capsys):
+    from spacr.io import convert_separate_files_to_yokogawa
+
+    for depth in range(3):
+        image = np.zeros((8, 8), np.uint16)
+        image[depth] = 100 + depth
+        tifffile.imwrite(tmp_path / f"B03_f1_z{depth}_c1.tif", image)
+    convert_separate_files_to_yokogawa(
+        str(tmp_path), r"(?P<wellID>[A-P]\d+)_f(?P<fieldID>\d+)_z\d+_c(?P<chanID>\d+)\.tif")
+    saved = tifffile.imread(tmp_path / "plate1_B03_T0001F001L01C01.tif")
+    assert [int(saved[row].max()) for row in range(4)] == [100, 101, 102, 0]
+    assert "names no slice" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("image_format", ["ome-zarr", "npy"])
 def test_a_field_without_its_first_channel_never_lends_another_stain(
         tmp_path, segmented, capsys, image_format):
