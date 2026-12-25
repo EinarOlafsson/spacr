@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-866 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+867 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2340,3 +2340,5 @@ NEW FEATURES
        1237_every_shipped_language_matches_the_current_english_text.txt
   1238  SMALL OPS ITEMS A (1.6.0.2, train 1625): RESCUED-CELL CHECK, CROPS --REBUILD, SEAL MEMORY PEAK, RECORDED OUTPUTS OUT OF SETTINGS
        1238_small_ops_items_a_rescued_check_crops_rebuild_seal_peak_recorded_outputs.txt
+  1239  OPS PLATE FITS AND REPORTS GIVE THE SAME RESULT ONE WELL AT A TIME
+       1239_ops_plate_fits_and_reports_give_the_same_result_one_well_at_a_time.txt
