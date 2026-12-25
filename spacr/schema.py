@@ -1996,6 +1996,8 @@ OBJECT_TABLE_OPTIONAL_COLUMNS: Tuple[str, ...] = (
     'label_list_morphology',
     'label_list_intensity',
     'nucleus_shared',
+    'nucleus_count',
+    'nucleus_ids',
 )
 
 
