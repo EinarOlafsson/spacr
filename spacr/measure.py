@@ -108,6 +108,7 @@ from .logging_util import _legacy_text_encoding
 settings = _settings_module
 from . import measurement_schema as _measurement_schema
 MEASUREMENT_STAMP_COLUMNS = _measurement_schema.MEASUREMENT_STAMP_COLUMNS
+_feature_definitions = _measurement_schema.resolve_feature_definitions
 from .errors import RunLedger, ConfigurationError, raise_if_strict
 from .runctx import run_context, _DeferredOverloadRetries, _is_overload_failure
 from ._gpu_governor import _guarded, _path_scope
@@ -470,6 +471,8 @@ def resolve_measurement_spacing(settings, ndim, n_z=1):
         'n_z': int(n_z),
         'voxel_size_z_um': None,
         'voxel_size_xy_um': None,
+        _measurement_schema.FEATURE_DEFINITIONS_COLUMN: _feature_definitions(
+            cfg.get('feature_definitions')),
     }
 
     if ndim == 2:
@@ -18780,6 +18783,8 @@ def measure_crop(settings):
                     ensure_store(os.path.join(_measurements_dir,
                                               'measurements.db'), retire=False)
                 resume_plan = plan_measure_resume(settings)
+                if resume_plan is not None:
+                    _refuse_mixed_definitions_resume(settings)
 
                 _save_settings_to_db(settings)
 
@@ -19226,6 +19231,27 @@ def _archive_measure_store(settings):
         print('[measure] Preserved previous tables under archive/: '
               + ', '.join(sorted(archived)))
     return archived
+
+
+def _refuse_mixed_definitions_resume(settings):
+    """Refuse to resume a project whose rows have other feature definitions, before a field is measured.
+
+    :param settings: the Measure settings; ``feature_definitions`` is what
+        this run measures with.
+    :raises spacr.utils.MeasurementUnitsMismatch: when an object table holds
+        rows of other definitions (:func:`spacr.utils._assert_measurement_units_compatible`
+        would refuse every field for it).
+    """
+    from . import schema
+    from .utils import _assert_feature_definitions_compatible
+
+    if not settings.get('save_measurements', True):
+        return
+    db_path = os.path.join(_layout_project(settings['src']), 'measurements',
+                           'measurements.db')
+    wanted = _feature_definitions(settings.get('feature_definitions'))
+    for table in schema.CANONICAL_OBJECT_TABLES:
+        _assert_feature_definitions_compatible(db_path, table, wanted)
 
 
 def _compact_measure_store(db_path, settings, *, run_id=None):
@@ -22602,6 +22628,7 @@ def _volume_measure_frame(row, object_type):
         'voxel_size_z_um': spacing[0] if units == UNITS_UM else None,
         'voxel_size_xy_um': (spacing[1] if units == UNITS_UM
                              and np.isclose(spacing[1], spacing[2]) else None),
+        _measurement_schema.FEATURE_DEFINITIONS_COLUMN: _feature_definitions(),
         'measurement_source': 'make_masks_3d', 'measurement_image_key': image_key,
         'measurement_channel_sources': json.dumps(origins, ensure_ascii=False),
         'measurement_spacing_z': spacing[0], 'measurement_spacing_y': spacing[1],

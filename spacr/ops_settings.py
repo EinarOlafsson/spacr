@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
+from .measurement_schema import CURRENT_FEATURE_DEFINITIONS
 from .ops_flatfield import FLAT_MIN_OBJECTS
 
 #: The default of every setting :func:`spacr.ops_engine.run_ops` reads, and
@@ -199,6 +200,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_profile_optional_families": None,
     "ops_ph_granularity_subsample": 1.0,
     "ops_ph_profile_outside_rule": "object",
+    "ops_ph_feature_definitions": CURRENT_FEATURE_DEFINITIONS,
     "ops_ph_nucleus_fragment_merge": "off",
     "ops_ph_nucleus_fragment_max_gap_px": 2.0,
     "ops_ph_nucleus_fragment_min_solidity": 0.94,
@@ -782,6 +784,7 @@ OPS_TO_MEASURE_KEYS: Dict[str, str] = {
     "ops_ph_profile_optional_families": "profile_optional_families",
     "ops_ph_granularity_subsample": "profile_granularity_subsample",
     "ops_ph_profile_outside_rule": "profile_outside_rule",
+    "ops_ph_feature_definitions": "feature_definitions",
 }
 
 #: The ``ops_ph_profile_features`` list of the final Funk runs (item 1008):
@@ -975,6 +978,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_profile_optional_families": (bool, str, list, type(None)),
     "ops_ph_granularity_subsample": (float, int),
     "ops_ph_profile_outside_rule": str,
+    "ops_ph_feature_definitions": int,
     "ops_ph_nucleus_fragment_merge": str,
     "ops_ph_nucleus_fragment_max_gap_px": (float, int),
     "ops_ph_nucleus_fragment_min_solidity": (float, int),
@@ -1796,7 +1800,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Feature families": [
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
         "ops_ph_profile_features", "ops_ph_profile_optional_families",
-        "ops_ph_profile_outside_rule", "ops_feature_screen_old",
+        "ops_ph_profile_outside_rule", "ops_ph_feature_definitions",
+        "ops_feature_screen_old",
         "ops_feature_screen_new", "ops_feature_screen_cells",
         "ops_feature_screen_id_columns", "ops_feature_screen_label",
         "ops_feature_screen_guide", "ops_feature_screen_families",
@@ -2718,6 +2723,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "CellProfiler's default, is about 16 times faster than 1.0, which "
         "sieves every pixel. Only read when granularity is measured. "
         "Default 1.0. Alpha.",
+    "ops_ph_feature_definitions":
+        "(int) - Definitions of the phenotype features, as Measure's "
+        "feature_definitions. 2: corrected entropy, mode, skeleton, "
+        "homogeneity and cytoplasm outside ring. 1: the definitions before "
+        "settings schema 1185. The value is written to every cell row; "
+        "wells with different values are not aggregated together. Settings "
+        "files saved before schema 1185 keep 1. Default 2. Alpha.",
     "ops_ph_profile_outside_rule":
         "(str) - Which pixels the ring of the outside profiling family "
         "keeps. 'object': the cell and cytoplasm rings keep only "

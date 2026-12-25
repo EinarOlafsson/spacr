@@ -89,7 +89,7 @@ _POSITION = re.compile(r'(centroid(_weighted)?-[01]$|bbox-[0-3]$|distance_to_fie
 
 _ONE_CHUNK = 2 ** 31 - 1
 
-_BOOKKEEPING = re.compile(r'(measurement_ndim|n_z|voxel_size)')
+_BOOKKEEPING = re.compile(r'(measurement_ndim|feature_definitions|n_z|voxel_size)')
 
 _DEFAULTS: Dict[str, Any] = {
     'screen_phases': 'import,prep,masks,measure,export,aggregate',

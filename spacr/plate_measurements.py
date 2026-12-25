@@ -1155,9 +1155,11 @@ def _stacked_chunks(plan: MergePlan, table: str, columns: str,
     """
     from . import schema
     from .multi_database import _ALWAYS_KEPT as _PLAN_KEPT
-    from .multi_database import _canonical_columns, _stamped
+    from .multi_database import (_canonical_columns, _refuse_mixed_definitions,
+                                 _stamped)
     from .store_browse import StoreDb
 
+    _refuse_mixed_definitions(plan)
     held = (set(plan.common_columns) | set(_PLAN_KEPT)
             if columns == "common" else None)
     for source in plan.sources:

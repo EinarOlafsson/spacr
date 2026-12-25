@@ -831,6 +831,30 @@ def _qualified_plate(plate: Any, label: str) -> str:
             f"-{schema.escape_filename_component(str(plate))}")
 
 
+def _refuse_mixed_definitions(plan: MergePlan) -> None:
+    """Refuse a merge of rows measured with different feature definitions.
+
+    Checked on the stored tables before a row is read, so a merge that keeps
+    only common columns, and would drop the ``feature_definitions`` column
+    with an older source, is refused too.
+
+    :param plan: the merge plan.
+    :raises MergeRefused: naming the sources, their definitions and the
+        columns that hold different quantities under one name.
+    """
+    from .measurement_schema import (MixedFeatureDefinitionsError,
+                                     require_one_feature_definition)
+    from .utils import _stored_feature_definitions
+
+    held = {source.label: _stored_feature_definitions(source.path, source.table)
+            for source in plan.sources}
+    columns = {column for source in plan.sources for column in source.columns}
+    try:
+        require_one_feature_definition(held, sorted(columns))
+    except MixedFeatureDefinitionsError as error:
+        raise MergeRefused(str(error)) from error
+
+
 def _stamped(frame: pd.DataFrame, source: SourceSummary, plan: MergePlan,
              keep: Optional[set], on_collision: str) -> pd.DataFrame:
     """The rows of one source, as a merged frame carries them.
@@ -943,6 +967,7 @@ def read_merged(paths: Sequence[str],
     if plan.colliding_plates and on_collision == "refuse":
         raise MergeRefused(_collision_message(plan))
 
+    _refuse_mixed_definitions(plan)
     keep = (set(plan.common_columns) | set(_ALWAYS_KEPT)
             if columns == "common" else None)
     dropped = plan.dropped_columns if columns == "common" else ()

@@ -3348,6 +3348,7 @@ def _watch_merge_database(field_db, combined_db, key):
     if os.path.isdir(field_db):
         return _watch_merge_store(field_db, os.path.dirname(combined_db), key)
     quote = _watch_quote
+    _watch_refuse_mixed_definitions(field_db, combined_db)
     os.makedirs(os.path.dirname(combined_db), exist_ok=True)
     connection = sqlite3.connect(combined_db, timeout=30, isolation_level=None)
     try:
@@ -3394,6 +3395,23 @@ def _watch_merge_database(field_db, combined_db, key):
     return True
 
 
+def _watch_refuse_mixed_definitions(field_db, combined_db):
+    """Refuse to append a field measured with other feature definitions than the watch folder's rows.
+
+    :param field_db: the field's ``measurements.db`` path (absent for a store).
+    :param combined_db: the combined ``measurements.db`` path, likewise.
+    :raises spacr.utils.MeasurementUnitsMismatch: when an object table of the
+        combined project holds rows of other definitions.
+    """
+    from . import schema
+    from .utils import (_assert_feature_definitions_compatible,
+                        _stored_feature_definitions)
+
+    for table in schema.CANONICAL_OBJECT_TABLES:
+        for definitions in sorted(_stored_feature_definitions(field_db, table)):
+            _assert_feature_definitions_compatible(combined_db, table, definitions)
+
+
 def _watch_merge_store(field_project, combined, key):
     """Append one field's store tables to the watch folder's store once.
 
@@ -3417,6 +3435,8 @@ def _watch_merge_store(field_project, combined, key):
     done = read(combined_db, 'spacr_watch_fields')
     if len(done) and key in set(done['field'].astype(str)):
         return False
+    _watch_refuse_mixed_definitions(
+        os.path.join(field_project, 'measurements.db'), combined_db)
     with store.open(field_project, verify='none') as opened:
         names = [t for t in tables(os.path.join(field_project, 'measurements.db'))
                  if t != 'spacr_watch_fields']

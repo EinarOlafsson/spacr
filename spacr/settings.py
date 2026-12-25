@@ -39,6 +39,7 @@ FEATURE_SELECTION_MORPHOLOGY = 'morphology'
 
 
 from . import graph_types as _graph_types
+from .measurement_schema import CURRENT_FEATURE_DEFINITIONS
 
 def canonical_feature_selection(value):
     """Return ``channel_of_interest`` in the one form spaCR stores.
@@ -962,6 +963,7 @@ _OVERVIEW_MEASUREMENT_DEFAULTS = {
     'overview_measure_homogeneity': False,
     'overview_measure_fibres': False,
     'cytoskeleton_object_support': True,
+    'feature_definitions': CURRENT_FEATURE_DEFINITIONS,
     'overview_measure_embeddings': False,
     'overview_embedding_backbone': 'resnet18',
     'overview_embedding_size': 224,
@@ -997,6 +999,7 @@ _OVERVIEW_MEASUREMENT_TYPES = {
     'overview_measure_homogeneity': bool,
     'overview_measure_fibres': bool,
     'cytoskeleton_object_support': bool,
+    'feature_definitions': int,
     'overview_measure_embeddings': bool,
     'overview_embedding_backbone': str,
     'overview_embedding_size': int,
@@ -2230,6 +2233,7 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('profile_optional_families', None)
     settings.setdefault('profile_granularity_subsample', 1.0)
     settings.setdefault('profile_outside_rule', 'object')
+    settings.setdefault('feature_definitions', CURRENT_FEATURE_DEFINITIONS)
     settings.setdefault('nucleus_fragment_merge', 'off')
     settings.setdefault('nucleus_fragment_max_gap_px', 2.0)
     settings.setdefault('nucleus_fragment_min_solidity', 0.94)
@@ -2736,7 +2740,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1184
+SETTINGS_SCHEMA_VERSION = 1185
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2863,6 +2867,7 @@ DEFAULT_CHANGES = {
     1182: {'ops_flatfield_final_map': 'sample'},
     1183: {'ops_ph_segment_overlap': False},
     1184: {'extra_nuclei': 'drop'},
+    1185: {'feature_definitions': 1, 'ops_ph_feature_definitions': 1},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3640,6 +3645,13 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1185 is item 1252: ``feature_definitions`` (Measure, Overview)
+    and ``ops_ph_feature_definitions`` are now 2. The entropy, mode,
+    skeleton, homogeneity and cytoplasm outside ring columns hold corrected
+    values under their names
+    (:data:`spacr.measurement_schema.FEATURE_DEFINITION_CHANGES`). Files
+    stamped before keep 1, the values they had.
 
     Version 1184 is item 1214 (G8 in Measure): ``extra_nuclei`` is now
     ``'drop_exclude'``, the OPS rule. A cell with several nuclei keeps one
@@ -6067,6 +6079,7 @@ expected_types = {
     "profile_optional_families": (bool, str, list, type(None)),
     "profile_granularity_subsample": (float, int),
     "profile_outside_rule": str,
+    "feature_definitions": int,
     "nucleus_fragment_merge": str,
     "nucleus_fragment_max_gap_px": (float, int),
     "nucleus_fragment_min_solidity": (float, int),
@@ -7434,6 +7447,7 @@ tooltips = {
     "merge_small_nuclei_px": "(float) - Larger merges bigger pieces: a nucleus smaller than this many pixels is merged into the touching nucleus of the same cell (the one it shares the longest border with), so a cut-off fragment is measured with its nucleus instead of as a nucleus of its own. A piece that touches no nucleus of its cell is kept. The same merge runs in OPS and the large-site preset. 300 recovers most fragments seen at full resolution. Default 0 (off). Alpha.",
     "shared_cell_split": "(str) - 'watershed' splits a cell holding two or more nuclei of at least shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.",
     "shared_cell_split_min_nucleus_px": "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",
+    "feature_definitions": "(int) - Definitions of the measured features. 2: entropy and mode intensity from 8 grey levels between the 1st and 99th percentile of the object; skeleton of the pixels above the local mean; homogeneity of object pixels in four directions; cytoplasm ring outside the whole cell. 1: the definitions before settings schema 1185. The value is written to every measured row, and rows with different values are not merged. Settings files saved before schema 1185 keep 1. Default 2.",
     "profile_granularity_subsample": "(float) - Sieve each field scaled by this factor for the granularity profiling family, as CellProfiler's image sample size. 0.25, CellProfiler's default, is about 16 times faster than 1.0, which sieves every pixel. Only read when granularity is among profile_features. Default 1.0.",
     "funk_object_features": "(bool) - Add the object features of Funk et al. 2022 (optical pooled screens) to every 2-D object: the mass displacement of every channel (the distance from the object's centroid to its intensity-weighted centroid), Pearson's r of every channel pair over the object's pixels (correlation_<a>_<b>), and the form factor (4 pi area / perimeter squared). The OPS setting ops_ph_funk_features gives the same values from the same functions. Mass displacement and form factor are not repeated when profile_features already writes them. Default False.",
     "zernike": "(bool or None) - Zernike moments of each object's shape (zernike_0 to zernike_24), which need the mahotas package (spacr[zernike]). None computes them when mahotas is installed and skips them otherwise, so the same settings file can give different columns on two computers. True always computes them and stops the run when mahotas is missing; False never computes them. The OPS setting ops_ph_zernike is the same switch. Default None.",

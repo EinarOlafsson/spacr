@@ -7462,6 +7462,9 @@ def _read_and_merge_data(
         columns an analysis uses (item 821); None reads every column.
     :raises AcquisitionMetadataConflictError: when two non-null acquisition
         stamps differ under the default policy.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when the
+        rows were measured with different feature definitions and a column
+        they hold differs between them, under the default policy.
     :raises ValueError: when ``acquisition_conflict`` is not a known policy.
     :returns: merged feature frame and the ungrouped object-table frames.
     """
@@ -7593,10 +7596,34 @@ def _read_and_merge_data(
             numeric = _merge_grouped(numeric, grouped_stamp)
         return numeric, non_numeric
 
+    from .schema import CANONICAL_OBJECT_TABLES
+    from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                     frame_feature_definitions,
+                                     require_one_feature_definition)
+
+    def _with_definitions(table, names):
+        """The columns the caller reads, with the definitions column beside them."""
+        chosen = columns(table, names)
+        if (chosen is not None and FEATURE_DEFINITIONS_COLUMN in names
+                and FEATURE_DEFINITIONS_COLUMN not in chosen):
+            chosen = [*chosen, FEATURE_DEFINITIONS_COLUMN]
+            not_asked_for.add(table)
+        return chosen
+
     data_dict = {table: [] for table in tables}
+    definitions = {}
+    measured_columns = set()
+    not_asked_for = set()
 
     for idx, loc in enumerate(locs):
-        db_dfs = _read_db(loc, tables, columns=columns)
+        db_dfs = _read_db(loc, tables,
+                          columns=None if columns is None else _with_definitions)
+        for table, df in zip(tables, db_dfs):
+            if table in CANONICAL_OBJECT_TABLES:
+                definitions[f'{table} of {loc}'] = frame_feature_definitions(df)
+                measured_columns.update(df.columns)
+            if table in not_asked_for:
+                df.drop(columns=FEATURE_DEFINITIONS_COLUMN, inplace=True)
 
         if change_plate:
             for df in db_dfs:
@@ -7605,6 +7632,9 @@ def _read_and_merge_data(
 
         for table, df in zip(tables, db_dfs):
             data_dict[table].append(df)
+
+    if acquisition_conflict == "raise":
+        require_one_feature_definition(definitions, sorted(measured_columns))
 
     for table, dfs in data_dict.items():
         if dfs:

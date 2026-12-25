@@ -115,7 +115,8 @@ AGGREGATION_DEFAULTS: Tuple[str, ...] = ("legacy", "per_feature")
 #: the largest box (a union's box is not the sum of boxes), fractions and
 #: flags are averaged rather than summed, and ``n_<object>`` counts add up.
 PER_FEATURE_AGGREGATION_RULES: Tuple[Tuple[str, str], ...] = (
-    (r"(^|_)(n_z|measurement_ndim|voxel_size_[a-z0-9_]+)$", FIRST),
+    (r"(^|_)(n_z|measurement_ndim|feature_definitions|voxel_size_[a-z0-9_]+)$",
+     FIRST),
     (r"(^|_)orientation$", CIRCMEAN_AXIAL),
     (r"(^|_)area_bbox$", MAX),
     (r"(^|_)(fraction|frac_at_d_\d+|frac_high\d+|frac_low\d+|"
@@ -408,7 +409,8 @@ SUMMARY_METHODS: Tuple[str, ...] = (
 #: column no rule names takes the median and is listed as ``unruled`` in
 #: :func:`summary_aggregation_plan`.
 SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
-    (r"(^|_)(measurement_units|measurement_ndim|n_z|voxel_size_[a-z0-9_]+|"
+    (r"(^|_)(measurement_units|measurement_ndim|feature_definitions|n_z|"
+     r"voxel_size_[a-z0-9_]+|"
      r"measurement_spacing_[xyz])$", "constant",
      "A provenance stamp, not a measurement: it is kept once, and a group "
      "that mixes two values mixes units, so the summary stops."),
@@ -610,9 +612,11 @@ def aggregate_by_feature(frame: pd.DataFrame, by, *,
         orientation gains ``<column>_coherence`` and a count
         ``<column>_sum``. ``attrs['aggregation_plan']`` holds the plan's
         rows (:func:`summary_aggregation_plan`) as a list of dicts.
-    :raises MergeError: when a provenance stamp differs within a group.
+    :raises MergeError: when a provenance stamp differs within a group, or
+        the rows were measured with different feature definitions.
     """
     keys = [by] if isinstance(by, str) else list(by)
+    _refuse_mixed_definitions({"the table": frame})
     chosen = [c for c in (frame.columns if columns is None else columns)
               if c not in keys and c in frame.columns]
     plan = summary_aggregation_plan(frame[chosen], overrides=overrides)
@@ -1172,6 +1176,41 @@ def reconcile_duplicates(frame: pd.DataFrame, suffix: str, *,
 
 
 
+def _refuse_mixed_definitions(frames: Mapping[str, pd.DataFrame]) -> None:
+    """Refuse measured rows that were computed with different feature definitions.
+
+    A table can carry the stamp of several object types
+    (``cell_feature_definitions``, ``nucleus_feature_definitions``); every
+    column that ends in ``feature_definitions`` is read.
+
+    :param frames: the tables to be put together, by name.
+    :raises MergeError: naming the tables, their definitions and the columns
+        that hold different quantities under one name.
+    """
+    from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                     MixedFeatureDefinitionsError,
+                                     feature_definitions_held,
+                                     require_one_feature_definition)
+
+    held: Dict[str, set] = {}
+    columns: List[str] = []
+    for name, frame in frames.items():
+        stamps = [c for c in frame.columns
+                  if str(c).endswith(FEATURE_DEFINITIONS_COLUMN)]
+        if not len(frame):
+            continue
+        columns += [str(c) for c in frame.columns]
+        if not stamps:
+            held[name] = feature_definitions_held([None])
+        for stamp in stamps:
+            held[f"{name}.{stamp}"] = feature_definitions_held(
+                frame[stamp].drop_duplicates().tolist())
+    try:
+        require_one_feature_definition(held, columns)
+    except MixedFeatureDefinitionsError as error:
+        raise MergeError(str(error)) from error
+
+
 def _refuse_mixed_runs(tables: Sequence[str]) -> None:
     """Refuse a merge whose object tables come from different Measure runs.
 
@@ -1225,6 +1264,9 @@ def merge_tables(db_path: str, tables: Sequence[str], *,
     if cached is None or cached[0] != str(Path(db_path).resolve()) or not set(wanted).issubset(cached[1]):
         with _merge_duplicate_sources(db_path, wanted, policy.overrides, standard=True):
             return merge_tables(db_path, tables, policy=policy)
+    _refuse_mixed_definitions({
+        table: _merge_source_frames.get()[1][table] for table in wanted
+        if table in OBJECT_TABLES})
 
     base = _read(db_path, policy.primary)
     keys = _keys_in(base, include_file_name=True)
