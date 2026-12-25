@@ -501,6 +501,29 @@ def _inference_contract_check(metadata, *, image_size, stats, on_mismatch):
     return _check_preprocessing(metadata, observed, on_mismatch=on_mismatch)
 
 
+def _own_result_file(path, src):
+    """``path``, or a name of its own when that file holds another folder's scores.
+
+    :param path: the dated result CSV beside the model.
+    :param src: the folder being scored.
+    :returns: the first of ``path``, ``<stem>_<folder>_test_result.csv``,
+        ``<stem>_<folder>_2_test_result.csv``, ... that does not exist or
+        already holds scores of ``src``.
+    """
+    folder = os.path.abspath(os.fspath(src))
+    ending = '_test_result.csv'
+    named = f'{path.removesuffix(ending)}_{os.path.basename(folder)}'
+    candidate, number = path, 1
+    while os.path.exists(candidate):
+        held = pd.read_csv(candidate, nrows=1).get('path')
+        if held is not None and len(held) and (
+                os.path.dirname(os.path.abspath(str(held.iloc[0]))) == folder):
+            break
+        candidate = f'{named}{ending}' if number == 1 else f'{named}_{number}{ending}'
+        number += 1
+    return candidate
+
+
 def apply_model(src, model_path, image_size=224, batch_size=64, normalize=True,
                 n_jobs=10, input_statistics='symmetric', *, tta_enabled=False,
                 tta_rotations=False, tta_horizontal_flip=False, tta_vertical_flip=False,
@@ -606,6 +629,7 @@ def apply_model(src, model_path, image_size=224, batch_size=64, normalize=True,
                              pin_memory=(device.type == "cuda"))
     
     result_loc = os.path.splitext(model_path)[0]+datetime.date.today().strftime('%y%m%d')+'_'+os.path.splitext(model_path)[1]+'_test_result.csv'
+    result_loc = _own_result_file(result_loc, src)
     print(f'Results wil be saved in: {result_loc}')
     
     prediction_pos_probs = []
