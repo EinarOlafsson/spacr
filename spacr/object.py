@@ -1989,7 +1989,7 @@ def _mask_calibration_setup(resident, settings, masks_dir, filename):
         if view.get('organelle_method') != 'cellpose':
             continue
         model = _organelle_model_setup(view, role)
-        folder = os.path.join(os.path.dirname(os.fspath(masks_dir)), 'cell_mask_stack')
+        folder = os.path.join(os.fspath(masks_dir), 'cell_mask_stack')
         folder = (folder if view.get('organelle_mask_within_cells')
                   and _mask_folder_exists(folder) else None)
         images = _organelle_input_batch(
@@ -3158,7 +3158,7 @@ def generate_organelle_masks_sam(src, settings, object_type):
 
     cell_mask_folder = None
     if settings.get('organelle_mask_within_cells', False):
-        candidate = os.path.join(_layout_project(src), 'cell_mask_stack')
+        candidate = os.path.join(src, 'cell_mask_stack')
         if _mask_folder_exists(candidate):
             cell_mask_folder = candidate
             print(f'Per-cell masking enabled, using cell masks from {candidate}')
@@ -3373,7 +3373,10 @@ def _preprocess_batch(img_batch, settings):
 
 
 def _apply_cell_mask(img_batch, batch_filenames, cell_mask_folder):
-    """Zero out pixels outside cell boundaries for per-cell organelle detection."""
+    """Zero out pixels outside cell boundaries for per-cell organelle detection.
+
+    A field without a cell mask is named in a warning and segmented whole.
+    """
     out = img_batch.copy()
     for idx, fn in enumerate(batch_filenames):
         cell_mask_path = os.path.join(cell_mask_folder, fn)
@@ -3385,6 +3388,9 @@ def _apply_cell_mask(img_batch, batch_filenames, cell_mask_folder):
             if _mask_exists(cell_mask_path_npy):
                 cell_mask = _read_mask(cell_mask_path_npy)
                 out[idx][cell_mask == 0] = 0
+            else:
+                print(f'Warning: {fn} has no cell mask in {cell_mask_folder}; its '
+                      f'organelles are segmented over the whole field.')
     return out
 
 

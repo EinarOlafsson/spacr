@@ -103,6 +103,17 @@ def test_kept_masks_are_found_in_both_layouts(tmp_path, segmented, layout):
         "cell_mask_stack", "nucleus_mask_stack"]
 
 
+def test_organelles_stay_inside_the_cells_when_asked(tmp_path, segmented):
+    from scipy.ndimage import binary_dilation
+
+    plate = _plate(tmp_path / "plate1")
+    _run(plate, organelle_channel=1, organelle_method="otsu",
+         organelle_morphology="irregular", organelle_mask_within_cells=True, cell_diameter=12)
+    for field in merged_field_arrays(plate).values():
+        cells, organelles = field[..., 2] > 0, field[..., 4] > 0
+        assert organelles.any() and not (organelles & ~binary_dilation(cells)).any()
+
+
 def test_masks_left_by_an_earlier_role_do_not_drop_new_fields(tmp_path, segmented, capsys):
     plate = _plate(tmp_path / "plate1", fields=(1, 2))
     _run(plate, pathogen_channel=1, keep_intermediate=True, output_layout="v1")

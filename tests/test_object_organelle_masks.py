@@ -110,8 +110,8 @@ def _run_case(tmp_path, case_id, monkeypatch, capsys, case):
         out_dir.mkdir(parents=True, exist_ok=True)
         np.save(out_dir / fn, np.full((64, 64), value, dtype=np.uint16))
     if "cell_mask" in case:
-        (root / "cell_mask_stack").mkdir(parents=True)
-        np.save(root / "cell_mask_stack" / "f1.npy", case["cell_mask"])
+        (src / "cell_mask_stack").mkdir(parents=True)
+        np.save(src / "cell_mask_stack" / "f1.npy", case["cell_mask"])
     log = []
     capsys.readouterr()
     with monkeypatch.context() as mp:
