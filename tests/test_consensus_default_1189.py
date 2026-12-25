@@ -26,7 +26,8 @@ def test_default_is_on_for_a_new_stamp():
 def test_files_stamped_before_1160_keep_the_single_run_sweep():
     assert S.SETTINGS_SCHEMA_VERSION >= 1160
     assert S.DEFAULT_CHANGES[1160] == {"ops_consensus_enabled": False}
-    assert max(k for k in S.DEFAULT_CHANGES if k not in (1160, 1161, 1162, 1163, 1164, 1165, 1166, 1168, 1169, 1170, 1171, 1172, 1173, 1174, 1175, 1176, 1177, 1179, 1181, 1182, 1183)) < 1160
+    assert [version for version, row in S.DEFAULT_CHANGES.items()
+            if "ops_consensus_enabled" in row] == [1160]
     for version in (1159, 0):
         old = {"plate": "P1"}
         S._fold_older_defaults(old, version)

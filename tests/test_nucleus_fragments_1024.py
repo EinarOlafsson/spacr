@@ -588,9 +588,10 @@ def test_settings_registered_off_with_schema_row():
     assert tuple(measure._NUCLEUS_PAIRING_DEFAULTS)[:len(NAMES)] == NAMES
     measure_defaults = get_measure_crop_settings({})
     for name, default in measure._NUCLEUS_PAIRING_DEFAULTS.items():
+        if name == "extra_nuclei":  # items 1214 and 1214b
+            default = "drop_exclude"
         assert measure_defaults[name] == default
-        assert OPS_DEFAULTS["ops_ph_" + name] == (
-            "drop_exclude" if name == "extra_nuclei" else default)  # item 1214
+        assert OPS_DEFAULTS["ops_ph_" + name] == default
         tip = OPS_TOOLTIPS["ops_ph_" + name]
         assert len(tip) <= 600 and tip.endswith("Alpha.") and "Default" in tip
     assert len(ALPHA_FEATURES[1024]["settings"]) == 2 * len(NAMES)
