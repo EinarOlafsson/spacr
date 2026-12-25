@@ -6231,6 +6231,41 @@ def _assembly_inputs(docs: Mapping[str, str], languages: Iterable[str]) -> str:
     return digest.hexdigest()
 
 
+#: Resident memory of one assembly worker, measured at about 1.3 GiB.
+_ASSEMBLY_WORKER_BYTES = int(1.5 * 2**30)
+
+
+def _assembly_jobs_that_fit() -> int:
+    """The assembly workers that fit in the memory this process may use.
+
+    The smaller of the free memory and the memory limit of the process's cgroup,
+    each worker taking :data:`_ASSEMBLY_WORKER_BYTES`. Nine workers started
+    under a 6 GiB limit were killed one by one, so which locales failed changed
+    from run to run.
+
+    :returns: at least 1.
+    """
+    limits = []
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                limits.append(int(line.split()[1]) * 1024)
+        group = next(line.split(":", 2)[2].strip() for line in
+                     Path("/proc/self/cgroup").read_text(encoding="utf-8").splitlines() if line.startswith("0::"))
+        folder = Path("/sys/fs/cgroup") / group.lstrip("/")
+        while folder != folder.parent and str(folder).startswith("/sys/fs/cgroup"):
+            limit = folder / "memory.max"
+            if limit.is_file():
+                text = limit.read_text(encoding="utf-8").strip()
+                if text.isdigit():
+                    used = int((folder / "memory.current").read_text(encoding="utf-8").strip())
+                    limits.append(int(text) - used)
+            folder = folder.parent
+    except (OSError, StopIteration, ValueError):
+        pass
+    return max(1, int(min(limits) * 0.8) // _ASSEMBLY_WORKER_BYTES) if limits else 1
+
+
 def assemble_api_catalogs(
     languages: Iterable[str] = tuple(MODEL_SPECS), docs: Mapping[str, str] | None = None,
     *, jobs: int | None = None, if_stale: bool = False,
@@ -6272,6 +6307,7 @@ def assemble_api_catalogs(
     media.fetch(API_MEMORY_GROUP, ROOT)
     if jobs is None:
         jobs = min(len(languages), os.cpu_count() or 1) if sys.platform.startswith("linux") else 1
+        jobs = max(1, min(jobs, _assembly_jobs_that_fit()))
     work = [(docs, language) for language in languages]
     if jobs > 1:
         import multiprocessing
