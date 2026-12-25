@@ -146,3 +146,37 @@ def test_rebuild_a_finished_plate_with_symlinked_fields(built, tmp_path):
 
 
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
+
+
+def _done_path(crop_root):
+    return class_dir(crop_root, fixture.PLATE, "A1", "cell") / "CROPS_DONE.json"
+
+
+def _drop_one_link(root):
+    """ops_merge loses the link of one cropped cell, as a re-merge after a re-placement does."""
+    from spacr.ops_store import read_table, write_table
+
+    db = str(root / "run" / "measurements.db")
+    merge = read_table(db, "ops_merge")
+    linked = merge[merge["object_id"].notna()]
+    write_table(db, "ops_merge", merge.drop(index=linked.index[0]), if_exists="replace")
+
+
+@pytest.mark.parametrize("record", ["selection_sha256", "older_record"])
+def test_a_resume_cuts_again_when_the_links_changed_since_the_cut(built, record):
+    """Item 1239: the done record is tied to the cells, ownership and links it was cut from."""
+    import json
+
+    root, settings, crop_root, rows, pixels = built
+    done = json.loads(_done_path(crop_root).read_text())
+    if record == "older_record":
+        done.pop("selection_sha256", None)
+        _done_path(crop_root).write_text(json.dumps(done))
+    report = ops_engine.run_ops(settings, phases=("ph_crops",))
+    assert report["ph_crops"]["wells"]["A1"].get("resumed")
+    _drop_one_link(root)
+    report = ops_engine.run_ops(settings, phases=("ph_crops",))
+    assert not report["ph_crops"]["wells"]["A1"].get("resumed")
+    assert len(_rows(root)) == 7
+    if record == "selection_sha256":
+        assert "selection_sha256" in json.loads(_done_path(crop_root).read_text())

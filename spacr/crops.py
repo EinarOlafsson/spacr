@@ -4892,6 +4892,111 @@ def _cut_identity(index_store: str, plate: str, well: str,
             "index_sha256": digest}
 
 
+def _crop_selection(destination: str, db: str, plate: str, well: str,
+                    settings: Mapping[str, Any], tables, links, sites_wanted,
+                    sampled: bool, design_path, fraction: float):
+    """The cells a cut of one well crops and why: its owned cells, links and sampling (item 1239).
+
+    :returns: ``(cells, left_out, chosen)``: the owned cells (``site``,
+        ``label``), the counts :func:`spacr.ops_engine._ph_owned_cells` left
+        out, and ``{site: {label: (reason, object_id)}}``.
+    """
+    import pandas as pd
+
+    from . import ops_engine as oe
+
+    cells = oe._ph_read_cell_parts(oe._ph_cell_parts(destination, well),
+                                   ["site", "label"], sites=sites_wanted)
+    stored = oe._ph_store_owned_cells(tables, plate, well)
+    left_out: Dict[str, int] = {}
+    if stored is None:
+        owned = oe._ph_owned_cells(destination, well, cells, settings,
+                                   counts=left_out, sites=sites_wanted)
+    else:
+        owned = pd.MultiIndex.from_frame(cells[["site", "label"]]).isin(
+            pd.MultiIndex.from_frame(stored[["site", "label"]]))
+    cells = cells[owned]
+    link = (links[links["well"].astype(str) == str(well)]
+            if links is not None else pd.DataFrame(
+                columns=["site", "label", "object_id"]))
+    object_of = {(int(s), int(l)): int(o) for s, l, o in
+                 zip(link["site"], link["label"], link["object_id"])}
+    targets = None
+    if sampled:
+        if settings.get("ops_genotype_table"):
+            called = oe._ph_genotype_table(str(settings["ops_genotype_table"]),
+                                           plate, [well])
+        else:
+            called = oe._well_rows(db, "ops_barcodes", plate, well)
+            called = (called[["object_id", "mapped_guide"]]
+                      if called is not None else
+                      pd.DataFrame(columns=["object_id", "mapped_guide"]))
+        guides = called["mapped_guide"].dropna().astype(str)
+        guides = guides[guides != ""]
+        length = int(guides.str.len().mode().iloc[0]) if len(guides) else 11
+        design = oe._ph_design(str(design_path), length)[0]
+        targets = oe._ph_crop_targets(plate, well, called, design, settings)
+    chosen: Dict[int, Dict[int, Tuple[str, Any]]] = {}
+    for site, label in zip(cells["site"].astype(int),
+                           cells["label"].astype(int)):
+        if sites_wanted is not None and site not in sites_wanted:
+            continue
+        object_id = object_of.get((site, label))
+        reason = None
+        if object_id is not None:
+            if targets is None:
+                reason = "linked"
+            elif object_id in targets:
+                reason = targets[object_id]
+        if reason is None and fraction > 0 and oe._ph_hash_fraction(
+                plate, well, site, label) < fraction:
+            reason = "random"
+        if reason is not None:
+            chosen.setdefault(site, {})[label] = (reason, object_id)
+    return cells, left_out, chosen
+
+
+def _selection_digest(chosen: Mapping[int, Mapping[int, Tuple[str, Any]]]) -> str:
+    """The SHA-256 of a cut's selection: every ``(site, label, reason, object_id)``, sorted."""
+    rows = sorted((int(site), int(label), str(reason), -1 if o is None else int(o))
+                  for site, labels in chosen.items()
+                  for label, (reason, o) in labels.items())
+    return hashlib.sha256(json.dumps(rows).encode("utf-8")).hexdigest()
+
+
+def _selection_changed(done: Mapping[str, Any], chosen, index_store: str, plate: str,
+                       well: str) -> bool:
+    """Whether the cells a cut would crop now are not the cells a well's done record was cut from (item 1239).
+
+    A done record carries ``selection_sha256`` (:func:`_selection_digest`)
+    since item 1239 and is compared by it. An older record is compared by
+    its ``crop_index`` rows: a row whose cell is no longer chosen, with the
+    same reason and ``object_id``, or a chosen cell of a field the index
+    holds that has no row, means the cells, the ownership or the links
+    changed since the cut (a re-merge, a re-own, a re-placed field), and the
+    well is cut again. Without the rows (a ``tiff-tar`` cut) it is not
+    changed.
+    """
+    recorded = done.get("selection_sha256")
+    if recorded is not None:
+        return recorded != _selection_digest(chosen)
+    from .crop_store import _well_index_frame
+
+    rows = _well_index_frame(index_store, plate, well, "cell")
+    if rows is None or not len(rows) or not {"site", "label", "reason"} <= set(rows.columns):
+        return False
+    want = {(int(site), int(label), str(reason), -1 if o is None else int(o))
+            for site, labels in chosen.items() for label, (reason, o) in labels.items()}
+    objects = (rows["object_id"] if "object_id" in rows.columns
+               else [None] * len(rows))
+    have = {(int(site), int(label), str(reason),
+             -1 if o is None or o != o else int(o))
+            for site, label, reason, o in zip(rows["site"], rows["label"], rows["reason"],
+                                              objects)}
+    sites = {key[0] for key in have}
+    return bool(have - want) or any(key[0] in sites and key not in have for key in want)
+
+
 def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                       wells: Optional[Sequence[str]] = None,
                       fields: Optional[Iterable[int]] = None,
@@ -5004,8 +5109,6 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     import multiprocessing
     from collections import Counter
 
-    import pandas as pd
-
     from . import ops_engine as oe
     from .ports import run_db_path
     from .qt.i18n import tr
@@ -5106,6 +5209,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
 
             done_path = str(class_dir(root, plate, well, "cell") / "CROPS_DONE.json")
             native_commit = oe._ph_crop_commit(root, plate, well, rows=False)
+        selection = None
         if os.path.isfile(done_path) and not rebuild:
             with open(done_path, encoding="utf-8") as handle:
                 done = json.load(handle)
@@ -5114,9 +5218,20 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                         native_commit is not None
                         and native_commit["n_rows"] == done.get("crops")
                         and _crops_intact(root, plate, well, index_store, done)))):
-                report["wells"][well] = {"resumed": True,
-                                         "crops": done.get("crops")}
-                continue
+                changed = False
+                if os.path.isfile(oe._ph_cells_path(destination, well)):
+                    selection = _crop_selection(destination, db, plate, well, settings,
+                                                tables, links, sites_wanted, sampled,
+                                                design_path, fraction)
+                    changed = _selection_changed(done, selection[2], index_store,
+                                                 plate, well)
+                if not changed:
+                    report["wells"][well] = {"resumed": True,
+                                             "crops": done.get("crops")}
+                    continue
+                oe._say(tr("{plate} {well}: the cells, ownership or links changed since "
+                           "the crops were cut; the well is cut again", plate=plate,
+                           well=well))
         try:
             cell_path = resolve_well_path(
                 destination, well, oe._ph_cells_path(destination, well),
@@ -5137,55 +5252,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         if not os.path.isfile(cell_path) or not files:
             report["wells"][well] = {"skipped": "no cell table or no tiles"}
             continue
-        cells = oe._ph_read_cell_parts(oe._ph_cell_parts(destination, well),
-                                       ["site", "label"], sites=sites_wanted)
+        if selection is None:
+            selection = _crop_selection(destination, db, plate, well, settings, tables,
+                                        links, sites_wanted, sampled, design_path,
+                                        fraction)
+        cells, left_out, chosen = selection
         rescued_sites = oe._ph_rescued_sites(destination, well)
-        stored = oe._ph_store_owned_cells(tables, plate, well)
-        left_out: Dict[str, int] = {}
-        if stored is None:
-            owned = oe._ph_owned_cells(destination, well, cells, settings,
-                                       counts=left_out, sites=sites_wanted)
-        else:
-            owned = pd.MultiIndex.from_frame(cells[["site", "label"]]).isin(
-                pd.MultiIndex.from_frame(stored[["site", "label"]]))
-        cells = cells[owned]
-        link = (links[links["well"].astype(str) == str(well)]
-                if links is not None else pd.DataFrame(
-                    columns=["site", "label", "object_id"]))
-        object_of = {(int(s), int(l)): int(o) for s, l, o in
-                     zip(link["site"], link["label"], link["object_id"])}
-        targets = None
-        if sampled:
-            if settings.get("ops_genotype_table"):
-                called = oe._ph_genotype_table(str(settings["ops_genotype_table"]),
-                                               plate, [well])
-            else:
-                called = oe._well_rows(db, "ops_barcodes", plate, well)
-                called = (called[["object_id", "mapped_guide"]]
-                          if called is not None else
-                          pd.DataFrame(columns=["object_id", "mapped_guide"]))
-            guides = called["mapped_guide"].dropna().astype(str)
-            guides = guides[guides != ""]
-            length = int(guides.str.len().mode().iloc[0]) if len(guides) else 11
-            design = oe._ph_design(str(design_path), length)[0]
-            targets = oe._ph_crop_targets(plate, well, called, design, settings)
-        chosen: Dict[int, Dict[int, Tuple[str, Any]]] = {}
-        for site, label in zip(cells["site"].astype(int),
-                               cells["label"].astype(int)):
-            if sites_wanted is not None and site not in sites_wanted:
-                continue
-            object_id = object_of.get((site, label))
-            reason = None
-            if object_id is not None:
-                if targets is None:
-                    reason = "linked"
-                elif object_id in targets:
-                    reason = targets[object_id]
-            if reason is None and fraction > 0 and oe._ph_hash_fraction(
-                    plate, well, site, label) < fraction:
-                reason = "random"
-            if reason is not None:
-                chosen.setdefault(site, {})[label] = (reason, object_id)
         secondary = oe._ph_field_reads(db, plate, well, settings, files)
         mask_paths = oe._ph_mask_paths(destination, plate, well, settings)
         if phenotype_index is None:
@@ -5291,6 +5363,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         if uncut:
             well_report["uncut_cells"] = int(sum(uncut.values()))
             well_report["uncut_fields"] = sorted(uncut)
+        well_report["selection_sha256"] = _selection_digest(chosen)
         if crop_format == "ome-zarr":
             well_report.update(_cut_identity(index_store, plate, well, options))
         oe._atomic_json(done_path, {"options": options, **well_report,
