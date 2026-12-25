@@ -18163,6 +18163,41 @@ def _add_original_filename_columns(db_path, src, *, report=print):
     return done
 
 
+def _fields_of_another_rescale(db_path, plates):
+    """Measured fields whose plate now has another intensity factor.
+
+    Every field of a plate is measured with one factor, taken from the
+    largest intensity of the plate. Fields added before a resume can raise
+    it, and the fields measured before then have to be measured again.
+
+    :param db_path: the project's measurements folder; only a store
+        project, whose compaction replaces a field's rows, gives any.
+    :param plates: ``{plate: largest intensity}`` of this run's plan.
+    :returns: the fields' stems.
+    """
+    from .measurement_store import read, store_native
+
+    if not store_native(db_path):
+        return set()
+    frame = read(db_path, 'intensity_rescale')
+    if not {'file_name', 'plateID', 'rescale_factor', 'rescale_scope'} <= set(frame.columns):
+        return set()
+    changed = set()
+    for name, plate, factor, scope in zip(
+            frame['file_name'], frame['plateID'], frame['rescale_factor'],
+            frame['rescale_scope']):
+        top = plates.get(str(plate))
+        if scope not in ('plate', 'identity') or top is None:
+            continue
+        wanted = 65535.0 / float(top) if float(top) > 65535.0 else 1.0
+        if not np.isclose(float(factor), wanted, rtol=1e-9, atol=0.0):
+            changed.add(str(name))
+    if changed:
+        print(f'[measure] {len(changed)} measured field(s) are measured again: '
+              f'their plate has another intensity rescaling factor now.')
+    return changed
+
+
 def _measurement_archive_tables(connection, settings):
     """Select one coherent previous population without moving source provenance."""
     from .resume import MEASURE_OWNED_TABLES
@@ -18825,7 +18860,11 @@ def measure_crop(settings):
                                   for plate, entry in
                                   calibration['plates'].items()))
                 if resume_plan is not None:
-                    files = resume_plan.filter_files(files)
+                    pending = set(resume_plan.filter_files(files))
+                    rescaled = _fields_of_another_rescale(
+                        _measurements_dir, settings[PLAN_SETTINGS_KEY]['plates'])
+                    files = [name for name in files if name in pending
+                             or os.path.splitext(name)[0] in rescaled]
                 crop_format = _crop_image_format(settings)
                 if crop_format != 'png':
                     from .crop_store import open_measure_sink
