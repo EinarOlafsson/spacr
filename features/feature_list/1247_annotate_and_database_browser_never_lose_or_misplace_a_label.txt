@@ -1,0 +1,41 @@
+1247: Annotate and the Database Browser never lose, misplace or silently replace a label
+
+Lifecycle: new
+Status: fixed on branch ws-1647-annotate-review (train 1647), not landed
+Owner: WS train 1647
+Related: 512 (judgements), 610 (Suggest), 1017 (merge), 1099 (crop sets), 1148 (crop keys), 1211 (withdrawn labels)
+
+Request (spacr master, 2026-12-25): independent review of Annotate and the Database Browser. A label must
+land on the crop shown on screen after sorting, filtering or paging; two windows or a running job must not
+silently overwrite each other; a failed save must be shown.
+
+Tests: tests/qt/test_annotate_browser_review_1247.py; every test fails on nightly 2a4be09b71.
+
+Fixed, Annotate:
+- The class and count questions keep the crops they were asked about when the page is reloaded behind them.
+- A page shows labels handed to the writer but not yet committed; a filtered page keeps its labels.
+- Labels of a failed save are kept (also those queued meanwhile, and crop-set judgements), tried again at the
+  next page turn, and block opening another source, set or column until saved.
+- A label whose crop is no longer in the table, and a label that replaced one saved by another window, are
+  counted in the status line.
+- Changing the annotation column saves pending judgements and round provenance under the old column.
+- Auto-annotate: an unknown measurement is refused (it matched every crop), >= and <= include the bound, and
+  editing the values or rules withdraws the preview.
+- The queue, measurement filter, routed requests, auto-annotate and model rounds read the open png_list_N.
+- Opening another set drops the pinned rows and judgements of the first, and adds a missing label column.
+- A threshold move is refused when the round came from another source, table or column.
+- Crop sets: the last crop is kept when sorted or blinded; two windows annotate one set without undoing each
+  other (lock file .spacr-crop-sets.lock).
+- Store projects: pages keep the stored order while labels are added.
+
+Fixed, Database Browser:
+- Rows that share a sort key (several crops of one object, tables stored without a sort order) are all paged;
+  this also covers stack merges, which page the same way.
+- <table>_labeled lists its rows (it was empty) and follows new edits after a reload.
+- An edit of a crop row, of one time point or of a <table>_labeled row reaches that row; one that reaches no
+  row is refused. Typing the measured value again undoes an edit.
+- = and != on a text column compare text, so fieldID = 01 finds 01.
+
+Decisions left to the maintainer:
+- A crop set stores labels in one column, annotate, whatever annotation column is set.
+- A base store table keeps showing measured values after an edit; the edited ones are in <table>_labeled.

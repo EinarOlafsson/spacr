@@ -1200,7 +1200,52 @@ def _apply_threshold(df, column: str, threshold: float, direction: str):
         return df[df[column] > float(threshold)]
     if direction == "lower":
         return df[df[column] < float(threshold)]
+    if direction == "at_least":
+        return df[df[column] >= float(threshold)]
+    if direction == "at_most":
+        return df[df[column] <= float(threshold)]
     return df
+
+
+def _measured_crops(db_path: str, table: str, annotation_column: str = ""):
+    """The rows of one crop table beside the measurements of their objects.
+
+    :param db_path: the measurements database.
+    :param table: the crop table that is open. ``png_list`` comes with the
+        measurement join itself; another ``png_list_N`` replaces it on
+        ``prcfo``, so its own paths and labels are the ones returned.
+    :param annotation_column: the label column, taken from ``table``.
+    :returns: the joined frame.
+    :raises ValueError: when ``table`` has no ``prcfo`` to join on.
+    """
+    from spacr.io import _read_and_join_tables, _read_db
+
+    if table == "ssCell_Crops":
+        from spacr.tabular import read_database
+        return read_database(db_path, table, canonicalise=False, report=None,
+                             migrate=False, read_only=True)[0]
+    df = _read_and_join_tables(db_path)
+    if table == DEFAULT_PNG_TABLE and "png_path" in df.columns:
+        return df
+    if "prcfo" not in df.columns and df.index.name == "prcfo":
+        df = df.reset_index()
+    crops = _read_db(db_path, tables=[table])[0]
+    if "prcfo" not in crops.columns and crops.index.name == "prcfo":
+        crops = crops.reset_index()
+    if table == DEFAULT_PNG_TABLE:
+        if "prcfo" in df.columns and "prcfo" in crops.columns:
+            df = df.merge(crops[["prcfo", "png_path"]], on="prcfo",
+                          how="left", suffixes=("", "_dup"),
+                          validate="one_to_one")
+        return df
+    if "prcfo" not in df.columns or "prcfo" not in crops.columns:
+        raise ValueError(
+            f"{table} has no prcfo column, so its crops cannot be matched to "
+            f"measurements")
+    own = [c for c in ("png_path", annotation_column) if c in crops.columns]
+    df = df.drop(columns=[c for c in ("png_path", annotation_column)
+                          if c in df.columns]).drop_duplicates("prcfo")
+    return crops[["prcfo", *own]].merge(df, on="prcfo", how="inner")
 
 
 def fetch_filtered_paths(
@@ -1237,26 +1282,8 @@ def fetch_filtered_paths(
     if not _measurements_exist(db_path) or not measurements or not thresholds:
         return []
     where, params = _annotation_filter(image_type, table)
-    from spacr.io import _read_and_join_tables, _read_db
     identity = _annotation_identity(table)
-    if table == "ssCell_Crops":
-        from spacr.tabular import read_database
-        df = read_database(db_path, table, canonicalise=False, report=None,
-                           migrate=False, read_only=True)[0]
-    else:
-        df = _read_and_join_tables(db_path)
-    if table != "ssCell_Crops" and "png_path" not in df.columns:
-        png_df = _read_db(db_path, tables=["png_list"])[0]
-        if "prcfo" not in df.columns and df.index.name == "prcfo":
-            df = df.reset_index()
-        if "prcfo" not in png_df.columns and png_df.index.name == "prcfo":
-            png_df = png_df.reset_index()
-        if "prcfo" in df.columns and "prcfo" in png_df.columns:
-            df = df.merge(
-                png_df[["prcfo", "png_path"]],
-                on="prcfo", how="left", suffixes=("", "_dup"),
-                validate="one_to_one",
-            )
+    df = _measured_crops(db_path, table, annotation_column)
     if annotation_column not in df.columns:
         df[annotation_column] = None
     if len(thresholds) == 1 and len(measurements) > 1:
@@ -1363,7 +1390,8 @@ def paths_by_metadata(db_path: str, column: str,
 
 
 def paths_by_measurements(db_path: str, annotation_column: str,
-                          rules: Sequence[Mapping[str, Any]]) -> List[str]:
+                          rules: Sequence[Mapping[str, Any]],
+                          *, table: str = DEFAULT_PNG_TABLE) -> List[str]:
     """png_paths satisfying EVERY ``{column, threshold, direction}`` rule.
 
     The rules are combined with AND by :func:`fetch_filtered_paths`, the
@@ -1388,15 +1416,26 @@ def paths_by_measurements(db_path: str, annotation_column: str,
             raise ValueError(
                 f"every measurement rule needs a column and a threshold: "
                 f"{dict(rule)!r}")
-        if direction not in ("higher", "lower"):
+        if direction not in ("higher", "lower", "at_least", "at_most"):
             raise ValueError(
                 f"direction must be 'higher' or 'lower', got {direction!r}")
         columns.append(str(column))
         thresholds.append(float(threshold))
         directions.append(direction)
-    rows = fetch_filtered_paths(
-        db_path, annotation_column, columns, thresholds, directions)
-    return [path for path, _ in rows]
+    if not _measurements_exist(db_path):
+        return []
+    frame = _measured_crops(db_path, table, annotation_column)
+    unknown = [c for c in columns if c not in frame.columns]
+    if unknown:
+        raise ValueError(
+            f"no measurement named {', '.join(map(repr, unknown))} in this "
+            f"database")
+    for column, threshold, direction in zip(columns, thresholds, directions):
+        frame = _apply_threshold(frame, column, threshold, direction)
+    identity = _annotation_identity(table)
+    if identity not in frame.columns:
+        return []
+    return frame[identity].dropna().tolist()
 
 
 def gate_paths(db_path: str, gates: Sequence[Any], *,
@@ -1414,25 +1453,10 @@ def gate_paths(db_path: str, gates: Sequence[Any], *,
     """
     if not gates:
         return []
-    from spacr.io import _read_and_join_tables, _read_db
     from .widgets.gate_spec import GateClause
 
     identity = _annotation_identity(table)
-    if table == "ssCell_Crops":
-        from spacr.tabular import read_database
-        frame = read_database(db_path, table, canonicalise=False, report=None,
-                              migrate=False, read_only=True)[0]
-    else:
-        frame = _read_and_join_tables(db_path)
-    if table != "ssCell_Crops" and "png_path" not in frame.columns:
-        png_df = _read_db(db_path, tables=["png_list"])[0]
-        if "prcfo" not in frame.columns and frame.index.name == "prcfo":
-            frame = frame.reset_index()
-        if "prcfo" not in png_df.columns and png_df.index.name == "prcfo":
-            png_df = png_df.reset_index()
-        if "prcfo" in frame.columns and "prcfo" in png_df.columns:
-            frame = frame.merge(png_df[["prcfo", "png_path"]], on="prcfo",
-                                how="left", validate="one_to_one")
+    frame = _measured_crops(db_path, table)
     if identity not in frame.columns:
         return []
     keep = GateClause(tuple(gates)).mask(frame)
@@ -1607,6 +1631,11 @@ class SaveWorker:
         self._last_error: Optional[str] = None
         self._failed_batch: Optional[dict] = None
         self._failed_extra: Dict[str, dict] = {}
+        self._seen: Dict[str, Optional[int]] = {}
+        #: Labels whose crop is no longer in the table: nothing was written.
+        self._unmatched = 0
+        #: Labels another window had saved that this writer has overwritten.
+        self._replaced = 0
         self._lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
 
@@ -1673,10 +1702,104 @@ class SaveWorker:
                 self._failed_batch.update(batch)
                 return
             self._pending_batches += 1
-        if other is not None:
-            self._q.put((other, dict(batch)))
-        else:
-            self._q.put(dict(batch))
+            self._q.put(dict(batch) if other is None else (other, dict(batch)))
+
+    def _expect(self, seen: Mapping[str, Optional[int]]) -> None:
+        """Say which stored labels the user was shown before changing them.
+
+        :param seen: ``{identity: label}``; a label another window saved
+            since then is counted in ``_replaced`` when it is overwritten.
+        """
+        with self._lock:
+            self._seen.update(seen)
+
+    def _take_unsaved(self) -> Dict[Optional[str], dict]:
+        """Hand over every batch this stopped writer still holds.
+
+        :returns: ``{column: {identity: value}}``; None stands for the
+            annotation column. Empty when everything was committed.
+        """
+        if self.is_alive:
+            return {}
+        pending: dict = {}
+        others: Dict[str, dict] = {}
+        with self._lock:
+            self._drain_into(pending, others)
+            pending.update(self._failed_batch or {})
+            for name, batch in self._failed_extra.items():
+                others.setdefault(name, {}).update(batch)
+            self._failed_batch, self._failed_extra = None, {}
+            self._pending_batches = 0
+        out: Dict[Optional[str], dict] = {None: pending, **others}
+        return {name: batch for name, batch in out.items() if batch}
+
+    def _drain_into(self, pending: dict, others: Dict[str, dict]) -> int:
+        """Move the batches still queued into ``pending`` and ``others``.
+
+        :returns: how many batches there were.
+        """
+        moved = 0
+        while True:
+            try:
+                item = self._q.get_nowait()
+            except queue.Empty:
+                return moved
+            if item is not self._SENTINEL:
+                self._absorb(item, pending, others)
+                moved += 1
+            self._q.task_done()
+
+    def _keep_unsaved(self, exc: BaseException, pending: dict,
+                      others: Dict[str, dict], remedy: str) -> None:
+        """Record a failed save and keep its batches, with those queued since.
+
+        :param exc: what stopped the save.
+        :param pending: the annotation column's batch.
+        :param others: the other columns' batches by name.
+        :param remedy: the sentence that ends the message.
+        """
+        with self._lock:
+            self._last_error = f"{type(exc).__name__}: {exc}. {remedy}"
+            self._pending_batches -= self._drain_into(pending, others)
+            self._failed_batch = pending
+            for name, batch in others.items():
+                self._failed_extra.setdefault(name, {}).update(batch)
+
+    def _count_replaced(self, pending: dict, identity: str) -> int:
+        """How many labels of ``pending`` overwrite one saved by another window.
+
+        Only a label is compared, not a model suggestion, which a label is
+        meant to replace.
+
+        :param pending: the annotation column's batch about to be written.
+        :param identity: the table's identity column.
+        :returns: the count; 0 when the stored labels cannot be read.
+        """
+        from ..suggest import SUGGESTION_OFFSET
+
+        with self._lock:
+            seen = {p: self._seen.pop(p) for p in list(pending)
+                    if p in self._seen}
+        if not seen:
+            return 0
+        quoted = (self.annotation_column or "").replace('"', '""')
+        paths, stored = list(seen), {}
+        try:
+            with contextlib.closing(connect_database(
+                    self.db_path, readonly=True, timeout=30)) as conn:
+                for start in range(0, len(paths), 500):
+                    part = paths[start:start + 500]
+                    stored.update(conn.execute(
+                        f'SELECT "{identity}", "{quoted}" FROM "{self.table}" '
+                        f'WHERE "{identity}" IN '
+                        f'({",".join("?" * len(part))})', part).fetchall())
+        except Exception:
+            LOG.debug("The stored labels could not be compared", exc_info=True)
+            return 0
+        return sum(1 for path, value in stored.items()
+                   if value is not None and value not in (
+                       seen[path], pending[path])
+                   and value < SUGGESTION_OFFSET)
 
     @property
     def busy(self) -> bool:
@@ -1788,17 +1911,14 @@ class SaveWorker:
                     for name, batch in others.items():
                         if batch:
                             columns[name] = self._column_batch(batch)
-                    journal.add_batch(self.table, columns, key_column=identity)
+                    replaced = self._count_replaced(pending, identity)
+                    written = journal.add_batch(self.table, columns,
+                                                key_column=identity)
                 except BaseException as exc:
-                    with self._lock:
-                        self._last_error = (
-                            f"{type(exc).__name__}: {exc}. Annotations were "
-                            "not saved; resolve the database problem before "
-                            "closing this module.")
-                        self._failed_batch = pending
-                        for name, batch in others.items():
-                            self._failed_extra.setdefault(
-                                name, {}).update(batch)
+                    self._keep_unsaved(
+                        exc, pending, others,
+                        "Annotations were not saved; resolve the database "
+                        "problem before closing this module.")
                     self._busy = False
                     LOG.exception(
                         "Annotate database save failed for %s; the transaction "
@@ -1808,6 +1928,9 @@ class SaveWorker:
                     self._q.task_done()
                     break
                 else:
+                    self._replaced += replaced
+                    self._unmatched += max(0, sum(
+                        map(len, columns.values())) - int(written or 0))
                     with self._lock:
                         self._pending_batches -= 1
                     self._last_save_ts = time.time()

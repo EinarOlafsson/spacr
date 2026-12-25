@@ -153,6 +153,7 @@ from ..annotate_engine import (
     AnnotateSettings,
     OutlineCancelled,
     SaveWorker as _EngineSaveWorker,
+    _annotation_identity,
     _annotation_database_access_message,
     _is_readonly_database_error,
     _missing_annotation_database_message,
@@ -399,22 +400,22 @@ class SaveWorker(_EngineSaveWorker):
                     self._pending_batches -= 1
                 self._q.task_done()
             self._busy = True
+            written = 0
             try:
                 if pending:
-                    annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
-                                                      for k, v in pending.items()})
+                    written += annotate_crop_set(project, name, {
+                        str(k): (None if v is None else int(v)) for k, v in pending.items()})
                 for column, batch in others.items():
-                    annotate_crop_set(project, name, {str(k): (None if v is None else int(v))
-                                                      for k, v in batch.items()}, column)
+                    written += annotate_crop_set(project, name, {
+                        str(k): (None if v is None else int(v)) for k, v in batch.items()}, column)
             except BaseException as exc:                      # noqa: BLE001
-                with self._lock:
-                    self._last_error = (f"{type(exc).__name__}: {exc}. Annotations were not saved; "
-                                        "resolve the problem before closing this module.")
-                    self._failed_batch = pending
+                self._keep_unsaved(exc, pending, others, "Annotations were not saved; "
+                                   "resolve the problem before closing this module.")
                 self._busy = False
                 LOG.exception("Annotate crop-set save failed for %s", self.table)
                 self._q.task_done()
                 break
+            self._unmatched += len(pending) + sum(map(len, others.values())) - written
             with self._lock:
                 self._pending_batches -= 1
             self._last_save_ts = time.time()
@@ -4136,7 +4137,8 @@ def _compute_total(s: AnnotateSettings, filter_active: bool) -> dict:
         from ... import active_learning as al
         try:
             queue = al.build_queue(
-                s.db_path, s.annotation_column,
+                s.db_path, s.annotation_column, table=s.png_table,
+                key=_annotation_identity(s.png_table),
                 measure=s.queue_measure,
                 diversity=(s.queue_diversity or "none"),
                 limit=(s.queue_limit or None),
@@ -4146,7 +4148,7 @@ def _compute_total(s: AnnotateSettings, filter_active: bool) -> dict:
                     "total": count_rows(s.db_path, s.image_type, table=s.png_table),
                     "queue_summary": "",
                     "note": f"Uncertainty queue unavailable: {exc}"}
-        rows = al.queue_rows(queue)
+        rows = al.queue_rows(queue, key=_annotation_identity(s.png_table))
         return {"filtered_rows": rows, "total": len(rows),
                 "queue_summary": al.format_queue_summary(queue), "note": ""}
     if filter_active:
@@ -5420,6 +5422,11 @@ class _GenerateAnnotationDatabaseDialog(QDialog):
 
 
 
+#: What each comparison of a measurement rule keeps, as the engine names it.
+_RULE_DIRECTIONS = {">": "higher", ">=": "at_least",
+                    "<": "lower", "<=": "at_most"}
+
+
 class _AutoAnnotateDialog(QDialog):
     """Label a whole population at once, from metadata or measurements.
 
@@ -5472,6 +5479,7 @@ class _AutoAnnotateDialog(QDialog):
 
         self._values = QLineEdit()
         self._values.setPlaceholderText("e.g. c1,c2  — blank means every value")
+        self._values.textChanged.connect(self._invalidate_preview)
         form.addRow("Values (comma separated)", self._values)
 
         self._rules = QPlainTextEdit()
@@ -5481,6 +5489,7 @@ class _AutoAnnotateDialog(QDialog):
             "Rules are ANDed. Use more than one — a single threshold is a "
             "gate, not a population.")
         self._rules.setFixedHeight(90)
+        self._rules.textChanged.connect(self._invalidate_preview)
         form.addRow("Measurement rules", self._rules)
 
         self._value = QSpinBox()
@@ -5553,8 +5562,8 @@ class _AutoAnnotateDialog(QDialog):
             line = raw.strip()
             if not line:
                 continue
-            parts = line.replace(">=", ">").replace("<=", "<").split()
-            if len(parts) != 3 or parts[1] not in (">", "<"):
+            parts = line.split()
+            if len(parts) != 3 or parts[1] not in _RULE_DIRECTIONS:
                 raise ValueError(
                     f"cannot read rule {line!r}; expected "
                     f"'<measurement> > <number>' or '< <number>'")
@@ -5570,7 +5579,7 @@ class _AutoAnnotateDialog(QDialog):
             rules.append({
                 "column": parts[0],
                 "threshold": threshold,
-                "direction": "higher" if parts[1] == ">" else "lower",
+                "direction": _RULE_DIRECTIONS[parts[1]],
             })
         return rules
 
@@ -5604,7 +5613,8 @@ class _AutoAnnotateDialog(QDialog):
         try:
             from ..annotate_engine import metadata_values
             values = metadata_values(self._settings.db_path,
-                                     self._column.currentText())
+                                     self._column.currentText(),
+                                     table=self._settings.png_table)
         except Exception:
             return
         if values:
@@ -5641,9 +5651,11 @@ class _AutoAnnotateDialog(QDialog):
                 if not values:
                     from ..annotate_engine import metadata_values
                     values = metadata_values(self._settings.db_path,
-                                             self._column.currentText())
+                                             self._column.currentText(),
+                                             table=self._settings.png_table)
                 paths = paths_by_metadata(
-                    self._settings.db_path, self._column.currentText(), values)
+                    self._settings.db_path, self._column.currentText(), values,
+                    table=self._settings.png_table)
             else:
                 rules = self.parsed_rules()
                 if not rules:
@@ -5652,7 +5664,8 @@ class _AutoAnnotateDialog(QDialog):
                     return
                 paths = paths_by_measurements(
                     self._settings.db_path,
-                    self._settings.annotation_column, rules)
+                    self._settings.annotation_column, rules,
+                    table=self._settings.png_table)
         except Exception as exc:
             self._preview_label.setText(f"Could not preview: {exc}")
             self._invalidate_preview()
@@ -5966,6 +5979,11 @@ class AnnotateScreen(QWidget):
         self._page_verdicts: Dict[str, int] = {}
         self._local_verdicts: Dict[str, Optional[int]] = {}
         self._pending_verdicts: Dict[str, Optional[int]] = {}
+        #: Labels handed to the writer that a read of the table may not show
+        #: yet; laid over the page until the writer has committed them.
+        self._submitted: Dict[str, Optional[int]] = {}
+        #: The label each crop on this page was shown with when it loaded.
+        self._page_seen: Dict[str, Optional[int]] = {}
         self._judge_totals: Dict[str, int] = {
             "left": 0, "confirmed": 0, "rejected": 0}
         self._verdict_ready: Optional[Tuple[str, str, str]] = None
@@ -7350,11 +7368,14 @@ class AnnotateScreen(QWidget):
                 tr("Annotation database is not writable"),
                 _annotation_database_access_message(db_path))
             return
-        self._flush_pending()
+        if not self._drain_saves(keep=True):
+            self._warn_unsaved()
+            return
         self._leave_blind_unopened("another source was opened")
         if self._worker:
             self._worker.stop(wait=True)
             self._worker = None
+        self._submitted.clear()
         self._settings.src = src
         self._settings.db_path = db_path
         self._settings.png_table = table
@@ -7999,13 +8020,18 @@ class AnnotateScreen(QWidget):
             old_col = self._settings.annotation_column
             old_mode = self._settings.crop_source
             nothing_open = self._worker is None
-            self._settings = dlg.collect()
+            wanted = dlg.collect()
+            reopen = bool(wanted.src) and (
+                nothing_open
+                or wanted.src != old_src
+                or wanted.crop_source != old_mode
+                or wanted.annotation_column != old_col)
+            if reopen and not self._drain_saves():
+                self._warn_unsaved()
+                return
+            self._settings = wanted
             self._rebuild_grid()
-            if self._settings.src and (
-                    nothing_open
-                    or self._settings.src != old_src
-                    or self._settings.crop_source != old_mode
-                    or self._settings.annotation_column != old_col):
+            if reopen:
                 self._open_source(self._settings.src)
             else:
                 self._refresh_total(then=self._load_page)
@@ -8257,13 +8283,9 @@ class AnnotateScreen(QWidget):
         if self._retrain_worker is not None:
             self._status_label.setText("A retrain is already running.")
             return
-        self._flush_pending()
-        if self._worker is not None:
-            self._worker.stop(wait=True)
-            self._worker = SaveWorker(self._settings.db_path,
-                                      self._settings.annotation_column,
-                                      table=self._settings.png_table)
-            self._worker.start()
+        if not self._drain_saves():
+            self._warn_unsaved()
+            return
 
         self._btn_retrain.setEnabled(False)
         self._status_label.setText("Retraining on the labels so far…")
@@ -8275,7 +8297,8 @@ class AnnotateScreen(QWidget):
             {"round_index": self._round_index,
              "measure": self._settings.queue_measure,
              "diversity": self._settings.queue_diversity,
-             "image_type": self._settings.image_type},
+             "image_type": self._settings.image_type,
+             **self._round_table()},
             parent=self)
         worker.done.connect(self._on_retrain_done)
         worker.failed.connect(self._on_retrain_failed)
@@ -8363,6 +8386,8 @@ class AnnotateScreen(QWidget):
             from ... import active_learning as al
             rows = al.crops_for_object_keys(
                 self._settings.db_path, keys,
+                table=self._settings.png_table,
+                key=_annotation_identity(self._settings.png_table),
                 annotation_column=self._settings.annotation_column,
                 timelapse=bool(request.timelapse),
                 image_type=self._settings.image_type)
@@ -8505,21 +8530,50 @@ class AnnotateScreen(QWidget):
             throw.triggered.connect(lambda: self._resolve_suggestions(False))
         return menu
 
-    def _drain_saves(self) -> None:
+    def _drain_saves(self, keep: bool = False) -> bool:
         """Queue what is unsaved, wait for the writer to finish, restart it.
 
         For the bulk actions that write the column on a connection of their
         own: without the wait, a batch still in the writer's queue could
-        land after them and undo part of what they did.
+        land after them and undo part of what they did. Labels an earlier
+        save could not write are tried once more; if they still cannot be
+        written, the writer that holds them stays, and shows its error.
+
+        :param keep: leave the stopped writer in place when all is saved.
+        :returns: whether every label is in the table.
         """
         self._flush_pending()
         if self._worker is None:
-            return
+            return True
         self._worker.stop(wait=True)
-        self._worker = SaveWorker(self._settings.db_path,
-                                  self._settings.annotation_column,
-                                  table=self._settings.png_table)
+        if self._worker.last_error:
+            self._restart_writer()
+            self._worker.stop(wait=True)
+            if self._worker.last_error:
+                return False
+        self._submitted.clear()
+        if not keep:
+            self._restart_writer()
+        return True
+
+    def _restart_writer(self) -> None:
+        """Replace the stopped writer, handing over the batches it still holds."""
+        old = self._worker
+        held = old._take_unsaved()
+        self._worker = SaveWorker(old.db_path, old.annotation_column,
+                                  table=old.table)
+        for column, batch in held.items():
+            self._worker.submit(batch, column=column)
         self._worker.start()
+
+    def _warn_unsaved(self) -> None:
+        """Say that labels are still unsaved, and why, before anything drops them."""
+        self._blind_warning("Save failed", str(self._worker.last_error))
+
+    def _round_table(self) -> Dict[str, str]:
+        """The ``table`` option of a model round when a ``png_list_N`` set is open."""
+        table = str(self._settings.png_table)
+        return {"table": table} if table.startswith("png_list_") else {}
 
     def _suggest_choice_key(self) -> str:
         """The settings key of this database's last Suggest choices."""
@@ -8639,13 +8693,9 @@ class AnnotateScreen(QWidget):
             self._suggest_status_text = self._status_label.text()
             return
         self._suggest_status_text = None
-        self._flush_pending()
-        if self._worker is not None:
-            self._worker.stop(wait=True)
-            self._worker = SaveWorker(self._settings.db_path,
-                                      self._settings.annotation_column,
-                                      table=self._settings.png_table)
-            self._worker.start()
+        if not self._drain_saves():
+            self._warn_unsaved()
+            return
 
         synthetic = self._synthetic_negatives_needed()
 
@@ -8684,6 +8734,7 @@ class AnnotateScreen(QWidget):
              "diversity": self._settings.queue_diversity,
              "image_type": self._settings.image_type,
              "synthetic_negatives": synthetic,
+             **self._round_table(),
              "thresholds": (None if self._suggest_thresholds is None
                             else dict(self._suggest_thresholds)),
              **self._suggest_selection_options(selection)},
@@ -8934,6 +8985,11 @@ class AnnotateScreen(QWidget):
                 pass
         _retire(worker)
 
+    def _suggest_source(self) -> Tuple[str, str, str]:
+        """The database, crop table and column a threshold move writes to."""
+        s = self._settings
+        return (str(s.db_path), str(s.png_table), str(s.annotation_column))
+
     def _take_suggest_insight(self) -> None:
         """Keep the finished run's probabilities and model for the thresholds."""
         insight = getattr(self._suggest_worker, "insight", None)
@@ -8952,6 +9008,7 @@ class AnnotateScreen(QWidget):
                             enumerate(frame.get("png_path", []))}
         insight["matrix"] = (frame[cols].to_numpy(dtype=float) if cols
                              else np.zeros((len(frame), 0)))
+        insight["source"] = self._suggest_source()
         self._suggest_cache = insight
         self._suggest_applied = dict(insight.get("applied") or {})
         self._btn_suggest_model.setEnabled(True)
@@ -9084,7 +9141,9 @@ class AnnotateScreen(QWidget):
         """
         cache = self._suggest_cache
         if cache is None or not cache.get("live") or (
-                self._suggest_worker is not None):
+                self._suggest_worker is not None) or (
+                cache.get("source", self._suggest_source())
+                != self._suggest_source()):
             return None
         import numpy as np
 
@@ -9309,7 +9368,9 @@ class AnnotateScreen(QWidget):
                 self, "Keep suggestions" if keep else "Throw away suggestions",
                 question) != QMessageBox.Yes:
             return
-        self._drain_saves()
+        if not self._drain_saves():
+            self._warn_unsaved()
+            return
         if self._suggest_cache is not None:
             self._suggest_cache["live"] = False
             if self._suggest_model_dialog is not None:
@@ -9555,7 +9616,13 @@ class AnnotateScreen(QWidget):
             return
         self._pending_updates.clear()
         self._pending_verdicts.clear()
-        self._drain_saves()
+        if self._worker is not None:
+            self._worker.stop(wait=True)
+            self._worker._take_unsaved()
+            self._restart_writer()
+        self._submitted.clear()
+        if self._object_rows is not None:
+            self._object_rows = [(path, None) for path, _ in self._object_rows]
         clear_column(self._settings.db_path, col, table=self._settings.png_table)
         self._recount_judgements()
         self._refresh_total(then=self._load_page)
@@ -9630,8 +9697,11 @@ class AnnotateScreen(QWidget):
             return 0
 
         batch = annotation_batch(paths, value)
+        for path in batch:
+            self._pending_updates.pop(path, None)
         if self._worker is not None:
             self._worker.submit(dict(batch))
+            self._submitted.update(batch)
         else:
             self._pending_updates.update(batch)
 
@@ -9663,7 +9733,7 @@ class AnnotateScreen(QWidget):
         self._flush_pending()
         self.train_requested.emit("db_browser", {
             "db_path": self._settings.db_path,
-            "table": "png_list",
+            "table": self._settings.png_table,
             "column": self._settings.annotation_column,
         })
 
@@ -9693,6 +9763,17 @@ class AnnotateScreen(QWidget):
         """
         return [slot for slot in range(self._slot_count())
                 if self._slot_is_valid(slot)]
+
+    def _slots_showing(self, paths: Sequence[str]) -> List[int]:
+        """The slots that show ``paths`` now.
+
+        A question keeps the event loop running, so a finished retrain or
+        recount can put another page on screen before it is answered. The
+        answer belongs to the crops that were on screen when it was asked.
+        """
+        wanted = set(paths)
+        return [slot for slot in range(self._slot_count())
+                if self._page_paths[slot][0] in wanted]
 
     def _apply_to_slots(self, slots: Sequence[int],
                         value: Optional[int]) -> int:
@@ -9725,10 +9806,11 @@ class AnnotateScreen(QWidget):
         if not slots:
             self._set_kbd_hint("Nothing on this page to annotate.")
             return
+        asked = [self._page_paths[slot][0] for slot in slots]
         value = self._ask_class(len(slots), "this page")
         if value is None:
             return
-        changed = self._apply_to_slots(slots, value)
+        changed = self._apply_to_slots(self._slots_showing(asked), value)
         self._set_kbd_hint(f"Annotated {changed} image(s) as {value}.")
 
     def _on_clear_page(self):
@@ -9764,11 +9846,26 @@ class AnnotateScreen(QWidget):
 
     def _adopt_set(self, table: str) -> None:
         """Open the set ``table`` (``crop_sets:<name>`` or a ``png_list`` table) in the grid."""
-        self._flush_pending()
+        if not self._drain_saves(keep=True):
+            self._warn_unsaved()
+            return
+        self._leave_blind_unopened("another set was opened")
         self._settings.png_table = table
         self._cropsrc_key = None
+        self._submitted.clear()
+        self._object_request = self._object_rows = None
+        self._request_note = ""
+        try:
+            ensure_annotation_column(self._settings.db_path,
+                                     self._settings.annotation_column, table=table)
+        except Exception as exc:                             # noqa: BLE001
+            self._blind_warning(
+                "Could not write",
+                f"The annotation column {self._settings.annotation_column!r} "
+                f"could not be created:\n{exc}")
+        self._ensure_verdict_column()
+        self._recount_judgements()
         if self._worker is not None:
-            self._worker.stop(wait=True)
             self._worker = SaveWorker(self._settings.db_path, self._settings.annotation_column,
                                       table=table)
             self._worker.start()
@@ -9934,7 +10031,7 @@ class AnnotateScreen(QWidget):
         """Install a worker-computed population count. GUI thread only."""
         if self._closing:
             return
-        self._filtered_rows = outcome.get("filtered_rows")
+        self._filtered_rows = self._with_submitted(outcome.get("filtered_rows"))
         self._total = int(outcome.get("total") or 0)
         self._queue_summary = outcome.get("queue_summary") or ""
         note = outcome.get("note")
@@ -9943,11 +10040,26 @@ class AnnotateScreen(QWidget):
         if then is not None:
             then()
 
+    def _with_submitted(self, rows):
+        """``rows`` with the labels the writer has been given but may not have saved.
+
+        :param rows: ``(identity, label)`` pairs, or None.
+        :returns: the rows, labels replaced; None stays None.
+        """
+        if rows is None or not self._submitted:
+            return rows
+        given = self._submitted
+        return [(path, given[path]) if path in given else (path, value)
+                for path, value in rows]
+
     def _load_page(self):
         """Load the current page, on a worker."""
         if self._closing:
             return
         page = self._settings.page_size
+        writer = self._worker
+        saved = (writer is None or not (writer.pending_batches or writer.last_error)
+                 ) and not self.is_busy()
         if self._filtered_rows is not None:
             self._page_paths = list(self._filtered_rows[self._offset:self._offset + page])
         else:
@@ -9956,6 +10068,11 @@ class AnnotateScreen(QWidget):
                 self._offset,
                 page,
                 self._settings.image_type,table=self._settings.png_table)
+            self._page_paths = self._with_submitted(self._page_paths)
+        if saved:
+            self._submitted.clear()
+        self._page_seen = {path: self._pending_updates.get(path, value)
+                           for path, value in self._page_paths}
         self._fetch_page_verdicts()
         self._fold_zoom_back()
         for i in range(len(self._thumbs)):
@@ -10855,6 +10972,11 @@ class AnnotateScreen(QWidget):
         value = self._ask_count(current)
         if value is None:
             return True
+        now = self._slots_showing([path])
+        if not now:
+            self._set_kbd_hint(f"Annotated 0 image(s) as {value}.")
+            return True
+        slot = now[0]
         self._set_annotation(slot, value if value > 0 else None)
         self._push_undo(slot, path, previous)
         if value > 0:
@@ -11110,10 +11232,11 @@ class AnnotateScreen(QWidget):
         if not slots:
             self._set_kbd_hint("Selection was empty.")
             return
+        asked = [self._page_paths[slot][0] for slot in slots]
         value = self._ask_class(len(slots), "the selection")
         if value is None:
             return
-        changed = self._apply_to_slots(slots, value)
+        changed = self._apply_to_slots(self._slots_showing(asked), value)
         self._set_kbd_hint(f"Annotated {changed} selected image(s) as {value}.")
 
     def _flush_pending(self):
@@ -11125,6 +11248,8 @@ class AnnotateScreen(QWidget):
         """
         if self._worker is None:
             return
+        if self._worker.last_error and not self._worker.is_alive:
+            self._restart_writer()
         if self._pending_verdicts and self._ensure_verdict_column():
             from ...suggest import verdict_column
             self._worker.submit(
@@ -11134,13 +11259,16 @@ class AnnotateScreen(QWidget):
         if not self._pending_updates:
             return
         batch = dict(self._pending_updates)
+        expect = getattr(self._worker, "_expect", None)
+        if expect is not None:
+            expect({p: self._page_seen[p] for p in batch if p in self._page_seen})
         self._worker.submit(self._pending_updates)
         self._pending_updates.clear()
-        if self._filtered_rows is not None and (
-                self._blind is not None or self._sort_mode != "original"):
-            self._filtered_rows = [
-                (path, batch[path]) if path in batch else (path, value)
-                for path, value in self._filtered_rows]
+        self._submitted.update(batch)
+        self._page_seen.update((p, v) for p, v in batch.items()
+                               if p in self._page_seen)
+        self._filtered_rows = self._with_submitted(self._filtered_rows)
+        self._object_rows = self._with_submitted(self._object_rows)
         self._record_round_provenance(batch)
 
     def _record_round_provenance(self, batch: Dict[str, Optional[int]]) -> None:
@@ -11188,6 +11316,12 @@ class AnnotateScreen(QWidget):
         if w.last_error:
             self._status_label.setText(f"Save failed — {w.last_error}")
             return
+        if getattr(w, "_unmatched", 0):
+            parts.append(tr("{n} label(s) not saved: the crop is no longer in "
+                            "the table", n=f"{w._unmatched:,}"))
+        if getattr(w, "_replaced", 0):
+            parts.append(tr("{n} label(s) replaced one saved by another window",
+                            n=f"{w._replaced:,}"))
         if self._pending_updates:
             parts.append(f"{len(self._pending_updates)} unsaved change(s)")
         if w.busy:
@@ -11301,7 +11435,11 @@ class AnnotateScreen(QWidget):
             else:
                 classify.setParent(None)
         if self._worker:
-            self._worker.stop(wait=True)
+            if not self._drain_saves(keep=True):
+                LOG.error("Annotate closed with unsaved labels: %s",
+                          self._worker.last_error)
+                if self.isVisible():
+                    self._warn_unsaved()
             self._worker = None
         self._page_gen += 1
         worker = self._page_worker

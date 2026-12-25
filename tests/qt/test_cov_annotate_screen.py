@@ -331,7 +331,7 @@ def test_blank_lines_between_rules_are_not_read_as_rules(auto_dialog):
         "cell_area > 500\n\n   \nnucleus_area <= 200\n")
     assert auto_dialog.parsed_rules() == [
         {"column": "cell_area", "threshold": 500.0, "direction": "higher"},
-        {"column": "nucleus_area", "threshold": 200.0, "direction": "lower"},
+        {"column": "nucleus_area", "threshold": 200.0, "direction": "at_most"},
     ]
 
 
@@ -341,7 +341,7 @@ def test_previewing_metadata_with_no_values_typed_takes_every_value(
     monkeypatch.setattr(engine, "metadata_values", lambda *a, **k: ["c1", "c2"])
     seen = {}
 
-    def _by_metadata(db_path, column, values):
+    def _by_metadata(db_path, column, values, **_kwargs):
         seen["values"] = values
         return ["a.png", "b.png", "a.png"]
 

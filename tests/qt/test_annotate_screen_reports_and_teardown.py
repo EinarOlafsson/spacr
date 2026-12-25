@@ -107,19 +107,19 @@ def test_the_auto_annotate_values_hint_shows_what_the_column_holds(
     untouched = "untouched"
     cases = [
         ("twenty values show twelve and count the rest", True, True,
-         lambda *a: [f"c{i}" for i in range(20)],
+         lambda *a, **_k: [f"c{i}" for i in range(20)],
          ", ".join(f"c{i}" for i in range(12)) + " (+8 more)", True),
         ("twelve values show them all", True, True,
-         lambda *a: [f"c{i}" for i in range(12)],
+         lambda *a, **_k: [f"c{i}" for i in range(12)],
          ", ".join(f"c{i}" for i in range(12)), True),
-        ("no values leave the hint", True, True, lambda *a: [], untouched,
+        ("no values leave the hint", True, True, lambda *a, **_k: [], untouched,
          True),
         ("a column that cannot be read leaves the hint", True, True,
          _raises(sqlite3.OperationalError("no")), untouched, True),
         ("the measurement source does not read the column", False, True,
-         lambda *a: ["x"], untouched, False),
+         lambda *a, **_k: ["x"], untouched, False),
         ("no open database does not read the column", True, False,
-         lambda *a: ["x"], untouched, False),
+         lambda *a, **_k: ["x"], untouched, False),
     ]
     for case_id, metadata, has_db, values, hint, reads in cases:
         with subtests.test(msg=case_id), monkeypatch.context() as m:
@@ -128,7 +128,7 @@ def test_the_auto_annotate_values_hint_shows_what_the_column_holds(
                 dlg._source.setCurrentIndex(1)
             calls = []
             m.setattr(engine, "metadata_values",
-                      lambda *a: calls.append(a) or values(*a))
+                      lambda *a, **_k: calls.append(a) or values(*a))
             dlg._values.setPlaceholderText(untouched)
             dlg._apply.setEnabled(True)
             dlg._on_metadata_column()
@@ -153,7 +153,7 @@ def test_the_auto_annotate_preview_counts_matches_before_apply_is_allowed(
             monkeypatch.context() as m:
         calls = []
         m.setattr(engine, "paths_by_metadata",
-                  lambda *a: calls.append(a) or ["a.png", "a.png", "b.png"])
+                  lambda *a, **_k: calls.append(a) or ["a.png", "a.png", "b.png"])
         dlg = _dialog(qtbot, experiment)
         dlg._values.setText(" c1, ,c2 ")
         dlg._value.setValue(3)
@@ -167,9 +167,9 @@ def test_the_auto_annotate_preview_counts_matches_before_apply_is_allowed(
     with subtests.test(msg="no typed values take every value of the column"), \
             monkeypatch.context() as m:
         calls = []
-        m.setattr(engine, "metadata_values", lambda *a: ["r1", "r2"])
+        m.setattr(engine, "metadata_values", lambda *a, **_k: ["r1", "r2"])
         m.setattr(engine, "paths_by_metadata",
-                  lambda *a: calls.append(a) or [])
+                  lambda *a, **_k: calls.append(a) or [])
         dlg = _dialog(qtbot, experiment)
         dlg._on_preview()
         assert calls == [(db, first_column, ["r1", "r2"])]
@@ -189,14 +189,14 @@ def test_the_auto_annotate_preview_counts_matches_before_apply_is_allowed(
             monkeypatch.context() as m:
         calls = []
         m.setattr(engine, "paths_by_measurements",
-                  lambda *a: calls.append(a) or ["c.png"])
+                  lambda *a, **_k: calls.append(a) or ["c.png"])
         dlg = _dialog(qtbot, experiment)
         dlg._source.setCurrentIndex(1)
         dlg._rules.setPlainText("cell_area >= 500\n\nnucleus_area < 2e2")
         dlg._on_preview()
         assert calls == [(db, "annotate", [
             {"column": "cell_area", "threshold": 500.0,
-             "direction": "higher"},
+             "direction": "at_least"},
             {"column": "nucleus_area", "threshold": 200.0,
              "direction": "lower"}])]
         assert dlg._preview_label.text() == (
@@ -205,7 +205,7 @@ def test_the_auto_annotate_preview_counts_matches_before_apply_is_allowed(
 
     with subtests.test(msg="a failing rule says which and disarms a good preview"), \
             monkeypatch.context() as m:
-        m.setattr(engine, "paths_by_metadata", lambda *a: ["a.png"])
+        m.setattr(engine, "paths_by_metadata", lambda *a, **_k: ["a.png"])
         dlg = _dialog(qtbot, experiment)
         dlg._on_preview()
         assert dlg._apply.isEnabled() is True
