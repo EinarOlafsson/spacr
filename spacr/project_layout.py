@@ -1361,14 +1361,17 @@ def _relink_lines(path: str, relink: _Relinker, source: Optional[str], target: s
 def _relink_sqlite(path: str, relink: _Relinker, source: Optional[str], target: str,
                    unmapped: List[Tuple[str, str]], apply: bool) -> bool:
     """Rewrite the text values of one moved SQLite file (``artifacts.db``)."""
-    import sqlite3
     from contextlib import closing
+
+    from .database_concurrency import connect
 
     with open(path, "rb") as handle:
         if handle.read(16) != b"SQLite format 3\x00":
             return False
     changed: List[str] = []
-    with closing(sqlite3.connect(path, timeout=30.0)) as conn:
+    with closing(connect(path, readonly=not apply)) as conn:
+        if apply:
+            conn.execute("BEGIN IMMEDIATE")
         tables = [r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' "
             "AND name NOT LIKE 'sqlite_%'").fetchall()]
@@ -1386,7 +1389,7 @@ def _relink_sqlite(path: str, relink: _Relinker, source: Optional[str], target: 
                         conn.execute(f"UPDATE {quoted} SET {column} = ? "
                                      f"WHERE {column} = ?", (new, value))
         if apply:
-            conn.commit()
+            conn.execute("COMMIT")
     return bool(changed)
 
 
