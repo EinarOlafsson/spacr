@@ -14299,9 +14299,9 @@ def _wound_closure_tables(merged_dir, settings, figures=None):
     hours = settings.get('wound_hours_per_frame')
     hours = None if hours in (None, '') else float(hours)
     groups = defaultdict(list)
-    for name in sorted(os.listdir(merged_dir)):
-        if not name.endswith('.npy'):
-            continue
+    from .image_store import _list_fields
+
+    for name in sorted(_list_fields(merged_dir)):
         stem = os.path.splitext(name)[0]
         try:
             field = schema.parse_field_stem(stem)
@@ -14935,9 +14935,9 @@ def _measured_fields(settings):
     if not src or not os.path.isdir(str(src)):
         return pd.DataFrame()
     rows = []
-    for name in sorted(os.listdir(str(src))):
-        if not name.endswith('.npy'):
-            continue
+    from .image_store import _list_fields
+
+    for name in sorted(_list_fields(str(src))):
         try:
             field = schema.parse_field_stem(
                 name[:-4], timelapse=bool(settings.get('timelapse', False)))
@@ -19682,9 +19682,9 @@ def _cellprofiler_export(merged_folder, settings, dest):
     from .tiff_io import write_tiff
 
     written = []
-    for name in sorted(os.listdir(merged_folder)):
-        if not name.endswith('.npy'):
-            continue
+    from .image_store import _list_fields
+
+    for name in sorted(_list_fields(merged_folder)):
         stem = name[:-len('.npy')]
         data = _read_measure_field(os.path.join(merged_folder, name), settings, mmap_mode='r')
         if data.ndim != 3:
