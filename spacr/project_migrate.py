@@ -144,18 +144,10 @@ def _db_path(project: Path) -> Optional[Path]:
 
 
 def _table_counts(db: Path) -> Dict[str, int]:
-    """Row counts of the per-object tables the store takes, by ``SELECT COUNT(*)``."""
-    from .database_concurrency import connect
-    from .measure import _measure_store_tables
+    """Row counts of the tables the store takes, by ``SELECT COUNT(*)``."""
+    from .store import _older_tables
 
-    counts: Dict[str, int] = {}
-    with contextlib.closing(connect(str(db), readonly=True)) as con:
-        for name in _measure_store_tables(str(db)):
-            quoted = '"' + name.replace('"', '""') + '"'
-            columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]
-            if "prcfo" in columns:
-                counts[name] = int(con.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
-    return counts
+    return {name: held["rows"] for name, held in _older_tables(str(db)).items()}
 
 
 def _settings_of(project: Path, settings: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -451,12 +443,13 @@ def migrate_project(project, *, dry_run: bool = False, images: bool = True, tabl
         if images and report["status"] != "blocked":
             _run_images(project, report, ledger, settings, ngff_version, delete_originals,
                         delete_legacy, printer)
-        if tables and report["tables"] and not ledger.get("tables"):
+        if tables and report["tables"] and not ledger.get("every_table"):
             from . import store
 
             with contextlib.redirect_stdout(io.StringIO()):
                 result = store.migrate_sqlite(_db_path(project), settings=settings)
             ledger["tables"] = result["tables"]
+            ledger["every_table"] = True
             _save_ledger(project, ledger)
         report["table_counts"] = ledger.get("tables")
     report["status"] = "migrated" if not (report["failed"] or report["problems"]) else "incomplete"

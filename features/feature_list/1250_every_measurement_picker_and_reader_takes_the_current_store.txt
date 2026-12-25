@@ -1,0 +1,21 @@
+1250: every module that reads measurements lists and reads the project's current store
+
+Lifecycle: new
+Status: open
+Owner: WS train 1650
+Related: 976 (crop readers on the store), 1191 (measurement_store paths), 1221 (a store opens from any folder).
+
+Einar, 2026-12-25: spacr migrate, size-proxy replication and AnnData export go into 1.6.0.2; the file
+pickers, the other readers and OPS projects follow after the release.
+
+Now:
+- store.migrate_sqlite carries every table with plateID and png_list with its annotations, compares every
+  row count, and removes what it wrote when it fails, so the older file stays in use. Before, it took only
+  object tables with prcfo, dropped their plateID, and the store then hid every other table.
+- Running spacr migrate again repairs a project 1.6.0.1 migrated: missing tables, and tables without
+  plateID, are written from the kept measurements.db.
+- A store wins over a measurements.db kept beside it in io._read_db.
+- io._read_with_crops gives the labels and scores of ssCell_Crops where a new project has no png_list, so
+  size-proxy replication and analyze_class_proportion run.
+- AnnData export leaves the store's object_key column out of obs; its index is the object id.
+Checked on the example plate (50,009 cells, 465 MB): the merged rows before and after are equal; 10 min.

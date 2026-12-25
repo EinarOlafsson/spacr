@@ -19459,7 +19459,15 @@ def _measure_crop_chw(path, fmt):
     return np.ascontiguousarray(np.moveaxis(arr, -1, 0))
 
 
-def _write_measure_store(db_path, settings):
+def _measure_table_rows(db_path, held, name):
+    """One table of ``db_path`` as stored, or None when ``held``, its tables, lacks it."""
+    from .tabular import read_table
+
+    return None if name not in held else read_table(
+        db_path, table=name, canonicalise=False, report=None)
+
+
+def _write_measure_store(db_path, settings, *, tables=None, read=None):
     """Write a finished Measure run's tables and crops to the spaCR store.
 
     Each per-object table goes to ``<run>/measurements/`` as one part per
@@ -19475,28 +19483,28 @@ def _write_measure_store(db_path, settings):
 
     :param db_path: the run's ``measurements.db``.
     :param settings: the run settings.
+    :param tables: the object tables to write; every one Measure owns when None.
+    :param read: ``read(table)`` gives a table's rows, or None when it is
+        absent; :func:`spacr.tabular.read_table` on ``db_path`` when None.
     :returns: the store's report, or ``None`` on failure.
     """
     import uuid
 
     from . import store
     from .crops import crop_format_for_png
-    from .tabular import read_table
     from .utils import PNG_OBJECT_ID_COLUMNS
 
     project = os.path.dirname(os.path.abspath(db_path))
     run_id = uuid.uuid4().hex
     report = {"project": project, "tables": {}, "missing_crops": 0}
     try:
-        crops = None
         from .tabular import database_tables
 
-        if 'png_list' in set(database_tables(db_path)):
-            crops = read_table(db_path, table='png_list', canonicalise=False,
-                               report=None)
-        for table in _measure_store_tables(db_path):
-            frame = read_table(db_path, table=table, canonicalise=False,
-                               report=None)
+        if read is None:
+            read = partial(_measure_table_rows, db_path, set(database_tables(db_path)))
+        crops = read('png_list')
+        for table in (_measure_store_tables(db_path) if tables is None else sorted(tables)):
+            frame = read(table)
             if frame.empty or 'prcfo' not in frame.columns:
                 continue
             frame = frame.reset_index(drop=True)
@@ -19513,8 +19521,7 @@ def _write_measure_store(db_path, settings):
                 mine = mine.drop_duplicates('prcfo', keep='last').set_index('prcfo')
             counts = {}
             for (plate, well), rows in frame.groupby([plates, wells], sort=True):
-                part = rows.drop(columns=[c for c in ('plateID',)
-                                          if c in rows.columns]).reset_index(drop=True)
+                part = rows.reset_index(drop=True)
                 part = part.rename(columns={c: f'{c}_measured' for c in
                                             ('plate', 'well', 'crop_store',
                                              'crop_index') if c in part.columns})

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import atexit
 import builtins
+import contextlib
 import datetime
 import functools
 import glob
@@ -32,6 +33,7 @@ import time
 import urllib.parse
 import uuid
 from contextlib import contextmanager
+from pathlib import Path
 from typing import (Any, Dict, Iterator, List, Mapping, Optional, Sequence,
                     Tuple)
 
@@ -9420,6 +9422,47 @@ def _compare_table(first: Store, second: Store, table: str) -> Dict[str, Any]:
     return out
 
 
+def _older_tables(path: str) -> Dict[str, Dict[str, Any]]:
+    """The tables of an older ``measurements.db`` that hold rows, read from the file itself.
+
+    :param path: the SQLite file; a store project beside it is not consulted.
+    :returns: per table its ``rows`` and its ``columns``.
+    """
+    import sqlite3
+
+    found: Dict[str, Dict[str, Any]] = {}
+    with contextlib.closing(sqlite3.connect(
+            Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as con:
+        for (name,) in con.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE "
+                "'sqlite_%' AND name NOT LIKE '_spacr_write_queue%' ORDER BY name").fetchall():
+            quoted = _legacy_quoted(name)
+            rows = int(con.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
+            if rows:
+                found[name] = {"rows": rows, "columns": [
+                    row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]}
+    return found
+
+
+def _older_rows(path: str, older: Mapping[str, Any], name: str):
+    """One table of an older ``measurements.db`` as stored, read from the file itself.
+
+    :param path: the SQLite file.
+    :param older: its tables, from :func:`_older_tables`.
+    :param name: the table.
+    :returns: the rows, or None when ``older`` lacks the table.
+    """
+    import sqlite3
+
+    import pandas as pd
+
+    if name not in older:
+        return None
+    with contextlib.closing(sqlite3.connect(
+            Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as con:
+        return pd.read_sql_query(f"SELECT * FROM {_legacy_quoted(name)}", con)
+
+
 def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
                    ) -> Dict[str, Any]:
     """Convert a classic ``measurements.db`` into a store project beside it.
@@ -9438,39 +9481,93 @@ def migrate_sqlite(db, *, settings: Optional[Mapping[str, Any]] = None
     :raises StoreError: when no ``measurements.db`` is found, nothing could
         be written, or a table's row count differs afterwards.
     """
+    from .measure import _MEASURE_STORE_SKIP, _write_measure_store
+    from .measurement_store import write_rows
+    from .resume import MEASURE_OWNED_TABLES
+
     found = _legacy_file(os.path.abspath(os.path.expanduser(os.fspath(db))),
                          os.fspath(db) if os.path.isfile(os.fspath(db)) else None)
-    from .measure import _measure_store_tables, _write_measure_store
-    names = _measure_store_tables(found)
-    wanted = {}
-    import contextlib
-    import sqlite3
-
-    with contextlib.closing(sqlite3.connect(found, timeout=30)) as con:
-        for name in names:
-            quoted = '"' + name.replace('"', '""') + '"'
-            columns = [row[1] for row in con.execute(f"PRAGMA table_info({quoted})")]
-            if "prcfo" in columns:
-                rows = int(con.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
-                if rows:
-                    wanted[name] = rows
-    report = _write_measure_store(found, dict(settings or {}))
-    if report is None:
+    project = os.path.dirname(found)
+    older = _older_tables(found)
+    if not older:
         raise StoreError(_message("could not write a store project from {path}",
                                   path=found))
-    project = report["project"]
-    held = Store(project, verify="none")
+
+    read = functools.partial(_older_rows, found, older)
+    existed = os.path.isfile(os.path.join(project, CATALOG))
+    entries = set(os.listdir(project))
+    write = set(older)
+    if existed:
+        held = Store(project, verify="none")
+        try:
+            for name in sorted(set(older) & set(held.tables())):
+                if ("plateID" in older[name]["columns"]
+                        and "plateID" not in list(held.columns(name)["name"])):
+                    if held.count(name) != older[name]["rows"]:
+                        raise StoreError(_message(
+                            "row counts differ after migrating: {what}",
+                            what=f"{name}: {older[name]['rows']} rows in the .db, "
+                                 f"{held.count(name)} in the store"))
+                else:
+                    write.discard(name)
+        finally:
+            held.close()
+    owned = MEASURE_OWNED_TABLES - _MEASURE_STORE_SKIP
+    keyed = {name for name in write if name in owned and "prcfo" in older[name]["columns"]}
     try:
-        counts = {name: {"source": rows, "store": held.count(name)}
-                  for name, rows in wanted.items()}
-    finally:
-        held.close()
-    wrong = [f"{n}: {c['source']} rows in the .db, {c['store']} in the store"
-             for n, c in counts.items() if c["source"] != c["store"]]
-    if wrong:
-        raise StoreError(_message("row counts differ after migrating: {what}",
-                                  what="; ".join(wrong)))
+        if existed:
+            _drop_tables(project, sorted(write))
+        for name in sorted(write - keyed):
+            write_rows(project, name, read(name), register=False)
+        if keyed and _write_measure_store(found, dict(settings or {}), tables=keyed,
+                                          read=read) is None:
+            raise StoreError(_message("could not write a store project from {path}",
+                                      path=found))
+        if write:
+            register(project)
+        held = Store(project, verify="none")
+        try:
+            counts = {name: {"source": older[name]["rows"],
+                             "store": held.count(name) if name in held.tables() else 0}
+                      for name in older}
+        finally:
+            held.close()
+        wrong = [f"{n}: {c['source']} rows in the .db, {c['store']} in the store"
+                 for n, c in counts.items() if n in write and c["source"] != c["store"]]
+        if wrong:
+            raise StoreError(_message("row counts differ after migrating: {what}",
+                                      what="; ".join(wrong)))
+    except BaseException:
+        if not existed:
+            _undo_migration(project, entries)
+        raise
     return {"project": project, "tables": counts}
+
+
+def _undo_migration(project: str, entries: set) -> None:
+    """Remove what a failed migration wrote, the catalog first.
+
+    :func:`migrate_sqlite` calls this only for a folder that was not a store
+    project, so the ``.db`` stays in use. In a project an earlier version
+    migrated without some tables, or without their ``plateID``, it writes
+    those tables from the kept ``.db`` and leaves the others as they are.
+
+    :param project: the measurements folder.
+    :param entries: the names the folder held before.
+    """
+    import shutil
+
+    release_shared(project)
+    new = sorted(set(os.listdir(project)) - entries, key=lambda n: n != CATALOG)
+    for name in new:
+        path = os.path.join(project, name)
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
+
+
 __all__ += ["compare", "migrate_sqlite"]
 
 

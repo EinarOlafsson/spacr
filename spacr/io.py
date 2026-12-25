@@ -7388,9 +7388,9 @@ def _read_db(db_loc, tables, columns=None):
     if backend != 'postgres' and isinstance(db_loc, (str, os.PathLike)):
         db_loc = os.path.abspath(
             os.path.expanduser(os.path.expandvars(os.fspath(db_loc))))
-        from .measurement_store import exists as _measurements_exist
-        if (backend == 'sqlite' and not os.path.isfile(db_loc)
-                and _measurements_exist(db_loc)):
+        from .measurement_store import exists as _measurements_exist, store_folder
+        if backend == 'sqlite' and (store_folder(db_loc) is not None or (
+                not os.path.isfile(db_loc) and _measurements_exist(db_loc))):
             from .measurement_store import read as _store_read, tables as _store_tables
             from .utils import correct_metadata
             present = set(_store_tables(db_loc))
