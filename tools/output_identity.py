@@ -67,7 +67,7 @@ ARRAYS_STORE = "arrays.zarr"
 
 #: Zarr stores below the run folder whose arrays are kept whole: the reads,
 #: their intensities and owners, and the base calls of every sequencing field.
-READ_STORES = ("decode_cache.zarr/",)
+READ_STORES = ("decode_cache.zarr/", "cache/decode.zarr/")
 #: The columns each table is sorted on; they name one row.
 KEYS = {
     "geometry": ("plate", "well", "cycle", "site"),
