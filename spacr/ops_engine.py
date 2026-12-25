@@ -5853,10 +5853,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         for k in range(stack.shape[1]):
             filtered[c, k] = np.clip(
                 -ndimage.gaussian_laplace(stack[c, k], 1.0), 0, None)
-    shifts = [abs(v) for pair in field.cycle_shifts.values() for v in pair]
-    shifts += [abs(v) for per in field.channel_shifts.values()
-               for pair in per for v in pair]
-    margin = 5 + int(np.ceil(max(shifts + [0])))
+    margin = _read_edge_margin(field.cycle_shifts, field.channel_shifts,
+                               str(task.get("edge_margin") or "largest_shift"))
     tick_residual = time.perf_counter()
     base["cycle_residuals"] = _cycle_residual_record(
         field.kept, plane_residuals(filtered))
@@ -5945,6 +5943,52 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
             if intensities is not None and len(intensities)
             else np.zeros((len(rows), len(cycles), len(_BASES)), np.float32))
     return result
+
+
+#: How the border a field drops its reads from is measured (``ops_read_edge_margin``).
+_EDGE_MARGINS = ("largest_shift", "plane_shift")
+
+
+def _edge_margin_setting(settings: Mapping[str, Any]) -> str:
+    """``ops_read_edge_margin``, checked (item 1249).
+
+    :param settings: the run's settings.
+    :returns: one of :data:`_EDGE_MARGINS`.
+    :raises ValueError: for another value.
+    """
+    value = str(ops_setting(settings, "ops_read_edge_margin") or "largest_shift").strip().lower()
+    if value not in _EDGE_MARGINS:
+        raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; got {value!r}")
+    return value
+
+
+def _read_edge_margin(cycle_shifts: Mapping[int, Sequence[float]],
+                      channel_shifts: Mapping[int, Sequence[Sequence[float]]],
+                      mode: str = "largest_shift") -> int:
+    """How far from the field's edge a read must lie, in pixels (item 1249).
+
+    A registered plane moved by its cycle's shift plus its channel's shift,
+    and the pixels it moved away from are zero.
+
+    :param cycle_shifts: ``cycle -> (dy, dx)`` of the field's registration.
+    :param channel_shifts: ``cycle -> one (dy, dx) per channel``.
+    :param mode: one of :data:`_EDGE_MARGINS`. ``largest_shift`` takes the
+        largest single cycle or channel shift, which is too small when the two
+        point the same way. ``plane_shift`` also takes the largest sum of the
+        two, so it is never smaller.
+    :returns: 5 plus the shift, rounded up.
+    :raises ValueError: for an unknown mode.
+    """
+    if mode not in _EDGE_MARGINS:
+        raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; "
+                         f"got {mode!r}")
+    shifts = [abs(v) for pair in cycle_shifts.values() for v in pair]
+    shifts += [abs(v) for per in channel_shifts.values() for pair in per for v in pair]
+    if mode == "plane_shift":
+        shifts += [abs(total + own) for cycle, per in channel_shifts.items()
+                   if cycle in cycle_shifts for pair in per
+                   for total, own in zip(cycle_shifts[cycle], pair)]
+    return 5 + int(np.ceil(max(shifts + [0])))
 
 
 def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -7243,6 +7287,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         raise ValueError(f"ops_channel_registration must be one of "
                          f"{list(_CHANNEL_REGISTRATIONS)}; got {channel_mode!r}")
     registration = _registration_settings(settings)
+    edge_margin = _edge_margin_setting(settings)
     diagnostics_folder = (os.path.join(os.path.dirname(os.path.abspath(db)),
                                        well, "decode_diagnostics")
                           if bool(settings.get("ops_field_diagnostics", False))
@@ -7377,6 +7422,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             "store_reads": store_reads, "spot_detector": detector,
             "crosstalk": crosstalk, "channel_mode": channel_mode,
             "registration": registration, "rule_a": rule_a,
+            **({"edge_margin": edge_margin} if edge_margin != "largest_shift" else {}),
             **({"read_mode": read_mode} if read_mode != "log" else {}),
             "cache_folder": cache_folder,
             "diagnostics_folder": diagnostics_folder,

@@ -72,6 +72,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_crosstalk": "argmax_median",
     "ops_channel_registration": "spots_refine",
     "ops_cycle_subpixel": "per_plane",
+    "ops_read_edge_margin": "largest_shift",
     "ops_registration_precision": "float32",
     "ops_registration_backend": "gpu",
     "ops_field_diagnostics": False,
@@ -858,6 +859,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_crosstalk": str,
     "ops_channel_registration": str,
     "ops_cycle_subpixel": str,
+    "ops_read_edge_margin": str,
     "ops_registration_precision": str,
     "ops_registration_backend": str,
     "ops_field_diagnostics": bool,
@@ -1629,6 +1631,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_base_channels", "ops_read_threshold", "ops_decode_read_threads", "ops_spot_detector",
         "ops_spot_min_peak", "ops_spot_overrule_share",
         "ops_channel_registration", "ops_cycle_subpixel",
+        "ops_read_edge_margin",
         "ops_registration_precision",
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
@@ -2261,6 +2264,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "0.71 px off. On a PERISCOPE field the residual median was 0.59 px "
         "under 'off' and 0.02 px under 'per_plane'. Default 'per_plane'. "
         "Item 1214.",
+    "ops_read_edge_margin":
+        "(str) - The width of the field border in which no read is called, "
+        "where a registered channel can hold empty pixels. The width is 5 px "
+        "plus a shift. 'largest_shift' takes the largest single cycle or "
+        "channel shift. 'plane_shift' also takes the largest sum of the two, "
+        "the distance a channel moved, so the border is equal or wider. "
+        "Default 'largest_shift'. Item 1249.",
     "ops_registration_precision":
         "(str) - The precision of the Fourier transforms that register the "
         "sequencing channels and cycles and, on the CPU, the stitch's tile "

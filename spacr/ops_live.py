@@ -1071,7 +1071,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
     from .ops_engine import (_CHANNEL_REGISTRATION, _CHANNEL_REGISTRATIONS,
                              _CROSSTALK, _CROSSTALK_METHODS, _FOOTPRINT,
                              _SINGLE_READ_QUALITY, _THRESHOLD_READS,
-                             _cell_rule, _registration_settings,
+                             _cell_rule, _edge_margin_setting, _registration_settings,
                              _setting_number, _spot_detector)
     from .ops_sbs import _read_mode_setting, decoy_library
 
@@ -1091,6 +1091,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
         raise ValueError(f"ops_channel_registration must be one of "
                          f"{list(_CHANNEL_REGISTRATIONS)}; got {channel_mode!r}")
     registration = _registration_settings(settings)
+    edge_margin = _edge_margin_setting(settings)
     rule, mismatches, min_reads, min_fraction = _cell_rule(settings, library)
     read_mode = _read_mode_setting(settings)
     if read_mode == "auto":
@@ -1121,6 +1122,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
                  "store_reads": True, "spot_detector": _spot_detector(settings),
                  "crosstalk": crosstalk, "channel_mode": channel_mode,
                  "registration": registration, "rule_a": rule_a,
+                 **({"edge_margin": edge_margin} if edge_margin != "largest_shift" else {}),
                  **({"read_mode": read_mode} if read_mode != "log" else {}),
                  "diagnostics_folder": None, "dapi": None},
         "rule": rule, "min_reads": min_reads, "min_fraction": min_fraction,

@@ -23,6 +23,41 @@ def _largest_error(found, truth):
     return max(np.hypot(*np.subtract(found[s], truth[s])) for s in truth)
 
 
+def test_plane_margin_covers_a_cycle_and_a_channel_shift_that_add_up():
+    from spacr.ops_cycles import _translate
+    from spacr.ops_engine import _read_edge_margin
+
+    cycles, channels = {1: (0, 0), 2: (20, 0)}, {1: ((0, 0),), 2: ((0, 0), (14, 0))}
+    assert _read_edge_margin(cycles, channels) == 25
+    margin = _read_edge_margin(cycles, channels, "plane_shift")
+    assert margin == 39
+    plane = _translate(_translate(np.ones((100, 100)), 14, 0), 20, 0)
+    assert (plane[25:-25, 25:-25] == 0).any()
+    assert (plane[margin:-margin, margin:-margin] == 1).all()
+
+
+def test_plane_margin_is_never_smaller_and_equal_without_channel_shifts():
+    from spacr.ops_engine import _read_edge_margin
+
+    rng = np.random.default_rng(0)
+    for _ in range(50):
+        cycles = {c: tuple(rng.uniform(-9, 9, 2)) for c in range(4)}
+        channels = {c: tuple(map(tuple, rng.uniform(-3, 3, (4, 2)))) for c in range(4)}
+        assert _read_edge_margin(cycles, channels, "plane_shift") >= _read_edge_margin(cycles, channels)
+        still = {c: ((0, 0),) * 4 for c in range(4)}
+        assert _read_edge_margin(cycles, still, "plane_shift") == _read_edge_margin(cycles, still)
+    assert _read_edge_margin({}, {}) == 5
+
+
+def test_edge_margin_setting_defaults_to_the_present_border():
+    from spacr.ops_engine import _edge_margin_setting
+
+    assert OPS_DEFAULTS["ops_read_edge_margin"] == "largest_shift" == _edge_margin_setting({})
+    assert _edge_margin_setting({"ops_read_edge_margin": "plane_shift"}) == "plane_shift"
+    with pytest.raises(ValueError, match="ops_read_edge_margin"):
+        _edge_margin_setting({"ops_read_edge_margin": "sum"})
+
+
 @pytest.mark.parametrize("noise", [0.0, 0.3])
 def test_robust_solve_is_the_plain_solve_when_the_edges_agree(noise):
     from spacr.ops_solve import solve_placements
