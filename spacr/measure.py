@@ -16775,7 +16775,9 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             pathogen_mask = data[..., settings['pathogen_mask_dim']].astype(data_type)
             if settings['merge_edge_pathogen_cells']:
                 if settings['cell_mask_dim'] is not None:
+                    cells_before = cell_mask.copy()
                     pathogen_mask, cell_mask = _merge_overlapping_objects(mask1=pathogen_mask, mask2=cell_mask)
+                    _follow_merged_cells(cells_before, cell_mask, shared_labels, n_nuclei)
             pathogen_max = settings.get('pathogen_max_size')
             if ((settings['pathogen_min_size'] is not None
                  and settings['pathogen_min_size'] != 0) or pathogen_max):
@@ -17867,6 +17869,32 @@ def _assign_shared_nuclei(nucleus_mask, cell_mask):
     nucleus_mask[trim] = 0
     cells = set(int(c) for c in parents[np.isin(kids, shared)])
     return nucleus_mask, set(int(n) for n in shared), cells
+
+
+def _follow_merged_cells(before, after, shared, n_nuclei=None):
+    """Move what is recorded per cell to the label its cell was merged into.
+
+    Cells that share a pathogen are merged after the nuclei were counted, so
+    a merged cell holds the nuclei of all its parts.
+
+    :param before: cell labels before the merge.
+    :param after: cell labels after it.
+    :param shared: the record of :func:`_flag_shared_nuclei`, changed in place.
+    :param n_nuclei: ``{cell: nuclei}`` of :func:`_apply_extra_nuclei`,
+        changed in place, or None.
+    """
+    if np.array_equal(before, after):
+        return
+    old, new, _ = _label_overlaps(before, after)
+    moved = {int(o): int(n) for o, n in zip(old, new) if o != n}
+    shared['cell'] = {moved.get(int(c), int(c)) for c in shared['cell']}
+    pairing = shared.get('pairing') or {}
+    for counts in (pairing.get('nuclei_per_cell'), n_nuclei):
+        for cell in sorted(set(counts or ()) & set(moved)):
+            counts[moved[cell]] = counts.get(moved[cell], 0) + counts.pop(cell)
+    ids = pairing.get('nucleus_ids')
+    for cell in sorted(set(ids or ()) & set(moved)):
+        ids[moved[cell]] = [*ids.get(moved[cell], ()), *ids.pop(cell)]
 
 
 def _flag_shared_nuclei(morphology, shared):

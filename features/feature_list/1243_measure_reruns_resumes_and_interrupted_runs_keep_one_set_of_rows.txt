@@ -34,6 +34,7 @@ What changed.
   fields were added; before, one plate held two factors, both marked comparable.
 - Viability, wound closure and the CellProfiler export list the fields of fov.ome.zarr.
 - The exclusion guard of a resume reads the store.
+- Cells merged by a shared pathogen keep the nucleus counts of all their parts.
 - The cell table may hold nucleus_count and nucleus_ids: with extra_nuclei='keep_all',
   nucleus_fragment_merge='rule' or another pairing option every field was refused at the write.
 - A pathogen over two or more cells, when merge_edge_pathogen_cells is off or its label is in

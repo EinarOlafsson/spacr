@@ -386,3 +386,22 @@ def test_a_fresh_run_archives_every_step_table(project, table):  # noqa: F811
     archived = measure._archive_measure_store({"src": src, "save_measurements": True})
     assert {"cell", table} <= set(archived)
     assert set(ms.tables(project)) == {"object_counts", "my_annotations"}
+
+
+@pytest.mark.parametrize("mode, column", [("keep_all", "nucleus_count"), ("drop_exclude", "n_nuclei")])
+def test_cells_merged_by_a_pathogen_keep_the_nuclei_of_both(tmp_path, mode, column):
+    """The nuclei were counted per cell before a pathogen over two cells merged them."""
+    from spacr.measure import measure_crop
+
+    merged = tmp_path / "merged"
+    merged.mkdir()
+    data = np.zeros((120, 120, 5), np.uint16)
+    data[..., :2] = np.random.default_rng(0).integers(1, 5000, (120, 120, 2))
+    data[10:60, 10:50, 2], data[10:60, 50:90, 2], data[80:110, 10:60, 2] = 1, 2, 3
+    data[15:25, 15:25, 3], data[15:25, 70:80, 3], data[85:95, 20:30, 3] = 1, 2, 3
+    data[40:50, 40:60, 4] = 1
+    np.save(merged / "plate1_A01_1.npy", data)
+    measure_crop(_npy_settings(tmp_path, nucleus_mask_dim=3, pathogen_mask_dim=4,
+                               extra_nuclei=mode, merge_edge_pathogen_cells=True))
+    cells = _cells(tmp_path).set_index("object_label")
+    assert cells[column].to_dict() == {1: 2, 3: 1}
