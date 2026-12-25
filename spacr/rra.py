@@ -116,6 +116,7 @@ def rank_aggregate(scores, groups, *, alpha: float = DEFAULT_ALPHA,
     unestimated guide from being interpreted as strongly depleted.
     """
     import pandas as pd
+    from scipy.stats import rankdata
 
     from .multiple_testing import adjust_p_values
 
@@ -145,9 +146,7 @@ def rank_aggregate(scores, groups, *, alpha: float = DEFAULT_ALPHA,
     out: Dict[str, np.ndarray] = {"gene": genes, "n_guides": sizes}
 
     for tail in wanted:
-        order = np.argsort(score if tail == "neg" else -score, kind="stable")
-        rank = np.empty(n_guides, dtype=float)
-        rank[order] = (np.arange(n_guides) + 1) / n_guides
+        rank = rankdata(score if tail == "neg" else -score) / n_guides
 
         rhos = np.ones(genes.size, dtype=float)
         p = np.ones(genes.size, dtype=float)
