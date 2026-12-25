@@ -3548,7 +3548,8 @@ def _overview_measurement(field, channels, cancelled=None, *, time_index=None,
         from ...measure import _image_advanced_features, _image_level_features, _image_object_record
         record.update(_image_level_features(
             collected, {}, groups=groups,
-            cytoskeleton_object_support=settings.get("cytoskeleton_object_support", True)))
+            cytoskeleton_object_support=settings.get("cytoskeleton_object_support", True),
+            feature_definitions=settings.get("feature_definitions")))
         record.update(_image_object_record(collected, field.files, field.plate, field.well,
                                            field.field, settings))
         if cancelled is not None and cancelled.is_set():

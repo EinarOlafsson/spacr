@@ -3703,6 +3703,7 @@ def _intensity_measurements(
     distances = settings['homogeneity_distances']
 
     ndim = _ndim_of(cell_mask)
+    definitions = _feature_definitions(settings.get('feature_definitions'))
     spacing, _stamp = resolve_measurement_spacing(settings, ndim)
     device = _measurement_device(settings)
     if homogeneity and ndim == 3:
@@ -3737,16 +3738,19 @@ def _intensity_measurements(
                     and np.min(channel) >= 0):
                 mask_intensity_df = _guarded(
                     lambda: _torch_intensity_table(
-                        label, channel, channel_percentiles, device),
+                        label, channel, channel_percentiles, device,
+                        definitions),
                     lambda: _extended_regionprops_table(
                         label, channel, intensity_props, spacing=spacing,
-                        field_percentiles=channel_percentiles),
+                        field_percentiles=channel_percentiles,
+                        definitions=definitions),
                     site='measure_intensity', device=device,
                     settings=settings)
             else:
                 mask_intensity_df = _extended_regionprops_table(
                     label, channel, intensity_props, spacing=spacing,
-                    field_percentiles=channel_percentiles)
+                    field_percentiles=channel_percentiles,
+                    definitions=definitions)
 
             if homogeneity:
                 if on_gpu:
@@ -4178,9 +4182,6 @@ def _field_reference_percentiles(image):
 #: a 1-D float array it has already cleared of NaN, where the wrapper does no
 #: more than hand the array on, at about half a millisecond a call; the
 #: arithmetic is the wrapped function's own, so the values are unchanged.
-#: The object's mode and Shannon entropy come from one :func:`numpy.unique`,
-#: the value counts ``scipy.stats.mode`` and ``skimage.measure.shannon_entropy``
-#: each take (the smallest most frequent value; entropy in bits).
 _SCIPY_SKEW = getattr(skew, '__wrapped__', skew)
 _SCIPY_KURTOSIS = getattr(kurtosis, '__wrapped__', kurtosis)
 
@@ -4196,7 +4197,7 @@ _SCIPY_ENTROPY = _scipy_entropy()
 
 
 def _extended_regionprops_table(labels, image, intensity_props, spacing=None,
-                                field_percentiles=None):
+                                field_percentiles=None, definitions=None):
     """Return a regionprops table extended with distributional intensity features (mean/std/skew/kurtosis/mode/CV/Gini/entropy/percentiles).
 
     Skew and kurtosis are computed in float64 whatever the image dtype. On a
@@ -4215,6 +4216,8 @@ def _extended_regionprops_table(labels, image, intensity_props, spacing=None,
         several masks against one channel and would otherwise recompute them
         per mask. Computed here when omitted, so the values are identical
         either way.
+    :param definitions: the feature definitions, as
+        :func:`_label_intensity_statistics`.
     """
 
     props = regionprops_table(labels, image, properties=intensity_props, spacing=spacing)
@@ -4228,7 +4231,7 @@ def _extended_regionprops_table(labels, image, intensity_props, spacing=None,
 
     rows = np.unique(np.asarray(labels)[np.asarray(labels) > 0])
     for column, values in _label_intensity_statistics(
-            labels, image, rows, field_p90, field_p10).items():
+            labels, image, rows, field_p90, field_p10, definitions).items():
         df[column] = values
     return df
 
@@ -4247,27 +4250,47 @@ def _percentile_dtypes(dtype):
             (spread / np.mean(probe)).dtype)
 
 
+#: Grey levels of the histogram behind ``entropy_intensity`` and
+#: ``mode_intensity`` (feature definitions 2, item 1252). Each object's
+#: levels have equal width between its own 1st and 99th percentile; pixels
+#: beyond them count in the end levels. Per object, so neither the exposure
+#: nor another object in the field changes them; percentiles, so a hot pixel
+#: does not stretch them; 8, because with more levels an image that holds
+#: few distinct values leaves levels empty that a flat-field-corrected copy
+#: of it fills.
+INTENSITY_HISTOGRAM_LEVELS = 8
+
+
 def _intensity_statistics_kernel(labels, image, boxes, rows, references,
-                                 out, raster, raster_starts):
+                                 out, raster, raster_starts, levels=0):
     """Every object's distributional intensity statistics, one object at a time, into ``out``.
 
     For row ``k`` the pixels of label ``rows[k]`` inside its box
     ``boxes[k]`` (``z, row, col`` start and stop) are gathered in float64,
     NaN left out, and sorted. Columns of ``out[k]``: 0 sum, 1 population
     SD, 2 median, 3 skewness and 4 excess kurtosis (NaN when flat or too
-    small, as ``scipy.stats``), 5 the smallest most frequent value, 6
+    small, as ``scipy.stats``), 5 the mode, 6
     range, 7-12 the 5th, 10th, 25th, 75th, 85th and 95th linear
     percentiles (NumPy's interpolation), 13 the Gini coefficient of the
     absolute values, 14 and 15 the shares above ``references[0]`` and
-    below ``references[1]``, 16 the Shannon entropy of the value counts in
-    bits, 19 the number of NaN pixels and 20 the number of other pixels. A
+    below ``references[1]``, 16 the Shannon entropy in bits, 19 the number of NaN pixels and 20 the number of other pixels. A
     row without pixels keeps the NaN it was given. Each row's non-NaN
     pixels are also copied, unsorted and in the image's dtype, to
     ``raster`` from ``raster_starts[k]`` in raster order, for
     :func:`_label_sums_as_numpy`. Compile with :func:`_compiled`.
 
+    The mode and the entropy are of the object's histogram of ``levels``
+    equal levels between its 1st and 99th percentile, the pixels beyond them
+    in the end levels: the entropy of the level counts and the centre of the
+    fullest level (the lowest of a tie). Where the two percentiles are equal
+    the mode is that value and the levels run from the minimum to the
+    maximum; a flat object has entropy 0. With ``levels`` 0 (feature
+    definitions 1) they are of the distinct pixel values: the smallest most
+    frequent value, and the entropy of the value counts.
+
     :param out: ``(rows, 21)`` float64, filled with NaN by the caller.
     :param raster: one slot per labelled pixel, in the image's dtype.
+    :param levels: :data:`INTENSITY_HISTOGRAM_LEVELS`, or 0.
     """
     points = (5.0, 10.0, 25.0, 75.0, 85.0, 95.0)
     cursor = 0
@@ -4333,15 +4356,58 @@ def _intensity_statistics_kernel(labels, image, boxes, rows, references,
         mode = values[0]
         entropy = 0.0
         start = 0
-        for k in range(1, n + 1):
-            if k == n or values[k] != values[start]:
-                length = k - start
-                if length > best:
-                    best = length
-                    mode = values[start]
-                share = length / n
-                entropy -= share * np.log(share)
-                start = k
+        if levels > 0:
+            edges = np.zeros(2)
+            for j in range(2):
+                position = (n - 1) * ((1.0, 99.0)[j] / 100.0)
+                below = np.floor(position)
+                gamma = position - below
+                low = values[int(below)]
+                high = values[min(int(below) + 1, n - 1)]
+                difference = high - low
+                if gamma >= 0.5:
+                    edges[j] = high - difference * (1 - gamma)
+                else:
+                    edges[j] = low + difference * gamma
+            low = edges[0]
+            high = edges[1]
+            mode = low
+            narrow = not high > low
+            if narrow:
+                low = values[0]
+                high = values[n - 1]
+            if high > low:
+                level = 0
+                fullest = 0
+                for k in range(n + 1):
+                    here = levels
+                    if k < n:
+                        scaled = np.floor((values[k] - low) / (high - low)
+                                          * levels)
+                        here = int(min(max(scaled, 0.0), levels - 1.0))
+                    if k == 0:
+                        level = here
+                    elif here != level:
+                        length = k - start
+                        if length > best:
+                            best = length
+                            fullest = level
+                        share = length / n
+                        entropy -= share * np.log(share)
+                        start = k
+                        level = here
+                if not narrow:
+                    mode = low + (fullest + 0.5) * (high - low) / levels
+        else:
+            for k in range(1, n + 1):
+                if k == n or values[k] != values[start]:
+                    length = k - start
+                    if length > best:
+                        best = length
+                        mode = values[start]
+                    share = length / n
+                    entropy -= share * np.log(share)
+                    start = k
         out[index, 5] = mode
         out[index, 6] = values[n - 1] - values[0]
         for j in range(6):
@@ -4418,7 +4484,8 @@ def _label_sums_as_numpy(raster, starts, counts, measured, sum_type,
     return integrated, spread, cv
 
 
-def _label_intensity_statistics(labels, image, rows, field_p90, field_p10):
+def _label_intensity_statistics(labels, image, rows, field_p90, field_p10,
+                                definitions=None):
     """The distributional intensity columns of :func:`_extended_regionprops_table`, for every label.
 
     One compiled pass per object over its bounding box
@@ -4426,14 +4493,17 @@ def _label_intensity_statistics(labels, image, rows, field_p90, field_p10):
     calls per object; the sum, SD and CV stay NumPy's own per-object calls
     (:func:`_label_sums_as_numpy`). The definitions are those calls'
     (``np.sum``, ``np.std``, ``np.median``, ``np.percentile`` linear, ``scipy.stats``
-    skew and kurtosis with their flat-object NaN, the smallest most
-    frequent value, entropy in bits), summed in float64; each column keeps
-    the dtype its per-object call returned (:func:`_percentile_dtypes`).
+    skew and kurtosis with their flat-object NaN), summed in float64; the
+    mode and the entropy in bits are of :data:`INTENSITY_HISTOGRAM_LEVELS`
+    grey levels per object, or, with ``definitions`` 1, of the distinct pixel
+    values. Each column keeps the dtype its per-object call returned (:func:`_percentile_dtypes`).
     The field references are compared in the image's own precision, as the
     per-object comparison did. NaN pixels are left out of every statistic
     but the percentiles, which are NaN for an object holding one.
 
     :param rows: the labels of the table's rows, ascending.
+    :param definitions: the feature definitions (:data:`spacr.measurement_schema.FEATURE_DEFINITION_CHANGES`);
+        None is the current ones.
     :returns: ``{column: values}`` in the table's column order.
     """
     labels = np.asarray(labels)
@@ -4459,7 +4529,9 @@ def _label_intensity_statistics(labels, image, rows, field_p90, field_p10):
     raster_starts = np.zeros(rows.size, dtype=np.int64)
     _compiled(_intensity_statistics_kernel)(
         np.ascontiguousarray(labels), np.ascontiguousarray(image), boxes,
-        rows, references, stats, raster, raster_starts)
+        rows, references, stats, raster, raster_starts,
+        INTENSITY_HISTOGRAM_LEVELS
+        if _feature_definitions(definitions) >= 2 else 0)
     measured = stats[:, 20] > 0
     percentiles = {p: _cast_rows(stats[:, 7 + j], pct_type, measured)
                    for j, p in enumerate((5, 10, 25, 75, 85, 95))}
@@ -4920,14 +4992,17 @@ def _torch_segment_percentile(segments, q):
     return torch.where(t >= 0.5, b - diff * (1 - t), lerp)
 
 
-def _torch_intensity_table(labels, image, field_percentiles, device):
+def _torch_intensity_table(labels, image, field_percentiles, device,
+                           definitions=None):
     """Vectorised equivalent of :func:`_extended_regionprops_table` for a 2-D mask.
 
     One sort of the object pixels by (label, intensity) gives every order
     statistic (min, max, median, percentiles, IQR, mode, Gini), and segment
     sums give the moments, so the whole table is a handful of array passes
     instead of one Python iteration per object. Covers the default intensity
-    properties on a finite, non-negative image; the caller checks that.
+    properties on a finite, non-negative image; the caller checks that. The
+    mode and the entropy follow ``definitions`` as in
+    :func:`_label_intensity_statistics`.
     """
     import torch
     image = np.asarray(image)
@@ -4960,8 +5035,20 @@ def _torch_intensity_table(labels, image, field_percentiles, device):
     c0 = _torch_segment_extreme(seg, segments['col'], n_obj, 'amin').to(torch.float64)
 
     position = torch.arange(val.shape[0], device=val.device)
+    levels = (INTENSITY_HISTOGRAM_LEVELS
+              if _feature_definitions(definitions) >= 2 else 0)
+    counted = val
+    if levels:
+        low_edge = _torch_segment_percentile(segments, 1)
+        high_edge = _torch_segment_percentile(segments, 99)
+        narrow = ~(high_edge > low_edge)
+        level_low = torch.where(narrow, vmin, low_edge)
+        span = torch.where(narrow, vmax, high_edge) - level_low
+        safe = torch.where(span > 0, span, torch.ones_like(span))
+        counted = torch.floor((val - level_low[seg]) / safe[seg] * levels)
+        counted = torch.clamp(counted, 0, levels - 1)
     new_run = torch.ones_like(val, dtype=torch.bool)
-    new_run[1:] = (val[1:] != val[:-1]) | (seg[1:] != seg[:-1])
+    new_run[1:] = (counted[1:] != counted[:-1]) | (seg[1:] != seg[:-1])
     run_id = torch.cumsum(new_run.to(torch.int64), 0) - 1
     run_start = position[new_run]
     run_seg = seg[run_start]
@@ -4971,7 +5058,10 @@ def _torch_intensity_table(labels, image, field_percentiles, device):
     candidate = torch.where(run_count == best[run_seg], run_index,
                             torch.full_like(run_index, run_count.shape[0]))
     first = _torch_segment_extreme(run_seg, candidate, n_obj, 'amin')
-    mode_v = val[run_start[first]]
+    mode_v = counted[run_start[first]]
+    if levels:
+        mode_v = torch.where(narrow, low_edge,
+                             level_low + (mode_v + 0.5) * span / levels)
     p = run_count.to(torch.float64) / n[run_seg]
     entropy = -_torch_segment_sum(run_seg, p * torch.log2(p), n_obj)
     entropy = torch.where(counts > 1, entropy, torch.zeros_like(entropy))
@@ -23536,12 +23626,13 @@ def _image_region_label(finite):
     return np.asarray(finite, dtype=np.int32)
 
 
-def _image_distribution(values, finite):
+def _image_distribution(values, finite, definitions=None):
     """Measure's distributional intensity features with the image as one region.
 
     Runs :func:`_extended_regionprops_table` on a label that covers every
     finite pixel, so the numbers are exactly the per-object ones Measure
-    writes, computed for the whole image.
+    writes with the same feature ``definitions``, computed for the whole
+    image.
 
     :returns: ``distribution_<stat>`` for skewness, kurtosis, mode, range,
         IQR, CV, Gini, Shannon entropy, the fractions above the image's 90th
@@ -23550,7 +23641,8 @@ def _image_distribution(values, finite):
     data = values[finite]
     table = _extended_regionprops_table(
         _image_region_label(finite), values, ['label', 'mean_intensity'],
-        field_percentiles=(float(np.percentile(data, 90)), float(np.percentile(data, 10))))
+        field_percentiles=(float(np.percentile(data, 90)), float(np.percentile(data, 10))),
+        definitions=definitions)
     row = table.iloc[0]
     names = dict(skewness='skew_intensity', kurtosis='kurtosis_intensity', mode='mode_intensity',
                  range='range_intensity', iqr='iqr_intensity', cv='cv_intensity',
@@ -23845,7 +23937,8 @@ _IMAGE_FEATURE_SETTING = {
 
 def _image_level_features(planes, masks=None, *, saturation_levels=None, min_object_area=9,
                           confluency=True, confluency_edge=1024, groups=None,
-                          cytoskeleton_object_support=True):
+                          cytoskeleton_object_support=True,
+                          feature_definitions=None):
     """Measure whole-image intensity, focus, texture, coverage and objects.
 
     Every value is computed on raw stored pixels; nonfinite pixels are
@@ -23886,6 +23979,8 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
         coverage, background and object columns, which keep their names.
     :param cytoskeleton_object_support: Restrict fibre skeletons to the finite
         pixel mask. False preserves the counts from settings before schema 958.
+    :param feature_definitions: the feature definitions of the entropy, mode,
+        homogeneity and fibre values; None is the current ones.
     :returns: flat ``dict`` of measurement names to numbers.
     :raises ValueError: for non-2-D planes or mismatched shapes.
     """
@@ -23946,7 +24041,7 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
         if 'texture' in groups:
             stats.update(_image_texture(values, finite, (percentiles[0], percentiles[6])))
         if 'distribution' in groups:
-            stats.update(_image_distribution(values, finite))
+            stats.update(_image_distribution(values, finite, feature_definitions))
         if 'radial' in groups:
             stats.update(_image_radial(values, finite))
         if 'granularity' in groups:
