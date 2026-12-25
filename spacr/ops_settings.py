@@ -4991,7 +4991,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "is one substitution or less from any stretch of ops_guide_upstream "
         "joined to one of these sequences: reads that miss the spacer are "
         "called as such a decoy, and the reported false-call rate is then too "
-        "high. An empty list compares with ops_guide_upstream only. Default: "
+        "high. Barcodes under 8 bases are not compared. An empty list compares "
+        "with ops_guide_upstream only. Default: "
         "the original SpCas9 scaffold and two scaffolds with the longer hairpin "
         "(GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema "
         "1267 replay an empty list. Item 1267.",

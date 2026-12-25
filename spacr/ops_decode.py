@@ -3198,10 +3198,9 @@ def _never_context(library: tuple, decoys: tuple, k: int, seed: int, sets: str,
     :returns: controls, guide profiles and serializable run metadata shared
         by both decode paths. No production calls are replaced.
     """
-    from .ops_sbs import never_barcodes, _barcode_distance_profiles
+    from .ops_sbs import _barcode_distance_profiles, _ruled_never_barcodes
 
-    controls = {name: never_barcodes(library, distance=distance, k=k, seed=seed, rule=rule,
-                                     positions=positions)
+    controls = {name: _ruled_never_barcodes(library, distance, k, seed, rule, positions)
                 for name, distance in ((('N1', 1), ('N2', 2)) if sets == 'n1_n2'
                                        else (('N2', 2),))}
     profiles = {'guides': library,

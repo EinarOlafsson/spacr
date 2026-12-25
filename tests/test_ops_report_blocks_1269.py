@@ -42,7 +42,8 @@ def test_phases_run_one_at_a_time_leave_the_report_of_one_run(tmp_path, weights,
         root = tmp_path / name
         for phases in runs:
             ops_engine.run_ops({**_settings(top, library), "dst_root": str(root)}, phases=phases)
-        reports[name] = json.loads((root / "W1" / "ops_report.json").read_text())
+        reports[name] = json.loads(
+            open(os.path.join(ops_engine._well_dir(str(root), "W1"), "ops_report.json"), encoding="utf-8").read())
     blocks = {name: {key for key in ops_engine._REPORT_PHASE_BLOCKS if key in report}
               for name, report in reports.items()}
     assert blocks["once"] == blocks["single"] >= {

@@ -87,6 +87,11 @@ def test_prefix_settings_read_ops_defaults_1108():
         if key in ("ops_library", "ops_prefix_threshold_tuning", "ops_prefix_fdr_calibration",
                    "ops_fdr_scale_derivation"):
             continue
+        if key == "ops_decoy_rule":
+            assert (list(value.scaffolds), value.upstream, value.max_run, value.multiplicity) == tuple(
+                OPS_DEFAULTS[name] for name in ("ops_guide_scaffolds", "ops_guide_upstream",
+                                                "ops_decoy_max_run", "ops_decoy_multiplicity"))
+            continue
         if key == "ops_fdr_scale":
             # resolved since 1129 (815d8e4b5b): the default 'auto' is carried as its number
             assert OPS_DEFAULTS[key] == "auto" and value == chosen["ops_fdr_scale_derivation"]["scale"]

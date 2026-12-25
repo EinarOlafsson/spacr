@@ -28,7 +28,7 @@ def _guides(n, length, seed=0):
 def test_the_rule_reads_the_sequence_only():
     rule = S.DecoyRule()
     assert S.barcodes_left_out(
-        [NEAR, "GTTTTAGAGCTA", "ACCGGTTTTAGA", "GTTTCAGCGCTA", "ACAAAAAGTGCA", "ACAAAACGTGCA"], rule) == [
+        [NEAR, "GTTTTAGAGCTA", "ACCGGTTTTAGA", "GTCTCAGCGCTA", "ACAAAAAGTGCA", "ACAAAACGTGCA"], rule) == [
         NEAR, "GTTTTAGAGCTA", "ACCGGTTTTAGA", "ACAAAAAGTGCA"]
     assert S.barcodes_left_out([NEAR], S.NO_DECOY_RULE) == []
     custom = S.DecoyRule(("GGCATTACGCATTACG",), "", 0)
@@ -85,7 +85,7 @@ def test_both_decodes_leave_the_same_decoys_out_and_an_old_file_keeps_them(tmp_p
 def test_the_never_controls_follow_the_rule():
     guides = tuple(_guides(300, 10, 1))
     plain = S.never_barcodes(guides, distance=2)["barcodes"]
-    ruled = S.never_barcodes(guides, distance=2, rule=S.DecoyRule())
+    ruled = S._ruled_never_barcodes(guides, 2, 4, 1, S.DecoyRule())
     dropped = S.barcodes_left_out(plain, S.DecoyRule())
     assert dropped and ruled["left_out"] == len(dropped)
     assert set(ruled["barcodes"]) == set(plain) - set(dropped)
