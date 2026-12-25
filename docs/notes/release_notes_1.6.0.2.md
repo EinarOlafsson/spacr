@@ -20,6 +20,7 @@ Each entry names who is affected, what differs and how to keep the old behaviour
 - **No `.npy` output**: Make Masks and Measure write no `.npy` file into a six-folder project.
   - Affected: runs with `mask_image_format` `'npy'` or `'tiff'`, and Measure runs with `test_mode` on.
   - Differs: the fields and masks stay in `images/fov.ome.zarr`. `'npy'` and `'tiff'` run as `'ome-zarr'` and print one line; `'tiff'` also exports TIFF copies to `reports/merged_tiff/`. `test_mode` samples fields into `cache/measure_test/fov.ome.zarr`. A merge that the store cannot hold is refused instead of written as `.npy`.
+  - Native time volumes (time and depth axes) are stored in `images/fov.ome.zarr` too, one field with time and depth axes. Folder watching keeps `.npy` files only in the private staging folders of time-lapse, z-stack and volume fields.
   - Old behaviour: use a project in the old layout (`output_layout` `v1`) with `mask_image_format` `'npy'`.
 - **Illumination correction**: The correction adds the dark level back.
   - Affected: Measure, Make Masks preprocessing and crop windows for embedding profiles, with `illumination_correction` on and `illumination_dark` other than 0. With 0, the default, values change only by float32 rounding.
