@@ -11313,6 +11313,18 @@ PROVENANCE_LOG = "provenance_log.jsonl"
 
 _ABSENT = object()
 
+#: The blocks of a well's ``ops_report.json`` that one phase of a run writes
+#: (item 1269). A run that starts the report afresh keeps the ones of the
+#: phases it did not run.
+_REPORT_PHASE_BLOCKS = (
+    "stitch", "phenotype", "objects", "sbs_cells", "decode", "decode_refill",
+    "ph_secondary", "ph_fields", "prefix_decode", "ph_masks", "ph_ownership",
+    "merge", "ph_merged", "ph_flatfield", "flatfield_maps", "archive")
+
+#: The key of ``ops_report.json`` that says when each phase block was made and
+#: with which code: ``{block: {"time", "spacr", "git"}}`` (item 1269).
+BLOCK_RECORDS = "block_records"
+
 
 def _merge_three(base: Any, new: Any, disk: Any) -> Any:
     """``new`` laid over ``disk``, keeping what this writer did not change (item 1228).
@@ -11348,7 +11360,9 @@ def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
     :param base: the report as this writer read it before its work, or None.
     :param merge: lay ``report`` over ``disk`` (a phenotype or plate phase);
         without it the blocks of ``report`` replace the file, as a
-        sequencing run writes its report afresh.
+        sequencing run writes its report afresh, and only the phase blocks
+        ``report`` does not hold (:data:`_REPORT_PHASE_BLOCKS`) and the
+        ``refills`` record are kept from ``disk`` (item 1269).
     :returns: the report to write. With ``merge`` a top-level block the
         writer did not change from ``base`` keeps the disk copy, so a block
         another process wrote meanwhile is kept, and a block the writer
@@ -11356,7 +11370,9 @@ def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
         merged key by key (:func:`_merge_three`): a role record or other
         provenance key the writer did not produce anew keeps the disk value,
         and ``ph_fields.provenance`` is carried forward when this writer's
-        ``ph_fields`` has none.
+        ``ph_fields`` has none. :data:`BLOCK_RECORDS` gets the time and the
+        code of every phase block that differs from ``disk``; a kept block
+        keeps its record, and a block written before item 1269 has none.
     """
     before = dict(base or {})
     if merge:
@@ -11365,7 +11381,18 @@ def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
         merged.update({key: value for key, value in disk.items()
                        if key not in report and key not in before})
     else:
-        merged = dict(report)
+        merged = {**report, **{key: disk[key] for key in (*_REPORT_PHASE_BLOCKS, "refills")
+                               if key in disk and key not in report
+                               and not (key == "decode_refill" and "decode" in report)}}
+    records = {key: record for key, record in (disk.get(BLOCK_RECORDS) or {}).items()
+               if key in merged}
+    made = [key for key in _REPORT_PHASE_BLOCKS if key in merged and (
+        key not in disk or json.loads(json.dumps(merged[key], default=str)) != disk[key])]
+    if made:
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        records.update({key: {"time": now, **code_stamp()} for key in made})
+    if records:
+        merged[BLOCK_RECORDS] = records
     if isinstance(disk.get("provenance"), Mapping) and "provenance" in merged:
         merged["provenance"] = _merge_three(before.get("provenance", _ABSENT),
                                             merged["provenance"], disk["provenance"])
@@ -19045,6 +19072,19 @@ def _ph_read_merged(path: str) -> Dict[str, Any]:
     return out
 
 
+def _ph_merged_meta(path: str) -> Dict[str, Any]:
+    """The metadata of one exported merged field, without its images.
+
+    :param path: the field group, holding ``ops_field.json``, or its ``.npz`` file.
+    :returns: the ``meta`` mapping: plate, well, site, transform and ``image``.
+    """
+    if os.path.isdir(path):
+        with open(os.path.join(path, "ops_field.json"), encoding="utf-8") as handle:
+            return json.load(handle)["meta"]
+    with np.load(path) as saved:
+        return json.loads(str(saved["meta"]))
+
+
 def _ph_merged_layout(root: str) -> Optional[Dict[str, Any]]:
     """The ``merged/LAYOUT.json`` record under ``root``, or None.
 
@@ -19246,7 +19286,13 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     unreadable = [item for r in results for item in r["unreadable"]]
     registered = 0
     if plate_layout:
-        _ph_write_image_rows(db, plate, well, image_rows)
+        stored = _ph_read_image_rows(db, plate, well) or {}
+        kept = {site: row for site, row in stored.items() if site in mask_paths}
+        kept.update({site: _ph_merged_meta(path).get("image") or {}
+                     for site, path in completed.items()
+                     if site in mask_paths and site not in kept})
+        if image_rows or set(kept) != set(stored):
+            _ph_write_image_rows(db, plate, well, {**kept, **image_rows})
         if settings.get("ome_zarr_store_registration"):
             from .image_store import PlateWriter
 
@@ -20956,17 +21002,9 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                      for site, row in sorted(stored_rows.items(),
                                              key=lambda item: f"{item[0]}.npz")]
         else:
-            metas = []
-            for _site, field_path in sorted(_ph_merged_paths(
-                    merged_root, plate, well, settings).items(),
-                    key=lambda item: f"{item[0]}.npz"):
-                if os.path.isdir(field_path):
-                    with open(os.path.join(field_path, "ops_field.json"),
-                              encoding="utf-8") as handle:
-                        metas.append(json.load(handle)["meta"])
-                else:
-                    with np.load(field_path) as saved:
-                        metas.append(json.loads(str(saved["meta"])))
+            metas = [_ph_merged_meta(field_path) for _site, field_path in sorted(
+                _ph_merged_paths(merged_root, plate, well, settings).items(),
+                key=lambda item: f"{item[0]}.npz")]
         for meta in metas:
             record = _ph_image_record(plate, well, int(meta["site"]),
                                       meta.get("image") or {})
@@ -29529,7 +29567,8 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
              **((report.get("objects") or {}).get("tile_batch") or {})}
     if tiles:
         block["tile_batch"] = tiles
-    cells = report.get("sbs_cells") or (report.get("decode") or {}).get("sbs_cells")
+    cells = (report.get("sbs_cells") or (report.get("decode") or {}).get("sbs_cells")
+             if {"decode", "sbs_cells"} & set(phases) else None)
     made = [p for p in phases if p not in ("ph_segment", "decode", "sbs_cells")]
     if cells and not cells.get("reused"):
         made.append("sbs_cells")
