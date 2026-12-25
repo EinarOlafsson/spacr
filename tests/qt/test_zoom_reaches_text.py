@@ -166,6 +166,16 @@ def _aside_labels(page):
     raise AssertionError("could not find Home's aside column")
 
 
+def _settled(counts, count, polls=50):
+    """Whether the last ``polls`` counts, one per event-loop poll, are equal.
+
+    The run panels are read on a worker thread and then replace their
+    placeholder labels, so a count taken right after ``show`` can hold both.
+    """
+    counts.append(count)
+    return len(counts) > polls and len(set(counts[-polls:])) == 1
+
+
 def test_zoom_reaches_the_right_hand_home_panel(qtbot, app_theme_restored):
     """Its labels each carried a literal 10–14 px in an inline sheet."""
     from spacr.qt.widgets.home import HomePage
@@ -175,6 +185,8 @@ def test_zoom_reaches_the_right_hand_home_panel(qtbot, app_theme_restored):
     qtbot.addWidget(page)
     page.show()
     QApplication.processEvents()
+    counts = [0]
+    qtbot.waitUntil(lambda: _settled(counts, len(_aside_labels(page))), timeout=30000)
     small = [_text_height(lab) for lab in _aside_labels(page)]
 
     _at(LARGE)
@@ -182,6 +194,7 @@ def test_zoom_reaches_the_right_hand_home_panel(qtbot, app_theme_restored):
     qtbot.addWidget(page_large)
     page_large.show()
     QApplication.processEvents()
+    qtbot.waitUntil(lambda: len(_aside_labels(page_large)) == len(small), timeout=30000)
     large = [_text_height(lab) for lab in _aside_labels(page_large)]
 
     assert small and len(small) == len(large), (
