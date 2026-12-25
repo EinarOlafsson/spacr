@@ -1125,6 +1125,26 @@ def _cucim_morphology_table(mask, properties):
     return pd.DataFrame({name: columns[name] for name in requested})
 
 
+def _one_cell_per_child(pairs, child_mask, cell_mask, child_name):
+    """``get_components``' pairs with each child in the cell it overlaps most.
+
+    The rule of :func:`_best_parent`, which the organelles and the
+    ``cell_id`` of the intensity tables follow. A child over several cells
+    keeps all its pixels and one row; without this the join to the parent
+    cell refuses the whole field.
+
+    :param pairs: the ``(cell_id, child)`` rows of :func:`get_components`.
+    :param child_mask: the child labels.
+    :param cell_mask: the cell labels.
+    :param child_name: the child's column in ``pairs``.
+    :returns: one row per child that lies on a cell.
+    """
+    if not pairs[child_name].duplicated().any():
+        return pairs
+    children, cells, _ = _best_parent(*_label_overlaps(child_mask, cell_mask))
+    return pd.DataFrame({'cell_id': cells, child_name: children})
+
+
 def _join_child_to_parent_cell(child_props, cell_to_child, child_name, remedy):
     """Attach each child object's parent ``cell_id`` to its morphology row.
 
@@ -1672,7 +1692,9 @@ def _morphological_measurements(
                 nucleus_mask, nucleus_props, degree=degree, device=device)
         if settings['cell_mask_dim'] is not None:
             nucleus_props = _join_child_to_parent_cell(
-                nucleus_props, cell_to_nucleus, 'nucleus',
+                nucleus_props, _one_cell_per_child(
+                    cell_to_nucleus, nucleus_mask, cell_mask, 'nucleus'),
+                'nucleus',
                 remedy=(
                     "measure_crop already runs _merge_overlapping_objects on "
                     "the nucleus and cell masks before measuring, so reaching "
@@ -1695,7 +1717,9 @@ def _morphological_measurements(
                 pathogen_mask, pathogen_props, degree=degree, device=device)
         if settings['cell_mask_dim'] is not None:
             pathogen_props = _join_child_to_parent_cell(
-                pathogen_props, cell_to_pathogen, 'pathogen',
+                pathogen_props, _one_cell_per_child(
+                    cell_to_pathogen, pathogen_mask, cell_mask, 'pathogen'),
+                'pathogen',
                 remedy=(
                     "set merge_edge_pathogen_cells=True so spaCR resolves a "
                     "vacuole straddling two host cells to one cell before "
@@ -16855,6 +16879,13 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             extra_organelle_masks = {
                 role: organelle_masks[role]
                 for role in ORGANELLE_ROLES[1:] if role in organelle_masks}
+
+        if settings['cell_mask_dim'] is not None and settings['pathogen_mask_dim'] is not None:
+            spanning = _label_overlaps(pathogen_mask, cell_mask)[0]
+            spanning = int(np.count_nonzero(np.unique(spanning, return_counts=True)[1] > 1))
+            if spanning:
+                print(f'{file}: {spanning} pathogen label(s) shared by two or more '
+                      'cells were given to the cell they overlap most.')
 
         if settings['cell_mask_dim'] is not None:
             data[..., settings['cell_mask_dim']] = cell_mask.astype(data_type)
