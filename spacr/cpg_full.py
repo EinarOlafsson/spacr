@@ -124,11 +124,13 @@ class Prepared:
 
         return crop_grid(self.frame, self.plate, self.folders[well])
 
-    def shift(self, well: str, site: int) -> Dict[str, Any]:
+    def shift(self, well: str, site: int, prior: Optional[Sequence[int]] = None) -> Dict[str, Any]:
         """The painting-to-sequencing shift of one site (never a silent zero).
 
         :param well: the engine well name.
         :param site: the site.
+        :param prior: the shift the site's checked neighbours give, for the
+            anchored search of the check (item 1241); None skips it.
         :returns: the record of :func:`spacr.cpg_cropped.painting_to_sbs_shift`.
         """
         from .cpg_cropped import painting_to_sbs_shift
@@ -136,15 +138,45 @@ class Prepared:
         return painting_to_sbs_shift(
             self.frame, self.plate, well, site, cpg_root=self.root,
             source=str(self.settings.get("cpg_align_source") or "periscope_logged"),
-            template=self.settings.get("cpg_align_table"), grid=self.grid(well))
+            template=self.settings.get("cpg_align_table"), grid=self.grid(well),
+            prior=prior)
+
+    def neighbour_shift(self, well: str, site: int,
+                        found: Mapping[int, Mapping[str, Any]]) -> Optional[tuple]:
+        """The median checked shift of the crops around a site in the well's crop grid (item 1241).
+
+        :param well: the engine well name.
+        :param site: the site.
+        :param found: the checked shifts of the well's other sites.
+        :returns: ``(dy, dx)`` of the up to 8 crops one pitch or less away
+            that have a checked shift, or None when none has.
+        """
+        from .cpg_cropped import crop_origin
+
+        grid = self.grid(well)
+        here = crop_origin(grid, site)
+        pitch = grid["pitch"]
+        near = [r for s, r in found.items() if int(s) != int(site)
+                and abs(crop_origin(grid, s)[0] - here[0]) <= pitch[0]
+                and abs(crop_origin(grid, s)[1] - here[1]) <= pitch[1]]
+        if not near:
+            return None
+        return (int(np.median([r["dy"] for r in near])), int(np.median([r["dx"] for r in near])))
 
     def well_shifts(self, well: str) -> Dict[int, Dict[str, Any]]:
         """The checked shift of every site of a well, once per run (item 1229).
 
         A site whose logged shift fails the image check and that no measured
-        shift fits (``check`` ``'refused'``) is placed at the median shift of
-        the well's other sites, so the mosaic stays the well's, and is not
-        decoded: its cells get no reads (:meth:`prefix_decode`).
+        shift fits is checked again with the median shift of the checked crops
+        around it as the prior of the anchored search (item 1241,
+        :func:`spacr.cpg_cropped.check_painting_shift`, ``check``
+        ``'anchored'``); an anchored site is placed and decoded like any
+        other. A site the anchored search refuses too (``check``
+        ``'refused'``, its ``reason`` naming why) is placed at that
+        neighbours' shift, else at the median shift of the well's sites
+        (``source`` ``'neighbour_median'`` or ``'well_median'``), so the
+        mosaic stays the well's, and is not decoded: its cells get no reads
+        (:meth:`prefix_decode`).
 
         :param well: the engine well name.
         :returns: ``{site: record}``.
@@ -166,9 +198,20 @@ class Prepared:
                              f"images; {next(iter(refused.values()), '')}")
         dy = int(np.median([r["dy"] for r in found.values()]))
         dx = int(np.median([r["dx"] for r in found.values()]))
-        for site, why in refused.items():
-            found[site] = {"dy": dy, "dx": dx, "source": "well_median", "check": "refused",
-                           "reason": why}
+        checked = dict(found)
+        for site in sorted(refused):
+            near = self.neighbour_shift(well, site, checked)
+            prior = near or (dy, dx)
+            try:
+                found[site] = self.shift(well, site, prior=prior)
+                continue
+            except ValueError as exc:
+                if "refusing the site" not in str(exc) or "does not fit the images" not in str(exc):
+                    raise
+                refused[site] = str(exc)
+            found[site] = {"dy": int(prior[0]), "dx": int(prior[1]),
+                           "source": "well_median" if near is None else "neighbour_median",
+                           "check": "refused", "reason": refused[site]}
         self.shifts[well] = {site: found[site] for site in sorted(found)}
         return self.shifts[well]
 
@@ -229,10 +272,15 @@ class Prepared:
 
         No anchor is aligned, so ``alignment_residual_px`` and
         ``raster_residual_px`` are null, also over an earlier aligned
-        placement of the well (item 1211). A site placed at the well median
-        shift (``check`` ``'refused'``) gets ``transform_source``
-        :data:`spacr.ops_engine._PH_UNCHECKED_PLACEMENT`, so a copy in a
-        checked field is preferred over its copies (item 1240).
+        placement of the well (item 1211). A site still refused after the
+        anchored search (``check`` ``'refused'``, item 1241) gets
+        ``transform_source`` :data:`spacr.ops_engine._PH_UNCHECKED_PLACEMENT`,
+        so a copy in a checked field is preferred over its copies (item 1240).
+        A well with sites the anchored search placed lists them in
+        ``painting_shift_anchored``; a well with refused sites gives the
+        reason and the placement source of each in
+        ``painting_shift_refused_reason`` and ``painting_shift_refused_source``.
+        Wells with neither carry neither key.
         """
         from .ops_engine import (_PH_UNALIGNED_RESIDUALS, _PH_UNCHECKED_PLACEMENT,
                                  _placements, _ph_transform_columns,
@@ -271,6 +319,16 @@ class Prepared:
                                              if r.get("check") == "refused"),
             "field_overlap": self.overlap_check(frame, well),
             "ops_phenotype_rows": len(rows)}
+        anchored = sorted(int(s) for s, r in checked.items() if r.get("check") == "anchored")
+        if anchored:
+            self._placed[("phenotype", well)]["painting_shift_anchored"] = anchored
+        reasons = {str(s): str(r.get("reason", "")) for s, r in sorted(checked.items())
+                   if r.get("check") == "refused"}
+        if reasons:
+            self._placed[("phenotype", well)]["painting_shift_refused_reason"] = reasons
+            self._placed[("phenotype", well)]["painting_shift_refused_source"] = {
+                str(s): str(r.get("source", "")) for s, r in sorted(checked.items())
+                if r.get("check") == "refused"}
         return self._placed[("phenotype", well)]
 
     def prefix_decode(self, settings: Mapping[str, Any], well: str, destination: str,

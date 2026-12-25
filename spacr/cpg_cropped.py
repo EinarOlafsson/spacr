@@ -940,6 +940,199 @@ SHIFT_MIN_NCC = 0.4
 #: for its correlation to be scored.
 SHIFT_MIN_COVER = 0.05
 
+#: How far, in pixels per axis, the anchored search of a site that would be
+#: refused looks around the shift its checked neighbours give (item 1241). On
+#: the ten PERISCOPE wells with refused sites the checked shifts of the 3 x 3
+#: crops around a site spread by 2 to 44 px.
+SHIFT_ANCHOR_REACH_PX = 64
+
+#: The band-pass (difference of Gaussians, :func:`spacr.ops_engine._ph_bandpass`)
+#: of the anchored search, in pixels of the reduced planes: it keeps the nuclei
+#: and drops the haze of out-of-focus debris. On CP186C W3 site 50 a haze over
+#: the lower half of the sequencing crop takes the plain NCC at the right
+#: shift to 0.33; band-passed and clipped it is 0.67.
+SHIFT_ANCHOR_SIGMAS = (1.0, 4.0)
+
+#: The percentiles each band-passed plane is clipped to before the anchored
+#: search, so a bright fibre or bubble (PERISCOPE CP186C W3 site 56, CP186H
+#: W1 site 18, CP257D W5 site 44) weighs no more than a bright nucleus.
+SHIFT_ANCHOR_CLIP = (1.0, 99.0)
+
+#: The smallest band-passed NCC at the peak of the anchored search. On the
+#: refused PERISCOPE sites the right shift gives 0.33 to 0.70; the painting
+#: field of another well searched at the same place gives at most 0.01.
+SHIFT_ANCHOR_MIN_NCC = 0.2
+
+#: How many times the band-passed NCC at the peak must exceed the highest
+#: NCC at least :data:`SHIFT_ANCHOR_SIDELOBE_PX` from it. The refused sites
+#: give 17 to 27, their checked neighbours 27 to 34; the painting field of
+#: another well gives at most 0.9, an edge field with 4 % of it over a
+#: sequencing crop 1.5.
+SHIFT_ANCHOR_MIN_RATIO = 4.0
+
+#: The distance from the peak, in pixels, beyond which an NCC counts as
+#: another peak (a nucleus is about 10 to 20 px across).
+SHIFT_ANCHOR_SIDELOBE_PX = 24
+
+#: The anchored shift must hold over the field, not on one part of it: the
+#: field is cut into this many blocks per axis, and the band-passed NCC at the
+#: shift must reach :data:`SHIFT_ANCHOR_MIN_NCC` on at least
+#: :data:`SHIFT_ANCHOR_MIN_RIGID` of the blocks that can be read (both planes
+#: cover half of the block, and the sequencing block carries at least
+#: :data:`SHIFT_ANCHOR_MIN_SIGNAL` of the median nuclear contrast of such
+#: blocks, so a block under haze is not counted against the shift).
+SHIFT_ANCHOR_BLOCKS = 4
+
+#: See :data:`SHIFT_ANCHOR_BLOCKS`. On PERISCOPE CP186D W3 site 41 the
+#: sequencing crop holds a seam: the lower half fits at the neighbours' shift
+#: (block NCC 0.24 to 0.94), the upper half at no shift within 80 px.
+SHIFT_ANCHOR_MIN_RIGID = 0.75
+
+#: See :data:`SHIFT_ANCHOR_BLOCKS`.
+SHIFT_ANCHOR_MIN_SIGNAL = 0.25
+
+
+def _anchor_plane(plane: np.ndarray, held: np.ndarray) -> np.ndarray:
+    """A reduced plane band-passed and clipped for the anchored search (item 1241).
+
+    :param plane: the reduced plane, 2-D.
+    :param held: the pixels the plane has data for; the clip percentiles are
+        read from them alone.
+    :returns: float32, :data:`SHIFT_ANCHOR_SIGMAS` band-passed, clipped to
+        :data:`SHIFT_ANCHOR_CLIP`.
+    """
+    from .ops_engine import _ph_bandpass
+
+    out = _ph_bandpass(plane, SHIFT_ANCHOR_SIGMAS)
+    values = out[held]
+    if values.size:
+        low, high = np.percentile(values, SHIFT_ANCHOR_CLIP)
+        np.clip(out, low, high, out=out)
+    return out
+
+
+def _peak_offset(surface: np.ndarray, i: int, j: int) -> tuple:
+    """The sub-step position of a surface maximum, by a parabola through it and its neighbours per axis."""
+    def axis(before: float, at: float, after: float) -> float:
+        """The vertex of the parabola through three equally spaced values, within half a step."""
+        if not (np.isfinite(before) and np.isfinite(after)):
+            return 0.0
+        bend = before - 2.0 * at + after
+        return 0.0 if bend >= 0 else float(np.clip(0.5 * (before - after) / bend, -0.5, 0.5))
+
+    rows, columns = surface.shape
+    dy = axis(surface[i - 1, j], surface[i, j], surface[i + 1, j]) if 0 < i < rows - 1 else 0.0
+    dx = axis(surface[i, j - 1], surface[i, j], surface[i, j + 1]) if 0 < j < columns - 1 else 0.0
+    return i + dy, j + dx
+
+
+def anchored_shift_search(painting: np.ndarray, mosaic: np.ndarray, reach: int, *,
+                          factor: int = 1) -> Dict[str, Any]:
+    """Search the shift of a painting plane around a prior, with a confidence check (item 1241).
+
+    The site's checked neighbours put the field near ``prior``; ``mosaic`` is
+    the sequencing image under the field at that prior, ``reach`` steps wider
+    on every side. Every whole-step offset within ``reach`` is scored by the
+    NCC of the two planes band-passed and clipped (:func:`_anchor_plane`) over
+    the pixels both hold. The best offset is used only when
+
+    * its NCC reaches :data:`SHIFT_ANCHOR_MIN_NCC`,
+    * it exceeds :data:`SHIFT_ANCHOR_MIN_RATIO` times the best NCC at least
+      :data:`SHIFT_ANCHOR_SIDELOBE_PX` from it (one clear peak),
+    * it is not on the border of the search (the peak could lie beyond it),
+    * the planes cover :data:`SHIFT_MIN_COVER` of the field there, and
+    * it holds on the readable blocks of the field (:data:`SHIFT_ANCHOR_BLOCKS`).
+
+    :param painting: the painting nuclear plane, 2-D (reduced by ``factor``).
+    :param mosaic: the sequencing nuclear plane under the field at the prior,
+        ``reach`` steps wider on each side: ``mosaic[reach + y, reach + x]``
+        lies under ``painting[y, x]`` at the prior. Zero is no data.
+    :param reach: the search half-width, in steps of the planes.
+    :param factor: full-resolution pixels per step, for the returned offset
+        and the side-lobe distance.
+    :returns: ``accepted``, ``reason`` (why not, else ``''``), ``offset_dy``
+        and ``offset_dx`` (full-resolution pixels from the prior, sub-step by
+        a parabola through the peak, rounded; None without a peak),
+        ``anchor_ncc``, ``anchor_sidelobe``, ``anchor_ratio``,
+        ``anchor_cover`` and ``anchor_rigid`` (the share of readable blocks
+        the shift holds on; NaN when none is readable).
+    """
+    painting = np.asarray(painting, np.float32)
+    mosaic = np.asarray(mosaic, np.float32)
+    height, width = painting.shape
+    reach = int(reach)
+    span = 2 * reach + 1
+    if mosaic.shape != (height + 2 * reach, width + 2 * reach):
+        raise ValueError(f"the mosaic is {mosaic.shape}; a {painting.shape} plane searched "
+                         f"{reach} steps around its prior needs {(height + 2 * reach, width + 2 * reach)}")
+    held_painting = painting > 0
+    held_mosaic = mosaic > 0
+    first = _anchor_plane(painting, held_painting)
+    second = _anchor_plane(mosaic, held_mosaic)
+    surface = np.full((span, span), np.nan)
+    cover = np.zeros((span, span))
+    for i in range(span):
+        for j in range(span):
+            both = held_painting & held_mosaic[i:i + height, j:j + width]
+            share = float(both.mean())
+            cover[i, j] = share
+            if share < SHIFT_MIN_COVER:
+                continue
+            surface[i, j] = _shift_score(first, second[i:i + height, j:j + width], both)["ncc"]
+    out: Dict[str, Any] = {"accepted": False, "reason": "", "offset_dy": None, "offset_dx": None,
+                           "anchor_ncc": float("nan"), "anchor_sidelobe": float("nan"),
+                           "anchor_ratio": float("nan"), "anchor_cover": float(cover.max()),
+                           "anchor_rigid": float("nan")}
+    if not np.isfinite(surface).any():
+        out["reason"] = (f"the sequencing crops cover at most {cover.max():.1%} of the field near "
+                         f"its neighbours' shift (needs {SHIFT_MIN_COVER:.0%})")
+        return out
+    i, j = divmod(int(np.nanargmax(surface)), span)
+    rows, columns = np.mgrid[0:span, 0:span]
+    far = np.hypot(rows - i, columns - j) * factor >= SHIFT_ANCHOR_SIDELOBE_PX
+    others = surface[far & np.isfinite(surface)]
+    peak = float(surface[i, j])
+    side = float(others.max()) if others.size else float("nan")
+    ratio = peak / max(side, 0.01) if np.isfinite(side) else float("inf")
+    fine_i, fine_j = _peak_offset(surface, i, j)
+    out.update({"offset_dy": int(round((fine_i - reach) * factor)),
+                "offset_dx": int(round((fine_j - reach) * factor)),
+                "anchor_ncc": peak, "anchor_sidelobe": side, "anchor_ratio": float(ratio),
+                "anchor_cover": float(cover[i, j])})
+    window, held_window = second[i:i + height, j:j + width], held_mosaic[i:i + height, j:j + width]
+    blocks = []
+    step_y, step_x = height // SHIFT_ANCHOR_BLOCKS, width // SHIFT_ANCHOR_BLOCKS
+    for by in range(SHIFT_ANCHOR_BLOCKS):
+        for bx in range(SHIFT_ANCHOR_BLOCKS):
+            part = (slice(by * step_y, (by + 1) * step_y), slice(bx * step_x, (bx + 1) * step_x))
+            both = held_painting[part] & held_window[part]
+            if step_y == 0 or step_x == 0 or both.mean() < 0.5:
+                continue
+            blocks.append((float(np.std(window[part][both])),
+                           _shift_score(first[part], window[part], both)["ncc"]))
+    if blocks:
+        level = float(np.median([b[0] for b in blocks]))
+        readable = [ncc for signal, ncc in blocks if signal >= SHIFT_ANCHOR_MIN_SIGNAL * level]
+        if readable:
+            out["anchor_rigid"] = float(np.mean([np.isfinite(v) and v >= SHIFT_ANCHOR_MIN_NCC
+                                                 for v in readable]))
+    if peak < SHIFT_ANCHOR_MIN_NCC:
+        out["reason"] = (f"the best band-passed NCC near its neighbours' shift is {peak:.3g} "
+                         f"(needs {SHIFT_ANCHOR_MIN_NCC:g})")
+    elif ratio < SHIFT_ANCHOR_MIN_RATIO:
+        out["reason"] = (f"the peak near its neighbours' shift is not clear (NCC {peak:.3g}, "
+                         f"{ratio:.3g} times the next peak; needs {SHIFT_ANCHOR_MIN_RATIO:g})")
+    elif i in (0, span - 1) or j in (0, span - 1):
+        out["reason"] = (f"the best shift lies on the border of the search, "
+                         f"{SHIFT_ANCHOR_REACH_PX} px from its neighbours' shift")
+    elif np.isfinite(out["anchor_rigid"]) and out["anchor_rigid"] < SHIFT_ANCHOR_MIN_RIGID:
+        out["reason"] = (f"the shift holds on {out['anchor_rigid']:.0%} of the readable parts "
+                         f"of the field (needs {SHIFT_ANCHOR_MIN_RIGID:.0%}): the field is not "
+                         "one rigid piece over the sequencing crops")
+    else:
+        out["accepted"] = True
+    return out
+
 
 def _block_mean(plane: np.ndarray, factor: int) -> np.ndarray:
     """``plane`` reduced by ``factor`` per axis (block mean, float32, edge rows dropped)."""
@@ -965,7 +1158,8 @@ def _shift_score(painting: np.ndarray, window: np.ndarray, covered: np.ndarray) 
 def check_painting_shift(index: pd.DataFrame, plate: str, well: str, site: int,
                          logged: tuple, *, painting_channel: str = "CorrDNA",
                          sbs_channel: str = "Cycle01_DAPI",
-                         grid: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                         grid: Optional[Mapping[str, Any]] = None,
+                         prior: Optional[Sequence[int]] = None) -> Dict[str, Any]:
     """Check a site's logged painting-to-sequencing shift against the images (item 1229).
 
     PERISCOPE's 04Align failed on some sites and logged a shift near zero (on
@@ -986,7 +1180,13 @@ def check_painting_shift(index: pd.DataFrame, plate: str, well: str, site: int,
        crops around it (the whole footprint of any shift below one crop) and
        that shift is scored too. The best shift that reaches the NCC is used,
        refined at full resolution (``'measured'``);
-    4. when no shift reaches the NCC, the site is refused (``'refused'``),
+    4. when no shift reaches the NCC and ``prior`` is given (the shift the
+       site's checked neighbours give, item 1241), the field is searched
+       within :data:`SHIFT_ANCHOR_REACH_PX` of it on band-passed, clipped
+       planes, which a haze or a bright fibre in the sequencing crop does not
+       outweigh (:func:`anchored_shift_search`). A clear peak that holds over
+       the field is used (``'anchored'``);
+    5. otherwise the site is refused (``'refused'``, with ``refused_reason``),
        never given the logged shift silently.
 
     The images decide, not the measurement alone: on CP186F W1 site 30 the
@@ -1001,11 +1201,17 @@ def check_painting_shift(index: pd.DataFrame, plate: str, well: str, site: int,
     :param painting_channel: the painting nuclear channel.
     :param sbs_channel: the sequencing nuclear channel.
     :param grid: from :func:`crop_grid`; None reads it from ``index``.
-    :returns: ``check`` (``'logged'``, ``'measured'`` or ``'refused'``),
-        ``dy``, ``dx`` (the shift to use; None when refused),
+    :param prior: the ``(dy, dx)`` the site's checked neighbours give, for
+        step 4; None (the default) refuses where step 3 finds nothing, as
+        before item 1241.
+    :returns: ``check`` (``'logged'``, ``'measured'``, ``'anchored'`` or
+        ``'refused'``), ``dy``, ``dx`` (the shift to use; None when refused),
         ``measured_dy``/``measured_dx`` (the same-crop measurement),
         ``disagree_px``, ``ncc_logged``, ``ncc_used``, ``cover_used`` and
-        ``crops`` (the crops the used shift overlaps, ``;``-joined).
+        ``crops`` (the crops the used shift overlaps, ``;``-joined). When
+        step 4 ran, also ``prior_dy``/``prior_dx``, the fields of
+        :func:`anchored_shift_search` from ``anchor_ncc`` on, and, when the
+        site is still refused, ``refused_reason``.
     """
     from .ops_register import phase_correlate
     grid = dict(grid) if grid is not None else crop_grid(index, plate, well)
@@ -1082,7 +1288,12 @@ def check_painting_shift(index: pd.DataFrame, plate: str, well: str, site: int,
             searched = (int(wide.dy) * factor, int(wide.dx) * factor)
             scores.setdefault(searched, score(*searched))
         ranked = sorted((s for s in scores if usable(s)), key=lambda s: -scores[s]["ncc"])
-        if not ranked:
+        if not ranked and prior is not None:
+            chosen = _anchored_check(coarse, site, reduced, sbs_small, prior, out)
+            check = "refused" if chosen is None else "anchored"
+            if chosen is not None:
+                scores.setdefault(chosen, score(*chosen))
+        elif not ranked:
             chosen, check = None, "refused"
         elif ranked[0] == logged:
             chosen, check = logged, "logged"
@@ -1099,6 +1310,33 @@ def check_painting_shift(index: pd.DataFrame, plate: str, well: str, site: int,
                     str(e["site"]) for e in crop_overlaps(grid, site, chosen[0], chosen[1],
                                                           *painting.shape[:2]))})
     return out
+
+
+def _anchored_check(coarse: Mapping[str, Any], site: int, reduced: np.ndarray,
+                    read: Callable[[int], Optional[np.ndarray]], prior: Sequence[int],
+                    out: Dict[str, Any]) -> Optional[tuple]:
+    """Step 4 of :func:`check_painting_shift`: the anchored search around ``prior`` (item 1241).
+
+    :param coarse: the crop grid at the reduced pitch.
+    :param site: the site.
+    :param reduced: the reduced painting nuclear plane.
+    :param read: the reduced sequencing nuclear plane of a crop, or None.
+    :param prior: the full-resolution ``(dy, dx)`` the neighbours give.
+    :param out: the check's record, given the search's fields.
+    :returns: the full-resolution shift, or None when the search refuses it.
+    """
+    factor = SHIFT_CHECK_DOWNSAMPLE
+    reach = SHIFT_ANCHOR_REACH_PX // factor
+    top, left = int(round(prior[0] / factor)), int(round(prior[1] / factor))
+    mosaic = well_window(coarse, site, top - reach, left - reach,
+                         reduced.shape[0] + 2 * reach, reduced.shape[1] + 2 * reach, read)
+    found = anchored_shift_search(reduced, mosaic, reach, factor=factor)
+    out.update({"prior_dy": int(prior[0]), "prior_dx": int(prior[1]),
+                **{k: v for k, v in found.items() if k.startswith("anchor_")}})
+    if not found["accepted"]:
+        out["refused_reason"] = found["reason"]
+        return None
+    return top * factor + found["offset_dy"], left * factor + found["offset_dx"]
 
 
 def _refine_shift(grid: Mapping[str, Any], site: int, coarse: tuple, painting: np.ndarray,
@@ -1121,7 +1359,8 @@ def painting_to_sbs_shift(index: pd.DataFrame, plate: str, well: str, site: int,
                           painting_channel: str = "CorrDNA",
                           sbs_channel: str = "Cycle01_DAPI",
                           check: bool = True,
-                          grid: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                          grid: Optional[Mapping[str, Any]] = None,
+                          prior: Optional[Sequence[int]] = None) -> Dict[str, Any]:
     """The whole-pixel shift that moves one site's painting frame onto its sequencing frame.
 
     PERISCOPE's published painting crops are not in the sequencing frame: its
@@ -1149,6 +1388,9 @@ def painting_to_sbs_shift(index: pd.DataFrame, plate: str, well: str, site: int,
         unchecked (``check`` ``'unchecked'``).
     :param grid: the well's crop grid (:func:`crop_grid`), for the check;
         None reads it from ``index``.
+    :param prior: the shift the site's checked neighbours give, for the
+        anchored search of the check (:func:`check_painting_shift`, item
+        1241); None skips that search.
     :returns: ``dy``, ``dx``, ``source``, and ``logged_dy``/``logged_dx``,
         ``record`` (the Image.csv path) and the fields of
         :func:`check_painting_shift`, or ``peak_ratio``.
@@ -1169,12 +1411,15 @@ def painting_to_sbs_shift(index: pd.DataFrame, plate: str, well: str, site: int,
             return {**found, "check": "unchecked"}
         checked = check_painting_shift(index, plate, well, site, (found["dy"], found["dx"]),
                                        painting_channel=painting_channel,
-                                       sbs_channel=sbs_channel, grid=grid)
+                                       sbs_channel=sbs_channel, grid=grid, prior=prior)
         if checked["check"] == "refused":
+            anchored = (f"; searched around its neighbours' shift ({checked['prior_dy']}, "
+                        f"{checked['prior_dx']}): {checked['refused_reason']}"
+                        if checked.get("refused_reason") else "")
             raise ValueError(
                 f"{plate} {well} site {site}: the logged painting shift ({found['dy']}, "
                 f"{found['dx']}) does not fit the images (NCC {checked['ncc_logged']:.3g}) and no "
-                f"measured shift does; refusing the site")
+                f"measured shift does{anchored}; refusing the site")
         return {**found, **checked}
     from .ops_register import phase_correlate
 

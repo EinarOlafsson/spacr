@@ -1,0 +1,54 @@
+1241: a cropped site that fails the painting shift check is searched around the shift of its checked neighbours
+
+Lifecycle: new
+Status: done
+Owner: WS train 1631
+Related: 1229 (painting shift check, cpg_full), 1240 (owner selection prefers checked copies),
+         1212c (weak band-pass estimate kept when its neighbours confirm it).
+
+Request (Einar, 2026-12-25, OPS review finding F11): the PERISCOPE wells with refused sites are to be
+redone and the code made to handle such sites better: register them where the data allow it, refuse
+only what cannot be registered, and never place a refused site silently.
+
+Diagnosis (11 refused sites in 10 wells, read-only, scratch copies; PERISCOPE flagged all 11 with
+Metadata_AlignmentFlag 1):
+- 6 sites, debris in the sequencing nuclear crop: a haze (CP186C W3 50), bright fibres (CP186C W3 56,
+  CP186H W1 18, CP186H W4 31, CP257D W5 44) or a streak (CP186F W3 13). The right shift lies within a
+  few px of the neighbours' shift, but the debris takes the plain NCC there to 0.2-0.38 (needs 0.4).
+- 1 site, a seam in the sequencing crop (CP186D W3 41): the lower half fits the neighbours' shift,
+  the upper half no shift within 80 px.
+- 4 sites at the well edge (CP186F W1 31, W4 31, W5 8, W6 8): at the neighbours' shift 0-4 % of the
+  painting field lies over a sequencing crop, so most of their cells were never sequenced.
+
+Now: check_painting_shift takes prior; with it, a site that would be refused is searched within
+SHIFT_ANCHOR_REACH_PX (64) of the prior on band-passed (ops_engine._ph_bandpass, sigma 1 and 4 px of
+the reduced plane) and clipped (1st-99th percentile) planes (anchored_shift_search). It is used
+(check 'anchored') when the peak NCC reaches 0.2, is 4 times the best NCC 24 px or more from it, is
+not on the search border, covers 5 % of the field and holds on 75 % of the readable blocks (4 x 4).
+cpg_full.Prepared.well_shifts gives the prior: the median checked shift of the up to 8 crops around
+the site (else the well median); anchored sites do not lend their shift. An anchored site is placed,
+decoded and owned like any other. A site still refused is placed at that prior (source
+'neighbour_median' or 'well_median'), its reason names the anchored outcome, and the placement
+report lists painting_shift_anchored, painting_shift_refused_reason and painting_shift_refused_source
+(each only when not empty).
+
+Dry check on the scratch copies: the 6 debris sites now register (band-passed NCC 0.66-0.79, peak
+5.8-27 times the next, within 4 px of the neighbours' shift); the seam site and the 4 edge sites stay
+refused with their reasons. Positive controls (2 checked sites per well, prior moved by 12 and
+-16 px): 19 of 20 come back within 1 px of their production shift, 1 (CP186H W1 8, NCC 0.51, a third
+of it over sequencing) is refused. The painting field of another well searched at the same place is
+refused in all 10 wells (band-passed NCC at most 0.015).
+
+Output that changes: only wells with a site the old check refused. There the site's check becomes
+'anchored' (placed by its own shift, decoded) or stays 'refused' at the neighbours' shift instead of
+the well median; label_frame_<plate>_<well>.csv gains prior_dy, prior_dx and anchor_* columns (for
+anchored sites); the placement report gains the keys above. On the item 1229 fixtures
+without a refused site (all logged; one measured) all 20 outputs are sha256-identical to nightly
+868e480c6c.
+
+Tests: test_cpg_anchored_shift_1241 (debris site refused by the plain check, anchored and decoded
+with the right guides; an unrelated field stays refused with its reason; the search finds a clear
+peak and refuses noise, a bare field and a seam; a well without refused sites gets the same records
+and report).
+
+2026-12-25: implemented by train 1631; pin patch for the PERISCOPE re-run in ws-rerun-1229-redo.
