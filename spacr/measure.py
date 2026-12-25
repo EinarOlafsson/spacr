@@ -2029,8 +2029,8 @@ _EXTRA_NUCLEI_MODES = ('drop', 'keep_all')
 #: holds them, and measures only the cell's largest nucleus; ``'merge'``
 #: gives every nucleus of a cell the cell's label, one nucleus object. Both
 #: are applied by the OPS pairing
-#: (:func:`spacr.ops_sample._pair_nuclei_with_cells`); Measure keeps every
-#: nucleus in its mask, so its cytoplasm excludes them all.
+#: (:func:`spacr.ops_sample._pair_nuclei_with_cells`) and, since item
+#: 1214b, by Measure's ``extra_nuclei`` (:func:`_apply_extra_nuclei`).
 _OPS_EXTRA_NUCLEI_MODES = (*_EXTRA_NUCLEI_MODES, 'drop_exclude', 'merge')
 
 #: Item 1107 (alpha): the values of ``shared_cell_split``, the first the
@@ -2106,8 +2106,7 @@ def _nucleus_pairing_options(settings=None, prefix=''):
         options[name] = _pairing_number(settings.get(name), default)
     for name, modes in (('nucleus_fragment_merge', _NUCLEUS_FRAGMENT_MERGE_MODES),
                         ('cellless_nuclei', _CELLLESS_NUCLEI_MODES),
-                        ('extra_nuclei', _OPS_EXTRA_NUCLEI_MODES if prefix
-                         else _EXTRA_NUCLEI_MODES),
+                        ('extra_nuclei', _OPS_EXTRA_NUCLEI_MODES),
                         ('shared_cell_split', _SHARED_CELL_SPLIT_MODES)):
         if options[name] not in modes:
             from .qt.i18n import tr
@@ -2822,6 +2821,116 @@ def _nuclei_per_cell(nucleus_mask, cell_mask):
     _owned, owners, _ = _best_parent(kids, parents, overlap)
     cells, counts = np.unique(owners, return_counts=True)
     return {int(c): int(n) for c, n in zip(cells, counts)}
+
+
+def _cell_nuclei(pair_n, pair_c, overlap):
+    """Each cell's nucleus and its further nuclei: the item-1214 (G8) split of OPS and Measure.
+
+    Every nucleus goes to the cell it overlaps most (:func:`_best_parent`);
+    of the nuclei a cell holds, the one it overlaps most is the cell's
+    nucleus (ties to the lowest nucleus label) and the others are its
+    further nuclei. The OPS pairing
+    (:func:`spacr.ops_sample._pair_nuclei_with_cells`) and Measure
+    (:func:`_apply_extra_nuclei`) both split here.
+
+    :param pair_n: the nucleus label of each overlap pair (:func:`_label_overlaps`).
+    :param pair_c: the cell label of each pair.
+    :param overlap: the pixels of each pair.
+    :returns: ``(best_n, best_c, best_o, keep_c, keep_n, further)``: every
+        nucleus with its cell and overlap; every cell with its nucleus; and a
+        boolean over ``best_n``, True for a further nucleus.
+    """
+    best_n, best_c, best_o = _best_parent(pair_n, pair_c, overlap)
+    keep_c, keep_n, _ = _best_parent(best_c, best_n, best_o)
+    return best_n, best_c, best_o, keep_c, keep_n, ~np.isin(best_n, keep_n)
+
+
+#: Item 1214 (G8) in Measure: the ``extra_nuclei`` values that split each
+#: cell's nuclei by :func:`_cell_nuclei`.
+_G8_EXTRA_NUCLEI_MODES = ('drop_exclude', 'merge')
+
+
+def _apply_extra_nuclei(nucleus_mask, cell_mask, mode):
+    """Item 1214 (G8) in Measure: what ``extra_nuclei`` does with a cell's further nuclei.
+
+    The rule and the split of OPS (``ops_ph_extra_nuclei``,
+    :func:`_cell_nuclei`). Every nucleus stays in the nucleus mask, so the
+    cytoplasm, the cell minus the nucleus mask (:func:`_derive_cytoplasm`),
+    holds none of them under either mode.
+
+    - ``'drop_exclude'``: the further nuclei keep their labels in the mask
+      and get no row of the nucleus table; each cell has one nucleus row,
+      its nucleus.
+    - ``'merge'``: the further nuclei of a cell take the label of the cell's
+      nucleus, so the union is measured as one nucleus (its shape features
+      describe the union).
+
+    :param nucleus_mask: the paired nucleus labels.
+    :param cell_mask: the paired cell labels.
+    :param mode: ``'drop_exclude'`` or ``'merge'``.
+    :returns: ``(nucleus_mask, further, n_nuclei)``: the mask (relabelled
+        under ``'merge'``, else unchanged), the labels of the nuclei that get
+        no row (empty under ``'merge'``) and ``{cell: nuclei}``, the nuclei
+        each cell holds before any is dropped or merged.
+    """
+    pair_n, pair_c, overlap = _label_overlaps(nucleus_mask, cell_mask)
+    best_n, best_c, _best_o, keep_c, keep_n, further = _cell_nuclei(
+        pair_n, pair_c, overlap)
+    cells, counts = np.unique(best_c, return_counts=True)
+    n_nuclei = {int(c): int(n) for c, n in zip(cells, counts)}
+    if mode == 'merge' and further.any():
+        primary = dict(zip(keep_c.tolist(), keep_n.tolist()))
+        lut = np.arange(int(nucleus_mask.max()) + 1, dtype=np.int64)
+        for nucleus, cell in zip(best_n[further], best_c[further]):
+            lut[int(nucleus)] = primary[int(cell)]
+        nucleus_mask = lut[np.asarray(nucleus_mask, np.int64)].astype(
+            nucleus_mask.dtype)
+        return nucleus_mask, set(), n_nuclei
+    if mode == 'drop_exclude':
+        return nucleus_mask, {int(v) for v in best_n[further]}, n_nuclei
+    return nucleus_mask, set(), n_nuclei
+
+
+def _apply_extra_nuclei_rows(measured, further, n_nuclei):
+    """Item 1214 (G8) in Measure: one nucleus row per cell and the cell's ``n_nuclei``.
+
+    :param measured: :func:`_measure_field_objects` of one field, changed in
+        place: the rows of ``further`` leave the nucleus morphology,
+        intensity and summary tables.
+    :param further: the labels of :func:`_apply_extra_nuclei` that get no row.
+    :param n_nuclei: ``{cell: nuclei}`` of :func:`_apply_extra_nuclei`, or
+        None (``extra_nuclei`` ``'drop'`` or ``'keep_all'``), which adds no
+        column. Given, the cell table gets ``n_nuclei`` (int32, 0 for a cell
+        without a nucleus), the column OPS writes.
+    """
+    if further:
+        drop = list(further)
+        for group in (measured.get('morphology') or {},
+                      measured.get('intensity') or {},
+                      measured.get('summaries') or {}):
+            frame = group.get('nucleus')
+            if frame is not None and 'label' in frame.columns:
+                keep = ~np.isin(_frame_labels(frame), drop)
+                group['nucleus'] = frame.loc[keep].reset_index(drop=True)
+    frame = (measured.get('morphology') or {}).get('cell')
+    if n_nuclei is not None and frame is not None and 'label' in frame.columns:
+        frame['n_nuclei'] = np.asarray(
+            [n_nuclei.get(int(v), 0) for v in _frame_labels(frame)], np.int32)
+
+
+def _frame_labels(frame):
+    """The object labels of a measured frame, as int64.
+
+    An intensity frame can carry ``label`` twice (one per merged property
+    block); the first copy is read.
+
+    :param frame: a morphology, intensity or summary frame with ``label``.
+    :returns: an int64 array, one label per row.
+    """
+    labels = frame['label']
+    if labels.ndim == 2:
+        labels = labels.iloc[:, 0]
+    return labels.to_numpy().astype(np.int64)
 
 
 _SPANNING_MODES = ('best_parent', 'merge', 'merge_safe')
@@ -16580,10 +16689,14 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             settings['uninfected'] = True
 
         shared_labels = {'nucleus': set(), 'cell': set()}
+        further_nuclei, n_nuclei = set(), None
         if settings['nucleus_mask_dim'] is not None:
             nucleus_mask = data[..., settings['nucleus_mask_dim']].astype(data_type)
             if settings['cell_mask_dim'] is not None:
                 pairing = _nucleus_pairing_options(settings)
+                extra_mode = pairing['extra_nuclei']
+                if extra_mode in _G8_EXTRA_NUCLEI_MODES:
+                    pairing = dict(pairing, extra_nuclei='drop')
                 pairing_record = ({} if _nucleus_pairing_active(pairing)
                                   else None)
                 (nucleus_mask, cell_mask, shared_nuclei, shared_cells,
@@ -16599,6 +16712,9 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                 shared_labels = {'nucleus': shared_nuclei, 'cell': shared_cells}
                 if pairing_record is not None:
                     shared_labels['pairing'] = pairing_record
+                if extra_mode in _G8_EXTRA_NUCLEI_MODES:
+                    nucleus_mask, further_nuclei, n_nuclei = _apply_extra_nuclei(
+                        nucleus_mask, cell_mask, extra_mode)
                 if shared_nuclei:
                     print(f'{file}: {len(shared_nuclei)} nucleus label(s) shared '
                           'by two cells were given to the cell they overlap most.')
@@ -16775,6 +16891,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                 shared_labels=shared_labels, periphery=True, outside=True)
             morphology = measured['morphology']
             intensities = measured['intensity']
+            _apply_extra_nuclei_rows(measured, further_nuclei, n_nuclei)
             role_order = list(morphology)
             field_stamp = units_stamp
             if settings.get('measure_gpu', False):

@@ -48,3 +48,55 @@ NOT DONE
 
 TESTS
   tests/test_ops_binucleate_cytoplasm_1214.py
+
+================================================================================
+1214b G8 IN MEASURE (OPS -> ALL MODULES, TRAIN 1629, 2026-12-25)
+================================================================================
+
+Requested: Einar 2026-12-16, OPS findings apply to all modules as their
+default (port 2 of train 1629).
+
+WHAT WAS BUILT
+  - Classic Measure (spacr.measure._measure_crop_core) takes the OPS rule:
+    extra_nuclei now accepts 'drop_exclude' and 'merge' as well, and its
+    default is 'drop_exclude'.
+  - One split for both: spacr.measure._cell_nuclei gives each cell its
+    nucleus (largest overlap, ties to the lowest label) and its further
+    nuclei. The OPS pairing (spacr.ops_sample._pair_nuclei_with_cells) and
+    Measure (_apply_extra_nuclei) both call it; the OPS pairing gives the
+    same masks as before (the two _best_parent calls moved into the helper).
+  - 'drop_exclude': every nucleus stays in Measure's nucleus mask, so no
+    nucleus is cytoplasm (Measure never had the OPS error); the further
+    nuclei get no row in the nucleus morphology, intensity and summary
+    tables, so a cell has one nucleus row. The cell table gets n_nuclei
+    (int32, nuclei per cell before any is dropped or merged), the OPS column.
+  - 'merge': the further nuclei take the label of the cell's nucleus, so the
+    union is measured as one nucleus (shape features describe the union);
+    n_nuclei as above.
+  - 'keep_all' and 'drop' are unchanged ('drop' keeps every nucleus row and
+    adds no column).
+  - Schema row 1184 {'extra_nuclei': 'drop'}: files stamped before keep the
+    old tables. Tooltip rewritten (TRANSLATION_DEBT, train 1629 port 2).
+  - The Measure form shows extra_nuclei as a list of the four values
+    (settings_spec, as ops_ph_extra_nuclei), not a text field.
+  - The pairing default in _NUCLEUS_PAIRING_DEFAULTS stays 'drop'; it is the
+    fallback ops_large_sites reads when ops_ph_extra_nuclei is unset.
+
+RELEASE NOTES
+  - Measure: a cell with several nuclei now has one row in the nucleus
+    tables, its nucleus of largest overlap, and the cell table has n_nuclei,
+    as in OPS. Set extra_nuclei 'drop' for the old tables (one row per
+    nucleus); settings files saved before schema 1184 do so by themselves.
+    Cytoplasm values do not change.
+
+OPS IDENTITY
+  - No OPS behaviour change: ops_sample only calls the shared split. Proof in
+    the train 1629 report (OPS 1214 tests and the A1_v2 output-identity check).
+
+TESTS
+  tests/test_measure_g8_extra_nuclei_1214b.py (fails on nightly before the
+  port: _cell_nuclei, _apply_extra_nuclei and the default do not exist).
+  Changed on purpose: test_ops_binucleate_cytoplasm_1214
+  (test_measure_refuses_the_ops_only_modes is now
+  test_measure_accepts_the_ops_modes) and test_keep_all_nuclei_1029
+  (Measure's default extra_nuclei is drop_exclude).

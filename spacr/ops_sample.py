@@ -359,7 +359,7 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     ``binucleate_cells``, ``binucleate_kept``, ``attached_cellless`` and
     ``nucleus_only``.
     """
-    from .measure import (_assign_nuclei_to_cells, _best_parent,
+    from .measure import (_assign_nuclei_to_cells, _cell_nuclei,
                           _keeps_extra_nuclei, _label_overlaps,
                           _nucleus_pairing_active, _spanning_mode)
 
@@ -407,8 +407,8 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
                     early["shared_cell_split"], None)
         return (np.zeros(nuclei.shape, np.int32),
                 np.zeros(cells.shape, np.int32), counts, record)
-    best_n, best_c, best_o = _best_parent(pair_n, pair_c, overlap)
-    keep_c, keep_n, _ = _best_parent(best_c, best_n, best_o)
+    best_n, best_c, best_o, keep_c, keep_n, further = _cell_nuclei(
+        pair_n, pair_c, overlap)
     labels = np.arange(1, keep_n.size + 1, dtype=np.int32)
     n_lut = np.zeros(int(nuclei.max()) + 1, np.int32)
     c_lut = np.zeros(int(cells.max()) + 1, np.int32)
@@ -424,7 +424,7 @@ def _pair_nuclei_with_cells(nuclei, cells, pairing=None, dna=None,
     second_n = np.zeros(0, np.int64)
     homes = np.zeros(0, np.int32)
     if record is not None and _keeps_extra_nuclei(pairing):
-        extra = ~np.isin(best_n, keep_n)
+        extra = further
         homes = c_lut[best_c[extra]]
         order = np.lexsort((best_n[extra], homes))
         second_n, homes = best_n[extra][order], homes[order]

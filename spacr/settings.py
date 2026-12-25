@@ -2240,7 +2240,7 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('cellless_nuclei', 'drop')
     settings.setdefault('cellless_nucleus_max_distance_px', 5.0)
     settings.setdefault('cellless_grow_min_nucleus_px', 200.0)
-    settings.setdefault('extra_nuclei', 'drop')
+    settings.setdefault('extra_nuclei', 'drop_exclude')
     settings.setdefault('merge_small_nuclei_px', 0.0)
     settings.setdefault('shared_cell_split', 'off')
     settings.setdefault('shared_cell_split_min_nucleus_px', 200.0)
@@ -2736,7 +2736,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1183
+SETTINGS_SCHEMA_VERSION = 1184
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2862,6 +2862,7 @@ DEFAULT_CHANGES = {
     1181: {'ops_ph_register_linear': 'stage'},
     1182: {'ops_flatfield_final_map': 'sample'},
     1183: {'ops_ph_segment_overlap': False},
+    1184: {'extra_nuclei': 'drop'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3639,6 +3640,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1184 is item 1214 (G8 in Measure): ``extra_nuclei`` is now
+    ``'drop_exclude'``, the OPS rule. A cell with several nuclei keeps one
+    nucleus row, the nucleus it overlaps most, and gets ``n_nuclei``; its
+    other nuclei stay out of its cytoplasm. Files stamped before keep
+    ``'drop'``, under which every nucleus has its own row.
 
     Version 1183 is item 1222: ``ops_ph_segment_overlap`` is now on. The
     masks are those of the serial run; only the time changes. Files stamped
@@ -7423,7 +7430,7 @@ tooltips = {
     "cellless_nuclei": "(str) - What happens to a nucleus outside every cell. 'nearest_cell' gives it to the nearest cell within cellless_nucleus_max_distance_px, growing the cell over the nucleus and the shortest line between them so it stays one object. 'nucleus_only' keeps it as a nucleus without a cell and adds has_cell to the nucleus table. 'grow' draws a new cell around it into bright cell stain no other cell holds, at most the median cell radius away (needs cell_channel). 'drop' pairs as before; the nucleus stays in the nucleus table with an empty cell_id. Default 'drop'. Alpha.",
     "cellless_nucleus_max_distance_px": "(float) - Farther gives more nuclei a cell but can give one to the wrong cell: the farthest, in pixels, a nucleus outside every cell may lie from a cell for cellless_nuclei 'nearest_cell' to give it to that cell; 1 is touching. Nuclei farther away stay without a cell. Only read when cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.",
     "cellless_grow_min_nucleus_px": "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for merge_small_nuclei_px. Only read when cellless_nuclei is 'grow'. Default 200. Alpha.",
-    "extra_nuclei": "(str) - 'keep_all' keeps every nucleus of a cell that holds several, each as its own nucleus row linked to that cell, and the cell row gets nucleus_count, binucleate and nucleus_ids (its nucleus labels joined by ';'), so the cell table stays one row per physical cell. Measure already keeps every nucleus in the nucleus table; 'drop' adds no columns. The same option in OPS keeps the second nucleus the OPS pairing otherwise drops. Default 'drop'. Alpha.",
+    "extra_nuclei": "(str) - What happens to a cell with several nuclei, the rule OPS uses (ops_ph_extra_nuclei). 'drop_exclude': the cell keeps one nucleus row, the nucleus it overlaps most; the others get no row, and no nucleus counts as cytoplasm. 'merge': all nuclei of the cell are measured as one nucleus. Both add n_nuclei to the cell row. 'keep_all': every nucleus keeps its own row linked to the cell, and the cell row gets nucleus_count, binucleate and nucleus_ids. 'drop': every nucleus keeps its own row; no column is added. Default 'drop_exclude'; settings files saved before schema 1184 keep 'drop'. Alpha.",
     "merge_small_nuclei_px": "(float) - Larger merges bigger pieces: a nucleus smaller than this many pixels is merged into the touching nucleus of the same cell (the one it shares the longest border with), so a cut-off fragment is measured with its nucleus instead of as a nucleus of its own. A piece that touches no nucleus of its cell is kept. The same merge runs in OPS and the large-site preset. 300 recovers most fragments seen at full resolution. Default 0 (off). Alpha.",
     "shared_cell_split": "(str) - 'watershed' splits a cell holding two or more nuclei of at least shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.",
     "shared_cell_split_min_nucleus_px": "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",

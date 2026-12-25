@@ -128,7 +128,9 @@ def test_both_options_off_take_no_alpha_path():
     assert OPS_DEFAULTS["ops_ph_extra_nuclei"] == "drop_exclude"
     assert OPS_DEFAULTS["ops_ph_merge_small_nuclei_px"] == 0.0
     measure = get_measure_crop_settings({})
-    assert measure["extra_nuclei"] == "drop"
+    # Item 1214b (schema 1184): Measure takes the OPS default, drop_exclude,
+    # which runs through _apply_extra_nuclei, not the alpha keep_all path.
+    assert measure["extra_nuclei"] == "drop_exclude"
     assert measure["merge_small_nuclei_px"] == 0.0
     assert set(ALPHA_FEATURES[1029]["settings"]) == {
         "extra_nuclei", "merge_small_nuclei_px",

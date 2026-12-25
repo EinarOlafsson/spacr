@@ -196,12 +196,14 @@ def test_an_old_stamp_replays_drop():
     assert replay[2] == before[2]
 
 
-def test_measure_refuses_the_ops_only_modes():
+def test_measure_accepts_the_ops_modes():
+    """Item 1214b: Measure's extra_nuclei takes the OPS modes too (it refused them before)."""
     for mode in ("drop_exclude", "merge"):
-        with pytest.raises(ValueError, match="extra_nuclei"):
-            _nucleus_pairing_options({"extra_nuclei": mode})
+        assert _nucleus_pairing_options({"extra_nuclei": mode})["extra_nuclei"] == mode
         assert _nucleus_pairing_options(
             {"ops_ph_extra_nuclei": mode}, prefix="ops_ph_")["extra_nuclei"] == mode
+    with pytest.raises(ValueError, match="extra_nuclei"):
+        _nucleus_pairing_options({"extra_nuclei": "both"})
 
 
 def test_the_column_is_declared_and_belongs_to_the_cell_table():
