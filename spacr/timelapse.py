@@ -1817,6 +1817,9 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     logger.debug("merged_df shape: %s", merged_df.shape)
 
     final_df = merged_df[["track_id", "frame", "x", "y", "original_label"]].copy()
+    if timelapse_remove_transient and not final_df.empty:
+        final_df = _filter_short_tracks(
+            final_df.drop_duplicates(["track_id", "frame"]), min_length=n_frames).copy()
     final_df = _native_lineage_columns(final_df, native_parents, 'btrack')
 
     if final_df.empty:
