@@ -168,6 +168,8 @@ def test_default_outputs_are_those_of_the_base(tmp_path, key):
     else:
         tables = _object_tables(_measured(tmp_path, "default"))
         frame = tables[key.split("_", 1)[1]].drop(columns=["path_name"])
+        if key == "measure_cell":  # n_nuclei is new with schema 1184 (item 1214b)
+            frame = frame.drop(columns=["n_nuclei"])
     assert _fingerprint(frame, DIGITS.get(key, 9)) == BASE[key]
 
 

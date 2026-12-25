@@ -87,7 +87,9 @@ def test_the_small_image_readers_give_the_image_store_pixels(images):
 
 
 def test_the_restored_channel_is_the_ops_flat_field_correction():
-    from spacr.illumination import NuclearIlluminationField
+    from functools import partial
+
+    from spacr.illumination import IlluminationField, NuclearIlluminationField
     from spacr.ops_flatfield import correct_field
 
     rng = np.random.default_rng(0)
@@ -95,18 +97,18 @@ def test_the_restored_channel_is_the_ops_flat_field_correction():
     flats = rng.uniform(0.6, 1.3, size=(2, 6, 7)).astype(np.float32)
     darks = np.array([100.0, 95.5], dtype=np.float32)
     model = types.SimpleNamespace(
-        index_of=lambda channel: channel, flatfield=flats, dark=darks,
-        _restored=lambda channel: channel == 0)
+        index_of=lambda channel: channel, flatfield=flats, dark=darks, darkfield=None)
+    model._corrected = partial(IlluminationField._corrected, model)
     out = NuclearIlluminationField.correct_field(model, field, [0, 1])
     work = field.astype(np.float32)
     expected0 = (work[..., 0] - darks[0]) / flats[0] + darks[0]
-    expected1 = (work[..., 1] - darks[1]) * (1.0 / flats[1])
+    expected1 = (work[..., 1] - darks[1]) / flats[1] + darks[1]
     assert out.dtype == np.float32
     assert np.array_equal(out[..., 0], expected0.astype(np.float32))
     assert np.array_equal(out[..., 1], expected1.astype(np.float32))
     ops = correct_field(field[..., :1], {"c": flats[0]}, {"c": darks[0]}, ["c"])
     assert np.array_equal(out[..., 0], ops[..., 0])
-    assert "correct_field(" in inspect.getsource(NuclearIlluminationField.correct_field)
+    assert "correct_field(" in inspect.getsource(IlluminationField._corrected)
 
 
 def test_the_volcano_reads_its_file_with_the_one_table_reader():
