@@ -218,6 +218,24 @@ def test_btrack_tables_name_the_well_of_a_make_masks_batch(tmp_path, monkeypatch
     assert set(table["wellID"]) == {"A01"} and set(table["plateID"]) == {"plate1"}
 
 
+def test_a_btrack_track_with_a_filled_gap_is_transient(tmp_path, monkeypatch):
+    pytest.importorskip("btrack")
+    from btrack import datasets
+    from tests.test_cov_timelapse_btrack import (_FakeTrack, _install_fake_tracker,
+                                                 _tracks_from_masks)
+
+    masks = _squares()
+    masks[1][masks[1] == 2] = 0
+    whole, broken = _tracks_from_masks(masks)
+    filled = _FakeTrack(broken.ID, [0, 1, 2], [broken.x[0], 27.1, broken.x[1]],
+                        [broken.y[0], 27.1, broken.y[1]], [0.0] * 3)
+    monkeypatch.setattr(datasets, "cell_config", lambda: "config")
+    _install_fake_tracker(monkeypatch, [whole, filled])
+    out = T._btrack_track_cells(str(tmp_path / "masks"), "plate1_A01_1", ["a"] * 3,
+                                "cell", False, False, masks, "btrack", True)
+    assert np.unique(out).tolist() == [0, whole.ID]
+
+
 def test_one_bad_series_does_not_lose_the_next_field(tmp_path):
     from spacr.io import concatenate_and_normalize
     from spacr.settings import set_default_settings_preprocess_img_data

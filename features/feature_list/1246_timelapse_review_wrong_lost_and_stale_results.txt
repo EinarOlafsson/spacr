@@ -4,6 +4,9 @@ Lifecycle: new
 Status: fixes on branch ws-1646-timelapse-review, not landed (release freeze)
 Owner: WS train 1646
 
+Open, needs a decision: Motility reads seconds_per_frame (60) and pixels_per_um (1.78) and never
+frame_interval_s or pixel_size_um; objects under 50 px are erased from frame 0 in trackpy / iou runs.
+
 Request (Einar, 2026-12-25): review the timelapse code with fresh eyes: frame order, gaps, time units,
 track ids, tracking, relabelling, per-track measurements, movies, GUI and CLI entry points.
 
@@ -12,12 +15,16 @@ Fixed (tests/test_timelapse_review_1246.py):
   take the channel the object was segmented on.
 - A series with masks for some frames was tracked on the missing frames alone and reused track ids; it is
   now segmented and tracked whole.
-- Speed counted a step over a gap or missing file as one frame; it is divided by the frames elapsed.
+- Speed counted a step over a gap or missing file as one frame; it is divided by the frames elapsed,
+  and max_displacement is read per elapsed frame (a track with a gap was dropped).
+- Frames named t9, t10 were left out of the series without a message, or ordered as text; they are numbers now,
+  and a frame whose time cannot be read is recorded as a failure.
 - Without a nucleus mask, the motility assay read an organelle mask as the pathogen mask.
 - Stored motility measurements are recomputed when the merged fields or the channel settings changed
   (<db_table_name>_source.json beside the database); a table without that file is reused as before.
 - Calcium well summaries keep plates apart (plateID column), cells without a peak add no peak to the
   infected / non-infected table, transience_threshold 1 keeps full tracks, figure_2 is the infection figure.
 - btrack tables and event timing name the well of <field>_norm_timelapse batches.
+- timelapse_remove_transient drops a btrack track whose gap the tracker filled, as the setting says.
 - A field without objects no longer stops a trackpy / iou run; one unreadable series no longer loses the
   fields after it; each plate or well keeps its own embedding QC figure.
