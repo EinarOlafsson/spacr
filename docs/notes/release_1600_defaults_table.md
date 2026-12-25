@@ -1,5 +1,7 @@
 # Settings defaults that changed since 1.5.1.7 (draft for Einar to check)
 
+Coverage: this table lists stamps 931 to 1002, the defaults changed between 1.5.1.7 and the 1.6.0.0 code of 2026-12-02. It is not continued. The later rows are in the defaults tables of `release_notes_1.6.0.0_full.md` (stamps 1003 to 1183, released in 1.6.0.0; rows 1153 and 1181 are only in `DEFAULT_CHANGES`) and `release_notes_1.6.0.2_full.md` (stamp 1184). 1.6.0.1 changed no default. The complete list is `DEFAULT_CHANGES` in `spacr/settings.py`.
+
 Source: spacr/settings.py `DEFAULT_CHANGES` on origin/nightly (stamp `SETTINGS_SCHEMA_VERSION` 1002, checked 2026-12-02 against nightly 08da685c85), `_DEFAULT_CHANGE_EARLIER`, new defaults read from ops_settings.py, settings.py, ops_large_sites.py and settings_spec.py, and docs/notes/release_notes_1.6.0.0.md.
 
 How to read it: 1.5.1.7 carried no schema stamp, so every row (931 to 1002) is newer than the release. A file with no stamp replays the old value in the table. Most keys here are new since 1.5.1.7, so old means the behaviour 1.5.1.7 had, new means what a fresh file gets now. Rows 969, 972, 973, 985 and 1000 change no value (there is no row 999: it became 1001) and are left out. Where the ledger item is a dash, the row number is the only name the schema gives.

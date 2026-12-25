@@ -124,6 +124,7 @@ The maintainer rule of 2026-12-16 applies: where OPS and another module do the s
 - Affected: `spacr.image_stitch` (Image import). Align & Stitch is unchanged; its default engine already used the stitch core, and its `core` engine stays opt-in.
 - Placement: `_mosaic_by_correlation` solved displacements by a walk from the first tile. It now solves them with `stitch_core.solve_positions` (gauge `'lowest_site'`, the OPS solve), then moves each connected group of tiles (`align._components`) so its first tile sits at its grid position at the average step. A disagreement around a loop of tiles is spread over its edges. Positions are rounded to whole pixels, half to even. A tile that no believed pair reaches lands at its grid position, as before. The gauge `'anchor'` was tried and refused: it put consistent integer shifts on half pixels and rounding broke tile spacings by 1 px.
 - Blend: `stitch_tiles` weighs each tile by `stitch_core.feather_weights` `mode='distance'` (distance to the tile edge plus one), the OPS composer feather, in place of an equal-weight average. The blend applies to every mosaic, also one placed from stage positions. `_score_overlap` uses `stitch_core._ncc` (same formula). `_sliding_ncc` stays, because phase correlation fails at a 6 % overlap.
+- Pixels covered by one tile keep their values.
 - Way back: none. Tests: `tests/test_image_stitch_on_stitch_core_936b.py`.
 
 #### Damaged fields (item 1214 lane 5, train 1628 port 2)
