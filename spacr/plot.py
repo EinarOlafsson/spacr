@@ -7674,7 +7674,7 @@ class spacrGraph:
         """Remove outliers from the plot but keep them in the data."""
         filtered_df = self.df.copy()
         unique_groups = filtered_df[self.grouping_column].unique()
-        drop_index = pd.Index([])
+        hidden = np.zeros(len(filtered_df), dtype=bool)
         for group in unique_groups:
             group_mask = filtered_df[self.grouping_column] == group
             for col in self.data_column:
@@ -7685,8 +7685,8 @@ class spacrGraph:
                 lower_bound = q1 - 1.5 * iqr
                 upper_bound = q3 + 1.5 * iqr
                 outliers = group_mask & ((filtered_df[col] < lower_bound) | (filtered_df[col] > upper_bound))
-                drop_index = drop_index.union(filtered_df.index[outliers])
-        return filtered_df.drop(drop_index)
+                hidden |= outliers.to_numpy()
+        return filtered_df[~hidden]
 
     def _grouped_values(self, column, unique_groups):
         """``{group: finite values}`` for one measurement column.
