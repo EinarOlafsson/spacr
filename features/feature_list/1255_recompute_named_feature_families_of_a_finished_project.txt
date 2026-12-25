@@ -18,23 +18,25 @@ Now (spacr/store_inf_repair.py, spacr/cli_store.py, spacr/store.py, spacr/measur
 - No second measuring code: OPS fields are built by the input builder of remeasure_fields (_field_task, split
   out of it) and measured by ops_engine._ph_measure_table; Measure fields by measure._measure_crop_core with
   its writes captured (settings key _tables_only: no measured-mask record, no crops).
-- Rows are matched by field and label (OPS) or file and label (Measure). object_key is not used for OPS
-  because the finished W-well plates hold it rounded (see below).
-- Every field, not only the sample, has all its columns of unchanged definition compared with the stored
-  values in their stored type. Store parts are rewritten by _patch_parts (the body of patch_values) with a
-  comparison of all other columns before the commit, in the transaction that writes the record.
+- Rows are matched by field and label (OPS) or file and label (Measure) and have to be unique on both sides.
+  object_key is not used for OPS: finished plates hold it rounded (item 1258 fixes the writer).
+- The sample is measured with the definitions it is stored with and every column, the requested ones included,
+  has to equal its stored value in its stored type; every field of the run is checked the same way on all
+  columns whose definition is unchanged. Store parts are rewritten by _patch_parts (the body of patch_values)
+  with a comparison of all other columns before the commit, in the transaction that writes the record.
 - The run tables ph_tables and aggregate read (ops_phenotype_cells_<well>, ops_phenotype_rescued_<well>,
   phenotype_cells/site-<n>, phenotype_rescue/site-<n>) get the new columns too; otherwise the next aggregate
   would bring the old values back.
 - Catalog tables spacr_recompute_runs, spacr_recomputed, spacr_outdated. Opening a store whose recompute is
   not complete logs a warning.
-- The definition of a column is read from measurement_schema.FEATURE_DEFINITION_CHANGES and the rows'
-  feature_definitions column (item 1252) when the code has them; otherwise it is 1.
+- Feature definitions (item 1252, read from measurement_schema when it has them): families that changed
+  together are replaced together (--family changed); the rows, part_options.json and the recorded run
+  settings then name the new number, and columns the new definitions do not write become null.
+- AFFECTED_ROWS: rules naming stored values that are wrong under an unchanged definition: the neighbour and
+  outside columns of rescued cells and of cells beside them, and the moved channels of rescued cells measured
+  without the recorded shift (item 1253, used when ops_engine has its helpers). Only those may change; the
+  changed rows are counted per well, table and family.
 - repair-inf: a rescued field is now read with _ph_rescue_reads, as the seam rescue reads it.
-
-Found, not changed: ops_engine._ph_arrow_keys casts object_key and parent_cell_key through float64, so keys
-above 2**53 (row E column 12 on, all W1 to W6 wells) are stored rounded to a multiple of 8 in cell, nucleus
-and cytoplasm; merge and crop_index hold the exact key.
 
 Not done: no GUI entry. Time courses tracked by nucleus are refused.
 Tests: tests/test_recompute_families_1255.py.
