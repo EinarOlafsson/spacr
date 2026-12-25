@@ -19201,6 +19201,20 @@ def _measure_artifact(db_path):
     return catalog if os.path.isfile(catalog) else None
 
 
+#: The tables Measure's steps derive from the object tables. A fresh run
+#: archives them with the objects they describe, whether or not it runs the
+#: step again.
+_STEP_TABLES = frozenset({
+    *VACUOLE_TABLES, _CONFLUENCY_TABLE, _CONFLUENCY_WELL_TABLE,
+    _CELL_CYCLE_TABLE, _CELL_CYCLE_WELL_TABLE, _CELL_CYCLE_FIT_TABLE,
+    'cell_cycle_agreement', _WOUND_TABLE, _WOUND_WELL_TABLE,
+    _WOUND_CLOSURE_TABLE, _WOUND_CONDITION_TABLE, _VIABILITY_TABLE,
+    _VIABILITY_WELL_TABLE, _VIABILITY_QC_TABLE, _VIABILITY_DOSE_TABLE,
+    _VIABILITY_SELECTIVITY_TABLE, 'time_to_event', 'time_to_event_curves',
+    'time_to_event_summary', 'time_to_event_tests', 'time_to_event_cox',
+    'bleach_correction'})
+
+
 def _archive_measure_store(settings):
     """Keep a project's earlier Measure population before a fresh run.
 
@@ -19217,7 +19231,7 @@ def _archive_measure_store(settings):
     """
     from .measurement_store import (FIELDS_TABLE, archive_tables, discard_spool,
                                     ensure_store, legacy_database,
-                                    retire_legacy_database)
+                                    retire_legacy_database, tables)
     from .resume import MEASURE_OWNED_TABLES, resume_enabled
 
     if settings.get('dry_run'):
@@ -19230,10 +19244,13 @@ def _archive_measure_store(settings):
         if legacy_database(db_path) is None:
             ensure_store(db_path)
         return {}
-    owned = set(MEASURE_OWNED_TABLES) | {FIELDS_TABLE, 'ssCell_Crops'}
+    owned = set(MEASURE_OWNED_TABLES) | {FIELDS_TABLE, 'ssCell_Crops'} | _STEP_TABLES
     retire_legacy_database(db_path, keep=owned)
     ensure_store(db_path)
     discard_spool(db_path)
+    owned.update(name for name in tables(db_path)
+                 if name.startswith(_CELLPROFILER_TABLE_PREFIX)
+                 or name.endswith('_bleach_corrected'))
     archived = archive_tables(db_path, owned)
     if archived:
         print('[measure] Preserved previous tables under archive/: '
