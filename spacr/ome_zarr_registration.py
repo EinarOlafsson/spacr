@@ -82,6 +82,45 @@ def _secondary_affine(record: Mapping[str, Any], linear: Sequence[float],
     return [i11, i12, i21, i22, i11 * vy + i12 * vx + cy, i21 * vy + i22 * vx + cx]
 
 
+def _moved_transform(linear: Sequence[float] | None, shift: Sequence[float],
+                     record: Mapping[str, Any], axes: Sequence[str]) -> dict[str, Any]:
+    """The transformation of a moving frame into the field: ``translation``, or ``affine`` about the field centre.
+
+    :param linear: ``(m11, m12, m21, m22)`` of the item 1212 warp, or None.
+    :param shift: its ``(dy, dx)``.
+    :param record: holds ``field_height`` and ``field_width``, read for an affine.
+    :param axes: the image axis names.
+    """
+    ndim, iy, ix = len(axes), list(axes).index("y"), list(axes).index("x")
+    if linear is None or list(linear) == [1.0, 0.0, 0.0, 1.0]:
+        return {"type": "translation", "translation": _vector(ndim, iy, ix, *shift)}
+    return {"type": "affine",
+            "affine": _affine(_secondary_affine(record, linear, shift), ndim, iy, ix)}
+
+
+def _channel_transform(move: Mapping[str, Any], shape: Sequence[int],
+                      axes: Sequence[str] = ("y", "x"),
+                      scale: Sequence[float] | None = None) -> dict[str, Any]:
+    """The OME-Zarr transformation of one moved channel into its field (item 1253).
+
+    :param move: ``dy``, ``dx`` and ``m`` of :func:`spacr.image_store.channel_transforms`.
+    :param shape: the field ``(height, width)``.
+    :param axes: the image axis names.
+    :param scale: the size of one pixel along each axis; pixels when None.
+    :returns: a ``translation`` or ``affine`` over ``axes``, in the units of ``scale``.
+    """
+    out = _moved_transform([float(v) for row in move["m"] for v in row],
+                           (float(move["dy"]), float(move["dx"])),
+                           {"field_height": shape[0], "field_width": shape[1]}, axes)
+    size = [1.0] * len(axes) if scale is None else [float(v) for v in scale]
+    if out["type"] == "translation":
+        out["translation"] = [v * s for v, s in zip(out["translation"], size)]
+    else:
+        out["affine"] = [[v * size[i] / size[j] for j, v in enumerate(row[:-1])]
+                         + [row[-1] * size[i]] for i, row in enumerate(out["affine"])]
+    return out
+
+
 def registration_metadata(record: Mapping[str, Any], *,
                           axes: Sequence[str] = ("c", "y", "x"),
                           ngff_version: str = "0.6") -> dict[str, list[dict[str, Any]]]:
@@ -181,17 +220,10 @@ def registration_metadata(record: Mapping[str, Any], *,
                            "output": {"name": "sbs"}, "transformations": steps})
     secondary = _values(record, ("secondary_dy", "secondary_dx"))
     linear = _values(record, ("secondary_m11", "secondary_m12", "secondary_m21", "secondary_m22"))
-    if secondary is not None and linear is not None and linear != [1.0, 0.0, 0.0, 1.0]:
+    if secondary is not None:
         systems.append({"name": "secondary", "axes": axis_metadata})
-        transforms.append({"type": "affine", "input": {"name": "secondary"},
-                           "output": physical,
-                           "affine": _affine(_secondary_affine(record, linear, secondary),
-                                             ndim, iy, ix)})
-    elif secondary is not None:
-        systems.append({"name": "secondary", "axes": axis_metadata})
-        transforms.append({"type": "translation", "input": {"name": "secondary"},
-                           "output": physical,
-                           "translation": _vector(ndim, iy, ix, *secondary)})
+        transforms.append({"input": {"name": "secondary"}, "output": physical,
+                           **_moved_transform(linear, secondary, record, names)})
     tiles = record.get("align_tile_transforms")
     if isinstance(tiles, str):
         try:

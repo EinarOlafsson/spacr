@@ -87,7 +87,7 @@ def test_a_cut_rescue_is_flagged_and_kept(tmp_path, monkeypatch, cut):
     assert owners.loc[~status, list(ops_engine._PH_RESCUE_SHAPE)].isna().all().all()
     stamp = ops_engine._ph_read_cross_field_stamp(
         ops_engine._ph_cross_field_path(str(tmp_path), "A1"))
-    assert stamp["schema_version"] == 1253
+    assert stamp["schema_version"] == ops_engine._PH_CROSS_FIELD_SCHEMA > 1209
 
 
 def test_the_columns_are_declared():

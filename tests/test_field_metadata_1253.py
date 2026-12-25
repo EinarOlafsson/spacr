@@ -20,12 +20,11 @@ pytest.importorskip("pyarrow")
 
 from scipy import ndimage
 
-from spacr import ops_engine
+from spacr import image_store, ops_engine, ops_field_store
 from spacr.cli_store import main as store_main
-from spacr.image_store import (_stack_writer, _write_stack_field, channel_transforms,
-                               field_key, read_labels, verify_store)
-from spacr.ops_field_store import (_publish_rescued_labels, _store_channel_transforms,
-                                   label_store_writer, plate_store_path, write_label_field,
+from spacr.image_store import (_stack_writer, _write_stack_field, field_key, read_labels,
+                               verify_store)
+from spacr.ops_field_store import (label_store_writer, plate_store_path, write_label_field,
                                    write_ph_labels)
 from spacr.ops_store import write_table
 
@@ -128,7 +127,7 @@ def test_the_command_adds_metadata_and_changes_no_pixel(run, capsys):
 
 def test_both_label_groups_name_their_image(run):
     root, _rescued, _core = run
-    _publish_rescued_labels(str(root), PLATE, WELL)
+    ops_field_store._publish_rescued_labels(str(root), PLATE, WELL)
     field = os.path.join(plate_store_path(str(root)), field_key(WELL, 1))
     with open(os.path.join(field, "labels", "zarr.json"), encoding="utf-8") as handle:
         assert json.load(handle)["attributes"]["ome"]["labels"] == [
@@ -143,9 +142,9 @@ def test_both_label_groups_name_their_image(run):
 
 def test_a_field_without_rescued_cells_loses_the_labels(run):
     root, _rescued, _core = run
-    _publish_rescued_labels(str(root), PLATE, WELL)
+    ops_field_store._publish_rescued_labels(str(root), PLATE, WELL)
     os.remove(ops_engine._ph_rescued_path(str(root), WELL))
-    assert _publish_rescued_labels(str(root), PLATE, WELL)["removed"] == 1
+    assert ops_field_store._publish_rescued_labels(str(root), PLATE, WELL)["removed"] == 1
     labels = os.path.join(plate_store_path(str(root)), field_key(WELL, 1), "labels")
     assert sorted(n for n in os.listdir(labels) if n != "zarr.json") == ["cell", "nucleus"]
     with open(os.path.join(labels, "zarr.json"), encoding="utf-8") as handle:
@@ -164,7 +163,7 @@ def _reads(m=((1.0, 0.0), (0.0, 1.0)), dy=float(SHIFT[0]), dx=float(SHIFT[1]), o
 def test_scipy_and_napari_place_the_planes_where_they_were_measured(run, reads):
     root, _rescued, _core = run
     store = plate_store_path(str(root))
-    _store_channel_transforms(str(root), PLATE, WELL, reads)
+    ops_field_store._store_channel_transforms(str(root), PLATE, WELL, reads)
     field = os.path.join(store, field_key(WELL, 0))
     measured, _shape = ops_engine._ph_stored_field(
         {"store": store, "name": ops_engine._ph_field_name(PLATE, WELL, 0)},
@@ -184,8 +183,8 @@ def test_scipy_and_napari_place_the_planes_where_they_were_measured(run, reads):
     from spacr.napari_bridge import store_field_specs
 
     specs = {s["name"]: s for s in store_field_specs(field)}
-    assert set(channel_transforms(field)) == {"A594", "AF750"}
-    order = channel_transforms(field)["A594"]["order"]
+    assert set(image_store.channel_transforms(field)) == {"A594", "AF750"}
+    order = image_store.channel_transforms(field)["A594"]["order"]
     back = np.linalg.inv(matrix)
     for i, name in enumerate(CHANNELS):
         moved = name in ("A594", "AF750")
@@ -202,8 +201,8 @@ def test_scipy_and_napari_place_the_planes_where_they_were_measured(run, reads):
 def test_napari_takes_the_layers(run):
     layers = pytest.importorskip("napari.components")
     root, _rescued, _core = run
-    _publish_rescued_labels(str(root), PLATE, WELL)
-    _store_channel_transforms(str(root), PLATE, WELL, _reads())
+    ops_field_store._publish_rescued_labels(str(root), PLATE, WELL)
+    ops_field_store._store_channel_transforms(str(root), PLATE, WELL, _reads())
     from spacr.napari_bridge import store_field_specs
 
     viewer = layers.ViewerModel()
@@ -229,10 +228,52 @@ def test_other_coordinate_systems_stay(run):
         return [s["name"] for s in scale["coordinateSystems"]], len(
             scale["coordinateTransformations"])
 
-    _store_channel_transforms(str(root), PLATE, WELL, _reads())
+    ops_field_store._store_channel_transforms(str(root), PLATE, WELL, _reads())
     writer.set_field_registration(WELL, 0, {"dy": 2.0, "dx": -3.0})
     assert names() == (["physical", "acquisition_A594-AF750", "sbs"], 2)
-    assert _store_channel_transforms(str(root), PLATE, WELL, _reads())["written"] == 0
-    assert _store_channel_transforms(str(root), PLATE, WELL, {})["written"] == 2
+    assert ops_field_store._store_channel_transforms(str(root), PLATE, WELL, _reads())["written"] == 0
+    assert ops_field_store._store_channel_transforms(str(root), PLATE, WELL, {})["written"] == 2
     assert names() == (["physical", "sbs"], 1)
-    assert channel_transforms(os.path.dirname(path)) == {}
+    assert image_store.channel_transforms(os.path.dirname(path)) == {}
+
+
+def test_the_rescue_publishes_its_cells(tmp_path, monkeypatch):
+    """The ownership phase itself puts the rescued cell among the labels of its field."""
+    import tests.test_seam_rescue_1139b as seam
+
+    writer = _stack_writer(str(tmp_path), seam.PLATE)
+    for site in (0, 1):
+        _write_stack_field(writer, ops_engine._ph_field_name(seam.PLATE, WELL, site),
+                           np.full((seam.SIDE, seam.SIDE, 2), site + 1, np.uint16), ["DAPI", "GFP"])
+    _db, report = seam._run(tmp_path, seam.NORMAL + [seam.SEAM], raw=False,
+                            monkeypatch=monkeypatch)
+    assert report["cells_rescued"] == 1
+    field = os.path.join(plate_store_path(str(tmp_path)), field_key(WELL, 1))
+    folder = os.path.join(field, "labels")
+    assert os.path.isdir(folder) and sorted(
+        n for n in os.listdir(folder) if n != "zarr.json") == ["cell_rescued", "nucleus_rescued"]
+    label, = pd.read_parquet(ops_engine._ph_rescued_path(str(tmp_path), WELL))["label"]
+    yy, xx = np.mgrid[:seam.SIDE, :seam.SIDE]
+    disk = np.hypot(yy - seam.SEAM["y"], xx - (seam.SEAM["x"] - 120.0)) <= seam.SEAM["radius"]
+    np.testing.assert_array_equal(read_labels(field, "cell_rescued") == label, disk)
+
+
+def test_the_measurement_records_its_transforms(tmp_path, monkeypatch):
+    """The phase that reads a channel moved writes the move beside the stored channel."""
+    import tests.test_ops_ph_store_1077 as phases
+    import tests.test_ops_engine_phenotype_coverage as cover
+
+    index = phases._tiles(tmp_path)
+    moved = ops_engine._ph_channels(cover.SETTINGS)[-1]
+    monkeypatch.setattr(ops_engine, "_ph_field_reads", lambda *a, **k: {
+        s: {"channels": [moved], "dy": SHIFT[0], "dx": SHIFT[1]} for s in phases.SITES})
+    root = tmp_path / "run"
+    phases._run(str(root), index, phases._settings(None), monkeypatch, wells=("A1",))
+    for site in phases.SITES:
+        with open(root / "fov.ome.zarr" / field_key("A1", site) / "zarr.json",
+                  encoding="utf-8") as handle:
+            attributes = json.load(handle)["attributes"]
+        found = attributes.get("spacr", {}).get("channel_transforms", {})
+        assert list(found) == [moved] and (found[moved]["dy"], found[moved]["dx"]) == SHIFT
+        assert attributes["ome"]["multiscales"][0]["coordinateTransformations"][0][
+            "translation"] == [0.0, -8.0, 5.0]

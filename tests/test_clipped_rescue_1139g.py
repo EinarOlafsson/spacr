@@ -263,12 +263,13 @@ def test_the_pilot_cut_reproduces_the_hard_coded_cut_exactly(tmp_path, name):
     data = Path(__file__).parent / "data" / "clipped_1139g"
     table, well = _dry(tmp_path, [M, _CASES[name]], cut=0.05)
     # Item 1181 added the rescue_biased flag (column and count) after the
-    # golden was written; the flag demotes nothing, so the rest is unchanged.
-    table = table.drop(columns=["rescue_biased"])
+    # golden was written, item 1253 the shape of a rescued cell; both only
+    # flag, so the rest is unchanged.
+    table = table.drop(columns=["rescue_biased", *ops_engine._PH_RESCUE_SHAPE])
     table.to_parquet(tmp_path / "t.parquet")
     pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "t.parquet"),
                                   pd.read_parquet(data / f"{name}.parquet"))
-    well = {k: v for k, v in well.items() if k not in ("table", "rescue_biased")}
+    well = {k: v for k, v in well.items() if k not in ("table", "rescue_biased", "rescue_degenerate")}
     assert json.loads(json.dumps(well, sort_keys=True, default=str)) == \
         json.loads((data / f"{name}.json").read_text())
 

@@ -354,7 +354,10 @@ default after a higher-numbered item takes the next free number:
   rescued cell are measured among all cells around it, including cells that
   only a neighbouring field holds. Runs before measured them among the
   rescued cells of the field only; the same settings do not replay that
-  value. ``schema_version`` 1253 in the ``ownership_stamp`` of
+  value. With ``ops_ph_register_files`` ``'none'`` a rescued cell is now
+  measured with the whole-pixel shift of the second acquisition, as the
+  other cells of the field are; before, its moved channels were read
+  unshifted. ``schema_version`` 1253 in the ``ownership_stamp`` of
   ``ops_cross_field_<well>.parquet`` marks a well measured this way.
 - 1182 (item 1180): ``ops_flatfield_final_map`` ``'all_masks'`` fits the maps
   that correct the intensities on the masks of the whole plate. The plate is

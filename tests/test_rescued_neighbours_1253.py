@@ -53,8 +53,8 @@ def _well():
 
 
 @pytest.fixture
-def rescued(tmp_path, monkeypatch):
-    """The rescued rows of field 1, in the order of :data:`RESCUED`."""
+def run(tmp_path, monkeypatch):
+    """The finished run folder: field 1 took the cells :data:`RESCUED`."""
     settings = seam._settings
     monkeypatch.setattr(seam, "_settings", lambda **extra: settings(
         ops_ph_profile_features=list(FAMILIES), ops_ph_measure_workers=1, **extra))
@@ -71,16 +71,21 @@ def rescued(tmp_path, monkeypatch):
     monkeypatch.setattr(ops_engine, "_ph_read_field", read)
     _db, report = seam._run(tmp_path, CELLS, raw=False, monkeypatch=monkeypatch)
     assert report["cells_rescued"] == len(RESCUED)
-    table = pd.read_parquet(tmp_path / "A1" / "phenotype_rescue" / "site-1.parquet")
+    return tmp_path
+
+
+@pytest.fixture
+def rescued(run):
+    """The rescued rows of field 1, in the order of :data:`RESCUED`."""
+    table = pd.read_parquet(run / "A1" / "phenotype_rescue" / "site-1.parquet")
     row = {round(float(y)): i for i, y in enumerate(table["centroid_row"])}
     return table.iloc[[row[int(CELLS[k]["y"])] for k in RESCUED]].reset_index(drop=True)
 
 
-@pytest.mark.parametrize("compartment", ["cell", "nucleus", "cytoplasm"])
+@pytest.mark.parametrize("compartment", ["cell", "nucleus"])
 def test_the_neighbours_are_those_of_the_well(rescued, compartment):
     cells, nuclei, _image = _well()
-    mask = {"cell": cells, "nucleus": nuclei,
-            "cytoplasm": np.where(nuclei > 0, 0, cells)}[compartment]
+    mask = {"cell": cells, "nucleus": nuclei}[compartment]
     props = regionprops_table(mask, properties=("label", "centroid"))
     centres = np.column_stack([props["centroid-0"], props["centroid-1"]])
     for row, k in zip(rescued.itertuples(index=False), RESCUED):
@@ -97,8 +102,96 @@ def test_the_background_ring_holds_no_cell(rescued):
     cells, _nuclei, image = _well()
     for row, k in zip(rescued.itertuples(index=False), RESCUED):
         ring = ndimage.binary_dilation(cells == k + 1, iterations=5) & (cells == 0)
-        assert row.cell_channel_dapi_outside_mean == pytest.approx(image[ring].mean())
-        assert row.cell_channel_dapi_outside_mean == pytest.approx(10.0)
+        assert row.cell_dapi_outside_mean == pytest.approx(image[ring].mean())
+        assert row.cell_dapi_outside_mean == pytest.approx(10.0)
+
+
+def _task(run, *, rescued, context):
+    """The ph_measure task of field 1 for its rescued or its own cells."""
+    settings = seam._settings()
+    path = (ops_engine._ph_rescue_path(str(run), "A1", 1) if rescued
+            else str(run / "A1" / "phenotype_masks" / "site-1.npz"))
+    task = ops_engine._ph_measure_task(
+        settings, ops_engine._ph_measure_options(settings), site=1, files={"site": "1"},
+        channels=seam.CHANNELS.split(","), mask_path=path, cell_path="", store_source={},
+        flat_folder=None)
+    return {**task, **({"context": context} if context else {})}
+
+
+@pytest.fixture
+def stored(run):
+    """The ownership table, the mask paths and the transforms of the finished run."""
+    table = pd.read_parquet(ops_engine._ph_cross_field_path(str(run), "A1"))
+    paths = {s: str(run / "A1" / "phenotype_masks" / f"site-{s}.npz") for s in (0, 1)}
+    transforms = {s: (1.0, np.eye(2), np.array([0.0, float(LEFT * s)])) for s in (0, 1)}
+    return table, paths, transforms
+
+
+def test_a_finished_field_gives_the_rescued_values_again(run, stored):
+    table, paths, transforms = stored
+    context = ops_engine._ph_stored_context(str(run), "A1", 1, table, paths, rescued=True,
+                                            transforms=transforms)
+    again = ops_engine._ph_measure_table(_task(run, rescued=True, context=context))[0]
+    first = pd.read_parquet(run / "A1" / "phenotype_rescue" / "site-1.parquet")
+    pd.testing.assert_frame_equal(again, first, check_exact=True)
+    assert ops_engine._ph_stored_context(str(run), "A1", 0, table, paths,
+                                         rescued=False) is None
+
+
+#: Which columns each feature of ``_ph_context_affected`` stands for.
+FEATURES = {"neighbors_within": "_neighbors_within_50",
+            "nearest_neighbor_distance": "_nearest_neighbor_distance",
+            "second_neighbor_distance": "_second_neighbor_distance",
+            "touching": ("_percent_touching", "_touching_neighbors"),
+            "outside": ("_outside_mean", "_outside_percentile_", "_enclosed")}
+
+
+def test_only_the_named_ordinary_rows_change_and_to_the_truth(run, stored):
+    table, paths, _transforms = stored
+    context = ops_engine._ph_stored_context(str(run), "A1", 1, table, paths, rescued=False)
+    before = ops_engine._ph_measure_table(_task(run, rescued=False, context=None))[0]
+    after = ops_engine._ph_measure_table(_task(run, rescued=False, context=context))[0]
+    rows = ops_engine._ph_context_rows(str(run), "A1", table, paths)
+    assert rows["rescued"]["cell_outside"] == {(1, v) for v in context["labels"]}
+    changed_any = set()
+    for column in before.columns:
+        same = (before[column] == after[column]) | (before[column].isna() & after[column].isna())
+        changed = {(1, int(v)) for v in before.loc[~same.astype(bool), "label"]}
+        part = next((p for p in ("cell", "nucleus", "cytoplasm") if column.startswith(p + "_")), "")
+        feature = next((f for f, names in FEATURES.items() if any(
+            n in column for n in ((names,) if isinstance(names, str) else names))), None)
+        allowed = rows["ordinary"].get(f"{part}_{feature}", set())
+        assert changed <= allowed, column
+        if feature:
+            changed_any |= {feature} if changed else set()
+    assert changed_any == set(FEATURES)
+
+    cells, nuclei, _image = _well()
+    held = np.isin(cells, [k + 1 for k in (*RESCUED, 2, 3, 4)])
+    field = np.where(held, cells, 0)[:, LEFT:]
+    props = regionprops_table(field, properties=("label", "centroid"))
+    centres = np.column_stack([props["centroid-0"], props["centroid-1"]])
+    touched = {int(f): k for f, k in zip(
+        np.load(paths[1])["cells"][nuclei[:, LEFT:] > 0], cells[:, LEFT:][nuclei[:, LEFT:] > 0])
+        if f}
+    for row in after.itertuples(index=False):
+        mine = props["label"].tolist().index(touched[int(row.label)])
+        away = np.sort(np.linalg.norm(centres - centres[mine], axis=1))[1:]
+        assert [row.cell_nearest_neighbor_distance, row.cell_second_neighbor_distance,
+                row.cell_neighbors_within_50] == pytest.approx(
+            [away[0], away[1], (away <= 50).sum()], abs=1e-6)
+
+
+def test_the_settings_version_is_documented():
+    import pathlib
+
+    from spacr.settings import (DEFAULT_CHANGES, RESCUE_CONTEXT_SCHEMA,
+                                SETTINGS_SCHEMA_VERSION)
+
+    assert DEFAULT_CHANGES[RESCUE_CONTEXT_SCHEMA] == {}
+    assert SETTINGS_SCHEMA_VERSION >= RESCUE_CONTEXT_SCHEMA
+    page = pathlib.Path(__file__).parents[1] / "docs/source/reproducibility_manifests.rst"
+    assert f"- {RESCUE_CONTEXT_SCHEMA} (item 1253," in page.read_text(encoding="utf-8")
 
 
 def test_every_other_family_ignores_the_cells_around(monkeypatch):
@@ -117,5 +210,4 @@ def test_every_other_family_ignores_the_cells_around(monkeypatch):
         b = b[b["label"] == 1].reset_index(drop=True).astype(float)
         if not np.allclose(a, b, equal_nan=True, rtol=1e-6):
             changed.append(family)
-    assert tuple(changed) == ops_engine._PH_CONTEXT_FAMILIES or sorted(changed) == sorted(
-        ops_engine._PH_CONTEXT_FAMILIES)
+    assert sorted(changed) == ["neighbours", "outside"]

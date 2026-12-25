@@ -332,7 +332,7 @@ def store_field_specs(path: Any) -> Tuple[Dict[str, Any], ...]:
     import json
 
     from .image_store import channel_transforms, read_image as read_stored, read_labels
-    from .ome_zarr_registration import registration_metadata
+    from .ome_zarr_registration import _channel_transform
 
     group = os.fspath(path)
     with open(os.path.join(group, "zarr.json"), encoding="utf-8") as handle:
@@ -349,13 +349,7 @@ def store_field_specs(path: Any) -> Tuple[Dict[str, Any], ...]:
                                 "blending": "additive"}
         move = moves.get(name)
         if move:
-            (m11, m12), (m21, m22) = move["m"]
-            found = registration_metadata(
-                {"secondary_dy": move["dy"], "secondary_dx": move["dx"],
-                 "secondary_m11": m11, "secondary_m12": m12, "secondary_m21": m21,
-                 "secondary_m22": m22, "field_height": plane.shape[-2],
-                 "field_width": plane.shape[-1]},
-                axes=("y", "x"))["coordinate_transformations"][0]
+            found = _channel_transform(move, plane.shape[-2:])
             rows = found.get("affine") or [[1.0, 0.0, found["translation"][0]],
                                            [0.0, 1.0, found["translation"][1]]]
             spec["affine"] = np.array([*rows, [0.0, 0.0, 1.0]], float)

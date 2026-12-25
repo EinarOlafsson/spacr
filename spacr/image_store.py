@@ -885,7 +885,8 @@ def _record_channel_transforms(group: Path, entry: Mapping[str, Any],
     :param dry_run: write nothing.
     :returns: whether the metadata changes.
     """
-    from .ome_zarr_registration import registration_metadata
+    from .ome_zarr import NGFF06_INTRINSIC_SYSTEM
+    from .ome_zarr_registration import _channel_transform
 
     path = group / "zarr.json"
     document = json.loads(path.read_text(encoding="utf-8"))
@@ -914,23 +915,10 @@ def _record_channel_transforms(group: Path, entry: Mapping[str, Any],
         if not scale.get("coordinateSystems"):
             continue
         axes = [dict(a) for a in scale["coordinateSystems"][0]["axes"]]
-        at = [[a["name"] for a in axes].index(n) for n in ("y", "x")]
-        found = registration_metadata(
-            {"secondary_dy": dy, "secondary_dx": dx, "secondary_m11": m11,
-             "secondary_m12": m12, "secondary_m21": m21, "secondary_m22": m22,
-             "field_height": height, "field_width": width},
-            axes=[a["name"] for a in axes])["coordinate_transformations"][0]
-        size = _level_scale(scale)
-        if found["type"] == "translation":
-            for i in at:
-                found["translation"][i] *= size[i]
-        else:
-            for i in at:
-                for j in at:
-                    found["affine"][i][j] *= size[i] / size[j]
-                found["affine"][i][-1] *= size[i]
         systems.append({"name": system, "axes": axes})
-        moves.append({**found, "input": {"name": system}})
+        moves.append({"input": {"name": system}, "output": {"name": NGFF06_INTRINSIC_SYSTEM},
+                      **_channel_transform(record[channels[0]], (height, width),
+                                          [a["name"] for a in axes], _level_scale(scale))})
     if scale.get("coordinateSystems"):
         others, other_moves = _acquisition_systems(scale, keep=False)
         scale["coordinateSystems"] = others[:1] + systems + others[1:]
