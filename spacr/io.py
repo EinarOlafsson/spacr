@@ -6683,7 +6683,7 @@ def _load_and_concatenate_arrays(
         src, channels, cell_chann_dim, nucleus_chann_dim,
         pathogen_chann_dim, organelle_chann_dim, resume=False,
         organelle_chann_dims=None, mask_folders=None, cell_source=None,
-        image_format='npy'):
+        image_format='npy', only_fields=None):
     """
     Load and concatenate arrays from multiple folders.
 
@@ -6727,6 +6727,8 @@ def _load_and_concatenate_arrays(
             as ``cell_source`` in the plane-layout sidecar when given (for
             example ``'nucleus_territory'``, cells grown from nuclei); None
             writes the sidecar as before.
+        only_fields (set or None): merge only these field file names, and
+            keep every other merged field; None merges every field.
         image_format (str): ``'npy'`` (``merged/*.npy``, the default here)
             or ``'ome-zarr'`` (the merged store, see above). ``'tiff'``
             merges to ``.npy``; the TIFF copy is exported afterwards.
@@ -6786,7 +6788,8 @@ def _load_and_concatenate_arrays(
     stacks_in_store = not _listdir_npy(reference_folder) and bool(reference_files)
     from .image_quality import excluded_fields
     rejected_quality = excluded_fields(src)
-    reference_files = [name for name in reference_files if name not in rejected_quality]
+    reference_files = [name for name in reference_files if name not in rejected_quality
+                       and (only_fields is None or name in only_fields)]
     for role, folder in on_disk_only:
         held = sum(_mask_variant_path(folder, name) is not None
                    for name in reference_files if name.endswith('.npy'))
@@ -6852,20 +6855,25 @@ def _load_and_concatenate_arrays(
             from .image_store import _merged_store_path, _merged_writer, _store_layout
             store_path = _merged_store_path(src)
             existing = _store_layout(store_path) if os.path.isdir(store_path) else None
-            if resume and existing is not None and existing != intended_layout:
+            from .image_store import _store_entries
+            adding = resume or (only_fields is not None
+                                and bool(set(_store_entries(store_path)) - set(reference_files)))
+            if adding and existing is not None and existing != intended_layout:
                 raise ValueError(
                     'Cannot resume merged fields with a different plane '
                     f'layout. Existing: {existing!r}; requested: '
                     f'{intended_layout!r}. Start a non-resume merge into a '
                     'clean destination so every field uses one layout.')
-            if not resume and os.path.isdir(store_path) and not stacks_in_store:
+            if not adding and os.path.isdir(store_path) and not stacks_in_store:
                 shutil.rmtree(store_path)
             elif not resume and stacks_in_store:
                 from .image_store import _update_store_spacr_attrs
                 _update_store_spacr_attrs(store_path, {'merged_layout': intended_layout})
             store_writer = _merged_writer(src, to_store, intended_layout)
             store_layout = intended_layout
-        elif resume and os.path.isfile(manifest_path):
+        elif ((resume or (only_fields is not None
+                          and set(_listdir_npy(output_folder)) - set(reference_files)))
+              and os.path.isfile(manifest_path)):
             try:
                 with open(manifest_path, 'r', encoding='utf-8') as handle:
                     existing_layout = json.load(handle)

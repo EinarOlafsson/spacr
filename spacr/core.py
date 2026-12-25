@@ -307,6 +307,42 @@ def _mask_role_pending(settings, src, folder):
             or check_mask_folder(src, folder, resume=settings.get('resume', False)))
 
 
+def _choose_mask_fields(src, mask_src, settings):
+    """Limit the masks of a run to the fields its ``fields`` setting names (item 1244).
+
+    The other fields join the excluded fields of the run, so no role segments
+    them and their masks and merged fields stay as they are. The named fields
+    lose the working masks an earlier run left, unless ``resume`` is on, and
+    are segmented again.
+
+    :param src: the plate folder.
+    :param mask_src: the ``masks`` folder of the run.
+    :param settings: the run settings; ``image_qc_excluded_fields`` is extended.
+    :returns: the field file names to merge, or None for every field.
+    :raises ValueError: when no field of the plate matches.
+    """
+    from .image_store import _remove_masks, _stack_names
+    from .io import select_fields
+
+    asked = settings.get('fields')
+    names = _stack_names(_layout_dir(src, 'stack'))
+    chosen = set(select_fields(names, asked))
+    if len(chosen) == len(names) and not asked:
+        return None
+    if not chosen:
+        raise ValueError(f'fields={asked!r} matches none of the {len(names)} field(s) of {src}.')
+    rejected = set(settings.get('image_qc_excluded_fields') or ())
+    settings['image_qc_excluded_fields'] = sorted(rejected | (set(names) - chosen))
+    if not settings.get('resume', False):
+        for role in SEGMENTED_ROLES:
+            if settings.get(f'{role}_channel') is not None:
+                _remove_masks(os.path.join(mask_src, f'{role}_mask_stack'),
+                              chosen - rejected)
+    print(f'fields={asked!r}: masks are made for {len(chosen)} of {len(names)} field(s); '
+          f'the other fields are left as they are.')
+    return chosen
+
+
 def _run_masks_batch_first(mask_src, src, settings, files_processed, files_to_process):
     """Run the cell, nucleus and pathogen masks batch by batch when the batches come from a plan.
 
@@ -944,6 +980,7 @@ def preprocess_generate_masks(settings):
                             print('All fields were excluded by the saved image-quality policy; no masks generated.')
                             break
 
+                        chosen_fields = _choose_mask_fields(src, mask_src, settings)
                         if not _resolved_parameters(settings).replay:
                             from ._mask_batches import _match_role_settings
                             _match_role_settings(
@@ -1136,6 +1173,8 @@ def preprocess_generate_masks(settings):
                                 'cell_source': 'nucleus_territory'}
                                if territory_folders else {}),
                             image_format=merge_format,
+                            **({'only_fields': chosen_fields}
+                               if chosen_fields is not None else {}),
                         )
                         from ._mask_batches import _finish_role_settings
                         _finish_role_settings(mask_src)

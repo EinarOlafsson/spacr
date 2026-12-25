@@ -82,6 +82,32 @@ def _areas(src, plane):
             for name, field in merged_field_arrays(src).items()}
 
 
+@pytest.mark.parametrize("image_format", ["ome-zarr", "npy"])
+def test_the_fields_setting_segments_only_the_named_field_and_keeps_the_rest(
+        tmp_path, segmented, image_format):
+    plate = _plate(tmp_path / "plate1")
+    common = dict(mask_image_format=image_format, output_layout="v1")
+    _run(plate, **common)
+    assert _areas(plate, 2) == dict.fromkeys(FIELDS, 1600)
+    segmented.clear()
+
+    _run(plate, fields="f2", cell_diameter=60, **common)
+
+    assert sorted(segmented) == [20, 60]
+    assert _areas(plate, 2) == {FIELDS[0]: 1600, FIELDS[1]: 3600, FIELDS[2]: 1600}
+
+
+def test_the_fields_setting_redraws_masks_an_earlier_run_kept(tmp_path, segmented):
+    plate = _plate(tmp_path / "plate1")
+    _run(plate, keep_intermediate=True)
+    segmented.clear()
+
+    _run(plate, fields=[3], cell_diameter=60, keep_intermediate=True)
+
+    assert sorted(segmented) == [20, 60]
+    assert _areas(plate, 2) == {FIELDS[0]: 1600, FIELDS[1]: 1600, FIELDS[2]: 3600}
+
+
 @pytest.mark.parametrize("layout", ["v1", "v2"])
 def test_cells_grown_from_nuclei_are_merged_in_both_layouts(tmp_path, segmented, layout):
     plate = _plate(tmp_path / "plate1")
