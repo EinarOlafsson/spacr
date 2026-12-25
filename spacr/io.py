@@ -6827,6 +6827,13 @@ def _load_and_concatenate_arrays(
         rejected = {}
         already_done = completed_fields_in_merged(
             output_folder, reasons=rejected, fields=candidates)
+        for stem in sorted(already_done):
+            merged_at = os.path.getmtime(os.path.join(output_folder, stem + '.npy'))
+            masks = [_mask_variant_path(folder, stem + '.npy') for folder in folder_paths[1:]]
+            if any(path and os.path.isfile(path) and os.path.getmtime(path) > merged_at
+                   for path in masks):
+                already_done.discard(stem)
+                rejected[stem] = 'its masks were written after it was merged'
         print(format_resume(plan_resume(candidates, already_done,
                                         reasons=rejected, enabled=True,
                                         src=output_folder)))
