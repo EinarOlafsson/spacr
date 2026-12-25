@@ -87,3 +87,10 @@ applies to another module is applied there)
     body, byte-equal masks against one batch on a real GPU); the tile and resident-batch
     budget (_vram_budget) reading the grant, which moves tile batches in OPS and Make
     Masks alike.
+
+2026-12-25 (train 1628, Einar 12-16 rule: OPS findings are the default in the other modules):
+  Make Masks gets gpu_fields_in_flight, default 'auto', read by the one reader
+  _fields_in_flight.fields_in_flight_setting and run by the same FieldsInFlight. Each resident
+  batch's Cellpose-SAM call runs on a helper thread; filtering, saving and progress stay in batch
+  order on the main thread. One batch at a time on the CPU, with mask_workers_per_gpu above 1, for
+  timelapse and z/t stacks. Test: tests/test_make_masks_fields_in_flight_1226.py.

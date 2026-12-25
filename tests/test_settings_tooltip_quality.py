@@ -1653,6 +1653,14 @@ if app_key == "mask":
     for app, key in preload_1225:
         assert resolve_default_settings(app)[key] == 32
     recognized_arrivals |= preload_1225
+    # Train 1628 port 1 (2026-12-25): Make Masks reads gpu_fields_in_flight,
+    # one new claim ("Default 'auto'."), the resolved default.
+    flight_1628 = {pair for pair in compared_pairs if pair[1] == "gpu_fields_in_flight"}
+    assert ("mask", "gpu_fields_in_flight") in flight_1628
+    assert not flight_1628 & (recognized_arrivals | set(variants))
+    for app, key in flight_1628:
+        assert resolve_default_settings(app)[key] == "auto"
+    recognized_arrivals |= flight_1628
     assert comparisons - len(recognized_arrivals) == 1005
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))

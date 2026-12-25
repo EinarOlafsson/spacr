@@ -1554,6 +1554,54 @@ def _mask_eval(model, x, *, site, settings=None, exact=None, **kwargs):
         raise
 
 
+#: Marks a batch whose tile record was not taken with its Cellpose call.
+_UNTAKEN = object()
+
+
+def _mask_fields_in_flight(settings):
+    """How many resident batches Make Masks may run on the GPU at once (item 1226).
+
+    ``gpu_fields_in_flight`` is read by the reader OPS uses
+    (:func:`spacr._fields_in_flight.fields_in_flight_setting`), ``'auto'`` by
+    default. One batch at a time without a CUDA device, when mask workers
+    share the GPU (``mask_workers_per_gpu`` above 1), and for timelapse,
+    z-stack and t-stack runs, whose calls are not the plain 2-D call.
+
+    :param settings: the run settings.
+    :returns: ``'auto'`` or a whole number of at least 1.
+    :raises ValueError: when the setting is neither.
+    """
+    from ._fields_in_flight import fields_in_flight_setting
+    from ._gpu_governor import _device_index
+
+    asked = fields_in_flight_setting(settings)
+    if (_device_index(None) is None or _shares_a_gpu(settings)
+            or settings.get('timelapse') or settings.get('z_stack') or settings.get('t_stack')):
+        return 1
+    return asked
+
+
+def _segment_in_flight(model, images, *, settings, **keywords):
+    """One resident batch's Cellpose-SAM call, as a field in flight runs it (item 1226).
+
+    The same :func:`_diameter_eval` call as before, on whatever thread runs
+    it, with that thread's tile record taken before and after.
+
+    :param model: the Cellpose model.
+    :param images: the batch.
+    :param settings: the run settings.
+    :param keywords: the other keywords of :func:`_diameter_eval`.
+    :returns: ``(masks, flows, tiles)``; ``tiles`` from
+        :func:`spacr._gpu_governor._take_tile_batches`.
+    """
+    from .spacr_cellpose import parse_cellpose4_output
+
+    _take_tile_batches()
+    output = _diameter_eval(model, images, settings=settings, **keywords)
+    masks, flows = parse_cellpose4_output(output)[:2]
+    return masks, flows, _take_tile_batches()
+
+
 def _shares_a_gpu(settings):
     """Whether this mask worker shares its GPU with others (item 801).
 
@@ -2199,7 +2247,19 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                     fields_in_all += len(opened['filenames'])
             except (OSError, KeyError, ValueError):
                 fields_in_all += 1
-    for file_index, path in enumerate(paths):
+    halted = []
+
+    def archive_steps(file_index, path):
+        """Segment one archive, handing each Cellpose-SAM call out as a field in flight (item 1226).
+
+        A generator: at each plain 2-D Cellpose-SAM call it yields
+        ``(images, keywords, bytes)`` and is sent back a one-item list holding
+        ``(masks, flows, tiles)``, so the call may run on a helper thread while
+        earlier batches are filtered and saved here. The list is emptied on
+        receipt, so the driver holds no reference to a finished batch while
+        the next one is segmented. Every other route runs inline, as before.
+        """
+        nonlocal batch_size, fields_done
         cancellation_checkpoint()
         stages = _new_archive_stages()
         clock = time.perf_counter()
@@ -2241,6 +2301,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                     trackable_objects = ['cell','nucleus','pathogen']
                     if not all_elements_match(settings['timelapse_objects'], trackable_objects):
                         print(f'timelapse_objects {settings["timelapse_objects"]} must be a subset of {trackable_objects}')
+                        halted.append(path)
                         return
 
                     if len(stack) != batch_size:
@@ -2292,6 +2353,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
 
                     clock = _add_stage(stages, 'prep', clock)
                     beta_intensity = t_result = z_results = result = None
+                    taken = _UNTAKEN
                     _take_tile_batches()
                     if z_plan is None and t_plan is None and segmentation_backend == _CELLPOSE3:
                         masks, flows = _cellpose3_masks(
@@ -2324,17 +2386,13 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                 object_type, float(np.median(measured)))
                     elif z_plan is None and t_plan is None:
                         eval_kwargs = _mask_eval_options(settings, object_type, object_settings)
-                        output = _diameter_eval(
-                            model, batch_list,
-                            site=('mask_shared_gpu' if _shares_a_gpu(settings)
-                                  else 'mask_sam'),
-                            settings=settings,
-                            object_type=object_type, field_ids=batch_filenames,
-                            batch_size=_eval_tile_batch(settings, len(batch_list)),
-                            **eval_kwargs)
-
-                        masks, flows = parse_cellpose4_output(output)[:2]
-                        del output
+                        box = yield batch_list, {
+                            'site': ('mask_shared_gpu' if _shares_a_gpu(settings)
+                                     else 'mask_sam'),
+                            'object_type': object_type, 'field_ids': batch_filenames,
+                            'batch_size': _eval_tile_batch(settings, len(batch_list)),
+                            **eval_kwargs}, cp_batch.nbytes
+                        masks, flows, taken = box.pop()
                     else:
                         z_eval_kwargs = dict(
                             batch_size=_explicit_tiles(settings) or 1,
@@ -2370,7 +2428,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                         print(f"[3D] {filename}: {note}")
                         flows = None
 
-                    tiles = _take_tile_batches()
+                    tiles = _take_tile_batches() if taken is _UNTAKEN else taken
                     clock = _add_stage(stages, 'segment', clock)
                     filter_images = batch if beta_mode is None else beta_intensity
                     if filter_by_raw_intensity:
@@ -2608,6 +2666,61 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
             on_batch_done(path)
         from ._mask_workers import _announce_archive
         _announce_archive(path, stages)
+
+    from ._fields_in_flight import FieldsInFlight
+    from ._gpu_governor import _device_index
+
+    flight = FieldsInFlight(_mask_fields_in_flight(settings), index=_device_index(None),
+                            settings=settings, where=f'{object_type} masks')
+    live = []
+
+    def advance(steps, box):
+        """Run one archive to its next Cellpose call and hand that call to the flight.
+
+        :param steps: the archive generator.
+        :param box: ``None`` to start it, else a one-item list with the
+            result of its last call, which the generator empties.
+        """
+        try:
+            images, keywords, unit_bytes = steps.send(box)
+        except StopIteration:
+            live.remove(steps)
+            return []
+        return flight.submit(
+            steps, lambda: _segment_in_flight(model, images, settings=settings, **keywords),
+            unit_bytes)
+
+    def settle(done):
+        """Send each finished call back to its archive, oldest first."""
+        while done and not halted:
+            steps, result = done.pop(0)
+            box = [result]
+            del result
+            done.extend(advance(steps, box))
+
+    try:
+        for file_index, path in enumerate(paths):
+            steps = archive_steps(file_index, path)
+            live.append(steps)
+            settle(advance(steps, None))
+            if halted:
+                return
+        while not halted:
+            done = flight.finish()
+            if not done:
+                break
+            settle(done)
+        if halted:
+            return
+    finally:
+        flight.close(cancel=True)
+        for steps in tuple(live):
+            steps.close()
+    if flight.most > 1 or flight.lowered:
+        summary = flight.report()
+        print(f"{object_type} masks: gpu_fields_in_flight {summary['setting']}: at most "
+              f"{summary['most_at_once']} batch(es) on the GPU at once, "
+              f"{summary['per_field_gib']} GiB each, lowered {summary['lowered']} time(s)")
 
     if (timelapse and settings.get('timelapse_division_analysis')
             and settings.get('timelapse_division_prediction')):

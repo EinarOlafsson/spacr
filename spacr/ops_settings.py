@@ -5589,16 +5589,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Holds about two more fields in memory. On by default. Off segments "
         "one call after another; use it when memory is short.",
     "gpu_fields_in_flight":
-        "(int or str) - How many phenotype fields ph_segment runs on the GPU "
-        "at once when ops_ph_segment_overlap is on. 'auto' measures the GPU "
-        "memory of the first field and runs as many fields as fit in the free "
-        "memory (or the VRAM cap of the run when smaller), keeping 10 % of "
-        "the card (of the cap when smaller) and at least 1 GiB free; the "
-        "count is checked again before "
-        "each field. A whole number runs that many. After an out-of-memory "
-        "error the count is lowered and the field runs again. The masks are "
-        "the same for any value; the tile batch does not change. Default "
-        "'auto'.",
+        "(int or str) - How many phenotype fields (OPS ph_segment with "
+        "ops_ph_segment_overlap) or resident batches (Make Masks) run on the "
+        "GPU at once. 'auto' measures one and runs as many as fit in the "
+        "free memory or the VRAM cap of the run, keeping 10 % of it and at "
+        "least 1 GiB free, checked again before each one. A whole number "
+        "runs that many. After an out-of-memory error the count is lowered "
+        "and that one runs again. The masks are the same for any value. Make "
+        "Masks runs one at a time on the CPU, with mask_workers_per_gpu "
+        "above 1 and for timelapse or z/t stacks. Default 'auto'.",
     "ops_ph_measure_gpu_check":
         "(bool) - With ops_ph_measure_gpu on, measure the first field on "
         "the card and on the CPU before the run and report the columns that "

@@ -1422,6 +1422,7 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     settings.setdefault('mask_parallel', False)
     settings.setdefault('mask_gpu_indices', '')
     settings.setdefault('mask_workers_per_gpu', 1)
+    settings.setdefault('gpu_fields_in_flight', 'auto')
     settings.setdefault('mask_inference_precision', 'auto')
     settings.setdefault('gpu_deterministic', False)
     settings.setdefault('mask_eval_batch_size', 'auto_vram')
@@ -5749,6 +5750,7 @@ expected_types = {
     "mask_parallel": bool,
     "mask_gpu_indices": str,
     "mask_workers_per_gpu": int,
+    "gpu_fields_in_flight": (int, str),
     "mask_inference_precision": str,
     "gpu_deterministic": bool,
     "mask_eval_batch_size": (int, str),
@@ -7260,6 +7262,7 @@ tooltips = {
     "mask_batch_seed": '(int) - Seed for the shared field shuffle in Mask Generation and OPS phenotype segmentation when randomize is True. The same field set and seed keep the same order; batch sizes also depend on the GPU budget. The plan and run journal record the order. Stitched sequencing windows, Spatial Mask Generation and timelapse keep acquisition order. Default 42. Alpha.',
     "mask_eval_batch_cap": "(int) - Largest tile batch allowed when mask_eval_batch_size is 'auto_vram'. The measured GPU budget can resolve a smaller value; CPU and external backends use at most 8. A batch of 32 can need about 8 GB including resident fields, so a smaller GPU budget can select fewer tiles. Must be at least 1. Default 32. Alpha.",
     "mask_workers_per_gpu": "(int) - How many mask workers share each GPU. Above 1, Make Masks segments in that many processes per GPU, so one worker loads, normalises, filters and saves while another runs Cellpose and a single GPU stays busy. Without mask_parallel the first GPU is used, with it every GPU it selects. Workers share the card under the GPU memory governor; fewer start when memory within gpu_memory_fraction, less gpu_memory_margin_gb, cannot hold about 5 GB per worker. Each plate's GPU use is printed and written to gpu_utilisation.json. Not for timelapse or t_stack runs. Default 1.",
+    "gpu_fields_in_flight": "(int or str) - How many phenotype fields (OPS ph_segment with ops_ph_segment_overlap) or resident batches (Make Masks) run on the GPU at once. 'auto' measures one and runs as many as fit in the free memory or the VRAM cap of the run, keeping 10 % of it and at least 1 GiB free, checked again before each one. A whole number runs that many. After an out-of-memory error the count is lowered and that one runs again. The masks are the same for any value. Make Masks runs one at a time on the CPU, with mask_workers_per_gpu above 1 and for timelapse or z/t stacks. Default 'auto'.",
     "illumination_for_later_masks": "(bool) - With illumination_correction on, preprocess on and masks off, still apply the segmentation illumination correction to the prepared mask inputs and save its record in illumination/segmentation_application.json. A later run with preprocess off and masks on (illumination_correction on) then segments the same corrected inputs, so the masks equal those of one combined run. Off, a preprocess-only run leaves the mask inputs uncorrected. Default False.",
     "gpu_memory_fraction": "(float or None) - Hard ceiling on the share of each GPU's memory this run may use, from 0 to 1, applied with PyTorch's per-process memory fraction. 0.25 lets the run take at most a quarter of the card, so several jobs can share it. Blank sets no ceiling and the run sizes its batches to the memory that is free. Default None.",
     "gpu_memory_margin_gb": "(float) - GPU memory, in GB, kept free for other jobs on the card. Before each batch spaCR reads the free GPU memory and, when the batch is estimated not to fit with this much to spare, shrinks the batch or waits for memory to be freed. Default 1.5.",

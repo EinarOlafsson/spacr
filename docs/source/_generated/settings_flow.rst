@@ -3005,10 +3005,11 @@ batch_size
 |             ``_cellpose3_masks``
 |                 ``_diameter_eval``
 |                     ``_mask_eval`` **-- reads it**
-|             ``_diameter_eval``
-|                 ``_mask_eval`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval`` **-- reads it**
+|             ``_segment_in_flight``
+|                 ``_diameter_eval``
+|                     ``_mask_eval`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam` **-- reads it**
 |             ``_segment_cellpose_sam``
@@ -4027,6 +4028,7 @@ cell_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -4070,7 +4072,7 @@ cell_channel
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 
-Read by ``_cells_from_nuclei``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_pairing_cell_image``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
+Read by ``_cells_from_nuclei``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_pairing_cell_image``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
 
 .. _setting-flow-cell_channels:
 
@@ -4562,6 +4564,7 @@ cell_diameter
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_get_object_settings``
 |         ``_own_diameter`` **-- reads it**
@@ -4578,7 +4581,7 @@ cell_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``preprocess_generate_masks``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``preprocess_generate_masks``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-cell_dim:
 
@@ -9055,7 +9058,7 @@ Read by ``cpg_settings``, ``ops_defaults``.
 cpg_missing
 -----------
 
-What to do when a site lacks a pinned channel or cycle. 'error' stops and names every missing file; 'skip_site' leaves those sites out and lists them in cpg_missing.csv. Default 'error'. Alpha.
+What to do when a site lacks a pinned channel or cycle. 'error' stops and names every missing file; 'skip_site' leaves those sites out, and also nearly empty sites at the edge of the well and sites without an alignment record, and lists them in the table ops_cpg_missing. Default 'error'. Alpha.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -12132,6 +12135,7 @@ cytoplasm_channel
 |             ``isinstance(...)  [UNRESOLVED]``
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -12167,7 +12171,7 @@ cytoplasm_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-cytoplasm_csv:
 
@@ -12244,6 +12248,7 @@ cytoplasm_diameter
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_get_object_settings``
 |         ``_own_diameter`` **-- reads it**
@@ -12260,7 +12265,7 @@ cytoplasm_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-cytoplasm_flow_threshold:
 
@@ -14396,7 +14401,7 @@ Read by ``run_well_set_arm``.
 embedder
 --------
 
-(str) - The model that turns every cell crop into a vector once the crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights obtained from Meta under its non-commercial licence, never downloaded) or dinov3 (DINOv3, downloaded once after a licence notice). The vectors go to the store table embedding\_<embedder> with the weights' SHA-256 and licence, ready for profiles alone or beside the measured features. Default 'none'. Alpha.
+The model that turns every cell crop into a vector once the crops are cut: none (no embedding), spacrem (spaCR's own channel ViT), subcell (SubCell, MIT licence), cell_dino (Cell-DINO; weights obtained from Meta under its non-commercial licence, never downloaded) or dinov3 (DINOv3, downloaded once after a licence notice). The vectors go to the store table embedding\_<embedder> with the weights' SHA-256 and licence, ready for profiles alone or beside the measured features. Default 'none'. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_run_embedder_step``
@@ -14479,7 +14484,7 @@ Read by ``choice_from_settings``, ``measure_crop``, ``_ops_embedding_step``, ``o
 embedder_batch_size
 -------------------
 
-(int) - Crops encoded per forward pass. Larger batches run faster on a GPU and need more of its memory; lower it when the GPU runs out of memory. It does not change the vectors. Default 64. Alpha.
+Crops encoded per forward pass. Larger batches run faster on a GPU and need more of its memory; lower it when the GPU runs out of memory. It does not change the vectors. Default 64. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -14562,7 +14567,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_channels
 -----------------
 
-(str) - The crop channels the embedder reads, by index and in the model's stain order, for example 0, 1. Nothing is guessed: subcell dna_protein reads DNA then protein, rybg four channels, spacrem one per stain of its encoder. Empty feeds every channel, which only dinov3 accepts (each channel encoded alone, the vectors joined). Default empty. Alpha.
+The crop channels the embedder reads, by index and in the model's stain order, for example 0, 1. Nothing is guessed: subcell dna_protein reads DNA then protein, rybg four channels, spacrem one per stain of its encoder. Empty feeds every channel, which only dinov3 accepts (each channel encoded alone, the vectors joined). Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -14645,7 +14650,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_device
 ---------------
 
-(str) - The torch device the embedder runs on, for example cuda, cuda:1 or cpu. Empty uses spaCR's accelerator, the GPU when there is one. It does not change what is computed, only where. Default empty. Alpha.
+The torch device the embedder runs on, for example cuda, cuda:1 or cpu. Empty uses spaCR's accelerator, the GPU when there is one. It does not change what is computed, only where. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -14728,7 +14733,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_evaluate
 -----------------
 
-(bool) - After the embedding, profile the plate three ways from the same cells (measured features, embedding, both together) with the profile recipe and score each by how well genes find their partners in the first of ops_eval_references (ops_reference_dir). The gain of features plus embedding over features alone, with an interval over genes, goes to embeddings/embedding\_<embedder>_evaluation.json in the store. Costs three profile runs. Default False. Alpha.
+After the embedding, profile the plate three ways from the same cells (measured features, embedding, both together) with the profile recipe and score each by how well genes find their partners in the first of ops_eval_references (ops_reference_dir). The gain of features plus embedding over features alone, with an interval over genes, goes to embeddings/embedding\_<embedder>_evaluation.json in the store. Costs three profile runs. Default False. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -14807,7 +14812,7 @@ Read by ``run_embedding_step``, ``ops_defaults``.
 embedder_precision
 ------------------
 
-(str) - The arithmetic of the embedder's forward pass: float32, or bfloat16 or float16 on a GPU, which run faster and use less memory but give slightly different vectors. The stored vectors are float32 whatever is chosen. Default 'float32'. Alpha.
+The arithmetic of the embedder's forward pass: float32, or bfloat16 or float16 on a GPU, which run faster and use less memory but give slightly different vectors. The stored vectors are float32 whatever is chosen. Default 'float32'. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -14890,7 +14895,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_stains
 ---------------
 
-(str) - The stain names of embedder_channels, in the same order, for example DNA, tubulin. They are recorded with the table so a reader knows what each channel was; they do not change the vectors. Default empty. Alpha.
+The stain names of embedder_channels, in the same order, for example DNA, tubulin. They are recorded with the table so a reader knows what each channel was; they do not change the vectors. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -14973,7 +14978,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_variant
 ----------------
 
-(str) - Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of the checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is published, so stock is refused). A larger model gives wider vectors and runs slower. Default empty. Alpha.
+Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vithplus16 (empty is vitb16); subcell dna_protein, rybg, rbg or ybg (required); cell_dino the factory of the checkpoint, for example cell_dino_hpa_vitl16 (required); spacrem a trained encoder (a file in embedder_weights and its SHA-256; no stock spaCRem is published, so stock is refused). A larger model gives wider vectors and runs slower. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -15056,7 +15061,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_weights
 ----------------
 
-(str) - A local weights file for the embedder. cell_dino and spacrem need one (a trained spaCRem file named without a folder is looked for in <project>/models/spacrem); dinov3 and the subcell rbg and ybg variants otherwise download their pinned copy. Empty uses the pinned download. Default empty. Alpha.
+A local weights file for the embedder. cell_dino and spacrem need one (a trained spaCRem file named without a folder is looked for in <project>/models/spacrem); dinov3 and the subcell rbg and ybg variants otherwise download their pinned copy. Empty uses the pinned download. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -15139,7 +15144,7 @@ Read by ``choice_from_settings``, ``ops_defaults``.
 embedder_weights_sha256
 -----------------------
 
-(str) - The SHA-256 digest of embedder_weights, 64 hexadecimal characters. A file whose digest differs is refused before any cell is embedded, and the digest goes into the table's record. Needed with a local weights file. Default empty. Alpha.
+The SHA-256 digest of embedder_weights, 64 hexadecimal characters. A file whose digest differs is refused before any cell is embedded, and the digest goes into the table's record. Needed with a local weights file. Default empty. Alpha.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_run_embedder_step``
@@ -19588,10 +19593,6 @@ gpu_adaptive_batch
 |                 ``_config`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_governed_eval``
-|                         ``_config`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval``
 |                     ``_governed_eval``
@@ -19757,10 +19758,6 @@ gpu_deterministic
 |                     :py:func:`~spacr.gpu_determinism.apply_gpu_deterministic`
 |                         :py:func:`~spacr.gpu_determinism.gpu_deterministic_on` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``apply_gpu_deterministic``
-|                         ``gpu_deterministic_on`` **-- reads it**
 |             ``_mask_model_setup``
 |                 ``build_cellpose_model``
 |                     ``apply_gpu_deterministic``
@@ -19994,10 +19991,6 @@ gpu_fallback_policy
 |                 ``_config`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_governed_eval``
-|                         ``_config`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval``
 |                     ``_governed_eval``
@@ -20153,8 +20146,16 @@ Read by ``_config``, ``run``, ``get_measure_crop_settings``.
 gpu_fields_in_flight
 --------------------
 
-(int or str) - How many phenotype fields ph_segment runs on the GPU at once when ops_ph_segment_overlap is on. 'auto' measures the GPU memory of the first field and runs as many fields as fit in the free memory (or the VRAM cap of the run when smaller), keeping 10 % of the card (of the cap when smaller) and at least 1 GiB free; the count is checked again before each field. A whole number runs that many. After an out-of-memory error the count is lowered and the field runs again. The masks are the same for any value; the tile batch does not change. Default 'auto'.
+(int or str) - How many phenotype fields (OPS ph_segment with ops_ph_segment_overlap) or resident batches (Make Masks) run on the GPU at once. 'auto' measures one and runs as many as fit in the free memory or the VRAM cap of the run, keeping 10 % of it and at least 1 GiB free, checked again before each one. A whole number runs that many. After an out-of-memory error the count is lowered and that one runs again. The masks are the same for any value. Make Masks runs one at a time on the CPU, with mask_workers_per_gpu above 1 and for timelapse or z/t stacks. Default 'auto'.
 
+| :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
+|     :py:func:`~spacr.core.preprocess_generate_masks`
+|         :py:func:`~spacr.object.generate_cellpose_masks_sam`
+|             ``_mask_fields_in_flight``
+|                 ``fields_in_flight_setting`` **-- reads it**
+|             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         ``deepcopy(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -20271,10 +20272,6 @@ gpu_memory_fraction
 |                 ``_config`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_governed_eval``
-|                         ``_config`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval``
 |                     ``_governed_eval``
@@ -20457,10 +20454,6 @@ gpu_memory_margin_gb
 |             ``_batch_first`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_governed_eval``
-|                         ``_config`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval``
 |                     ``_governed_eval``
@@ -20765,10 +20758,6 @@ gpu_vram_budget_gb
 |                 ``_config`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_governed_eval``
-|                         ``_config`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval``
 |                     ``_governed_eval``
@@ -22274,7 +22263,7 @@ Read by ``_watch_folder_and_analyse``, ``preprocess_generate_masks``, ``illumina
 illumination_dark
 -----------------
 
-Camera dark offset in raw counts, subtracted before the gain is applied. Leave at zero unless you measured it from a dark frame: it is not identifiable from the images themselves, and an estimated value can subtract genuine background signal. Default 0.0.
+Camera dark offset in raw counts, subtracted before the gain is applied. The offset cannot be estimated from the images, and an estimated value can subtract genuine background signal; set it only from a dark-frame measurement. Default 0.0.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -22334,7 +22323,7 @@ Read by ``_estimate_from_settings``, ``illumination_settings``, ``validate_illum
 illumination_degree
 -------------------
 
-Order of the fitted illumination surface. 4 gives fifteen terms, enough for a lamp profile, a vignette and a tilt. Raising it lets the surface follow finer structure and, past about 6, start absorbing the cells you are trying to measure. Default 4.
+Order of the fitted illumination surface. 4 gives fifteen terms, enough for a lamp profile, a vignette and a tilt. Higher orders follow finer structure. Above order 6 the fitted surface includes signal from cells. Default 4.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -22585,6 +22574,8 @@ Read by ``_estimate_from_settings``, ``illumination_settings``, ``prepare_illumi
 illumination_min_objects
 ------------------------
 
+Nuclear-median estimator: the nuclei a map block must rest on. A block with fewer takes the value of the nearest well-supported block instead of an extrapolated one. The default is at or above the count that gave +-5 % in every channel measured on two plates; a map from few fields needs less. 0 keeps every block as fitted. Default 600.
+
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
 |         :py:func:`~spacr.io.preprocess_img_data`
@@ -22596,6 +22587,7 @@ illumination_min_objects
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.illumination.illumination_settings` **-- reads it**
 | :py:func:`~spacr.illumination.validate_illumination`
 |     ``_nuclear_settings_options`` **-- reads it**
 | :py:func:`~spacr.measure.measure_crop`
@@ -22608,14 +22600,14 @@ illumination_min_objects
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 
-Read by ``_nuclear_settings_options``.
+Read by ``_nuclear_settings_options``, ``illumination_settings``.
 
 .. _setting-flow-illumination_model:
 
 illumination_model
 ------------------
 
-Path to an illumination model saved earlier. Empty means estimate a fresh one from the fields in src, which is what you want unless you are re-measuring a plate and must reproduce the exact correction an earlier run applied. Default empty.
+Path to an illumination model saved earlier. Empty means estimate a fresh one from the fields in src, which is the intended behaviour except when a plate is re-measured and must reproduce the exact correction an earlier run applied. Default empty.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -26458,11 +26450,6 @@ mask_eval_batch_size
 |         ``_mask_model_session``
 |             ``_wants_auto_tiles`` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_explicit_tiles``
-|                         ``_wants_auto_tiles`` **-- reads it**
-|                         ``_eval_tile_batch`` **-- reads it**
 |             ``_eval_tile_batch`` **-- reads it**
 |                 ``_resolved_tiles``
 |                     ``_wants_auto_tiles`` **-- reads it**
@@ -26924,7 +26911,7 @@ Read by ``_parallel_mask_plan``.
 mask_image_format
 -----------------
 
-(str) - Where Mask Generation keeps the fields Measure reads. 'ome-zarr' stores each field in fov.ome.zarr in the project folder: the acquired channels in their own dtype (no stack/ folder) and the masks of every stage as label images (no masks/ folder); no merged/\*.npy is written. 'npy' writes stack/\*.npy and merged/\*.npy in a v1 project; 'tiff' adds merged_tiff/<field>.tif and <field>_<object>_mask.tif. A v2 project keeps every field in images/fov.ome.zarr whatever the value: 'npy' and 'tiff' write no .npy there, and 'tiff' exports its TIFF copy from the store. Timelapse frames go on a t axis, z slices on a z axis (projected when read). Older layouts (stack/, masks/, merged/\*.npy, images/<plate>.ome.zarr) still read. Default 'ome-zarr'. Alpha.
+(str) - Where Mask Generation keeps the fields Measure reads. 'ome-zarr' stores each field in fov.ome.zarr in the project folder: the acquired channels in their own dtype (no stack/ folder) and the masks of every stage as label images (no masks/ folder); no merged/\*.npy is written. 'npy' writes stack/\*.npy and merged/\*.npy in a v1 project; 'tiff' adds merged_tiff/<field>.tif and <field>_<object>_mask.tif. A v2 project keeps every field in images/fov.ome.zarr whatever the value: 'npy' and 'tiff' write no .npy there, and 'tiff' exports its TIFF copy from the store to reports/merged_tiff/. Timelapse frames go on a t axis, z slices on a z axis (projected when read). Older layouts (stack/, masks/, merged/\*.npy, images/<plate>.ome.zarr) still read. Default 'ome-zarr'. Alpha.
 
 | ``_in_its_own_era``
 |     ``_volume_replay_format`` **-- reads it**
@@ -27031,16 +27018,17 @@ mask_inference_precision
 |                         ``_diameter_configuration`` **-- reads it**
 |                     ``_remember_diameter``
 |                         ``_diameter_configuration`` **-- reads it**
-|             ``_diameter_eval``
-|                 ``_diameter_bindings``
-|                     ``_diameter_configuration`` **-- reads it**
-|                 ``_remember_diameter``
-|                     ``_diameter_configuration`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_diameter_bindings``
 |                     ``_diameter_configuration`` **-- reads it**
 |                 ``_remember_diameter``
 |                     ``_diameter_configuration`` **-- reads it**
+|             ``_segment_in_flight``
+|                 ``_diameter_eval``
+|                     ``_diameter_bindings``
+|                         ``_diameter_configuration`` **-- reads it**
+|                     ``_remember_diameter``
+|                         ``_diameter_configuration`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
 |             ``_segment_cellpose_sam``
@@ -27252,6 +27240,8 @@ mask_workers_per_gpu
 |             ``_legacy_batch_size(...)  [UNRESOLVED]``
 |             ``_resolve_plan(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
+|             ``_mask_fields_in_flight``
+|                 ``_shares_a_gpu`` **-- reads it**
 |             ``_shares_a_gpu`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
@@ -29282,7 +29272,7 @@ Read by ``evaluate_classifier``.
 moa_arms
 --------
 
-Comma-separated arms to run: 1-NN (cosine nearest neighbour between treatment profiles), logistic (standardised logistic regression) and xgboost (XGBoost on the CPU). The supervised arms fit one model per held-out compound and are much slower. Default '1-NN,logistic,xgboost'.
+Comma-separated arms to run: 1-NN (cosine nearest neighbour between treatment profiles), logistic (standardised logistic regression) and xgboost (XGBoost on the CPU). The supervised arms fit one model per held-out compound and are considerably slower. Default '1-NN,logistic,xgboost'.
 
 | :py:func:`~spacr.moa_benchmark.run_moa_benchmark` **-- reads it**
 |     :py:func:`~spacr.moa_benchmark.moa_benchmark_defaults` **-- reads it**
@@ -29931,16 +29921,17 @@ model_metadata
 |                         ``_diameter_configuration`` **-- reads it**
 |                     ``_remember_diameter``
 |                         ``_diameter_configuration`` **-- reads it**
-|             ``_diameter_eval``
-|                 ``_diameter_bindings``
-|                     ``_diameter_configuration`` **-- reads it**
-|                 ``_remember_diameter``
-|                     ``_diameter_configuration`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_diameter_bindings``
 |                     ``_diameter_configuration`` **-- reads it**
 |                 ``_remember_diameter``
 |                     ``_diameter_configuration`` **-- reads it**
+|             ``_segment_in_flight``
+|                 ``_diameter_eval``
+|                     ``_diameter_bindings``
+|                         ``_diameter_configuration`` **-- reads it**
+|                     ``_remember_diameter``
+|                         ``_diameter_configuration`` **-- reads it**
 |             ``set_default_settings_preprocess_generate_masks``
 |                 ``_fold_renamed_settings``
 |                     ``_fold_renamed_model_record`` **-- reads it**
@@ -31051,7 +31042,7 @@ Read by ``deep_spacr``.
 n_workers
 ---------
 
-How many parallel workers to use. More is faster until the disk becomes the limit; each worker holds its own tiles, so this multiplies memory. Default is the machine's core count.
+How many parallel workers to use. More is faster until the disk becomes the limit; each worker holds its own tiles, so this multiplies memory. Default is 26.
 
 | :py:func:`~spacr.cpg_full.prefix_decode`
 |     :py:func:`~spacr.ops_prefix.run_prefix_decode`
@@ -32019,6 +32010,7 @@ nucleus_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -32080,7 +32072,7 @@ nucleus_channel
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 
-Read by ``_cells_from_nuclei``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_classify_viability``, ``_pairing_stain``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_options``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
+Read by ``_cells_from_nuclei``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_classify_viability``, ``_pairing_stain``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_options``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
 
 .. _setting-flow-nucleus_csv:
 
@@ -32159,6 +32151,7 @@ nucleus_diameter
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_get_object_settings``
 |         ``_own_diameter`` **-- reads it**
@@ -32178,7 +32171,7 @@ nucleus_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``run_large_site_segmentation``, ``segment_cell_painting_site``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``run_large_site_segmentation``, ``segment_cell_painting_site``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-nucleus_flow_threshold:
 
@@ -33971,7 +33964,7 @@ Read by ``_ph_merged``, ``ops_defaults``.
 ome_zarr_upgrade_link
 ---------------------
 
-How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade OME-Zarr) puts the pixel chunks into the new store: True hard-links each chunk file, so the new store takes almost no space and is the same pixels; False copies them. Copies are made anyway where the disk refuses a link. Only the metadata is rewritten; every chunk is checked byte for byte. Default True. Alpha.
+How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade OME-Zarr) puts the pixel chunks into the new store: True hard-links each chunk file, so the new store takes almost no space and is the same pixels; False copies them. Copies are made anyway where the disk refuses a link. Only the metadata is rewritten; chunk data is unchanged. Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -34671,7 +34664,7 @@ Read by ``run_ops``, ``_preview_settings``, ``ops_defaults``.
 ops_archive_verify
 ------------------
 
-How each archive copy is checked: 'md5' compares size and MD5 checksum with the local file, 'size' the size only (faster, misses a corrupted copy of the right size). Default 'md5'. Alpha.
+How each archive copy is checked: 'md5' compares size and MD5 digest with the local file, 'size' the size only (faster, misses a corrupted copy of the right size). Default 'md5'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -34748,7 +34741,7 @@ Read by ``_ph_archive_verify``, ``ops_defaults``.
 ops_assign_by_cell_territory
 ----------------------------
 
-Give a read that lies almost equally close to two nuclei to the nearer one instead of to neither. More nuclei get reads; a read between two touching nuclei can land on the wrong one. Default False.
+Give a read that lies almost equally close to two nuclei to the nearer one instead of to neither. More nuclei get reads; a read between two touching nuclei can land on the wrong one. Default True; ops_decode_preset 'none' and settings saved before schema 1171 keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -34833,7 +34826,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_auto_min_silver
 -------------------
 
-(int) - The fewest silver cells auto-genotyping needs to measure the silver k0 error; below it the error is skipped and the report says so. Default 100. Alpha.
+The fewest silver cells auto-genotyping needs to measure the silver k0 error; below it the error is skipped and the report says so. Default 100. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -34901,7 +34894,7 @@ Read by ``ops_defaults``.
 ops_auto_reps
 -------------
 
-(int) - Bootstrap replicates behind the 95 % intervals of auto-genotyping, resampling fields. More replicates give steadier intervals and a longer run. Default 2000. Alpha.
+Bootstrap replicates behind the 95 % intervals of auto-genotyping, resampling fields. More replicates give steadier intervals and a longer run. Default 2000. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -34969,7 +34962,7 @@ Read by ``ops_defaults``.
 ops_auto_seed
 -------------
 
-(int) - Seed of the auto-genotyping bootstrap. The same seed gives the same intervals and the same choice on a re-run; another seed shows how much they move. Default 1. Alpha.
+Seed of the auto-genotyping bootstrap. The same seed gives the same intervals and the same choice on a re-run; another seed shows how much they move. Default 1. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35313,7 +35306,7 @@ Read by ``_base_channels``, ``ops_defaults``.
 ops_bench_cluster_seed
 ----------------------
 
-Replicate r of the calibrated test clusters with seed c + r, the same in both arms so replicates are paired. Default 100. Alpha.
+Replicate r of the calibrated test clusters with seed c + r, the same in both arms so replicates are paired. Default 100.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35381,7 +35374,7 @@ Read by ``ops_defaults``.
 ops_bench_gate_alpha
 --------------------
 
-The level of the calibrated test, of its gate and of the Holm-corrected calls. Default 0.05. Alpha.
+The level of the calibrated test, of its gate and of the Holm-corrected calls. Default 0.05.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35449,7 +35442,7 @@ Read by ``ops_defaults``.
 ops_bench_gate_arm
 ------------------
 
-The clustering whose jitter copies are gated: 'consensus' or 'phate_leiden'. Gating the consensus checks the arm under test; gating PHATE + Leiden checks the comparator and is faster, since each copy then needs one clustering per replicate instead of one per bootstrap. Default 'consensus'. Alpha.
+The clustering whose jitter copies are gated: 'consensus' or 'phate_leiden'. Gating the consensus checks the arm under test; gating PHATE + Leiden checks the comparator and is faster, since each copy then needs one clustering per replicate instead of one per bootstrap. Default 'consensus'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35517,7 +35510,7 @@ Read by ``ops_defaults``.
 ops_bench_gate_copies
 ---------------------
 
-Jitter copies of the calibration gate: each copy adds tiny row noise and is tested against the original, so every rejection is a false positive. 0 skips the gate and marks the test 'not gated'. Default 40. Alpha.
+Jitter copies of the calibration gate: each copy adds tiny row noise and is tested against the original, so every rejection is a false positive. 0 skips the gate and marks the test 'not gated'. Default 40.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35585,7 +35578,7 @@ Read by ``ops_defaults``.
 ops_bench_gate_limit
 --------------------
 
-The largest false-positive share of the gate that passes (complexes and STRING pairs). Default 0.05. Alpha.
+The largest false-positive share of the gate that passes (complexes and STRING pairs). Default 0.05.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35653,7 +35646,7 @@ Read by ``ops_defaults``.
 ops_bench_gate_noise
 --------------------
 
-The gate's row noise, relative to each row's norm. Changing it needs a new gate. Default 0.0017. Alpha.
+The gate's row noise, relative to each row's norm. Changing it needs a new gate. Default 0.0017.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35721,7 +35714,7 @@ Read by ``ops_defaults``.
 ops_bench_gate_record
 ---------------------
 
-A saved calibration_gate.csv to reuse instead of running the gate; it must match R, the jitter size and the gated arm. Default None. Alpha.
+A saved calibration_gate.csv to reuse instead of running the gate; it must match R, the jitter size, the gated arm and, for the consensus arm, ops_consensus_bootstraps (a record without draws counts as 10). Default None.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_bench_options`` **-- reads it**
@@ -35792,7 +35785,7 @@ Read by ``_bench_options``, ``ops_defaults``.
 ops_bench_half
 --------------
 
-The reference half the calibrated test scores: 0 for SELECT (used for choices) or 1 for REPORT (reported only); empty scores every STRING pair. Default 1. Alpha.
+The reference half the calibrated test scores: 0 for SELECT (used for choices) or 1 for REPORT (reported only); empty scores every STRING pair. Default 1.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_bench_options`` **-- reads it**
@@ -35863,7 +35856,7 @@ Read by ``_bench_options``, ``ops_defaults``.
 ops_bench_margin_quantile
 -------------------------
 
-When the gate fails, an effect is called only if it also exceeds this quantile of the absolute jitter effects (the noise-floor margin). Default 0.95. Alpha.
+When the gate fails, an effect is called only if it also exceeds this quantile of the absolute jitter effects (the noise-floor margin). Default 0.95.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35931,7 +35924,7 @@ Read by ``ops_defaults``.
 ops_bench_null_permutations
 ---------------------------
 
-Label permutations of the size-matched null, cluster sizes kept, that every metric is an excess over. At 200 the null's Monte Carlo error left shuffled-label controls about 0.2 points below zero on complexes; the first 200 of the 1000 are the same. Settings files saved before item 954 rerun with 200. Default 1000. Alpha.
+Label permutations of the size-matched null, cluster sizes kept, that every metric is an excess over. At 200 the null's Monte Carlo error left shuffled-label controls about 0.2 points below zero on complexes; the first 200 of the 1000 are the same. Settings files saved before item 954 rerun with 200. Default 1000.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -35999,7 +35992,7 @@ Read by ``ops_defaults``.
 ops_bench_replicate_seed
 ------------------------
 
-Replicate r of the calibrated test draws its guides with seed s + r. Default 7000. Alpha.
+Replicate r of the calibrated test draws its guides with seed s + r. Default 7000.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -36067,7 +36060,7 @@ Read by ``ops_defaults``.
 ops_bench_replicates
 --------------------
 
-Paired replicates R of the calibrated cluster test: each a guide bootstrap plus its own clustering seed. 20 is the value whose calibration gate passed; another R needs a new gate (ops_bench_gate_copies) or ops_bench_gate_record. Default 20. Alpha.
+Paired replicates R of the calibrated cluster test: each a guide bootstrap plus its own clustering seed. 20 is the value whose calibration gate passed; another R needs a new gate (ops_bench_gate_copies) or ops_bench_gate_record. Default 20.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -36499,7 +36492,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``.
 ops_brieflow_fair_fdr
 ---------------------
 
-(float) - The fair decoy FDR of the Brieflow call rule on the same reads, in false calls per 100 real calls, such as 0.056 on plate A A1. It is drawn on the frontier figure of the dataset tuner when given. Default empty. Alpha.
+The fair decoy FDR of the Brieflow call rule on the same reads, in false calls per 100 real calls, such as 0.056 on plate A A1. It is drawn on the frontier figure of the dataset tuner when given. Default empty. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -36576,7 +36569,7 @@ Read by ``dataset_threshold_settings``, ``ops_defaults``.
 ops_brieflow_split_read
 -----------------------
 
-(float) - Optional reference split-read disagreement of the Brieflow call rule, such as 0.0276. Not recommended: the split-read check is built from reads that reach into the nucleus and favours spaCR by construction, so it is not a fair cap for Brieflow. Leave it empty; the dataset tuner already keeps the split-read disagreement of its choice from rising over the entered thresholds (ops_decode_split_guard). When given, a setting must also be at or below it to beat the reference. Default empty. Alpha.
+Optional reference split-read disagreement of the Brieflow call rule, such as 0.0276. Not recommended: the split-read check is built from reads that reach into the nucleus and favours spaCR by construction, so it is not a fair cap for Brieflow. Leave it empty; the dataset tuner already keeps the split-read disagreement of its choice from rising over the entered thresholds (ops_decode_split_guard). When given, a setting must also be at or below it to beat the reference. Default empty. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -36644,7 +36637,7 @@ Read by ``ops_defaults``.
 ops_brieflow_yield
 ------------------
 
-(float) - The reference yield of the Brieflow call rule on the same reads: the share of the nuclei with a cell that it genotypes with one guide, counted on the same footing as the genotyped calls of spaCR (one call per cell, library guides only, decoys not counted), such as 0.605 on plate A A1. Used with ops_decode_dataset_rule 'beat_reference' together with ops_brieflow_fair_fdr. Default empty. Alpha.
+The reference yield of the Brieflow call rule on the same reads: the share of the nuclei with a cell that it genotypes with one guide, counted on the same footing as the genotyped calls of spaCR (one call per cell, library guides only, decoys not counted), such as 0.605 on plate A A1. Used with ops_decode_dataset_rule 'beat_reference' together with ops_brieflow_fair_fdr. Default empty. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -37973,7 +37966,7 @@ Read by ``_cell_rule``, ``_ph_genotype_rule``, ``ops_defaults``.
 ops_cellpose_model
 ------------------
 
-(str) - Which stock Cellpose-SAM weights segment OPS phenotype nuclei and cells and sequencing nuclei when their model is 'cpsam'. 'cpsam_v2' loads the cpsam_v2 file by its full path; 'cpsam_v1' loads the installed Cellpose default (cpsam, July 2025). Each file is checked by md5 first, and a missing or different file stops the run. Settings saved before schema 975 get 'replay': the weights the Cellpose version recorded in the destination loaded by default (4.0 and 4.1 'cpsam_v1', 4.2 on 'cpsam_v2'); a run with no recorded version is refused. Default 'cpsam_v2'.
+Which stock Cellpose-SAM weights segment OPS phenotype nuclei and cells and sequencing nuclei when their model is 'cpsam'. 'cpsam_v2' loads the cpsam_v2 file by its full path; 'cpsam_v1' loads the installed Cellpose default (cpsam, July 2025). Each file is checked by md5 first, and a missing or different file stops the run. Settings saved before schema 975 get 'replay': the weights the Cellpose version recorded in the destination loaded by default (4.0 and 4.1 'cpsam_v1', 4.2 on 'cpsam_v2'); a run with no recorded version is refused. Default 'cpsam_v2'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -38231,7 +38224,7 @@ Read by ``_cellpose_model``, ``_cellpose_provenance``, ``_resolve_replay_weights
 ops_channel_registration
 ------------------------
 
-How each base channel is placed onto the reference cycle. 'spots' registers the channel on its reads, with the cell background filtered away, wherever that disagrees with the background registration by more than 2 pixels; 'background' trusts the background alone, the earlier behaviour, which on the Funk et al. 2022 plates left one cycle of weak wells unshifted although it had drifted 10 to 25 pixels. 'spots_refine' also takes a believed spot answer within ops_registration_refine_px of the background answer, correcting small residual shifts. Default 'spots'.
+How each base channel is placed onto the reference cycle. 'spots' registers the channel on its reads, with the cell background filtered away, wherever that disagrees with the background registration by more than 2 pixels; 'background' trusts the background alone, which left weak wells unshifted on plates that had drifted 10 to 25 pixels. 'spots_refine' also takes a believed spot answer within ops_registration_refine_px of the background answer, correcting small residual shifts. Default 'spots_refine'; ops_decode_preset 'none' and settings saved before schema 1171 keep 'spots'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -38703,7 +38696,7 @@ Read by ``cluster_sweep_phase``, ``ops_defaults``.
 ops_cluster_published_controls
 ------------------------------
 
-Keep each published comparator's own control rows (non-targeting guides) with their published clusters, in the Fisher background of its CORUM and KEGG shares only, as the publications scored them; they are never cluster members or STRING pairs. With them, Funk et al.'s published clusters score CORUM 24.3 % and KEGG 13.5 %, as published. Settings files saved before item 953 rerun with False. Default True. Alpha.
+Keep each published comparator's own control rows (non-targeting guides) with their published clusters, in the Fisher background of its CORUM and KEGG shares only, as the publications scored them; they are never cluster members or STRING pairs. With them, Funk et al.'s published clusters score CORUM 24.3 % and KEGG 13.5 %, as published. Settings files saved before item 953 rerun with False. Default True.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39031,7 +39024,7 @@ Read by ``_guide_inputs``, ``cluster_sweep_phase``, ``ops_defaults``.
 ops_cluster_search_apply
 ------------------------
 
-(bool) - Let the later cluster phases use the chosen method, graph size and resolution instead of their PHATE + Leiden default. Off until one real dataset shows the chosen set beats the default on held-out groups. Default False. Alpha.
+Let the later cluster phases use the chosen method, graph size and resolution instead of their PHATE + Leiden default. Off until one real dataset shows the chosen set beats the default on held-out groups. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39117,7 +39110,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_budget_minutes
 ---------------------------------
 
-(float) - Wall-clock budget: if the projected time is longer, extra seeds, the PHATE map grid, k 30, Louvain and the third input are dropped in that order and recorded as budget in the grid. Default 60. Alpha.
+Wall-clock budget: if the projected time is longer, extra seeds, the PHATE map grid, k 30, Louvain and the third input are dropped in that order and recorded as budget in the grid. Default 60. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39203,7 +39196,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_compartments
 -------------------------------
 
-(str or None) - Optional table with a gene column and a compartment (or pathway) column; each class is scored as a known set. Default None. Alpha.
+Optional table with a gene column and a compartment (or pathway) column; each class is scored as a known set. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39289,7 +39282,7 @@ Read by ``build_known_biology``, ``ops_defaults``.
 ops_cluster_search_consensus
 ----------------------------
 
-(int) - How many seeds each leading set is clustered with before the runs are merged into one partition (genes that keep sharing a cluster stay together). Default 5. Alpha.
+How many seeds each leading set is clustered with before the runs are merged into one partition (genes that keep sharing a cluster stay together). Default 5. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39375,7 +39368,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_enabled
 --------------------------
 
-(bool) - Also run the cluster search after the cluster_sweep phase (the cluster_search phase runs it on its own). It clusters the gene profiles many ways (Louvain, Leiden, Leiden CPM, Infomap, HDBSCAN, Leiden on the PHATE graph, nested SBM), draws many 2-D maps (PHATE, UMAP, densMAP, PaCMAP, TriMap, MDE), scores each on known biology (known pairs, complexes, pathways, compartments) and picks the best clustering and map automatically; hyperparameter_grid.csv lists every set. Default False. Alpha.
+Also run the cluster search after the cluster_sweep phase (the cluster_search phase runs it on its own). It clusters the gene profiles many ways (Louvain, Leiden, Leiden CPM, Infomap, HDBSCAN, Leiden on the PHATE graph, nested SBM), draws many 2-D maps (PHATE, UMAP, densMAP, PaCMAP, TriMap, MDE), scores each on known biology (known pairs, complexes, pathways, compartments) and picks the best clustering and map automatically; hyperparameter_grid.csv lists every set. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39452,7 +39445,7 @@ Read by ``ops_defaults``, ``run_profile_phases``.
 ops_cluster_search_f1_keep
 --------------------------
 
-(float) - Guard: a set whose development F1 is below this share of the default set's cannot be chosen. Default 0.97. Alpha.
+Guard: a set whose development F1 is below this share of the default set's cannot be chosen. Default 0.97. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39538,7 +39531,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_inputs
 -------------------------
 
-(list) - The profile versions that are clustered: 'whitened' (the PCs whitened on the control rows, Brieflow's recipe), 'rescaled_whitened' (every feature centred and scaled on the control rows before the PCA, then whitened), 'top50' (the first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping 99 % of the variance, not whitened) and 'raw' (the profile columns centred and scaled on the control rows, no PCA). An unbuilt name is skipped and recorded. Default ['whitened', 'pca99', 'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened 99 % PCA). Alpha.
+The profile versions that are clustered: 'whitened' (the PCs whitened on the control rows, Brieflow's recipe), 'rescaled_whitened' (every feature centred and scaled on the control rows before the PCA, then whitened), 'top50' (the first 50 whitened PCs), 'pca99' (the Brieflow rule: PCs keeping 99 % of the variance, not whitened) and 'raw' (the profile columns centred and scaled on the control rows, no PCA). An unbuilt name is skipped and recorded. Default ['whitened', 'pca99', 'rescaled_whitened', 'top50'] (ParaScape searches both the whitened and the unwhitened 99 % PCA). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39624,7 +39617,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_knn
 ----------------------
 
-(list) - The sizes of the cosine nearest-neighbour graph the clusterings run on. Default [10, 15, 30]. Alpha.
+The sizes of the cosine nearest-neighbour graph the clusterings run on. Default [10, 15, 30]. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39710,7 +39703,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_leaders
 --------------------------
 
-(int) - How many of the best sets that pass the guard are re-run with the full multi-seed consensus; the default set and the Brieflow recipe always are. Default 6. Alpha.
+How many of the best sets that pass the guard are re-run with the full multi-seed consensus; the default set and the Brieflow recipe always are. Default 6. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39796,7 +39789,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_maps
 -----------------------
 
-(list) - The 2-D map methods tried: phate, umap, densmap, pacmap, trimap, mde. A map whose package is missing is skipped and recorded. The map that puts known partners closest wins. Default ['phate', 'umap', 'densmap', 'pacmap', 'trimap', 'mde']. Alpha.
+The 2-D map methods tried: phate, umap, densmap, pacmap, trimap, mde. A map whose package is missing is skipped and recorded. The map that puts known partners closest wins. Default ['phate', 'umap', 'densmap', 'pacmap', 'trimap', 'mde']. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39882,7 +39875,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_max_genes
 ----------------------------
 
-(int) - Above this many genes the search runs on a sample (genes with known partners first) and only the chosen set is re-run on all genes. Default 20000. Alpha.
+Above this many genes the search runs on a sample (genes with known partners first) and only the chosen set is re-run on all genes. Default 20000. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -39968,7 +39961,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_max_largest
 ------------------------------
 
-(float) - Guard: a set whose largest cluster holds more than this share of the genes cannot be chosen (merging everything raises the known-pair score). Default 0.10. Alpha.
+Guard: a set whose largest cluster holds more than this share of the genes cannot be chosen (merging everything raises the known-pair score). Default 0.10. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40054,7 +40047,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_methods
 --------------------------
 
-(list) - The clustering methods tried: leiden, leiden_cpm, louvain, infomap, hdbscan, brieflow_phate (Leiden on the PHATE graph) and sbm (nested SBM, only when graph-tool is installed). A method whose package is missing is skipped and recorded, not an error. Default ['leiden', 'leiden_cpm', 'louvain', 'infomap', 'hdbscan', 'brieflow_phate']. Alpha.
+The clustering methods tried: leiden, leiden_cpm, louvain, infomap, hdbscan, brieflow_phate (Leiden on the PHATE graph) and sbm (nested SBM, only when graph-tool is installed). A method whose package is missing is skipped and recorded, not an error. Default ['leiden', 'leiden_cpm', 'louvain', 'infomap', 'hdbscan', 'brieflow_phate']. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40140,7 +40133,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_references
 -----------------------------
 
-(list) - The known-biology references the sets are scored on, by the names of ops_reference (CORUM, KEGG, STRING>=0.7, ...), read from ops_cluster_reference_dir. Half of each is used to choose, the other half is only reported. Default ['CORUM', 'STRING>=0.7', 'KEGG']. Alpha.
+The known-biology references the sets are scored on, by the names of ops_reference (CORUM, KEGG, STRING>=0.7, ...), read from ops_cluster_reference_dir. Half of each is used to choose, the other half is only reported. Default ['CORUM', 'STRING>=0.7', 'KEGG']. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40226,7 +40219,7 @@ Read by ``build_known_biology``, ``cluster_search_phase``, ``ops_defaults``.
 ops_cluster_search_resolutions
 ------------------------------
 
-(dict or None) - The resolutions tried per method, {method: [values]}. Empty uses the built-in grid (Leiden 0.5 to 16, Leiden CPM 0.005 to 0.2, Louvain 1 to 8, Infomap Markov time 0.5 to 2). Default None. Alpha.
+The resolutions tried per method, {method: [values]}. Empty uses the built-in grid (Leiden 0.5 to 16, Leiden CPM 0.005 to 0.2, Louvain 1 to 8, Infomap Markov time 0.5 to 2). Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40312,7 +40305,7 @@ Read by ``search_options``, ``ops_defaults``.
 ops_cluster_search_seed
 -----------------------
 
-(int) - The seed every search seed derives from. The same seed repeats the same partitions, maps and choice; another seed shows how stable the choice is. Default 0. Alpha.
+The seed every search seed derives from. The same seed repeats the same partitions, maps and choice; another seed shows how stable the choice is. Default 0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40419,7 +40412,7 @@ Read by ``build_inputs``, ``search_options``, ``ops_defaults``, ``guide_tvn_opti
 ops_cluster_search_whiten_epsilon
 ---------------------------------
 
-(str or float) - Added to the control variances when the gene profiles are whitened for the search; 0 is Brieflow. 'auto' tries 0, 0.3, 1, 3 and 10 with 4 component caps and keeps the least regularised one that finds known partners (CORUM, STRING) on the development genes as well as the best does; the choice is saved in chosen.json and whitening_grid.csv. Not the cell-level ops_tvn_whiten_epsilon. Default 'auto' since settings schema 1006 (item 1141b); files stamped before keep 0.0. Alpha.
+Added to the control variances when the gene profiles are whitened for the search; 0 is Brieflow. 'auto' tries 0, 0.3, 1, 3 and 10 with 4 component caps and keeps the least regularised one that finds known partners (CORUM, STRING) on the development genes as well as the best does; the choice is saved in chosen.json and whitening_grid.csv. Not the cell-level ops_tvn_whiten_epsilon. Default 'auto' since settings schema 1006 (item 1141b); files stamped before keep 0.0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -40487,7 +40480,7 @@ Read by ``ops_defaults``.
 ops_cluster_search_workers
 --------------------------
 
-(int) - Processes the cluster search runs in parallel, each limited to one BLAS thread. More workers finish sooner and use more memory. Default 4. Alpha.
+Processes the cluster search runs in parallel, each limited to one BLAS thread. More workers finish sooner and use more memory. Default 4. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -42569,7 +42562,7 @@ Read by ``run_decode_qc``, ``ops_defaults``.
 ops_consensus_bootstraps
 ------------------------
 
-Guide bootstraps the consensus clusters. More give a steadier co-clustering matrix and take proportionally longer (one PHATE + Leiden run each). Default 10, the value benchmarked. Alpha.
+Guide bootstraps (draws) the consensus clusters. Default 20, a stability default, not an accuracy one: at 10, repeat runs moved benchmark scores by 1 to 2 points (up to 7). Each draw is one PHATE + Leiden run, so time grows in proportion. Settings files saved before schema 1159 keep 10.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -42665,7 +42658,7 @@ Read by ``_consensus_options``, ``_options``, ``ops_defaults``.
 ops_consensus_cells
 -------------------
 
-The per-cell table (or tables) the 'pairs' mode builds its interphase and mitosis profiles from: one row per cell with gene, sgRNA, mitotic and the TVN columns PC_0, PC_1 and on. Default None. Alpha.
+The per-cell table (or tables) the 'pairs' mode builds its interphase and mitosis profiles from: one row per cell with gene, sgRNA, mitotic and the TVN columns PC_0, PC_1 and on. Default None.
 
 | :py:func:`~spacr.ops_clusters.cluster_consensus_phase`
 |     ``_pairs_inputs`` **-- reads it**
@@ -42735,7 +42728,7 @@ Read by ``_pairs_inputs``, ``ops_defaults``.
 ops_consensus_draw_seed
 -----------------------
 
-The guide-draw seed of the consensus: bootstrap b redraws the guides with seed d + b (d + 20 r + b in replicate r of the cluster_bench_test phase). Default 8000. Alpha.
+The guide-draw seed of the consensus: bootstrap b redraws the guides with seed d + b (d + 20 r + b in replicate r of the cluster_bench_test phase). Default 8000.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -42810,7 +42803,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_enabled
 ---------------------
 
-Also run guide-bootstrap consensus clustering after the cluster_sweep phase. Each bootstrap redraws every gene's guides, clusters the profile with PHATE + Leiden at the target count, and the genes that keep sharing a cluster form the consensus partition, so one guide draw or seed no longer decides the clusters. The cluster_consensus phase runs it on its own. Default False. Alpha.
+Also run guide-bootstrap consensus clustering after the cluster_sweep phase: each draw redraws every gene's guides and tunes PHATE + Leiden to the target count k; genes that keep sharing a cluster form the consensus. Default True, the stronger default: in a benchmark the single-run sweep scored 5 to 10 points lower co-clustering excess on both profile sets. Cost: on 2,640 synthetic genes a sweep with the consensus took about 2 times as long as the sweep alone (99 s vs 46 s, one thread). Files saved before schema 1160 keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -42887,7 +42880,7 @@ Read by ``ops_defaults``, ``run_profile_phases``.
 ops_consensus_force_genes
 -------------------------
 
-Give every gene a cluster. False makes each gene whose mean co-clustering with its own cluster is below ops_consensus_min_stability its own singleton (unassigned). Benchmarks count unassigned genes as misses. Default True. Alpha.
+Give every gene a cluster. False makes each gene whose mean co-clustering with its own cluster is below ops_consensus_min_stability its own singleton (unassigned). Benchmarks count unassigned genes as misses. Default True.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -42962,7 +42955,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_guides
 --------------------
 
-The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns), which the bootstraps redraw. Empty uses the profile phase's guide table. Default None. Alpha.
+The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns), which the bootstraps redraw. Empty uses the profile phase's guide table. Default None.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_guide_inputs`` **-- reads it**
@@ -43046,7 +43039,7 @@ Read by ``_guide_inputs``, ``ops_defaults``, ``run_profile_phases``.
 ops_consensus_k
 ---------------
 
-The cluster count of every bootstrap and of the consensus partition, over the targeting genes. Empty matches Brieflow's cluster size: genes x ops_consensus_k_ratio. Default None. Alpha.
+The cluster count of every bootstrap and of the consensus partition, over the targeting genes. Empty matches Brieflow's cluster size: genes x ops_consensus_k_ratio. Default None.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43121,7 +43114,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_k_ratio
 ---------------------
 
-[clusters, genes] of the reference clustering whose cluster size ops_consensus_k matches when empty. Default [209, 2647], Brieflow's interphase clusters of its active genes. Alpha.
+[clusters, genes] of the reference clustering whose cluster size ops_consensus_k matches when empty. Default [209, 2647], Brieflow's interphase clusters of its active genes.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43196,7 +43189,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_knn
 -----------------
 
-Nearest neighbours of the PHATE graph of every consensus bootstrap (cosine). Default 10, as Brieflow. Alpha.
+Nearest neighbours of the PHATE graph of every consensus bootstrap (cosine). Default 10, as Brieflow.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43271,7 +43264,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_match_count
 -------------------------
 
-Split or merge the consensus partition to exactly the target count when it is more than 10 % off (largest cluster split by cosine 2-means, smallest merged into its nearest centroid). Default True. Alpha.
+Split or merge the consensus partition to exactly the target count when it is more than 10 % off (largest cluster split by cosine 2-means, smallest merged into its nearest centroid). Default True.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43346,7 +43339,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_method
 --------------------
 
-How the co-clustering matrix is cut: 'average', average linkage on 1 - co-clustering cut at the target count (the benchmarked rule), or 'leiden', Leiden on the pairs above ops_consensus_min_cooc. Default 'average'. Alpha.
+How the co-clustering matrix is cut: 'average', average linkage on 1 - co-clustering cut at the target count (the benchmarked rule), or 'leiden', Leiden on the pairs above ops_consensus_min_cooc. Default 'average'.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43421,7 +43414,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_min_cooc
 ----------------------
 
-With ops_consensus_method 'leiden', only gene pairs that share a cluster in more than this share of bootstraps are linked. Default 0.0. Alpha.
+With ops_consensus_method 'leiden', only gene pairs that share a cluster in more than this share of bootstraps are linked. Default 0.0.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43496,7 +43489,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_min_stability
 ---------------------------
 
-The stability below which a gene is left unassigned when ops_consensus_force_genes is off. Every gene's stability is written to consensus_partition.csv either way. Default 0.5. Alpha.
+The stability below which a gene is left unassigned when ops_consensus_force_genes is off. Every gene's stability is written to consensus_partition.csv either way. Default 0.5.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43571,7 +43564,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_mode
 ------------------
 
-What each guide bootstrap clusters: 'profile', the gene profile with PHATE and Leiden; or 'pairs', the gene profile fused with interphase and mitosis profiles of the same guide draw (similarity network fusion), then PHATE and Leiden. 'pairs' keeps more known interacting gene pairs together and needs ops_consensus_cells. Default 'profile'. Alpha.
+What each guide bootstrap clusters: 'profile', the gene profile with PHATE and Leiden; or 'pairs', the gene profile fused with interphase and mitosis profiles of the same guide draw (similarity network fusion), then PHATE and Leiden. 'pairs' keeps more known interacting gene pairs together and needs ops_consensus_cells. Default 'profile'.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43646,7 +43639,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_pairs_search
 --------------------------
 
-The cluster search of the 'pairs' mode: 'fast' searches the Leiden resolution once per run with short passes and fuses in single precision, about 10 times faster with the same accuracy on the test plates; 'exact' searches every bootstrap fully in double precision, as the published analysis. Default 'fast'. Alpha.
+The cluster search of the 'pairs' mode: 'fast' searches the Leiden resolution once per run with short passes and fuses in single precision, about 10 times faster with the same accuracy on the test plates; 'exact' searches every bootstrap fully in double precision, as the published analysis. Default 'fast'.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43721,7 +43714,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_resolution
 ------------------------
 
-(float, 'auto' or None) - A fixed Leiden resolution for every consensus bootstrap (profile mode). Empty (default) bisects each bootstrap's own resolution to the target count. A number runs Leiden at that resolution with the usual seeds and skips the bisection; 'auto' bisects once on the full, non-resampled profile (seed 42) and reuses that resolution for every bootstrap and replicate, as design D A1c. The runs table records resolution and resolution_mode ('fixed' or 'matched'). Pairs mode ignores it. Default None. Alpha.
+A fixed Leiden resolution for every consensus bootstrap (profile mode). Empty (default) bisects each bootstrap's own resolution to the target count. A number runs Leiden at that resolution with the usual seeds and skips the bisection; 'auto' bisects once on the full, non-resampled profile (seed 42) and reuses that resolution for every bootstrap and replicate, as design D A1c. The runs table records resolution and resolution_mode ('fixed' or 'matched'). Pairs mode ignores it. Default None. Alpha.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43865,7 +43858,7 @@ Read by ``_aggregate_benchmark``, ``ops_defaults``.
 ops_consensus_seed
 ------------------
 
-The consensus clustering seed s: bootstrap b builds its PHATE graph and Leiden partition with seed s x 100 + b, and the final count matching uses s. Default 100. Alpha.
+The consensus clustering seed s: bootstrap b builds its PHATE graph and Leiden partition with seed s x 100 + b, and the final count matching uses s. Default 100.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -43940,7 +43933,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_space
 -------------------
 
-The space cluster_consensus and cluster_bench_test cluster the profile phase's own gene and guide tables in: 'hybrid' embeds them once at the gene level and moves every guide bootstrap within that space, as the published analysis does; 'refit' fits the embedding again on every bootstrap, as spaCR did before. Ready rows (ops_cluster_rows) are clustered as given either way. Default 'hybrid'. Alpha.
+The space cluster_consensus and cluster_bench_test cluster the profile phase's own gene and guide tables in: 'hybrid' embeds them once at the gene level and moves every guide bootstrap within that space, as the published analysis does; 'refit' fits the embedding again on every bootstrap, as spaCR did before. Ready rows (ops_cluster_rows) are clustered as given either way. Default 'hybrid'.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_guide_inputs`` **-- reads it**
@@ -44015,7 +44008,7 @@ Read by ``_guide_inputs``, ``ops_defaults``.
 ops_consensus_view_columns
 --------------------------
 
-How many TVN columns of ops_consensus_cells (PC_0 on) the interphase and mitosis profiles use. Default 50. Alpha.
+How many TVN columns of ops_consensus_cells (PC_0 on) the interphase and mitosis profiles use. Default 50.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -44090,7 +44083,7 @@ Read by ``_consensus_options``, ``ops_defaults``.
 ops_consensus_workers
 ---------------------
 
-Processes for the consensus bootstraps of the 'pairs' mode. The result does not depend on it; each process needs about 2 GB. Default 1. Alpha.
+Processes for the consensus bootstraps of the 'pairs' mode. The result does not depend on it; each process needs about 2 GB. Default 1.
 
 | :py:func:`~spacr.ops_clusters.cluster_bench_test_phase`
 |     ``_consensus_options`` **-- reads it**
@@ -44888,7 +44881,7 @@ Read by ``cut_project_crops``, ``ops_defaults``.
 ops_crop_image_format
 ---------------------
 
-Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/nucleus masks in committed per-well pools; tiff-tar keeps the legacy TIFF shards. Saved settings from before schema 949 retain tiff-tar. Default ome-zarr. Alpha.
+Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/nucleus masks in committed per-well pools; tiff-tar keeps the legacy TIFF tar archives. Saved settings from before schema 949 retain tiff-tar. Default ome-zarr. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -44957,7 +44950,7 @@ Read by ``_ph_crop_format``, ``ops_defaults``.
 ops_crop_masks
 --------------
 
-Store each crop's mask with it (1 = the cell, 2 = its nucleus) as a second image page. Default False. Alpha.
+Store each crop's mask with it (1 = the cell, 2 = its nucleus) as a separate mask channel, so a reader can tell the cell from its neighbours in a bounding-box crop. Settings saved before schema 1163 keep False. Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -45199,7 +45192,7 @@ Read by ``cut_project_crops``, ``_ph_crop_targets``, ``ops_defaults``.
 ops_crop_size
 -------------
 
-Side of each crop in phenotype pixels, centred on the cell mask's centroid; pixels outside the cell are 0. Larger crops show more context and take more disk. Default 96. Alpha.
+Empty (the default) saves each cell's bounding box at its own size, plus crop_margin_px. A number cuts a fixed square window of that side instead, centred on the cell mask's centroid, with the pixels outside the cell set to 0; it is used only when crop_margin_px is empty, and each crop row records it. Settings saved before schema 1163 keep their 96-pixel windows. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -45475,7 +45468,7 @@ Read by ``_ph_cross_field_options``, ``ops_defaults``.
 ops_cross_field_owner_centroid
 ------------------------------
 
-(str) - Which field owns a cell seen in two or more fields, for 'nearest_centre'. 'nucleus_linked': the field whose centre is nearest the mean of the cell's nucleus copies not cut by their field edge (all copies when every nucleus is cut); else the nearest field with a whole copy; ties to the lowest field; a cell cut in every field is an unowned edge exclusion. 'linked' averages the whole-cell copies; 'linked_970' reproduces schema 970 to 1003; 'per_copy' (each copy against its own field centre) runs before 970. Default 'nucleus_linked'. Alpha.
+Which field owns a cell seen in two or more fields, for 'nearest_centre'. 'nucleus_linked': the field whose centre is nearest the mean of the cell's nucleus copies not cut by their field edge (all copies when every nucleus is cut); else the nearest field with a whole copy; ties to the lowest field; a cell cut in every field is an unowned edge exclusion. 'linked' averages the whole-cell copies; 'linked_970' reproduces schema 970 to 1003; 'per_copy' (each copy against its own field centre) runs before 970. Default 'nucleus_linked'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -46268,7 +46261,7 @@ Read by ``_ph_cross_field_options``, ``_ph_owner_first_links``, ``ops_defaults``
 ops_cross_field_whole_margin_px
 -------------------------------
 
-(int) - How many field pixels a cell copy must keep clear of its field's edge to count as whole, and so be able to own its cell. A segmentation often leaves the last row or column of a field unlabelled, so a cut edge sliver can stop 1 or 2 px short of the edge and still count as whole; 2 or 3 makes such a copy a cut one, and a whole copy in a neighbouring field owns the cell instead. The distance is cell_edge_distance_px of the mask pass and the ownership table. Default 0, the rule before it: only a copy that touches the edge is cut. Item 1209. Alpha.
+How many field pixels a cell copy must keep clear of its field's edge to count as whole, and so be able to own its cell. A segmentation often leaves the last row or column of a field unlabelled, so a cut edge sliver can stop 1 or 2 px short of the edge and still count as whole; 2 or 3 makes such a copy a cut one, and a whole copy in a neighbouring field owns the cell instead. The distance is cell_edge_distance_px of the mask pass and the ownership table. Default 0, the rule before it: only a copy that touches the edge is cut. Item 1209. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -46438,7 +46431,7 @@ Read by ``_decode``, ``_decode_options``, ``ops_defaults``.
 ops_cycle_mask
 --------------
 
-Cycles, counted from 1, that are not read (for example a failed cycle). They are removed from both the reads and the library prefixes, so the key is that much shorter. Default []. Alpha.
+Cycles, counted from 1, that are not read (for example a failed cycle). They are removed from both the reads and the library prefixes, so the key is shorter accordingly. Default []. Alpha.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -46574,7 +46567,7 @@ Read by ``prefix_settings``, ``ops_defaults``.
 ops_cycle_subpixel
 ------------------
 
-(str) - How each base channel is placed onto the reference cycle below one pixel. 'per_plane' measures every channel of every cycle on its own spots against the other cycles and moves it by linear interpolation; a channel with weak spots takes the shift of its summed cycle. 'cycle_channel' gives each cycle one shift and each channel one offset for all cycles. 'off' moves whole pixels, up to 0.71 px off. On a PERISCOPE field the residual median was 0.59 px under 'off' and 0.02 px under 'per_plane'. Default 'per_plane'. Item 1214.
+How each base channel is placed onto the reference cycle below one pixel. 'per_plane' measures every channel of every cycle on its own spots against the other cycles and moves it by linear interpolation; a channel with weak spots takes the shift of its summed cycle. 'cycle_channel' gives each cycle one shift and each channel one offset for all cycles. 'off' moves whole pixels, up to 0.71 px off. On a PERISCOPE field the residual median was 0.59 px under 'off' and 0.02 px under 'per_plane'. Default 'per_plane'. Item 1214.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -47386,7 +47379,7 @@ Read by ``_tuning_options``, ``ops_defaults``.
 ops_decode_dataset_rule
 -----------------------
 
-(str) - How the dataset tuner chooses. 'beat_reference': among settings not beaten on both cells and errors, the one with the most genotyped cells that beats the Brieflow reference (the ops_brieflow\_\* yield, FDR and split-read limits), leaving out any whose split-read disagreement rises beyond ops_decode_split_guard, if it still wins on the held-out half; else 'knee' decides. 'knee': stop before the first step whose added calls carry a significantly higher error rate. 'target_gain' (settings before schema 987): the most cells under ops_decode_target_fdr. Default 'beat_reference'. Alpha.
+How the dataset tuner chooses. 'beat_reference': among settings not beaten on both cells and errors, the one with the most genotyped cells that beats the Brieflow reference (the ops_brieflow\_\* yield, FDR and split-read limits), leaving out any whose split-read disagreement rises beyond ops_decode_split_guard, if it still wins on the held-out half; else 'knee' decides. 'knee': stop before the first step whose added calls carry a significantly higher error rate. 'target_gain' (settings before schema 987): the most cells under ops_decode_target_fdr. Default 'beat_reference'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -47463,7 +47456,7 @@ Read by ``dataset_threshold_settings``, ``ops_defaults``.
 ops_decode_dataset_weights
 --------------------------
 
-(dict) - The weight of each error share in the dataset tuner, as {'split': 1.0, 'decoy': 1.0}: 'split' is the split-read disagreement above that of the cleanest calls, 'decoy' the decoy FDR. The estimated errors of a setting are its genotyped calls times the weighted shares. Weights fitted to a known error come from spacr.ops_decode.calibrate_error_weights. Empty uses split 1 and decoy 1 under ops_decode_dataset_rule 'knee' and 'beat_reference', split 1 and decoy 0 under 'target_gain'. Default empty. Alpha.
+The weight of each error share in the dataset tuner, as {'split': 1.0, 'decoy': 1.0}: 'split' is the split-read disagreement above that of the cleanest calls, 'decoy' the decoy FDR. The estimated errors of a setting are its genotyped calls times the weighted shares. Weights fitted to a known error come from spacr.ops_decode.calibrate_error_weights. Empty uses split 1 and decoy 1 under ops_decode_dataset_rule 'knee' and 'beat_reference', split 1 and decoy 0 under 'target_gain'. Default empty. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -47692,7 +47685,7 @@ Read by ``threshold_settings``, ``ops_defaults``.
 ops_decode_fdr_per_source
 -------------------------
 
-(bool) - Under ops_decode_threshold_mode 'auto', judge the pixel-fallback calls against ops_decode_fdr_max on their own: at a setting where their decoy FDR bound is above it, they are left out and the setting is judged on the read calls. On Funk plate A well A1 the fallback stood at 1.06 per 100 against 0.046 for the read calls, while the pooled 0.053 passed. The decode report gives each source's FDR (fdr_by_source) and the calls left out (pixel_fallback). Default True; settings files saved before schema 1169 keep False. Item 1214.
+Under ops_decode_threshold_mode 'auto', judge the pixel-fallback calls against ops_decode_fdr_max on their own: at a setting where their decoy FDR bound is above it, they are left out and the setting is judged on the read calls. On Funk plate A well A1 the fallback stood at 1.06 per 100 against 0.046 for the read calls, while the pooled 0.053 passed. The decode report gives each source's FDR (fdr_by_source) and the calls left out (pixel_fallback). Default True; settings files saved before schema 1169 keep False. Item 1214.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -47851,7 +47844,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_decode_library_calibration
 ------------------------------
 
-Learn each cycle's four base axes from the reads the guide library names on their other cycles, then unmix every read of that cycle with them. It corrects channel drift a single unmixing cannot. Decoys are never used to learn the axes, so the decoy FDR stays an independent check. Default False.
+Learn each cycle's four base axes from the reads the guide library names on their other cycles, then unmix every read of that cycle with them. It corrects channel drift a single unmixing cannot. Decoys are never used to learn the axes, so the decoy FDR stays an independent check. Default True; ops_decode_preset 'none' and settings saved before schema 1171 keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -47936,7 +47929,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_decode_pixel_fallback
 -------------------------
 
-For a nucleus no read assigned, call the brightest pixels near it like reads and assign the guide at least two of them name exactly. It recovers nuclei whose spots fell below the read threshold. Default False.
+For a nucleus no read assigned, call the brightest pixels near it like reads and assign the guide at least two of them name exactly. It recovers nuclei whose spots fell below the read threshold. Under ops_decode_threshold_mode 'auto' a well keeps these calls only when their own decoy FDR is at most ops_decode_fdr_max; otherwise they are left out and the decode report counts them. Default True; ops_decode_preset 'none' sets False, as do settings files saved before schema 1169.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -48192,7 +48185,7 @@ Read by ``decode_rule``, ``run_decode_qc``, ``ops_defaults``.
 ops_decode_qc_bleed_panel
 -------------------------
 
-After the decode, write the bleed panel of the stored field cache: of the reads of a cell that are not its top guide, the share whose guide is the top guide of the second-nearest nucleus, against a null that gives the same reads the top guide of a random nucleus more than 30 px away (500 draws, ops_decode_qc_seed), by the distance of the read from that neighbour and by its position in its own cell, for all pairs, without sister pairs (found by geometry: centres under 1.5 mean diameters apart, areas within 20 percent; the decode stores no mitotic labels) and for sisters alone. Writes bleed_panel\_<well>.parquet, bleed_pairs\_<well>.parquet and bleed_panel\_<well>.png to results/ops_decode_qc. Turns on ops_store_field_cache. Reads no images. Default False. Alpha.
+After the decode, write the bleed panel of the stored field cache: among the reads of a cell that are not its top guide, the share carrying the top guide of the second-nearest nucleus, against a null of random nuclei over 30 px away (500 draws, ops_decode_qc_seed), by distance from that neighbour and position in the cell, for all pairs, without sisters (found by geometry) and for sisters alone. Writes the tables and a figure per well to results/ops_decode_qc. Turns on ops_store_field_cache. Reads no images. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -48277,7 +48270,7 @@ Read by ``decode_rule``, ``run_decode_qc``, ``ops_defaults``.
 ops_decode_qc_depth_curve
 -------------------------
 
-After the decode, write the depth-recovery curve of the stored field cache: cells with at least 5 reads of one guide within 3 px and no read of any other keep 0 to 4 of those reads (5 draws each, ops_decode_qc_seed), the field is voted again under the rule of the run, and the share recovered, the share called as another guide and the share not called are reported per number of reads kept, with the silver guides permuted between cells as the null. Writes depth_curve\_<well>.parquet, depth_curve_cells\_<well>.parquet, silver_cells\_<well>.parquet and depth_curve\_<well>.png to results/ops_decode_qc. Turns on ops_store_field_cache. Reads no images. Default False. Alpha.
+After the decode, write the depth-recovery curve of the stored field cache: cells with at least 5 reads of one guide within 3 px and none of another keep 0 to 4 of them (5 draws each, ops_decode_qc_seed) and are voted again under the rule of the run; the shares recovered, called as another guide and not called are reported per number of reads kept, against silver guides permuted between cells. Writes the tables and a figure per well to results/ops_decode_qc. Turns on ops_store_field_cache. Reads no images. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -48703,7 +48696,7 @@ Read by ``run_decode_qc``, ``ops_defaults``.
 ops_decode_quality_weighted
 ---------------------------
 
-Weight each read's vote by its base-call quality, so a clean read outvotes a doubtful one, instead of counting every read once. Default False.
+Weight each read's vote by its base-call quality, so a clean read outvotes a doubtful one, instead of counting every read once. Default True; ops_decode_preset 'none' and settings saved before schema 1171 keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -48788,7 +48781,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_decode_read_threads
 -----------------------
 
-(int) - Threads that read the tile planes of one field while it is decoded. More keep the decode fed from slow storage; the calls are the same for any number. Default 4.
+Threads that read the tile planes of one field while it is decoded. More keep the decode fed from slow storage; the calls are the same for any number. Default 4.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -48859,7 +48852,7 @@ Read by ``_decode``, ``ops_defaults``.
 ops_decode_revote
 -----------------
 
-(bool) - Call a decoded well again from its stored field caches (<well>/decode_cache, written with ops_store_field_cache) instead of its images: the decode phase reads each cache, applies the decode rules of these settings and writes the same genotype tables and reports. Use it to apply a new decode rule, such as ops_ring_owner, to finished wells. The SBS cells are read from the run store, not made. ops_report.json records the revote, its source cache, the settings digest and the code. Default False. Alpha.
+Call a decoded well again from its stored field caches (<well>/decode_cache, written with ops_store_field_cache) instead of its images: the decode phase reads each cache, applies the decode rules of these settings and writes the same genotype tables and reports. Use it to apply a new decode rule, such as ops_ring_owner, to finished wells. The SBS cells are read from the run store, not made. ops_report.json records the revote, its source cache, the settings digest and the code. Default False. Alpha.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -48950,7 +48943,7 @@ Read by ``_decode``, ``_tile_free_revote``, ``ops_defaults``, ``_ops_revote_only
 ops_decode_runner_up
 --------------------
 
-Let a read one base from a guide count for it when the mismatched cycle was an uncertain call whose second-brightest channel is the guide's base. It recovers reads lost to one weak cycle without accepting arbitrary one-mismatch matches. Default False.
+Let a read one base from a guide count for it when the mismatched cycle was an uncertain call whose second-brightest channel is the guide's base. It recovers reads lost to one weak cycle without accepting arbitrary one-mismatch matches. Default True; ops_decode_preset 'none' and settings saved before schema 1171 keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -49103,7 +49096,7 @@ Read by ``ops_defaults``.
 ops_decode_split_guard
 ----------------------
 
-(float) - How many points the split-read disagreement (calls that disagree with an independent read of the nucleus in an overlapping tile) of a dataset-tuned setting may rise over the entered thresholds, judged by the upper end of its 95 % interval. Used with ops_decode_threshold_mode 'dataset'. Default 0.1. Alpha.
+How many points the split-read disagreement (calls that disagree with an independent read of the nucleus in an overlapping tile) of a dataset-tuned setting may rise over the entered thresholds, judged by the upper end of its 95 % interval. Used with ops_decode_threshold_mode 'dataset'. Default 0.1. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -49180,7 +49173,7 @@ Read by ``dataset_threshold_settings``, ``ops_defaults``.
 ops_decode_target_fdr
 ---------------------
 
-(float) - Optional hard cap, in decoy-estimated false calls per 100 real calls, for the dataset tuner (ops_decode_threshold_mode 'dataset', item 1033). Under ops_decode_dataset_rule 'knee' a setting over the cap leaves the frontier, and the choice is used only if its held-out FDR is at or below the cap; empty means no cap. Under 'target_gain' it is the target, and empty takes ops_brieflow_fair_fdr under ops_decode_target_fdr_reference 'brieflow', otherwise 0.06. Default empty. Alpha.
+Optional hard cap, in decoy-estimated false calls per 100 real calls, for the dataset tuner (ops_decode_threshold_mode 'dataset', item 1033). Under ops_decode_dataset_rule 'knee' a setting over the cap leaves the frontier, and the choice is used only if its held-out FDR is at or below the cap; empty means no cap. Under 'target_gain' it is the target, and empty takes ops_brieflow_fair_fdr under ops_decode_target_fdr_reference 'brieflow', otherwise 0.06. Default empty. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -49257,7 +49250,7 @@ Read by ``dataset_threshold_settings``, ``ops_defaults``.
 ops_decode_target_fdr_reference
 -------------------------------
 
-(str) - 'brieflow' marks ops_brieflow_fair_fdr on the frontier figure of the dataset tuner and, under ops_decode_dataset_rule 'target_gain' with an empty ops_decode_target_fdr, makes it the target. Empty uses 0.06 there. Default empty. Alpha.
+'brieflow' marks ops_brieflow_fair_fdr on the frontier figure of the dataset tuner and, under ops_decode_dataset_rule 'target_gain' with an empty ops_decode_target_fdr, makes it the target. Empty uses 0.06 there. Default empty. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -49334,7 +49327,7 @@ Read by ``dataset_threshold_settings``, ``ops_defaults``.
 ops_decode_threshold_mode
 -------------------------
 
-How the rule (a) decode's thresholds are set. 'manual' uses the values you enter. 'auto' tunes them well by well from decoys: half of the well's fields try every setting of ops_decode_auto_grid (and of ops_decode_auto_spot_grid, if set), the one ops_decode_auto_objective picks is used for the whole well, and the other half reports its FDR. Auto acts only on the rule (a) decode (ops_decode_preset rule_a_s2, a library, decoys); otherwise the thresholds stay as entered. It writes results/ops_decode/decode_thresholds\_<plate>.csv. 'manual' was the default before 1.5.1.8. Default 'auto'.
+How the rule (a) decode's thresholds are set. 'manual' uses the entered values. 'auto' tunes them well by well from decoys: half of the well's fields try every setting of ops_decode_auto_grid (and of ops_decode_auto_spot_grid, if set), the one ops_decode_auto_objective picks is used for the whole well, and the other half reports its FDR. Auto acts only on the rule (a) decode (ops_decode_preset rule_a_s2, a library, decoys); otherwise the thresholds stay as entered. It writes results/ops_decode/decode_thresholds\_<plate>.csv. 'manual' was the default before 1.5.1.8. Default 'auto'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -49432,7 +49425,7 @@ Read by ``threshold_settings``, ``_check_live_nucleus_first``, ``_dataset_mode``
 ops_decoy_library_k
 -------------------
 
-How many base-shuffled decoy barcodes per guide are matched alongside the library. A nucleus assigned a decoy is dropped and counted, which estimates how many real calls are false; each decode then writes decode_fdr\_<well>.json and per-field stats under results/ops_decode. 0 matches no decoys. Default 0.
+How many base-shuffled decoy barcodes per guide are matched alongside the library. A nucleus assigned a decoy is dropped and counted, which estimates how many real calls are false; each decode then writes decode_fdr\_<well>.json and per-field stats under results/ops_decode. 0 matches no decoys, so the false-call rate cannot be measured, and a decode with 0 stops unless ops_decoys_declared_off is True. Automatic and dataset thresholds need 1 or more. The decoys are shuffled with ops_decoy_seed. Default 4 (0 before schema 996).
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -49520,7 +49513,7 @@ Read by ``decode_rule``, ``_require_decoys``, ``ops_defaults``.
 ops_decoy_seed
 --------------
 
-(int) - Seed of the decoys: the decoy barcodes of the barcode decode (ops_decoy_library_k) and the decoy prefixes of the spacer-prefix decode (ops_prefix_decoy_k). The same seed draws the same decoys. ops_prefix_decoy_seed is the older name of this setting. Before schema 1178 the barcode decode always used seed 1. Default 1.
+Seed of the decoys: the decoy barcodes of the barcode decode (ops_decoy_library_k) and the decoy prefixes of the spacer-prefix decode (ops_prefix_decoy_k). The same seed draws the same decoys. ops_prefix_decoy_seed is the older name of this setting. Before schema 1178 the barcode decode always used seed 1. Default 1.
 
 | ``_finalize_role``
 |     ``_settings_after_role``
@@ -49941,7 +49934,7 @@ Read by ``ops_defaults``, ``_keep_unread_decoy_seed``, ``_refuse_two_decoy_seeds
 ops_decoys_declared_off
 -----------------------
 
-(bool) - Allow a decode with ops_decoy_library_k 0. Without decoys the false-call rate (FDR) of the calls cannot be measured, so the decode report has no FDR and the FDR gate fails when gates are enforced. Off, such a decode stops with a message naming both settings. Default False; settings files saved before schema 1170 keep True. Item 1214.
+Allow a decode with ops_decoy_library_k 0. Without decoys the false-call rate (FDR) of the calls cannot be measured, so the decode report has no FDR and the FDR gate fails when gates are enforced. Off, such a decode stops with a message naming both settings. Default False; settings files saved before schema 1170 keep True. Item 1214.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -50375,7 +50368,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``.
 ops_err_decoy
 -------------
 
-(bool) - Auto-genotyping measures and caps the decoy FDR (100 x ops_fdr_scale / k x decoy / real calls). Default True. Alpha.
+Auto-genotyping measures and caps the decoy FDR (100 x ops_fdr_scale / k x decoy / real calls). Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -50443,7 +50436,7 @@ Read by ``ops_defaults``.
 ops_err_silver
 --------------
 
-(bool) - Auto-genotyping measures the silver k0 error, the share of silver cells called as another guide once their own reads are taken away; it caps the choice only when its 95 % interval lies beyond the interval of the setting the other caps choose. Default True. Alpha.
+Auto-genotyping measures the silver k0 error, the share of silver cells called as another guide once their own reads are taken away; it caps the choice only when its 95 % interval lies beyond the interval of the setting the other caps choose. Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -50511,7 +50504,7 @@ Read by ``ops_defaults``.
 ops_err_split
 -------------
 
-(bool) - Auto-genotyping measures and caps the split-read disagreement (needs tile overlaps; absent on the spacer-prefix path). Default True. Alpha.
+Auto-genotyping measures and caps the split-read disagreement (needs tile overlaps; absent on the spacer-prefix path). Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -51454,7 +51447,7 @@ Read by ``etest_phase``, ``ops_defaults``.
 ops_etest_workers
 -----------------
 
-(int) - Threads that score the genes of the E-test at once. 0 picks the number from the cores and the BLAS threads, at most 4, as before; the scores are the same for any number. Default 0. Alpha.
+Threads that score the genes of the E-test at once. 0 picks the number from the cores and the BLAS threads, at most 4, as before; the scores are the same for any number. Default 0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52209,7 +52202,7 @@ Read by ``_scored_references``, ``ops_defaults``.
 ops_eval_time_split
 -------------------
 
-Also score the references known in 2022 and the gene pairs added since: do the screen's most similar unknown pairs turn up later? Needs the time-split tables in ops_reference_dir. Default False. Alpha.
+Also score the references known in 2022 and the gene pairs added since: tests whether the most similar unknown pairs of the screen turn up later. Needs the time-split tables in ops_reference_dir. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52280,7 +52273,7 @@ Read by ``_scored_references``, ``evaluate_gene_profiles``, ``specificity_metric
 ops_fdr_scale
 -------------
 
-Entered multiplier for the decoy FDR after accounting for decoys per guide. This is the starting scale and fallback when calibration has too little evidence; 'none' keeps it fixed. Values below 1 count as 1. The Funk library reference value is 1.268. Default 1.268.
+The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (default) is 1.0: FDR = 100 x decoy calls / (k x real calls), k being the decoys per guide of the run's own decoy library, with no empirical constant. A number overrides it (a wrong real match is then scaled by it). It is the starting scale and fallback when calibration has too little evidence; 'none' calibration keeps it fixed. Values below 1 count as 1. Before schema 1003 the barcode decode used 1.268 and the prefix decode 1.0; older files replay those. Default auto.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -52442,7 +52435,7 @@ Read by ``fdr_scale_resolution``, ``ops_defaults``.
 ops_fdr_sweep_bootstrap
 -----------------------
 
-Site-bootstrap resamples of the prefix_fdr_sweep phase's 95 % intervals: the genotyped share, the decoy FDR and the difference between methods. Default 2000. Alpha.
+Site-bootstrap resamples of the prefix_fdr_sweep phase's 95 % intervals: the genotyped share, the decoy FDR and the difference between methods. Default 2000.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52510,7 +52503,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_inputs
 --------------------
 
-The reads the prefix_fdr_sweep phase scores, as {'methods': {name: read file, glob or path with {site}}, 'cells': table of cells per site, 'sites': [...], 'selection_sites': [...]}. A method's reads need site, cell and read columns, and may have a quality column. With selection_sites the configurations are chosen on those sites and reported on the others. Empty scores this run's spaCR reads (results/ops_prefix/reads\_\*.parquet) over the cells that have reads. Default empty. Alpha.
+The reads the prefix_fdr_sweep phase scores, as {'methods': {name: read file, glob or path with {site}}, 'cells': table of cells per site, 'sites': [...], 'selection_sites': [...]}. A method's reads need site, cell and read columns, and may have a quality column. With selection_sites the configurations are chosen on those sites and reported on the others. Empty scores this run's spaCR reads (results/ops_prefix/reads\_\*.parquet) over the cells that have reads. Default empty.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52587,7 +52580,7 @@ Read by ``_sweep_inputs``, ``ops_defaults``.
 ops_fdr_sweep_max_distance
 --------------------------
 
-The largest read distances the prefix_fdr_sweep phase tries: 0 keeps exact matches only, 1 also keeps reads corrected over one mismatch. Default 0, 1. Alpha.
+The largest read distances the prefix_fdr_sweep phase tries: 0 keeps exact matches only, 1 also keeps reads corrected over one mismatch. Default 0, 1.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52655,7 +52648,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_min_reads
 -----------------------
 
-The fewest reads of a cell's top barcode that the prefix_fdr_sweep phase tries. Default 1, 2, 3. Alpha.
+The fewest reads of a cell's top barcode that the prefix_fdr_sweep phase tries. Default 1, 2, 3.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52723,7 +52716,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_quality_quantiles
 -------------------------------
 
-The read-quality cuts the prefix_fdr_sweep phase tries for a method whose reads carry a quality, as quantiles of that method's reads in cells; no cut is always tried too. Default 0.1 to 0.9 in steps of 0.1. Alpha.
+The read-quality cuts the prefix_fdr_sweep phase tries for a method whose reads carry a quality, as quantiles of that method's reads in cells; no cut is always tried too. Default 0.1 to 0.9 in steps of 0.1.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52791,7 +52784,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_rules
 -------------------
 
-The cell rules the prefix_fdr_sweep phase tries. 'maxcount' calls the barcode with the most matched reads when no other barcode has as many; 'purity50' also needs at least half of the cell's matched reads on it; 'purity100' needs all of them on one barcode. Default maxcount, purity50, purity100. Alpha.
+The cell rules the prefix_fdr_sweep phase tries. 'maxcount' calls the barcode with the most matched reads when no other barcode has as many; 'purity50' also needs at least half of the cell's matched reads on it; 'purity100' needs all of them on one barcode. Default maxcount, purity50, purity100.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52859,7 +52852,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_seed
 ------------------
 
-Seed of the prefix_fdr_sweep phase's site bootstrap. The same seed gives the same 95 % intervals on the same reads; another seed draws other resampled sites, so the interval ends move slightly while the chosen configurations and counts stay the same. Default 0. Alpha.
+Seed of the prefix_fdr_sweep phase's site bootstrap. The same seed gives the same 95 % intervals on the same reads; another seed draws other resampled sites, so the interval ends move slightly while the chosen configurations and counts stay the same. Default 0.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52927,7 +52920,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_shuffle_seeds
 ---------------------------
 
-Seeds of the shuffled whitelists the prefix_fdr_sweep phase matches every read against. Each chosen configuration reports its barcode-shuffle call rate (shuffle-called cells per 100 cells), the mean over these seeds, next to its decoy FDR. Default 0, 1, 2. Alpha.
+Seeds of the shuffled whitelists the prefix_fdr_sweep phase matches every read against. Each chosen configuration reports its barcode-shuffle call rate (shuffle-called cells per 100 cells), the mean over these seeds, next to its decoy FDR. Default 0, 1, 2.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -52995,7 +52988,7 @@ Read by ``ops_defaults``.
 ops_fdr_sweep_targets
 ---------------------
 
-The decoy FDR targets, in %, of the prefix_fdr_sweep phase. For each target, every method gets the configuration with the most genotyped cells at a pooled decoy FDR no higher than the target, so methods are compared at the same error rate; the lowest FDR every method reaches is added as a last target. Needs ops_prefix_decoy_k above 0. Default 0.5, 1, 2, 5. Alpha.
+The decoy FDR targets, in %, of the prefix_fdr_sweep phase. For each target, every method gets the configuration with the most genotyped cells at a pooled decoy FDR no higher than the target, so methods are compared at the same error rate; the lowest FDR every method reaches is added as a last target. Needs ops_prefix_decoy_k above 0. Default 0.5, 1, 2, 5.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -53134,7 +53127,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``.
 ops_feature_qc_relative_mad
 ---------------------------
 
-(bool) - With ops_feature_qc, also leave out a feature whose control spread is zero or below 1e-9 times the control median in every well. A column such as zernike_0, 1/pi plus summation noise, has a spread that is not exactly zero, so its robust z divides noise by noise. Default True; settings files saved before schema 1162 keep False, the exact-zero rule. Item 1197b. Alpha.
+With ops_feature_qc, also leave out a feature whose control spread is zero or below 1e-9 times the control median in every well. A column such as zernike_0, 1/pi plus summation noise, has a spread that is not exactly zero, so its robust z divides noise by noise. Default True; settings files saved before schema 1162 keep False, the exact-zero rule. Item 1197b. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -54731,7 +54724,7 @@ Read by ``run_flat_phases``, ``ops_defaults``.
 ops_flatfield_build
 -------------------
 
-(str) - Who builds the flat-field maps when ops_flatfield_maps is empty. 'auto': a run that corrects segments a sample of uncorrected fields from every well of the plate, fits one map per channel on those objects, then segments and measures corrected images; later runs on the same dst_root use the maps. 'phases': only the named phases ph_flatfield and ph_flatfield_objects build maps, from the wells run. Default 'auto'; settings files saved before schema 1177 keep 'phases'. Alpha.
+Who builds the flat-field maps when ops_flatfield_maps is empty. 'auto': a run that corrects segments a sample of uncorrected fields from every well of the plate, fits one map per channel on those objects, then segments and measures corrected images; later runs on the same dst_root use the maps. 'phases': only the named phases ph_flatfield and ph_flatfield_objects build maps, from the wells run. Default 'auto'; settings files saved before schema 1177 keep 'phases'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -55425,7 +55418,7 @@ Read by ``_ph_flatfield``, ``ops_defaults``.
 ops_flatfield_field_px
 ----------------------
 
-Field size in pixels along each axis. Empty takes the largest nucleus centroid rounded up to whole blocks. Default None. Alpha.
+Field size in pixels along each axis. Empty takes the image size for maps a run builds itself, else the largest nucleus centroid rounded up to whole blocks. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -55579,7 +55572,7 @@ Read by ``_ph_flatfield``, ``ops_defaults``.
 ops_flatfield_fields_per_well
 -----------------------------
 
-(str or int) - The fields of each well that the maps a run builds itself are fitted on: 'all', or a number drawn with ops_flatfield_seed. With 'all' the first run segments every field of the plate twice: once uncorrected for the maps, once corrected. A number is faster and its maps are noisier: on PERISCOPE CP257A 34 of 81 fields per well differed from all by 1 to 3 percent (median), in places by 9 to 24. Default 'all'. Alpha.
+The fields of each well that the maps a run builds itself are fitted on: 'all', or a number drawn with ops_flatfield_seed. With 'all' the first run segments every field of the plate twice: once uncorrected for the maps, once corrected. A number is faster and its maps are noisier: on PERISCOPE CP257A 34 of 81 fields per well differed from all by 1 to 3 percent (median), in places by 9 to 24. Default 'all'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -55683,7 +55676,7 @@ Read by ``_ph_final_from_all``, ``_ph_map_sample``, ``ops_defaults``.
 ops_flatfield_final_map
 -----------------------
 
-(str) - What the maps that correct the intensities are fitted on when a run builds its own. 'sample': the fields of ops_flatfield_fields_per_well; one set of maps corrects segmentation and intensities. 'all_masks': with a number there, the maps of that sample only correct segmentation, every well is segmented once, and the final maps are fitted on all placed, segmented fields. A run then ends after segmentation until every well of the plate is segmented. Default 'sample'. Alpha.
+What the maps that correct the intensities are fitted on when a run builds its own. 'sample': the fields of ops_flatfield_fields_per_well; one set of maps corrects segmentation and intensities. 'all_masks': with a number there, the maps of that sample only correct segmentation, every well is segmented once, and the final maps are fitted on all placed, segmented fields. A run then ends after segmentation until every well of the plate is segmented. Default 'sample'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -55938,7 +55931,7 @@ Read by ``_nuclear_options``, ``ops_defaults``.
 ops_flatfield_holdout_fields
 ----------------------------
 
-Fields left out of the map and used to check it, as well:site, or {plate: list}. Empty draws ops_flatfield_holdout_n fields, the same number per well. Default None. Alpha.
+Fields left out of the map and used to check it, as well:site, or {plate: list}. Empty draws ops_flatfield_holdout_n fields, the same number per well; maps a run builds itself draw them for the DNA map only. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -56306,7 +56299,7 @@ Read by ``_holdout``, ``ops_defaults``.
 ops_flatfield_lookup
 --------------------
 
-How the map is read at field pixels, recorded with it. 'block_centre' puts each map cell at the centre of the block it was measured on. 'zoom_endpoints' stretches the map to the field edges, which places corner cells up to 8 px too far out; maps built before this option are read that way. Default 'block_centre'. Alpha.
+How the map is read at field pixels, recorded with it. 'block_centre' puts each map cell at the centre of the block it was measured on. 'zoom_endpoints' stretches the map to the field edges, which places corner cells up to 8 px too far out; maps built before this option are read that way. Empty: 'zoom_endpoints' for maps a run builds itself, else 'block_centre'. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -56383,7 +56376,7 @@ Read by ``_nuclear_options``, ``ops_defaults``.
 ops_flatfield_map_grid
 ----------------------
 
-Where the fit is evaluated. 'block_centre' at each cell's centre. 'lookup' at the positions the zoom lookup reads, which rebuilds the reference maps byte for byte. Default 'block_centre'. Alpha.
+Where the fit is evaluated. 'block_centre' at each cell's centre. 'lookup' at the positions the zoom lookup reads, which rebuilds identical reference maps. Empty: 'lookup' for maps a run builds itself, else 'block_centre'. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -56460,7 +56453,7 @@ Read by ``_nuclear_options``, ``ops_defaults``.
 ops_flatfield_maps
 ------------------
 
-The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_<channel>.npy per channel. Empty uses the flatfield folder in dst_root, which the ph_flatfield phase fills. Maps are never overwritten. Default None. Alpha.
+The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_<channel>.npy per channel. Empty uses the flatfield folder in dst_root, which the run fills (ops_flatfield_build). Maps are never overwritten. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -56859,8 +56852,28 @@ Read by ``run_flat_phases``, ``ops_defaults``.
 ops_flatfield_min_objects
 -------------------------
 
+The objects a block of a map must rest on. A block with fewer takes the value of the nearest well-supported block instead of an extrapolated one, as in the corner of a field where few cells are found. Objects on one side of the block only count for less. The default is at least the count that gave +-5 % in every channel measured on two plates. A map from few fields needs less: a quarter of what the block would have in an evenly filled field. The map record lists the replaced blocks, and cells centred in one have flatfield_replaced set. 0 keeps every block as fitted. Default 600. Alpha.
+
+| :py:func:`~spacr.ops_decode.decode_cached_well`
+|     ``_replay_settings``
+|         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
+|                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.ops_flatfield.run_flat_phases`
 |             ``_nuclear_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -56868,6 +56881,20 @@ ops_flatfield_min_objects
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
 |         ``run_flat_phases``
 |             ``_nuclear_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
@@ -56875,13 +56902,27 @@ ops_flatfield_min_objects
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
 |         ``run_flat_phases``
 |             ``_nuclear_options`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_nuclear_options``.
+Read by ``_nuclear_options``, ``ops_defaults``.
 
 .. _setting-flow-ops_flatfield_nuclear_channel:
 
@@ -57199,7 +57240,7 @@ Read by ``nucleus_table``, ``ops_defaults``.
 ops_flatfield_object_fields
 ---------------------------
 
-The fields ph_flatfield_objects builds the nuclear- and cytoplasm-median maps from: 'all', every segmented field of the wells run; a number, that many drawn with seed 0; or a JSON file of [well, site] pairs. More fields put more objects in each map cell, at one image and mask read per field. Default 'all'. Alpha.
+The fields the nuclear- and cytoplasm-median maps are built from: 'all', every segmented field of the wells run, or ops_flatfield_fields_per_well for maps a run builds itself; a number, that many drawn with seed 0; or a JSON file of [well, site] pairs. More fields put more objects in each map cell, at one image and mask read per field. Default 'all'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -57478,7 +57519,7 @@ Read by ``_nuclear_options``, ``ops_defaults``.
 ops_flatfield_seed
 ------------------
 
-Seed of the held-out field draw; another seed holds out other fields and so builds a slightly different map. Default 0. Alpha.
+Seed of the held-out field draw and of the fields per well of maps a run builds itself; another seed takes other fields and so builds a slightly different map. Default 0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -57668,7 +57709,7 @@ Read by ``_nuclear_options``, ``ops_defaults``.
 ops_flatfield_skip_wells
 ------------------------
 
-(list, str or None) - Wells left out of the fit of the flat-field maps a run builds itself, such as a well that failed, as a list or 'B2, C1'. The maps record names them. A skipped well is still corrected with the maps of the other wells. Maps already fitted do not change. Default None. Alpha.
+Wells left out of the fit of the flat-field maps a run builds itself, such as a well that failed, as a list or 'B2, C1'. The maps record names them. A skipped well is still corrected with the maps of the other wells. Maps already fitted do not change. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -57751,7 +57792,7 @@ Read by ``_ph_skip_wells``, ``ops_defaults``.
 ops_footprint
 -------------
 
-How far beyond a nucleus's boundary a read may lie and still be counted as that nucleus's read, in pixels. On the reference plate 10 pixels held 98 % of the detected spots and 3 held 67 %, and the wider setting assigned 28 % more objects a barcode at slightly higher purity, because the reads sit around the rim rather than inside. Too wide starts giving a read to a neighbour. Default 10.
+How far beyond the boundary of a nucleus a read may lie and still be counted as a read of that nucleus, in pixels. Wider assigns more nuclei but starts giving a read to a neighbour: on plate A of Funk et al. 2022, 3 pixels with ops_min_top_share 0.9 and ops_pixel_read_gate called about 9 points fewer nuclei than 10 pixels and agreed with an independent second read of the same nucleus about 1.5 points more often, on two wells. Default 3; settings files saved before schema 966 keep 10.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -57897,7 +57938,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_genotype_auto
 -----------------
 
-(bool) - Capped auto-genotyping (item 1109). After the decode, vote the stored field caches again over the read quality floor, the top-share gate and the ring margin (the minority read floor on the prefix path), measure the decoy FDR, split-read disagreement and silver k0 error of each setting, and report the setting with the most single-gene yield whose every error is at or below the smaller of its knee and default errors. Nothing is applied: the choice, table and figure go to results/ops_auto_genotype. Turns on ops_store_field_cache. Default False. Alpha.
+Capped auto-genotyping (item 1109). After the decode, vote the stored field caches again over the read quality floor, the top-share gate and the ring margin (the minority read floor on the prefix path), measure the decoy FDR, split-read disagreement and silver k0 error of each setting, and report the setting with the most single-gene yield whose every error is at or below the smaller of its knee and default errors. Nothing is applied: the choice, table and figure go to results/ops_auto_genotype. Turns on ops_store_field_cache. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -58767,7 +58808,7 @@ Read by ``admission_from_settings``, ``_ph_measure_workers``, ``ops_defaults``.
 ops_grid_n_tiles
 ----------------
 
-How many tiles the grid search picks. More tiles give steadier pooled rates and take longer, since each tile's spots are found once and every grid point is scored on every tile. Empty picks 8. Default None. Alpha.
+How many tiles the grid search picks. More tiles give steadier pooled rates and take longer, since each tile's spots are found once and every grid point is scored on every tile. Empty picks 8. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -58845,7 +58886,7 @@ Read by ``_run_grid_search``, ``ops_defaults``, ``_load_form``.
 ops_grid_params
 ---------------
 
-The grid: each setting with the values to try, as ops_read_threshold=40,80,160; ops_read_mode=log,raw. It can vary ops_read_threshold, ops_read_mode, ops_prefix_min_read_quality, ops_prefix_max_distance, ops_quality_min_reads, ops_prefix_crosstalk, ops_call_sort (none is the decode's own rule) and ops_read_compartment; every other setting stays at the default point, which with per-well tuning is each well's own choice. Empty scores the default point alone. Default None. Alpha.
+The grid: each setting with the values to try, as ops_read_threshold=40,80,160; ops_read_mode=log,raw. It can vary ops_read_threshold, ops_read_mode, ops_prefix_min_read_quality, ops_prefix_max_distance, ops_quality_min_reads, ops_prefix_crosstalk, ops_call_sort (none is the decode's own rule) and ops_read_compartment; every other setting stays at the default point, which with per-well tuning is each well's own choice. Empty scores the default point alone. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -58924,7 +58965,7 @@ Read by ``_run_grid_search``, ``ops_defaults``, ``_load_form``, ``run_grid``.
 ops_grid_run_id
 ---------------
 
-The grid search run whose point was applied to these settings; written by Apply to settings, with the tiles and seed. Default None. Alpha.
+The grid search run whose point was applied to these settings; written by Apply to settings, with the tiles and seed. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -58992,7 +59033,7 @@ Read by ``ops_defaults``.
 ops_grid_search
 ---------------
 
-Before a full spacer-prefix run, score a grid of spot and decode settings on a few representative tiles instead of decoding the plate. Each grid point reports, per tile and pooled, the spots, the read mapping rate, the cells assigned to a guide, the decoy FDR and the barcode-shuffle call rate, with its time. The table, a plot of yield against the shuffle rate and the Pareto front go to ops_grid\_<run id>.csv beside the settings. Default False. Alpha.
+Before a full spacer-prefix run, score a grid of spot and decode settings on a few representative tiles instead of decoding the plate. Each grid point reports, per tile and pooled, the spots, the read mapping rate, the cells assigned to a guide, the decoy FDR and the barcode-shuffle call rate, with its time. The table, a plot of yield against the shuffle rate and the Pareto front go to ops_grid\_<run id>.csv beside the settings. Default False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -59063,7 +59104,7 @@ Read by ``_run_cpg``, ``ops_defaults``.
 ops_grid_seed
 -------------
 
-The random seed of the grid search's tile pick. Empty is 0. Default None. Alpha.
+The random seed of the grid search's tile pick. Another seed picks other tiles, so the same grid can score differently; the same seed picks the same tiles on every rerun. Empty is 0. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -59143,7 +59184,7 @@ Read by ``_apply_grid_choice``, ``_run_grid_search``, ``ops_defaults``, ``_load_
 ops_grid_tile_mode
 ------------------
 
-How the grid search picks its tiles: stratified (the wells in turn, a seeded random site of each), edge_centre (in each well, alternately the site furthest from and nearest to the well's centre) or user (the tiles in ops_grid_tiles). Empty is stratified. Default None. Alpha.
+How the grid search picks its tiles: stratified (the wells in turn, a seeded random site of each), edge_centre (in each well, alternately the site furthest from and nearest to the well's centre) or user (the tiles in ops_grid_tiles). Empty is stratified. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -59221,7 +59262,7 @@ Read by ``_run_grid_search``, ``ops_defaults``, ``_load_form``.
 ops_grid_tiles
 --------------
 
-The grid search's tiles, as plate:well:site, comma-separated (W1:29 or 29 when the layout has one plate or well). Applying a grid point saves the tiles it used here, so the grid can be run again on the same tiles. Empty picks them with ops_grid_tile_mode. Default None. Alpha.
+The grid search's tiles, as plate:well:site, comma-separated (W1:29 or 29 when the layout has one plate or well). Applying a grid point saves the tiles it used here, so the grid can be run again on the same tiles. Empty picks them with ops_grid_tile_mode. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -60423,7 +60464,7 @@ Read by ``prefix_settings``, ``ops_defaults``.
 ops_label_prefetch
 ------------------
 
-(int) - How many phenotype fields the cross-field ownership (ph_ownership and spacr store reown-fields) reads ahead of the one it works on, each on its own thread, so a slow disk or NAS is read while it computes. Memory grows by about one field of label images per field read ahead. 0 reads one field at a time. It never changes the owners. Default 2, kept low so a shared NAS is not flooded. Alpha.
+How many phenotype fields the cross-field ownership (ph_ownership and spacr store reown-fields) reads ahead of the one it works on, each on its own thread, so a slow disk or NAS is read while it computes. Memory grows by about one field of label images per field read ahead. 0 reads one field at a time. It never changes the owners. Default 2, kept low so a shared NAS is not flooded. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -61217,7 +61258,7 @@ Read by ``_well_of``.
 ops_max_failed_field_share
 --------------------------
 
-(float) - The share (0 to 1) of the fields of a well that a phase may leave out because an image file could not be read (a truncated or damaged TIFF). Each is read twice, then skipped and listed under failed_fields in ops_report.json. Fields that earlier runs left out and that are still unprocessed count too. The total is the fields of the well in the tile index, or the fields selected by ops_sites or ops_ph_sites. Above this share the well fails with the count, the total and the first paths. 0 allows none; 1 allows any number. Default 0.01 (1 %).
+The share (0 to 1) of the fields of a well that a phase may leave out because an image file could not be read (a truncated or damaged TIFF). Each is read twice, then skipped and listed under failed_fields in ops_report.json. Fields that earlier runs left out and that are still unprocessed count too. The total is the fields of the well in the tile index, or the fields selected by ops_sites or ops_ph_sites. Above this share the well fails with the count, the total and the first paths. 0 allows none; 1 allows any number. Default 0.01 (1 %).
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -63457,7 +63498,7 @@ Read by ``_ph_merged``, ``ops_defaults``.
 ops_merged_root
 ---------------
 
-Folder the ph_merged phase writes merged/ (one compressed array file per phenotype field: channels, nucleus, cell and cytoplasm masks, ownership flags) and the ph_crops phase writes its crop shards to. Point it at network storage to keep the working database on local disk. Empty uses dst_root. Default None. Alpha.
+Folder the ph_merged phase writes merged/ (one compressed array file per phenotype field: channels, nucleus, cell and cytoplasm masks, ownership flags) and the ph_crops phase writes its crops to. Point it at network storage to keep the working database on local disk. Empty uses dst_root. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -63787,7 +63828,7 @@ Read by ``_cell_rule``, ``ops_defaults``.
 ops_min_top_share
 -----------------
 
-(float) - Under the decode rules, the share of the weighted read votes of a nucleus its top guide must hold for the nucleus to be called at all, by its reads or by the pixel fallback. Above ops_min_fraction it leaves nuclei with mixed reads uncalled, which raised agreement with an independent second read of the same nucleus. 0 is off. Default 0.9; settings files saved before schema 966 keep 0.
+Under the decode rules, the share of the weighted read votes of a nucleus its top guide must hold for the nucleus to be called at all, by its reads or by the pixel fallback. Above ops_min_fraction it leaves nuclei with mixed reads uncalled, which raised agreement with an independent second read of the same nucleus. 0 is off. Default 0.9; settings files saved before schema 966 keep 0.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -64206,7 +64247,7 @@ Read by ``ops_defaults``, ``run_profile_phases``.
 ops_mitotic_model
 -----------------
 
-A mitotic-cell classifier trained on labelled cells with spacr.ops_mitotic.train_mitotic_classifier. When set it calls mitotic cells instead of the DNA rule of ops_mitotic_dna_z. The file can run code when it is opened, so use only models you trained or trust. Default None. Alpha.
+A mitotic-cell classifier trained on labelled cells with spacr.ops_mitotic.train_mitotic_classifier. When set it calls mitotic cells instead of the DNA rule of ops_mitotic_dna_z. The file can run code when it is opened, so only models that were trained locally or are trusted should be used. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -64321,7 +64362,7 @@ Read by ``_ph_aggregate``, ``_ph_mitotic_inputs``, ``_ph_profile_options``, ``_r
 ops_mitotic_rule
 ----------------
 
-(str) - What the DNA rule of ops_mitotic_dna_z also asks of a mitotic nucleus: 'dna_area' (nothing more) or condensation terms joined by '+': 'texture' (evenly filled DNA), 'cv' (uniformly bright DNA), 'solidity' (a less convex nucleus) and 'halo' (DNA glowing past the nucleus mask), e.g. 'texture+cv'. Each term is a robust z against the well's cells, with the threshold of ops_mitotic_term_z. Default 'dna_area'. Alpha.
+What the DNA rule of ops_mitotic_dna_z also asks of a mitotic nucleus: 'dna_area' (nothing more) or condensation terms joined by '+': 'texture' (evenly filled DNA), 'cv' (uniformly bright DNA), 'solidity' (a less convex nucleus) and 'halo' (DNA glowing past the nucleus mask), e.g. 'texture+cv'. Each term is a robust z against the well's cells, with the threshold of ops_mitotic_term_z. Default 'dna_area'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -64534,7 +64575,7 @@ Read by ``_ph_mitotic``, ``_ph_profile_options``, ``_ph_well_mitotic``, ``_recov
 ops_mitotic_term_z
 ------------------
 
-(dict, str or None) - The robust-z threshold of each term of ops_mitotic_rule, as a mapping or JSON text such as {"texture": 2.0}; a term not listed uses its built-in value (texture 2, cv -1, solidity -0.5, halo 2). Default None. Alpha.
+The robust-z threshold of each term of ops_mitotic_rule, as a mapping or JSON text such as {"texture": 2.0}; a term not listed uses its built-in value (texture 2, cv -1, solidity -0.5, halo 2). Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66047,7 +66088,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``, ``_aggregate_tvn_profiles``.
 ops_nucleus_first_bleed_curve
 -----------------------------
 
-(str) - The bleed curve the 'nucleus_first' gate reads: how often a read names the guide of a neighbour nucleus, by its distance to that neighbour and its place in its own cell. 'fit': measured on the field cache of the run when the well is re-decoded from it. 'arm2': the curve the paper measured. Or the path of a stored curve (a bleed panel or bleed pair table, or a JSON curve). Only read under ops_read_assignment 'nucleus_first'. Default 'fit'. Alpha.
+The bleed curve the 'nucleus_first' gate reads: how often a read names the guide of a neighbour nucleus, by its distance to that neighbour and its place in its own cell. 'fit': measured on the field cache of the run when the well is re-decoded from it. 'arm2': the curve the paper measured. Or the path of a stored curve (a bleed panel or bleed pair table, or a JSON curve). Only read under ops_read_assignment 'nucleus_first'. Default 'fit'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66133,7 +66174,7 @@ Read by ``_check_live_nucleus_first``, ``ops_defaults``.
 ops_nucleus_first_max_bleed
 ---------------------------
 
-(float) - Lower refuses more cell-mask calls near a neighbour with the same guide: the largest share of the reads behind such a call that the bleed curve may give to that neighbour. Pixel calls keep the gate of ops_pixel_ownership. Only read under ops_read_assignment 'nucleus_first'. Default 0.5. Alpha.
+Lower refuses more cell-mask calls near a neighbour with the same guide: the largest share of the reads behind such a call that the bleed curve may give to that neighbour. Pixel calls keep the gate of ops_pixel_ownership. Only read under ops_read_assignment 'nucleus_first'. Default 0.5. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66201,7 +66242,7 @@ Read by ``ops_defaults``.
 ops_nucleus_first_min_reads
 ---------------------------
 
-(float) - Higher needs more evidence for a cell-mask call: the reads naming its guide that must be left once the reads the bleed curve gives to a neighbour are taken off. Only read under ops_read_assignment 'nucleus_first'. Default 1. Alpha.
+Higher needs more evidence for a cell-mask call: the reads naming its guide that must be left once the reads the bleed curve gives to a neighbour are taken off. Only read under ops_read_assignment 'nucleus_first'. Default 1. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66269,7 +66310,7 @@ Read by ``ops_defaults``.
 ops_objects_keep_windows
 ------------------------
 
-Keep the objects phase's window files after the well's objects are stored. Off deletes them once the well is done. Default False. Alpha.
+Keep the objects phase's window files after the well's objects are stored. Off deletes them once the well is done. Default False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66340,7 +66381,7 @@ Read by ``_objects``, ``ops_defaults``.
 ops_objects_resume
 ------------------
 
-Keep each segmented window of the objects phase on disk as it finishes, so a run that stops part way through a well picks up where it stopped instead of segmenting every window again. A window is reused only when its tiles, their files and every setting that changes its segmentation (model, diameter, blend, spaCR version) are the same; anything else segments it again. The objects are numbered the same way either way, so a resumed well's tables equal an uninterrupted run's. Uses up to one well's window labels of extra disk during the phase. Default True. Alpha.
+Keep each segmented window of the objects phase on disk as it finishes, so a run that stops part way through a well picks up where it stopped instead of segmenting every window again. A window is reused only when its tiles, their files and every setting that changes its segmentation (model, diameter, blend, spaCR version) are the same; anything else segments it again. The objects are numbered the same way either way, so a resumed well's tables equal an uninterrupted run's. Uses up to one well's window labels of extra disk during the phase. Default True.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66414,7 +66455,7 @@ Read by ``_objects_windows_folder``, ``ops_defaults``.
 ops_objects_windows_dir
 -----------------------
 
-The folder that holds the objects phase's window files, one subfolder per well. Empty puts them in objects_windows beside measurements.db. Default None. Alpha.
+The folder that holds the objects phase's window files, one subfolder per well. Empty puts them in objects_windows beside measurements.db. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66488,7 +66529,7 @@ Read by ``_objects_windows_folder``, ``ops_defaults``.
 ops_owner_link_inherit
 ----------------------
 
-(str) - Which sequencing nucleus the owner copy of a cell gets. 'inherit_nn': the nucleus any copy of the cell seen in two or more fields was linked to, so the owner carries the genotype and the other copies carry none; a cell with no link on any copy takes the nearest sequencing nucleus within 3 px that no other cell is linked to. 'inherit': the first part only. Copies linked to two different nuclei are reported as a conflict and left as the merge linked them. 'off': the link stays on the copy the merge gave it, as in settings files saved before schema 982. Default 'inherit_nn'. Alpha.
+Which sequencing nucleus the owner copy of a cell gets. 'inherit_nn': the nucleus any copy of the cell seen in two or more fields was linked to, so the owner carries the genotype and the other copies carry none; a cell with no link on any copy takes the nearest sequencing nucleus within 3 px that no other cell is linked to. 'inherit': the first part only. Copies linked to two different nuclei are reported as a conflict and left as the merge linked them. 'off': the link stays on the copy the merge gave it, as in settings files saved before schema 982. Default 'inherit_nn'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -66977,7 +67018,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_ph_acquisitions
 -------------------
 
-For a plate whose phenotype channels sit in more than one acquisition folder, each folder (relative to phenotype_source) and the channels taken from it, plus an optional register_on channel, for example {"phenotype": "DAPI,GFP,A594", "phenotype_af750": "AF750", "register_on": "A594"}. Files of a folder not listed, or of a channel not listed for its folder, are not read. The later folders' channels become ops_ph_secondary_channels when that is empty. Empty: one acquisition. Default None. Alpha.
+For a plate whose phenotype channels sit in more than one acquisition folder, each folder (relative to phenotype_source) and the channels taken from it, plus an optional register_on channel, for example {"phenotype": "DAPI,GFP,A594", "phenotype_af750": "AF750", "register_on": "A594"}; the first folder is the primary acquisition; an "order" list states the folder order (a run records it). Files of unlisted folders or channels are not read. The channels only a later folder holds become ops_ph_secondary_channels when that is empty. Empty: one acquisition. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -67712,7 +67753,7 @@ Read by ``_ph_model_pair``, ``_ph_masks``, ``ops_defaults``.
 ops_ph_cellless_grow_min_nucleus_px
 -----------------------------------
 
-(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.
+Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -67780,7 +67821,7 @@ Read by ``ops_defaults``.
 ops_ph_cellless_nuclei
 ----------------------
 
-(str) - 'nearest_cell' gives a nucleus outside every cell to the nearest cell within ops_ph_cellless_nucleus_max_distance_px: the cell grows over the nucleus and over the shortest line between them, so it stays one connected object, and the nucleus is genotyped and measured with it. 'nucleus_only' keeps it as a nucleus without a cell, keyed after the paired nuclei, with has_cell False and empty cell and cytoplasm columns. 'grow' draws a cell around a nucleus that has none, into free bright cell stain, at most a median cell radius. 'drop' pairs as before. Default 'drop'. Alpha.
+'nearest_cell' gives a nucleus outside every cell to the nearest cell within ops_ph_cellless_nucleus_max_distance_px: the cell grows over the nucleus and over the shortest line between them, so it stays one connected object, and the nucleus is genotyped and measured with it. 'nucleus_only' keeps it as a nucleus without a cell, keyed after the paired nuclei, with has_cell False and empty cell and cytoplasm columns. 'grow' draws a cell around a nucleus that has none, into free bright cell stain, at most a median cell radius. 'drop' pairs as before. Default 'drop'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -67869,7 +67910,7 @@ Read by ``_ph_grow_cell_image``, ``ops_defaults``.
 ops_ph_cellless_nucleus_max_distance_px
 ---------------------------------------
 
-(float) - Farther gives more nuclei a cell but can give one to the wrong cell: the farthest, in pixels, a nucleus outside every cell may lie from a cell for ops_ph_cellless_nuclei 'nearest_cell' to give it to that cell; 1 is touching. Nuclei farther away stay without a cell. Only read when ops_ph_cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.
+Farther gives more nuclei a cell but can give one to the wrong cell: the farthest, in pixels, a nucleus outside every cell may lie from a cell for ops_ph_cellless_nuclei 'nearest_cell' to give it to that cell; 1 is touching. Nuclei farther away stay without a cell. Only read when ops_ph_cellless_nuclei is 'nearest_cell'. Default 5.0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -68266,7 +68307,7 @@ Read by ``_ph_measure_options``, ``ops_defaults``, ``_measure_options``.
 ops_ph_downsample
 -----------------
 
-Segment each phenotype field block-averaged by this factor and scale the masks back up. 2 keeps a 20X nucleus about 20 pixels across and costs a quarter of full resolution; 1 is full resolution; 4 is about the sequencing resolution and blockier outlines. Measurement always uses the full-resolution pixels. Default 2. Alpha.
+Segment the phenotype cells on the field block-averaged by this factor, then scale the masks back up; the nuclei follow it while ops_ph_nucleus_downsample is 'same'. 1 is full resolution, with no resizing when the diameters are empty; 2 costs a quarter of the time, and settings files saved before schema 978 keep it; 4 is about the sequencing resolution. Diameters stay in full-resolution pixels, and measurement always uses the full-resolution pixels. Default 1. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -68334,7 +68375,7 @@ Read by ``ops_defaults``.
 ops_ph_extra_nuclei
 -------------------
 
-(str) - What happens to a cell with several nuclei. Every mode gives one row per cell and the number of nuclei in n_nuclei. 'drop_exclude': the largest nucleus is measured; no nucleus counts as cytoplasm. 'merge': all nuclei are measured as one; none counts as cytoplasm. 'keep_all': as 'drop_exclude', and nucleus_ids and nucleus_area_total describe all nuclei. 'drop': the largest nucleus is measured; the pixels of the others count as cytoplasm and raise its nuclear stain. Default 'drop_exclude'; settings files saved before schema 1173 keep 'drop'. Alpha.
+What happens to a cell with several nuclei. Every mode gives one row per cell and the number of nuclei in n_nuclei. 'drop_exclude': the largest nucleus is measured; no nucleus counts as cytoplasm. 'merge': all nuclei are measured as one; none counts as cytoplasm. 'keep_all': as 'drop_exclude', and nucleus_ids and nucleus_area_total describe all nuclei. 'drop': the largest nucleus is measured; the pixels of the others count as cytoplasm and raise its nuclear stain. Default 'drop_exclude'; settings files saved before schema 1173 keep 'drop'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -68767,7 +68808,7 @@ Read by ``measure_settings``, ``_ph_granularity_subsample``, ``ops_defaults``.
 ops_ph_image_format
 -------------------
 
-Format for phenotype masks and merged field images. ome-zarr keeps the images and named label masks in plate stores; npz keeps the legacy files. Saved settings from before schema 949 retain npz. Default ome-zarr. Alpha.
+Format for phenotype masks and merged field images. ome-zarr keeps the images of each field and its masks (labels nucleus, cell, ...) in the fov.ome.zarr of the run, laid out as Make Masks lays out its fields; npz keeps the legacy files. Saved settings from before schema 949 retain npz. Default ome-zarr. Alpha.
 
 | :py:func:`~spacr.cpg_full.merge`
 |     ``_require_ph_masks``
@@ -69282,7 +69323,7 @@ Read by ``_ph_measure_workers``, ``ops_defaults``.
 ops_ph_merge_small_nuclei_px
 ----------------------------
 
-(float) - Larger merges bigger pieces: a nucleus smaller than this many pixels is merged into the touching nucleus of the same cell before pairing, so a fragment no longer becomes a cell of its own or is dropped. A piece touching no nucleus of its cell is kept. The large-site preset runs the same merge (before seeding, when cells grow from nuclei). Replayable from stored raw masks. 300 suits full-resolution masks. Default 0 (off). Alpha.
+Larger merges bigger pieces: a nucleus smaller than this many pixels is merged into the touching nucleus of the same cell before pairing, so a fragment no longer becomes a cell of its own or is dropped. A piece touching no nucleus of its cell is kept. The large-site preset runs the same merge (before seeding, when cells grow from nuclei). Replayable from stored raw masks. 300 suits full-resolution masks. Default 0 (off). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69350,7 +69391,7 @@ Read by ``ops_defaults``.
 ops_ph_merged_export
 --------------------
 
-(bool) - Also write the merged folder of field images from the fov.ome.zarr of the run, for tools that read it. Off by default, because the store already holds the same pixels. A well segmented before schema 1153 in the older per-well layout always writes the merged folder. Saved settings from before schema 1001 retain True. Alpha.
+Also write the merged folder of field images from the fov.ome.zarr of the run, for tools that read it. Off by default, because the store already holds the same pixels. A well segmented before schema 1153 in the older per-well layout always writes the merged folder. Saved settings from before schema 1001 retain True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69492,7 +69533,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_downsample
 -------------------------
 
-(int or str) - Segment the phenotype nuclei on the field block-averaged by this factor instead of ops_ph_downsample, then scale the masks back up, so nuclei and cells can differ. 1 is full resolution, where a set nucleus diameter makes Cellpose rescale the field itself. 'same' uses ops_ph_downsample, as settings files saved before schema 978 do. Diameters stay in full-resolution pixels. Default 'same'. Alpha.
+Segment the phenotype nuclei on the field block-averaged by this factor instead of ops_ph_downsample, then scale the masks back up, so nuclei and cells can differ. 1 is full resolution, where a set nucleus diameter makes Cellpose rescale the field itself. 'same' uses ops_ph_downsample, as settings files saved before schema 978 do. Diameters stay in full-resolution pixels. Default 'same'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69601,7 +69642,7 @@ Read by ``_ph_downsample_factor``, ``ops_defaults``.
 ops_ph_nucleus_fragment_max_area_rel
 ------------------------------------
 
-(float or None) - Set, it refuses to merge two pieces whose union is too large for one nucleus: the most the combined area may be, as a multiple of the median nucleus area of the field, for ops_ph_nucleus_fragment_merge to join them. 2.5 is the tuned value, but it added nothing on the hand-labelled sample. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default None (off). Alpha.
+Set, it refuses to merge two pieces whose union is too large for one nucleus: the most the combined area may be, as a multiple of the median nucleus area of the field, for ops_ph_nucleus_fragment_merge to join them. 2.5 is the tuned value, but it added nothing on the hand-labelled sample. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default None (off). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69669,7 +69710,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_fragment_max_dip
 -------------------------------
 
-(float or None) - Set, it refuses two pieces with a dark line between them; higher joins more pairs: the deepest dip of the raw DAPI along the line joining the two piece centres, as 1 - lowest pixel / median of the pieces, for ops_ph_nucleus_fragment_merge to join them. The single-pixel minimum is noisy; the paper session retunes it. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default None (off). Alpha.
+Set, it refuses two pieces with a dark line between them; higher joins more pairs: the deepest dip of the raw DAPI along the line joining the two piece centres, as 1 - lowest pixel / median of the pieces, for ops_ph_nucleus_fragment_merge to join them. The single-pixel minimum is noisy; the paper session retunes it. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default None (off). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69737,7 +69778,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_fragment_max_gap_px
 ----------------------------------
 
-(float) - Wider lets ops_ph_nucleus_fragment_merge join pieces that do not touch, but starts joining two separate nuclei: the widest background gap, in pixels, between two pieces it may still join. 0 joins only touching pieces. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Provisional (paper session, labels pending review). Default 2.0. Alpha.
+Wider lets ops_ph_nucleus_fragment_merge join pieces that do not touch, but starts joining two separate nuclei: the widest background gap, in pixels, between two pieces it may still join. 0 joins only touching pieces. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Provisional (paper session, labels pending review). Default 2.0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69805,7 +69846,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_fragment_max_valley_dip
 --------------------------------------
 
-(float or None) - Set, it refuses two pieces with a darker band between them, less noisy than the raw dip: the DAPI is smoothed by a 3 x 3 mean and sampled once per pixel along the line joining the piece centres; valley = lowest sample / mean of the first 3 and last 3, and 1 - valley must be at most this value for ops_ph_nucleus_fragment_merge to join them (AUC 0.74). Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default 0.30 (the paper evaluation value; None turns it off). Alpha.
+Set, it refuses two pieces with a darker band between them, less noisy than the raw dip: the DAPI is smoothed by a 3 x 3 mean and sampled once per pixel along the line joining the piece centres; valley = lowest sample / mean of the first 3 and last 3, and 1 - valley must be at most this value for ops_ph_nucleus_fragment_merge to join them (AUC 0.74). Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default 0.30 (the paper evaluation value; None turns it off). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69873,7 +69914,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_fragment_merge
 -----------------------------
 
-(str) - 'rule' merges the nucleus pieces inside one cell that look like one nucleus cut in two, so the nucleus features describe the whole nucleus. Pieces merge pair by pair, the most solid passing pair first, each re-tested against the merged nucleus; nothing joins by a chain. Pieces that fail are both kept and the cell is flagged binucleate. A merged nucleus keeps its lowest piece label. A second nucleus gets its own key, empty cell columns and its cell in cell_label; pieces are listed in ops_nucleus_fragments\_<well>.parquet. 'off' pairs as before. Default 'off'. Alpha.
+'rule' merges the nucleus pieces inside one cell that look like one nucleus cut in two, so the nucleus features describe the whole nucleus. Pieces merge pair by pair, the most solid passing pair first, each re-tested against the merged nucleus; nothing joins by a chain. Pieces that fail are both kept and the cell is flagged binucleate. A merged nucleus keeps its lowest piece label. A second nucleus gets its own key, empty cell columns and its cell in cell_label; pieces are listed in ops_nucleus_fragments\_<well>.parquet. 'off' pairs as before. Default 'off'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69941,7 +69982,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_fragment_min_contact_px
 --------------------------------------
 
-(float) - Higher refuses two pieces that touch only at a corner, as two neighbouring nuclei do, while a cut nucleus touches along the cut: the least number of pixels of the smaller piece touching the other (4-connected) for ops_ph_nucleus_fragment_merge to join them (AUC 0.80 on hand labels). 0 turns the test off. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default 0 (off). Alpha.
+Higher refuses two pieces that touch only at a corner, as two neighbouring nuclei do, while a cut nucleus touches along the cut: the least number of pixels of the smaller piece touching the other (4-connected) for ops_ph_nucleus_fragment_merge to join them (AUC 0.80 on hand labels). 0 turns the test off. Only read when ops_ph_nucleus_fragment_merge is 'rule'. Default 0 (off). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -70009,7 +70050,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_fragment_min_solidity
 ------------------------------------
 
-(float) - Lower joins more pairs, including two real nuclei side by side, which is what lowered the precision of the first build: the least solidity (area over the area of the convex hull) the union of two nucleus pieces needs for ops_ph_nucleus_fragment_merge to join them. The strongest single test on hand labels (AUC 0.83). Only read when ops_ph_nucleus_fragment_merge is 'rule'. Provisional (paper session, labels pending review). Default 0.94. Alpha.
+Lower joins more pairs, including two real nuclei side by side, which is what lowered the precision of the first build: the least solidity (area over the area of the convex hull) the union of two nucleus pieces needs for ops_ph_nucleus_fragment_merge to join them. The strongest single test on hand labels (AUC 0.83). Only read when ops_ph_nucleus_fragment_merge is 'rule'. Provisional (paper session, labels pending review). Default 0.94. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -70077,7 +70118,7 @@ Read by ``ops_defaults``.
 ops_ph_nucleus_model
 --------------------
 
-The Cellpose model that segments phenotype nuclei on DAPI. 'cpsam' runs the installed Cellpose's default model; any other name is loaded as that model. Default 'cpsam'. Alpha.
+The Cellpose model that segments phenotype nuclei on DAPI. 'cpsam' runs the stock weights ops_cellpose_model names; any other name is loaded as that model. Default 'cpsam'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -72711,7 +72752,7 @@ Read by ``_ph_outside_rule_option``, ``ops_defaults``.
 ops_ph_register_bandpass_sigmas
 -------------------------------
 
-(list) - The two Gaussian widths, in pixels, of the difference of Gaussians applied to both planes of a pair of two different stains before the phase correlation and the NCC. The small width removes pixel noise, the large one the illumination. Default [1.0, 8.0] (20X). Alpha.
+The two Gaussian widths, in pixels, of the difference of Gaussians applied to both planes of a pair of two different stains before the phase correlation and the NCC. The small width removes pixel noise, the large one the illumination. Default [1.0, 8.0] (20X). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -72868,7 +72909,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_edge_sigmas
 ---------------------------
 
-(list) - The two Gaussian widths, in pixels, of the edge estimator: the gradient magnitude width and the width of the blur subtracted from it. Default [2.0, 16.0] (20X). Alpha.
+The two Gaussian widths, in pixels, of the edge estimator: the gradient magnitude width and the width of the blur subtracted from it. Default [2.0, 16.0] (20X). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -73025,7 +73066,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_estimators
 --------------------------
 
-(list) - The estimators a pair of two different stains tries, in order, under ops_ph_register_files 'ncc'. 'bandpass' is always first. 'edge' is tried when band-pass fails its NCC and one side of the pair is the nuclear stain (DAPI): it compares the nuclear rim in DAPI with the rim of the nuclear hole in the sum of the cytoplasmic stains. A pair of one stain always uses phase correlation on the raw planes. The estimator kept is in the method column of ops_phenotype_registration. Default ['bandpass', 'edge']; settings saved before schema 1175 keep ['bandpass']. Item 1212b. Alpha.
+The estimators a pair of two different stains tries, in order, under ops_ph_register_files 'ncc'. 'bandpass' is always first. 'edge' is tried when band-pass fails its NCC and one side of the pair is the nuclear stain (DAPI): it compares the nuclear rim in DAPI with the rim of the nuclear hole in the sum of the cytoplasmic stains. A pair of one stain always uses phase correlation on the raw planes. The estimator kept is in the method column of ops_phenotype_registration. Default ['bandpass', 'edge']; settings saved before schema 1175 keep ['bandpass']. Item 1212b. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -73182,7 +73223,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_fallback
 ------------------------
 
-(str) - The shift of a field whose own estimate is rejected; an accepted field always keeps its own. 'local_median': the median shift of the accepted fields beside it in site order (ops_ph_register_neighbours), corrected for their distance when the well allows a fit. Without one, the field is left out, listed in ops_field_exclusions and counted in ops_max_failed_field_share. 'model': a per-well model of shift against position; the well fails when its fields do not follow it. Default 'local_median'; settings saved before schema 1176 keep 'model'. Item 1212c. Alpha.
+The shift of a field whose own estimate is rejected; an accepted field always keeps its own. 'local_median': the median shift of the accepted fields beside it in site order (ops_ph_register_neighbours), corrected for their distance when the well allows a fit. Without one, the field is left out, listed in ops_field_exclusions and counted in ops_max_failed_field_share. 'model': a per-well model of shift against position; the well fails when its fields do not follow it. Default 'local_median'; settings saved before schema 1176 keep 'model'. Item 1212c. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -73339,7 +73380,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_files
 ---------------------
 
-(str) - 'ncc' registers every phenotype file of a field to the file holding ops_ph_register_target: each other file by its source channel, one transform per file, kept per field when the NCC passes, else the per-well model's. Results are in the table ops_phenotype_registration; a well that fails the registration QC stops the run. 'none' stacks the files of one acquisition as acquired (schema 1164). Default 'ncc'; settings saved before schema 1165 keep 'none'. Item 1212. Alpha.
+'ncc' registers every phenotype file of a field to the file holding ops_ph_register_target: each other file by its source channel, one transform per file, kept per field when the NCC passes, else the per-well model's. Results are in the table ops_phenotype_registration; a well that fails the registration QC stops the run. 'none' stacks the files of one acquisition as acquired (schema 1164). Default 'ncc'; settings saved before schema 1165 keep 'none'. Item 1212. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -73587,7 +73628,7 @@ Read by ``_ph_register_files``, ``ops_defaults``.
 ops_ph_register_linear
 ----------------------
 
-(str) - Where the rotation and scale of a second acquisition come from. 'field': measured inside its fields, from the shifts of the four field corners, pooled over the well. They are applied only when enough fields have them and the halves of the well agree; otherwise the report gives the reason and the corner error left. 'stage': taken from how the shift changes with field position, and not applied when over 5 % of the fields lie more than 3 px from that model. Files of one acquisition always use 'stage'. Default 'field'; settings saved before schema 1181 keep 'stage'. Item 1219. Alpha.
+Where the rotation and scale of a second acquisition come from. 'field': measured inside its fields, from the shifts of the four field corners, pooled over the well. They are applied only when enough fields have them and the halves of the well agree; otherwise the report gives the reason and the corner error left. 'stage': taken from how the shift changes with field position, and not applied when over 5 % of the fields lie more than 3 px from that model. Files of one acquisition always use 'stage'. Default 'field'; settings saved before schema 1181 keep 'stage'. Item 1219. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -73744,7 +73785,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_max_residual
 ----------------------------
 
-(float) - Largest median distance, in pixels, between the shift of the accepted fields and the shift measured in the field corners, on pixels the first estimate does not use. Above it the well stops before segmentation. The stains and the estimator are the same, so it is not an independent method and cannot see a fixed offset between two stains. Not checked when the border outside ops_ph_secondary_window is under 128 px. Default 2.0 px. Alpha.
+Largest median distance, in pixels, between the shift of the accepted fields and the shift measured in the field corners, on pixels the first estimate does not use. Above it the well stops before segmentation. The stains and the estimator are the same, so it is not an independent method and cannot see a fixed offset between two stains. Not checked when the border outside ops_ph_secondary_window is under 128 px. Default 2.0 px. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -73901,7 +73942,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_max_spread_edge
 -------------------------------
 
-(float) - Largest distance, in pixels, of the edge estimate in any quarter of the registration window from the estimate on the whole window, for a field to keep its own edge estimate. A file offset is the same in every quarter. PERISCOPE: an unrelated field pair spreads over 300 px. Chosen on 34 PERISCOPE fields and not tested on a held-out set. Default 3.0 px. Alpha.
+Largest distance, in pixels, of the edge estimate in any quarter of the registration window from the estimate on the whole window, for a field to keep its own edge estimate. A file offset is the same in every quarter. PERISCOPE: an unrelated field pair spreads over 300 px. Chosen on 34 PERISCOPE fields and not tested on a held-out set. Default 3.0 px. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -74058,7 +74099,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_min_accepted
 ----------------------------
 
-(float) - Smallest share, from 0 to 1, of a well's fields whose own shift must be accepted under ops_ph_register_fallback 'local_median'. Below it the well stops before segmentation. Default 0.9. Alpha.
+Smallest share, from 0 to 1, of a well's fields whose own shift must be accepted under ops_ph_register_fallback 'local_median'. Below it the well stops before segmentation. Default 0.9. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -74215,7 +74256,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_min_ncc_bandpass
 --------------------------------
 
-(float) - Smallest NCC, from 0 to 1, on band-passed planes of a pair of two different stains for a field to keep its own shift; other fields take the per-well model's. Band-passed NCC of two stains is lower than one-stain NCC. Funk CI crops: 0.66 to 0.80 at the correct shift, at most 0.33 at shifts 15 px or more away. Default 0.5. Alpha.
+Smallest NCC, from 0 to 1, on band-passed planes of a pair of two different stains for a field to keep its own shift; other fields take the per-well model's. Band-passed NCC of two stains is lower than one-stain NCC. Funk CI crops: 0.66 to 0.80 at the correct shift, at most 0.33 at shifts 15 px or more away. Default 0.5. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -74372,7 +74413,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_min_ncc_edge
 ----------------------------
 
-(float) - Smallest NCC, from 0 to 1, of the edge planes at the edge estimate for a field to keep its own shift. Edge-plane NCC is low even when the estimate is correct. PERISCOPE, 34 fields: 0.099 to 0.295 at the kept estimates, at most 0.058 at shifts 15 to 40 px away. Chosen on those 34 fields and not tested on a held-out set. Default 0.08. Alpha.
+Smallest NCC, from 0 to 1, of the edge planes at the edge estimate for a field to keep its own shift. Edge-plane NCC is low even when the estimate is correct. PERISCOPE, 34 fields: 0.099 to 0.295 at the kept estimates, at most 0.058 at shifts 15 to 40 px away. Chosen on those 34 fields and not tested on a held-out set. Default 0.08. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -74529,7 +74570,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_neighbours
 --------------------------
 
-(int) - How far, in site numbers, an accepted field may lie from a rejected one to lend it its shift under ops_ph_register_fallback 'local_median'. 2 means up to two fields before and two after. On one Funk well 1 to 10 predict a field equally well, and 1 left one field without a neighbour. Default 2. Alpha.
+How far, in site numbers, an accepted field may lie from a rejected one to lend it its shift under ops_ph_register_fallback 'local_median'. 2 means up to two fields before and two after. On one Funk well 1 to 10 predict a field equally well, and 1 left one field without a neighbour. Default 2. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -74686,7 +74727,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_never
 ---------------------
 
-(list) - Channels never used to register a file, because they show too little structure. A file holding only these takes the transform of another file of its acquisition (ops_ph_register_riders), or the run stops naming it. Default ['AF750']. Alpha.
+Channels never used to register a file, because they show too little structure. A file holding only these takes the transform of another file of its acquisition (ops_ph_register_riders), or the run stops naming it. Default ['AF750']. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -74843,7 +74884,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_riders
 ----------------------
 
-(dict) - Channel of ops_ph_register_never to the channel whose file a file holding only such channels takes its transform from, within the same acquisition. AF750 shows no registrable structure on the Funk plates, so its own file takes the transform of the A594 file. A file with no such partner stops the run, naming the file. Default {'AF750': 'A594'}. Alpha.
+Channel of ops_ph_register_never to the channel whose file a file holding only such channels takes its transform from, within the same acquisition. AF750 shows no registrable structure on the Funk plates, so its own file takes the transform of the A594 file. A file with no such partner stops the run, naming the file. Default {'AF750': 'A594'}. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -75000,7 +75041,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_sources
 -----------------------
 
-(dict) - File token to the channel registered for that file, for example {"A594": "A594"}. The file's other channels take its transform. Unset: the first channel of the file not in ops_ph_register_never. Default None. Alpha.
+File token to the channel registered for that file, for example {"A594": "A594"}. The file's other channels take its transform. Unset: the first channel of the file not in ops_ph_register_never. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -75157,7 +75198,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_target
 ----------------------
 
-(str) - The channel whose file every other phenotype file is registered to under ops_ph_register_files 'ncc'. Exactly one file of a field holds it. Default 'DAPI'. Alpha.
+The channel whose file every other phenotype file is registered to under ops_ph_register_files 'ncc'. Exactly one file of a field holds it. Default 'DAPI'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -75314,7 +75355,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_register_weak_ncc
 ------------------------
 
-(float) - Smallest band-pass NCC, from 0 to 1, at which a field under ops_ph_register_min_ncc_bandpass keeps its own shift, if edge failed too and the shift lies within 2 px of the one its neighbours give ('own_weak'). Used under ops_ph_register_fallback 'local_median'. Stains of different fields reached 0.206 on 870 Funk pairs; right shifts on one Funk well went down to 0.28. Default 0.25. Alpha.
+Smallest band-pass NCC, from 0 to 1, at which a field under ops_ph_register_min_ncc_bandpass keeps its own shift, if edge failed too and the shift lies within 2 px of the one its neighbours give ('own_weak'). Used under ops_ph_register_fallback 'local_median'. Stains of different fields reached 0.206 on 870 Funk pairs; right shifts on one Funk well went down to 0.28. Default 0.25. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -75471,7 +75512,7 @@ Read by ``_ph_register_spec``, ``ops_defaults``.
 ops_ph_reimage_measure
 ----------------------
 
-(list) - Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitions) instead of from the earlier file that also holds them, for example ['GFP'] for the GFP re-image of Funk plates D, F and 025A. Either file is registered to the target file under ops_ph_register_files 'ncc'. A field without its re-image file is left out and listed. Default [] (the earlier, in-stack plane is measured). Alpha.
+Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitions) instead of from the earlier file that also holds them, for example ['GFP'] for the GFP re-image of Funk plates D, F and 025A. Either file is registered to the target file under ops_ph_register_files 'ncc'. A field without its re-image file is left out and listed. Default [] (the earlier, in-stack plane is measured). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -75914,7 +75955,7 @@ Read by ``_ph_acquisitions``, ``ops_defaults``.
 ops_ph_secondary_accept
 -----------------------
 
-(str) - 'ncc' keeps a field's own second-acquisition shift when the normalised cross-correlation at that shift reaches ops_ph_secondary_min_ncc; other fields take the shift of a per-well affine model fitted to the kept ones. A pair of two different stains, or a well with too few kept fields or a large model residual, stops the run. 'running_median' is the rule of schema 1163 (ops_ph_secondary_fallback). Default 'ncc'; settings saved before schema 1164 keep 'running_median'. Item 1212. Alpha.
+'ncc' keeps a field's own second-acquisition shift when the normalised cross-correlation at that shift reaches ops_ph_secondary_min_ncc; other fields take the shift of a per-well affine model fitted to the kept ones. A pair of two different stains, or a well with too few kept fields or a large model residual, stops the run. 'running_median' is the rule of schema 1163 (ops_ph_secondary_fallback). Default 'ncc'; settings saved before schema 1164 keep 'running_median'. Item 1212. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -75999,7 +76040,7 @@ Read by ``_ph_secondary_acceptance``, ``ops_defaults``.
 ops_ph_secondary_channels
 -------------------------
 
-For a plate whose phenotype channels were imaged in two acquisitions, the channels the second one contributes, comma-separated (for example AF750). They are read from the second acquisition's files and moved by the registration shift; the other channels come only from the first. Empty: one acquisition. Default None. Alpha.
+For a plate whose phenotype channels were imaged in two acquisitions, the channels the second one contributes, comma-separated (for example AF750). They are read from the second acquisition's files and moved by the registration shift; the other channels come only from the first. Do not name a channel that the first also holds in a stack: the whole stack then counts as the second acquisition. Empty: the channels only a later folder of ops_ph_acquisitions holds, if any. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -76538,7 +76579,7 @@ Read by ``_ph_acquisition_order``, ``_ph_secondary_names``, ``run_ops``, ``ops_d
 ops_ph_secondary_fallback
 -------------------------
 
-What replaces a field's shift that lies more than 12 px from the median of the well's earlier fields (once five are registered): 'well_median' uses that median; 'none' keeps the field's own shift. Default 'well_median'. Alpha.
+What replaces a field's shift that lies more than 12 px from the median of the well's earlier fields (once five are registered): 'well_median' uses that median; 'none' keeps the field's own shift. Default 'well_median'. Used only with ops_ph_secondary_accept 'running_median'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -76845,7 +76886,7 @@ Read by ``_ph_secondary``, ``ops_defaults``.
 ops_ph_secondary_min_ncc
 ------------------------
 
-(float) - Smallest normalised cross-correlation, from 0 to 1, of the registration pair at a field's own shift for that shift to be kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. Also the threshold of one-stain file pairs under ops_ph_register_files 'ncc'. Alpha.
+Smallest normalised cross-correlation, from 0 to 1, of the registration pair at a field's own shift for that shift to be kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. Also the threshold of one-stain file pairs under ops_ph_register_files 'ncc'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -77317,7 +77358,7 @@ Read by ``_ph_secondary``, ``ops_defaults``.
 ops_ph_secondary_warp
 ---------------------
 
-(str) - How a phenotype file's transform in ops_phenotype_registration is applied when its channels are read. 'affine' resamples the file with the stored translation and linear part (rotation and scale across the field), at ops_ph_secondary_warp_order, after its flat-field correction in its own frame; output pixels that sample outside the file are 0 and lower the per-cell secondary_coverage. 'translation' applies the translation only, rounded to whole pixels, as stamps before schema 1166 do. Stored images are not changed. Default 'affine'. Item 1212. Alpha.
+How a phenotype file's transform in ops_phenotype_registration is applied when its channels are read. 'affine' resamples the file with the stored translation and linear part (rotation and scale across the field), at ops_ph_secondary_warp_order, after its flat-field correction in its own frame; output pixels that sample outside the file are 0 and lower the per-cell secondary_coverage. 'translation' applies the translation only, rounded to whole pixels, as stamps before schema 1166 do. Stored images are not changed. Default 'affine'. Item 1212. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -77512,7 +77553,7 @@ Read by ``_ph_secondary_warp``, ``ops_defaults``.
 ops_ph_secondary_warp_order
 ---------------------------
 
-(int) - Interpolation order of the resampling that ops_ph_secondary_warp 'affine' applies to a registered file: 1 is bilinear (a weighted mean of the four nearest pixels), 0 takes the nearest pixel and leaves every value unchanged. Default 1. Item 1212. Alpha.
+Interpolation order of the resampling that ops_ph_secondary_warp 'affine' applies to a registered file: 1 is bilinear (a weighted mean of the four nearest pixels), 0 takes the nearest pixel and leaves every value unchanged. Default 1. Item 1212. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -78038,7 +78079,7 @@ Read by ``_ph_register_spec``, ``_ph_secondary``, ``ops_defaults``.
 ops_ph_segment_flatfield
 ------------------------
 
-(bool) - Find more cells near the field edge: divide the DNA and cell channels by the plate's flat-field maps before segmenting. On LaC024E A1 this kept 62 of 78 edge nuclei that raw pixels lost. Uses the maps in ops_flatfield_maps or, when it is empty, maps the run builds first (ops_flatfield_build). With a maps folder that lacks a map the fields are segmented raw. Measurement is unchanged. Default True; settings files saved before schema 974 keep False.
+Find more cells near the field edge: divide the DNA and cell channels by the plate's flat-field maps before segmenting. On LaC024E A1 this kept 62 of 78 edge nuclei that raw pixels lost. Uses the maps in ops_flatfield_maps or, when it is empty, maps the run builds first (ops_flatfield_build). With a maps folder that lacks a map the fields are segmented raw. Measurement is unchanged. Default True; settings files saved before schema 974 keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -78168,7 +78209,7 @@ Read by ``_ph_fields``, ``_ph_final_from_all``, ``_ph_own_maps_wanted``, ``_ph_s
 ops_ph_segment_overlap
 ----------------------
 
-(bool) - On the GPU, keep the card busy during ph_segment: the next field is read ahead on a helper thread, the mask tracing of each Cellpose call runs on a second thread while the next network call starts, and pairing and writing the masks run on a third thread. The masks are those of the serial run (same calls, same options). Holds about two more fields in memory. On by default. Off segments one call after another; use it when memory is short.
+On the GPU, keep the card busy during ph_segment: the next field is read ahead on a helper thread, the mask tracing of each Cellpose call runs on a second thread while the next network call starts, and pairing and writing the masks run on a third thread. The masks are those of the serial run (same calls, same options). Holds about two more fields in memory. On by default. Off segments one call after another; use it when memory is short.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -78249,7 +78290,7 @@ Read by ``_ph_fields``, ``ops_defaults``.
 ops_ph_shared_cell_split
 ------------------------
 
-(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.
+'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -78338,7 +78379,7 @@ Read by ``_ph_wants_split_cellprob``, ``ops_defaults``.
 ops_ph_shared_cell_split_cellprob
 ---------------------------------
 
-(bool) - Also ask the cell model: with ops_ph_shared_cell_split 'evidence', keep the cell model's cell probability map of each field in memory and keep a cut only where that probability dips at least 1 logit below the cell's median along the cut, besides the nucleus-stain tests. Nothing is written to disk. A field paired again from stored masks has no map and uses the nucleus stain only. Only read when ops_ph_shared_cell_split is 'evidence'. Default False. Alpha.
+Also ask the cell model: with ops_ph_shared_cell_split 'evidence', keep the cell model's cell probability map of each field in memory and keep a cut only where that probability dips at least 1 logit below the cell's median along the cut, besides the nucleus-stain tests. Nothing is written to disk. A field paired again from stored masks has no map and uses the nucleus stain only. Only read when ops_ph_shared_cell_split is 'evidence'. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -78427,7 +78468,7 @@ Read by ``_ph_wants_split_cellprob``, ``ops_defaults``.
 ops_ph_shared_cell_split_min_nucleus_px
 ---------------------------------------
 
-(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.
+Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -78592,7 +78633,7 @@ Read by ``_ph_fields``, ``_ph_masks``, ``_ph_merged``, ``_ph_record_segmented``,
 ops_ph_spanning_merge
 ---------------------
 
-(str) - How a nucleus that lies in several cells is paired. 'best_parent': each nucleus goes to the cell it overlaps most; no cell is fused. 'merge': the old behaviour of schemas 959 to 975, kept to replay them: it fuses cells, even cells that hold their own nuclei, and erases the nucleus in the others at 90 percent. 'merge_safe': never fuses cells with their own nucleus, merges only pieces without one, and counts the 90 percent over in-cell pixels. Default 'best_parent'. Alpha.
+How a nucleus that lies in several cells is paired. 'best_parent': each nucleus goes to the cell it overlaps most; no cell is fused. 'merge': the old behaviour of schemas 959 to 975, kept to replay them: it fuses cells, even cells that hold their own nuclei, and erases the nucleus in the others at 90 percent. 'merge_safe': never fuses cells with their own nucleus, merges only pieces without one, and counts the 90 percent over in-cell pixels. Default 'best_parent'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -79480,7 +79521,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_phases
 ----------
 
-Which phases a run without its own phase list runs, in the order spaCR runs them, as 'stitch,phenotype,objects,decode,ph_segment,ph_measure,ph_masks,merge,aggregate'. With it, spacr-run ops runs the phenotype, merge and aggregate phases from the settings file alone, so the file reproduces the run. A phase spaCR does not know is refused before anything runs. Empty runs stitch, phenotype, objects and decode, as before. Default None. Alpha.
+Which phases a run without its own phase list runs, in the order spaCR runs them, as 'stitch,phenotype,objects,sbs_cells,decode,ph_segment,ph_measure,ph_masks,merge,aggregate'. With it, spacr-run ops runs the phenotype, merge and aggregate phases from the settings file alone, so the file reproduces the run. A phase spaCR does not know is refused before anything runs. Empty runs stitch, phenotype, objects and decode, as before. Default None. Alpha.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -79571,7 +79612,7 @@ Read by ``_asks_rebuild``, ``_run_phases``, ``ops_defaults``, ``_ops_revote_only
 ops_pixel_footprint
 -------------------
 
-(float or None) - Under ops_pixel_ownership 'read_rule' or 'read_reach', how far beyond a nucleus boundary, in pixels, a fallback pixel may lie and still vote for it; reads keep ops_footprint. Empty uses ops_footprint, as settings files saved before schema 981 do. Not read under 'nearest_nucleus'. Default 5.
+Under ops_pixel_ownership 'read_rule' or 'read_reach', how far beyond a nucleus boundary, in pixels, a fallback pixel may lie and still vote for it; reads keep ops_footprint. Empty uses ops_footprint, as settings files saved before schema 981 do. Not read under 'nearest_nucleus'. Default 5.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -79836,7 +79877,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_pixel_ownership
 -------------------
 
-(str) - Which nucleus a fallback pixel votes for. 'read_rule': the one a read there would go to, at ops_pixel_footprint with the read neighbour discount, and no pixel call when a neighbour within ops_read_neighbour_reach has that guide as its read guide, a read-less neighbour holds as many of its pixels, or pixels within ops_pixel_radius name another guide, so one amplicon cluster never genotypes two cells. 'read_reach': the same without that gate. 'nearest_nucleus': the nearest nucleus within ops_pixel_radius (settings saved before schema 981). Default 'read_rule'.
+Which nucleus a fallback pixel votes for. 'read_rule': the one a read there would go to, at ops_pixel_footprint with the read neighbour discount, and no pixel call when a neighbour within ops_read_neighbour_reach has that guide as its read guide, a read-less neighbour holds as many of its pixels, or pixels within ops_pixel_radius name another guide, so one amplicon cluster never genotypes two cells. 'read_reach': the same without that gate. 'nearest_nucleus': the nearest nucleus within ops_pixel_radius (settings saved before schema 981). Default 'read_rule'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -80016,7 +80057,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_pixel_quality
 -----------------
 
-The weakest pixel call, as its worst cycle's margin from 0 to 1, that votes in the pixel fallback. Higher assigns fewer nuclei at a lower decoy rate. Default 0.1.
+The weakest pixel call, as its worst cycle's margin from 0 to 1, that votes in the pixel fallback. Higher assigns fewer nuclei at a lower decoy rate. Under ops_decode_threshold_mode 'auto' the value is chosen from ops_decode_auto_grid instead. Default 0.1; ops_decode_preset 'none' sets 0.2, as do settings files saved from schema 983 to 1168.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -82474,8 +82515,6 @@ Read by ``_prefix_fdr_resolution``, ``_sweep_settings``, ``prefix_settings``, ``
 ops_prefix_decoy_seed
 ---------------------
 
-Seed of the decoy prefixes (ops_prefix_decoy_k); the same seed draws the same decoys. Default 1. Alpha.
-
 | ``_finalize_role``
 |     ``_settings_after_role``
 |         :py:func:`~spacr.settings.set_default_settings_preprocess_generate_masks`
@@ -84457,7 +84496,7 @@ Read by ``prefix_settings``, ``ops_defaults``.
 ops_prefix_nearmiss_decoy_k
 ---------------------------
 
-How many near-miss decoy prefixes per library prefix the spacer-prefix decode adds: prefixes one base from a library prefix and from no other key. Far decoys miss read errors that land one base from a guide; near-miss decoys catch them, and their calls are reported apart (cells_decoy_nearmiss and fdr_nearmiss_pct in site_summary.csv). Needs ops_prefix_decoy_k above 0. 0 adds none. Default 0. Alpha.
+How many near-miss decoy prefixes per library prefix the spacer-prefix decode adds: prefixes one base from a library prefix and from no other key. Far decoys miss read errors that land one base from a guide; near-miss decoys catch them, and their calls are reported apart (cells_decoy_nearmiss and fdr_nearmiss_pct in site_summary.csv). Needs ops_prefix_decoy_k above 0. 0 adds none. Default 0.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -84749,7 +84788,7 @@ Read by ``_site_masks``, ``measure_settings``, ``_insitu_options``, ``prefix_set
 ops_prefix_quality_method
 -------------------------
 
-How each cell's quality class is set from its matched reads. 'spacr' counts reads: perfect needs ops_quality_min_reads exact reads of one barcode, and a tie between barcodes is ambiguous. 'recipe_simple' uses the 'simple' rules of the Broad pooled Cell Painting recipe that PERISCOPE used: one barcode with only exact reads is perfect, one barcode with a corrected read is great, and several barcodes are imperfect or bad; ops_quality_min_reads is then not used. 'weighted_majority' calls the barcode holding most of the read weight (ops_prefix_weighted_min_share). Default 'spacr'. Alpha.
+How each cell's quality class is set from its matched reads. 'spacr' counts reads: perfect needs ops_quality_min_reads exact reads of one barcode, and a tie between barcodes is ambiguous. 'recipe_simple' uses the 'simple' rules of the Broad pooled Cell Painting recipe that PERISCOPE used: one barcode with only exact reads is perfect, one barcode with a corrected read is good, and several barcodes are imperfect or bad; ops_quality_min_reads is then not used. 'weighted_majority' calls the barcode holding most of the read weight (ops_prefix_weighted_min_share). Default 'spacr'. Alpha.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -84888,7 +84927,7 @@ Read by ``_pinned_tuning_grid``, ``prefix_settings``, ``ops_defaults``.
 ops_prefix_threshold_tuning
 ---------------------------
 
-How the spacer-prefix decode sets its thresholds. 'none' uses the values you enter. 'per_well_decoy' chooses them per well from decoy calls only: half of the well's sites try every combination of ops_prefix_tuning_grid (read threshold, read quality, mismatches), the combination ops_decode_auto_objective picks is used for the whole well, and the other half reports its FDR. Needs ops_prefix_decoy_k above 0. Writes threshold_tuning\_<plate>_<well>.csv, .png and .json and one log line per well. Default 'per_well_decoy'. Alpha.
+How the spacer-prefix decode sets its thresholds. 'none' uses the entered values. 'per_well_decoy' chooses them per well from decoy calls only: half of the well's sites try every combination of ops_prefix_tuning_grid (read threshold, read quality, mismatches), the combination ops_decode_auto_objective picks is used for the whole well, and the other half reports its FDR. Needs ops_prefix_decoy_k above 0. Writes threshold_tuning\_<plate>_<well>.csv, .png and .json and one log line per well. Default 'per_well_decoy'. Alpha.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode`` **-- reads it**
@@ -85165,7 +85204,7 @@ Read by ``_apply_grid_choice``, ``_pinned_tuning_grid``, ``prefix_settings``, ``
 ops_prefix_tuning_min_sites
 ---------------------------
 
-Protects small wells from a too-strict read-quality floor. A well tuned by 'per_well_decoy' with fewer sites than this keeps the floor at 0.1; the run log names each such well. Below 4 sites the tuner has fewer than 2 tuning sites, does not tune and takes the strictest value of every setting, which lost a third of the cells on Funk A1. 4 is the tested value; 0 is off. Default 0. Alpha.
+Protects small wells from a too-strict read-quality floor. A well tuned by 'per_well_decoy' with fewer sites than this keeps the floor at 0.1; the run log names each such well. Below 4 sites the tuner has fewer than 2 tuning sites, does not tune and takes the strictest value of every setting, which lost a third of the cells on Funk A1. 4 is the tested value; 0 is off. Default 0.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -85597,7 +85636,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_aggregation
 -----------------------
 
-(str) - How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'cell_to_gene' (median of all of the gene's cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed mean). Default cell_to_gene_trim (item 1166: the recipe measured at parity with Brieflow); settings files saved before schema 1156 keep guide_then_gene. Alpha.
+How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'cell_to_gene' (median of all of the gene's cells, as Brieflow) or 'cell_to_gene_trim' (their 10% trimmed mean). Default cell_to_gene_trim (item 1166: the recipe measured at parity with Brieflow); settings files saved before schema 1156 keep guide_then_gene. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -85739,7 +85778,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_profile_cell_cycle_method
 -----------------------------
 
-How cells get their G1, S/G2 or M phase for cell-cycle profiles. Blank splits interphase cells at ops_profile_g1_sg2_split_log2 above their well's G1 peak. 'measure_fc' uses Measure's DNA-content fit instead: every site is centred on its own G1 peak, one G1/S/G2 histogram is fitted per well on the non-mitotic cells, and the mitotic call gives M; S, G2 and >4N count as S/G2 and subG1 as G1. Default blank. Alpha.
+How cells get their G1, S/G2 or M phase for cell-cycle profiles. Blank splits interphase cells at ops_profile_g1_sg2_split_log2 above their well's G1 peak. 'measure_fc' uses Measure's DNA-content fit instead: every site is centred on its own G1 peak, one G1/S/G2 histogram is fitted per well on the non-mitotic cells, and the mitotic call gives M; S, G2 and >4N count as S/G2 and subG1 as G1. Default blank.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -85813,7 +85852,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_profile_cell_state
 ----------------------
 
-Which cells the profile phase profiles. 'interphase_rule' drops the cells the stored DNA rule calls mitotic, as before. 'interphase_classifier' and 'mitotic_classifier' use the trained classifier of ops_mitotic_model; 'all' keeps every cell. A list runs the whole recipe once per state, writing genes\_<state>.parquet, guides\_<state>.parquet and metrics per state. Default None ('interphase_rule'). Alpha.
+Which cells the profile phase profiles. 'interphase_rule' drops the cells the stored DNA rule calls mitotic, as before. 'interphase_classifier' and 'mitotic_classifier' use the trained classifier of ops_mitotic_model; 'all' keeps every cell. A list runs the whole recipe once per state, writing genes\_<state>.parquet, guides\_<state>.parquet and metrics per state. Default None ('interphase_rule', interphase cells only; 'all' adds the mitotic cells, which changed no score in the 1167 comparison). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -85994,7 +86033,7 @@ Read by ``_profile_folder``, ``ops_defaults``, ``_mitotic_index_outputs``, ``pro
 ops_profile_clean_memory_gb
 ---------------------------
 
-(float or None) - The memory, in GB, the plate-wide clean of the profile features may use at once (the profile phase with ops_profile_clean_scope 'plate', and the aggregate phase's TVN tables): it cleans as many columns at a time as fit. The profiles are the same for any budget; a smaller one only takes more passes. Empty (None) uses half the free memory less 8 GB, which on a shared machine can be a lot. Default 8. Alpha.
+The memory, in GB, the plate-wide clean of the profile features may use at once (the profile phase with ops_profile_clean_scope 'plate', and the aggregate phase's TVN tables): it cleans as many columns at a time as fit. The profiles are the same for any budget; a smaller one only takes more passes. Empty (None) uses half the free memory less 8 GB, which on a shared machine can be a lot. Default 8. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86092,7 +86131,7 @@ Read by ``ops_defaults``, ``clean_memory_budget``.
 ops_profile_clean_scope
 -----------------------
 
-(str) - Where the profile features are cleaned: 'well' filters and fills every well on its own cells (columns with 5 % or more missing dropped, cells with 1 % or more dropped, the well median filled in); 'plate' cleans all wells together (columns with 5 % or more missing over the plate dropped, the plate median filled in, constant columns dropped), the recipe of the plate A reanalysis. 'plate' cannot run with knn impute, the outlier filter, a classifier cell state or nuisance covariates. The profiles of each choice are the same in memory and with ops_profile_out_of_core. Default 'well'. Alpha.
+Where the profile features are cleaned: 'well' filters and fills every well on its own cells (columns with 5 % or more missing dropped, cells with 1 % or more dropped, the well median filled in); 'plate' cleans all wells together (columns with 5 % or more missing over the plate dropped, the plate median filled in, constant columns dropped), the recipe of the plate A reanalysis. 'plate' cannot run with knn impute, the outlier filter, a classifier cell state or nuisance covariates. The profiles of each choice are the same in memory and with ops_profile_out_of_core. Default 'well'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86258,7 +86297,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_profile_feature_selection
 -----------------------------
 
-(bool) - Choose the features of the profile without any reference labels before the PCA: keep a feature when two halves of each gene's guides agree on it across genes (correlation at least ops_profile_feature_selection_min_agreement), then drop a feature that correlates above ops_profile_feature_selection_max_correlation with one already kept. The kept and dropped features are recorded in runtime.json. Default False (every feature is used; the profiles are unchanged). Alpha.
+Choose the features of the profile without any reference labels before the PCA: keep a feature when two halves of each gene's guides agree on it across genes (correlation at least ops_profile_feature_selection_min_agreement), then drop a feature that correlates above ops_profile_feature_selection_max_correlation with one already kept. The kept and dropped features are recorded in runtime.json. Default False (every feature is used; the profiles are unchanged). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86353,7 +86392,7 @@ Read by ``ops_defaults``, ``profile_feature_selection``.
 ops_profile_feature_selection_max_correlation
 ---------------------------------------------
 
-(float) - The largest absolute correlation (over guide means, above 0 and at most 1) a feature may have with a feature already kept by ops_profile_feature_selection; above it the feature is dropped as redundant. Default 0.9. Alpha.
+The largest absolute correlation (over guide means, above 0 and at most 1) a feature may have with a feature already kept by ops_profile_feature_selection; above it the feature is dropped as redundant. Default 0.9. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86421,7 +86460,7 @@ Read by ``ops_defaults``.
 ops_profile_feature_selection_min_agreement
 -------------------------------------------
 
-(float) - The guide-replicate agreement (Pearson correlation over genes of two halves of each gene's guides, -1 to 1) a feature needs to be kept by ops_profile_feature_selection. Default 0.2. Alpha.
+The guide-replicate agreement (Pearson correlation over genes of two halves of each gene's guides, -1 to 1) a feature needs to be kept by ops_profile_feature_selection. Default 0.2. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86489,7 +86528,7 @@ Read by ``ops_defaults``.
 ops_profile_feature_weights
 ---------------------------
 
-(dict or None) - Weights for feature families, for reproducing a weighted profile only: {'cell_DAPI\_': 0.5, 'nucleus\_': 2} multiplies every column whose name starts with that prefix (the longest prefix wins; other columns keep 1) after the per-well scaling and before the PCA and TVN of the profile phase. 0 leaves a family out. A prefix that matches no column is refused. Default None (no weights; the profiles are unchanged). Alpha.
+Weights for feature families, for reproducing a weighted profile only: {'cell_DAPI\_': 0.5, 'nucleus\_': 2} multiplies every column whose name starts with that prefix (the longest prefix wins; other columns keep 1) after the per-well scaling and before the PCA and TVN of the profile phase. 0 leaves a family out. A prefix that matches no column is refused. Default None (no weights; the profiles are unchanged). Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86833,7 +86872,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_profile_guide_tvn
 ---------------------
 
-(bool) - After the cell-level TVN and the aggregation, whiten the guide and gene profiles once more on the non-targeting GUIDE profiles, the same whitening the cluster search uses. With the 'guide' aggregation a gene is then the median of its whitened guides. Off keeps the profiles as they are. Not part of Brieflow's recipe. Default False. Alpha.
+After the cell-level TVN and the aggregation, whiten the guide and gene profiles once more on the non-targeting GUIDE profiles, the same whitening the cluster search uses. With the 'guide' aggregation a gene is then the median of its whitened guides. Off keeps the profiles as they are. Not part of Brieflow's recipe. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86928,7 +86967,7 @@ Read by ``ops_defaults``, ``guide_tvn_options``.
 ops_profile_guide_tvn_tuning
 ----------------------------
 
-(str) - What 'auto' in ops_profile_guide_tvn_whiten_epsilon tunes the whitening on. 'guide_replicates' (default): how well two guides of the same gene agree, against a guide of another gene; no CORUM, STRING or other reference is read, so the profile metrics stay unbiased. 'known_pairs': the CORUM and STRING pairs the metrics later score, which inflates recall and co-clustering and warns; settings files saved before schema 1161 keep it so they reproduce. Item 1173. Alpha.
+What 'auto' in ops_profile_guide_tvn_whiten_epsilon tunes the whitening on. 'guide_replicates' (default): how well two guides of the same gene agree, against a guide of another gene; no CORUM, STRING or other reference is read, so the profile metrics stay unbiased. 'known_pairs': the CORUM and STRING pairs the metrics later score, which inflates recall and co-clustering and warns; settings files saved before schema 1161 keep it so they reproduce. Item 1173. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87023,7 +87062,7 @@ Read by ``ops_defaults``, ``guide_tvn_options``.
 ops_profile_guide_tvn_whiten_epsilon
 ------------------------------------
 
-(str or float) - Added to the control variances of the guide-level whitening (ops_profile_guide_tvn). 'auto' chooses it and the number of directions kept from data, on the criterion of ops_profile_guide_tvn_tuning (the least regularised setting as good as the best), and takes 3 with every direction when there is too little to choose on. A number keeps every direction and is used as given. Default 'auto'. Alpha.
+Added to the control variances of the guide-level whitening (ops_profile_guide_tvn). 'auto' chooses it and the number of directions kept from data, on the criterion of ops_profile_guide_tvn_tuning (the least regularised setting as good as the best), and takes 3 with every direction when there is too little to choose on. A number keeps every direction and is used as given. Default 'auto'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87118,7 +87157,7 @@ Read by ``ops_defaults``, ``guide_tvn_options``.
 ops_profile_impute
 ------------------
 
-(str) - How gaps left after dropping gappy columns and cells are filled before the PCA: 'median' (the well's median) or 'knn' (five nearest neighbours, as Brieflow). Default median. Alpha.
+How gaps left after dropping gappy columns and cells are filled before the PCA: 'median' (the well's median) or 'knn' (five nearest neighbours, as Brieflow). Default median. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87186,7 +87225,7 @@ Read by ``ops_defaults``.
 ops_profile_include_biased_rescues
 ----------------------------------
 
-(bool) - Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold) go into the guide and gene profiles (robust z, TVN, profile phase). Off by default: they keep their genotype calls and still count in n_cells and the mitotic counts, but no profile averages their features; n_cells_profiled counts the cells a profile uses, and a guide or gene with only biased rescues keeps a NaN row marked 'all_rescues_biased'. Settings files saved before schema 1158 include them, as they ran. The threshold is provisional. Item 1181. Alpha.
+Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold) go into the guide and gene profiles (robust z, TVN, profile phase). Off by default: they keep their genotype calls and still count in n_cells and the mitotic counts, but no profile averages their features; n_cells_profiled counts the cells a profile uses, and a guide or gene with only biased rescues keeps a NaN row marked 'all_rescues_biased'. Settings files saved before schema 1158 include them, as they ran. The threshold is provisional. Item 1181. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87480,7 +87519,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``.
 ops_profile_nt_grouping
 -----------------------
 
-(str) - Control rows: 'pooled' (four non-targeting guides per pseudo-gene) or 'per_barcode' (every non-targeting guide its own row, as Brieflow). Default pooled. Alpha.
+Control rows: 'pooled' (four non-targeting guides per pseudo-gene) or 'per_barcode' (every non-targeting guide its own row, as Brieflow). Default pooled. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87732,7 +87771,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_out_of_core
 -----------------------
 
-(bool) - Profile a large plate without holding its features in memory: wells are kept as files in ops_profile_scratch_dir ('well' scope filters one well at a time; 'plate' streams row blocks and cleans column blocks), and PCA, TVN and trimmed means use one embedding file there. Profiles equal the in-memory run of the same ops_profile_clean_scope; memory drops to the PCA fit, control cells, labels and, for 'plate', the clean budget (2.2 million cells: about 7 to 10 GB instead of about 55 GB). Default False. Alpha.
+Profile a large plate without holding its features in memory: wells are kept as files in ops_profile_scratch_dir ('well' scope filters one well at a time; 'plate' streams row blocks and cleans column blocks), and PCA, TVN and trimmed means use one embedding file there. Profiles equal the in-memory run of the same ops_profile_clean_scope; memory drops to the PCA fit, control cells, labels and, for 'plate', the clean budget (2.2 million cells: about 7 to 10 GB instead of about 55 GB). Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87824,7 +87863,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_outlier_filter
 --------------------------
 
-(str) - 'lof_1pct' drops the 1% of cells a local outlier factor finds on the mean channel intensities of each well, as Brieflow; 'off' keeps every cell. Default off. Alpha.
+'lof_1pct' drops the 1% of cells a local outlier factor finds on the mean channel intensities of each well, as Brieflow; 'off' keeps every cell. Default off. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87892,7 +87931,7 @@ Read by ``ops_defaults``.
 ops_profile_pca_components
 --------------------------
 
-(int, str, list or None) - How many components the per-cell PCA of the profiles keeps before TVN. Empty keeps the variance share of ops_profile_pca_variance. 126 keeps exactly 126; 'up to 126' keeps the variance share but at most 126; [64, 128, 256] keeps the count whose guides of one gene agree best; 'up to 64, 128, 256' tries the list only when the share needs more than 256. Fewer components help a wide embedding, whose small directions TVN would scale up to the weight of the large ones. The count and its variance go into the run record. Default None. Alpha.
+How many components the per-cell PCA of the profiles keeps before TVN. Empty keeps the variance share of ops_profile_pca_variance. 126 keeps exactly 126; 'up to 126' keeps the variance share but at most 126; [64, 128, 256] keeps the count whose guides of one gene agree best; 'up to 64, 128, 256' tries the list only when the share needs more than 256. Fewer components help a wide embedding, whose small directions TVN would scale up to the weight of the large ones. The count and its variance go into the run record. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -87991,7 +88030,7 @@ Read by ``ops_defaults``, ``_aggregate_tvn``, ``profile_pca_components``.
 ops_profile_pca_sample
 ----------------------
 
-(str) - Which cells the profile PCA is fitted on: 'per_well' (each well sampled in proportion, standardised on its own cells) or 'pooled_seed0' (100,000 pooled cells drawn with seed 0, as Brieflow). Default pooled_seed0 (item 1166); settings files saved before schema 1156 keep per_well. Alpha.
+Which cells the profile PCA is fitted on: 'per_well' (each well sampled in proportion, standardised on its own cells) or 'pooled_seed0' (100,000 pooled cells drawn with seed 0, as Brieflow). Default pooled_seed0 (item 1166); settings files saved before schema 1156 keep per_well. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -88059,7 +88098,7 @@ Read by ``ops_defaults``.
 ops_profile_pca_variance
 ------------------------
 
-(float) - The share of variance the per-cell PCA of the profiles keeps before TVN, between 0 and 1: lower keeps fewer components (faster, less detail), higher keeps more. Used by the profile phase and the aggregate phase's TVN tables; the legacy TVN engine keeps 0.99. Default 0.99. Alpha.
+The share of variance the per-cell PCA of the profiles keeps before TVN, between 0 and 1: lower keeps fewer components (faster, less detail), higher keeps more. Used by the profile phase and the aggregate phase's TVN tables; the legacy TVN engine keeps 0.99. Default 0.99. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -88260,7 +88299,7 @@ Read by ``ops_defaults``, ``profile_cell_tables``.
 ops_profile_recipe
 ------------------
 
-How cells become gene profiles: lof (1 drops the 1% intensity outliers), impute ('median' or 'knn'), pca ('c0' per-well standardised, or 'brieflow'), agg ('guide' = median of guide medians, 'gene' = median of all cells, or 'gene_trim' = their 10% trimmed mean), nt ('pseudo' = four control guides per pseudo-gene, or 'barcode') and tvn ('spacr', or 'brieflow' = Brieflow's control axes). The Hybrid profile is lof 1, knn, brieflow, gene, barcode, brieflow with whitening epsilon 0. Empty is lof 0, median, c0, guide, pseudo, spacr. Default None. Alpha.
+How cells become gene profiles, as a named recipe that sets the profile rows: 'cell_tvn_nt' (the default; pooled PCA, Brieflow-style TVN, trimmed mean of cells), 'legacy_median' (the recipe before schema 1156) or 'brieflow_aggregate' (Brieflow's whole recipe). A row set explicitly keeps its value. Empty means 'cell_tvn_nt'; a dict of lof, impute, pca, agg, nt and tvn is the older form. See the settings-flow page. Default 'cell_tvn_nt'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -88502,7 +88541,7 @@ Read by ``cluster_search_phase``, ``_profile_folder``, ``ops_defaults``, ``run_p
 ops_profile_scratch_dir
 -----------------------
 
-(str or None) - The folder ops_profile_out_of_core writes the filtered wells and the cell embedding to (new subfolders, deleted at the end); it needs room for cells x (features + PCs) x 4 bytes. Put it on a large local disk. None uses the system temporary folder. Default None. Alpha.
+The folder ops_profile_out_of_core writes the filtered wells and the cell embedding to (new subfolders, deleted at the end); it needs room for cells x (features + PCs) x 4 bytes. Put it on a large local disk. None uses the system temporary folder. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -89225,7 +89264,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``.
 ops_quality_min_reads
 ---------------------
 
-Spacer-prefix decode under ops_prefix_quality_method 'spacr' only: the number of exact reads a single-barcode cell needs to be labelled perfect rather than great. It never changes which cells are genotyped, and 'recipe_simple' (PERISCOPE's rule, no read minimum) does not use it. Default 2. Alpha.
+Spacer-prefix decode under ops_prefix_quality_method 'spacr' only: the number of exact reads a single-barcode cell needs to be labelled perfect rather than good. It never changes which cells are genotyped, and 'recipe_simple' (PERISCOPE's rule, no read minimum) does not use it. Default 2. Alpha.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -89571,7 +89610,7 @@ Read by ``_stitch``, ``_seam``, ``ops_defaults``.
 ops_raw_exclusions_file
 -----------------------
 
-(str) - CSV or JSON list of raw tiles known to be damaged, with columns plate, well, phase (sbs or phenotype), cycle, site, channel and reason. The field of each listed tile is left out of every phase that reads it, recorded with kind declared_source_damage, and not counted toward ops_max_failed_field_share. A row of this plate that matches no tile stops the run, naming the row. Empty: no list. Default ''.
+CSV or JSON list of raw tiles known to be damaged, with columns plate, well, phase (sbs or phenotype), cycle, site, channel and reason. The field of each listed tile is left out of every phase that reads it, recorded with kind declared_source_damage, and not counted toward ops_max_failed_field_share. A row of this plate that matches no tile stops the run, naming the row. Empty: no list. Default ''.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -89642,7 +89681,7 @@ Read by ``_declared_exclusions``, ``ops_defaults``.
 ops_read_assignment
 -------------------
 
-(str) - Which nucleus a read or a fallback pixel belongs to. 'nucleus_reach': the nearest nucleus within ops_footprint. 'cell_mask': the nucleus of the SBS cell it lies in. 'nucleus_first': nearest-nucleus calls stand and an uncalled nucleus takes the reads of its SBS cell through the bleed gate (ops_nucleus_first\_\*; manual thresholds or a re-decode from the field cache). The last two need ops_sbs_cell_method. On Funk plate A (6 wells) the silver k0 error was 1.57 % for 'nucleus_reach', 3.53 % for 'nucleus_first' and 5.72 % for 'cell_mask'. Default 'nucleus_reach'. Alpha.
+Which nucleus a read or a fallback pixel belongs to. 'nucleus_reach': the nearest nucleus within ops_footprint. 'cell_mask': the nucleus of the SBS cell it lies in. 'nucleus_first': nearest-nucleus calls stand and an uncalled nucleus takes the reads of its SBS cell through the bleed gate (ops_nucleus_first\_\*; manual thresholds or a re-decode from the field cache). The last two need ops_sbs_cell_method. On Funk plate A (6 wells) the silver k0 error was 1.57 % for 'nucleus_reach', 3.53 % for 'nucleus_first' and 5.72 % for 'cell_mask'. Default 'nucleus_reach'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -89752,7 +89791,7 @@ Read by ``read_assignment_setting``, ``ops_defaults``.
 ops_read_cache_floor
 --------------------
 
-(float) - The field cache keeps every spot at least this strong, so a read threshold down to this value can be tried later from the cache without decoding the images again. Lower keeps more spots and makes the cache larger; the read threshold itself is not changed. Used only when the field cache is written. Default 100.
+The field cache keeps every spot at least this strong, so a read threshold down to this value can be tried later from the cache without decoding the images again. Lower keeps more spots and makes the cache larger; the read threshold itself is not changed. Used only when the field cache is written. Default 100.
 
 | :py:func:`~spacr.cpg_full.prefix_decode`
 |     :py:func:`~spacr.ops_prefix.run_prefix_decode` **-- reads it**
@@ -90566,7 +90605,7 @@ Read by ``_apply_grid_choice``, ``_prefix_read_mode``, ``_read_mode_setting``, `
 ops_read_neighbour_discount
 ---------------------------
 
-Weighs down a minority guide when the same guide has the most reads in a neighbouring cell, with ties kept. Neighbours are nuclei whose discs come within ops_footprint, or touching cells in the spacer-prefix decode. 1 is off and 0 ignores flagged reads. The spacer-prefix decode uses the discount with 'weighted_majority'; under 'recipe_simple', ops_prefix_bleed_in_recipe enables ignoring flagged minority barcodes. A notice reports paths where the default cannot act. Default 0.25.
+Weighs down a minority guide when the same guide has the most reads in a neighbouring cell, with ties kept. Neighbours are nuclei whose discs come within ops_read_neighbour_reach, or touching cells in the spacer-prefix decode. 1 is off and 0 ignores flagged reads. The spacer-prefix decode uses the discount with 'weighted_majority'; under 'recipe_simple', ops_prefix_bleed_in_recipe enables ignoring flagged minority barcodes. A notice reports paths where the default cannot act. Default 0.25.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -90752,7 +90791,7 @@ Read by ``_neighbour_discount_state``.
 ops_read_neighbour_reach
 ------------------------
 
-(float or None) - Under the decode rules, how close two nucleus discs must come, in pixels, for ops_read_neighbour_discount to treat them as neighbours. It is apart from ops_footprint, so a narrow footprint still discounts reads bled from a nucleus farther away. Empty uses ops_footprint. Default 10; settings files saved before schema 966 keep empty.
+Under the decode rules, how close two nucleus discs must come, in pixels, for ops_read_neighbour_discount to treat them as neighbours. It is apart from ops_footprint, so a narrow footprint still discounts reads bled from a nucleus farther away. Empty uses ops_footprint. Default 10; settings files saved before schema 966 keep empty.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -90847,7 +90886,7 @@ Read by ``_neighbour_reach_setting``, ``ops_defaults``.
 ops_read_threshold
 ------------------
 
-How much brighter than its surroundings a spot must be to be counted as a read. Lower finds more reads and more debris, which shows up as a falling library-match rate rather than as an error; higher loses real reads and leaves nuclei with too few to vote. Default 315, the reference run's own value for this plate.
+How many times brighter than its surroundings a spot must be to be counted as a read. Lower finds more reads and more debris, which shows up as a falling library-match rate rather than as an error; higher loses real reads and leaves nuclei with too few to vote. Default 315, the reference run's own value for this plate.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -91826,7 +91865,7 @@ Read by ``_registration_settings``, ``ops_defaults``.
 ops_replay_cellpose_weights
 ---------------------------
 
-(str or None) - 'cpsam_v1' or 'cpsam_v2': the stock weights an older settings file (ops_cellpose_model 'replay') is replayed with. Needed only when no earlier report or mask store of the destination recorded the Cellpose version; set it to the weights that run used (Cellpose 4.0 and 4.1 loaded 'cpsam_v1', 4.2 and later 'cpsam_v2'). Wins over a recorded version. Default None. Alpha.
+'cpsam_v1' or 'cpsam_v2': the stock weights an older settings file (ops_cellpose_model 'replay') is replayed with. Needed only when no earlier report or mask store of the destination recorded the Cellpose version; set it to the weights that run used (Cellpose 4.0 and 4.1 loaded 'cpsam_v1', 4.2 and later 'cpsam_v2'). Wins over a recorded version. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -91903,7 +91942,7 @@ Read by ``_resolve_replay_weights``, ``ops_defaults``.
 ops_replay_old_settings
 -----------------------
 
-(bool) - Run settings stamped with an older settings schema than the current one. Off, such a file is refused with the keys whose defaults changed since its stamp; on, it runs exactly as it ran, with the defaults of its day. A file with no stamp or a current stamp is never affected. Default False.
+Run settings stamped with an older settings schema than the current one. Off, such a file is refused with the keys whose defaults changed since its stamp; on, it runs exactly as it ran, with the defaults of its day. A file with no stamp or a current stamp is never affected. Default False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -92436,7 +92475,7 @@ Read by ``_required_versions``, ``ops_defaults``.
 ops_rescue_bias_threshold
 -------------------------
 
-(float) - The clipped fraction (rescue_clipped_fraction, 1 - rescued area / source area) above which a rescued seam cell is flagged rescue_biased: its clipped mask moves the core features more than measuring the same cell in another field does. The flag is written to the ownership table and the aggregate's cell table; it demotes nothing (that is ops_rescue_max_clipped). Default 0.041, PROVISIONAL: calibrated on one well only (tools/clipped_rescue_bias_1139g.py, 95 % CI 0.036 to 0.047). Item 1181. Alpha.
+The clipped fraction (rescue_clipped_fraction, 1 - rescued area / source area) above which a rescued seam cell is flagged rescue_biased: its clipped mask moves the core features more than measuring the same cell in another field does. The flag is written to the ownership table and the aggregate's cell table; it demotes nothing (that is ops_rescue_max_clipped). Default 0.041, PROVISIONAL: calibrated on one well only (tools/clipped_rescue_bias_1139g.py, 95 % CI 0.036 to 0.047). Item 1181. Alpha.
 
 | :py:func:`~spacr.cpg_full.merge`
 |     ``_ph_with_owner_provenance``
@@ -92560,7 +92599,7 @@ Read by ``ops_defaults``, ``rescue_bias_threshold``.
 ops_rescue_max_clipped
 ----------------------
 
-(float or None) - The largest share of a rescued seam cell's moved mask that other cells of the nearest field may hold before the rescue is redone with the unclipped mask or, when that overlaps a cell the field owns, left missed ('clipped_rescue'). None (the default) demotes nothing: every rescue stays a rescue and its rescue_clipped_fraction is still recorded. 0.05 is the 20-cell pilot value of item 1139g, not yet validated. Alpha.
+The largest share of a rescued seam cell's moved mask that other cells of the nearest field may hold before the rescue is redone with the unclipped mask or, when that overlaps a cell the field owns, left missed ('clipped_rescue'). None (the default) demotes nothing: every rescue stays a rescue and its rescue_clipped_fraction is still recorded. 0.05 is the 20-cell pilot value of item 1139g, not yet validated. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -92752,7 +92791,7 @@ Read by ``_ph_fields``, ``_ph_refill_ownership_plan``, ``_ph_refill_recovered``,
 ops_reuse_unprovenanced_objects
 -------------------------------
 
-(bool) - Let a run without the phase that makes a mask use the stored masks (SBS nuclei, SBS cells, phenotype nuclei and cells) of a well that never recorded which Cellpose weights and mask settings made them. Off refuses such a well, because its masks may come from other weights or settings than this run names; run the phase again instead. A well that recorded other weights or other mask settings is always refused. Default False. Alpha.
+Let a run without the phase that makes a mask use the stored masks (SBS nuclei, SBS cells, phenotype nuclei and cells) of a well that never recorded which Cellpose weights and mask settings made them. Off refuses such a well, because its masks may come from other weights or settings than this run names; run the phase again instead. A well that recorded other weights or other mask settings is always refused. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -92823,7 +92862,7 @@ Read by ``_check_objects_weights``, ``ops_defaults``.
 ops_ring_bleed_gate
 -------------------
 
-(bool) - Also refuse a ring read whose guide is the read call of the next-nearest nucleus, a likely bleed read. Default False. Alpha.
+Also refuse a ring read whose guide is the read call of the next-nearest nucleus, a likely bleed read. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -92891,7 +92930,7 @@ Read by ``ops_defaults``.
 ops_ring_core_empty
 -------------------
 
-(bool) - Give ring reads only to a nucleus with no exact read in its core. Default True. Alpha.
+Give ring reads only to a nucleus with no exact read in its core. Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -92959,7 +92998,7 @@ Read by ``ops_defaults``.
 ops_ring_margin_px
 ------------------
 
-(float) - Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus must be than the nucleus a ring read goes to. Default 2. Alpha.
+Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus must be than the nucleus a ring read goes to. Default 2. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93027,7 +93066,7 @@ Read by ``ops_defaults``.
 ops_ring_max_px
 ---------------
 
-(float) - The outer edge of the ring, in pixels beyond the nucleus boundary; farther reads are never admitted. Default 7. Alpha.
+The outer edge of the ring, in pixels beyond the nucleus boundary; farther reads are never admitted. Default 7. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93095,7 +93134,7 @@ Read by ``ops_defaults``.
 ops_ring_max_reads
 ------------------
 
-(int) - The most admitted ring reads a nucleus may have; a nucleus with more is refused as a likely sink of neighbour reads. Default 2. Alpha.
+The most admitted ring reads a nucleus may have; a nucleus with more is refused as a likely sink of neighbour reads. Default 2. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93163,7 +93202,7 @@ Read by ``ops_defaults``.
 ops_ring_min_px
 ---------------
 
-(float) - The inner edge of the ring, in pixels beyond the nucleus boundary; reads up to it are the core. Default 3. Alpha.
+The inner edge of the ring, in pixels beyond the nucleus boundary; reads up to it are the core. Default 3. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93231,7 +93270,7 @@ Read by ``ops_defaults``.
 ops_ring_owner
 --------------
 
-(bool) - A nucleus with no core read may take up to ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px to ops_ring_max_px) when the next nucleus is ops_ring_margin_px farther. Needs ops_read_assignment 'nucleus_reach' and, unless ops_ring_require_cell_label is False, the SBS cells. On Funk plate A (6 wells) it added about 5 % genotyped cells; their split-read error was 8.5 points higher, the whole-well silver k0 error rose from 1.57 % to 3.03 %, and the decoy FDR was unchanged. Settings saved from schema 998 to 1151 keep it on. Default False. Alpha.
+A nucleus with no core read may take up to ops_ring_max_reads exact reads from the ring around it (ops_ring_min_px to ops_ring_max_px) when the next nucleus is ops_ring_margin_px farther. Needs ops_read_assignment 'nucleus_reach' and, unless ops_ring_require_cell_label is False, the SBS cells. On Funk plate A (6 wells) it added about 5 % genotyped cells; their split-read error was 8.5 points higher, the whole-well silver k0 error rose from 1.57 % to 3.03 %, and the decoy FDR was unchanged. Settings saved from schema 998 to 1151 keep it on. Default False. Alpha.
 
 | :py:func:`~spacr.cpg_full.prefix_decode`
 |     :py:func:`~spacr.ops_prefix.run_prefix_decode` **-- reads it**
@@ -93308,7 +93347,7 @@ Read by ``run_prefix_decode``, ``ops_defaults``.
 ops_ring_require_cell_label
 ---------------------------
 
-(bool) - Admit a ring read only when the SBS cell label at the read is its nucleus. Needs the SBS cells (ops_sbs_cell_method); without them the decode refuses. Default True. Alpha.
+Admit a ring read only when the SBS cell label at the read is its nucleus. Needs the SBS cells (ops_sbs_cell_method); without them the decode refuses. Default True. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93461,7 +93500,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_sbs_cell_method
 -------------------
 
-(str) - Makes SBS cells, one grown from every SBS nucleus, in the decode or in the sbs_cells phase (a decode reuses the cells that phase stored when their weights and settings match), for comparing masks and so reads can be given to whole cells (ops_read_assignment 'cell_mask'). 'cellpose': the cell probability of Cellpose (ops_sbs_cell_model) on the base-channel proxy. 'watershed': the proxy above ops_sbs_cell_threshold. Masks go to sbs/fov.ome.zarr and the pairing to the ops_sbs_cells store table; a nucleus without a cell has has_cell False. 'off' makes none. Default 'off'. Alpha.
+Makes SBS cells, one grown from every SBS nucleus, in the decode or in the sbs_cells phase (a decode reuses the cells that phase stored when their weights and settings match), for comparing masks and so reads can be given to whole cells (ops_read_assignment 'cell_mask'). 'cellpose': the cell probability of Cellpose (ops_sbs_cell_model) on the base-channel proxy. 'watershed': the proxy above ops_sbs_cell_threshold. Masks go to sbs/fov.ome.zarr and the pairing to the ops_sbs_cells store table; a nucleus without a cell has has_cell False. 'off' makes none. Default 'off'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93579,7 +93618,7 @@ Read by ``_check_objects_weights``, ``_run_provenance``, ``_sbs_cell_options``, 
 ops_sbs_cell_model
 ------------------
 
-(str) - Changes the cells ops_sbs_cell_method 'cellpose' grows: the Cellpose model whose cell probability on the SBS base-channel proxy, with the nucleus stain as second channel, is the cell foreground. Each nucleus then grows its own cell inside it. Only read when ops_sbs_cell_method is 'cellpose'. Default 'cpsam'. Alpha.
+Changes the cells ops_sbs_cell_method 'cellpose' grows: the Cellpose model whose cell probability on the SBS base-channel proxy, with the nucleus stain as second channel, is the cell foreground. Each nucleus then grows its own cell inside it. Only read when ops_sbs_cell_method is 'cellpose'. Default 'cpsam'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93648,7 +93687,7 @@ Read by ``_sbs_cell_model``, ``ops_defaults``.
 ops_sbs_cell_threshold
 ----------------------
 
-(float or None) - Lower gives larger SBS cells that reach more reads but more background: the value of the SBS base-channel proxy (the median-subtracted mean of every base channel and cycle, smoothed by 2 px) above which ops_sbs_cell_method 'watershed' counts a pixel as cell. Empty uses the Otsu threshold of each field. Only read with 'watershed'. Default None. Alpha.
+Lower gives larger SBS cells that reach more reads but more background: the value of the SBS base-channel proxy (the median-subtracted mean of every base channel and cycle, smoothed by 2 px) above which ops_sbs_cell_method 'watershed' counts a pixel as cell. Empty uses the Otsu threshold of each field. Only read with 'watershed'. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93728,7 +93767,7 @@ Read by ``_sbs_cell_options``, ``ops_defaults``.
 ops_sbs_cellpose_diameter
 -------------------------
 
-(float or None) - An expected nucleus diameter for the sequencing nuclei, in pixels of the full-resolution cycle DAPI, used for the stitched wells and the live spot preview. Off by default: on a whole well it adds only 0.2 % objects, mostly bright specks, and 9, 11 and 13 pixels give the same result. A set cellpose_diameter wins. None segments at native scale and resizes nothing. Files saved at schema 973 to 979 keep 11.0. Default None.
+An expected nucleus diameter for the sequencing nuclei, in pixels of the full-resolution cycle DAPI, used for the stitched wells and the live spot preview. Off by default: on a whole well it adds only 0.2 % objects, mostly bright specks, and 9, 11 and 13 pixels give the same result. A set cellpose_diameter wins. None segments at native scale and resizes nothing. Files saved at schema 973 to 979 keep 11.0. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -93938,7 +93977,7 @@ Read by ``prefix_settings``, ``ops_defaults``.
 ops_sbs_keep_raw
 ----------------
 
-(bool) - Keep the SBS tiles after their planes are stored and checked. Off deletes the tiles of each field after the well is decoded, once the field is stored; a later decode then needs them back. Default True.
+Keep the SBS tiles after their planes are stored and checked. Off deletes the tiles of each field after the well is decoded, once the field is stored; a later decode then needs them back. Default True.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -94009,7 +94048,7 @@ Read by ``_sbs_release_raw``, ``ops_defaults``.
 ops_sbs_nucleus_model
 ---------------------
 
-Which Cellpose model segments the nuclei of each stitched sequencing well. 'cpsam' runs the default model of the installed Cellpose; any other name or path, such as one chosen with Model zoo, is loaded as that model. Changing it changes which objects are found, and so which nuclei the reads are attributed to. Settings files that name cellpose_model still load into it. Default 'cpsam'.
+Which Cellpose model segments the nuclei of each stitched sequencing well. 'cpsam' runs the stock weights ops_cellpose_model names; any other name or path, such as one chosen with Model zoo, is loaded as that model. Changing it changes which objects are found, and so which nuclei the reads are attributed to. Settings files that name cellpose_model still load into it. Default 'cpsam'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -94084,7 +94123,7 @@ Read by ``_objects_window_basis``, ``_run_spots``, ``ops_defaults``.
 ops_sbs_store_pixels
 --------------------
 
-(bool) - Write every SBS cycle and channel plane of each field into the SBS image store (sbs/fov.ome.zarr, or images/sbs.ome.zarr in the v2 layout), exactly as the tiles hold it, beside the SBS masks. Default True.
+Write every SBS cycle and channel plane of each field into the SBS image store (sbs/fov.ome.zarr, or images/sbs.ome.zarr in the v2 layout), exactly as the tiles hold it, beside the SBS masks. Default True.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -94588,7 +94627,7 @@ Read by ``score_profile_benchmarks``, ``ops_defaults``.
 ops_scoring_corum_file
 ----------------------
 
-The CORUM complex file (humanComplexes.txt) of corum_within_r; its checksum is recorded with the results. Default None. Alpha.
+The CORUM complex file (humanComplexes.txt) of corum_within_r; its hash is recorded with the results. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -94955,7 +94994,7 @@ Read by ``score_ops_profiles``, ``score_profile_benchmarks``, ``ops_defaults``.
 ops_scoring_min_complex
 -----------------------
 
-REPORT-half CORUM complexes with fewer shared genes are not scored. Higher keeps only large complexes, which are easier to retrieve but fewer. Default 3. Alpha.
+REPORT-half CORUM complexes with fewer shared genes are not scored. Higher keeps only large complexes, which are retrieved more readily but are fewer. Default 3. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -95246,7 +95285,7 @@ Read by ``score_ops_profiles``, ``ops_defaults``.
 ops_scoring_string_file
 -----------------------
 
-The STRING link table (protein1, protein2, combined_score) of string_auprc; its checksum is recorded. Default None. Alpha.
+The STRING link table (protein1, protein2, combined_score) of string_auprc; its hash is recorded. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -95458,7 +95497,7 @@ Read by ``score_ops_profiles``, ``ops_defaults``.
 ops_single_read_quality
 -----------------------
 
-Under the 'mapped' rule, the base-call quality a nucleus needs when ONE library-matched read is all it has: that read's weakest cycle, as the margin between its brightest and second channel, 0 to 1. Nuclei with two or more agreeing reads are not affected. 0.03 halved the decoy matches on the Funk et al. 2022 plates for under half a percent of the nuclei; 0 admits every one-read nucleus. Default 0.03.
+Under the 'mapped' rule, the base-call quality a nucleus needs when ONE library-matched read is all it has: that read's weakest cycle, as the margin between its brightest and second channel, 0 to 1. Nuclei with two or more agreeing reads are not affected. 0.03 halved the decoy matches on the Funk et al. 2022 plates for under half a percent of the nuclei; 0 admits every one-read nucleus. Default 0.06, the value of the decode-yield study; ops_decode_preset 'none' and settings saved before schema 1171 keep 0.03.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -95539,7 +95578,7 @@ Read by ``threshold_settings``, ``_well_thresholds``, ``_decode``, ``_decode_opt
 ops_sites
 ---------
 
-Run the stitch, objects and decode phases on these sequencing sites only, as '46,148,160-167'. The well's layout still comes from every file name in genotype_source, but only the listed tiles are read; listed neighbours are registered to each other and the rest are placed on the layout's grid, or by ops_placement_seed. Each nucleus belongs to the nearest placed tile. Empty runs every site. Default None. Alpha.
+Run the stitch, objects and decode phases on these sequencing sites only, as '46,148,160-167'. The well's layout still comes from every file name in genotype_source, but only the listed tiles are read; listed neighbours are registered to each other and the rest are placed on the layout's grid, or by ops_placement_seed. Each nucleus belongs to the nearest placed tile. Empty runs every site. Default None.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -96022,7 +96061,7 @@ Read by ``_stitch``, ``ops_defaults``.
 ops_stitch_subpixel
 -------------------
 
-(bool) - Place the sequencing tiles from each tile pair's overlap, measured to a fraction of a pixel. The shift with the highest correlation of the overlapping pixels, within 2 px of the whole-pixel phase correlation, goes into the solve. On four seams of Funk et al. 2022 well A1 the measured seam residual fell from a median of 1.12 px to 0.05 px. False uses the whole-pixel shift, as settings files stamped before schema 1172 do. Default True. Item 1214.
+Place the sequencing tiles from each tile pair's overlap, measured to a fraction of a pixel. The shift with the highest correlation of the overlapping pixels, within 2 px of the whole-pixel phase correlation, goes into the solve. On four seams of Funk et al. 2022 well A1 the measured seam residual fell from a median of 1.12 px to 0.05 px. False uses the whole-pixel shift, as settings files stamped before schema 1172 do. Default True. Item 1214.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -96301,7 +96340,7 @@ Read by ``decode_rule``, ``_dataset_mode_settings``, ``run_ops``, ``prefix_rule`
 ops_store_raw_masks
 -------------------
 
-(bool) - Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so pairing and object numbering can be redone without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); older files keep False.
+Keep the nucleus and cell masks as segmentation made them, before nuclei and cells are paired, so pairing and object numbering can be redone without segmenting again. Phenotype fields gain nuclei_raw and cells_raw labels in phenotype_masks; each sequencing window is kept in sbs_masks/<plate>.ome.zarr beside measurements.db. Adds about 3 GB per well on the Funk plates (2.3 MB per phenotype field, 0.4 MB per sequencing window). Default True since settings schema 1005 (item 1139: the seam rescue pairs a moved cell with the raw nucleus the pairing dropped); older files keep False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -96530,7 +96569,7 @@ Read by ``_ops_store_wells``, ``ops_defaults``.
 ops_store_values_raw
 --------------------
 
-(bool) - With ops_read_mode 'log' (the default), also store each spot's unfiltered read per cycle and channel (values_raw, the 'raw' read) in the field cache, so a later evaluation can use raw intensities. The calls are unchanged and any threshold mode works; 'raw' and 'auto' store it already. About 0.7 GB more per well. Default False.
+With ops_read_mode 'log' (the default), also store each spot's unfiltered read per cycle and channel (values_raw, the 'raw' read) in the field cache, so a later evaluation can use raw intensities. The calls are unchanged and any threshold mode works; 'raw' and 'auto' store it already. About 0.7 GB more per well. Default False.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -96987,7 +97026,7 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_tile_origin
 ---------------
 
-(str) - Whether the nuclei and the reads of a sequencing tile line up to the pixel. 'paste' moves a point between the well and a tile's own pixels by the whole pixel the stitched image pasted that tile at, the frame the nuclei were found in. 'float' uses the fraction of a pixel the stitch stored, which leaves nuclei and reads up to half a pixel apart on each axis, as before settings schema 971. Read by the decode, the tile-affine merge and the alignment preview. Default 'paste'.
+Whether the nuclei and the reads of a sequencing tile line up to the pixel. 'paste' moves a point between the well and a tile's own pixels by the whole pixel the stitched image pasted that tile at, the frame the nuclei were found in. 'float' uses the fraction of a pixel the stitch stored, which leaves nuclei and reads up to half a pixel apart on each axis, as before settings schema 971. Read by the decode, the tile-affine merge and the alignment preview. Default 'paste'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97067,7 +97106,7 @@ Read by ``run_compare_calls``, ``_decode``, ``_merge_route``, ``_ph_merge``, ``_
 ops_tvn_components
 ------------------
 
-Keep only the leading control directions of TVN: a whole number keeps that many, a fraction below 1 keeps the directions holding that share of the control variance. The dropped directions are the weak ones that the whitening would blow up. Empty keeps all of them, as Brieflow does. Default None. Alpha.
+Keep only the leading control directions of TVN: a whole number keeps that many, a fraction below 1 keeps the directions holding that share of the control variance. The dropped directions are the weak ones that the whitening would blow up. Empty keeps all of them, as Brieflow does. ops_tvn_engine 'legacy' only (the 'profiles' engine keeps every direction and refuses a value). Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97138,7 +97177,7 @@ Read by ``ops_defaults``, ``tvn_options``.
 ops_tvn_engine
 --------------
 
-(str) - The engine of the aggregate phase's TVN tables. 'profiles' is spaCR's one TVN engine, the one the profile phase uses: the cells are cleaned over all wells together and go through the cell PCA and TVN of the profile recipe (ops_profile_recipe), so the tables equal the profile phase's for the same cells and settings. 'legacy' is the aggregate phase's own engine before settings schema 1157, kept only so older files and the legacy_median recipe give their old numbers; nothing new should use it. Files saved before schema 1157 keep 'legacy'. Default 'profiles'. Alpha.
+The engine of the aggregate phase's TVN tables. 'profiles' is spaCR's one TVN engine, the one the profile phase uses: the cells are cleaned over all wells together and go through the cell PCA and TVN of the profile recipe (ops_profile_recipe), so the tables equal the profile phase's for the same cells and settings. 'legacy' is the aggregate phase's own engine before settings schema 1157, kept only so older files and the legacy_median recipe give their old numbers; nothing new should use it. Files saved before schema 1157 keep 'legacy'. Default 'profiles'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97208,7 +97247,7 @@ Read by ``ops_defaults``, ``tvn_engine``.
 ops_tvn_fit_cells
 -----------------
 
-The cells the aggregate phase fits TVN on: 'pooled' (every pooled cell) or 'interphase' (the interphase cells, the fit then applied to every pooled cell, so mitotic cells share the interphase space; streamed TVN only). Use 'interphase' with every cell pooled for cell-cycle profiles with an M block. Default 'pooled'. Alpha.
+The cells the aggregate phase fits TVN on: 'pooled' (every pooled cell) or 'interphase' (the interphase cells, the fit then applied to every pooled cell, so mitotic cells share the interphase space; with ops_tvn_engine 'profiles' the interphase control cells fit the TVN, with 'legacy' streamed TVN only). Use 'interphase' with every cell pooled for cell-cycle profiles with an M block. Default 'pooled'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97279,7 +97318,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``.
 ops_tvn_mode
 ------------
 
-'streamed' fits TVN one well at a time and keeps only the control cells and a sample in memory, so it suits whole plates and pools of plates. 'in_memory' holds every cell at once, as Brieflow does, and needs about four times the size of the cell table in memory. The two differ only in the PCA sample. Default 'streamed'. Alpha.
+Where the aggregate phase's TVN runs. 'streamed' keeps the wells and the cell embedding as files in ops_profile_scratch_dir (the system temporary folder when empty) and reads them a block of rows at a time, so it suits whole plates and pools of plates. 'in_memory' holds every cell at once. With ops_tvn_engine 'profiles' the two give the same tables; with 'legacy' they differ in the PCA sample. Default 'streamed'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97350,7 +97389,7 @@ Read by ``ops_defaults``, ``_aggregate_tvn_legacy``, ``_aggregate_tvn_profiles``
 ops_tvn_pca_sample
 ------------------
 
-The number of cells, drawn at random, that the PCA of TVN is fitted on. The whitening gives weak PCA directions full weight, so a different sample changes those directions and the gene similarities they carry. A larger sample makes them steadier and costs memory. Default 100000. Alpha.
+The number of cells, drawn at random, that the PCA of TVN is fitted on. The whitening gives weak PCA directions full weight, so a different sample changes those directions and the gene similarities they carry. A larger sample makes them steadier and costs memory. Used by ops_tvn_engine 'legacy' only; the 'profiles' engine takes its PCA sample from ops_profile_pca_sample. Default 100000. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97421,7 +97460,7 @@ Read by ``ops_defaults``, ``tvn_options``.
 ops_tvn_seed
 ------------
 
-The seed of the TVN PCA sample. Change it to see how much the profiles depend on the sample. Default 0. Alpha.
+The seed of the TVN PCA sample. Change it to see how much the profiles depend on the sample. ops_tvn_engine 'legacy' only (the 'profiles' engine draws with seed 0 and refuses another). Default 0. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -97492,7 +97531,7 @@ Read by ``ops_defaults``, ``tvn_options``.
 ops_tvn_whiten_epsilon
 ----------------------
 
-Added to the control variance of every TVN direction before it is scaled to 1, so weak directions are shrunk instead of blown up and the profiles depend less on which cells the PCA saw. On one Funk et al. plate, 3 made the streamed and in-memory fits agree much better (gene similarity correlation 0.93 instead of 0.81) with an unchanged STRING score. 0 is Brieflow's TVN exactly; use it to reproduce Brieflow or the plate A pilot. Default 3. Alpha.
+Added to the control variance of every TVN direction before it is scaled to 1, so weak directions are shrunk instead of blown up and the profiles depend less on which cells the PCA saw. On one Funk et al. plate, 3 made the streamed and in-memory fits agree closely (gene similarity correlation 0.93 instead of 0.81) with an unchanged STRING score. 0 is Brieflow's TVN exactly; use it to reproduce Brieflow or the plate A pilot. Default 3. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -98204,7 +98243,7 @@ Read by ``ops_defaults``, ``run_voyager3``.
 ops_voyager3_corum
 ------------------
 
-A CORUM complex table (.txt or .zip) for the enrichment method; only human complexes are used. A copy is kept with its checksum and date. Empty uses no CORUM. Default None. Alpha.
+A CORUM complex table (.txt or .zip) for the enrichment method; only human complexes are used. A copy is kept with its hash and date. Empty uses no CORUM. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -98710,7 +98749,7 @@ Read by ``ops_defaults``, ``_enrichment_records``, ``_run_enrichment``, ``run_vo
 ops_voyager3_provider
 ---------------------
 
-The AI that answers: spacr_hosted (spaCR AI, free), or claude, codex or gemini, each the command-line tool signed in with your own account. Empty uses the choice under Preferences > AI. The report names the provider and model, and says when the free provider answered with its smaller model. Default ''. Alpha.
+The AI that answers: spacr_hosted (spaCR AI, free), or claude, codex or gemini, each run through its command-line tool and the account signed in to it. Empty uses the choice under Preferences > AI. The report names the provider and model, and says when the free provider answered with its smaller model. Default ''. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -98796,7 +98835,7 @@ Read by ``ops_defaults``, ``run_voyager3``.
 ops_voyager3_reactome
 ---------------------
 
-A Reactome pathway file (GMT, such as ReactomePathways.gmt) for the enrichment method. A copy is kept with its checksum and date, so later runs work offline. Empty uses no Reactome. Default None. Alpha.
+A Reactome pathway file (GMT, such as ReactomePathways.gmt) for the enrichment method. A copy is kept with its hash and date, so later runs work offline. Empty uses no Reactome. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -99500,6 +99539,7 @@ organelle_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -99535,7 +99575,7 @@ organelle_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_organelle_channel_position``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_organelle_channel_position``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-organelle_clahe:
 
@@ -99703,6 +99743,7 @@ organelle_diameter
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks`` **-- reads it**
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_get_object_settings``
 |         ``_own_diameter`` **-- reads it**
@@ -99728,7 +99769,7 @@ organelle_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_morphology_of_organelle_type``, ``_build_object_settings``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``_segment_cellpose``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``apply_preset``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_morphology_of_organelle_type``, ``_build_object_settings``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``_segment_cellpose``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``apply_preset``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-organelle_dog_sigma_high:
 
@@ -101898,6 +101939,7 @@ pathogen_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_open_batch``
 |         ``_load_batch``
@@ -101939,7 +101981,7 @@ pathogen_channel
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 |     ``_make_intensity_motility_panel`` **-- reads it**
 
-Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_make_intensity_motility_panel``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_check_app_specific``, ``_describe_objects``.
+Read by ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_make_intensity_motility_panel``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_check_app_specific``, ``_describe_objects``.
 
 .. _setting-flow-pathogen_csv:
 
@@ -102018,6 +102060,7 @@ pathogen_diameter
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_prefixed_masks``
 |     ``_cellpose_dino_masks`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_get_object_settings``
 |         ``_own_diameter`` **-- reads it**
@@ -102034,7 +102077,7 @@ pathogen_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-pathogen_flow_threshold:
 
@@ -102469,11 +102512,6 @@ pathogen_model
 |                         ``_diameter_configuration`` **-- reads it**
 |                     ``_remember_diameter``
 |                         ``_diameter_configuration`` **-- reads it**
-|             ``_diameter_eval``
-|                 ``_diameter_bindings``
-|                     ``_diameter_configuration`` **-- reads it**
-|                 ``_remember_diameter``
-|                     ``_diameter_configuration`` **-- reads it**
 |             ``_mask_model_setup`` **-- reads it**
 |                 ``_pinned_object_model`` **-- reads it**
 |             ``_per_image_diameter_masks``
@@ -102481,6 +102519,12 @@ pathogen_model
 |                     ``_diameter_configuration`` **-- reads it**
 |                 ``_remember_diameter``
 |                     ``_diameter_configuration`` **-- reads it**
+|             ``_segment_in_flight``
+|                 ``_diameter_eval``
+|                     ``_diameter_bindings``
+|                         ``_diameter_configuration`` **-- reads it**
+|                     ``_remember_diameter``
+|                         ``_diameter_configuration`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
 |             ``_organelle_model_setup``
@@ -104199,6 +104243,7 @@ plot
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_division_step`` **-- reads it**
 |     ``_predict_after_run``
@@ -104224,7 +104269,7 @@ plot
 | :py:func:`~spacr.spacr_cellpose.check_cellpose_models` **-- reads it**
 | :py:func:`~spacr.submodules.analyze_recruitment` **-- reads it**
 
-Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``_plot_first_batch``, ``_watch_folder_and_analyse``, ``preprocess_generate_masks``, ``_cross_validate_model``, ``_fit_one``, ``generate_activation_map``, ``train_test_model``, ``_run_division_step``, ``_run_prediction_step``, ``_concatenate_and_normalize_impl``, ``_preprocess_mapped_volume_series``, ``preprocess_img_data``, ``_classify_cell_cycle``, ``_classify_viability``, ``_measure_crop_core``, ``_run_wound_closure``, ``_show_response_distribution``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``refit_settings``, ``barcode_qc``, ``barcode_qc_defaults``, ``get_default_generate_activation_map_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``run_and_save``, ``check_cellpose_models``, ``analyze_recruitment``, ``_run_event_detection_step``.
+Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``_plot_first_batch``, ``_watch_folder_and_analyse``, ``preprocess_generate_masks``, ``_cross_validate_model``, ``_fit_one``, ``generate_activation_map``, ``train_test_model``, ``_run_division_step``, ``_run_prediction_step``, ``_concatenate_and_normalize_impl``, ``_preprocess_mapped_volume_series``, ``preprocess_img_data``, ``_classify_cell_cycle``, ``_classify_viability``, ``_measure_crop_core``, ``_run_wound_closure``, ``_show_response_distribution``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``refit_settings``, ``barcode_qc``, ``barcode_qc_defaults``, ``get_default_generate_activation_map_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``run_and_save``, ``check_cellpose_models``, ``analyze_recruitment``, ``_run_event_detection_step``.
 
 .. _setting-flow-plot_by_cluster:
 
@@ -104649,7 +104694,7 @@ Read by ``power_default_settings``, ``spec_from_settings``.
 power_cells_per_well
 --------------------
 
-Mean cells imaged per well. The real screen averaged 123. This is the parameter you buy with microscope time, and the first curve sweeps it. Default 123.0.
+Mean cells imaged per well. The real screen averaged 123. This parameter is set by microscope time, and the first curve sweeps it. Default 123.0.
 
 | :py:func:`~spacr.qt.screens.power.spec_from_settings` **-- reads it**
 |     :py:func:`~spacr.qt.screens.power.power_default_settings` **-- reads it**
@@ -104673,7 +104718,7 @@ Read by ``power_default_settings``, ``spec_from_settings``.
 power_detection_auroc
 ---------------------
 
-The AUROC a simulated screen must reach to count as a detection. There is no p-value here - the model ranks genes, so the bar is a ranking quality and you choose it. Default 0.8.
+The AUROC a simulated screen must reach to count as a detection. There is no p-value here - the model ranks genes, so the bar is a ranking quality that is set by the analyst. Default 0.8.
 
 | :py:func:`~spacr.qt.screens.power.spec_from_settings` **-- reads it**
 |     :py:func:`~spacr.qt.screens.power.power_default_settings` **-- reads it**
@@ -107994,6 +108039,7 @@ resume
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_segment_cellpose`` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | ``_confirm_measure_rerun``
@@ -108008,7 +108054,7 @@ resume
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_workflow_plates``, ``convert_folder``, ``_mask_role_pending``, ``preprocess_generate_masks``, ``_concatenate_and_normalize_impl``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``resume_enabled``, ``get_measure_crop_settings``.
+Read by ``_workflow_plates``, ``convert_folder``, ``_mask_role_pending``, ``preprocess_generate_masks``, ``_concatenate_and_normalize_impl``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``resume_enabled``, ``get_measure_crop_settings``.
 
 .. _setting-flow-resume_checkpoint:
 
@@ -108471,6 +108517,7 @@ save
 | :py:func:`~spacr.ml.create_extended_radar_plot` **-- reads it**
 | :py:func:`~spacr.ml.interpret_vision_model` **-- reads it**
 |     ``read_and_preprocess_data(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_division_step`` **-- reads it**
 |     ``_predict_after_run``
@@ -108504,7 +108551,7 @@ save
 | :py:func:`~spacr.submodules.test_cellpose_model` **-- reads it**
 |     :py:func:`~spacr.settings.get_default_test_cellpose_model_settings` **-- reads it**
 
-Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``preprocess_generate_masks``, ``generate_activation_map``, ``_run_division_step``, ``_run_prediction_step``, ``analyze_host_pathogen``, ``analyze_titration``, ``create_extended_radar_plot``, ``interpret_vision_model``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``graph_importance``, ``plot_data_from_csv``, ``plot_data_from_db``, ``resolve_default_settings``, ``barcode_qc``, ``barcode_qc_defaults``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_analyze_colony_plates``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``apply_cellpose_model``, ``interpret_vision_model``, ``test_cellpose_model``, ``_run_event_detection_step``.
+Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``preprocess_generate_masks``, ``generate_activation_map``, ``_run_division_step``, ``_run_prediction_step``, ``analyze_host_pathogen``, ``analyze_titration``, ``create_extended_radar_plot``, ``interpret_vision_model``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``graph_importance``, ``plot_data_from_csv``, ``plot_data_from_db``, ``resolve_default_settings``, ``barcode_qc``, ``barcode_qc_defaults``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_analyze_colony_plates``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``apply_cellpose_model``, ``interpret_vision_model``, ``test_cellpose_model``, ``_run_event_detection_step``.
 
 .. _setting-flow-save_arrays:
 
@@ -110059,11 +110106,6 @@ segmentation_backend
 |                         ``_diameter_configuration`` **-- reads it**
 |                     ``_remember_diameter``
 |                         ``_diameter_configuration`` **-- reads it**
-|             ``_diameter_eval``
-|                 ``_diameter_bindings``
-|                     ``_diameter_configuration`` **-- reads it**
-|                 ``_remember_diameter``
-|                     ``_diameter_configuration`` **-- reads it**
 |             ``_mask_model_setup`` **-- reads it**
 |                 ``_get_object_settings`` **-- reads it**
 |             ``_per_image_diameter_masks``
@@ -110071,6 +110113,12 @@ segmentation_backend
 |                     ``_diameter_configuration`` **-- reads it**
 |                 ``_remember_diameter``
 |                     ``_diameter_configuration`` **-- reads it**
+|             ``_segment_in_flight``
+|                 ``_diameter_eval``
+|                     ``_diameter_bindings``
+|                         ``_diameter_configuration`` **-- reads it**
+|                     ``_remember_diameter``
+|                         ``_diameter_configuration`` **-- reads it**
 |             ``_get_object_settings`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
@@ -112434,6 +112482,7 @@ t_stack
 |             ``_t_stack_plan``
 |                 ``plan_4d_from_settings`` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
+|             ``_mask_fields_in_flight`` **-- reads it**
 |             ``_t_stack_plan``
 |                 ``plan_4d_from_settings`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
@@ -112445,7 +112494,7 @@ t_stack
 |     ``_refuse_t_stack`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 
-Read by ``_parallel_mask_plan``, ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_mask_recipe``, ``_watch_vendor_recipe``, ``_mask_batches_stay_in_memory``, ``_preprocess_volume_tiffs``, ``preprocess_img_data``, ``_refuse_t_stack``, ``plan_4d_from_settings``.
+Read by ``_parallel_mask_plan``, ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_mask_recipe``, ``_watch_vendor_recipe``, ``_mask_batches_stay_in_memory``, ``_preprocess_volume_tiffs``, ``preprocess_img_data``, ``_mask_fields_in_flight``, ``_refuse_t_stack``, ``plan_4d_from_settings``.
 
 .. _setting-flow-t_track_backend:
 
@@ -112987,12 +113036,13 @@ test_mode
 |                 ``_diameter_eval``
 |                     ``_mask_eval``
 |                         ``_governed_eval`` **-- reads it**
-|             ``_diameter_eval``
-|                 ``_mask_eval``
-|                     ``_governed_eval`` **-- reads it**
 |             ``_per_image_diameter_masks``
 |                 ``_mask_eval``
 |                     ``_governed_eval`` **-- reads it**
+|             ``_segment_in_flight``
+|                 ``_diameter_eval``
+|                     ``_mask_eval``
+|                         ``_governed_eval`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_organelle_masks_sam`
 |             ``_segment_cellpose_sam``
@@ -113815,8 +113865,9 @@ timeflows_model
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-timelapse:
 
@@ -113863,6 +113914,7 @@ timelapse
 |             ``_prepare_segmentation_psf``
 |                 ``_validate_calibrated_batch_settings`` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam` **-- reads it**
+|             ``_mask_fields_in_flight`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_resources`
@@ -113978,7 +114030,7 @@ timelapse
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.settings.get_setting_dependencies` **-- reads it**
 
-Read by ``_parallel_mask_plan``, ``_cells_from_nuclei``, ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_map_manifest``, ``_watch_measure_settings``, ``_watch_vendor_recipe``, ``preprocess_generate_masks``, ``preprocess_generate_masks_timelapse``, ``_record_image_table``, ``_build_calibration_plan``, ``_calibration_inputs``, ``_plate_id``, ``_concatenate_and_normalize_impl``, ``_mask_batches_stay_in_memory``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_resume_normalized_archives``, ``_well_name_refusal``, ``preprocess_img_data``, ``_calibration_reference_hashes``, ``_cellprofiler_tables``, ``_check_measure_field_names``, ``_measure_crop_core``, ``_measure_native_source``, ``_measured_fields``, ``_run_plate_barcode_step``, ``_write_confluency_record``, ``_write_image_record``, ``_write_intensity_rescale_record``, ``measure_crop``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``_validate_calibrated_batch_settings``, ``generate_timelapse_demo``, ``_cell_is_grown_from_the_nuclei``, ``plan_measure_resume``, ``get_measure_crop_settings``, ``get_setting_dependencies``, ``get_timelapse_settings``, ``filepaths_to_database``.
+Read by ``_parallel_mask_plan``, ``_cells_from_nuclei``, ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_map_manifest``, ``_watch_measure_settings``, ``_watch_vendor_recipe``, ``preprocess_generate_masks``, ``preprocess_generate_masks_timelapse``, ``_record_image_table``, ``_build_calibration_plan``, ``_calibration_inputs``, ``_plate_id``, ``_concatenate_and_normalize_impl``, ``_mask_batches_stay_in_memory``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_resume_normalized_archives``, ``_well_name_refusal``, ``preprocess_img_data``, ``_calibration_reference_hashes``, ``_cellprofiler_tables``, ``_check_measure_field_names``, ``_measure_crop_core``, ``_measure_native_source``, ``_measured_fields``, ``_run_plate_barcode_step``, ``_write_confluency_record``, ``_write_image_record``, ``_write_intensity_rescale_record``, ``measure_crop``, ``_mask_fields_in_flight``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``_validate_calibrated_batch_settings``, ``generate_timelapse_demo``, ``_cell_is_grown_from_the_nuclei``, ``plan_measure_resume``, ``get_measure_crop_settings``, ``get_setting_dependencies``, ``get_timelapse_settings``, ``filepaths_to_database``.
 
 .. _setting-flow-timelapse_batch_size:
 
@@ -113991,10 +114043,11 @@ timelapse_batch_size
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 
-Read by ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-timelapse_displacement:
 
@@ -114029,10 +114082,11 @@ timelapse_division_analysis
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 
-Read by ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-timelapse_division_mode:
 
@@ -114802,10 +114856,11 @@ timelapse_events
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 
-Read by ``preprocess_generate_masks``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``.
+Read by ``preprocess_generate_masks``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-timelapse_events_annotations:
 
@@ -114978,6 +115033,7 @@ timelapse_lineage
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -114988,7 +115044,7 @@ timelapse_lineage
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``measure_crop``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``get_measure_crop_settings``.
+Read by ``measure_crop``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``get_measure_crop_settings``.
 
 .. _setting-flow-timelapse_lineage_bud_guard:
 
@@ -115236,6 +115292,7 @@ timelapse_objects
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | ``_plan_gains``
@@ -115248,7 +115305,7 @@ timelapse_objects
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_run_measured_lineage_step``, ``_measure_crop_core``, ``measure_crop``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``apply_settings``, ``get_measure_crop_settings``, ``_run_event_detection_step``.
+Read by ``_run_measured_lineage_step``, ``_measure_crop_core``, ``measure_crop``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``apply_settings``, ``get_measure_crop_settings``, ``_run_event_detection_step``.
 
 .. _setting-flow-timelapse_remove_transient:
 
@@ -115432,8 +115489,9 @@ trackastra_linking
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-trackastra_model:
 
@@ -115448,8 +115506,9 @@ trackastra_model
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-tracked_object:
 
@@ -116632,8 +116691,9 @@ ultrack_contour_sigma
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-ultrack_division_weight:
 
@@ -116648,8 +116708,9 @@ ultrack_division_weight
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-ultrack_max_distance:
 
@@ -116664,8 +116725,9 @@ ultrack_max_distance
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``.
 
 .. _setting-flow-ultrack_n_workers:
 
@@ -116680,10 +116742,11 @@ ultrack_n_workers
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.qt.bridge.make_thread`
 |     :py:func:`~spacr.qt.bridge.apply_worker_budget` **-- reads it**
 
-Read by ``generate_cellpose_masks_sam``, ``apply_worker_budget``.
+Read by ``archive_steps``, ``generate_cellpose_masks_sam``, ``apply_worker_budget``.
 
 .. _setting-flow-um_per_px:
 
@@ -118008,6 +118071,7 @@ verbose
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+| :py:func:`~spacr.object.archive_steps` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
 |     ``_run_seg_qc`` **-- reads it**
 |     ``_get_object_settings`` **-- reads it**
@@ -118055,7 +118119,7 @@ verbose
 |     :py:func:`~spacr.surrogate.explain_cv_default_settings` **-- reads it**
 | ``_get_object_settings`` **-- reads it**
 
-Read by ``_score_v2_masks``, ``generate_image_umap``, ``preprocess_generate_masks``, ``reducer_hyperparameter_search``, ``_cross_validate_model``, ``apply_model_to_tar``, ``train_test_model``, ``hit_investigation_default_settings``, ``investigate_hit``, ``load_segmentation_illumination_resume``, ``prepare_illumination_correction``, ``prepare_illumination_model``, ``validate_illumination``, ``preprocess_img_data``, ``_measure_crop_core``, ``_perform_regression``, ``generate_ml_scores``, ``_run_seg_qc``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_trial_settings``, ``rerun_trial``, ``plot_data_from_csv``, ``plot_data_from_db``, ``plot_merged``, ``plot_proportion_stacked_bars``, ``barcode_qc``, ``barcode_qc_defaults``, ``_get_object_settings``, ``get_analyze_plaque_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``explain_cv_default_settings``, ``run_explain_cv``, ``_get_object_settings``.
+Read by ``_score_v2_masks``, ``generate_image_umap``, ``preprocess_generate_masks``, ``reducer_hyperparameter_search``, ``_cross_validate_model``, ``apply_model_to_tar``, ``train_test_model``, ``hit_investigation_default_settings``, ``investigate_hit``, ``load_segmentation_illumination_resume``, ``prepare_illumination_correction``, ``prepare_illumination_model``, ``validate_illumination``, ``preprocess_img_data``, ``_measure_crop_core``, ``_perform_regression``, ``generate_ml_scores``, ``_run_seg_qc``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_trial_settings``, ``rerun_trial``, ``plot_data_from_csv``, ``plot_data_from_db``, ``plot_merged``, ``plot_proportion_stacked_bars``, ``barcode_qc``, ``barcode_qc_defaults``, ``_get_object_settings``, ``get_analyze_plaque_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``explain_cv_default_settings``, ``run_explain_cv``, ``_get_object_settings``.
 
 .. _setting-flow-version:
 
@@ -119526,13 +119590,14 @@ z_stack
 |             ``_z_stack_plan``
 |                 :py:func:`~spacr.zstack.plan_from_settings` **-- reads it**
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam`
+|             ``_mask_fields_in_flight`` **-- reads it**
 |             ``_z_stack_plan``
 |                 ``plan_from_settings`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 
-Read by ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_vendor_recipe``, ``preprocess_img_data``, ``_volume_replay_format``, ``plan_from_settings``.
+Read by ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_vendor_recipe``, ``preprocess_img_data``, ``_mask_fields_in_flight``, ``_volume_replay_format``, ``plan_from_settings``.
 
 .. _setting-flow-zernike:
 
