@@ -423,6 +423,9 @@ class SaveWorker(_EngineSaveWorker):
             self._q.task_done()
 
 
+#: Seconds between two tries to save labels after a save has failed.
+SAVE_RETRY_S = 30.0
+
 #: Registry keys of the modules folded onto this screen's masthead, in
 #: the order the strip draws them. Annotator Agreement measures Cohen's
 #: and Fleiss' κ between the annotation columns this screen writes and
@@ -5982,6 +5985,10 @@ class AnnotateScreen(QWidget):
         #: Labels handed to the writer that a read of the table may not show
         #: yet; laid over the page until the writer has committed them.
         self._submitted: Dict[str, Optional[int]] = {}
+        #: Round records that could not be written yet, with their database.
+        self._unrecorded: List[tuple] = []
+        #: When an unreachable database is tried again; None while it saves.
+        self._retry_at: Optional[float] = None
         #: The label each crop on this page was shown with when it loaded.
         self._page_seen: Dict[str, Optional[int]] = {}
         self._judge_totals: Dict[str, int] = {
@@ -6040,6 +6047,7 @@ class AnnotateScreen(QWidget):
         self._status_timer = QTimer(self)
         self._status_timer.setInterval(500)
         self._status_timer.timeout.connect(self._refresh_status_label)
+        self._status_timer.timeout.connect(self._retry_when_due)
         self._status_timer.start()
 
         register_object_opener("annotate", self._object_opener)
@@ -11285,16 +11293,45 @@ class AnnotateScreen(QWidget):
         """
         if not batch or not self._settings.db_path:
             return
+        self._unrecorded.append((
+            self._settings.db_path, self._settings.annotation_column, batch,
+            self._round_index, self._label_source()))
+        self._record_kept_rounds()
+
+    def _record_kept_rounds(self) -> None:
+        """Write the round records waiting, oldest first; keep those that fail."""
         try:
             from ... import active_learning as al
-            al.record_labels(self._settings.db_path,
-                             self._settings.annotation_column, batch,
-                             round_index=self._round_index,
-                             source=self._label_source())
+            while self._unrecorded:
+                db_path, column, batch, index, source = self._unrecorded[0]
+                al.record_labels(db_path, column, batch, round_index=index,
+                                 source=source)
+                del self._unrecorded[0]
         except Exception as exc:
             self._console.append_notice(
                 "Round provenance not recorded for {n} label(s): {err}\n",
                 n=str(len(batch)), err=f"{type(exc).__name__}: {exc}")
+
+    def _retry_when_due(self) -> None:
+        """Try a failed save again every :data:`SAVE_RETRY_S` seconds.
+
+        A network folder that was away for a while takes the kept labels as
+        soon as it is back, without the user turning a page.
+        """
+        w = self._worker
+        if w is None or self._closing:
+            return
+        if not w.last_error:
+            self._retry_at = None
+            if self._unrecorded and not w.pending_batches:
+                self._record_kept_rounds()
+            return
+        now = time.monotonic()
+        if self._retry_at is None:
+            self._retry_at = now + SAVE_RETRY_S
+        elif now >= self._retry_at and not w.is_alive:
+            self._retry_at = now + SAVE_RETRY_S
+            self._restart_writer()
 
     def _refresh_status_label(self):
         """Say what the save worker is doing, or what stopped it.

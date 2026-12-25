@@ -178,6 +178,35 @@ def test_a_label_for_a_crop_no_longer_in_the_table_is_reported(tmp_path):
     assert engine.class_counts(db, "annotate") == [(1, 1)]
 
 
+def test_labels_made_while_the_database_is_away_are_saved_when_it_is_back(
+        opened, qtbot, kbd_source):
+    """A network folder is unmounted when the writer starts, then comes back."""
+    from spacr import active_learning
+
+    folder, away = kbd_source / "measurements", kbd_source / "away"
+    paths = [p for p, _ in opened._page_paths]
+    opened._worker.stop(wait=True)
+    folder.rename(away)
+    opened._worker = annotate_mod.SaveWorker(
+        str(folder / "measurements.db"), "annotate")
+    opened._worker.start()
+    opened._worker._thread.join(10)
+    for slot in (0, 1):
+        opened._toggle_annotation(slot, 2)
+        opened._flush_pending()
+        opened._worker._thread.join(10)
+    opened._refresh_status_label()
+    assert "Save failed" in opened._status_label.text()
+    away.rename(folder)
+    opened._retry_at = 0.0
+    qtbot.waitUntil(lambda: _db_labels(kbd_source)[paths[1]] == 2, timeout=5000)
+    assert _db_labels(kbd_source)[paths[0]] == 2
+    qtbot.waitUntil(lambda: len(active_learning.label_rounds(
+        str(folder / "measurements.db"), "annotate")) == 2, timeout=5000)
+    opened._refresh_status_label()
+    assert "Save failed" not in opened._status_label.text()
+
+
 def test_a_store_label_for_a_crop_not_in_the_table_is_reported(tmp_path):
     from spacr import store
 

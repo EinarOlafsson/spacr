@@ -16,6 +16,8 @@ Fixed, Annotate:
 - A page shows labels handed to the writer but not yet committed; a filtered page keeps its labels.
 - Labels of a failed save are kept (also those queued meanwhile, and crop-set judgements), tried again at the
   next page turn, and block opening another source, set or column until saved.
+- The same holds when the database cannot be opened at all (a network folder that is away): labels and their round
+  records are kept and tried again every 30 s, without a page turn.
 - A label whose crop is no longer in the table, and a label that replaced one saved by another window, are
   counted in the status line.
 - Changing the annotation column saves pending judgements and round provenance under the old column.
