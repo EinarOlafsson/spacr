@@ -5277,6 +5277,14 @@ def estimate_class_counts(loader, num_classes: int, src=None, classes=None) -> t
 
     if src is not None and classes is not None:
         counts = torch.zeros(num_classes, dtype=torch.long)
+        from .classification_pixels import _indexed_crop_samples
+        indexed = _indexed_crop_samples(src, classes)
+        if indexed is not None:
+            labels = indexed[1]
+            for i, cls in enumerate(classes):
+                counts[i] = labels.count(str(cls))
+            print(f"Class counts (from crop_index.csv): {dict(zip(classes, counts.tolist()))}")
+            return counts
         for i, cls in enumerate(classes):
             cls_dir = os.path.join(src, cls)
             if os.path.isdir(cls_dir):
