@@ -188,7 +188,7 @@ def test_the_auto_annotate_preview_counts_matches_before_apply_is_allowed(
     with subtests.test(msg="measurement rules are parsed and matched"), \
             monkeypatch.context() as m:
         calls = []
-        m.setattr(engine, "paths_by_measurements",
+        m.setattr(engine, "_crops_by_measurements",
                   lambda *a, **_k: calls.append(a) or ["c.png"])
         dlg = _dialog(qtbot, experiment)
         dlg._source.setCurrentIndex(1)
@@ -211,7 +211,7 @@ def test_the_auto_annotate_preview_counts_matches_before_apply_is_allowed(
         assert dlg._apply.isEnabled() is True
         dlg._source.setCurrentIndex(1)
         dlg._rules.setPlainText("no_such_column > 1")
-        m.setattr(engine, "paths_by_measurements", _raises(
+        m.setattr(engine, "_crops_by_measurements", _raises(
             ValueError("no measurement table has 'no_such_column'")))
         dlg._on_preview()
         assert dlg._preview_label.text() == (

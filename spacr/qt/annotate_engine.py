@@ -1390,8 +1390,7 @@ def paths_by_metadata(db_path: str, column: str,
 
 
 def paths_by_measurements(db_path: str, annotation_column: str,
-                          rules: Sequence[Mapping[str, Any]],
-                          *, table: str = DEFAULT_PNG_TABLE) -> List[str]:
+                          rules: Sequence[Mapping[str, Any]]) -> List[str]:
     """png_paths satisfying EVERY ``{column, threshold, direction}`` rule.
 
     The rules are combined with AND by :func:`fetch_filtered_paths`, the
@@ -1404,6 +1403,21 @@ def paths_by_measurements(db_path: str, annotation_column: str,
         (``'higher'`` or ``'lower'``).
     :returns: matching png_path strings.
     :raises ValueError: a rule missing a field, or an unknown direction.
+    """
+    return _crops_by_measurements(db_path, annotation_column, rules)
+
+
+def _crops_by_measurements(db_path: str, annotation_column: str,
+                           rules: Sequence[Mapping[str, Any]],
+                           *, table: str = DEFAULT_PNG_TABLE) -> List[str]:
+    """:func:`paths_by_measurements` on the crop table that is open.
+
+    :param db_path: the measurements database.
+    :param annotation_column: the column being written.
+    :param rules: as there; ``'at_least'`` and ``'at_most'`` include the bound.
+    :param table: the crop table.
+    :returns: the identities of the matching crops.
+    :raises ValueError: a bad rule, or a measurement the tables lack.
     """
     if not rules:
         return []

@@ -5642,7 +5642,7 @@ class _AutoAnnotateDialog(QDialog):
         undo stack only holds the slots on this page, so Apply stays disabled
         until this has run.
         """
-        from ..annotate_engine import paths_by_measurements, paths_by_metadata
+        from ..annotate_engine import _crops_by_measurements, paths_by_metadata
 
         if not self._settings.db_path:
             self._preview_label.setText("Open a source first.")
@@ -5665,7 +5665,7 @@ class _AutoAnnotateDialog(QDialog):
                     self._preview_label.setText("Add at least one rule.")
                     self._invalidate_preview()
                     return
-                paths = paths_by_measurements(
+                paths = _crops_by_measurements(
                     self._settings.db_path,
                     self._settings.annotation_column, rules,
                     table=self._settings.png_table)

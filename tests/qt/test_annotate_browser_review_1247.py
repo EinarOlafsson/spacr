@@ -406,7 +406,7 @@ def test_changing_the_rules_after_a_preview_withdraws_the_preview(
         qtbot, tmp_path, monkeypatch):
     dialog = _dialog(qtbot, _db(tmp_path))
     dialog._source.setCurrentIndex(1)
-    monkeypatch.setattr(engine, "paths_by_measurements", lambda *a, **k: ["x.png"])
+    monkeypatch.setattr(engine, "_crops_by_measurements", lambda *a, **k: ["x.png"])
     dialog._rules.setPlainText("cell_area > 5")
     dialog._on_preview()
     assert dialog._apply.isEnabled()
