@@ -93,3 +93,5 @@ LIMITS
   - Two phenotype fields are too few for a run to build its own flat-field maps
     (the run stops with that message). The fixture uses fixed maps, so the map
     fit and its minimum-object rule are not covered.
+
+2026-12-25 (train 1626): the A1 reference stores its whole arrays in arrays.zarr (Zarr v3) instead of arrays/*.npy; older references with arrays/*.npy are still read and compare equal value for value. Tools and tests only, no pipeline output changes.

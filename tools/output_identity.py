@@ -9,8 +9,9 @@ on the keys in :data:`KEYS`.
 A fixture folder holds ``manifest.json`` (plate, well, and the source path and
 md5 of every input file) and ``settings.json`` (the complete settings, with
 paths relative to the folder). A reference folder holds one Parquet file per
-table in ``tables/``, one ``.npy`` file per label image and read array in
-``arrays/``, the masks as spaCR wrote them in ``segmentation/`` and
+table in ``tables/``, one Zarr array per label image and read array in
+``arrays.zarr`` (references recorded before item 1214 moved them hold ``arrays/*.npy``
+instead, which are still read), the masks as spaCR wrote them in ``segmentation/`` and
 ``reference.json``. Neither belongs in the repository.
 
 Usage::
@@ -54,6 +55,9 @@ SEGMENT_PHASES = "stitch,phenotype,objects,ph_flatfield,ph_segment"
 
 #: What the first call leaves for the second, and what ``--reuse-masks`` copies.
 SEGMENT_OUTPUTS = ("sbs_masks", "fov.ome.zarr", "{well}/phenotype_masks")
+
+#: The Zarr group of a reference folder that holds its whole arrays.
+ARRAYS_STORE = "arrays.zarr"
 
 #: Zarr stores below the run folder whose arrays are kept whole: the reads,
 #: their intensities and owners, and the base calls of every sequencing field.
@@ -394,10 +398,11 @@ def collect(run_out, dest) -> dict:
     import pandas as pd
 
     from spacr import store
+    from spacr.image_store import open_zarr_group
 
     run_out, dest = Path(run_out), Path(dest)
     (dest / "tables").mkdir(parents=True, exist_ok=True)
-    (dest / "arrays").mkdir(exist_ok=True)
+    arrays_group = open_zarr_group(dest / ARRAYS_STORE, "w", zarr_format=3)
     inventory = {"tables": {}, "arrays": {}}
     with store.open(str(run_out / "measurements"), verify="none") as opened:
         for name in opened.tables():
@@ -408,10 +413,12 @@ def collect(run_out, dest) -> dict:
     arrays = []
     for name, array in _zarr_arrays(run_out):
         if "/labels/" in name or name.startswith(READ_STORES):
-            path = dest / "arrays" / (name.replace("/", "__") + ".npy")
-            np.save(path, array)
+            arrays_group.create_array(
+                name.replace("/", "__"), data=array,
+                chunks=tuple(max(int(n), 1) for n in array.shape) or None)
             inventory["arrays"][name] = {"shape": list(array.shape), "dtype": str(array.dtype),
-                                        "md5": _md5(path)}
+                                        "md5": hashlib.md5(
+                                            np.ascontiguousarray(array).tobytes()).hexdigest()}
         else:
             arrays.append({"array": name, "shape": str(array.shape), "dtype": str(array.dtype),
                            "md5": hashlib.md5(np.ascontiguousarray(array).tobytes()).hexdigest()})
@@ -525,18 +532,32 @@ def compare_frames(name: str, reference, found, keys=None) -> list:
     return out
 
 
+def _load_arrays(root: Path) -> dict:
+    """``{file-safe name: array}`` of a reference folder, from ``arrays.zarr`` or the older ``arrays/*.npy``."""
+    import numpy as np
+
+    store = root / ARRAYS_STORE
+    if store.is_dir():
+        from spacr.image_store import open_zarr_group
+
+        group = open_zarr_group(store)
+        return {name: np.asarray(array[...]) for name, array in sorted(group.arrays())}
+    return {p.stem: np.load(p) for p in sorted((root / "arrays").glob("*.npy"))}
+
+
 def _compare_arrays(reference: Path, found: Path) -> list:
     import numpy as np
 
     out = []
-    names = [{p.name for p in (root / "arrays").glob("*.npy")} for root in (reference, found)]
+    loaded = [_load_arrays(root) for root in (reference, found)]
+    names = [set(each) for each in loaded]
     for name in sorted(names[0] ^ names[1]):
-        out.append({"table": f"array {name[:-4]}", "column": "(array)", "count": 1, "of": 1,
+        out.append({"table": f"array {name}", "column": "(array)", "count": 1, "of": 1,
                     "kind": "only in the " + ("reference" if name in names[0] else "new run"),
                     "rows": []})
     for name in sorted(names[0] & names[1]):
-        a, b = (np.load(root / "arrays" / name) for root in (reference, found))
-        record = {"table": f"array {name[:-4]}", "column": "(values)", "rows": []}
+        a, b = loaded[0][name], loaded[1][name]
+        record = {"table": f"array {name}", "column": "(values)", "rows": []}
         if a.shape != b.shape or a.dtype != b.dtype:
             out.append({**record, "kind": "shape or type", "count": 1, "of": 1,
                         "rows": [f"{a.shape} {a.dtype} -> {b.shape} {b.dtype}"]})

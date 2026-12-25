@@ -338,3 +338,56 @@ def test_the_pipeline_reproduces_the_recorded_outputs(tmp_path):
     if code == 3:
         pytest.skip("invalid, GPU was short of memory: neither a pass nor a failure")
     assert code == 0
+
+
+def _zarr_folder(path, mask=None, table=None):
+    from spacr.image_store import open_zarr_group
+
+    (path / "tables").mkdir(parents=True)
+    (table if table is not None else _table()).to_parquet(
+        path / "tables" / "ops_objects.parquet", index=False)
+    group = open_zarr_group(path / identity.ARRAYS_STORE, "w", zarr_format=3)
+    array = mask if mask is not None else np.arange(16, dtype=np.int32).reshape(4, 4)
+    group.create_array("field", data=array, chunks=array.shape)
+    return path
+
+
+def test_zarr_arrays_equal_the_older_npy_arrays_of_a_reference(tmp_path):
+    old, new = _folder(tmp_path / "old"), _zarr_folder(tmp_path / "new")
+    assert identity.compare_folders(old, new) == []
+    assert identity.compare_folders(new, new) == []
+
+
+def test_one_changed_value_in_a_zarr_array_fails(tmp_path):
+    changed = np.arange(16, dtype=np.int32).reshape(4, 4)
+    changed[1, 2] += 1
+    differences = identity.compare_folders(
+        _zarr_folder(tmp_path / "a"), _zarr_folder(tmp_path / "b", mask=changed))
+    assert [(d["table"], d["kind"]) for d in differences] == [("array field", "value")]
+
+
+def test_recording_writes_arrays_to_zarr_and_no_npy(tmp_path, monkeypatch):
+    import contextlib
+
+    from spacr import store
+    from spacr.image_store import open_zarr_group
+
+    class _Empty:
+        def tables(self):
+            return []
+
+    monkeypatch.setattr(store, "open", lambda *a, **k: contextlib.nullcontext(_Empty()))
+
+    run = tmp_path / "run"
+    (run / "measurements").mkdir(parents=True)
+    group = open_zarr_group(run / "decode_cache.zarr", "w", zarr_format=3)
+    peaks = np.array([[1.5, 2.5], [3.5, np.nan]], np.float32)
+    group.create_array("peaks", data=peaks, chunks=peaks.shape)
+    dest = tmp_path / "ref"
+    dest.mkdir()
+    inventory = identity.collect(run, dest)
+    assert not list(dest.rglob("*.npy")) and not list(dest.rglob("*.npz"))
+    stored = identity._load_arrays(dest)
+    assert list(inventory["arrays"]) == ["decode_cache.zarr/peaks"]
+    got = stored["decode_cache.zarr__peaks"]
+    assert got.dtype == peaks.dtype and identity._bits(got).tolist() == identity._bits(peaks).tolist()
