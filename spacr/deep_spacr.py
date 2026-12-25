@@ -3359,7 +3359,10 @@ def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.
     train_data_dir = os.path.join(src, 'train')
 
     if os.path.isdir(train_data_dir):
-        classes = sorted([d for d in os.listdir(train_data_dir) if os.path.isdir(os.path.join(train_data_dir, d)) and not d.startswith('.')])
+        folders = sorted([d for d in os.listdir(train_data_dir) if os.path.isdir(os.path.join(train_data_dir, d)) and not d.startswith('.')])
+        classes = [str(name) for name in classes or []]
+        if not classes or not set(classes) <= set(folders):
+            classes = folders
     elif not classes:
         classes = None
 
