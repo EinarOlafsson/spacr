@@ -1411,6 +1411,15 @@ def _filter_short_tracks(df, min_length=5):
 _UNPARSED_KEY = 'error'
 
 
+def _track_field_stem(name):
+    """The field stem of a track batch name, without the archive suffix.
+
+    Make Masks names a time-lapse batch ``<field stem>_norm_timelapse``; only
+    the part before that suffix is a field name.
+    """
+    return str(name).removesuffix('_norm_timelapse')
+
+
 def _track_well_ids(row_ids, column_ids, name, logger):
     """Return one ``wellID`` per parsed ``(rowID, columnID)`` pair.
 
@@ -1812,7 +1821,7 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     else:
         try:
             final_df['file_name'] = name
-            final_df[['plateID', 'rowID', 'columnID', 'fieldID', 'prcf']] = (final_df['file_name'].apply(lambda fname: pd.Series(_map_wells(fname, timelapse=False))))
+            final_df[['plateID', 'rowID', 'columnID', 'fieldID', 'prcf']] = (final_df['file_name'].apply(lambda fname: pd.Series(_map_wells(_track_field_stem(fname), timelapse=False))))
             final_df['wellID'] = _track_well_ids(
                 final_df['rowID'], final_df['columnID'], name, logger)
 
@@ -2713,7 +2722,10 @@ def _event_timing(tables, events, conditions=None):
     spans = []
     for field, table in tables.items():
         try:
-            key = schema.parse_prcf(field)
+            try:
+                key = schema.parse_prcf(field)
+            except schema.SchemaError:
+                key = schema.parse_field_stem(_track_field_stem(field))
             ids = (key.plateID, key.rowID, key.columnID, key.fieldID)
         except Exception:
             ids = (field, 'r0', 'c0', 'f0')
