@@ -40,8 +40,9 @@ What changed.
   separate pieces, no longer refuses the whole field. It keeps all its pixels and one row, with the
   cell_id of the cell it overlaps most, as organelles do; the log gives the count per field. Nuclei
   have followed that rule since 1.6.0.0 (2c5995b87b); 1.5.1.7 and earlier lost the field.
-- The last line of a run names every field without measurements, failed or left out for an
-  unreadable file. With a left-out field the run said "Successfully completed run".
+- The end of a run counts and names, apart, the fields that failed (with the reason), were left out
+  for a damaged file, were left out by the image-quality policy, or were measured and have no object
+  of the main class. With a failed or damaged field it no longer says "Successfully completed run".
 
 Not changed: formulas, tooltips and docstrings of the public API. OPS measures through the same
 morphology function: a field with a pathogen over several cells is kept there too, where it raised.

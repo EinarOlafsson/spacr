@@ -18737,6 +18737,7 @@ def measure_crop(settings):
                 from .resume import resume_enabled as _resume_enabled
                 if _resume_enabled(settings) or _legacy_db(_measurements_dir) is not None:
                     ensure_no_retained_measurements(_layout_project(settings['src']), rejected_quality)
+                excluded_here = [name for name in files if name in rejected_quality]
                 files = [name for name in files if name not in rejected_quality]
                 _check_measure_field_names(files, settings)
                 if _measure_plan_loader(settings) and not _is_merged_store(settings['src']):
@@ -18920,7 +18921,7 @@ def measure_crop(settings):
                 deferred = _DeferredOverloadRetries()
                 index_to_file = dict(enumerate(files))
                 reported_files = set()
-                left_out_files = []
+                left_out_files = {}
                 verdict_lock = threading.Lock()
                 writer = None
                 writer_started = False
@@ -18962,7 +18963,7 @@ def measure_crop(settings):
 
                         with verdict_lock:
                             reported_files.add(item)
-                            left_out_files.append(item)
+                            left_out_files[str(item)] = left_out.get('reason')
                         note_left_out(left_out, say=lambda line: None, run=journal)
                     elif isinstance(result[2], int) and result[2] == 0:
                         detail = (result[4] if len(result) > 4 else "") or (
@@ -19223,10 +19224,17 @@ def measure_crop(settings):
                         _emit_profiles(settings, db_path)
                     if _measurement_export_backend(settings):
                         _copy_to_measurement_backend(db_path, settings)
-                missing = _missing_fields_message(ledger, left_out_files, len(files))
-                if missing:
-                    print(missing)
-                    run.log.warning(missing)
+                outcome = _field_outcome_lines(
+                    ledger.failures, left_out_files, excluded_here,
+                    *_fields_without_objects(db_path, settings, files))
+                if outcome:
+                    outcome = '\n'.join(outcome)
+                    print(outcome)
+                    run.log.warning(outcome)
+                lost = ledger.n_failed + len(left_out_files)
+                if lost:
+                    print(f'Measure finished with missing fields: {lost} of {len(files)} '
+                          f'field(s) could not be measured.')
                 else:
                     print("Successfully completed run")
 
@@ -19239,25 +19247,58 @@ _STEPS_NOT_ON_THE_STORE = (
 )
 
 
-def _missing_fields_message(ledger, left_out, n_fields):
-    """The last line of a run with fields that have no measurements, or ''.
+def _fields_without_objects(db_path, settings, names):
+    """The measured fields with no object of the run's main class.
 
-    :param ledger: the run's :class:`spacr.errors.RunLedger`.
-    :param left_out: the fields left out for a damaged or unreadable file.
-    :param n_fields: the fields the run was to measure.
-    :returns: every missing field by name, or an empty text when none is.
+    :param db_path: the run's ``measurements.db`` path.
+    :param settings: the run settings; the main class is the first of cell,
+        nucleus, pathogen and the organelles that has a mask.
+    :param names: the field files of this run.
+    :returns: ``(class, fields)``; no fields for a project that still has a
+        ``measurements.db`` file, whose fields leave no commit row, or when
+        no measurements are saved.
     """
-    failed = sorted({str(failure.item) for failure in ledger.failures})
-    left_out = sorted({str(name) for name in left_out})
-    if not failed and not left_out:
-        return ''
-    lines = [f'Measure finished with missing fields: {len(failed) + len(left_out)} of '
-             f'{n_fields} field(s) have no measurements.']
-    if failed:
-        lines.append(f'  failed ({len(failed)}): ' + ', '.join(failed))
-    if left_out:
-        lines.append(f'  left out, unreadable file ({len(left_out)}): ' + ', '.join(left_out))
-    return '\n'.join(lines)
+    from .measurement_store import _field_marks, store_native
+
+    role = next((name for name in SEGMENTED_ROLES
+                 if settings.get(f'{name}_mask_dim') is not None), None)
+    if role is None or not settings.get('save_measurements') or not store_native(db_path):
+        return role, []
+    marks = _field_marks(db_path)
+    return role, sorted(
+        name for name in names
+        if (mark := marks.get(os.path.splitext(str(name))[0])) is not None
+        and role not in str(mark['tables'] or '').split(','))
+
+
+def _field_outcome_lines(failures, left_out, excluded, role, empty):
+    """The fields a run has no measurements of, by reason and by name.
+
+    :param failures: the :class:`spacr.errors.Failure` records.
+    :param left_out: ``{field: reason}`` of damaged or unreadable files.
+    :param excluded: the fields the image-quality policy leaves out.
+    :param role: the run's main object class.
+    :param empty: the measured fields with no object of ``role``.
+    :returns: one heading per reason with a field, then its fields.
+    """
+    failed = {}
+    for failure in failures:
+        said = str(failure.message).strip().splitlines() or ['']
+        named = [line for line in said if re.match(r'[\w.]+: ', line)]
+        said = (named[-1] if said[0].startswith('Traceback') and named else said[0])[:300]
+        failed[str(failure.item)] = (
+            said if named else f'{failure.exc_type}: {said}')
+    lines = []
+    for title, fields in (
+            ('failed', failed),
+            ('left out, damaged or unreadable file', left_out),
+            ('left out by the image-quality policy', dict.fromkeys(excluded)),
+            (f'measured, no {role} in the mask', dict.fromkeys(empty))):
+        if fields:
+            lines.append(f'Fields {title}: {len(fields)}')
+            lines += [f'  {name}' + (f' ({why})' if why else '')
+                      for name, why in sorted(fields.items())]
+    return lines
 
 
 def _report_steps_not_on_the_store(settings, db_path):

@@ -126,19 +126,31 @@ def test_a_rerun_measures_vacuoles_once(tmp_path):
     assert len(ms.read(_db(tmp_path), "vacuole")) == first
 
 
-def test_tracking_relabels_the_masks_and_leaves_the_merged_intensities(tmp_path):
-    """The relabelled field was saved with its intensities already rescaled to uint16."""
+def _tracked(root):
     from spacr.measure import measure_crop
 
     names = ("plate1_A01_1_1", "plate1_A01_1_2")
-    merged = _npy_project(tmp_path, names, top=200000)
+    merged = _npy_project(root, names, top=200000)
     before = {n: np.load(merged / f"{n}.npy") for n in names}
-    measure_crop(_npy_settings(tmp_path, timelapse=True, timelapse_objects="nucleus",
+    measure_crop(_npy_settings(root, timelapse=True, timelapse_objects="nucleus",
                                nucleus_mask_dim=3, pathogen_mask_dim=None))
-    for name in names:
-        after = np.load(merged / f"{name}.npy")
-        assert sorted(np.unique(after[..., 2])) == [0, 3, 4]
-        assert np.array_equal(after[..., :2], before[name][..., :2])
+    return before, {n: np.load(merged / f"{n}.npy") for n in names}
+
+
+def test_tracking_relabels_the_masks_and_leaves_the_merged_intensities(tmp_path, monkeypatch):
+    """The relabelled field was saved with its intensities already rescaled to uint16."""
+    from spacr import timelapse
+
+    monkeypatch.setattr(timelapse, "_timelapse_masks_to_gif", lambda *a, **k: None)
+    before, after = _tracked(tmp_path)
+    for name, field in after.items():
+        assert np.array_equal(field[..., :2], before[name][..., :2])
+        assert sorted(np.unique(field[..., 2])) == [0, 3, 4]
+
+
+def test_tracking_without_a_pathogen_mask_draws_its_movies(tmp_path):
+    _tracked(tmp_path)
+    assert list((tmp_path / "movies" / "gif").glob("*.gif"))
 
 
 def test_a_new_missing_image_value_replaces_the_old_one(project):  # noqa: F811
@@ -295,21 +307,46 @@ def test_keep_all_nuclei_measures_the_field(tmp_path):
     assert len(cells) == 4 and cells["nucleus_count"].tolist() == [1] * 4
 
 
-def test_the_last_line_of_a_run_names_every_field_without_measurements(tmp_path, capsys):
+def test_a_run_names_failed_empty_and_left_out_fields_apart(tmp_path, capsys, monkeypatch):
     """A run with an unreadable field still said "Successfully completed run"."""
+    from spacr import image_quality
     from spacr.measure import measure_crop
 
-    merged = _npy_project(tmp_path, [f"plate1_A01_{n}" for n in (1, 2, 3, 4)])
+    merged = _npy_project(tmp_path, [f"plate1_A01_{n}" for n in range(1, 7)])
     (merged / "plate1_A01_3.npy").write_bytes(
         (merged / "plate1_A01_3.npy").read_bytes()[:5000])
     np.save(merged / "plate1_A01_4.npy", np.zeros((120, 120, 3), np.int32))
+    bare = np.load(merged / "plate1_A01_5.npy")
+    bare[..., 2:] = 0
+    np.save(merged / "plate1_A01_5.npy", bare)
+    monkeypatch.setattr(image_quality, "excluded_fields", lambda _root: {"plate1_A01_6.npy"})
+    measure_crop(_npy_settings(tmp_path))
+    lines = capsys.readouterr().out.splitlines()
+
+    def named(title):
+        at = lines.index(title)
+        return lines[at + 1].strip()
+
+    assert named("Fields failed: 1").startswith("plate1_A01_4.npy (IndexError: index 3 is out")
+    assert named("Fields left out, damaged or unreadable file: 1").startswith("plate1_A01_3.npy (")
+    assert named("Fields left out by the image-quality policy: 1") == "plate1_A01_6.npy"
+    assert named("Fields measured, no cell in the mask: 1") == "plate1_A01_5.npy"
+    assert "Successfully completed run" not in lines
+    assert "Measure finished with missing fields: 2 of 5 field(s) could not be measured." in lines
+    assert _cells(tmp_path)["file_name"].nunique() == 2
+
+
+def test_a_run_with_an_empty_field_names_it_and_succeeds(tmp_path, capsys):
+    from spacr.measure import measure_crop
+
+    merged = _npy_project(tmp_path)
+    bare = np.load(merged / "plate1_A01_2.npy")
+    bare[..., 2:] = 0
+    np.save(merged / "plate1_A01_2.npy", bare)
     measure_crop(_npy_settings(tmp_path))
     out = capsys.readouterr().out
-    assert "Successfully completed run" not in out
-    assert "2 of 4 field(s) have no measurements" in out
-    assert "failed (1): plate1_A01_4.npy" in out
-    assert "left out, unreadable file (1): plate1_A01_3.npy" in out
-    assert _cells(tmp_path)["file_name"].nunique() == 2
+    assert "Fields measured, no cell in the mask: 1\n  plate1_A01_2.npy" in out
+    assert "Successfully completed run" in out
 
 
 def test_a_resume_keeps_one_rescaling_factor_per_plate(tmp_path):
