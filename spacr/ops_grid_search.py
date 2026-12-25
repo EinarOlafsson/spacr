@@ -91,7 +91,7 @@ _ID_KEYS = ("ops_library", "ops_library_sequence_col", "ops_library_gene_col",
             "ops_prefix_threshold_tuning", "ops_prefix_fdr_target_pct",
             "ops_prefix_tuning_grid", "ops_prefix_nearmiss_decoy_k",
             "ops_prefix_fdr_calibration", "ops_never_barcode_k", "ops_never_barcode_seed",
-            "ops_never_barcode_sets", "ops_read_mode", "cpg_root",
+            "ops_never_barcode_sets", "ops_never_error_model", "ops_read_mode", "cpg_root",
             "ops_decode_auto_tune_fraction", "ops_decode_auto_seed",
             "ops_decode_auto_objective", "ops_decode_auto_f_beta",
             "ops_decode_auto_unreachable", "ops_decode_auto_ci")

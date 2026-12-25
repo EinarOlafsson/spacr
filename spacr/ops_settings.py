@@ -390,6 +390,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_never_barcode_k": 4,
     "ops_never_barcode_seed": 1,
     "ops_never_barcode_sets": "n1_n2",
+    "ops_never_error_model": "distance_2",
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
     "ops_sbs_store_pixels": True,
@@ -1166,6 +1167,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_never_barcode_k": int,
     "ops_never_barcode_seed": int,
     "ops_never_barcode_sets": str,
+    "ops_never_error_model": str,
     "ops_decode_skip_unplaced_sites": bool,
     "ops_store_field_cache": bool,
     "ops_sbs_store_pixels": bool,
@@ -1696,6 +1698,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Call quality & confidence": [
         "ops_brieflow_yield", "ops_brieflow_split_read", "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
+        "ops_never_error_model",
         "ops_decode_qc", "ops_decode_qc_model", "ops_decode_qc_features",
         "ops_decode_qc_split", "ops_decode_qc_seed", "ops_decode_qc_max_calls",
         "ops_decode_qc_bleed_panel", "ops_decode_qc_depth_curve",
@@ -5151,6 +5154,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         '(int) - Nonnegative random seed for never-barcode substitution controls in both decodes. The same library and seed reproduce the same independent control sets. Default 1. Alpha.',
     'ops_never_barcode_sets':
         "(str) - Never-barcode passes in both decodes: 'n1_n2' measures distance-one and distance-two controls; 'n2' skips the distance-one report pass. Distance-two controls set the scale. A library with distance-one guide pairs needs N1 evidence and otherwise keeps the entered scale. Default 'n1_n2'. Alpha.",
+    "ops_never_error_model":
+        "(str) - How the control calls of the never-barcode calibration give the expected "
+        "wrong calls, in both decodes. 'distance_2' multiplies the call rate of the "
+        "distance-two controls by the library guides two substitutions away. "
+        "'shells_background' also counts guides three substitutions away and calls that do "
+        "not depend on distance, from the decoy and the distance-two control calls. On "
+        "simulated reads of the Funk et al. 2022 library with known errors, 'distance_2' was "
+        "7 to 32 % low and 'shells_background' between 18 % low and 11 % high. The value "
+        "changes fdr_cal_pct and the FDR scale, and under auto thresholds the scale can "
+        "change calls. Default 'distance_2'. Item 1249. Alpha.",
     "ops_decode_skip_unplaced_sites":
         "(bool) - Decode only the sites the stitch placed and list the "
         "others in the decode and FDR reports. Off stops the well with an "

@@ -7038,6 +7038,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
     nuclei = [r["candidates"]["nuclei"] for r in fields]
     sites = [r["site"] for r in fields]
     method = thresholds.get("fdr_calibration", "none")
+    error_model = thresholds.get("error_model", "distance_2")
     calibrating = method != "none"
     by_mode = rule_a.get("read_mode") == "auto"
     joint = bool(spots) or thresholds["unreachable"] != "strictest" \
@@ -7074,17 +7075,21 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
             if auto.get("never"):
                 metadata = (fields[0]["candidates"]["never_metadata"] if fields
                             else {"library_size": 0, "never_sets": {}})
-                from .ops_decode import _never_payload
+                from .ops_decode import _SHELL_KEYS, _never_payload
 
                 keys = ('never2_calls', 'opp2_N2', 'opp2_L', 'opp1_L', 'real_calls_n2')
                 if auto["never"]["sets"] == "n1_n2":
                     keys += ('never1_calls', 'opp1_N1', 'real_calls_n1')
+                if error_model != "distance_2":
+                    keys += tuple(key for key in _SHELL_KEYS
+                                  if auto["never"]["sets"] == "n1_n2" or not key.endswith("N1"))
                 never = {key: (np.stack([np.asarray(r["candidates"]["never"][key]).reshape(shape)
                                          for r in fields]) if fields
                                 else np.zeros((0,) + shape)) for key in keys}
                 never = _never_payload(never, metadata)
             tuned = calibrate_fdr_scale(counts, shuffled, nuclei, sites, axes,
-                                        method=method, never=never, **tune_args)
+                                        method=method, never=never, error_model=error_model,
+                                        **tune_args)
         else:
             tuned = tune_thresholds(counts, nuclei, sites, axes, **tune_args)
         choice = {"single_read_quality": tuned["chosen"]["single_read_quality"],

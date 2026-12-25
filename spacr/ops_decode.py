@@ -2606,6 +2606,8 @@ def threshold_settings(settings: Mapping[str, Any],
                          f"{list(FDR_CALIBRATIONS)}; got {calibration!r}")
     if calibration != FDR_CALIBRATIONS[0]:
         out["fdr_calibration"] = calibration
+        if _never_error_model(settings) != NEVER_ERROR_MODELS[0]:
+            out["error_model"] = _never_error_model(settings)
     if mode == "auto" and _flag(settings, "ops_decode_fdr_per_source"):
         out["per_source"] = True
     return out
@@ -2977,6 +2979,20 @@ def _never_settings(settings):
     return out
 
 
+def _never_error_model(settings) -> str:
+    """``ops_never_error_model``, checked (item 1249).
+
+    :param settings: run settings; an absent or empty value is ``distance_2``.
+    :returns: one of :data:`NEVER_ERROR_MODELS`.
+    :raises ValueError: for another value.
+    """
+    model = str(settings.get('ops_never_error_model') or NEVER_ERROR_MODELS[0]).strip().lower()
+    if model not in NEVER_ERROR_MODELS:
+        raise ValueError(f"ops_never_error_model must be one of {list(NEVER_ERROR_MODELS)}; "
+                         f"got {model!r}")
+    return model
+
+
 @lru_cache(maxsize=2)
 def _never_context(library: tuple, decoys: tuple, k: int, seed: int, sets: str):
     """Build independent controls and aligned opportunity profiles once per library.
@@ -3036,6 +3052,8 @@ def _never_payload(grids, metadata):
     else:
         out.update(never1_calls=np.zeros_like(out['never2_calls']),
                    opp1_N1=np.zeros_like(out['never2_calls']))
+    if set(_SHELL_KEYS[:4]) <= set(grids):
+        out.update({key: grids.get(key, np.zeros_like(out['never2_calls'])) for key in _SHELL_KEYS})
     return {**out, 'library_size': metadata['library_size'], 'never_sets': metadata['never_sets']}
 
 
@@ -3663,9 +3681,65 @@ def _needed_scale(real: np.ndarray, decoy: np.ndarray, shuffled: np.ndarray,
     return float(np.percentile(ratio(stack @ weights.T), 97.5))
 
 
+#: The rules that turn the control calls into expected wrong calls
+#: (``ops_never_error_model``, item 1249).
+NEVER_ERROR_MODELS = ('distance_2', 'shells_background')
+
+#: The opportunity totals ``shells_background`` reads beside those of ``distance_2``.
+_SHELL_KEYS = ('opp3_L', 'opp2_D', 'opp3_D', 'opp3_N2', 'opp2_N1', 'opp3_N1')
+
+#: Wrong calls per barcode three substitutions away over those two away, with
+#: at most one mismatch corrected and substitutions that are equally likely. A
+#: read reaches a barcode two away by 5 two-substitution errors (the barcode,
+#: or one of the 4 reads one from it and two from the true guide) and a barcode
+#: three away by 3 (the reads one from it and two from the true guide). Both
+#: need two errors, so the ratio does not depend on the error rate.
+_SHELL_RATIO = 3.0 / 5.0
+
+
+def _shell_background_wrong(sums, sizes):
+    """Expected wrong calls from substitution errors and an even background (item 1249).
+
+    A control barcode is called at ``q`` per opportunity two substitutions
+    away, at :data:`_SHELL_RATIO` times ``q`` three away, and at ``c`` per real
+    call whatever its distance. The decoy and the N2 calls give ``q`` and
+    ``c``. When that solution is negative in one of them the other alone is
+    fitted to the pooled decoy and N2 calls, so no rate is negative and the
+    estimate stays between the two single-source answers. The calls on N1
+    beyond both sources give the rate at distance one.
+
+    :param sums: summed counts in the order of :func:`never_scale`'s stack,
+        then :data:`_SHELL_KEYS`; each may be an array of bootstrap draws.
+    :param sizes: the number of barcodes in ``L``, ``D``, ``N1`` and ``N2``.
+    :returns: the expected wrong library calls, NaN without opportunities.
+    """
+    (real, decoy, n2, two_n2, two_l, n1, one_n1, one_l,
+     three_l, two_d, three_d, three_n2, two_n1, three_n1) = [np.asarray(v, float) for v in sums]
+    guides = max(float(sizes['L']), 1.0)
+    shell_l, shell_d, shell_n1, shell_n2 = (
+        two + _SHELL_RATIO * three for two, three in
+        ((two_l, three_l), (two_d, three_d), (two_n1, three_n1), (two_n2, three_n2)))
+    even_d, even_n1, even_n2 = (float(sizes[name]) / guides * real for name in ('D', 'N1', 'N2'))
+
+    def ratio(top, bottom):
+        """``top / bottom``, NaN where the denominator is 0."""
+        return np.divide(top, bottom, out=np.full_like(top + bottom, np.nan), where=bottom != 0)
+
+    determinant = shell_d * even_n2 - shell_n2 * even_d
+    rate = ratio(decoy * even_n2 - n2 * even_d, determinant)
+    even = ratio(shell_d * n2 - shell_n2 * decoy, determinant)
+    shells_only = ratio(decoy + n2, shell_d + shell_n2)
+    even_only = ratio(decoy + n2, even_d + even_n2)
+    no_shells, no_even = rate < 0, ~(rate < 0) & ~(even >= 0)
+    rate = np.where(no_shells, 0.0, np.where(no_even, shells_only, rate))
+    even = np.where(no_shells, even_only, np.where(no_even, 0.0, even))
+    near = ratio(np.maximum(n1 - rate * shell_n1 - even * even_n1, 0.0), one_n1)
+    return rate * shell_l + even * real + np.where(one_l > 0, near * one_l, 0.0)
+
+
 def never_scale(real, decoy, never2_calls, opp2_N2, opp2_L, *, k,
                 ci=True, reps=_AUTO_REPS, seed=_AUTO_BOOT_SEED,
-                never1_calls=None, opp1_N1=None, opp1_L=None):
+                never1_calls=None, opp1_N1=None, opp1_L=None, shells=None):
     """Estimate the decoy FDR scale from calls on substitution-built controls.
 
     The N2 call rate per distance-two opportunity predicts wrong library
@@ -3689,6 +3763,10 @@ def never_scale(real, decoy, never2_calls, opp2_N2, opp2_L, *, k,
     :param never1_calls: optional distance-one control calls per field.
     :param opp1_N1: N1 distance-one opportunities; supplied with never1_calls.
     :param opp1_L: other-library distance-one opportunities, otherwise zero.
+    :param shells: None for the distance-two estimate above, or the arrays of
+        :data:`_SHELL_KEYS` and ``sizes``, the number of barcodes in ``L``,
+        ``D``, ``N1`` and ``N2``, for the estimate of
+        :func:`_shell_background_wrong` (item 1249).
     :returns: dict with ``scale``, ``scale_point``, ``scale_ci95``, ``rho1``,
         ``rho2``, ``rho1_over_rho2``, ``fdr_cal_pct``, their ``*_ci95``
         intervals, ``expected_wrong`` and summed real/decoy/control counts.
@@ -3716,15 +3794,23 @@ def never_scale(real, decoy, never2_calls, opp2_N2, opp2_L, *, k,
         raise ValueError(tr('Never-barcode calibration needs a positive decoy multiplicity.'))
     if not has_n1 and np.any(arrays[7]):
         raise ValueError(tr('Distance-one library neighbours require N1 calls and opportunities.'))
+    if shells is not None:
+        extra = [np.asarray(shells[key], float).reshape(-1) for key in _SHELL_KEYS]
+        if any(value.shape != first.shape or not np.all(np.isfinite(value) & (value >= 0))
+               for value in extra):
+            raise ValueError(tr('Never-barcode calibration needs aligned, finite, nonnegative field counts.'))
+        arrays += extra
     stack = np.stack(arrays)
 
     def estimates(sums):
         """Compute scale, both rates, their ratio and wrong-call FDR from field sums."""
-        r, d, n2, o2, library2, n1, o1, library1 = sums
+        r, d, n2, o2, library2, n1, o1, library1 = sums[:8]
         rho2 = np.divide(n2, o2, out=np.full_like(n2, np.nan), where=o2 > 0)
         rho1 = np.divide(n1, o1, out=np.full_like(n1, np.nan), where=o1 > 0)
         wrong = (np.where(library2 > 0, rho2 * library2, 0.0)
                  + np.where(library1 > 0, rho1 * library1, 0.0))
+        if shells is not None:
+            wrong = _shell_background_wrong(sums, shells['sizes'])
         scale = float(k) * wrong / np.where(d > 0, d, float(_AUTO_ZERO_DECOYS))
         ratio = np.divide(rho1, rho2, out=np.full_like(rho2, np.nan), where=rho2 > 0)
         return np.stack((scale, rho1, rho2, ratio, 100 * wrong / np.maximum(r, 1), wrong))
@@ -3757,7 +3843,8 @@ def never_scale(real, decoy, never2_calls, opp2_N2, opp2_L, *, k,
 def calibrate_fdr_scale(counts, shuffled, nuclei, sites,
                         axes: Sequence[Tuple[str, Sequence[float]]], *, k: int,
                         scale: float, ci: bool = True, max_rounds: int = 20,
-                        method: str = 'shuffle', never=None, **options: Any) -> Dict[str, Any]:
+                        method: str = 'shuffle', never=None, error_model: str = 'distance_2',
+                        **options: Any) -> Dict[str, Any]:
     """Tune one well with a scale measured by shuffle or never-barcode controls.
 
     The existing shuffle method only raises the entered scale until its
@@ -3784,6 +3871,10 @@ def calibrate_fdr_scale(counts, shuffled, nuclei, sites,
         Entry points also supply ``library_size`` for the 50-guide guard,
         ``never_sets`` metadata and optional N1/N2 real-call grids.
         Fewer than 30 tuning-half N2 calls keep the entered scale.
+    :param error_model: one of :data:`NEVER_ERROR_MODELS`
+        (``ops_never_error_model``). ``shells_background`` also needs the
+        :data:`_SHELL_KEYS` arrays and the set sizes of ``never_sets``, and
+        its name is written to ``calibration`` as ``error_model``.
     :param options: other ``tune_thresholds`` keywords.
     :returns: the tuner result with ``fdr_scale`` and ``calibration``.
         Shuffle keeps its existing ratio, per-part call-rate checks and
@@ -3800,7 +3891,11 @@ def calibrate_fdr_scale(counts, shuffled, nuclei, sites,
         raise ValueError(tr('Unknown FDR calibration method: {method}.').format(method=method))
     if int(max_rounds) < 1:
         raise ValueError(tr('FDR calibration needs at least one tuning round.'))
+    if error_model not in NEVER_ERROR_MODELS:
+        raise ValueError(f"ops_never_error_model must be one of {list(NEVER_ERROR_MODELS)}; "
+                         f"got {error_model!r}")
     using_never = method in ('never', 'never+shuffle')
+    with_shells = using_never and error_model == 'shells_background'
     counts = np.asarray(counts, np.int64)
     has_shuffle = shuffled is not None
     shuffled = np.asarray(shuffled, float) if has_shuffle else np.zeros(counts.shape[:-1])
@@ -3809,9 +3904,11 @@ def calibrate_fdr_scale(counts, shuffled, nuclei, sites,
         raise ValueError('shuffled must be (fields, *axis lengths), the grid of counts')
     payload = dict(never or {})
     array_keys = ('never2_calls', 'opp2_N2', 'opp2_L', 'never1_calls', 'opp1_N1', 'opp1_L',
-                  'real_calls_n1', 'real_calls_n2')
+                  'real_calls_n1', 'real_calls_n2') + (_SHELL_KEYS if with_shells else ())
     arrays = {key: np.asarray(payload[key], float) for key in array_keys if key in payload}
-    if using_never and (not {'never2_calls', 'opp2_N2', 'opp2_L'} <= arrays.keys()
+    needed_keys = {'never2_calls', 'opp2_N2', 'opp2_L', *(_SHELL_KEYS if with_shells else ())}
+    sizes = {'L': 0, 'D': 0, 'N1': 0, 'N2': 0, **(payload.get('never_sets') or {}).get('sizes', {})}
+    if using_never and (not needed_keys <= arrays.keys()
                         or any(value.shape != counts.shape[:-1] for value in arrays.values())):
         raise ValueError(tr('Never-barcode calibration needs complete control arrays matching the field grid.'))
 
@@ -3819,6 +3916,8 @@ def calibrate_fdr_scale(counts, shuffled, nuclei, sites,
         """Estimate exactly one selected grid point over the requested field half."""
         keywords = {key: value[at] for key, value in arrays.items()
                     if key in ('never1_calls', 'opp1_N1', 'opp1_L')}
+        if with_shells:
+            keywords['shells'] = {'sizes': sizes, **{key: arrays[key][at] for key in _SHELL_KEYS}}
         return never_scale(counts[at][:, 0], counts[at][:, 1], arrays['never2_calls'][at],
                            arrays['opp2_N2'][at], arrays['opp2_L'][at], k=k,
                            ci=selected_ci, **keywords)
@@ -3898,6 +3997,8 @@ def calibrate_fdr_scale(counts, shuffled, nuclei, sites,
                 for name, key in (('n1', 'real_calls_n1'), ('n2', 'real_calls_n2')) if key in arrays}
         parts[part] = row
     calibration = {'method': method}
+    if with_shells:
+        calibration['error_model'] = error_model
     if method == 'shuffle':
         calibration['ratio'] = SHUFFLE_FDR_RATIO
     calibration.update(entered_scale=entered, scale=current, rounds=rounds, converged=converged, **parts)

@@ -2461,7 +2461,8 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         ``ops_prefix_nuclei_masks``, ``ops_keep_multi_guide_cells`` and
         ``ops_multi_guide_min_reads``, and shared controls
         ``ops_never_barcode_k``, ``ops_never_barcode_seed`` and
-        ``ops_never_barcode_sets``. Never calibration without decoys keeps
+        ``ops_never_barcode_sets``, and ``ops_never_error_model`` when it is
+        not the default. Never calibration without decoys keeps
         the entered scale and reports the fallback.
     :returns: the normalised values under the same keys.
     :raises ValueError: without a library, for an unknown choice, for
@@ -2473,7 +2474,7 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """
     from .settings import decoy_seed
 
-    from .ops_decode import FDR_CALIBRATIONS, _never_settings
+    from .ops_decode import FDR_CALIBRATIONS, _never_error_model, _never_settings
 
     library = settings.get("ops_library")
     if not library:
@@ -2546,6 +2547,8 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         'ops_never_barcode_k': settings.get('ops_never_barcode_k', OPS_DEFAULTS['ops_never_barcode_k']),
         'ops_never_barcode_seed': settings.get('ops_never_barcode_seed', OPS_DEFAULTS['ops_never_barcode_seed']),
         'ops_never_barcode_sets': settings.get('ops_never_barcode_sets', OPS_DEFAULTS['ops_never_barcode_sets'])}))
+    if _never_error_model(settings) != OPS_DEFAULTS['ops_never_error_model']:
+        out['ops_never_error_model'] = _never_error_model(settings)
     if out["ops_prefix_threshold_tuning"] not in PREFIX_TUNING_MODES:
         raise ValueError(f"ops_prefix_threshold_tuning must be one of "
                          f"{list(PREFIX_TUNING_MODES)}")
@@ -3811,7 +3814,8 @@ def run_prefix_decode(settings: Mapping[str, Any],
                     never = _never_payload(never_grid, never_context) if using_never else None
                     choice = calibrate_fdr_scale(
                         counts, shuffled_grid, [site_cells_n[s] for s in site_list], site_list,
-                        well_axes, method=calibration_method, never=never, **tune_args)
+                        well_axes, method=calibration_method, never=never,
+                        error_model=chosen.get("ops_never_error_model", "distance_2"), **tune_args)
                     scale = choice["fdr_scale"]
                     for i, site in enumerate(site_list):
                         site_shuffled[site] = float(shuffled_grid[(i,) + tuple(choice["index"])])
@@ -4293,7 +4297,7 @@ def _calibrate_fixed(rows: Sequence[Mapping[str, Any]], chosen: Mapping[str, Any
         grid, so the scale is set on the tuning half of the sites and the
         other half reports.
     """
-    from .ops_decode import calibrate_fdr_scale, _never_payload
+    from .ops_decode import _SHELL_KEYS, calibrate_fdr_scale, _never_payload
 
     counts = np.array([[r["cells_real"], r["cells_decoy"]] for r in rows],
                       np.int64).reshape(len(rows), 1, 1, 1, 2)
@@ -4306,6 +4310,9 @@ def _calibrate_fixed(rows: Sequence[Mapping[str, Any]], chosen: Mapping[str, Any
         keys = ['never2_calls', 'opp2_N2', 'opp2_L', 'opp1_L', 'real_calls_n2']
         if chosen['ops_never_barcode_sets'] == 'n1_n2':
             keys += ['never1_calls', 'opp1_N1', 'real_calls_n1']
+        if chosen.get("ops_never_error_model", "distance_2") != "distance_2":
+            keys += [key for key in _SHELL_KEYS
+                     if chosen['ops_never_barcode_sets'] == 'n1_n2' or not key.endswith('N1')]
         never = {key: np.array([r[key] for r in rows], float).reshape(len(rows), 1, 1, 1)
                  for key in keys}
         never = _never_payload(never, never_context)
@@ -4315,7 +4322,8 @@ def _calibrate_fixed(rows: Sequence[Mapping[str, Any]], chosen: Mapping[str, Any
         fdr_max=chosen["ops_prefix_fdr_target_pct"],
         tune_fraction=float(settings.get("ops_decode_auto_tune_fraction") or 0.5),
         seed=int(settings.get("ops_decode_auto_seed") or 0),
-        method=chosen["ops_prefix_fdr_calibration"], never=never, **options)
+        method=chosen["ops_prefix_fdr_calibration"], never=never,
+        error_model=chosen.get("ops_never_error_model", "distance_2"), **options)
 
 
 def _well_report_949(rows: Sequence[Mapping[str, Any]], *, decoy_k: int, scale: float,
@@ -4386,7 +4394,8 @@ _ITEM_942_KEYS = ("ops_prefix_decoy_k", "ops_prefix_decoy_seed", "ops_fdr_scale"
 #: ``quality_classes.json`` while both are off, so such a run writes what it
 #: wrote before.
 _ITEM_949_KEYS = ("ops_prefix_nearmiss_decoy_k", "ops_prefix_fdr_calibration",
-                  "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets")
+                  "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
+                  "ops_never_error_model")
 
 #: The item-967 key of :func:`prefix_settings`, left out of
 #: ``quality_classes.json`` while the minority-read rule is off, so such a
