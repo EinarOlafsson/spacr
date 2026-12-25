@@ -275,7 +275,7 @@ def _segment_library(sequences: Sequence[str], seg: Mapping[str, Any]):
 
 
 def _libraries(constructs: pd.DataFrame, segments: Sequence[Mapping[str, Any]], *,
-               decoy_k: int, decoy_seed: int) -> Dict[str, Any]:
+               decoy_k: int, decoy_seed: int, decoy_rule=None) -> Dict[str, Any]:
     """Every segment's whitelist (the map segments with decoys) and its key-to-construct index."""
     from .ops_prefix import prefix_decoy_library
 
@@ -286,7 +286,7 @@ def _libraries(constructs: pd.DataFrame, segments: Sequence[Mapping[str, Any]], 
         name = seg["segment"]
         lib = _segment_library(constructs[name].tolist(), seg)
         if seg["role"] == "map" and decoy_k > 0:
-            lib = prefix_decoy_library(lib, decoy_k, decoy_seed)
+            lib = prefix_decoy_library(lib, decoy_k, decoy_seed, decoy_rule)
         libs[name] = lib
         table: Dict[str, set] = {}
         for key, construct in zip(constructs[name], constructs["construct"]):
@@ -461,7 +461,7 @@ def _combinatorial_cells(reads: pd.DataFrame, *, sort: str, min_reads: int,
 
 
 def _segment_rates(reads: pd.DataFrame, segments: Sequence[Mapping[str, Any]],
-                   decoy_k: int) -> Dict[str, Dict[str, Any]]:
+                   decoy_k: Mapping[str, float]) -> Dict[str, Dict[str, Any]]:
     """Per segment: reads matched, the mapping rate and, for map segments, the read-level decoy FDR."""
     from .ops_decode import fdr
     from .ops_prefix import DECOY_GENE
@@ -477,11 +477,11 @@ def _segment_rates(reads: pd.DataFrame, segments: Sequence[Mapping[str, Any]],
         row = {"role": seg["role"], "cycles": f"{seg['start']}-{seg['end']}",
                "reads": n, "matched": int(hit.sum()),
                "mapping_pct": 100.0 * float(hit.sum()) / n if n else 0.0}
-        if seg["role"] == "map" and decoy_k > 0 and n:
+        if decoy_k.get(name) and n:
             decoys = int((hit & (reads["gene"] == DECOY_GENE)).sum())
             real = int(hit.sum()) - decoys
             row.update({"decoy_reads": decoys, "read_decoy_fdr_pct": fdr(real, decoys,
-                                                                        decoy_k, 1.0)})
+                                                                        decoy_k[name], 1.0)})
         out[name] = row
     return out
 
@@ -533,7 +533,11 @@ def _run_combinatorial_decode(settings: Mapping[str, Any],
     constructs = _constructs(library, segments, chosen["ops_library_gene_col"])
     decoy_k = chosen["ops_prefix_decoy_k"]
     built = _libraries(constructs, segments, decoy_k=decoy_k,
-                       decoy_seed=chosen["ops_prefix_decoy_seed"])
+                       decoy_seed=chosen["ops_prefix_decoy_seed"],
+                       decoy_rule=chosen.get("ops_decoy_rule"))
+    counted = {seg["segment"]: built["libs"][seg["segment"]].summary.get("decoy_multiplicity", decoy_k)
+               for seg in segments if seg["role"] == "map"} if decoy_k > 0 else {}
+    counted_k = sum(counted.values()) / len(counted) if counted else decoy_k
     shuffled = [_libraries(_shuffled_constructs(constructs, segments,
                                                 chosen["ops_control_seed"] + s),
                            segments, decoy_k=0, decoy_seed=0)
@@ -623,12 +627,12 @@ def _run_combinatorial_decode(settings: Mapping[str, Any],
         wells[stem] = {
             "cells_in_labels": n_cells, "cells_called": real,
             "unique_combination_pct": 100.0 * real / max(n_cells, 1),
-            "cell_decoy_fdr_pct": fdr(real, decoys, decoy_k, 1.0) if decoy_k > 0 else None,
+            "cell_decoy_fdr_pct": fdr(real, decoys, counted_k, 1.0) if decoy_k > 0 else None,
             "recombination_pct": 100.0 * sum(r["recombined"] for r in here) / checked
             if checked else None,
             "shuffle_call_rate_pct": 100.0 * sum(r["shuffle_called"] for r in here)
             / max(n_cells, 1),
-            "segments": _segment_rates(reads_all, segments, decoy_k)}
+            "segments": _segment_rates(reads_all, segments, counted)}
     summary = pd.DataFrame(rows)
     paths["site_summary"] = os.path.join(folder, "site_summary.csv")
     write_table(summary, paths["site_summary"], canonicalise=False)

@@ -6790,7 +6790,7 @@ def _rule_a_flag(settings: Mapping[str, Any], key: str) -> bool:
 def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                           decoded, skipped_sites, placements, owner_site,
                           cycles, channels, store_reads, detector, crosstalk,
-                          channel_mode, workers, started) -> Dict[str, Any]:
+                          channel_mode, workers, started, decoys=()) -> Dict[str, Any]:
     """Store a well decoded under the item-873 rules and report it.
 
     :param db: the measurements database.
@@ -6812,6 +6812,7 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
     :param channel_mode: the channel registration.
     :param workers: how many fields decoded at once.
     :param started: when the decode started.
+    :param decoys: the decoys the fields were matched against.
     :returns: the decode report, with the FDR report under ``fdr``.
     """
     import pandas as pd
@@ -6824,7 +6825,7 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                "call_source"]
     frame = pd.DataFrame(barcode_rows(plate, well, decoded), columns=columns)
     _replace_well_rows(db, "ops_barcodes", frame, plate, well)
-    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites)
+    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites, decoys)
     calls_path = write_well_calls(db, well, decoded)
     spots = sum(r["spots"] for r in decoded)
     inside = sum(r["attributed"] + r["ambiguous"] for r in decoded)
@@ -6962,6 +6963,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
         ``threshold_choice``.
     """
     from .ops_decode import (_candidate_calls, calibrate_fdr_scale, choose_well_thresholds,
+                             decoy_multiplicity,
                              tune_thresholds, write_tuning_curve, _write_threshold_report,
                              results_folder)
 
@@ -6994,7 +6996,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
                    ("single_read_quality", auto["floors"]),
                    ("pixel_quality", auto["pixel_qualities"])])
         tune_args = dict(
-            k=int(rule_a["decoy_k"]), scale=float(rule_a["fdr_scale"]),
+            k=decoy_multiplicity(rule_a), scale=float(rule_a["fdr_scale"]),
             objective=thresholds["objective"], fdr_max=thresholds["fdr_max"],
             f_beta=thresholds["f_beta"], unreachable=thresholds["unreachable"],
             ci=thresholds["ci"], tune_fraction=thresholds["tune_fraction"],
@@ -7039,7 +7041,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
                             if fields else np.zeros((0,) + grid_shape + (2,), np.int64))
         choice = choose_well_thresholds(
             counts, nuclei, sites, auto["floors"], auto["pixel_qualities"],
-            k=int(rule_a["decoy_k"]), scale=float(rule_a["fdr_scale"]),
+            k=decoy_multiplicity(rule_a), scale=float(rule_a["fdr_scale"]),
             fdr_max=thresholds["fdr_max"], ci=thresholds["ci"],
             tune_fraction=thresholds["tune_fraction"], seed=thresholds["seed"],
             pixel_counts=pixel_counts)
@@ -7258,7 +7260,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                              "ops_decode_preset rule_a_s2 and ops_decoy_library_k above "
                              "0), or choose 'log' or 'raw'")
         if rule_a["active"] and rule == "mapped":
-            from .ops_sbs import decoy_library
+            from .ops_decode import rule_decoys
 
             rule_a.update({
                 "threshold": threshold, "footprint": footprint,
@@ -7269,7 +7271,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 "features": rule_a["features"],
             })
             if rule_a["decoy_k"] > 0:
-                decoys = decoy_library(library, k=rule_a["decoy_k"], seed=rule_a["decoy_seed"])
+                decoys = rule_decoys(rule_a, library)
             if thresholds["mode"] == "auto" or (thresholds.get("fdr_calibration", "none").startswith("never")
                                                   and not thresholds.get("no_decoys")):
                 if not decoys:
@@ -7280,13 +7282,15 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                                   "pixel_qualities": thresholds["pixel_qualities"],
                                   "spot_thresholds": thresholds["spot_thresholds"]}
                 if thresholds.get("fdr_calibration", "none").startswith("never"):
-                    from .ops_decode import _never_settings
+                    from .ops_decode import _never_settings, decoy_rule
 
+                    left_out = decoy_rule(settings)
                     control_settings = _never_settings(settings)
                     rule_a["auto"]["never"] = {
                         "k": control_settings["ops_never_barcode_k"],
                         "seed": control_settings["ops_never_barcode_seed"],
-                        "sets": control_settings["ops_never_barcode_sets"]}
+                        "sets": control_settings["ops_never_barcode_sets"],
+                        **({"rule": left_out} if left_out.filters else {})}
                 if thresholds.get("fdr_calibration") in ("shuffle", "never+shuffle"):
                     from .ops_decode import SHUFFLE_SEEDS
 
@@ -7460,7 +7464,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         report = _decode_rule_a_report(
             db, plate, well, settings, rule_a, tasks, results, decoded,
             skipped_sites, placements, owner_site, cycles, channels,
-            store_reads, detector, crosstalk, channel_mode, workers, started)
+            store_reads, detector, crosstalk, channel_mode, workers, started, decoys)
         if sbs_report is not None:
             report["sbs_cells"] = sbs_report
         if revote:

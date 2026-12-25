@@ -46,10 +46,11 @@ from __future__ import annotations
 
 import math
 from functools import lru_cache
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .ops_settings import OPS_DEFAULTS
 from .point_ownership import OUTSIDE_EVERY_CELL
 
 #: The four bases, in the channel order the stack is expected to carry.
@@ -833,6 +834,139 @@ def decoy_library(library: Sequence[str], k: int = 4,
     return out
 
 
+#: The SpCas9 guide scaffolds in common use, from the first base after the
+#: spacer: the original one (lentiGuide-Puro, lentiCRISPR), the F+E one with the
+#: longer hairpin of Chen et al. 2013, and the one of Dang et al. 2015 whose
+#: fourth T is a C (``ops_guide_scaffolds``, item 1267).
+GUIDE_SCAFFOLDS = tuple(OPS_DEFAULTS["ops_guide_scaffolds"])
+
+#: The end of the human U6 promoter, up to the base before the spacer
+#: (``ops_guide_upstream``, item 1267).
+GUIDE_UPSTREAM = str(OPS_DEFAULTS["ops_guide_upstream"])
+
+
+class DecoyRule(NamedTuple):
+    """Which decoys and never-barcode controls are not used, and what k counts (item 1267).
+
+    A barcode is left out when it is, or is one substitution from, a stretch of
+    ``upstream`` joined to one of ``scaffolds``, or when it holds one letter more
+    than ``max_run`` times in a row.
+
+    :param scaffolds: the constant sequences after the spacer; empty for none.
+    :param upstream: the vector sequence before the spacer; empty for none.
+    :param max_run: the longest run of one letter allowed; 0 allows any.
+    :param multiplicity: ``'built'`` counts the decoys that were built per
+        guide, ``'asked'`` takes the number asked for.
+    """
+
+    scaffolds: Tuple[str, ...] = GUIDE_SCAFFOLDS
+    upstream: str = GUIDE_UPSTREAM
+    max_run: int = OPS_DEFAULTS["ops_decoy_max_run"]
+    multiplicity: str = OPS_DEFAULTS["ops_decoy_multiplicity"]
+
+    @property
+    def filters(self) -> bool:
+        """Whether the rule leaves any barcode out."""
+        return bool(self.scaffolds or self.upstream or self.max_run > 0)
+
+
+#: The rule of a run made before item 1267: no decoy is left out, k is the number asked for.
+NO_DECOY_RULE = DecoyRule((), "", 0, "asked")
+
+
+@lru_cache(maxsize=16)
+def _constant_barcodes(scaffolds: Tuple[str, ...], upstream: str,
+                       positions: Tuple[int, ...]) -> frozenset:
+    """Every barcode a read of the constant sequence can give, with up to one substitution.
+
+    :param scaffolds: the sequences after the spacer.
+    :param upstream: the sequence before the spacer.
+    :param positions: the cycles a barcode is read from, counted from 0.
+    :returns: the barcodes, one letter per position.
+    """
+    out = set()
+    span = positions[-1] + 1
+    for scaffold in scaffolds or ("",):
+        text = upstream + scaffold
+        for start in range(len(text) - span + 1):
+            entry = "".join(text[start + p] for p in positions)
+            out.add(entry)
+            out.update(entry[:i] + base + entry[i + 1:]
+                       for i in range(len(entry)) for base in "ACGT")
+    return frozenset(out)
+
+
+def barcodes_left_out(barcodes: Sequence[str], rule: DecoyRule,
+                      positions: Optional[Sequence[int]] = None) -> List[str]:
+    """The barcodes a :class:`DecoyRule` leaves out, in the order given (item 1267).
+
+    The rule reads the sequence only, never a call count: leaving a decoy out
+    because it was called often would make the false-call rate too low.
+
+    :param barcodes: decoys or never-barcode controls.
+    :param rule: the rule.
+    :param positions: the cycles the barcodes are read from, in order, when a
+        cycle is skipped; None for consecutive cycles.
+    :returns: the barcodes left out.
+    """
+    if not rule.filters:
+        return []
+    first = min(positions) if positions else 0
+    kept = tuple(int(p) - int(first) for p in positions) if positions else None
+    out = []
+    for entry in barcodes:
+        constant = _constant_barcodes(rule.scaffolds, rule.upstream,
+                                      kept or tuple(range(len(entry))))
+        if entry in constant or (rule.max_run > 0 and any(
+                base * (rule.max_run + 1) in entry for base in "ACGT")):
+            out.append(entry)
+    return out
+
+
+def decoys_per_guide(asked: int, built: int, used: int, guides: int, multiplicity: str):
+    """The decoy multiplicity k of the false-call rate (items 1267 and 1268).
+
+    :param asked: decoys asked for per guide.
+    :param built: decoys that could be built.
+    :param used: decoys left after the :class:`DecoyRule`.
+    :param guides: guides, or prefixes, they were built for.
+    :param multiplicity: ``'built'`` or ``'asked'`` (:class:`DecoyRule`).
+    :returns: ``used / guides`` under ``'built'`` and ``asked * used / built``
+        under ``'asked'``; ``asked`` itself when every decoy asked for was
+        built and used.
+    """
+    if not built or not guides:
+        return asked
+    if used == built and (multiplicity == "asked" or built == asked * guides):
+        return asked
+    return used / guides if multiplicity == "built" else asked * used / built
+
+
+def matched_decoys(library: Sequence[str], k: int, seed: int, rule: DecoyRule,
+                   positions: Optional[Sequence[int]] = None):
+    """The decoys a decode matches, the ones left out and the multiplicity k (item 1267).
+
+    :param library: the guide barcodes.
+    :param k: decoys asked for per guide.
+    :param seed: the seed of :func:`decoy_library`, which draws them.
+    :param rule: which decoys are left out and what k counts.
+    :param positions: see :func:`barcodes_left_out`.
+    :returns: ``(decoys, left_out, multiplicity)``; the decoys keep the order
+        of :func:`decoy_library`, so under :data:`NO_DECOY_RULE` they are its
+        result and the multiplicity is ``k``.
+    :raises ValueError: when the rule leaves out every decoy built.
+    """
+    built = decoy_library(library, k=k, seed=seed)
+    left_out = barcodes_left_out(built, rule, positions)
+    dropped = set(left_out)
+    used = [entry for entry in built if entry not in dropped] if dropped else built
+    if built and not used:
+        raise ValueError("ops_decoy_max_run and ops_guide_scaffolds leave out every decoy "
+                         f"({len(built)} built); raise ops_decoy_max_run or shorten the scaffolds")
+    return used, left_out, decoys_per_guide(
+        k, len(built), len(used), len({str(entry) for entry in library}), rule.multiplicity)
+
+
 def _packed_letters(entries: Sequence[str], letters: np.ndarray) -> np.ndarray:
     """Equal-length strings as the integer columns a deletion signature is built from.
 
@@ -907,7 +1041,7 @@ def _barcode_distance_profiles(guides: Tuple[str, ...], barcodes: Tuple[str, ...
 
 
 @lru_cache(maxsize=8)
-def _never_barcodes_cached(guides, distance, k, seed, excluded):
+def _never_barcodes_cached(guides, distance, k, seed, excluded, rule=NO_DECOY_RULE, positions=None):
     """Generate and profile immutable controls in per-guide reference acceptance order.
 
     :param guides: sorted unique real guide strings.
@@ -915,6 +1049,8 @@ def _never_barcodes_cached(guides, distance, k, seed, excluded):
     :param k: maximum accepted controls per guide.
     :param seed: the shared NumPy generator seed.
     :param excluded: previously occupied control strings.
+    :param rule: the :class:`DecoyRule`; its barcodes are dropped after the draw.
+    :param positions: see :func:`barcodes_left_out`.
     :returns: cached control strings and exact per-guide opportunity arrays.
     """
     known, guide_mask, _ = _library_index(guides)
@@ -957,13 +1093,15 @@ def _never_barcodes_cached(guides, distance, k, seed, excluded):
             if distance == 1:
                 used_positions.add(changed[0])
             accepted += 1
-    barcodes = tuple(output)
-    return {'barcodes': barcodes, 'guides': guides, 'distance': distance, 'k': k, 'seed': seed,
+    left_out = set(barcodes_left_out(output, rule, positions))
+    barcodes = tuple(entry for entry in output if entry not in left_out)
+    return {'barcodes': barcodes, 'left_out': len(left_out), 'guides': guides, 'distance': distance, 'k': k, 'seed': seed,
             'm_d': _barcode_distance_profiles(guides, tuple(sorted(barcodes))),
             'library_m_d': _barcode_distance_profiles(guides, guides)}
 
 
-def never_barcodes(library, *, distance, k=4, seed=1, exclude=()):
+def never_barcodes(library, *, distance, k=4, seed=1, exclude=(), rule=NO_DECOY_RULE,
+                   positions=None):
     """Substitution-built barcodes that no cell in the guide library should carry.
 
     Distance-one controls have exactly one nearest guide and use a different
@@ -981,7 +1119,13 @@ def never_barcodes(library, *, distance, k=4, seed=1, exclude=()):
     :param k: maximum controls per guide, default 4; zero gives an empty set.
     :param seed: nonnegative generator seed, default 1.
     :param exclude: controls already taken, such as matched decoys or N1.
-    :returns: dict with ``barcodes`` in acceptance order, sorted ``guides``,
+    :param rule: the :class:`DecoyRule` of the run; controls near the guide
+        scaffold or with a long run of one letter are dropped after the draw.
+        The default drops none.
+    :param positions: the cycles the barcodes are read from
+        (:func:`barcodes_left_out`).
+    :returns: dict with ``barcodes`` in acceptance order, ``left_out`` (the
+        number dropped by ``rule``), sorted ``guides``,
         ``distance``, ``k``, ``seed``, and read-only int64 ``m_d`` and
         ``library_m_d`` arrays. Both arrays have shape ``(guides, 3)``;
         columns count control or other-library barcodes at distances 1–3.
@@ -1001,7 +1145,8 @@ def never_barcodes(library, *, distance, k=4, seed=1, exclude=()):
     excluded = tuple(sorted(set(str(entry) for entry in exclude)))
     if any(not entry or set(entry) - _ACGT for entry in (*guides, *excluded)):
         raise ValueError(tr('Never-barcode libraries must contain nonempty DNA strings using A, C, G and T.'))
-    return dict(_never_barcodes_cached(guides, int(distance), int(k), int(seed), excluded))
+    return dict(_never_barcodes_cached(guides, int(distance), int(k), int(seed), excluded, rule,
+                                       None if positions is None else tuple(positions)))
 
 
 #: The letters of a read the one-mismatch lookup of :class:`LibraryMatcher` covers.

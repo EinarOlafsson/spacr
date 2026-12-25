@@ -362,6 +362,13 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_pixel_quality": 0.1,
     "ops_decoy_library_k": 4,
     "ops_decoy_seed": 1,
+    "ops_guide_scaffolds": [
+        "GTTTTAGAGCTAGAAATAGCAAGTTAAAATAAGGCTAGTCCGTTATCAACTTGAAAAAGTGGCACCGAGTCGGTGC",
+        "GTTTAAGAGCTATGCTGGAAACAGCATAGCAAGTTTAAATAAGGCTAGTCCGTTATCAACTTGAAAAAGTGGCACCGAGTCGGTGC",
+        "GTTTCAGAGCTATGCTGGAAACAGCATAGCAAGTTGAAATAAGGCTAGTCCGTTATCAACTTGAAAAAGTGGCACCGAGTCGGTGC"],
+    "ops_guide_upstream": "GGCTTTATATATCTTGTGGAAAGGACGAAACACCG",
+    "ops_decoy_max_run": 4,
+    "ops_decoy_multiplicity": "built",
     "ops_decoys_declared_off": False,
     "ops_fdr_scale": "auto",
     "ops_decode_threshold_mode": "auto",
@@ -1135,6 +1142,10 @@ OPS_TYPES: Dict[str, object] = {
     "ops_pixel_quality": (float, int),
     "ops_decoy_library_k": int,
     "ops_decoy_seed": int,
+    "ops_guide_scaffolds": (list, str, type(None)),
+    "ops_guide_upstream": str,
+    "ops_decoy_max_run": int,
+    "ops_decoy_multiplicity": str,
     "ops_decoys_declared_off": bool,
     "ops_fdr_scale": (str, float, int),
     "ops_decode_threshold_mode": str,
@@ -1675,6 +1686,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Decoys & auto thresholds": [
         "ops_decoy_library_k", "ops_decoy_seed", "ops_decoys_declared_off",
+        "ops_guide_scaffolds", "ops_guide_upstream", "ops_decoy_max_run",
+        "ops_decoy_multiplicity",
         "ops_fdr_scale",
         "ops_decode_threshold_mode",
         "ops_decode_fdr_max", "ops_decode_fdr_per_source",
@@ -4971,6 +4984,38 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "decode (ops_prefix_decoy_k). The same seed draws the same decoys. "
         "ops_prefix_decoy_seed is the older name of this setting. Before "
         "schema 1178 the barcode decode always used seed 1. Default 1.",
+    "ops_guide_scaffolds":
+        "(list) - The constant sequences that follow the spacer in the guide "
+        "construct, as DNA read from the first base after the spacer. A decoy "
+        "barcode, near-miss decoy or never-barcode control is not used when it "
+        "is one substitution or less from any stretch of ops_guide_upstream "
+        "joined to one of these sequences: reads that miss the spacer are "
+        "called as such a decoy, and the reported false-call rate is then too "
+        "high. An empty list compares with ops_guide_upstream only. Default: "
+        "the original SpCas9 scaffold and two scaffolds with the longer hairpin "
+        "(GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema "
+        "1267 replay an empty list. Item 1267.",
+    "ops_guide_upstream":
+        "(str) - The vector sequence that ends at the base before the spacer, as "
+        "DNA. It is compared with the decoys as ops_guide_scaffolds is. Empty "
+        "compares with the scaffolds only. Default: the last 35 bases of the "
+        "human U6 promoter. Settings files saved before schema 1267 replay an "
+        "empty value. Item 1267.",
+    "ops_decoy_max_run":
+        "(int) - The longest run of one letter a decoy barcode, near-miss decoy "
+        "or never-barcode control may hold. Cycles without signal are read as "
+        "one letter, so a decoy with a longer run collects calls from them. 0 "
+        "allows any run. Default 4. Settings files saved before schema 1267 "
+        "replay 0. Item 1267.",
+    "ops_decoy_multiplicity":
+        "(str) - The k of the false-call rate, 100 x decoy calls / (k x real "
+        "calls). 'built' counts the decoys used per guide: those that could be "
+        "built, without the ones ops_guide_scaffolds, ops_guide_upstream and "
+        "ops_decoy_max_run leave out. 'asked' takes ops_decoy_library_k or "
+        "ops_prefix_decoy_k, reduced by the share left out. The two differ when "
+        "the library is dense: of 314,084 decoys asked for at 10 bases, 47,932 "
+        "could be built. Default 'built'. Settings files saved before schema "
+        "1267 replay 'asked'. Item 1267.",
     "ops_decoys_declared_off":
         "(bool) - Allow a decode with ops_decoy_library_k 0. Without decoys "
         "the false-call rate (FDR) of the calls cannot be measured, so the "

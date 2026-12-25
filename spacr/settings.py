@@ -2736,7 +2736,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1184
+SETTINGS_SCHEMA_VERSION = 1267
 SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
@@ -2863,6 +2863,8 @@ DEFAULT_CHANGES = {
     1182: {'ops_flatfield_final_map': 'sample'},
     1183: {'ops_ph_segment_overlap': False},
     1184: {'extra_nuclei': 'drop'},
+    1267: {'ops_guide_scaffolds': [], 'ops_guide_upstream': '', 'ops_decoy_max_run': 0,
+           'ops_decoy_multiplicity': 'asked'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3640,6 +3642,15 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1267 is item 1267: decoys and never-barcode controls within one
+    substitution of the guide scaffold or of the vector before the spacer, or
+    with more than 4 equal letters in a row, are not used
+    (``ops_guide_scaffolds``, ``ops_guide_upstream``, ``ops_decoy_max_run``),
+    and the k of the false-call rate counts the decoys used
+    (``ops_decoy_multiplicity`` ``'built'``). The rate changes, and the calls
+    where the thresholds are chosen from decoys. Files stamped before get empty
+    sequences, 0 and ``'asked'``: the decoys and the k they ran with.
 
     Version 1184 is item 1214 (G8 in Measure): ``extra_nuclei`` is now
     ``'drop_exclude'``, the OPS rule. A cell with several nuclei keeps one
