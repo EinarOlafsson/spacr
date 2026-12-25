@@ -22249,7 +22249,7 @@ Read by ``_watch_folder_and_analyse``, ``preprocess_generate_masks``, ``illumina
 illumination_dark
 -----------------
 
-Camera dark offset in raw counts, subtracted before the gain is applied. The offset cannot be estimated from the images, and an estimated value can subtract genuine background signal; set it only from a dark-frame measurement. Default 0.0.
+Camera dark offset in raw counts, subtracted before the flat field divides the pixels and added back after it. The offset cannot be estimated from the images, and an estimated value can subtract genuine background signal; set it only from a dark-frame measurement. Default 0.0.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
