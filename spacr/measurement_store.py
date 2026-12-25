@@ -64,6 +64,7 @@ UPSERT_KEYS: Dict[str, tuple] = {
     'intensity_rescale': ('prcf',),
     'confluency': ('prcf',),
     'object_counts': ('file_name', 'count_type'),
+    'measure_fields': ('stem',),
 }
 
 #: Tables replaced whole by each write.
@@ -862,6 +863,55 @@ def _field_order(stem: str):
         return (1 << 62, -1, stem)
 
 
+def _field_tables() -> frozenset:
+    """The tables Measure appends per field: a field's rows, not one row per key."""
+    from .measure import VACUOLE_TABLES
+    from .resume import MEASURE_OWNED_TABLES
+
+    return (MEASURE_OWNED_TABLES | set(VACUOLE_TABLES)) - set(UPSERT_KEYS)
+
+
+def _without_fields(data, table: str, stems: Sequence[str]):
+    """An Arrow table's rows without those of the fields ``stems``.
+
+    Rows are matched by ``file_name``, which is the field's stem in every
+    object table, and in ``png_list``, whose ``file_name`` is the crop's, by
+    the field's key columns.
+
+    :param data: registered rows of ``table``.
+    :param table: the table name.
+    :param stems: the fields written again.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    names = set(data.column_names)
+    if table != 'png_list':
+        if 'file_name' not in names:
+            return data
+        again = pc.is_in(data.column('file_name').cast(pa.string()),
+                         value_set=pa.array(sorted(stems), pa.string()))
+        return data.filter(pc.invert(again))
+    from . import schema
+
+    keys = list(schema.FIELD_KEY_COLUMNS)
+    if not set(keys) <= names:
+        return data
+    timed = 'timeID' in names
+    fields = set()
+    for stem in stems:
+        try:
+            field = schema.parse_field_stem(stem, timelapse=timed)
+        except ValueError:
+            continue
+        fields.add(tuple(_text(getattr(field, key))
+                         for key in keys + ['timeID'] * timed))
+    columns = [[_text(v) for v in data.column(key).to_pylist()]
+               for key in keys + ['timeID'] * timed]
+    return data.filter(pa.array([row not in fields for row in zip(*columns)],
+                                pa.bool_()))
+
+
 def compact(db_path: Any, *, run_id: Optional[str] = None,
             settings: Optional[Mapping[str, Any]] = None,
             channels: Sequence[str] = ()) -> Dict[str, Any]:
@@ -900,12 +950,17 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
                 continue
             table, stem = name.split('~', 1)
             grouped.setdefault(table, []).append(stem)
+        nulled: set = set()
+        again = sorted({stem for stems in grouped.values() for stem in stems})
         if FIELDS_TABLE in opened.tables():
             marks = opened.query(table=FIELDS_TABLE).drop(
                 columns=['plate', 'well'], errors='ignore')
-            write_rows(project, FIELDS_TABLE, marks, run_id=run_id,
-                       register=False)
+            again = sorted({*again, *marks['stem'].astype(str)})
+            _write_rows(project, FIELDS_TABLE, marks, run_id=run_id,
+                        narrow=False, nulled=nulled)
             report['tables'][FIELDS_TABLE] = int(len(marks))
+        for table in sorted(_field_tables() & set(tables(db_path))):
+            grouped.setdefault(table, [])
         for table in sorted(grouped):
             stems = sorted(grouped[table], key=_field_order)
             wells: Dict[tuple, List[Any]] = {}
@@ -927,20 +982,34 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
             if table in UPSERT_KEYS or table in REPLACE_TABLES:
                 frame = pd.concat([store._exact_pandas(b) for items in wells.values()
                                    for b in items], ignore_index=True, sort=False)
-                write_rows(project, table, frame, run_id=run_id,
-                           register=False)
+                _write_rows(project, table, frame, run_id=run_id,
+                            narrow=False, nulled=nulled)
                 report['tables'][table] = int(len(frame))
                 continue
             old = _existing_wells(project, table)
+            replaced, emptied = False, []
             for key, data in old.items():
-                wells.setdefault(key, []).insert(0, data)
+                kept = (_without_fields(data, table, again)
+                        if table in _field_tables() else data)
+                replaced = replaced or kept.num_rows < data.num_rows
+                if kept.num_rows:
+                    wells.setdefault(key, []).insert(0, kept)
+                elif key not in wells:
+                    emptied.append(key)
+                if kept.num_rows < data.num_rows:
+                    nulled.update(data.column_names)
+            if not stems and not replaced:
+                continue
+            for plate, well in emptied:
+                store._drop_tables(project, [table], plate=plate, wells=[well])
             report['tables'][table] = rewrite_table(
                 project, table, wells, run_id=run_id, narrow=True,
                 channels=channels, register=False, sort=False)
     run = None
     if run_id is not None:
         run = {'run_id': run_id, 'settings': dict(settings or {})}
-    report['registered'] = store.register(project, run=run)
+    report['registered'] = store.register(
+        project, run=run, allow_nulled=tuple(sorted(nulled)))
     discard_spool(db_path)
     return report
 
