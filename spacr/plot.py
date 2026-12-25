@@ -6939,7 +6939,7 @@ def _rows_in_order(df, grouping_column, order):
     if not order:
         return df
     named = df[grouping_column].isin(list(order))
-    if not named.all():
+    if named.any() and not named.all():
         print(f"{int((~named).sum())} of {len(df)} rows belong to a "
               f"{grouping_column!r} group that the order does not name; they "
               f"are neither drawn nor tested.")
