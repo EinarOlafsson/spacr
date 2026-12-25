@@ -1,0 +1,30 @@
+================================================================================
+1270 TEXTS SAY WHO MADE THE LABELS
+================================================================================
+
+Lifecycle: new
+Status:    built on branch labels-provenance-1663 (train 1663); not landed.
+Requested: 2026-12-25, for release 1.6.0.2
+Owner:     WS "spacr work"
+
+WHAT WAS WRONG
+  - Tooltips and notes called labels "hand labels" that AI agents made.
+
+RECORD
+  - Nucleus-fragment pairs, LaC024A A1, 48 fields: commit 1d8a8e6341
+    ("agent-proposed labels pending review"). Number of labelled pairs: no record.
+  - 1,489 mitotic labels, Funk plate A: AI agents, classes compared with a person
+    on 98 cells; the agreement was below the limit set before (kappa 0.762,
+    limit 0.8; paper repository, cell-cycle validation report of 2026-11-19).
+  - 300 live/dead calls, item 540: AI agent, no review by a person.
+
+CHANGED
+  - Six setting tooltips (nucleus_fragment_min_solidity, _min_contact_px,
+    _max_area_rel and their ops_ph_ twins), their generated pages, the full notes
+    of 1.6.0.0 with a correction line, item 540, proposals/READINESS.md.
+  - No default and no behaviour changed.
+
+OPEN
+  - Translation of the six tooltips into nine languages.
+  - Sentences whose record does not name who made the labels, and the model cards
+    ("hand-curated", "curated ground truth"): listed in the train 1663 report.
