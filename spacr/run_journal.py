@@ -819,6 +819,7 @@ class Run:
     diameters: Dict[str, str] = field(default_factory=dict, init=False)
     tile_batches: Dict[str, Any] = field(default_factory=dict, init=False)
     left_out_fields: List[Dict[str, Any]] = field(default_factory=list, init=False)
+    recorded_outputs: Dict[str, Any] = field(default_factory=dict, init=False)
     _diameter_estimates: Dict[str, List[float]] = field(
         default_factory=dict, init=False, repr=False,
     )
@@ -1257,6 +1258,8 @@ class Run:
             "diameters":      self.diameters,
             "tile_batches":   self.tile_batches,
             "left_out_fields": self.left_out_fields,
+            **({"recorded_outputs": self.recorded_outputs}
+               if self.recorded_outputs else {}),
             "performance":    performance,
             "n_settings":    len(self.settings),
             "traceback":     self.error_traceback or None,
@@ -1779,6 +1782,46 @@ def note_left_out_field(record: Mapping[str, Any], run: Optional["Run"] = None) 
             run.left_out_fields.append(entry)
     except Exception:
         LOG.debug("could not note a left-out field", exc_info=True)
+
+
+def _record_run_output(key: str, value: Any) -> None:
+    """Note on the open run a value the run computed, outside its settings.
+
+    Written into ``manifest.json`` under ``recorded_outputs`` (item 1238).
+    The settings record holds only what the user chose, so a re-run with
+    the same settings is not a settings change. Without an open run this
+    does nothing.
+
+    :param key: the name of the recorded output, e.g.
+        ``'ops_read_neighbour_discount_applied'``.
+    :param value: its JSON-serialisable value.
+    """
+    run = current_run()
+    if run is not None and run._settings_owner_pid == os.getpid():
+        if run.recorded_outputs.get(str(key)) == value:
+            return
+        run.recorded_outputs[str(key)] = value
+        run._write_manifest()
+
+
+def recorded_output(key: str, settings: Optional[Mapping[str, Any]] = None,
+                    default: Any = None) -> Any:
+    """A recorded output of the open run, else the old settings key, else ``default``.
+
+    Runs before item 1238 wrote recorded outputs into the settings record
+    under the same name; those settings keep working here.
+
+    :param key: the name of the recorded output.
+    :param settings: a settings mapping that may carry the old key.
+    :param default: returned when neither holds the key.
+    :returns: the value.
+    """
+    run = current_run()
+    if run is not None and key in run.recorded_outputs:
+        return run.recorded_outputs[key]
+    if settings is not None and key in settings:
+        return settings[key]
+    return default
 
 
 def current_run() -> Optional["Run"]:

@@ -1,7 +1,7 @@
 1238 — SMALL OPS ITEMS A (1.6.0.2, train 1625): RESCUED-CELL CHECK, CROPS --REBUILD, SEAL MEMORY PEAK, RECORDED OUTPUTS OUT OF SETTINGS
 =====================================================================================================
 Lifecycle: new
-Status: in progress
+Status: done
 
 Request (WS_QUEUE 2026-12-24): four open 1.6.0.2 items. Funk and PERISCOPE output values must not change.
 1. tools/check_rescued_measured.py counted only owner cells that merge links; a cell absent from merge was reported as 0 (CP186F/G).
@@ -16,3 +16,4 @@ Decisions:
 2026-12-25 item 1 landed with tests/test_check_rescued_measured_tool.py.
 2026-12-25 item 2: spacr crops --rebuild reports chosen cells whose field has no stored image or mask (uncut_cells/uncut_fields, exit 1); tests/test_crops_rebuild_1238.py. A rebuild over an intact store and over a real v2 plate (reference CP257K copy, 29,150 crops) was already correct.
 2026-12-25 item 3: store_seal fills each native table part by part (first part CREATE TABLE AS with the united columns and a filename filter, later parts INSERT BY NAME, each part checked EXCEPT ALL both ways before the next) instead of one sorted CREATE TABLE AS plus whole-table EXCEPT ALL. Synthetic store (6 wells x 300,000 rows x 60 float32 columns, 2 tables): peak RSS 3.65 GB before, 1.85 GB after, sealed content md5 identical. DuckDB 2.0.0 loses rows inserted into a table created empty (LIMIT 0) in the same transaction, hence the first-part CREATE. tests/test_store_seal_streaming_1238.py.
+2026-12-25 item 4: decode no longer writes ops_read_neighbour_discount_applied into the settings dict or the run settings; run_journal._record_run_output stores it in manifest.json under recorded_outputs (key absent when nothing was recorded), and run_journal.recorded_output reads it, falling back to the old settings key so earlier settings files and runs still read. The key stays in RECORD_ONLY_SETTINGS. OPS v2 fixture (run_ops through ph_crops, sealed): sha256 of every parquet, zarr and sealed table identical before and after items 1-4; only timings and tmp paths differ in run reports.

@@ -307,7 +307,7 @@ def _neighbour_discount_state(settings, path, applied, *, discount, method=None,
     mapping preserves notice deduplication during direct cache replays.
     """
     from .qt.i18n import tr
-    from .run_journal import current_run, _publish_resolved_settings
+    from .run_journal import current_run, _record_run_output
 
     context = _neighbour_discount_context(settings)
     paths = context['paths']
@@ -318,8 +318,6 @@ def _neighbour_discount_state(settings, path, applied, *, discount, method=None,
     paths[path] = bool(paths.get(path, True) and applied)
     if isinstance(state, dict):
         state.update(paths)
-    if isinstance(settings, dict):
-        settings['ops_read_neighbour_discount_applied'] = paths
     run = current_run()
     seen = path in context['notices'] or (run is None and settings is None and previous is False)
     if (method is not None and not applied and not seen
@@ -331,11 +329,11 @@ def _neighbour_discount_state(settings, path, applied, *, discount, method=None,
         (report or print)(message)
         context['notices'].append(path)
     if run is not None and run._settings_owner_pid == os.getpid():
-        recorded = run.settings.get('ops_read_neighbour_discount_applied')
+        recorded = run.recorded_outputs.get('ops_read_neighbour_discount_applied')
         recorded = dict(recorded) if isinstance(recorded, dict) else {}
         for key, value in paths.items():
             recorded[key] = bool(recorded.get(key, True) and value)
-        _publish_resolved_settings({'ops_read_neighbour_discount_applied': recorded})
+        _record_run_output('ops_read_neighbour_discount_applied', recorded)
     return paths
 
 

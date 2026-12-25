@@ -213,8 +213,18 @@ def test_application_flags_are_published_to_the_existing_run_journal(tmp_path, m
                 **NO_RULES}
     D.decode_rule(settings)
     D.decode_rule(dict(settings))
-    saved = json.loads((tmp_path / 'settings.json').read_text())
-    assert saved['ops_read_neighbour_discount_applied']['full_barcode'] is False
+    assert run.settings == {'ops_read_neighbour_discount': 0.25}
+    assert 'ops_read_neighbour_discount_applied' not in settings
+    saved = {}
+    manifest = json.loads((tmp_path / 'manifest.json').read_text())
+    assert manifest['recorded_outputs']['ops_read_neighbour_discount_applied'][
+        'full_barcode'] is False
+    assert J.recorded_output('ops_read_neighbour_discount_applied', saved) == {
+        'full_barcode': False}
+    monkeypatch.setattr(J._RUN_LOCAL, 'active', None, raising=False)
+    old = {'ops_read_neighbour_discount_applied': {'full_barcode': True}}
+    assert J.recorded_output('ops_read_neighbour_discount_applied', old) == {
+        'full_barcode': True}
     assert capsys.readouterr().out.count('reads are not discounted') == 1
 
 
@@ -342,7 +352,8 @@ def test_combinatorial_early_return_records_default_as_unapplied_once(tmp_path, 
                 'ops_barcode_layout_file': str(tmp_path / 'segments.csv')}
     assert P.run_prefix_decode(settings, report=messages.append) is sentinel
     assert P.run_prefix_decode(settings, report=messages.append) is sentinel
-    assert settings['ops_read_neighbour_discount_applied'] == {'prefix_combinatorial': False}
+    assert 'ops_read_neighbour_discount_applied' not in settings
+    assert settings['_meta_neighbour_discount']['paths'] == {'prefix_combinatorial': False}
     assert len(messages) == 1 and 'combinatorial' in messages[0]
     off = {**settings, 'ops_read_neighbour_discount': 1.0}
     assert P.run_prefix_decode(off, report=messages.append) is sentinel
