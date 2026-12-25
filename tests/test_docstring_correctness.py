@@ -4257,7 +4257,10 @@ def _validated_733_easy_mode_callables(callables):
             for key, body in entries.items()} == expected_docs
     from tests.test_documentation_i18n import _current_733_easy_mode_api
     entries = _current_733_easy_mode_api(entries)
-    body_hashes = {**body_hashes, "get_easy_mode": "c02928d290dd9cfcaeff246064cf63466c03f84b3f13771eb33d2154779515d1"}
+    body_hashes = {**body_hashes, "get_easy_mode": "c83cc2c352503b7b7dcc1c09a8ca80541e259943a9012d393ba632d71fec39bd",
+                   "set_easy_mode": "e58c92b2de27396c28ab2af6e5f5370c21da296aede0eb8834120e0c00394723",
+                   "get_easy_mode_dock": "6996d843fbc2ccc2bc58c6ce3d0506472137230b89f8c5048d4fdce36b87cb4b",
+                   "set_easy_mode_dock": "753b88ce2b9e15455d79ddc9472a272e1a99fdb725b30f52da17412bc303f7c8"}
     tree = ast.parse((root / "spacr/qt/preferences.py").read_text(encoding="utf-8"))
     declarations = {node.name: node for node in tree.body
                     if isinstance(node, ast.FunctionDef) and node.name in body_hashes}

@@ -375,6 +375,30 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     # closes after a ``with`` block.
     assert {"spacr.store.EditJournal.__enter__",
             "spacr.store.EditJournal.__exit__"} <= dunders
+    # 233 -> 250 (+17, none removed) since 2026-11-25: documented special
+    # members of new classes, named here and taken out so the count and the
+    # historical digests below still describe the surface before them.
+    dunders_since_2026_11_25 = {
+        "spacr.architecture_training.CropPoolArray.__getitem__",
+        "spacr.architecture_training.CropPoolArray.__len__",
+        "spacr.crop_store.CropGeometry.__post_init__",
+        "spacr.crops.CropView.__post_init__",
+        "spacr.embedder.EmbedderChoice.__post_init__",
+        "spacr.embedder.InputPolicy.__post_init__",
+        "spacr.embedder_bench.SubsetSpec.__post_init__",
+        "spacr.image_store.LabelCache.__contains__",
+        "spacr.image_store.LabelCache.__enter__",
+        "spacr.image_store.LabelCache.__exit__",
+        "spacr.ops_field_cache.FieldCache.__enter__",
+        "spacr.ops_field_cache.FieldCache.__exit__",
+        "spacr.ops_field_cache.FieldCache.__getitem__",
+        "spacr.ops_field_cache.FieldCache.__iter__",
+        "spacr.ops_field_cache.FieldCache.__len__",
+        "spacr.raw_integrity.RawExcludedError.__reduce__",
+        "spacr.run_dashboard.server.DashboardContext.__post_init__",
+    }
+    assert dunders_since_2026_11_25 <= dunders
+    dunders = dunders - dunders_since_2026_11_25
     assert len(dunders) == 233
     # The historical digests below describe the surface without them.
     dunders = dunders - writer_exits
@@ -421,6 +445,11 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     robust_z_constants = {"spacr.batch_correction.MAD_SCALE_ROUNDED"}
     assert robust_z_constants <= assignments
     assignments = assignments - robust_z_constants
+    # 2026-11-25 (item 975): utils.CPSAM_WEIGHTS, the pinned Cellpose-SAM
+    # weights table with its docstring, is named and taken out the same way.
+    pinned_weights_constants = {"spacr.utils.CPSAM_WEIGHTS"}
+    assert pinned_weights_constants <= assignments
+    assignments = assignments - pinned_weights_constants
     # 35 -> 39 on 2026-11-05 (item 770): batch_correction's EMBEDDING_METHODS,
     # TVN_WHITENINGS, TVN_SCOPES and HARMONY_MISSING_MESSAGE.
     assert len(assignments) == 39
@@ -1631,13 +1660,15 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     # (the ten new callables, twelve with item 940 part 2's two phenotype seed readers, are in 936_940_stitch_core_api_arrivals_2026-11-13.json; nine-language records on spacr-translations translations-936-940-1113).
     # 2026-11-21 train 7: +2/-0, the nested OPS helpers
     # _ph_merged.persist and _ph_crops.ordered_results; exact prose below.
+    # _ph_crops.ordered_results was retired on 2026-12-06 (item 1187): the one
+    # public crop cutter, spacr.crops.cut_project_crops, replaced it, so only
+    # _ph_merged.persist is still documented.
     train7_nested_arrivals = {
         "spacr.ops_engine._ph_merged.persist":
             "Commit one worker payload in the parent and retain only its small report.",
-        "spacr.ops_engine._ph_crops.ordered_results":
-            "Bound native result arrays to two fields per worker.",
     }
     assert {key: docs[key] for key in train7_nested_arrivals} == train7_nested_arrivals
+    assert "spacr.ops_engine._ph_crops.ordered_results" not in docs
     expected = 13_219
     worker_arrivals = json.loads((Path(__file__).resolve().parent
         / "data/release_contracts/664_665_worker_api_arrivals_2026-10-08.json").read_text(encoding="utf-8"))
@@ -3377,7 +3408,10 @@ def test_assignment_docs_are_ast_source_text_without_show_value_artifact():
     # 51 with batch_correction.MAD_SCALE_ROUNDED (merge 9, one robust z; its
     # text is bound in tests/l3_api_hooks.py).
     assert "spacr.batch_correction.MAD_SCALE_ROUNDED" in assignment_keys
-    assert len(assignment_keys - _N696_ASSIGNMENT_ARRIVALS.keys()) == 51
+    # 52 with utils.CPSAM_WEIGHTS (item 975, 2026-11-25), the pinned
+    # Cellpose-SAM weights table and its docstring.
+    assert "spacr.utils.CPSAM_WEIGHTS" in assignment_keys
+    assert len(assignment_keys - _N696_ASSIGNMENT_ARRIVALS.keys()) == 52
     assert assignment_keys <= docs.keys()
     assert all("Show Value" not in docs[key] for key in assignment_keys)
     assert docs["spacr.batch_correction.METHODS"] == (

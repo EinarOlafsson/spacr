@@ -440,6 +440,13 @@ def _current_733_easy_mode_api(entries, docs=None):
     symbol = "spacr.qt.preferences.get_easy_mode"
     current[symbol] = "Whether the content-guided Easy mode Home is enabled (default: ``True``)."
     assert hashlib.sha256(current[symbol].encode()).hexdigest() == "463248d1e222fc2757eb571f8512d74818561c9bc8899ef3bfedb998b95b3bea"
+    styled = {key: body.replace("Easy mode", "``Easy`` mode") for key, body in current.items()}
+    assert {key: hashlib.sha256(body.encode()).hexdigest() for key, body in styled.items()} == {
+        'spacr.qt.preferences.get_easy_mode': 'bd7dbc99433fdc532ab3b68e225aeadb9e14c01c826a3427a775dfb3339fa25b',
+        'spacr.qt.preferences.get_easy_mode_dock': '7decd1f258150790f462c2368b74625c156ea278fafeb8f92fbbc957e64d27e3',
+        'spacr.qt.preferences.set_easy_mode': '093c700860b32dffefdab774a60731447fde34657b024e3beb1c878752aa6541',
+        'spacr.qt.preferences.set_easy_mode_dock': '265d784cefb7cec06678b860149f08582c281a73f965711bb07029e697c31d0e'}
+    current = styled
     if docs is not None:
         assert {key: docs[key] for key in current} == current
     return current
@@ -455,7 +462,7 @@ def test_navigator_default_revision_preserves_the_historical_api_pin(mutation):
     dock = "spacr.qt.preferences.get_easy_mode_dock"
     assert entries == historical
     assert "``False``" in entries[getter] and "``True``" in current[getter]
-    assert all(current[key] == entries[key] for key in entries if key != getter)
+    assert all(current[key] == entries[key].replace('Easy mode', '``Easy`` mode') for key in entries if key != getter)
     if mutation == "historical_getter":
         entries[getter] = current[getter]
     elif mutation == "historical_dock":
@@ -535,6 +542,14 @@ def _current_718_mitonet_api(entries, docs):
     active[key] = active[key].replace(before, after)
     assert hashlib.sha256(active[key].encode()).hexdigest() == 'b92360dc02cfe8863fbbeb2bc1a38c9e5c85cd648b954dae2270b1d1e17adfcd'
     assert docs[key] == active[key]
+    for symbol, (before, after) in {
+            "spacr.model_zoo.is_third_party": (
+                "with its download and checksum", "with its download and hash"),
+            "spacr.model_zoo.mitonet_weights": (
+                "checksummed and written atomically.", "hashed and written atomically.")}.items():
+        assert active[symbol].count(before) == 1
+        active[symbol] = active[symbol].replace(before, after)
+        assert docs[symbol] == active[symbol]
     return active
 
 
@@ -5013,9 +5028,10 @@ def test_localized_readmes_keep_the_badge_row_structurally_intact():
     # other. The row a reader sees is the English one, so that is what the
     # nine are held to.
     expected = readme_words().splitlines()[0]
-    # |Website| leads the row since N687 (2026-10-10); |Coverage| follows
-    # |Test counts| since N688.
-    assert expected.startswith("|Website|") and expected.endswith(
+    # |Website| led the row from N687 (2026-10-10) until the maintainer removed
+    # it on 2026-12-15 (the repository already links the website), so
+    # |Platforms| leads now; |Coverage| follows |Test counts| since N688.
+    assert expected.startswith("|Platforms|") and "|Website|" not in expected and expected.endswith(
         "|PyPI rank|"), expected
     for path in (ROOT / "docs" / "i18n" / "readme").glob("README.*.rst"):
         assert path.read_text(encoding="utf-8").splitlines()[0] == expected, (
@@ -5059,7 +5075,7 @@ def test_localized_readme_images_have_reviewed_accessible_text():
     scorecards = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scorecards)
     model_keys = (
-        "toxoplasma_pv_v4", "toxoplasma_plaque_v6", "toxoplasma_well_detector_v3",
+        "toxoplasma_pv_v4", "toxoplasma_plaque_v9", "toxoplasma_well_detector_v3",
         "toxoplasma_from_cellmask_v1", "nuclei_from_cellmask_v1",
         "cell_from_hoechst_v1", "toxoplasma_from_hoechst_v1",
     )
@@ -5085,6 +5101,7 @@ def test_localized_readme_images_have_reviewed_accessible_text():
     canonical = readme_words()
     canonical_gallery = gallery_alternatives(model_gallery(canonical))
     assert canonical_gallery == gallery_alternatives(scorecards._readme_model_zoo_block())
+    # 19 since 2026-12-15, when the maintainer removed |Website|.
     # 20 since the maintainer's 2026-10-11 badge clean-up removed |Source|,
     # |Release| (installers) and |Conda Downloads|.
     # 23 since 2026-10-10: |Docker| joined, after |Website| (N687) and
@@ -5095,7 +5112,7 @@ def test_localized_readme_images_have_reviewed_accessible_text():
     # rank, Platforms and Cite arrived together.
     assert len(_readme_substitution_alt_text(
         canonical, README_BADGE_SUBSTITUTIONS,
-    )) + int(bool(_readme_logo_alt_text(canonical))) == 20
+    )) + int(bool(_readme_logo_alt_text(canonical))) == 19
     # 3 since 2026-10-12, when the maintainer removed the "Earlier spaCR
     # installers" button; the archive page is no longer linked from here.
     assert len(raw_icon_alternatives(
@@ -5146,8 +5163,8 @@ def test_localized_readme_images_have_reviewed_accessible_text():
         assert len(alt_text) - len(gallery) == len(
             re.findall(r"(?m)^   :alt: (.+)$", canonical)
         ) + len(canonical_alt) + 4 == (
-                20 + len(module_names) + 4 + 5)
-        assert len(alt_text) == 48 + 8
+                19 + len(module_names) + 4 + 5)
+        assert len(alt_text) == 47 + 8
         assert ".. image:: ../../source/_static/deck/slides/slide_01.jpg" in text
         assert "logo_spacr_readme.png" not in text
         assert all(

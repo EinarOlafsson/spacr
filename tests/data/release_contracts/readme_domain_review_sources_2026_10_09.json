@@ -68,7 +68,6 @@
   "This clones ``main``, the default branch, which carries the latest release. Development happens on ``nightly``; add ``--branch nightly`` to clone it instead. For a specific release",
   "To pull later changes, from inside the clone",
   "Try spaCR",
-  "Website: `einarolafsson.github.io/projects/spacr <https://einarolafsson.github.io/projects/spacr/>`_",
   "When spaCR will not start",
   "`Curated API reference <https://einarolafsson.github.io/spacr/api/index.html>`_ — supported entry points by task, with the complete module reference one level deeper.",
   "`Feature guide <docs/source/features.rst>`_ — capabilities, maturity and optional integrations.",
