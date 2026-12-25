@@ -73,7 +73,8 @@ def test_only_native_cocoa_refusal_skips_after_bounded_activation(monkeypatch):
         with pytest.raises(pytest.skip.Exception, match="macOS cooperative activation"):
             conftest._activate_focus_window(SimpleNamespace(window=lambda: window),
                                            SimpleNamespace(wait=waits.append))
-    assert window.calls == ["raise", "activate"]
+    assert window.calls == ["raise", "activate"] * (
+        conftest.ACTIVATION_POLLS // conftest.ACTIVATION_REQUEST_EVERY)
     assert waits == [100] * conftest.ACTIVATION_POLLS
 
 
@@ -91,7 +92,8 @@ def test_other_activation_failures_are_not_hidden_by_a_skip(monkeypatch, system,
         with pytest.raises(pytest.fail.Exception, match="focus needs the active window"):
             conftest._activate_focus_window(SimpleNamespace(window=lambda: window),
                                            SimpleNamespace(wait=waits.append))
-    assert window.calls == ["raise", "activate"]
+    assert window.calls == ["raise", "activate"] * (
+        conftest.ACTIVATION_POLLS // conftest.ACTIVATION_REQUEST_EVERY)
     assert waits == [100] * conftest.ACTIVATION_POLLS
 
 

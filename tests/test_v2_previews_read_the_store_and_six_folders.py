@@ -281,11 +281,8 @@ def test_v2_measure_test_mode_on_npy_timelapse_frames_measures_every_frame(tmp_p
         assert len(reference[name]) == 2 * len(frames)
         common = [c for c in reference[name].columns if c in measured[name].columns]
         for column in common:
-            got, want = measured[name][column].to_numpy(), reference[name][column].to_numpy()
-            if want.dtype.kind == "f":
-                np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-9,
-                                           err_msg=f"{name}.{column}")
-            else:
-                np.testing.assert_array_equal(got, want, err_msg=f"{name}.{column}")
+            np.testing.assert_array_equal(
+                measured[name][column].to_numpy(), reference[name][column].to_numpy(),
+                err_msg=f"{name}.{column}")
     assert sorted(str(p.relative_to(sample)) for p in sample.rglob("*.npy")) == sorted(
         f"images/merged/{field}" for field in frames)

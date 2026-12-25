@@ -100,7 +100,7 @@ def _run(tmp_path, **fields):
     run = types.SimpleNamespace(
         status="finished", app_key="mask", dir=tmp_path / "run1", start_ts=0.0,
         end_ts=65.0, error_traceback="", settings={}, _ledgers=[], stages=[],
-        run_warnings=[], output_hashes={})
+        run_warnings=[], output_hashes={}, left_out_fields=[])
     run.__dict__.update(fields)
     return run
 

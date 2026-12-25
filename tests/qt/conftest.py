@@ -97,6 +97,7 @@ def _share_one_matplotlib_font_cache() -> None:
 
 
 ACTIVATION_POLLS = 200
+ACTIVATION_REQUEST_EVERY = 10
 
 
 def _activate_focus_window(widget, qtbot):
@@ -106,7 +107,7 @@ def _activate_focus_window(widget, qtbot):
     cooperative activation policy. Only that environment can skip when the
     window stays inactive; offscreen and other platforms must still fail.
     Once active, all widget focus and keyboard assertions remain mandatory.
-    The request is repeated at every poll: a window an earlier test left behind
+    The request is repeated once a second: a window an earlier test left behind
     can take the activation after the first request (hosted Qt shard 2,
     2026-12-25), and nothing gives it back.
     """
@@ -114,11 +115,12 @@ def _activate_focus_window(widget, qtbot):
 
     window = widget.window()
     assert window.isVisible(), "focus test window must be shown before activation"
-    for _ in range(ACTIVATION_POLLS):
+    for poll in range(ACTIVATION_POLLS):
+        if poll % ACTIVATION_REQUEST_EVERY == 0:
+            window.raise_()
+            window.activateWindow()
         if window.isActiveWindow():
             break
-        window.raise_()
-        window.activateWindow()
         qtbot.wait(100)
     if not window.isActiveWindow():
         message = ("the window manager did not make the test window active "
