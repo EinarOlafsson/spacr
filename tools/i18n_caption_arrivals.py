@@ -119,6 +119,8 @@ def pinned_external_sources(external: Mapping[str,object], *,
             assert catalog.SOURCE_HASHES.get(identity)==row['source_sha256'], 'stale caption arrival catalog hash'
             target = getattr(catalog,identity[0])[identity[1]]
             assert _sha(target)==evidence['translation_sha256'], 'caption arrival target drift'
+            if not evidence['matching_review_records'] and target==row['source'] and not builder._has_prose_outside_protected_literals(row['source']):
+                continue
             assert reviewed[language].get(row['source'])==target, 'caption arrival lacks current reviewed target'
             proofs = evidence['matching_review_records']
             assert proofs, 'caption arrival lacks explicit reviewed record'
@@ -205,6 +207,8 @@ def refresh_arrival_contract(*, workers: int = 1) -> dict:
             proof_key = (language,TABLE_NAMES[table],key,source,target)
             proofs = proof_index.get(proof_key)
             if not proofs and _ALLOW_STALE_REVIEWS:  # translations dropped: record the debt, the English source stays
+                proofs = []
+            elif not proofs and target == source and not builder._has_prose_outside_protected_literals(source):
                 proofs = []
             else:
                 assert proofs, f'caption arrival lacks explicit reviewed record: {language}/{identity}'

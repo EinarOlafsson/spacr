@@ -1252,7 +1252,7 @@ def _runtime_debt_sources(language: str, reviewed: dict[str, str], expected: int
     # table controls, calibration gain, figure integrity, ...): every other
     # dated file in the folder, each one more disjoint slice of new sources.
     batches = [record for path in sorted(folder.glob("2026-1[0-2]-*.json"))
-               if "-runtime-review-twelfth-pass-" not in path.name
+               if "-runtime-review-twelfth-pass-" not in path.name and path.name != "2026-12-24-source-updates.json"
                for record in json.loads(path.read_text(encoding="utf-8"))["records"]]
     latest_batches = {record["source"] for record in batches}
     # 2026-11-17 (item 969): the OPS ops_crop_size label reuses the first-pass

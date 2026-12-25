@@ -26,7 +26,7 @@ REVIEWED_SOURCE_HASHES = {
     "align": "b81441d62e266e898eb510847176135ee5b9b6720e5a248d5ffc556dc24de178",
     "analyze_plaques": "1c87341fe1da7e68fbd2d88693ec4878be9b6d138b06bbc25d1a71332ad2c4c7",
     "annotate": "031c7bced143ad7be70d54c90fd284d08127f97678eaad53ef5781869c7a05f3",
-    "batch": "5445eee74a5df593ac930672f0a130bc4f5e19e8c0bb6ed7099058daf935573a",
+    "batch": "f8a1db92103d26e9e55d94f4b92ba7747d0accdc020f2310ea6467f3b98a692e",
     "classifier_evaluation": "3f2f24d0bf059a02cfcfba5ba72e3c514a538c901116b54f916d7d80ebc89d50",
     "classify_merged": "2f8134245b0283f90d289cbb37bf064954caf96616efe56c749d6bff0017304d",
     "convert": "f3e27b0c3482434489e53c71b12416f2c27b93fdc8599cf24a71a1b89add3587",
