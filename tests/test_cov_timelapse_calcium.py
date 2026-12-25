@@ -632,10 +632,11 @@ def _case_analyze_calcium_oscillations_everything_transient_returns_none(tmp_pat
     from spacr.timelapse import analyze_calcium_oscillations
 
     db = _build_calcium_db(tmp_path)
-    # Cells 1-3 miss the last timepoint, so none spans the whole movie; cell 4
-    # does and falls to the size filter.
+    # Cells 1-3 each miss one timepoint their field has, so none spans its
+    # movie; cell 4 spans its own and falls to the size filter.
     with sqlite3.connect(db) as con:
-        con.execute("DELETE FROM cell WHERE timeID = 't10' AND object_label < 4")
+        con.execute("DELETE FROM cell WHERE timeID = 't10' AND object_label IN (1, 3)")
+        con.execute("DELETE FROM cell WHERE timeID = 't9' AND object_label = 2")
     result = analyze_calcium_oscillations(
         db, pathogen="pathogen", transience_threshold=1.0)
     printed = capsys.readouterr().out
