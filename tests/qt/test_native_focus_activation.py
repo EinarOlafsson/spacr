@@ -74,7 +74,7 @@ def test_only_native_cocoa_refusal_skips_after_bounded_activation(monkeypatch):
             conftest._activate_focus_window(SimpleNamespace(window=lambda: window),
                                            SimpleNamespace(wait=waits.append))
     assert window.calls == ["raise", "activate"]
-    assert waits == [100] * 50
+    assert waits == [100] * conftest.ACTIVATION_POLLS
 
 
 @pytest.mark.parametrize("system, backend", [
@@ -92,7 +92,7 @@ def test_other_activation_failures_are_not_hidden_by_a_skip(monkeypatch, system,
             conftest._activate_focus_window(SimpleNamespace(window=lambda: window),
                                            SimpleNamespace(wait=waits.append))
     assert window.calls == ["raise", "activate"]
-    assert waits == [100] * 50
+    assert waits == [100] * conftest.ACTIVATION_POLLS
 
 
 def test_all_control_navigation_is_test_local_and_restores_the_real_tab_route(qtbot, qapp):

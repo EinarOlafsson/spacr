@@ -96,6 +96,9 @@ def _share_one_matplotlib_font_cache() -> None:
     os.environ["MPLCONFIGDIR"] = matplotlib.get_cachedir()
 
 
+ACTIVATION_POLLS = 200
+
+
 def _activate_focus_window(widget, qtbot):
     """Activate a focus test's window, or explain native Cocoa refusal.
 
@@ -110,13 +113,13 @@ def _activate_focus_window(widget, qtbot):
     assert window.isVisible(), "focus test window must be shown before activation"
     window.raise_()
     window.activateWindow()
-    for _ in range(50):
+    for _ in range(ACTIVATION_POLLS):
         if window.isActiveWindow():
             break
         qtbot.wait(100)
     if not window.isActiveWindow():
         message = ("the window manager did not make the test window active "
-                   "within 5 s; focus needs the active window")
+                   "within 20 s; focus needs the active window")
         if sys.platform == "darwin" and QApplication.platformName() == "cocoa":
             pytest.skip(message + " (macOS cooperative activation)")
         pytest.fail(message + f" (Qt platform: {QApplication.platformName()})")

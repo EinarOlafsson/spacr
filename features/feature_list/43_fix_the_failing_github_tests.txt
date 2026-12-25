@@ -5544,3 +5544,5 @@ Round 4, hosted run 51235947217 on nightly 6329f8680e: Qt 5 and Minimum dependen
 Round 5, hosted run 51264136940 on nightly fed28c7e40: Qt 2 passed. Left:
 (19) Coverage shard 3, setup error of test_a_saved_pyqtgraph_figure_is_for_paper: a stepwise ModelZooPicker from an earlier test still had row slices queued (QTimer.singleShot with a bare partial, which Qt cannot cancel), and one ran after its table was deleted (code). Slices are now queued with the dialog as their context, so Qt drops them with it, and a slice whose dialog or table is gone returns. New tests/qt/test_model_zoo_picker_draw_after_delete_43.py (both fail before, pass after).
 Remaining after round 5: only Network and Coverage 6 (live website, needs main) and the ratchet/release gate that follow from them.
+
+2026-12-25 (train 1626): timing tests made deterministic: the PCA responsiveness test checks the fit thread and busy state instead of wall-clock stall budgets; focus-window activation waits up to 20 s (ACTIVATION_POLLS) before failing. Hover sweep test was already fixed. Open: 1180 two-process race, coverage shard timeout, preferences-apply timing (warmed already).
