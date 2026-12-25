@@ -957,7 +957,7 @@ def read(db_path: Any, table: str, *, where=None, features=None,
     source = _file(db_path) or legacy_database(db_path) or project
     try:
         opened = store.open(source, verify='none')
-    except store.StoreError:
+    except store._StoreAbsent:
         return pd.DataFrame()
     with opened:
         if table not in opened.tables():
@@ -1047,7 +1047,7 @@ def tables(db_path: Any) -> List[str]:
         with store.open(source, verify='none') as opened:
             return [t for t in opened.tables() if not t.endswith('__keys')
                     and not t.endswith('__rows')]
-    except store.StoreError:
+    except store._StoreAbsent:
         return []
 
 

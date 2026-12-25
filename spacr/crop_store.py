@@ -2763,7 +2763,7 @@ def _catalog_lists_index(catalog: str, modified: int, size: int) -> bool:
     try:
         with store.open(os.path.dirname(catalog), verify="none") as opened:
             return CROP_INDEX_TABLE in opened.tables()
-    except store.StoreError:
+    except store._StoreAbsent:
         return False
 
 
@@ -2937,7 +2937,7 @@ def _index_store(project: Any):
     if opened is None:
         try:
             opened = store.open(str(folder))
-        except store.StoreError:
+        except store._StoreAbsent:
             return None
         if CROP_INDEX_TABLE not in opened.tables():
             opened.close()
@@ -2980,7 +2980,7 @@ def crop_rows(project: Any, crop_keys: Sequence[str]) -> Optional[List[Dict[str,
                                wanted)
         else:
             found = opened.query({"crop_key": wanted}, table=CROP_INDEX_TABLE)
-    except store.StoreError:
+    except store._StoreAbsent:
         return None
     found = canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
     found = found.astype(object).where(found.notna(), None)
@@ -3013,7 +3013,7 @@ def _read_crop_index(project: Any) -> Optional[Any]:
                 found = canonical_crop_frame(
                     found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
                 return found.astype(object).where(found.notna(), None)
-        except store.StoreError:
+        except store._StoreAbsent:
             pass
     from .measurement_store import exists as _measurements_exist
     from .measurement_store import read as _store_read, tables as _store_tables
@@ -3059,7 +3059,7 @@ def crop_predictions(project: Any, columns: Sequence[str] = ("pred", "cv_predict
                 name = f"{table}_labeled"
                 try:
                     found = opened.query(table=name)
-                except store.StoreError:
+                except store._StoreAbsent:
                     found = opened.query(table=table)
                 return found[[c for c in found.columns if c in keep]]
         return None
@@ -3618,7 +3618,7 @@ def _set_rows(project: Any, where: str = "", params: Sequence[Any] = ()) -> List
                 return []
             found = opened.sql(f"SELECT * FROM {CROP_SETS_TABLE}" + (f" WHERE {where}" if where else "")
                                + f" ORDER BY {', '.join(_SET_ORDER)}", list(params))
-    except store.StoreError:
+    except store._StoreAbsent:
         return []
     found = canonical_crop_frame(found.rename(columns={v: k for k, v in _INDEX_RENAMES.items()}))
     return found.astype(object).where(found.notna(), None).to_dict("records")

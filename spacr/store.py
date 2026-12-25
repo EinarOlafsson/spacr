@@ -157,6 +157,14 @@ class DtypeChangeError(StoreError):
     """
 
 
+class _StoreAbsent(StoreError):
+    """There is no store, or no such table in it (item 1258).
+
+    The one store error a reader may answer with "nothing there"; any other
+    means that the rows could not be read, not that there are none.
+    """
+
+
 class _StoreBusy(StoreError):
     """The store could not be read or written now, because another process held it (item 1258).
 
@@ -4758,7 +4766,7 @@ class Store:
                          if os.path.isfile(os.path.join(self.project, n))),
                         None)
         if path is None:
-            raise StoreError(
+            raise _StoreAbsent(
                 f"{self.project} has neither {CATALOG} nor measurements.db")
         self.legacy = path
         names = _legacy_sqlite_tables(path, self.busy_timeout)
@@ -5382,7 +5390,7 @@ class Store:
                                  "a full SELECT")
             return where, None
         if table not in self._tables:
-            raise StoreError(f"no table {table!r}; this store holds "
+            raise _StoreAbsent(f"no table {table!r}; this store holds "
                              f"{self.tables()}")
         source = source or table
         columns = "*"
@@ -5616,7 +5624,7 @@ class Store:
     def _known(self, table: str) -> None:
         """Refuse a table this store does not hold."""
         if table not in self._tables:
-            raise StoreError(f"no table {table!r}; this store holds "
+            raise _StoreAbsent(f"no table {table!r}; this store holds "
                              f"{self.tables()}")
 
     @_tolerant
@@ -9734,7 +9742,7 @@ def _relation_columns(store: Store, name: str) -> List[tuple]:
         rows = conn.execute(
             f"PRAGMA table_info({_legacy_quoted(name)})").fetchall()
     if not rows:
-        raise StoreError(f"no table {name!r}; this store holds "
+        raise _StoreAbsent(f"no table {name!r}; this store holds "
                          f"{_relations(store)}")
     return [(row[1], row[2]) for row in rows]
 

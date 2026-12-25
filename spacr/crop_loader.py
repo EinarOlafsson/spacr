@@ -324,7 +324,7 @@ def _table_columns(opened, table: str) -> Tuple[str, ...]:
 
     try:
         return tuple(str(name) for name, _ in store._relation_columns(opened, table))
-    except (store.StoreError, sqlite3.Error):
+    except (store._StoreAbsent, sqlite3.Error):
         return ()
 
 

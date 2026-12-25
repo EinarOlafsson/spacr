@@ -4372,7 +4372,7 @@ def _store_crop_source(project: str, object_type: str,
     :returns: a :class:`_StoreCropSource` when ``project`` holds a store whose
         table for ``object_type`` has crops, else None.
     """
-    from .store import CATALOG
+    from .store import CATALOG, _StoreBusy
 
     choice = str(prefer or "").strip().lower()
     if choice not in ("", "auto", "store", "ome-zarr") or not os.path.isfile(
@@ -4393,6 +4393,8 @@ def _store_crop_source(project: str, object_type: str,
             f'SELECT COUNT(*) AS n FROM "{source.table}__keys" '
             f"WHERE crop_store IS NOT NULL")
         return source if int(has["n"].iloc[0]) else None
+    except _StoreBusy:
+        raise
     except Exception:
         return None
 

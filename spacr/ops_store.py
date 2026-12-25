@@ -799,7 +799,7 @@ def row_count(db_path: str, table: str) -> Optional[int]:
                 return None
             return int(opened.sql(f"SELECT COUNT(*) AS n FROM "
                                   f"{_ident(table)}")["n"].iloc[0])
-    except Exception:                                  # noqa: BLE001
+    except store._StoreAbsent:
         return None
 
 

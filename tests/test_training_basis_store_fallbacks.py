@@ -17,7 +17,7 @@ class _FakeStore:
 
     def query(self, table=None):
         if table == "ssCell_Crops_labeled" and not self._labeled:
-            raise store.StoreError("no labeled view")
+            raise store._StoreAbsent("no labeled view")
         return pd.DataFrame({"object_key": [1, 2, 3],
                              "object_type": ["cell", "nucleus", "cell"]})
 

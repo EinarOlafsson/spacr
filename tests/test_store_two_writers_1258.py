@@ -546,3 +546,55 @@ def test_dropping_a_well_leaves_another_writers_part(tmp_path, monkeypatch):
     other.join(60)
     assert other.exitcode == 0
     assert _rows(project) == {"A1": 20}
+
+
+def test_a_store_in_use_is_not_an_empty_store(tmp_path, monkeypatch):
+    from spacr import crop_store, io, measurement_store, original_filenames, training_basis
+    from spacr.anndata_export import _available_tables
+    from spacr.architecture_training import _crop_index_of
+
+    root = tmp_path / "run"
+    project = str(root / "measurements")
+    os.makedirs(project)
+    db = os.path.join(project, "measurements.db")
+    readers = {
+        "read": lambda: measurement_store.read(db, "cell"),
+        "tables": lambda: measurement_store.tables(db),
+        "crop index": lambda: crop_store._index_store(root),
+        "crop sets": lambda: crop_store._set_rows(root),
+        "settings history": lambda: io.settings_history(db),
+        "available": lambda: _available_tables(project),
+        "one well's crops": lambda: _crop_index_of(root, "P1", "A1"),
+    }
+    readers = {k: v for k, v in readers.items()
+               if k != "settings history" or hasattr(io, "settings_history")}
+    for name in ("read", "tables", "crop sets"):
+        assert len(readers[name]()) == 0, name
+    _put(project, "A1")
+    store.register(project)
+
+    def busy(*_a, **_k):
+        raise store._StoreBusy("held")
+
+    monkeypatch.setattr(store, "_connect", busy)
+    store.release_shared()
+    for name, reader in readers.items():
+        with pytest.raises(store.StoreError, match="held"):
+            reader()
+
+
+def test_a_lock_timeout_never_writes_a_well_without_genotypes(tmp_path, monkeypatch):
+    from spacr import ops_engine
+
+    design = tmp_path / "design.csv"
+    design.write_text("sgRNA,gene_symbol\nACGTACGTACGT,G1\n")
+    links = pd.DataFrame({"well": "A1", "site": 1, "label": [1], "object_id": [1]})
+    given = (str(tmp_path / "ops.db"), "P1", ["A1"], links, {"ops_design": str(design)})
+    assert ops_engine._ph_link_genotypes(*given) is None  # no barcodes table yet
+
+    def busy(*_a, **_k):
+        raise store.StoreError("stayed open in another process")
+
+    monkeypatch.setattr(ops_engine, "_rows_for_wells", busy)
+    with pytest.raises(store.StoreError, match="stayed open"):
+        ops_engine._ph_link_genotypes(*given)

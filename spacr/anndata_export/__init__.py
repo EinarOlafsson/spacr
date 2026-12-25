@@ -471,7 +471,7 @@ def _available_tables(db_path: Union[str, os.PathLike]) -> Tuple[str, ...]:
 
     try:
         return tuple(store.shared(db_path).tables())
-    except (FileNotFoundError, TypeError, ValueError):
+    except (FileNotFoundError, TypeError, store._StoreAbsent):
         return ()
 
 

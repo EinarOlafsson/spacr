@@ -816,7 +816,7 @@ def stress_rows(destination: str, plate: str, wells: Sequence[str],
 
         try:
             opened = store.open(project, verify="none")
-        except store.StoreError:
+        except store._StoreAbsent:
             opened = None
     rows: List[Dict[str, Any]] = []
     index = crop_index(crop_root, plate)

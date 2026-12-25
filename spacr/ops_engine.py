@@ -14649,6 +14649,10 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
     return report
 
 
+class _NoGuideCalls(ValueError):
+    """The run has no ``ops_barcodes`` table yet; any other error of :func:`_ph_called_guides` is one."""
+
+
 def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
                       settings: Mapping[str, Any]):
     """The guide called for each sequencing nucleus, and the design it maps to.
@@ -14675,7 +14679,7 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
     else:
         barcodes = _rows_for_wells(db, "ops_barcodes", plate, wells)
         if barcodes is None:
-            raise ValueError(tr(
+            raise _NoGuideCalls(tr(
                 "aggregate needs ops_merge and ops_barcodes; run the merge "
                 "and decode phases first"))
         if "call_source" not in barcodes.columns:
@@ -14718,7 +14722,7 @@ def _ph_link_genotypes(db: str, plate: str, wells: Sequence[str], links,
     try:
         called, design, _ambiguous = _ph_called_guides(db, plate, wells,
                                                        settings)
-    except ValueError:
+    except _NoGuideCalls:
         return None
     joined = links[["well", "site", "label", "object_id"]].merge(
         called, on=["well", "object_id"], how="inner",
@@ -20555,7 +20559,7 @@ def _ph_prior_values(project: str, plate: str, well: str
                 "SELECT table_name, path FROM spacr_files WHERE plate = ? AND "
                 "well = ? AND kind = 'parquet'", [str(plate), str(well)]
             ).fetchall()
-        except Exception:
+        except store._require("duckdb").CatalogException:
             return {}
     finally:
         conn.close()
@@ -22294,7 +22298,7 @@ def _ph_store_owned_cells(tables: Optional[Mapping[str, Any]], plate: str,
 
     try:
         opened = store.open(tables["store"], verify="none")
-    except store.StoreError:
+    except store._StoreAbsent:
         return None
     try:
         if "cell" not in opened.tables():

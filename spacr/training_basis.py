@@ -237,7 +237,7 @@ def labeled_crop_rows(database: str, object_type: str = "cell"):
             return None
         try:
             frame = opened.query(table="ssCell_Crops_labeled")
-        except store.StoreError:
+        except store._StoreAbsent:
             frame = opened.query(table="ssCell_Crops")
     return frame.loc[frame["object_type"].astype(str) == str(object_type)].copy()
 
