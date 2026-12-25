@@ -135,4 +135,5 @@ An external review reported these. Fixes are planned for the next release. Items
 
 - Make Masks `gpu_fields_in_flight` is tested on simulated cards. A real run with more than one batch at once has not been made.
 - The OPS gate `ops_max_failed_field_share` is not applied to Make Masks and Measure; any number of fields can be left out.
+- Make Masks with `metadata_type` `auto` and a `custom_regex` stops at a damaged file instead of leaving its field out. It names the file; remove or replace it and run again.
 - Translations of the API reference and the video tutorials are not complete for this release. New text appears in English where a translation is missing.

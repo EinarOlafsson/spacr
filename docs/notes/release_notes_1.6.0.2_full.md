@@ -257,6 +257,7 @@ An external review reported these. Fixes are planned for the next release. Items
 
 - `gpu_fields_in_flight` in Make Masks is tested on simulated cards. A real run with more than one batch at once has not been made. OPS `ph_segment` has the same limit as in 1.6.0.1.
 - Make Masks and Measure leave out any number of damaged fields; the OPS gate `ops_max_failed_field_share` is not applied to them.
+- Make Masks with `metadata_type` `auto` and a `custom_regex` converts the raw files first and stops at a damaged file instead of leaving its field out. The run ends as incomplete and names the file. Remove or replace the file and run again.
 - `output_layout` has no field in the settings window, and the settings check lists it as an unknown key.
 - No setting restores the earlier illumination correction, crop window rounding, stitching, object numbering or organelle masks.
 - Translations of the API reference are not complete, and the video tutorials are not recorded again for this release. New text appears in English where a translation is missing.

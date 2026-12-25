@@ -44,26 +44,31 @@ def _plate(root: Path, wells=("B03", "C07"), broken="exp1_D05_s1_w1.tif"):
 
 @pytest.fixture
 def past_the_raw_check(monkeypatch):
-    """Let the broken file reach the converter, as one the raw check cannot judge would.
-
-    Since item 1184 ``require_intact_raw`` refuses this file before anything
-    is converted (``test_the_raw_check_refuses_the_broken_file_first``).
-    """
+    """Let the broken file reach the converter without the raw check's report."""
     import spacr.raw_integrity as raw_integrity
 
     monkeypatch.setattr(raw_integrity, "require_intact_raw", lambda *a, **k: None)
 
 
-def test_the_raw_check_refuses_the_broken_file_first(tmp_path):
-    """The run stops before the conversion, names the file and writes nothing."""
-    from spacr.core import preprocess_generate_masks
-    from spacr.raw_integrity import RawIntegrityError
+def test_the_raw_check_names_the_broken_file_and_no_well_is_renumbered(
+        tmp_path, capsys, monkeypatch):
+    """The raw check reports the file first; the conversion then stops on it.
 
+    Since train 1628 the check lists a damaged file instead of refusing the
+    run. The regex conversion cannot leave a file out, so the run ends as
+    incomplete and no file gets a well its name does not carry.
+    """
+    from spacr.core import preprocess_generate_masks
+
+    monkeypatch.delenv("SPACR_STRICT_ERRORS", raising=False)
     plate = _plate(tmp_path / "plate")
-    before = sorted(p.name for p in plate.rglob("*"))
-    with pytest.raises(RawIntegrityError, match="exp1_D05_s1_w1.tif"):
-        preprocess_generate_masks(_settings(plate))
-    assert sorted(p.name for p in plate.rglob("*")) == before
+    assert preprocess_generate_masks(_settings(plate)) is None
+    out = capsys.readouterr().out
+    report = out.index("damaged or partly downloaded")
+    assert "exp1_D05_s1_w1.tif" in out[report:out.index("RUN INCOMPLETE")]
+    assert "did not fall back" in out
+    assert _converted_wells(plate) <= WELLS_IN_THE_NAMES
+    assert not (plate / "stack").exists()
 
 
 def _converted_wells(folder: Path):
