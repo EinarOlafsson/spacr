@@ -10223,6 +10223,42 @@ def _no_training_crops_error(src, db_path, object_type, png_type):
         f"crops.")
 
 
+def _class_value_text(value):
+    """A class value as text, with a whole number written without a decimal point."""
+    try:
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(value)
+    except (TypeError, ValueError, OverflowError):
+        return str(value)
+
+
+def _defined_class_names(settings):
+    """The Classes editor's names of the classes it defines by a column and a value.
+
+    Training looks for one folder per defined class name, so the generated
+    folders have to carry those names and not the values they select.
+
+    :param settings: the run settings.
+    :returns: ``(names, complement)``: ``{(column, value as text): name}`` in
+        class order, and the name of the random-complement class or None. A
+        name that cannot be a folder name is left out.
+    """
+    from collections.abc import Mapping
+    from .classify_classes import ClassDefinitionError, class_rules
+
+    if not isinstance(settings.get('classes'), Mapping):
+        return {}, None
+    try:
+        rules = class_rules(settings)
+    except ClassDefinitionError:
+        return {}, None
+    usable = [rule for rule in rules if not set(rule.name) & {'/', os.sep}]
+    names = {(rule.column, _class_value_text(rule.value)): rule.name for rule in usable
+             if not rule.random_complement}
+    complement = next((rule.name for rule in usable if rule.random_complement), None)
+    return names, complement
+
+
 def generate_training_dataset(settings):
     """
     Build a balanced training/testing dataset from one of:
@@ -10299,6 +10335,10 @@ def generate_training_dataset(settings):
     png_type = settings.get('path_string') or settings.get('png_type', 'cell_png')
     tables = settings.get('tables') or ['cell', 'nucleus', 'pathogen', 'cytoplasm']
     write_rand_col = bool(settings.get('write_random_annotation_column', False))
+    annotated_values = {}
+    random_marks = []
+    random_names = {}
+    defined_names, complement_name = _defined_class_names(settings)
     rng = random.Random(int(settings.get('random_seed', 42)))
 
     if 'nucleus' not in tables:
@@ -10464,6 +10504,9 @@ def generate_training_dataset(settings):
         Returns (names, lists) aligned.
         """
         names, lists = [], []
+        for col in ann_cols:
+            random_names[col] = (complement_name if complement_name and len(ann_cols) == 1
+                                 else f"{col}_random")
 
         df = png_df.copy()
         keep_cols = [name for name in ('png_path', 'object_id') if name in df.columns] + (
@@ -10485,16 +10528,20 @@ def generate_training_dataset(settings):
             if ann_vals_filter and col in ann_vals_filter:
                 allow = set(ann_vals_filter[col])
                 vals = [v for v in vals if v in allow]
+            elif any(column == col for column, _value in defined_names):
+                vals = [v for v in vals if (col, _class_value_text(v)) in defined_names]
 
             distinct_vals = []
             for v in vals:
-                cls_name = f"{col}_{v}"
+                cls_name = defined_names.get((col, _class_value_text(v)), f"{col}_{v}")
                 sel = _class_items(df[df[col] == v])
                 distinct_vals.append((v, sel))
                 names.append(cls_name)
                 lists.append(sel)
+                if sel:
+                    annotated_values.setdefault(col, set()).add(cls_name)
 
-            if len(distinct_vals) == 1:
+            if len(distinct_vals) == 1 and (complement_name or len(defined_names) < 2):
                 v, pos_paths = distinct_vals[0]
                 pos_n = len(pos_paths)
 
@@ -10512,22 +10559,15 @@ def generate_training_dataset(settings):
                 else:
                     rand_paths = unann_paths
 
-                names.append(f"{col}_random")
+                names.append(random_names[col])
                 lists.append(rand_paths)
 
                 if write_rand_col and db_path:
-                    rand_col = f"{col}_random"
-                    qcol = rand_col.replace('"', '""')
                     table = 'ssCell_Crops' if 'object_id' in df.columns else 'png_list'
                     identity = 'object_id' if table == 'ssCell_Crops' else 'png_path'
-                    from . import store as _spacr_store
-                    _spacr_store.ensure_columns(db_path, table, {rand_col: "INTEGER"})
                     keys = [p.row.get(identity) if isinstance(p, LazyCropPNG) else p
                             for p in rand_paths]
-                    _spacr_store.edit(
-                        db_path, [{"key": str(k), "value": 1} for k in keys if k],
-                        kind="annotation", source="annotator", table=table,
-                        column=rand_col)
+                    random_marks.append((col, db_path, table, keys))
 
         return names, lists
 
@@ -10624,12 +10664,16 @@ def generate_training_dataset(settings):
                     else:
                         wanted = [str(cm)]
                     name = wanted[0] if len(wanted) == 1 else '_'.join(wanted)
+                    if len(wanted) == 1:
+                        name = defined_names.get((meta_col, _class_value_text(wanted[0])), name)
                     sel = png_df[meta_values.isin(wanted)]
                     this_names.append(name)
                     this_lists.append(_class_items(sel))
 
         else:
             ann_cols = settings.get('annotation_columns')
+            if not ann_cols and defined_names:
+                ann_cols = list(dict.fromkeys(column for column, _value in defined_names))
             if not ann_cols:
                 ann_cols = [settings.get('annotation_column')]
             ann_cols = [c for c in (ann_cols or []) if c]
@@ -10647,11 +10691,34 @@ def generate_training_dataset(settings):
             class_path_list = [[] for _ in range(len(this_lists))]
             class_names = this_names[:]
 
-        if this_names != class_names:
-            print("Warning: class name/order mismatch across sources; aligning by index. "
-                  "Make sure your rules are identical for all 'src' roots.")
-        for idx in range(min(len(class_path_list), len(this_lists))):
-            class_path_list[idx].extend(this_lists[idx])
+        if this_names == class_names:
+            for idx, items in enumerate(this_lists):
+                class_path_list[idx].extend(items)
+            continue
+        print(f"Warning: class name/order mismatch across sources; {src} has "
+              f"{this_names}, earlier sources {class_names}. Crops are combined by class name.")
+        for name, items in zip(this_names, this_lists):
+            if name not in class_names:
+                class_names.append(name)
+                class_path_list.append([])
+            class_path_list[class_names.index(name)].extend(items)
+
+    for col, values in annotated_values.items():
+        random_name = random_names[col]
+        if complement_name or len(values) < 2 or random_name not in class_names:
+            continue
+        at = class_names.index(random_name)
+        print(f"Column '{col}' has {len(values)} annotated classes across the sources, so the "
+              f"{len(class_path_list[at])} unannotated crops of {random_name} are not used.")
+        del class_names[at], class_path_list[at]
+        random_marks = [mark for mark in random_marks if mark[0] != col]
+    for col, db_path, table, keys in random_marks:
+        from . import store as _spacr_store
+        _spacr_store.ensure_columns(db_path, table, {f"{col}_random": "INTEGER"})
+        _spacr_store.edit(
+            db_path, [{"key": str(k), "value": 1} for k in keys if k],
+            kind="annotation", source="annotator", table=table,
+            column=f"{col}_random")
 
     if not class_path_list or sum(len(x) for x in class_path_list) == 0:
         details = "\n".join(f"  {line}" for line in selection_context)
