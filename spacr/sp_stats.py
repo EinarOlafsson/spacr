@@ -2493,7 +2493,7 @@ _PER_CELL_TABLES = ("cell", "cytoplasm", "nucleus")
 _PER_CELL_LOCATION = re.compile(
     r"(?:centroid(?:_weighted)?-[01]|bbox-[0-3]|distance_to_field_edge)$")
 _PER_CELL_FORMATS = ("parquet", "csv")
-_PER_CELL_COUNTS = ("n_vacuoles", "n_pathogens")
+_PER_CELL_COUNTS = ("n_vacuoles", "n_pathogens", "n_nuclei", "nucleus_count")
 
 
 def _per_cell_features(frame: pd.DataFrame, table: str) -> List[str]:

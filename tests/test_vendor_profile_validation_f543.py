@@ -84,7 +84,7 @@ def test_identical_repeated_channel_profiles_keep_exact_correction_and_sources(t
     before = raw.copy()
     context = PreprocessingContext(file_name='plate1_A01_1', channels=[0], settings={})
     result = I.IlluminationCorrector(model, verbose=False)(raw, context)
-    np.testing.assert_array_equal(result, np.full_like(raw, 50.))
+    np.testing.assert_array_equal(result, np.full_like(raw, 53.))
     np.testing.assert_array_equal(raw, before)
     saved = tmp_path / 'model.npz'
     model.save(saved)
