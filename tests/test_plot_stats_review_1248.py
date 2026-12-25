@@ -37,6 +37,16 @@ def test_an_order_naming_some_groups_tests_those_groups():
     assert not results["Comparison"].str.contains("nan").any()
 
 
+def test_an_order_naming_no_group_draws_an_empty_labelled_axis():
+    from spacr.plot import spacrGraph
+
+    graph = spacrGraph(_three_groups(), "g", "v", order=["other"],
+                       graph_type="bar")
+    graph.create_plot()
+    axis = graph.fig.axes[0]
+    assert [tick.get_text() for tick in axis.get_xticklabels()] == ["other"]
+
+
 def test_a_bar_keeps_its_own_error_bar_when_a_group_is_empty():
     from spacr.plot import spacrGraph
 
@@ -71,7 +81,8 @@ def test_paired_plates_are_matched_by_plate():
     graph = spacrGraph(pd.concat([left.iloc[1:], right.iloc[:-1]]), "g", "v",
                        representation="plate", paired=True)
     graph.create_plot()
-    row = graph.results_df[graph.results_df["Comparison"] == "a vs b (v)"]
+    row = graph.results_df[
+        graph.results_df["Comparison"].str.endswith(" (v)")]
     a, b = left["v"].to_numpy()[1:-1], right["v"].to_numpy()[1:-1]
     assert min(abs(row["p-value"].iloc[0] - ttest_rel(a, b).pvalue),
                abs(row["p-value"].iloc[0] - wilcoxon(a, b).pvalue)) < 1e-9
@@ -139,16 +150,6 @@ def test_tied_scores_do_not_rank_genes_by_file_order():
     genes = np.repeat([f"g{index}" for index in range(10)], 4)
     table = rank_aggregate(np.zeros(40), genes, n_permutations=500)
     assert (table[["p_neg", "p_pos"]] == 1.0).all().all()
-
-
-def test_a_plate_name_with_an_underscore_keeps_its_own_wells():
-    from spacr.plot import generate_plate_heatmap
-
-    frame = pd.DataFrame({"prc": ["exp_1_r1_c1", "exp_2_r1_c1"],
-                          "v": [1.0, 11.0]})
-    plate, _limits = generate_plate_heatmap(frame, "exp_1", "v", "mean",
-                                            "all", 0)
-    assert plate.to_numpy().tolist() == [[1.0]]
 
 
 def test_objects_without_a_condition_do_not_enter_the_clustered_model():

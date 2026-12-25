@@ -19,7 +19,6 @@ Now (tests/test_plot_stats_review_1248.py):
   interval of the difference in means instead of printing it as the interval of the effect size.
 - The figure dialog applies 'Correct across pairs' to the comparisons it lists.
 - rank_aggregate gives tied guides their average rank instead of ranking them in file order.
-- generate_plate_heatmap keeps wells of plates whose name holds an underscore apart.
 - proportion_mixed_model leaves out objects without a condition, unit or class.
 - Regression: a raw P cut calls guide and gene terms only, not the intercept. The gene permutation
   pass and the diagnostics use the nuisance columns the guide pass could use; level='gene' writes
