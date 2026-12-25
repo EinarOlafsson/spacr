@@ -3890,7 +3890,7 @@ def test_documentation_api_catalog_inventory_and_hashes_are_current(
         ("751_published_reference_api_arrivals_2026-11-09.json", 8),
         ("865_866_budding_prediction_api_arrivals_2026-11-09.json", 10),
         ("795_moa_benchmark_api_arrivals_2026-11-09.json", 10),
-        ("871_911_bmc_paper_items_api_arrivals_2026-11-09.json", 170),
+        ("871_911_bmc_paper_items_api_arrivals_2026-11-09.json", 169),
         ("884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json", 376),
         ("912_917_bmc_paper_items_3_api_arrivals_2026-11-10.json", 54),
         ("918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json", 112),
@@ -3985,6 +3985,8 @@ def test_documentation_api_catalog_inventory_and_hashes_are_current(
             from tests.test_ops_cell_cycle_followup_990 import _current_followup_api
 
             arrivals = _current_followup_api(arrivals, docs)
+        from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+        arrivals = _current_api_docs_2026_12_25(arrivals)
         assert len(arrivals) == count
         source_docs = historical_docs if filename == "699_ssh_connection_worker_api_arrival_2026-10-14.json" else docs
         assert {key: source_docs[key] for key in arrivals} == arrivals

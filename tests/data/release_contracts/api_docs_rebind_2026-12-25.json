@@ -1,0 +1,1380 @@
+{
+ "schema": 1,
+ "date": "2026-12-25",
+ "train": "1623",
+ "decision": "Einar 2026-12-25: rebind only pure docs or parameter drift from a landed item. Each entry names the contract file, the symbol, the sha256 of the old and new text and the commits that touched the function since the contract was added.",
+ "entries": [
+  {
+   "file": "1006_ops_flatfield_channel_fit_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_flatfield.complete_pending_flat",
+   "before_sha256": "e295fcc92a64df14b286a642f8a7cbec1cf2dbba6e5c16e3cf1096674c00f870",
+   "after_sha256": "951bc1167c543271ac64c1f1db566680aec338953c3c6a29261e79834681ffdf",
+   "commits": [
+    "738831f19a 1216: a run builds its own flat-field maps from every field of every well (ops_flatfield_build, ops_flatfield_fields_per_well 'all'; schema",
+    "08a41759c7 OPS flat-field: every channel's default map is its object median, the legacy maps an explicit choice"
+   ]
+  },
+  {
+   "file": "1007c_ome_zarr_registration_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ome_zarr_registration.registration_metadata",
+   "before_sha256": "bfc3b666ec15ae7230821a86445d1518f6050f618e7017c95c2dc5b19b853b6a",
+   "after_sha256": "f09f794b122bdde4bc83fbfeb634110b39eb57e83c652d9a1987ce1c3ff6b155",
+   "commits": [
+    "f3750af457 1212 lane 1: one phenotype transform reader and apply step, the in-field warp, the mask-provenance digest (schema 1166)"
+   ]
+  },
+  {
+   "file": "1023_genotype_calls_api_arrivals_2026-11-25.json",
+   "symbol": "spacr.ops_decode.decode_cached_well",
+   "before_sha256": "3ba3ce3fef17ad595422cf3daf66b98542b6c537de066e7ce220caf86cad2ffa",
+   "after_sha256": "ab58b5e77929101874f65842695411b9a424ee796f6d5b887cfa1b3912aa151e",
+   "commits": [
+    "12f453bf19 1214 lane 2a part B follow-up: ring owner stays off with the S13 numbers; read-assignment silver error in its help; nucleus_first documente",
+    "cde143aeaf 1061f: ring_owner on by default, schema 989 replays it off for older files",
+    "9100fcecce 1061: ring_owner, ring reads for nuclei with an empty core (alpha, off)",
+    "f1c2a9686a Item 1052 (P0, alpha): ops_read_assignment 'nucleus_first', bleed-gated cell-mask fallback; default nucleus_reach unchanged",
+    "f4c931b8d1 Item 1033 (P2 alpha): one decode threshold set per dataset",
+    "47ea2c43df Items 1042 and 1043 (P2, alpha, opt-in): decode QC bleed panel and depth-recovery curve from the stored field cache",
+    "9ca4528dd2 Item 1025 part 2 (P0, alpha): ops_read_assignment 'cell_mask' gives reads and fallback pixels to the SBS cell they lie in; default nucleus_",
+    "08f2be21a4 L6: drop the plain # comments the L6 items added (no-new-hash-comments rule)",
+    "49cefc12fd L6: decode_cached_well starts its pool through the RAM guard"
+   ]
+  },
+  {
+   "file": "854_ops_tvn_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_tvn",
+   "before_sha256": "6a1b7e706196c3d6bad297b31ac0a99abaaf1040284d67a9c77fe697b5ee904e",
+   "after_sha256": "c6d5df0742b1ba6521897be90107e28a16e38ab2bce4b931fcbe94eb5550b7a0",
+   "commits": [
+    "(module) 12824a0797 Layout stage 3b-ii: seal a v2 store into native spacr.duckdb tables at run end",
+    "(module) f9e4756de8 Item 1225: parallel places take their size from the user's setting",
+    "(module) 457b7e6768 1214: a value the user set wins over a preset on every route, and an old file takes the presets and defaults of its own version",
+    "(module) bea2554d80 cired22: pandas 3 read-only views and str inference (1205, 1202/1202b); alpha deck lines for 1204 and 1209",
+    "(module) 75fb965cec 1205: an explicit principal-component count for the profile PCA (ops_profile_pca_components)",
+    "(module) 5c69b64b94 1200 + 1201: profiles from an external per-cell embedding (profile_from_embedding, one pipeline with the measured features, S+E fu"
+   ]
+  },
+  {
+   "file": "854_ops_tvn_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_tvn.tvn_on_controls",
+   "before_sha256": "1c0d5e540b8c676069e5b0cb89e4e1cabd4503420d7024d649a388afa19750dc",
+   "after_sha256": "84df03b9f6c264cef1bc16ae7108cdaf6495922b1b332372335a673b8ee7ad22",
+   "commits": [
+    "9ddb80002b 1166b: one TVN engine (the aggregate phase uses ops_tvn)"
+   ]
+  },
+  {
+   "file": "855_ops_clusters_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_clusters",
+   "before_sha256": "8822a498d291834b648f978754ba236da92a297e0e07cd78602b30fe7861956d",
+   "after_sha256": "5d5179f1bd24bff828201978502fa0ca304a1eec958d91af24a72bb112c4aabc",
+   "commits": [
+    "(module) 133232c269 1.6.0.2 layout stage 3b-i: OPS run files go through project_layout.run_file (v2: tables and records to measurements/run, csv/html ",
+    "(module) 938708b5fa 1178b: the consensus evaluation reports the held-out interval of every grid cell",
+    "(module) 8bb95fa11f cired12: CI run 47768716030 (nightly 0413a0700d) red tests fixed on 84587ee8d7",
+    "(module) 505211bef9 1178: evaluate the consensus k and draws on held-out references (evaluation tool, no default change)",
+    "(module) 2ead5f39dd 1179: stability is not a selector of k or of the consensus draws (docstrings and guard)",
+    "(module) f232630ca2 1182b: a saved calibration gate is matched on the consensus draws"
+   ]
+  },
+  {
+   "file": "856_ops_mitotic_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_mitotic.predict_mitotic",
+   "before_sha256": "4620f1856d10a7910bcdb4f5ba3415c0a790b0c855e45b44974b5caa3a35027c",
+   "after_sha256": "72db0c3f3c2c90270f7fe2520460a689ccc20de5b523a484e2b702b79c005633",
+   "commits": [
+    "22aa0e4f2c Item 1207: a refill writeback keeps every untouched cell's mitotic call",
+    "eb439515f1 Normalize mitotic labels against full reference wells"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.gene_measurement_compare.contrastive_weighting",
+   "before_sha256": "b2855dd1836a41309be0ecb15ff9cd2978a88fdc4937a55cf669ddb87e32e087",
+   "after_sha256": "d81cb051712f2d79ab741660f2b2c83f989e5ddd9cb65fa4c4b11728ac29baf7",
+   "commits": [
+    "886cba4077 Drop zero-weight directions in contrastive_weighting for every caller; remove drop_zero (item 1144c)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ml.annotation_sample",
+   "before_sha256": "377f093652b143a1d414117e4f62085fa4024f3f5c0f0e9ac359667e38634c77",
+   "after_sha256": "788efec74c1e600b35dd511b24fed7ade050071e5c8ee88082ecaebda5c9a8c2",
+   "commits": [
+    "b09cf37450 CI red 12-05: 1138 field layout and 1152 ring owner in tests; ratchets (C, D, G, H, I)",
+    "4bfdd42dcb 1156: pandas 3 copy-on-write and groupby fixes",
+    "1d597ac89e Strip ordinary # comments added by the CI-env fixes (ml.annotation_sample, ops_engine weights check and SBS cell model); their content move",
+    "e65f715fed Annotation sample keeps its stratum column under pandas 3 (groupby.apply drops the grouping column there; CI pandas 3.1.2, test_recruitment"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode",
+   "before_sha256": "50dcad88d9094c5d5a1ee1e5c5385aee1a2c43a9fd5a912fb7a4978f94230113",
+   "after_sha256": "767ef9cb7599b61c600d8cd67431b0aff72b35a5b50fd6f3243ac1532586a79c",
+   "commits": [
+    "(module) 52cca1fc82 ops_decode: move the 1121c gene-comparison header comment into the prefix_cell_recall docstring",
+    "(module) 55fc736352 ops_decode: gene-level same-gene agreement and silver wrong-gene rule (1121c) for the prefix decode",
+    "(module) 133232c269 1.6.0.2 layout stage 3b-i: OPS run files go through project_layout.run_file (v2: tables and records to measurements/run, csv/html ",
+    "(module) ebb21a0611 1.6.0.2 layout stage 3a: per-well OPS folders (site tables, well records, working files) go to measurements/wells/<well> in v2 thr",
+    "(module) db30f5ad77 WIP 1.6.0.1 output layout stage 1: spacr/project_layout.py (Layout v1/v2, LEGACY_MAP, move_plan), v1 readers routed through it, sp",
+    "(module) 77d5f50758 1214: ops_decoy_seed draws the decoys of both decodes; ops_prefix_decoy_seed is its older name (schema 1178)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.barcode_rows",
+   "before_sha256": "7a3fbdd8787b5e5705f1e306f259ddf65998894c566ae38ed5fcf5905d5501dc",
+   "after_sha256": "cee014c86ffcf21ad68eea906823192e1c986ae3ef8fbebe1834157932d59632",
+   "commits": [
+    "e05010a9d4 OPS call_source: say read or pixel for every genotype call in ops_barcodes, ops_cells and the ph_tables keys",
+    "d8f25feabe Store the nucleus positions in the OPS field cache so a replay can apply the neighbour-bleed discount"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.compare_region",
+   "before_sha256": "77eddbd5df11e437ca1c2f8fbd7633c38e35917a0cff285963dfbee875d38c5c",
+   "after_sha256": "66fb7168195ca251bf82d681cd75af53ad3a86168e722ea1b191037ed16df139",
+   "commits": [
+    "581ab65055 Item 1031: one tile origin for every well-tile conversion, the whole pixel the composite pasted the tile at (schema 971)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.fdr",
+   "before_sha256": "67f8bbc2eb9f4d1a352de89a6bbdfd8803b7dde5c089d9e870066235f62033ae",
+   "after_sha256": "4ffc23c3c0a2aee7f934bf2e9ad07369d31d39afaa226b7f2c0d39ad551ebcdd",
+   "commits": [
+    "42d13c2580 Tune OPS decode spot detection and calling together from decoys, and add a decoy FDR and per-well tuning to the spacer-prefix decode (item "
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.field_evidence",
+   "before_sha256": "df6ab90b86d115f5d6de1a055829d3126e07eb86a62632d6eb2767b5c4e70f58",
+   "after_sha256": "df2960bc00c5698af4dd34b97558aa92eed77020390c04f2fab1628618109611",
+   "commits": [
+    "55b0534f40 1060a: one point owner rule, spacr.point_ownership.point_owners",
+    "9ca4528dd2 Item 1025 part 2 (P0, alpha): ops_read_assignment 'cell_mask' gives reads and fallback pixels to the SBS cell they lie in; default nucleus_",
+    "9971bc42c6 ops_decode_qc: speed up the f_* background and the QC tables, same outputs byte for byte"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.run_decode_qc",
+   "before_sha256": "38b8809a7ab7c4fca1d3d024e1fbfb8d1327ee68dea8467e5af93fb9aabef0ae",
+   "after_sha256": "db217f4b60eb9f2078fc1103d71254cfb807689eae760253555e0bd45db8ff5d",
+   "commits": [
+    "77d5f50758 1214: ops_decoy_seed draws the decoys of both decodes; ops_prefix_decoy_seed is its older name (schema 1178)",
+    "9022db2f8f 1150: explicit settings beat every preset whatever their value",
+    "fed8f97c14 1109: capped auto-genotyping (alpha, off): Q/T/M(R) revotes over stored caches, decoy/split/silver errors with bootstrap CIs, knee + cap + ",
+    "3f84754239 1098 WIP: decoys on by default (k 4, seed 1), row 996, fdr_measurable",
+    "47ea2c43df Items 1042 and 1043 (P2, alpha, opt-in): decode QC bleed panel and depth-recovery curve from the stored field cache"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.save_field_cache",
+   "before_sha256": "939a03895f150e015c0ad203f8a22ff1a0e19a848d860d7ce823ee539cba89e0",
+   "after_sha256": "9b2b84047fad2cbea09a80c37eeb8f26e75b54fcbcd662106cfde8cc2a5d420d",
+   "commits": [
+    "5da9671018 1079 FINAL: decode field cache is a zarr store artifact (decode_cache.zarr), legacy npz read-only",
+    "d8f25feabe Store the nucleus positions in the OPS field cache so a replay can apply the neighbour-bleed discount"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_reference.evaluate_gene_profiles",
+   "before_sha256": "03138c5e8f3475429f69f45f3a4f7047ef7fe3d51524cb5c883fa60371a70a63",
+   "after_sha256": "cccd6b63b153d91c9e1420dabf20c2317d56b71379c9495972a058438a67d4fd",
+   "commits": [
+    "a69a8149d0 Item 1123d: degree-matched decoys for the pairwise gene-pair tests (ParaScape contract), gene-held-out pairs, evaluate_gene_profiles rows"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_reference.file_md5",
+   "before_sha256": "489d963abcb4266427fef3db5eb8ba2b4c9e481e4806bedca527883acf622d44",
+   "after_sha256": "b42ce627183bbd68a0cdefaf2620a33f1f9765298b9457dd5b08d36a2190a492",
+   "commits": [
+    "79e92fbab0 D1 phase 1 on nightly: no new modules, copies added since 2026-12-16 merged",
+    "e1bf5c29f8 D1 file hash, union-find root and label colormap: one implementation each"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_sbs.LibraryMatcher",
+   "before_sha256": "f56453d2e0c0a3c7d7cc4fbfbfb9e31479f05cf5d03937c201841171b56c3807",
+   "after_sha256": "281b426d0314c09e6b4f41540de61e9bd83df3b59dcc826d48fca62d064c71ce",
+   "commits": [
+    "1434cb4079 1224: the spacer-prefix decode runs its sites in processes; matchers are kept, the spot filter is compiled and banded",
+    "96dabec5d4 1108 steps 1-2: one matcher (LibraryMatcher.match_detail, PrefixMatcher) and one vote (vote_matched_reads)",
+    "9971bc42c6 ops_decode_qc: speed up the f_* background and the QC tables, same outputs byte for byte",
+    "50f11e3a24 Speed up the OPS genotyping decode with float32 or GPU registration, no stack copies and one-mismatch hash matching, calls unchanged (item "
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_sbs.LibraryMatcher.match",
+   "before_sha256": "c9bb94e9d49ff4b89a0168da6611603ec87bc474b60effd559c50b2dfbe735d6",
+   "after_sha256": "f078afb9f309ba67d696a32e073d4241d948f11b8874fcbb1329dde817f9f343",
+   "commits": [
+    "89483129f2 1127: array-form core vote (vote_matched_arrays); weighted counts, fdr sweep and grid counts run on it, old copies deleted",
+    "b02d3145f5 1108 steps 5-6 (part): prefix cell calls and call counts through the shared vote",
+    "96dabec5d4 1108 steps 1-2: one matcher (LibraryMatcher.match_detail, PrefixMatcher) and one vote (vote_matched_reads)",
+    "495200e666 Item 988: neighbour-bleed discount and distance-aware read weights in the guide call (alpha, off by default)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_sbs.nearest_boundaries",
+   "before_sha256": "344510561161ef2e00d947eb8e907c52b8e1b1d6552cb41044b96b6932d234d7",
+   "after_sha256": "7eaf33e8180ad9ffb577a9fdded51a9dd94daa27963b6406ba80af52f5b1d953",
+   "commits": [
+    "55b0534f40 1060a: one point owner rule, spacr.point_ownership.point_owners",
+    "9ca4528dd2 Item 1025 part 2 (P0, alpha): ops_read_assignment 'cell_mask' gives reads and fallback pixels to the SBS cell they lie in; default nucleus_"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_sbs.vote_pixels",
+   "before_sha256": "718a5df9288fa06b3a3e977fe6f7db53a0cc69ab59a425e3c1640dd576c56f65",
+   "after_sha256": "c487263bd1c4aa0b4fb76ef9408df9a0c2c4a2cb41f08e8193ef679d7df8ff40",
+   "commits": [
+    "bc6fcf043b Item 1044 (P0, schema 980): fallback pixels go to the nucleus a read there would go to, with a pixel bleed gate"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_tvn.nt_pseudo_genes",
+   "before_sha256": "0ea1e925aa68b94e77317eb222f62e4dd1185e15f2cefd78f6759f32f193ef52",
+   "after_sha256": "a2839aea9e759743d608218bbb25cd2e8ddeafc18a3fbeece02dd51759c96034",
+   "commits": [
+    "9ddb80002b 1166b: one TVN engine (the aggregate phase uses ops_tvn)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_tvn.profile_cell_tables",
+   "before_sha256": "c7de69f5dd2d672c2740098591d6da0f35dd5f51c781d091e06d37c488465a5d",
+   "after_sha256": "0149f61632b02448be4a2373b31cf79ea3325deb04049463643bb9b4250e8e73",
+   "commits": [
+    "9ddb80002b 1166b: one TVN engine (the aggregate phase uses ops_tvn)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_tvn.profile_recipe",
+   "before_sha256": "89a87c836dff673457cad712b7fe208571ad29e16dd72b798e7d7b0b45f9768d",
+   "after_sha256": "d7b31bd3dc09ff98dd62045bdb5c5e2ab2a6975188dfc2180847c8deddb0a0f3",
+   "commits": [
+    "acbfeb4a83 1166: cell-level PCA + TVN on NT controls is the default profile normalisation (full feature set; legacy recipe kept by name)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_tvn.run_profile_phases",
+   "before_sha256": "3465f6ce3436fc2663764b846a84c85492f11974665551ae2752dcc8ddb16bb1",
+   "after_sha256": "490c46b7c028bc8668b68b92e205d12b7edc084651df4f06b45d25ad5bb80b76",
+   "commits": [
+    "8bb95fa11f cired12: CI run 47768716030 (nightly 0413a0700d) red tests fixed on 84587ee8d7",
+    "24df22fd45 1189: a sweep on ready rows without guides skips the implicit consensus, loudly",
+    "1665abaf57 1189: clustering runs consensus + k-tuned Leiden by default",
+    "c2f3003f7f Score and cluster S02 profiles exactly as the paper harness specifies (item 1144b)",
+    "b64c561653 Item 1123 steps 5-6: cluster_search glue phase (inputs, known biology, outputs), 18 alpha settings in OPS_DEFAULTS, phase in _PROFILE_PHASE",
+    "a4616dd59c Compute every per-well centre and scale with one two-pass float64 routine",
+    "b793e55788 Add max-projection clustering over feature views to the OPS profile path (alpha)",
+    "6cfa1cf89d Item 973: Voyager3, a biological role for every OPS gene cluster from fetched UniProt facts through the user's own AI provider, as the last",
+    "2b5f502c39 Add ops_blas_threads and ops_consensus_space (OPS stage 3, maintainer decisions)",
+    "c070c42120 Add guide-bootstrap consensus clustering and the calibrated cluster test to the OPS profile path (items 928, 929, alpha)",
+    "692ecc38f2 Merge branch 'claude-lane-m-1110' into claude-int3-1110",
+    "e4bdd556c3 Add the OPS overlap-zone report, Leiden resolution sweep and E-test power curve (items 915-917, alpha)",
+    "0c3f54ec56 Profile OPS cells per cell state through the whole recipe and test each gene's mitotic index (item 914, alpha)"
+   ]
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.plaque_papers.compare_reported",
+   "before_sha256": "c8c031fd8cc69e4bf5b95c41a4bb3f130c07191c0338af20001aa19a4e19f4d2",
+   "after_sha256": "423539fe9340004d964fe4b76103203569cf46e6f3772e04e9fc62ae51308afa",
+   "commits": [
+    "0ce130bdea 846: per-figure plaque effect table: log2 effects, wells and a bootstrap interval in compare_reported"
+   ]
+  },
+  {
+   "file": "912_917_bmc_paper_items_3_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_flatfield.build_nuclear_flat",
+   "before_sha256": "321363538d97333b004ef2c0740a711236d0b27ff6e499f1e02bc9eef5a7fcaf",
+   "after_sha256": "53f4df63ed05a0da2143d9addc8dd6657cf16eae9fa493994b8f1ed829a7f10a",
+   "commits": [
+    "803d850010 1179: an empty corner of the field is replaced, not refused; a block with too few objects in reach has no support",
+    "ae2f168a02 1179: a flat-field block resting on too few objects takes the nearest well-supported value",
+    "738831f19a 1216: a run builds its own flat-field maps from every field of every well (ops_flatfield_build, ops_flatfield_fields_per_well 'all'; schema",
+    "18241ba4ea Add the OPS nuclear-median flat-field to spaCR's general illumination correction (item 933, alpha)"
+   ]
+  },
+  {
+   "file": "912_917_bmc_paper_items_3_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_flatfield.run_flat_phases",
+   "before_sha256": "d684d7d8fb6c81592af31e207722330488da14a22f2e2b9fc849e367d968d83e",
+   "after_sha256": "47c777bc6e9876ddb32b5e7d195cf9f190a9a66bb458349dc5404c157cc8e69d",
+   "commits": [
+    "b67c097e32 1179: ops_flatfield_min_objects and illumination_min_objects (schema 1179, 0 = old fit); flatfield_replaced per cell; replaced share and sp",
+    "f99a26209e 1077 S6 ops_flatfield: held-out nuclei masks via ops_field_store",
+    "649ebb8aca Default spatial images and native crops to OME-Zarr"
+   ]
+  },
+  {
+   "file": "912_917_bmc_paper_items_3_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_flatfield.write_nuclear_flat",
+   "before_sha256": "fbeb408f6bc755bde9d8aca7258c0490662b52f361bb4fa99c09c7169d4c4693",
+   "after_sha256": "2967746b92b07649093dcd6623d59b363c31f324feaf336281bc336546ea7f15",
+   "commits": [
+    "abcd4986d7 1086 FINAL: OPS flat-field maps stored as zarr v3 (flat_maps.zarr), legacy .npy read-only fallback",
+    "eddaabaa92 OPS flat-field: a fit per channel, object-median maps after segmentation, correction on by default"
+   ]
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.cpg_cropped.file_md5",
+   "before_sha256": "8e5e800fffbd4b01b129eb2b40f8e27b2c4a67d0a3cf6315b78ed91a2434ac7f",
+   "after_sha256": "896bd7db766e348c9c5810a77e53c889e34a3c2add40c4a43877f20e353c48f4",
+   "commits": [
+    "79e92fbab0 D1 phase 1 on nightly: no new modules, copies added since 2026-12-16 merged",
+    "e1bf5c29f8 D1 file hash, union-find root and label colormap: one implementation each"
+   ]
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.cpg_cropped.painting_to_sbs_shift",
+   "before_sha256": "b005c8c5075a3e44e792600f36be7e266bbcc1f89117e8292d6d788463ea3c86",
+   "after_sha256": "6f638b29234683004703565da53c83809c794bbdceb0472079148dad9d56c706",
+   "commits": [
+    "118d0d8240 Item 919 frame fix: move painting-frame labels onto the sequencing frame in the prefix decode (alpha)"
+   ]
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.cpg_cropped.run_cpg_phases",
+   "before_sha256": "e205a739e5a2933a3c73d20c9b0cf8373f17460c3dc1fb056a6089fa4789cd9a",
+   "after_sha256": "3982796a8a170b2b5b952a4a1c8de7ba86cbcd998a66437ebcd959a0db1f523d",
+   "commits": [
+    "ac18dfc470 Layout: merged/ under images/, results through reports_dir, gap-list and well-order tests",
+    "0b9bbbaf9d Item 1225: RAM guard and a read-ahead limit for the cropped-site merge",
+    "f9e4756de8 Item 1225: parallel places take their size from the user's setting",
+    "7bfe035fa8 Item 1138 stage 1 (2/3, schema 1007): OPS phenotype masks are labels of the image field, as in Make Masks",
+    "5d991b4b90 Item 1075: cpg_cropped writes sites through PlateWriter (fov.ome.zarr) and its index to the store",
+    "118d0d8240 Item 919 frame fix: move painting-frame labels onto the sequencing frame in the prefix decode (alpha)",
+    "c32994b9ed Skip wells with SBS images but no phenotype images in the cropped-site reader and match cycle and channel folders without regard to case"
+   ]
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.ops_image_umap.layout_crop_ring",
+   "before_sha256": "f69caabe231472e549278e9f52867b01e6bab9920613a8bd31ae4f3771244954",
+   "after_sha256": "cff5690db5c72b5103f642f90609f2b03dab5a12fe591692188fcf37a4829bc1",
+   "commits": [
+    "788005cc96 918: crop-ring leader lines never cross (swap crossing slots after the angle assignment)"
+   ]
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.ops_image_umap.run_ops_image_umap",
+   "before_sha256": "8422319f433c3c2240a0ad27f63d66f79302f3f0ee8402f00a13a67a9e5d6aa5",
+   "after_sha256": "8c71aa0625d54810ca853101eace8d8bb91f0690c2a7613e4c4d42f1db23c315",
+   "commits": []
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.ops_large_sites.read_cropped_site",
+   "before_sha256": "427a31b4149886c4d2f516af2b9ed6df6a6f5069db4c8cefbb7e275edb1f509c",
+   "after_sha256": "c175a27510843bf834ff322ff5f1a4e4a190421709e5744b935400fcfd2be38e",
+   "commits": [
+    "72bf22a788 Item 1143 (a)-(c): recorded missing fields no longer refuse ph_measure; file-level missing-field ledger; missing_fields count in ops_report"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.calibration_gate",
+   "before_sha256": "c87d45de75633e91d01551767c85d6ea8c1d92a21a45b04a9f2f5eb678a6d38b",
+   "after_sha256": "2a6c5d5b59e58c40fd6660946fdf8b640230dfdbeb77ddf9bfde5f44dabbec2e",
+   "commits": [
+    "c4f0f486f7 1151b: complexes resampled as complexes (complex-cluster bootstrap)",
+    "460f0f1f15 1151: paired_replicate_test takes p from the same two-level draws as its CI"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.cluster_bench_test_phase",
+   "before_sha256": "eeb5538f52d4b0ecc6a3fcfd7f0a14044d2228ba5ab266f054edc7cf5c3d28bd",
+   "after_sha256": "ff05994dc97a7d8e917bc7a0dbc80bbb2e00248adfa50576c80d9bc46f8b6279",
+   "commits": [
+    "133232c269 1.6.0.2 layout stage 3b-i: OPS run files go through project_layout.run_file (v2: tables and records to measurements/run, csv/html exports t",
+    "f232630ca2 1182b: a saved calibration gate is matched on the consensus draws",
+    "75d03cde93 1085 WIP: medoid crops and cluster arrays through the crop store and store tables",
+    "084bac13fa Write the gene-pairs options into the consensus and bench-test summaries only in pairs mode, so the default 928 outputs stay byte-identical",
+    "d4322a2169 Remove the section banners and one inline note from spacr/ops_clusters.py so the package stays free of hash comments"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.consensus_stability",
+   "before_sha256": "cf2aea3f5400f2f5aa899181a971c3f60be567657c52bcebf8c3117979ec66e8",
+   "after_sha256": "7488cb7896d00cbbb3d67330ea35dd39104d8eceaf4e04b68b5ada05ff88a9d0",
+   "commits": [
+    "2ead5f39dd 1179: stability is not a selector of k or of the consensus draws (docstrings and guard)"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.guide_bootstrap_consensus",
+   "before_sha256": "6bb587cb30e5917f6f2f41bb3d7a34db6a9f3c83cc6d6e89da474dfb5a8cd465",
+   "after_sha256": "0018ba977917a8413b034733f618c0b8ff524fe8d8ce5268cf2771bb70abf01f",
+   "commits": [
+    "0f28659162 1182: consensus clustering takes 20 draws by default (stability default)",
+    "4708b70564 1154: optional fixed Leiden resolution per K in guide-bootstrap consensus",
+    "b793e55788 Add max-projection clustering over feature views to the OPS profile path (alpha)"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.paired_replicate_test",
+   "before_sha256": "986d84e95bc0ef245336bf6d19f4833d47e044cad752e05ea8329cf181f2369c",
+   "after_sha256": "a3c60964ead8dbc260a0abd0dec7e20e348d2b67055ca62dfd7b022c6f713ceb",
+   "commits": []
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.signflip_exact",
+   "before_sha256": "4d123544370a4da9f2701c6348998c494a62bc8ee93fda03e2414517611328ed",
+   "after_sha256": "1763a1a6d5ba97b0f9aaf6499886866a926d4351fcdaf0eeaefdfc9f755e6dda",
+   "commits": [
+    "c4f0f486f7 1151b: complexes resampled as complexes (complex-cluster bootstrap)",
+    "203b4d318d Floor signflip_exact at the exact minimum and compare in float64 (item 1147)"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.target_cluster_count",
+   "before_sha256": "b47fccc599699c60bcc4a1f8a3533d3f0c87b69358b71cf5d4dfb556c4562e5f",
+   "after_sha256": "977884739398e7cdcde886d6c2525543a1a852d500d996407b0f79da1514aad3",
+   "commits": [
+    "505211bef9 1178: evaluate the consensus k and draws on held-out references (evaluation tool, no default change)",
+    "2ead5f39dd 1179: stability is not a selector of k or of the consensus draws (docstrings and guard)"
+   ]
+  },
+  {
+   "file": "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.ops_clusters.two_level_ci",
+   "before_sha256": "1db5871124303c2dff061c1d6ec2ec6fa1fb1a49e2f562034ee2c480afb6e0ba",
+   "after_sha256": "c31d2a54d3ac41ee4945bdbcbc053588e95392e91bd0bd4336b1ab6266fabd1f",
+   "commits": [
+    "c4f0f486f7 1151b: complexes resampled as complexes (complex-cluster bootstrap)",
+    "460f0f1f15 1151: paired_replicate_test takes p from the same two-level draws as its CI"
+   ]
+  },
+  {
+   "file": "933_illumination_nuclear_flatfield_api_arrivals_2026-11-13.json",
+   "symbol": "spacr.illumination.NuclearIlluminationField.correct_field",
+   "before_sha256": "09e9ea4db3b8a6edcb8220dd59c5164983d8316a39391e73a11a9bc20b8ef5fc",
+   "after_sha256": "2d631bc5b0143013a92b135d0aaac3ab6faa1c92f1584c3c1357541ed7a10cc3",
+   "commits": []
+  },
+  {
+   "file": "934_measure_ops_features_api_arrivals_2026-11-13.json",
+   "symbol": "spacr.measure.measure_mass_displacement",
+   "before_sha256": "b470ca3ee68a9031b1aaa4e874998f89dfc69033eb17b98a79ea0bbcea6c198d",
+   "after_sha256": "d88a38b123ed128a78bec78813cc1e9105f00098e11dcffeab7e5dc348f77a8c",
+   "commits": [
+    "306b6d318f 1202b: weighted Hu NaN only on numerical instability; mask Hu and mass displacement back on the pre-1202 values; the cytoplasm flag reaches",
+    "24dda52cef 1202: weighted Hu invariants of a degenerate object are NaN with a per-channel flag, not 1e39-1e68",
+    "986cfcb5c6 Compute the Funk object features of a mask in one pass (item 934)"
+   ]
+  },
+  {
+   "file": "939_ops_decode_threshold_auto_api_arrivals_2026-11-13.json",
+   "symbol": "spacr.ops_decode.choose_well_thresholds",
+   "before_sha256": "0c6e1aea91ceabecd31389edede87f5b9bebd5335d70dd894559d95bbcb33a65",
+   "after_sha256": "73a054cf6e77089630116af7a73f5f003c1a2592b68233b015f39d6f1680b513",
+   "commits": [
+    "ca070427f5 1214 lane 2a parts A and B: one default for the pixel fallback, per-source decoy FDR (tuner and G5 statistic), decodes without decoys refus",
+    "42d13c2580 Tune OPS decode spot detection and calling together from decoys, and add a decoy FDR and per-well tuning to the spacer-prefix decode (item "
+   ]
+  },
+  {
+   "file": "942_ops_autotune_api_arrivals_2026-11-14.json",
+   "symbol": "spacr.ops_decode.tune_thresholds",
+   "before_sha256": "21203b882ce0ca3b1d527b012c8e74dbfb31a2eb3d3eb1da4a3bbd2a68e8c97d",
+   "after_sha256": "72fb8d37868ad6e46c3fe8c1de0b98df2c639865673991a6248373293993ce42",
+   "commits": [
+    "ca070427f5 1214 lane 2a parts A and B: one default for the pixel fallback, per-source decoy FDR (tuner and G5 statistic), decodes without decoys refus",
+    "f4c931b8d1 Item 1033 (P2 alpha): one decode threshold set per dataset",
+    "3c5e308e62 Calibrate OPS FDR with never barcodes across full and prefix decode",
+    "fb6d7b6bfd Item 949: decoy FDR calibration from the barcode-shuffle control and near-miss decoys (alpha)"
+   ]
+  },
+  {
+   "file": "974_spacr_store_api_arrivals_2026-11-17.json",
+   "symbol": "spacr.store.Store.refresh",
+   "before_sha256": "ea6543eab9e2555db2a04b8521c6a1f1acdc230d8a52195d63bd2c27dedceabb",
+   "after_sha256": "9d0f6fa57a88220582d1660c13f4dec4ebe42f794deeed64d971b260906ebaaf",
+   "commits": [
+    "2ebb2b7028 1169: a nanosecond-only mtime difference is verified by digest, not reported as an outside change"
+   ]
+  },
+  {
+   "file": "974_spacr_store_api_arrivals_2026-11-17.json",
+   "symbol": "spacr.store.cleanup",
+   "before_sha256": "96faae789a04dcc34e10efa8348ae4cd23c543a3eaf80aaa5f93439b05192da6",
+   "after_sha256": "af4da50040588c9d08243582d8f715d27f57c35f34cbfc28bad1a84f01f15549",
+   "commits": [
+    "fe33f22b5a 1170: additive schema evolution: new nullable columns are backfilled in every part in one transaction"
+   ]
+  },
+  {
+   "file": "974_spacr_store_api_arrivals_2026-11-17.json",
+   "symbol": "spacr.store.open",
+   "before_sha256": "d9849f848d66a0ee20f0c1d382600c223db0845460ad3f38c59b71c302426206",
+   "after_sha256": "f16534e36c92a27550bdea15b9371af04fd3443868c0e11c3d0a1309d16f4e11",
+   "commits": []
+  },
+  {
+   "file": "974_spacr_store_api_arrivals_2026-11-17.json",
+   "symbol": "spacr.store.register",
+   "before_sha256": "f74375b1932a00dc6164447e195b6b7cd06a9aa35899800385c7eb0ecb9b290a",
+   "after_sha256": "b41477978544a10b459d7ef617b71b7c9d1ff7164ad4963d1a3eaf6fdccda4c9",
+   "commits": []
+  },
+  {
+   "file": "985_ome_zarr_convert_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.ome_zarr_convert.convert_project",
+   "before_sha256": "2053a116b2555ff8155f9426c36cb0b7d7ca52db5f32937d44591d4809a2bd23",
+   "after_sha256": "c13b20f236d629a8289fdd57c80d32f5aff9ef871adac30d1ca69f157782973d",
+   "commits": [
+    "787c67b47e 1073 WIP: project migration (project_migrate, spacr migrate, Convert row)"
+   ]
+  },
+  {
+   "file": "cachepos_ops_field_cache_api_arrivals_2026-11-20.json",
+   "symbol": "spacr.ops_decode.cached_neighbours",
+   "before_sha256": "489f73a4074c2ecd3efc08b155b457b1ca645fcd55a2cdd508cf3a883551a745",
+   "after_sha256": "6a73bb3601d45e1eba451c8edebf93dc745e5449b6b5fac9d60c0761118548b0",
+   "commits": [
+    "9ca4528dd2 Item 1025 part 2 (P0, alpha): ops_read_assignment 'cell_mask' gives reads and fallback pixels to the SBS cell they lie in; default nucleus_"
+   ]
+  },
+  {
+   "file": "crop_window_gpu_governor_api_arrivals_2026-11-06.json",
+   "symbol": "spacr._gpu_governor",
+   "before_sha256": "9cfc4535846951bc71a6f6727f36a4a8bbd25e1ec048a23d0fb65dffcc09b4b0",
+   "after_sha256": "1753e9578b9651831087d28da33f6b75fb4feb6693370fc6f3ecab12e6c01a27",
+   "commits": [
+    "(module) 0507624403 D1 one implementation: decision clusters 4, 7, 9, 15, 16, 17 to the OPS owner; 6 and 8 kept apart",
+    "(module) 4c1ba853b9 1226 in Make Masks: workers sharing a GPU read the job's VRAM grant through the shared reader (_gpu_governor._granted_bytes) less ",
+    "(module) 9d8f13badd Item 1226: ph_segment runs as many fields on the GPU at once as fit (gpu_fields_in_flight, 'auto' by default); masks unchanged",
+    "(module) 2564456ae8 1217: a preview waits 2 min at an exact tile batch; explicit is read from the record of the keys the user set on every route; the ",
+    "(module) 6c468703b4 1217: a tile batch set as a number is never lowered by the GPU memory guard; short memory waits up to 30 min, then stops with a re",
+    "(module) 0cc4e9b589 Item 1011 L1: VRAM-calibrated, even, seeded-random mask batches in the one batch plan"
+   ]
+  },
+  {
+   "file": "figstyle_spacr_graphs_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.figures.style.condition_kind",
+   "before_sha256": "2fd774bb1cbf56c7be95f8629def9d15c252dbe2294327500a6a96d73229e876",
+   "after_sha256": "c3e95feba506591d7dd983b2abc811264436dd0ec4dc61df8cfbe10bd8420d51",
+   "commits": [
+    "9510143823 Add shared graph style checkpoint for QC integration"
+   ]
+  },
+  {
+   "file": "figstyle_spacr_graphs_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.figures.style.condition_plot",
+   "before_sha256": "4cb4b41f5090712efa491fa4e9be3d57b84bf80a53644cd7af04e6c3c156011a",
+   "after_sha256": "dbf487310f642070b8cbde34b5e7274834b90c6724c7332356fef2cfe9fc6939",
+   "commits": [
+    "9510143823 Add shared graph style checkpoint for QC integration"
+   ]
+  },
+  {
+   "file": "figstyle_spacr_graphs_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.figures.style.figure_problems",
+   "before_sha256": "cf5987dfe0f5f88afee03ff05364235eb5f1ebfdc07ffa2bac24b84309904151",
+   "after_sha256": "7516156d8afc1cea9276fdd082fa2679d779ef6bbf39fc94c05aa054af9e6ff8",
+   "commits": [
+    "9510143823 Add shared graph style checkpoint for QC integration"
+   ]
+  },
+  {
+   "file": "l3_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.measure.dna_phases",
+   "commits": [
+    "source-bound arrival: body re-read from the current source docstring (items named in its new text)"
+   ],
+   "before_sha256": "20628da175781bf26e94b86825529c14c0ed1f64b24c46d0f2f64d6c6103bb0a",
+   "after_sha256": "7a4d911f164e413802ce20cd6431ff6c2395d57c4af1c9ace17e2e80af0cbfb4"
+  },
+  {
+   "file": "l3_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.utils.build_cellpose_model",
+   "commits": [
+    "source-bound arrival: body re-read from the current source docstring (items named in its new text)"
+   ],
+   "before_sha256": "15ec745cbf26b9d98221080f962139e3c137fb14f3acaee765f0bcfa189b9580",
+   "after_sha256": "e22eaa17295288be8fe1ae19d5420fd9c7cf51a47878a653ce2ba47b5ff372a9"
+  },
+  {
+   "file": "l4_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.measurement_store.read",
+   "commits": [
+    "source-bound arrival: body re-read from the current source docstring (items named in its new text)"
+   ],
+   "before_sha256": "d6eb1ba157fe957647dfbebd7b11a4f9ff931f1a6a1788ce6f3721a001f91e91",
+   "after_sha256": "6979e01d2001f28bbf4c5d7fa5492be9d37d1c835e4e32d2dee0a71ca2f6181d"
+  },
+  {
+   "file": "l4_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.measurement_store.rewrite_table",
+   "commits": [
+    "source-bound arrival: body re-read from the current source docstring (items named in its new text)"
+   ],
+   "before_sha256": "f99dd194a06e0524078e55552414e0f19fde866f2dc7ee70e1a827420c3c736f",
+   "after_sha256": "97e403e00471e4e861724e100d9b343e483106877b445d37c4630e82f119da8b"
+  },
+  {
+   "file": "l4_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.measurement_store.write_rows",
+   "commits": [
+    "source-bound arrival: body re-read from the current source docstring (items named in its new text)"
+   ],
+   "before_sha256": "594e3183e97903953824ef9c76dccda1f060a35354846467d072788ddd456efb",
+   "after_sha256": "37d241c2c2c3662d5d266e0f8a653a1e8bc3b4fe2d0b5fb51ea508a3370c607f"
+  },
+  {
+   "file": "measure_profile_families_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.measure.measure_intensity_moments",
+   "before_sha256": "fef57b481c7dd27c22940a31b6510dcf982637ea157131ad61cb553c60902bb3",
+   "after_sha256": "0a2d88e5d164d22e8a17d387b8ae97cbb74e3e988147d8a1a0f06b7fc2de46ce",
+   "commits": [
+    "306b6d318f 1202b: weighted Hu NaN only on numerical instability; mask Hu and mass displacement back on the pre-1202 values; the cytoplasm flag reaches",
+    "24dda52cef 1202: weighted Hu invariants of a degenerate object are NaN with a per-channel flag, not 1e39-1e68",
+    "986cfcb5c6 Compute the Funk object features of a mask in one pass (item 934)",
+    "c090503bc4 Make every OPS measurement feature a Measure feature, from one implementation (item 934, alpha)"
+   ]
+  },
+  {
+   "file": "measure_profile_families_api_arrivals_2026-11-12.json",
+   "symbol": "spacr.measure.measure_shape_extended",
+   "before_sha256": "d0d0618f4771753f4e743f3365915b7cc072760783c942a4852f98ddbc0935c6",
+   "after_sha256": "ab7fc1628f3aab03e334f305c953801e777e5d974cb8f23afcfec9dc9830d8b9",
+   "commits": [
+    "306b6d318f 1202b: weighted Hu NaN only on numerical instability; mask Hu and mass displacement back on the pre-1202 values; the cytoplasm flag reaches",
+    "24dda52cef 1202: weighted Hu invariants of a degenerate object are NaN with a per-channel flag, not 1e39-1e68",
+    "c090503bc4 Make every OPS measurement feature a Measure feature, from one implementation (item 934, alpha)"
+   ]
+  },
+  {
+   "file": "ops_ownership_flatfield_funk_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_flatfield.load_flat_maps",
+   "before_sha256": "2804edf886555490cf7a348c84446c1bea46967b86725a19e536caf604740e3b",
+   "after_sha256": "9147b59ff4293a72d81986e048469942f8e560a1bb12c7b9e6d9c6900017d6d4",
+   "commits": [
+    "abcd4986d7 1086 FINAL: OPS flat-field maps stored as zarr v3 (flat_maps.zarr), legacy .npy read-only fallback",
+    "eddaabaa92 OPS flat-field: a fit per channel, object-median maps after segmentation, correction on by default"
+   ]
+  },
+  {
+   "file": "ops_ownership_flatfield_funk_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_flatfield.mask_pass",
+   "before_sha256": "3a5051934e785ebdcd1971388f3ca91839f0e0c0cbade617b20cacce28be4acb",
+   "after_sha256": "85dd6dadd17da1b4c091c954891a0b77848fefc81516b181ff6d16fc7b8cb76a",
+   "commits": [
+    "7b97cf4b26 Item 1209: field-edge distances, whole-copy margin, stale ownership-table guard",
+    "fa0c811be5 1024b: paper valley-dip default (schema 985) and edge flag for nucleus-only objects",
+    "ba10e8721a One ownership and one cytoplasm for every module (dup-audit merges 2 and 3, B14/B16)"
+   ]
+  },
+  {
+   "file": "ops_ownership_flatfield_funk_api_arrivals_2026-11-07.json",
+   "symbol": "spacr.ops_flatfield.write_flat_maps",
+   "before_sha256": "c39f3762b66dadb104f826167066a324885aa4be77a82d95389766c3c3755206",
+   "after_sha256": "eace96a991d9cbfdf1f879d392a4a61fe0376672fa8bf011142b2ccebc476638",
+   "commits": [
+    "738831f19a 1216: a run builds its own flat-field maps from every field of every well (ops_flatfield_build, ops_flatfield_fields_per_well 'all'; schema",
+    "abcd4986d7 1086 FINAL: OPS flat-field maps stored as zarr v3 (flat_maps.zarr), legacy .npy read-only fallback",
+    "ef597d8fb4 Remove the ordinary # comments left in measure, ops_engine and ops_flatfield"
+   ]
+  },
+  {
+   "file": "ops_phenotype_path_api_arrivals_2026-11-05.json",
+   "symbol": "spacr.gene_measurement_compare.mitotic_calls",
+   "before_sha256": "ee4d22c5c954428f39f03faa12dabeb2d74fd7a59494713a3f76c77d3609adc0",
+   "after_sha256": "9b6c87fa6b22ed8714f70221e820350910af2d9dbcc6a4ea31645655f4cbe702",
+   "commits": [
+    "22aa0e4f2c Item 1207: a refill writeback keeps every untouched cell's mitotic call",
+    "22f737183c Add condensation terms to mitotic_calls as selectable rules (item 1146b)",
+    "77bbb65b21 OPS store: call mitotic where ph tables are written; warn on all-NULL keys; backfill-mitotic (item 1136)"
+   ]
+  },
+  {
+   "file": "ops_phenotype_path_api_arrivals_2026-11-05.json",
+   "symbol": "spacr.gene_measurement_compare.robust_z_to_controls",
+   "before_sha256": "032f12577678486e45c4d45d28f6a57cc4e920d66696798061d82708be2ad891",
+   "after_sha256": "c06445e6fe3285e72d868caffd39790675739389e1517f4456f0e5b3e2e31135",
+   "commits": [
+    "651f7f5516 1207 amendment: no-scale z keeps nightly arithmetic; declare the float32 mitotic inputs",
+    "22aa0e4f2c Item 1207: a refill writeback keeps every untouched cell's mitotic call"
+   ]
+  },
+  {
+   "file": "stage3_hybrid_profile_api_arrivals_2026-11-13.json",
+   "symbol": "spacr.ops_reference.hybrid_profile_rows",
+   "before_sha256": "c629c76ed8fd287a1d2000f35bbb037e608b4a69382d8877be41907e44afe8c0",
+   "after_sha256": "48478ce7312906c7e0cac5be374b273a1ca732f273cfcc66e8956160e460e72a",
+   "commits": [
+    "256d322734 Cluster S02-weighted profiles in their weighted space and cluster the JACKS blend (item 1144)"
+   ]
+  },
+  {
+   "file": "stage3_hybrid_profile_api_arrivals_2026-11-13.json",
+   "symbol": "spacr.ops_tvn.cells_to_profiles",
+   "before_sha256": "2b0b58abce4ac85c9fdef75ce11d72fd209479e9bc2165975638f3cd781ee520",
+   "after_sha256": "e6a23da0822f26f7b98878bb33d0667ed63763ed57c682e92967ae069d890ccf",
+   "commits": [
+    "9ddb80002b 1166b: one TVN engine (the aggregate phase uses ops_tvn)"
+   ]
+  }
+ ],
+ "source_bound_changes": [
+  {
+   "file": "0aj_omezarr_native_api_changes_2026-11-24.json",
+   "symbols": [
+    "spacr.crop_store",
+    "spacr.image_store.export_merged"
+   ],
+   "why": "crop_index now lives in the one project store (items 0aj, 1148); merged_tiff moves under reports/ in layout v2 (project_layout.classic_dir). Predecessor hashes unchanged."
+  }
+ ],
+ "chained": [
+  {
+   "file": "0aj_omezarr_native_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.crop_store.crop_rows",
+   "before_sha256": "7e5bdeddd7abbb3f9e3303168b3ed6d3e43902ed95e37352f95a5f9559d6cbdd",
+   "after": "The crop-index rows of some crops, by their text ``crop_key`` (items 0aj, 1148): no table scan.\n\nThe lookup goes through spacr.store's key table, which locates the rows\nand reads only their row groups, so one crop or a batch of crops costs\nthe same whatever the project's size. An index written before schema\n1154 (whose key table names the crop key ``object_id``) is read through\nthe store's read alias instead.\n\n:param project: the project folder.\n:param crop_keys: the crops' ``crop_key`` values.\n:returns: the rows in the order asked (missing keys left out), or None\n    when the project's index is not in the store (an older project; use\n    :func:`_read_crop_index`).",
+   "after_sha256": "b1bf61833fcddca870dbade24a7180cd20df9a911f2142fb9c47c429921f2c6b"
+  },
+  {
+   "file": "0aj_omezarr_native_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.image_store.verify_store",
+   "before_sha256": "d408e9340229cd124bf9650e51f1816e8a244d5baaf649cbc265d9df97e47c08",
+   "after": "Re-hash every committed field's channel planes against what was recorded (item 0aj).\n\nThe channels of ``fov.ome.zarr`` are the acquired pixels, byte for byte;\nthis is the check every run ends with and that\n``keep_original_images=False`` passes before it deletes an original.\n\n:param store: the project's ``fov.ome.zarr`` (or the project folder).\n:param originals: optional ``{field file name: [plane, ...]}`` to compare\n    the stored planes with as well (value, dtype and shape); a field with\n    z planes lists them channel by channel, each channel's planes in z\n    order (item 0aj P3).\n:param names: check only these field file names (the fields a run\n    just wrote); every committed field when None.\n:returns: ``{\"fields\": n, \"planes\": n, \"mismatches\": [...], \"unrecorded\": [...]}``;\n    a field written before hashes were recorded is listed as unrecorded.",
+   "after_sha256": "5968b6cee0145312d472dcdd81dafc21c3f472af79961ea0a7fee0ad2fafc613"
+  },
+  {
+   "file": "1014_never_api_arrivals_2026-11-22.json",
+   "symbol": "spacr.ops_sbs.never_barcodes",
+   "before_sha256": "c2264601fd61bdd443276f0189f22fc806516bb5ec8b98aa844676b11bfd099a",
+   "after": "Substitution-built barcodes that no cell in the guide library should carry.\n\nDistance-one controls have exactly one nearest guide and use a different\nsubstituted position for each accepted control of that guide.\nDistance-two controls have no guide at distance zero or one. Every\ncontrol lies at least two substitutions from previously accepted and\nexcluded controls. Sorted unique guides are visited in order, accepting\nup to k controls before moving to the next guide. One seeded generator\nmakes up to 200 total attempts per guide, matching the reference order.\nThe same builder serves full-barcode and sequenced-prefix calibration.\n\n:param library: real guide barcodes, using nonempty A/C/G/T strings.\n    Duplicates and input order do not affect the result.\n:param distance: nearest-guide Hamming distance, 1 (N1) or 2 (N2).\n:param k: maximum controls per guide, default 4; zero gives an empty set.\n:param seed: nonnegative generator seed, default 1.\n:param exclude: controls already taken, such as matched decoys or N1.\n:returns: dict with ``barcodes`` in acceptance order, sorted ``guides``,\n    ``distance``, ``k``, ``seed``, and read-only int64 ``m_d`` and\n    ``library_m_d`` arrays. Both arrays have shape ``(guides, 3)``;\n    columns count control or other-library barcodes at distances 1–3.\n    Exact matches are excluded. Results are memoised per process.\n:raises ValueError: for an unsupported distance, negative or fractional\n    k or seed, or a barcode containing letters outside A/C/G/T.",
+   "after_sha256": "1fe48756dd8b5d11c22d770bebbd07c06d4c341e10e08f66d0ab58d4423f3584"
+  },
+  {
+   "file": "424_scn_public_api_arrivals_2026-10-06.json",
+   "symbol": "spacr.qt.mask_engine.read_image",
+   "before_sha256": "4b72b2b038a95576baee27ca722de94a123b2d12adb7e5982a20cc73b33f3eca",
+   "after": "Read one image file the way Make Masks shows it.\n\nExplicitly reviewed container planes use their shared scientific or\nraster reader and source identity. Native SCN and TEM readers retain\ntheir calibration; ordinary unreviewed images use imageio.\n\n:param path: the image file.\n:returns: the pixels.",
+   "after_sha256": "078f7778ea1644f4cbc0d8f98c58656fbb100f9df68de92e24fa67ec45731809"
+  },
+  {
+   "file": "538_718_calibrated_preview_and_metal_api_arrivals_2026-10-23.json",
+   "symbol": "spacr.mps_reduce.MetalKMeans",
+   "before_sha256": "1c5580796a2089553dec2885e2ac10e9afa2374e51397e557a6ab7bc931f6628",
+   "after": "Lloyd KMeans with chunked Metal assignment and k-means++ initialization.\nStore Lloyd KMeans options, accepting random or k-means++ initialization. The copy_x and verbose arguments are accepted for compatibility and are not used.",
+   "after_sha256": "1cddb9110164f79c34244af945a5e3876e5bb3c0b74aeb0acbaa9ffcc334de03"
+  },
+  {
+   "file": "538_718_calibrated_preview_and_metal_api_arrivals_2026-10-23.json",
+   "symbol": "spacr.mps_reduce.MetalPCA",
+   "before_sha256": "59a35cd4aec1560de2309ff9d34a8c70bf8af4f0f2f6c2854cc63e014a3368ab",
+   "after": "Stable CPU PCA fitting with Metal projection where precision permits.\nStore PCA options, refusing solvers outside auto, full and covariance_eigh. The copy argument is accepted for compatibility and is not used.",
+   "after_sha256": "b23cee6c1c646fbebe4fdacc1ed1a35c5f5e11142c752dc1401df385913a76b0"
+  },
+  {
+   "file": "538_718_calibrated_preview_and_metal_api_arrivals_2026-10-23.json",
+   "symbol": "spacr.torch_loader.ArrayDataLoader",
+   "before_sha256": "80b3ff300567377e96803da2629490786e0fcbdef214770c43ab3369d6a6941d",
+   "after": "Default CPU batches cross process boundaries as NumPy, then restore.\n\nExplicit custom collators retain their existing behavior. Single-process\nloaders use ordinary PyTorch collation and iteration unchanged.\nUse NumPy transport only for worker loaders without a custom collator.",
+   "after_sha256": "2a4bff5d38d64428dc36c1c6c3a2c0022e722425c3731b1b110fe518a74434a9"
+  },
+  {
+   "file": "615_api_browser_arrivals_2026-10-07.json",
+   "symbol": "spacr.embeddings._cell_dino_model.forward",
+   "before_sha256": "c0dbc7964439937a20c641ca29b2d0a200a527c6409e5608df3e4a04d6ac910d",
+   "after": "Return the official DINOv2 head output for each declared crop.\n\nChannel-Adaptive DINO encodes each plane on its own and returns the\nclass tokens of every plane side by side, as its official\nbag-of-channels evaluation does.",
+   "after_sha256": "a810037205193ce34881f0cb190474f344dc4375a6773eab08926ba06704c8de"
+  },
+  {
+   "file": "615_api_browser_arrivals_2026-10-07.json",
+   "symbol": "spacr.qt.mask_engine.read_image",
+   "before_sha256": "4b72b2b038a95576baee27ca722de94a123b2d12adb7e5982a20cc73b33f3eca",
+   "after": "Read one image file the way Make Masks shows it.\n\nExplicitly reviewed container planes use their shared scientific or\nraster reader and source identity. Native SCN and TEM readers retain\ntheir calibration; ordinary unreviewed images use imageio.\n\n:param path: the image file.\n:returns: the pixels.",
+   "after_sha256": "078f7778ea1644f4cbc0d8f98c58656fbb100f9df68de92e24fa67ec45731809"
+  },
+  {
+   "file": "615_api_browser_arrivals_2026-10-07.json",
+   "symbol": "spacr.qt.screens.embeddings.EmbeddingsScreen._cell_dino_dialog.sync_width",
+   "before_sha256": "2b3cd3083193a0145b3b93d59a33553eca839b71741859d2a73464058843bd8d",
+   "after": "Show the planes the chosen factory takes; none when adaptive.",
+   "after_sha256": "1d05844846d0ca3b9e60ff1c0bf912729e469fb107dc0128d8f6f1eb44648551"
+  },
+  {
+   "file": "663_565_560_private_api_arrivals_2026-10-06.json",
+   "symbol": "spacr.embeddings._cell_dino_model.forward",
+   "before_sha256": "c0dbc7964439937a20c641ca29b2d0a200a527c6409e5608df3e4a04d6ac910d",
+   "after": "Return the official DINOv2 head output for each declared crop.\n\nChannel-Adaptive DINO encodes each plane on its own and returns the\nclass tokens of every plane side by side, as its official\nbag-of-channels evaluation does.",
+   "after_sha256": "a810037205193ce34881f0cb190474f344dc4375a6773eab08926ba06704c8de"
+  },
+  {
+   "file": "663_565_560_private_api_arrivals_2026-10-06.json",
+   "symbol": "spacr.qt.preferences.PreferencesDialog._build_the_dialog._sync_custom_colors",
+   "before_sha256": "875ce591de4e782259b4c84d60e72691fe055e89c31b4266d933a0b4b07bc525",
+   "after": "Offer custom colours for the retained procedural data-art scenes.",
+   "after_sha256": "d0f1cbd2d8734b55b6f8cdc5f96fdbf6608eba4c20f797fd9c745390ca183507"
+  },
+  {
+   "file": "663_565_560_private_api_arrivals_2026-10-06.json",
+   "symbol": "spacr.qt.screens.embeddings.EmbeddingsScreen._cell_dino_dialog.sync_width",
+   "before_sha256": "2b3cd3083193a0145b3b93d59a33553eca839b71741859d2a73464058843bd8d",
+   "after": "Show the planes the chosen factory takes; none when adaptive.",
+   "after_sha256": "1d05844846d0ca3b9e60ff1c0bf912729e469fb107dc0128d8f6f1eb44648551"
+  },
+  {
+   "file": "672_673_editable_volume_api_arrivals_2026-10-10.json",
+   "symbol": "spacr.qt.mask_engine.load_volume_image_and_mask",
+   "before_sha256": "fad8d2002ffc7cb5d40726d31a3dd56f1e981826e8b6ff14fa5b5b019bad5a2e",
+   "after": "Open a spatial volume, one channel or several, for native 3-D editing.\n\nTIFF volumes need exactly three spatial axes, in any order. A plain\nthree-dimensional page stack (tifffile's ``Q`` or ``I`` page axis over\n``YX``) is read as Z sections, as z-stacks and FIB-SEM series are saved.\nOne channel axis (``CZYX``, ``ZCYX``, at most 16 channels) is kept as\n:attr:`VolumeMaskSession.channels`; the slice views show the first\nchannel. Time and colour axes are refused. ``voxel_spacing`` metadata is\nread in storage-axis order. OME physical sizes are converted to micrometres;\nImageJ spacing and XY resolution are retained. MRC volumes (``.mrc``,\n``.rec``, ``.map``) are read as ZYX with their voxel size in nanometres;\nthey need the optional ``mrcfile`` package. Absent physical metadata\nmeans pixel coordinates.\nNumeric NPY volumes require an explicitly reviewed ZYX layout and image\nchannel; their spacing is in pixels and pickle is disabled.\nLabels retain dtype and identity. A saved geometry sidecar is bound to\nthe exact source file and mask pixels and is refused when stale.\n\n:param folder: source image directory.\n:param filename: spatial TIFF, MRC or reviewed numeric NPY volume filename.\n:param masks_dir: optional existing sibling mask directory.\n:returns: a ``VolumeMaskSession`` owning the labels and source metadata.",
+   "after_sha256": "624c0f6738adc0ffba86ccf18e0a17f26ab4a0a238b7e175bd81156deadd1e04"
+  },
+  {
+   "file": "691_mitonet_api_arrivals_2026-10-11.json",
+   "symbol": "spacr.model_zoo.is_third_party",
+   "before_sha256": "46c828c1661da33d03f8671dd08bdeebd0f06a9828439fc950051a411c139435",
+   "after": "Whether a row is a published model that spaCR did not train.\n\nItem 691. Such a row is offered by spaCR, with its download and hash\nin :data:`BUNDLED_REMOTE_MODELS`, but its weights belong to someone else\nand carry their own licence and citation, so it is listed under\n``Third-party`` rather than ``spaCR``.\n\n:param entry: any zoo row.\n:returns: True for a key in :data:`THIRD_PARTY_MODEL_KEYS` or a row of\n    kind ``mitonet``.",
+   "after_sha256": "dd6bd06d7d98eae12faadc83b0fa81d80fdab710fd747a86c82fb03a20e9def7"
+  },
+  {
+   "file": "691_mitonet_api_arrivals_2026-10-11.json",
+   "symbol": "spacr.model_zoo.mitonet_weights",
+   "before_sha256": "169e847a6dd5ca496cf103f5a8347c7c761f0048b12e212033e70d79615334b8",
+   "after": "The MitoNet v1 mini weights on this machine, downloaded on first use.\n\nThe file is the TorchScript checkpoint of Zenodo record 6861565\n(CC-BY-4.0; cite Conrad and Narayan, Cell Systems 2023). It is cached\nin the folder the Model Zoo downloads into, ``~/.spacr/models`` unless\n``dest`` names another, and a cached copy is used only when its sha256\nis the published one. A download goes through :func:`fetch`, so it is\nhashed and written atomically.\n\n:param dest: the folder to look in and download into.\n:param download: fetch the weights when no verified copy is here.\n:param opener: passed to :func:`fetch`; tests replace the network.\n:param progress: passed to :func:`fetch`.\n:param cancel: passed to :func:`fetch`.\n:returns: the path of the verified weights.\n:raises ModelUnreadable: when no verified copy is here and ``download``\n    is False.\n:raises ChecksumMismatch: when the downloaded bytes are not the\n    published ones.",
+   "after_sha256": "5e480b60683c151edf33ca01a88de60009f5135c91e8a09676ede2e4a2eda289"
+  },
+  {
+   "file": "691_mitonet_api_arrivals_2026-10-11.json",
+   "symbol": "spacr.model_zoo.segment_mitonet",
+   "before_sha256": "04182dc98518d6d754b1fb63d27e8c43766e7f64342426d0707b872f2588e718",
+   "after": "Segment the mitochondria of a TEM image with MitoNet v1 mini.\n\nThe network runs over tiles of ``tile`` pixels with ``halo`` pixels of\ncontext on every side, so a large field never needs the whole image on\nthe network at once, and the three heads are stitched before\n:func:`mitonet_instances` turns them into labels. MitoNet was trained\non electron micrographs with dark membranes; it is not a fluorescence\nmodel.\n\n:param image: a 2-D image (8-bit is read as the network was trained;\n    see :func:`mitonet_weights` for where the weights come from).\n:param weights: the TorchScript file; None uses :func:`mitonet_weights`,\n    which downloads it on first use.\n:param threshold: passed to :func:`mitonet_instances`.\n:param centre_threshold: passed to :func:`mitonet_instances`.\n:param min_size: passed to :func:`mitonet_instances`.\n:param device: a torch device; None uses spaCR's selected accelerator.\n:param tile: the side of the core of one tile, in pixels.\n:param halo: the context around each tile's core, in pixels.\n:param on_tile: called as ``on_tile(done, total)`` after each tile; an\n    exception it raises stops the run.\n:returns: an int32 label image shaped like the image's plane.",
+   "after_sha256": "b92360dc02cfe8863fbbeb2bc1a38c9e5c85cd648b954dae2270b1d1e17adfcd"
+  },
+  {
+   "file": "694_startup_splash_api_arrivals_2026-10-12.json",
+   "symbol": "spacr.qt.widgets.loading_screen.LoadingScreen.blow_away",
+   "before_sha256": "ae0a3c59ee4c215ea9e15fd570a825eb92aaa9afc857866ebc16f3228416a0f5",
+   "after": "End the cover by blowing the mosaic's tiles off the window.\n\nThe logo holds until half a second after the cover first painted (at\nonce when called later than that), then blows away over four\nseconds: the black container fades from one to three seconds in and\nthe last tile has gone at four. The cover deletes itself then.\n\n:param on_finished: called once, when the cover has gone.\n:param force: play even where :func:`startup_animation_allowed` says\n    no; for the Help replay, tests and previews.\n:param plain: hold the logo, then cross-fade it and the container\n    away in one second instead of blowing it away (Reduce motion).\n:returns: ``True`` when the blow-away will play and the cover will\n    take itself down; ``False`` when it will not -- no mosaic, the\n    animation is off, or a click already asked to skip -- and the\n    caller takes the cover down as before.",
+   "after_sha256": "8c75846be50adca5f8ed03ccb5cac55a900139947177fd1d7b57b7c9f032fc3a"
+  },
+  {
+   "file": "694_startup_splash_api_arrivals_2026-10-12.json",
+   "symbol": "spacr.qt.widgets.loading_screen.LoadingScreen.frame_stats",
+   "before_sha256": "cc69808fed0ece9ad875c409a5e503482e9490562567ad7e51c36816094311bb",
+   "after": "What drawing the blow-away cost, for measuring it.\n\n:returns: ``frames``, ``mean_ms``, ``max_ms`` and ``most_tiles``;\n    ``paint_p95_ms``; the display's ``refresh_hz`` and ``refresh_ms``;\n    the final ``paced_ms``, ``stride``, ``divisor`` and ``vsync``;\n    ``interval_mean_ms``, ``interval_p50_ms``, ``interval_p95_ms``,\n    ``interval_p99_ms``, ``longest_gap_ms``, ``late_frames``,\n    ``dropped_frames`` and ``dropped_share``. Times are milliseconds.\n    Intervals measure paint callbacks, not verified display\n    presentation; dropped frames are estimates against the refresh\n    interval. With no paint callbacks, paint and interval summaries\n    and counters are zero; display and pacing metadata remain reported.",
+   "after_sha256": "33b83cd0893cf1fabc001bd6735384102382d72c6d22052844e8df30f92bfaa7"
+  },
+  {
+   "file": "695_startup_sequence_api_arrivals_2026-10-12.json",
+   "symbol": "spacr.qt.widgets.loading_screen.replay_startup_animation",
+   "before_sha256": "f9e2a1e4905f0f97a0f3148305ec630e850a47bb523c6374e170054e10a658a5",
+   "after": "Play the startup sequence again inside ``window``.\n\nHelp > Show startup animation. The black container with the logo comes\nback over the window, holds for half a second and blows away as it does\nat startup. It plays even when Preferences > Appearance > Animation >\nStartup animation is off; under Preferences > Appearance > Accessibility\n> Reduce motion the logo holds and then cross-fades away in one second.\nA click or a key skips it. The window's size, state and keyboard focus\nare left as they were.\n\n:param window: the window to play it in.\n:returns: the cover now playing, or ``None`` when the logo cannot be\n    read or a cover is already over the window.",
+   "after_sha256": "1e9d8972b79aeff1037ca6d84e143d7ee8bd5253c124a12e9d9442efdef4471d"
+  },
+  {
+   "file": "700_anonymous_reports_client_api_arrivals_2026-10-14.json",
+   "symbol": "spacr.qt.ai.providers.apply_provider_choice",
+   "before_sha256": "82ec71a7ac7a26b7e77f21b0d71b211734e9e0d0fb529c4739e85fa7b54787a2",
+   "after": "Save a provider choice and try to apply it to open consoles.\n\nThe choice is saved even when its configuration checks fail. Open consoles are given\nthe chosen provider when those checks pass, otherwise the fallback from\n:func:`default_provider`, which can be another vendor CLI or ``None`` when the\nnetwork is forbidden. Choosing ``\"none\"`` unsets the provider without a\nfallback. Exceptions while updating consoles are ignored.\n\n:param name: a name from :data:`PROVIDER_CHOICES`.\n:returns: whether the chosen provider passed configuration checks, regardless of\n    whether updating every console succeeded.",
+   "after_sha256": "0d5f08c61fdc2f93ccdbafec387e6e5258db323465f3afe4e2251b324451f393"
+  },
+  {
+   "file": "700_anonymous_reports_client_api_arrivals_2026-10-14.json",
+   "symbol": "spacr.qt.ai.providers.default_provider",
+   "before_sha256": "d1de04757cfbcf0e474bc66b7f817eba2e496dd358268e12361958a71cc7ab6f",
+   "after": "Return the provider the AI switch uses.\n\n:param preferred: the provider Preferences names, or ``\"\"``.\n:returns: the matching ``preferred`` provider from :func:`configured_providers`;\n    otherwise the first provider in that list, or ``None`` if it is empty. The\n    hosted provider leads while the network is allowed; otherwise vendor CLIs are\n    considered in their registered order. An explicit ``\"none\"`` returns\n    ``None`` without provider discovery. This is a configuration choice, not a\n    guarantee of authentication, remaining quota or request success.",
+   "after_sha256": "9456fc70b30e1cd07ca729bd459e7a36241ecfc9ab459c8229292449279e39e8"
+  },
+  {
+   "file": "733_easy_mode_api_arrivals_2026_10_26.json",
+   "symbol": "spacr.qt.preferences.get_easy_mode",
+   "before_sha256": "de468de74c3e4525f1fea9423f000dc379ba0784d7626b030fff6ea3783d064a",
+   "after": "Whether the content-guided ``Easy`` mode Home is enabled (default: ``True``).",
+   "after_sha256": "bd7dbc99433fdc532ab3b68e225aeadb9e14c01c826a3427a775dfb3339fa25b"
+  },
+  {
+   "file": "733_easy_mode_api_arrivals_2026_10_26.json",
+   "symbol": "spacr.qt.preferences.get_easy_mode_dock",
+   "before_sha256": "472567d34a3903317a34a5d98152a923cb4d29a4ab1e0133ad4f306149d0b578",
+   "after": "Whether the app dock stays visible in ``Easy`` mode (default: ``False``).",
+   "after_sha256": "7decd1f258150790f462c2368b74625c156ea278fafeb8f92fbbc957e64d27e3"
+  },
+  {
+   "file": "733_easy_mode_api_arrivals_2026_10_26.json",
+   "symbol": "spacr.qt.preferences.set_easy_mode",
+   "before_sha256": "3a86b22794bca1c940fe057dcebabefb375648d0da643c45330d6171fc776c51",
+   "after": "Persist ``Easy`` mode independently of AI and ordinary dock preferences.\n\n:param on: true to enable ``Easy`` mode, false to keep the ordinary Home.",
+   "after_sha256": "093c700860b32dffefdab774a60731447fde34657b024e3beb1c878752aa6541"
+  },
+  {
+   "file": "733_easy_mode_api_arrivals_2026_10_26.json",
+   "symbol": "spacr.qt.preferences.set_easy_mode_dock",
+   "before_sha256": "7b9ddcc231fc2de7c167d98bb8a180e2b1f413ada6d5e3a7a7d7f2b9289cc686",
+   "after": "Persist the dock choice for ``Easy`` mode without changing its normal setting.\n\n:param on: true to show the dock while ``Easy`` mode is enabled, false to hide it.",
+   "after_sha256": "265d784cefb7cec06678b860149f08582c281a73f965711bb07029e697c31d0e"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.compare_summary",
+   "before_sha256": "1a0f9d622b283b5b5f8382bb7ac2317e73f9cd6d1ab947a57752a48adc67efc5",
+   "after": "Category counts with a decoy FDR per table, and per-table totals.\n\n:param units: rows from :func:`compare_field` with ``plate`` and\n    ``field`` added. Optional per-row ``fdr_scale`` values carry the\n    applied well scales; pooling weights decoy counts by those scales.\n:param names: the table names, in order.\n:param decoy_k: decoys per guide.\n:param fdr_scale: the FDR calibration.\n:param labels: display names for the columns.\n:returns: ``(categories, tables)`` DataFrames: per plate and category,\n    ``n``, ``pct_of_matched_triples``, ``fields`` and real calls for each table\n    with decoy calls and FDR; per plate and table over the units every\n    table holds, real calls, assigned % and FDR.",
+   "after_sha256": "c9174f08da5b11ef1a2361b78eca5be5a272f956495d838157c129e6d155dae2"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.decode_rule",
+   "before_sha256": "94ffa22f8af56496299e7e0973bc4d94dd8b29729316dd328391c50fb92c0bb6",
+   "after": "The field rule's parameters, read from resolved settings.\n\n:param settings: settings after :func:`resolve_settings`.\n:returns: the parameters :func:`field_calls` takes, plus ``active`` --\n    True when any rule of this module is on, which routes the well\n    through :func:`field_calls` -- and ``decoy_k``. With the item-988\n    alpha distance weight or the neighbour discount on, ``read_weight``\n    holds their settings. The default discount is skipped with a\n    notice when rules are off; applied flags are recorded per path.\n    ``cache_floor`` is ``ops_read_cache_floor`` (item N7), the weakest\n    spot strength the field cache keeps. Under ``ops_read_assignment``\n    'cell_mask' (item 1025) it carries ``read_assignment`` 'cell_mask';\n    under 'nucleus_first' (item 1052) ``read_assignment``\n    'nucleus_first', ``bleed_gate`` and, for a stored curve,\n    ``bleed_model`` (:func:`_nucleus_first_rule`); the default\n    'nucleus_reach' adds no key, so its rule is the rule before item 1025.\n    ``decoy_seed`` is the seed the decoys are drawn with\n    (:func:`spacr.settings.decoy_seed`); every reader of the rule draws\n    them with it, and it is stored with the rule in ``decode_rules`` of\n    ``ops_report.json``.\n:raises ValueError: for a negative count or a fraction outside (0, 1],\n    for a negative ``ops_read_cache_floor``, or for explicit nondefault\n    item-988 weighting without decode rules.",
+   "after_sha256": "743d314c68fae43c1d4b4bb3f731e6c98b0c78a7efd23731e760bdc11a73a9e1"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.fdr_report",
+   "before_sha256": "9b6da890afe3feb4f273fb492bcb3903b990f0e4a8ac34b19114a1f1395fe618",
+   "after": "The decoy FDR report for one well.\n\n:param field_stats: one row per decoded field with ``nuclei``,\n    ``assigned_real`` and ``assigned_decoy``.\n:param plate: the plate.\n:param well: the well.\n:param k: decoys per guide.\n:param scale: the FDR calibration (:func:`fdr`).\n:param skipped_sites: the sites not decoded because the stitch did not\n    place them.\n:param derivation: how the entered scale was obtained\n    (:func:`fdr_scale_resolution`, item 1129); recorded as\n    ``fdr_scale_derivation``.\n:param calibration: optional shared calibration report; supplied only\n    after controls were measured. Available shuffle fields retain\n    their existing names. Never calibration adds its full report,\n    point estimates and confidence intervals.\n:returns: the report: nuclei, assigned, assigned %, decoy calls, FDR per\n    100, and the skipped sites.",
+   "after_sha256": "47f3405fda0dc3047322ed428988b3ef495c2f42b468f298351bc263da9e9394"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.field_calls",
+   "before_sha256": "0892c7d8e89a2df05dc327cae4a0f6ade2d8db243bdde54d982cb5782be0f455",
+   "after": "Every call of one field under the rule, decoys included.\n\n:param evidence: from :func:`field_evidence`, or a field-cache ``.npz``\n    of the decode-yield study opened with :func:`numpy.load`.\n:param rule: from :func:`decode_rule`.\n:param library: the guide barcodes.\n:param matcher: from :func:`matcher_for`.\n:param decoys: the decoy set from :func:`matcher_for`.\n:param threshold: the read threshold on the spot strength.\n:param footprint: how far beyond a boundary a read may lie, in pixels.\n:param max_distance: the mismatches a read may carry; the runner-up\n    rule raises 0 to 1.\n:param min_fraction: the share of the votes the guide must hold.\n:param single_read_quality: the quality a one-read guide needs.\n:param crosstalk: the unmixing method.\n:param evidence_rows: also return ``evidence``, one row per call --\n    decoys included -- with the read and pixel support behind it\n    (:data:`EVIDENCE_COLUMNS`), which the genotype confidence reads.\n:returns: ``calls`` -- ``{object: {...}}`` with ``guide``, ``decoy``,\n    ``source`` (``primary`` or ``pixel_fallback``), ``n_reads``,\n    ``n_agreeing``, ``fraction``, ``quality``, ``barcode`` and\n    ``n_pixels`` -- for owned objects only; ``nuclei``, the objects this\n    field owns; ``assigned_real`` and ``assigned_decoy``, and of\n    them the pixel-fallback calls, ``assigned_pixel_real`` and\n    ``assigned_pixel_decoy``; ``split``, the reads in this field of nuclei\n    other fields own (:func:`split_read_concordance`); and read counts\n    for the well report. Under ``ops_read_assignment`` 'nucleus_first'\n    (item 1052) the calls are :func:`_nucleus_first_calls`.",
+   "after_sha256": "b625650c58f210d59f4a7a89c955f5b06c61ec569f7a44ce1fc88904734afa24"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.genotype_confidence",
+   "before_sha256": "f0d2ac56c97043dbd64a848317203992a6a4e7f13cc1c39fc83595d855265cb3",
+   "after": "Each call's calibrated probability of being correct (item 877).\n\nA call to a decoy is a known false call. Out of fold, by sequencing\nfield (five folds keyed on the field's name, so a field is never scored\nby a model that saw it), four models estimate P(decoy | evidence) from\neach call's read and pixel support (:data:`CONFIDENCE_FEATURES`):\nlogistic regression on the features and their squares, an isotonic\nrecalibration of that score, histogram gradient boosting, and the decoy\nrate of matched strata. A real call's error is then\n``c * P(decoy) / P(real)``, ``c = fdr_scale / decoy_k``, and\n``genotype_confidence`` is one minus it. A control fits the logistic\nmodel on decoy labels shuffled within fields; its AUC should be 0.5.\n\n:param calls: one row per call, decoys included, with ``well``, ``site``\n    and :data:`EVIDENCE_COLUMNS`, in decode order.\n:param model: which model's error becomes the confidence: ``hist_gbm``,\n    ``logistic``, ``isotonic``, ``strata``, or ``auto`` for the lowest\n    held-out log-loss.\n:param calibration: ``target_decoy`` converts P(decoy) to the error of a\n    real call as above; ``none`` reports ``1 - P(decoy)``.\n:param bins: reliability bins, each expecting an equal number of decoys.\n:param seed: the subsampling, shuffling and boosting seed.\n:param fdr_scale: the decoy calibration (1.0 is the plain decoy ratio).\n:param decoy_k: decoys per guide.\n:param folds: cross-fitting folds, keyed on the md5 of ``well|site``.\n:param max_real: the most real calls each fit sees, weighted back.\n:returns: ``table`` (the calls with ``e_LR``, ``e_ISO``, ``e_HGB``,\n    ``e_STRATA``, ``e`` and ``genotype_confidence``), ``metrics`` (per\n    model AUC, log-loss, Brier and error counts, the chosen model),\n    ``reliability`` (bin, predicted, observed, n per model) and\n    ``strata``.\n:raises ValueError: for an unknown model or calibration, or calls with\n    no decoy.",
+   "after_sha256": "c4134d56245841954f7807ab0797715da62f95c602e52489263941c0ab42cb8d"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.plate_fdr_summary",
+   "before_sha256": "0c208fe0d0031ef22d747109548736861a8eccfcc156de3f1c3a5cf1d6144c1b",
+   "after": "Assigned percentages and FDR across all field statistics for the plate.\n\nPer-well never reports provide their applied scales; the plate FDR\nand its existing field bootstrap use those same scales. Fixed and\nshuffle-only plates retain their previous summary calculation.\n\n:param folder: the ``results/ops_decode`` folder holding\n    ``field_stats_<well>.csv`` files.\n:param plate: the plate.\n:param k: decoys per guide.\n:param scale: the FDR calibration.\n:param reps: field-bootstrap replicates for the 95 % FDR interval.\n:param seed: the bootstrap seed.\n:returns: the summary, with per-well rows; empty wells when no stats\n    were written.",
+   "after_sha256": "3135404d7298e05b9d97353aa05b6bdcb44e850a525619a116e8f995b129b0e5"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.resolve_settings",
+   "before_sha256": "dbd35091cbcdd90ae31aa9b64de5cbbcb917b633aa1ce4ab56040b097a74c428",
+   "after": "The settings with ``ops_decode_preset`` applied.\n\n:param settings: the run's settings.\n:param defaults: the panel defaults, used only when the settings carry no\n    record of the keys the user set; then a key at its default takes the\n    preset's value. None reads :data:`spacr.ops_settings.OPS_DEFAULTS`.\n    With the record (item 1051) a key the user set keeps its value, even\n    at the default.\n:returns: a copy with the preset (for 'none' or no preset, :data:`NO_RULES`\n    when the mapping holds OPS keys) and a shared private notice context\n    when OPS settings enable the neighbour discount. Explicit nondefault\n    values keep their entered values; applied-path flags are journal metadata.\n:raises ValueError: for an unknown preset.",
+   "after_sha256": "c1792905a11790e377a7f787bacdca59510ae17f30437624d80d8fc64d20172f"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.run_compare_calls",
+   "before_sha256": "0643d05d9826c03f014af21f3ce87cf003de4da6943b4872eaa7e96aa57fb750",
+   "after": "The compare_calls phase: spaCR's genotype calls against other pipelines'.\n\nEach external table holds one row per cell with ``well``, ``site``,\n``y`` and ``x`` in that site's tile frame (the sequencing cycle-1 tile)\nand ``call`` (or ``guide``), empty for an uncalled cell, optionally\n``cell``. spaCR's side is every nucleus of the decoded fields with its\ncall from ``results/ops_decode/calls_<well>.parquet``, decoys included.\nCells are compared where their field owns them and at least\n:data:`COMPARE_EDGE_PX` from its border; matched units are categorised\nand each category gets a decoy FDR per table.\n\n:param db: the measurements database.\n:param plate: the plate.\n:param wells: the wells decoded.\n:param settings: read for ``ops_compare_tables``,\n    ``ops_compare_match_px``, ``ops_compare_fields`` (``well:site``\n    pairs separated by commas, or empty for every site of the tables),\n    ``ops_decoy_library_k``, ``ops_fdr_scale`` and\n    ``ops_decode_fdr_calibration``. Never methods read applied scales\n    from current per-well decode reports; missing reports keep the\n    entered scale. Legacy methods retain their earlier tables.\n:param library: the guide barcodes, for the decoy set.\n:returns: the report, with the paths written under\n    ``results/ops_compare``.\n:raises ValueError: when a table lacks its columns or the decode\n    calls are missing.",
+   "after_sha256": "7c26a8857e68a67d354bbf67561de5f700c6ce9c82914752a8d42c222e70b813"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_decode.write_well_reports",
+   "before_sha256": "75f70b010fdae0bfa5d7c2da98ed3625083895ea98e1bcfb1bbffad916a91544",
+   "after": "Write field statistics, FDR report and plate summary for one well.\n\nNever calibration writes its JSON and CSV through the same report\nwriter used by the prefix path, with point and interval fields folded\ninto this report and the per-well plate summary.\n\n:param db: the measurements database.\n:param plate: the plate.\n:param well: the well.\n:param decoded: the decoded fields, each with ``site`` and ``rule_a``\n    from :func:`field_calls`.\n:param rule: from :func:`decode_rule`; after auto thresholds with a\n    shuffle calibration (item 949) its ``fdr_scale`` is the calibrated\n    scale and its ``threshold_choice`` holds the calibration.\n:param skipped_sites: the unplaced sites.\n:returns: the FDR report for one well, with the paths written under ``paths``;\n    with a shuffle calibration it adds ``fdr_calibration``,\n    ``fdr_scale_entered``, ``shuffle_called`` for the whole well,\n    ``shuffle_call_rate_pct``, ``shuffle_ci95``, ``shuffle_limit_pct``\n    (1.5 times the calibrated FDR) and ``shuffle_le_limit``.",
+   "after_sha256": "40355e9b0e51ad9dcd6a17c2d8bc0a50768a5bed57f05ccd670c71422ff56da2"
+  },
+  {
+   "file": "871_911_bmc_paper_items_api_arrivals_2026-11-09.json",
+   "symbol": "spacr.ops_sbs.vote_mapped_reads",
+   "before_sha256": "0f3587e0eca2cf514ac1aff9955ebe273e45489c17fc46a614644990325bbe56",
+   "after": "Each object's guide from its reads, matched to the library first.\n\nEvery read is matched (:class:`LibraryMatcher`); a read at distance one\nor more counts only when ``runner_up_margin`` is given and\n:func:`runner_up_consistent` passes. The matched reads vote, each with\nweight one, or with ``min(1, quality) + weight_floor`` when\n``quality_weighted``. An object takes the top guide when it holds at\nleast ``min_fraction`` of the votes with no tie, and, when one read is\nall that supports it, that read's quality reaches\n``single_read_quality``.\n\n:param objects: one object id per read.\n:param barcodes: one called barcode per read.\n:param quality: one quality per read, the worst cycle's margin.\n:param data: ``(N, cycles, channels)``, the intensities called from.\n:param margin: ``(N, cycles)``, the per-cycle margins.\n:param matcher: the guides, and any decoys, to match against.\n:param max_distance: the most mismatches a read may carry.\n:param runner_up_margin: the runner-up rule's margin, or None to count\n    every match within ``max_distance``.\n:param quality_weighted: weight votes by read quality.\n:param weight_floor: added to every quality weight.\n:param min_fraction: the share of the votes the guide must hold.\n:param single_read_quality: the quality a one-read guide needs.\n:param impute_missing: let an ``N`` -- a cycle that was not measured --\n    match any base; False leaves such reads unmatched.\n:param strength: one spot strength per read, for the evidence; None\n    records none.\n:param evidence: a dict filled with the per-object, per-guide tallies\n    behind every vote -- ``votes``, ``exact``, ``corrected``, ``best``,\n    ``qualities``, ``strength`` and ``matched`` -- for objects assigned\n    or not; None keeps none.\n:param bases: the letter for each channel, in channel order.\n:param gaps: one distance per read, in pixels, from the read to its\n    object's boundary, 0 inside (item 988). Only read when\n    ``distance_weight`` is on.\n:param distance_weight: ``ops_read_distance_weight`` (item 988, alpha).\n    ``'off'`` keeps the weights above. ``'decay'`` multiplies each\n    read's weight by its distance term, and ``'distance_only'`` uses\n    the distance term alone. The distance term is 1 up to\n    ``interior_px`` and ``exp(-(g - interior_px) / decay_px)`` beyond\n    it, at least ``min_weight``. A one-read guide then needs its\n    quality times its distance term to reach ``single_read_quality``.\n:param decay_px: the decay length in pixels\n    (``ops_read_distance_decay_px``).\n:param interior_px: the distance with full weight\n    (``ops_read_distance_interior_px``).\n:param min_weight: the smallest distance term\n    (``ops_read_distance_min_weight``).\n:param neighbours: object -> the objects whose boundaries come within\n    the footprint of it, for the neighbour discount; None for none.\n:param neighbour_discount: ``ops_read_neighbour_discount`` (item 988). A guide with strictly fewer reads in the object than its\n    top guide has its vote multiplied by this when it is a top guide\n    of a neighbour, by reads with ties kept. 1 is off.\n:returns: ``{object: {\"guide\", \"fraction\", \"n_support\", \"n_exact\",\n    \"n_corrected\", \"n_matched\", \"n_guides\", \"vote_top\", \"vote_total\",\n    \"runner_margin\", \"quality\", \"barcode\"}}``; ``barcode`` is the\n    commonest raw read behind the guide, ``runner_margin`` the top vote\n    minus the second over the total.",
+   "after_sha256": "cbfc06ee462bb15477dc9f2cc868901efa039bf128d67513ea1a8f75d6314b46"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.architecture_training",
+   "before_sha256": "b0cb9cd9f1db90931881476c7c14792363fb2585f55ebb53b05ed588d9f115eb",
+   "after": "Train the spaCR channel-adaptive architectures from settings: well sets, cells, pre-training, missing stains.\n\nOne settings file runs one of two levels (``train_level``):\n\n* ``'well_set'``: the :class:`spacr.channel_models.SpacrWellTransformer`\n  on per-cell embeddings, scored by mechanism of action with its ablations\n  and controls (:func:`spacr.well_set_training.run_well_set_training`).\n* ``'cell'``: the channel-adaptive CNN or ViT (``train_arch``) on single-cell\n  crops (:func:`run_cell_architecture`). Optionally the ViT is first\n  pre-trained without labels (``pretrain_method``: ``'mae'``, He et al.\n  2022, or ``'dino'``, Caron et al. 2021) for ``pretrain_epochs`` epochs;\n  ``train_labels_per_class`` then keeps only that many labelled cells per\n  class (few-shot). Every model is scored on the full stain panel and on\n  each subset of ``eval_channel_subsets`` (the missing-stain evaluation),\n  beside a majority-class control and, with ``train_set_shuffle_control``, a\n  model trained on shuffled labels.\n\nCell crops come as one ``(cells, channels, height, width)`` array\n(``train_cell_crops``, ``.npy``) with a row-aligned table\n(``train_cell_table``) holding the label and the group (well) column; cells\nare split by group, so no well is in both training and test. The crops are\nraw: each channel is divided by the 99th percentile of up to 2,048 training\ncrops, clipped at 1.5 and mapped by ``(x - 0.5) / 0.25``, the transform of\nthe gene-class benchmark. Training augments by flips, 90-degree rotations and\na per-channel gain within 10%.\n\n``spacr-run spacr_architectures`` and ``python -m\nspacr.architecture_training --settings file.csv`` run it headless.\n\nItem 1193, the residual encoder: a channel ViT that captures only the image\nvariance the engineered features miss (:class:`spacr.channel_models.ResidualAE`,\ntrained by :func:`pretrain_encoder` with ``method='residual_ae'``). Its leak\nguard (:func:`identity_columns`, :func:`load_training_frame`: no gene,\nguide, barcode, perturbation or control column reaches training, and the\nevaluation key file is never opened), the export Home runs\n(:func:`export_training_well`, tool ``tools/export_1193_training_well.py``,\nspecified in ``proposals/1193_data_spec.md``), the feature preprocessor\n(:class:`FeaturePreprocessor`, per-block PCA keeping 99 %), the ``spacr_vit:``\ncheckpoint (:func:`save_spacr_vit_checkpoint`) and the evaluation of how much\nof an embedding is new (:func:`residual_report`) are at the end of this module.",
+   "after_sha256": "92aec1394fe65a4c40bb193a147073862ff9e5ceac99fe9fcf21df573da31e96"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.architecture_training.prepare_batch",
+   "before_sha256": "2fe522978abc8262ba98c001f97ece572da67d2ac923ac6cbbf2bfc3c0f0b6eb",
+   "after": "Turn raw crops into model input, with augmentation when a generator is given.\n\n``((x / scale).clip(0, 1.5) - 0.5) / 0.25``, bilinear resize to ``size``;\nwith ``generator``, a random flip, a random 90-degree rotation (one per\nbatch), a per-channel gain within 10% (per crop; off with\n``gain_jitter=False``, as the residual encoder of item 1193 trains) and,\nwith ``max_shift``, a translation of up to that many pixels per batch,\nthe uncovered border filled with zero intensity.\n\n:param crops: crops shaped ``(cells, channels, height, width)``.\n:param rows: the crops of the batch.\n:param scale: the per-channel scale (:func:`fixed_channel_scale`).\n:param size: output size.\n:param generator: torch generator of the augmentation; None for none.\n:param gain_jitter: apply the per-channel gain.\n:param max_shift: largest translation in pixels; 0 for none.\n:returns: the ``(len(rows), channels, size, size)`` float tensor.",
+   "after_sha256": "028437ef34e4043c2b2fbc3f1a584b536e4d2de70f53357e71fe0fd395699982"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.architecture_training.pretrain_encoder",
+   "before_sha256": "aef160c9c8380bf21c1bbbf34b818ff250261aed15ad6265806783a606893cc1",
+   "after": "Pre-train a channel ViT without labels, in place.\n\nMAE: the encoder's own channel dropout is off (the MAE masks whole\nstains itself). DINO: an EMA teacher (momentum 0.996 rising to 1 on a\ncosine) sees two random resized views; the student also drops stains.\n``'residual_ae'`` (item 1193): :class:`spacr.channel_models.ResidualAE`\nwith the arm ``arm`` (``'conditioned'``: the decoder is told\n``features`` and ``nuisance``; ``'hsic'``: the bottleneck is penalised\nby its HSIC with ``features``; ``'plain'``), no gain jitter and a 4 px\ntranslation by default (card section 4). ``features`` and ``nuisance``\nare row-aligned with ``crops`` and carry no identity (they come through\n:func:`spacr.architecture_training.load_training_frame` and\n:class:`spacr.architecture_training.FeaturePreprocessor`). AdamW with the\nreference learning rate scaled by ``batch / 256`` and gradient clipping\nat 3.\n\n:param enc: the encoder; its weights are updated (DINO keeps the student's).\n:param crops: raw crops shaped ``(cells, channels, height, width)``.\n:param rows: the cells used (labels are never read).\n:param scale: the per-channel scale.\n:param method: ``'mae'``, ``'dino'`` or ``'residual_ae'``.\n:param epochs: passes over ``rows`` (a fraction runs part of one).\n:param batch: cells per step.\n:param mask_ratio: MAE masking ratio.\n:param lr: base learning rate for a batch of 256.\n:param seed: seed of the batches and the augmentation.\n:param size: input size; None uses the encoder's.\n:param arm: the ``'residual_ae'`` arm, one of :data:`spacr.channel_models.RESIDUAL_ARMS`.\n:param bottleneck: the ``'residual_ae'`` bottleneck width ``k``.\n:param features: ``(cells, n)`` preprocessed engineered features, row-aligned with ``crops``.\n:param nuisance: ``(cells, m)`` nuisance covariates, row-aligned with ``crops`` (arm ``'conditioned'``).\n:param hsic_weight: weight of the HSIC penalty (arm ``'hsic'``).\n:param gain_jitter: per-channel gain augmentation; None: on for MAE/DINO, off for ``'residual_ae'``.\n:param max_shift: translation in pixels; None: 0 for MAE/DINO, 4 for ``'residual_ae'``.\n:param trained: a dict that receives the trained ``model`` (for ``'residual_ae'`` its\n    ``model.readout`` is what :func:`spacr.architecture_training.save_spacr_vit_checkpoint` saves) and,\n    for ``'residual_ae'``, the per-step ``recon`` and ``hsic``.\n:returns: the loss of every step.\n:raises ValueError: an unknown method, or features of the wrong length.",
+   "after_sha256": "7db6748717620ef17cd43389a6730ab36e0bfb70da5cd7f2da342ea4a8f8efa8"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.channel_models",
+   "before_sha256": "ad7521e53c4e74c51b0278c5b2060f74d45cda0838db1806e12c8cf9757dfab4",
+   "after": "Channel-adaptive models for any stain panel: a CNN, a ViT and a well set transformer.\n\nAll three models take any number of channels (1 to more than 10) with the\nsame weights. Every channel is processed on its own and tagged with a learned\nstain embedding, looked up by stain name rather than by slot index, so\nBBBC021 \"DNA\" and an OPS \"DAPI\" share one vector and an unseen panel still\nruns.\n\n* :class:`SpacrChannelCNN` is a channel-adaptive ConvNeXt-style CNN: a\n  HyperNet stem per channel, ConvNeXt blocks shared across channels and\n  FiLM-conditioned on the stain, cross-channel attention at every spatial\n  location (one feature map per channel is kept) and channel attention\n  pooling at the end, which records the stain that drove the call.\n* :class:`SpacrChannelViT` is a channel-aware ViT: per-channel patch tokens\n  plus a stain embedding and a 2-D sin-cos position, an optional per-sample\n  channel-availability mask for missing stains, and Hierarchical Channel\n  Sampling (channel dropout, Bao et al. 2024) in training. It is pre-trained\n  with :class:`ChannelMAE` (He et al. 2022) or :class:`ChannelDINO` (Caron et\n  al. 2021), or, for item 1193, with :class:`ResidualAE`, a global-bottleneck\n  autoencoder whose decoder does not see the visible patches.\n* :class:`SpacrWellTransformer` is a set model over the single-cell\n  embeddings of a well. Mode ``'arrayed'``: an ISAB set encoder (Lee et al.\n  2019) and gated multi-head attention-MIL pooling (Ilse et al. 2018) give\n  the well logits, the attention weights and per-cell instance logits (the\n  penetrant fraction, :func:`penetrant_fraction`). Mode ``'pooled'``: per-cell\n  logits conditioned on a context set of other cells of the same well; an\n  empty context is a learned null token, so the no-context ablation is the\n  same model with set size 0.\n\n:func:`build_channel_model` is the registry: it builds any of the three by\nthe name in :data:`CHANNEL_ARCHITECTURES`, which is also what the train\nsetting ``train_arch`` and :func:`spacr.utils.choose_model` accept.\n:class:`ChannelClassifier` gives the two image models the ``model(x) ->\nlogits`` interface of the rest of spaCR's train path.\n\nInputs are expected already normalised by the benchmark transform,\n``((x / scale).clip(0, 1.5) - 0.5) / 0.25``. The models use plain torch\nmodules and no BatchNorm, so a step with a zero learning rate leaves every\nweight unchanged.",
+   "after_sha256": "e49ed50a9548c04d0c7f319f6eab529b67295d72007abfa8c7471980d2fe074c"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.embedding_profiles",
+   "before_sha256": "11ea8fd57aa8608f4fb5627ef95e5b810e00647d015a164662f854257a2d2df8",
+   "after": "Raw crop shards, pretrained-backbone embeddings, well embedding profiles and a well UMAP.\n\nThe computer-vision arm of the BBBC021 benchmark, from settings, in four\nsteps that :func:`run_embedding_profiles` runs in order:\n\n1. :func:`write_crop_shard` cuts a fixed-size window around each chosen\n   cell of a plate from its merged fields (:func:`spacr.crops.open_merged_field`),\n   raw: never stretched per crop (item 772), optionally divided by the\n   plate's saved flat field (``crop_illumination='gain_offset'``), with a\n   bit-flag mask (1 this cell, 2 any nucleus, 4 another cell, 8 outside\n   the field). At most ``crop_cap_per_well`` cells per well are drawn by\n   ``numpy.random.default_rng(crop_seed)``, well by well in sorted order.\n   The crops go into the shared spaCR crop store (``crop.ome.zarr``), the\n   cell index in their rows (:func:`shard_cells`);\n2. :func:`embed_crop_shard` (embeddings registered as the store table\n   ``embedding``, :func:`read_embedding`) encodes the masked crops with a pretrained\n   backbone (:mod:`spacr.embeddings`), each channel alone, under one fixed\n   scale per plate and channel (the 99th percentile of a 2,048-crop\n   sample, item 410);\n3. :func:`aggregate_embedding_wells` writes ``wells_median.parquet``,\n   ``wells_mean.parquet`` and the control cells' percentiles in the layout\n   of the feature aggregate (:func:`spacr.screen_staging.aggregate_wells`),\n   so :func:`spacr.sp_stats.moa_evaluation` scores them unchanged;\n4. :func:`well_umap` writes a UMAP (McInnes et al. 2018) of the wells.",
+   "after_sha256": "97a2dd8a408d97bc5a8dccce2c2b76452b50028c3b55ba5b1e4624813c601974"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.embedding_profiles.ShardCrops",
+   "before_sha256": "5ad0a70d3d71a24c510ab9bd894e05931c392dc96f60b152ce68ffdc62e1cbed",
+   "after": "The crops of one plate as ``float32`` ``(n, h, w, c)``, optionally masked to the cell.\n\nReads the shared crop store written by :func:`write_crop_shard`\n(:func:`spacr.crop_store.read_crops`). A legacy ``<plate>.h5`` shard\nthat an earlier version wrote is still read, read-only. Indexable by a\nslice or a sorted integer array, which is what\n:func:`spacr.embeddings._estimate_channel_scale` and\n:func:`spacr.embeddings._embed_plate` read.\n\n:param path: the folder :func:`write_crop_shard` wrote to, or a legacy\n    ``.h5`` shard.\n:param masked: multiply by bit 1 of the mask (this cell).\n:param plate: the plate of a crop store; ``None`` takes the only one.\nOpen the plate's crops read-only.",
+   "after_sha256": "7d05bc669067b69397027bc107563533e1e7cc474053bf3449a1a1b651cb3d89"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.embedding_profiles.embed_crop_shard",
+   "before_sha256": "3de2611c967d34e4f9cbdf5b66505aaff0706e20d4bdae1b94189ac86dba12ee",
+   "after": "Embed one plate's crops and register them as the store table ``embedding``.\n\nThe plate's channel scale is estimated once from the crops\n(:func:`spacr.embeddings._estimate_channel_scale`) and recorded; the\ncrops are then embedded ``chunk`` at a time under it\n(:func:`spacr.embeddings._embed_plate`). The embeddings are float32\ncolumns ``emb_0000``... beside the cell index (``crop_row``, ``plate``,\n``well``, ``site``, ``Metadata_cell_id`` and the rest), one store part\nper well in ``<out>``, read back by :func:`read_embedding`. No\n``.npy`` is written.\n\n:param shard: the folder of :func:`write_crop_shard` (or a legacy\n    ``.h5`` shard, with its ``.cells.parquet`` beside it).\n:param spec: an :class:`spacr.embeddings.EmbeddingSpec`.\n:param out: the output folder, a spaCR store.\n:param masked: mask each crop to its cell.\n:param encoder: a ready encoder; ``None`` builds the spec's backbone.\n:param chunk: crops embedded per call.\n:param plate: the plate; ``None`` takes the only one of the store, or\n    the legacy shard's name.\n:returns: the record: ``plate``, ``n``, ``dims``, ``fingerprint``,\n    ``channel_scale``, ``columns_first``/``columns_last``, ``seconds``\n    and ``path`` (the store folder).",
+   "after_sha256": "36c4f2a14ef6ac4cd9976b59825fa6676bc36ee4ea0491c0cf3bf57eb98e94e6"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.embedding_profiles.run_embedding_profiles",
+   "before_sha256": "f4e2d2d737e437da58f1c761ad8a9563937d343924421cc04c410fda77a4617f",
+   "after": "Crop, embed, aggregate and (optionally) map one plate from settings.\n\nReads the cells of ``embedding_cells`` (joined to ``embedding_wells``\nwhen given), draws them with :func:`select_crop_cells`, writes the\nshard (:func:`write_crop_shard`), embeds it (:func:`embed_crop_shard`),\naggregates the wells (:func:`aggregate_embedding_wells`) and, with\n``embedding_umap``, writes ``well_umap.csv`` (:func:`well_umap`) of\nthe median wells, scaled to the control cells' percentiles when\n``umap_percentiles`` is on. Everything goes to ``embedding_out``\n(default ``<src>/embeddings``): ``crops/`` (the shared crop store), ``emb/``\n(a spaCR store with the ``embedding`` table), ``tables/``.\n\n:param settings: the keys of :func:`embedding_profiles_defaults`.\n:returns: ``{\"shard\", \"embedding\", \"aggregate\", \"umap\"}``.\n:raises ValueError: without ``embedding_src`` or ``embedding_cells``, or\n    for an unknown store or illumination.",
+   "after_sha256": "883349579ada5eb70c9a727623900e19d476b9d89dbcf38d5df404ed5d45d86b"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.embedding_profiles.write_crop_shard",
+   "before_sha256": "56525c9a4d6775f3a0c0e0d3e29885b31fd4cb583b3174691c5d2d6b7c1b0e43",
+   "after": "Cut one plate's chosen cells into the shared spaCR crop store.\n\nFor each cell the window of side ``size`` centred on its rounded\ncentroid in the ``cell`` label plane is read from\n``merged/<plate>_<well>_<site>_1.npy`` (zero padded past the edge). With\n``illumination`` the plate's flat field is applied as Measure applies\nit: ``rint((window - offset) * gain)``, clipped to uint16 and the\nclipped pixels counted. ``mask_flags`` adds the bit mask of\n:data:`MASK_BITS`. The windows go through\n:class:`spacr.crop_store.CropPoolWriter` into\n``<out>/crop.ome.zarr`` (uint16 pixels, uint8 bit masks), one class\n``cell`` per well; the crop rows carry the cell index (``crop_row``, centroid,\nbounding box, mask area, clipped pixels, ``truncated`` and the columns of\n``cells``), read back by :func:`shard_cells`. No HDF5 shard is written.\n\n:param merged: the plate's ``merged/`` folder.\n:param cells: the chosen cells (:func:`select_crop_cells`).\n:param out: the output folder.\n:param plate: the plate name.\n:param size: the window side, in pixels.\n:param channels: the intensity planes to crop.\n:param illumination: path of the saved illumination model, or ``None``\n    for raw windows.\n:param mask_flags: write the mask dataset.\n:param only_wells: crop these wells alone (the draw is unchanged).\n:returns: the shard record: ``plate``, ``n_crops``, ``n_wells``,\n    ``truncated_frac``, ``clipped_px``, ``seconds`` and the paths.",
+   "after_sha256": "e020662e97fcb0a8415755a18421335e5a182cb84a82359daaa18bda1cd43242"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.gene_class_images.read_shard_crop",
+   "before_sha256": "f9335b35e85a599aa64d72a2619f095d7f59ff0a353a224f14881f953eb4a0a5",
+   "after": "Read one TIFF crop from a tar shard by byte offset.\n\nThe bytes are decoded by :func:`spacr.ops_run_infra._decode_crop`, the\ncrop decoder of the OPS run, and only the image is returned.\n\n:param path: the shard.\n:param offset: byte offset of the crop's data.\n:param size: its length in bytes.\n:param handles: open file descriptors by path, filled on first use.\n:returns: the crop array, channels first.",
+   "after_sha256": "bf5be2f061e1eefa170517ca468ef643110da80d418546b992fefa5cd76743d1"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.gene_classes.file_md5",
+   "before_sha256": "489d963abcb4266427fef3db5eb8ba2b4c9e481e4806bedca527883acf622d44",
+   "after": "Deprecated alias of :func:`spacr.checkpoint.file_hash` with ``algo=\"md5\"``.\n\nKept for one release; call ``file_hash(path, \"md5\")`` instead.\n\n:param path: the file.\n:returns: the hex md5 digest.",
+   "after_sha256": "b42ce627183bbd68a0cdefaf2620a33f1f9765298b9457dd5b08d36a2190a492"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_clusters.module_coherence",
+   "before_sha256": "26bad41eb4c4b6ec4de83cc63320f352af90c808f28456a86493ebdd41751ca3",
+   "after": "How tightly an external module holds together in a consensus atlas.\n\n:param consensus_dir: a consensus folder of the modules phase\n    (``rows_reference.parquet`` and the store tables, or the legacy\n    ``consensus_partitions.npz`` / ``reference.npz``).\n:param genes: the module's genes; taken in sorted order.\n:param rng: the generator of the null draws (advanced).\n:param n_null: fitness-matched random gene sets of the same size.\n:returns: None without partitions; ``{\"present\"}`` alone for fewer than\n    three genes; else the mean pairwise co-membership over the runs,\n    the null mean, 99th percentile and percentile, whether it is above\n    that 99th percentile, and the largest share of the module in one\n    ~250-cluster of the reference clustering.",
+   "after_sha256": "e0c273fc494ac8073a8e10ead948bf2461337fabfa97f58a54dc864068d82b18"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_modules.consensus_partitions",
+   "before_sha256": "28860571b2a2d4011c44ea1677a2ad091cf81260196a358e124d00b4f9848344",
+   "after": "The consensus runs, one after another, kept per run so a stopped run resumes.\n\n:param genes: the gene table.\n:param guides: the guide table.\n:param columns: the profile columns.\n:param runs: the number of runs.\n:param precomputed: use the columns as they are in every run.\n:param folder: when given, run ``k`` is written to the store tables ``ops_modules_runs``\n    there and an existing file is read instead of rerun.\n:param report: called with one line per run.\n:param options: the sweep (``resolutions``, :data:`CONSENSUS_SWEEP`),\n    ``base_seed``, ``subsample`` and the options of\n    :func:`spacr.ops_clusters.consensus_rows`, as for\n    :func:`spacr.ops_clusters.consensus_run`.\n:returns: ``{\"labels\", \"runs\"}``: the ``runs x rows`` label matrix\n    (-1 = left out of that run) and each run's resolution and cluster\n    count.\n:raises ImportError: when the ``clustering`` extra is not installed.",
+   "after_sha256": "3385b8c3f0b24bc5b1bfa9bc6066c1c95feb7b24d632879d1990fe99d00a3990"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_modules.run_module_phase",
+   "before_sha256": "de55eaf8af817957b5932c1f6e4151ed2dc8783db9f0c54a63b52d3c631ce4a7",
+   "after": "The OPS ``modules`` phase: reference + consensus partitions, then the module atlas.\n\nReads ``genes.parquet`` and ``guides.parquet`` from\n``ops_modules_profiles`` (the profile path's run folder,\n``<dst_root>/ops_profile/<run>``, when empty) and writes\n``modules/consensus/`` (``rows_reference.parquet``, the store tables of reference, runs and\npartitions (``spacr.duckdb``, legacy ``.npz`` still read),\n``reference.json``,\n``consensus_runs.json``) and ``modules/atlas/`` (``module_members.csv``,\n``module_atlas.csv``, ``module_summary.json``) beside them. Partitions\nalready written are read back, so a stopped run resumes.\n\n:param settings: the OPS settings; missing keys take the defaults of\n    :func:`spacr.ops_settings.ops_defaults`. Read here:\n    ``ops_modules_runs``, ``ops_modules_precomputed_embedding``,\n    ``ops_modules_profiles``, ``ops_modules_driver_profiles`` (the\n    robust-z tables the driving features come from; the profile folder\n    when empty), ``ops_reference_dir`` (the CORUM and KEGG group\n    benchmarks, ``go_slim_groups.parquet``,\n    ``string_v12_ge400.parquet``, ``biogrid_physical.parquet`` and\n    ``gene_specificity.csv``), ``ops_control_prefix`` and ``plate``.\n:param report: called with progress lines.\n:returns: ``{\"folder\", \"outputs\", \"summary\"}``.\n:raises ValueError: when ``ops_modules_runs`` is below 1.\n:raises FileNotFoundError: when a profile or reference table is missing.\n:raises ImportError: when the ``clustering`` extra is not installed.",
+   "after_sha256": "665d4ec668cbbf96816e51ab3270199b7b902db9d8d81bd4368a8b97a945491c"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra",
+   "before_sha256": "fcd8b672d21a5e19aa3efe87eff1be9c5e0c654c9b238bda45e803634fc977fa",
+   "after": "Run infrastructure of the OPS phenotype path at plate scale (item 872, alpha).\n\nThe large Funk et al. 2022 phenotype run (plates LaC024A-D, about 1,280\nfields of 2,960 px per well) found engineering limits that the phase code in\n:mod:`spacr.ops_engine` alone does not address. This module holds the parts\nthat are not phases themselves:\n\n* :class:`FieldStager` reads raw phenotype fields from network storage ahead\n  of the run with a few threads, keeps only each field's maximum projection\n  on local disk, and deletes it once the field is done, so each raw file is\n  read once and local space stays bounded (B2);\n* :func:`compare_tables` is the GPU-against-CPU self-check of one measured\n  field (B7);\n* :func:`archive_well`, :func:`archived_well` and :func:`mark_plate_done`\n  copy a finished well to archive storage, verify the copy by size and MD5\n  and write the ``WELL_DONE`` / ``PLATE_DONE`` markers a resumed run starts\n  from (B9);\n* :func:`crop_index` and :func:`stream_crops` read native crop pools or the\n  legacy sharded store, shuffled within and between pools or shards, as a\n  training loader does (WebDataset style; Aizman et al. 2019,\n  arXiv:2001.01858) (B16);\n* :func:`integer_cell_key` is the integer join key of the measurement\n  tables (B17);\n* :func:`stress_rows` measures a finished run's store the way the reference\n  stress test did and :func:`write_stress_report` writes\n  ``results/ops_stress/stress_test.csv`` (B20).\n* :func:`refill_fields` runs some fields of a finished well again with the\n  settings and code the run recorded, ``spacr ops refill-fields`` (item 1143d,\n  see its docstring).\n\nEvery function is deterministic for the same inputs except the timings the\nstress report records, which depend on the machine.",
+   "after_sha256": "f88fbcdc3e4c3debd30190c873d62b284d0069ba7050bfbdaf7afc7729d1e7d6"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra.FieldStager",
+   "before_sha256": "41b18405b8fac47a466c909f69dc1f172381f57463eee8c06df0df6211575ea8",
+   "after": "Stage raw phenotype fields ahead of the run, a bounded number at a time.\n\n:param folder: the local staging folder; created when missing. None\n    keeps each staged stack in memory instead (item 1069): the read-ahead\n    of ``ph_segment`` without a staging folder, where :meth:`load` hands\n    back the array itself and :meth:`release` drops it.\n:param sites: the sites to stage, in the order the run uses them.\n:param read: ``read(site) -> (stack or None, unreadable)``; called once\n    per site in a staging thread. ``stack`` is what is kept (the field's\n    maximum projection), ``unreadable`` a list of ``(path, reason)``.\n:param ahead: the most fields staged and not yet released at once.\n:param threads: how many fields are read at once.\n\nA field is read only after a slot is free, and its slot is freed only by\n:meth:`release`, which deletes the local copy, so at most ``ahead``\ncopies are ever on disk. :attr:`peak_files` and :attr:`peak_bytes`\nrecord the most there were.\nStart staging ``sites`` into ``folder``.",
+   "after_sha256": "7949519a27348536db5bc73392b5c66000ccddb779cff2a110988cd44b167599"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra.FieldStager.load",
+   "before_sha256": "b81745cbf300744c3dc81f2486120e037a0abe6574f14e6c193524f95c6415b2",
+   "after": "One staged field's stack.\n\n:param site: the site.\n:param mmap: map the staged copy copy-on-write instead of reading it\n    into memory, so its pages are file cache the system can drop and\n    reread, and a write changes only this process's copy; the values\n    are the same. The mapping stays valid after :meth:`release`\n    deletes the file on POSIX systems, not on Windows.\n:returns: ``(stack or None, unreadable)``.",
+   "after_sha256": "7e4f5c86d247d523fd6d290d55aa4d70793b21c1656463de9c3867acaa252c55"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra.FieldStager.path",
+   "before_sha256": "051bae481604e16d511eef324e606c19f1fa4d5047055980b6ca7c7b55b962d6",
+   "after": "Wait for one field to be staged.\n\n:param site: the site.\n:returns: ``(local path or None, unreadable)``; None when the field\n    could not be read, in which case its slot is already free.\n:raises ValueError: if the field is not in this staging queue.",
+   "after_sha256": "4bd8ec18e347ffe5e4a814c8c6d1e61d26358f7eb59e34b1e303c9e430b8a8aa"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra.file_md5",
+   "before_sha256": "aa57e8ed5bd31365e23fe3549dbd942cdd0c8ca7754a518215509bba2801251d",
+   "after": "Deprecated alias of :func:`spacr.checkpoint.file_hash` with ``algo=\"md5\"``.\n\nKept for one release; call ``file_hash(path, \"md5\")`` instead.\n\n:param path: the file.\n:param chunk: bytes read at a time.\n:returns: the hex md5 digest.",
+   "after_sha256": "896bd7db766e348c9c5810a77e53c889e34a3c2add40c4a43877f20e353c48f4"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra.well_outputs",
+   "before_sha256": "d4001e9532e9b6a6d981c1be8c23a9952b0a1fc5e903df2dc5af749a1e40f771",
+   "after": "The files one well's run wrote, relative to the run folder.\n\nThis is what :func:`archive_well` copies when a well is moved, so a\nmoved well keeps everything an audit of it reads (item 1230):\n\n* the rescue links: ``ops_cross_field_<well>.parquet`` (one row per\n  copy, with ``owner_status`` and, for a rescued cell,\n  ``rescue_source_field``, ``rescue_source_label``,\n  ``rescue_clipped_fraction``, ``rescue_unclipped`` and\n  ``rescue_biased``) and ``ops_phenotype_rescued_<well>.parquet`` (the\n  rescued cells' features with the same provenance,\n  :data:`spacr.ops_engine._PH_OWNER_PROVENANCE`). The ownership table\n  is the natural home: the store merge links and cell tables take\n  their provenance from it;\n* the geometry of a field-overlap test without the store: the field\n  placements (``ops_field_placements_<well>.parquet``: each field's\n  transform and image shape, so its rectangle in well coordinates is\n  rebuilt), the copy edges\n  (``ops_cross_field_edges_<well>.parquet``) and the stitched-frame\n  centroid of every copy (``well_y``, ``well_x`` of the ownership\n  table).\n\nIn a ``v1`` project those tables sit in the run folder itself; in a\n``v2`` project in ``measurements/run/`` (exports in ``reports/ops/``,\n:meth:`spacr.project_layout.Layout.run_file`). Both places are listed.\n\n:param destination: the run folder (``dst_root``).\n:param well: the well name.\n:returns: every file under the well folder\n    (:func:`spacr.project_layout.well_dir`) and every file named\n    ``*_<well>.<ext>`` in the run folder and, in ``v2``, in its run-file\n    folders, sorted; partial files (``.part``) are left out.",
+   "after_sha256": "d361d3f8224581d02801c5ab6a01f93220f6646bef3ad188bba509d05aab2d10"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.ops_run_infra.write_stress_report",
+   "before_sha256": "60a5ec2e9e7451be67c75246ea14ab83d92697b8c02836b73e0afc65722c44f5",
+   "after": "Write the stress-test rows to ``results/ops_stress/stress_test.csv``, keeping other wells (item 1231).\n\nA plate run one well at a time wrote only that well's rows; the rows of\nthe plate and wells in ``rows`` now replace their own rows in the file\n(:func:`spacr.ops_prefix._write_well_summary`) and the rest stay.\n\n:param destination: the run folder.\n:param rows: :func:`stress_rows`.\n:returns: the CSV's path; ``stress_rows.jsonl`` is written beside it and\n    holds the same rows.",
+   "after_sha256": "ecf887123bc94ea554b510c29d4bec3831f5d0f47ac14a298750e2d31efc06dd"
+  },
+  {
+   "file": "884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json",
+   "symbol": "spacr.well_set_training.load_cell_embeddings",
+   "before_sha256": "f1de783d9855f40976624048ff5738c4626ba66cfc55fcdd4421570836b7957d",
+   "after": "Read per-plate embeddings and their cell tables, and normalise them.\n\n:param embeddings: the spaCR store :func:`spacr.embedding_profiles.embed_crop_shard`\n    wrote (table ``embedding``), or an older folder of ``<plate>.npy`` (read-only), plates in sorted order.\n:param cells: folder of ``<plate>.cells.parquet`` for an older ``.npy`` folder; None uses ``embeddings``.\n:param method: one of :data:`NORMALISATIONS`.\n:param pca_dims: dimensions kept by the PCA.\n:param control: MoA value of the control cells.\n:returns: the cell table (plate, well, compound, concentration, moa and\n    ``week``, the plate name up to its first underscore) and the\n    normalised embeddings, row-aligned.\n:raises FileNotFoundError: no embeddings in ``embeddings``.",
+   "after_sha256": "fded3e2b413a29fd6807143ce79bf89da2c7533a3daf5723902483ca57da2235"
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.ops_prefix.prefix_cell_calls",
+   "before_sha256": "66c910ae422658214d2db3d2d898eae91dd67a2f98aadf6c60c94d0b9c090ca3",
+   "after": "Each cell's barcode, its read counts and its quality class.\n\n:param reads: one row per read with ``keys``, ``status``, ``key``,\n    ``distance``, ``prefix``, ``guide``, ``gene`` and ``level``\n    (:func:`match_prefix_reads` joined to the read positions); rows\n    whose ``cell`` is 0 are not in a cell.\n:param min_reads: exact reads a ``perfect`` cell needs\n    (``ops_quality_min_reads``) under ``'spacr'``.\n:param keys: the columns naming a cell.\n:param method: ``ops_prefix_quality_method``: ``'spacr'``\n    (:func:`classify_cell`, classes :data:`QUALITY_CLASSES`) or\n    ``'recipe_simple'`` (:func:`recipe_simple_quality` on the exact and\n    corrected reads, each scored one minus its distance over the key\n    length; classes :data:`RECIPE_SIMPLE_CLASSES`).\n:param minority_min_reads: ``ops_prefix_minority_min_reads`` (item 967,\n    alpha). From 2 up, a barcode with fewer reads than this is left out\n    of the cell's call when another barcode in the cell has strictly\n    more reads; tied barcodes still block the call. This rescues cells\n    that a single stray read of a second barcode makes ``bad`` under\n    ``'recipe_simple'``; under ``'spacr'`` it changes no call and can\n    only turn ``great`` into ``perfect``. 0 (the default) and 1 change\n    nothing.\n:param distance_weight: ``ops_prefix_distance_weight`` (item 988,\n    alpha), read only by ``'weighted_majority'``: ``'off'``,\n    ``'decay'`` or ``'distance_only'`` (:data:`READ_WEIGHT_MODES`).\n    The distance term needs a ``nuc_gap_px`` column, each read's\n    distance in pixels to the nucleus of its cell.\n:param decay_px: the decay length in pixels\n    (``ops_prefix_distance_decay_px``).\n:param interior_px: the distance with full weight\n    (``ops_prefix_distance_interior_px``).\n:param min_weight: the smallest distance term\n    (``ops_prefix_distance_min_weight``).\n:param weighted_quality: ``ops_prefix_weighted_quality``. True weights\n    each read by ``min(1, quality) + 0.05``, and False weights it 1.\n:param neighbour_discount: ``ops_read_neighbour_discount``. A barcode\n    with strictly fewer reads than the cell's top barcode has its weight\n    multiplied by this when it is a top barcode of a touching cell. 1\n    is off.\n:param weighted_min_share: ``ops_prefix_weighted_min_share``. The share\n    of the cell's read weight the top barcode needs.\n:param neighbours: the touching cells, needed for a discount below 1.\n    The table has the ``keys`` columns, naming a cell, and\n    ``neighbour``, the label of a cell it touches in the same site.\n:param bleed_in_recipe: opt-in item-1013 recipe filter. Under\n    ``recipe_simple`` and ``neighbour_discount`` below 1, leave out\n    every read of a flagged minority barcode through the existing\n    minority-read filter. False retains the previous calls.\n:returns: one row per cell with any read: ``keys``, ``reads``,\n    ``matched`` (exact or corrected), ``exact``, ``corrected``,\n    ``ambiguous``, ``collision``, ``out_of_library``, ``barcodes``\n    (distinct callable barcodes), ``prefix``, ``guide``, ``gene`` and\n    ``level`` of the top barcode (empty unless ``perfect`` or ``great``),\n    ``top_reads``, ``top_exact``, ``top_share`` (of matched reads),\n    ``second_reads``, ``has_exact_read`` and ``quality``. With\n    ``minority_min_reads`` 2 or more, ``barcodes``, ``second_reads`` and\n    the class count only the reads the rule keeps, and two columns are\n    added: ``minority_ignored`` (reads left out) and\n    ``minority_rescued`` (True when the cell is called only because of\n    the rule). Under ``'weighted_majority'`` (:data:`WEIGHTED_CLASSES`)\n    the top barcode is the one with the most weight, and five columns\n    are added. ``weight_top`` and ``weight_total`` are the summed read\n    weights of the top barcode and of the cell. ``d_weight_top`` is the\n    summed distance term of the top barcode's reads, and\n    ``g_median_top`` their median nucleus distance (NaN without one).\n    ``bleed_discounted`` counts the barcodes the neighbour discount\n    weighed down.\n:raises ValueError: for an unknown method or read-weight mode, for the\n    minority-read rule combined with ``'weighted_majority'``, or for a\n    discount below 1 without ``neighbours``.",
+   "after_sha256": "8636c740338fc4a4b10020e98be8440c6939a2ec0b3e1efef44698ce66118d33"
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.ops_prefix.prefix_settings",
+   "before_sha256": "ee9b5ba2568c534a4cb8fc7e153c4dd9ac620afbae7b44b82a0b07a0b11bab66",
+   "after": "The item-920 settings, checked and with defaults filled in.\n\n:param settings: the OPS settings: ``ops_library``,\n    ``ops_library_sequence_col``, ``ops_library_gene_col``,\n    ``ops_prefix_length``, ``ops_sbs_cycles``, ``ops_cycle_mask``,\n    ``ops_prefix_collision``, ``ops_prefix_metric``,\n    ``ops_prefix_max_distance``, ``ops_prefix_crosstalk``,\n    ``ops_quality_min_reads``, ``ops_prefix_quality_method``,\n    ``ops_random_barcode_control``, ``ops_control_seed``,\n    ``ops_prefix_masks``, ``ops_read_threshold`` and the item-942 decoy\n    and tuning settings (``ops_prefix_decoy_k``,\n    ``ops_prefix_decoy_seed``, ``ops_fdr_scale``,\n    ``ops_prefix_min_read_quality``, ``ops_prefix_threshold_tuning``,\n    ``ops_prefix_fdr_target_pct``, ``ops_prefix_tuning_grid``) and the\n    item-949 ``ops_prefix_nearmiss_decoy_k`` and\n    ``ops_prefix_fdr_calibration``, the item-967\n    ``ops_prefix_minority_min_reads``, the opt-in item-1013\n    ``ops_prefix_bleed_in_recipe`` (default False), the item-982 small-well guard\n    ``ops_prefix_tuning_min_sites``, and the item-988 weighted-majority\n    settings: ``ops_prefix_distance_weight``,\n    ``ops_prefix_distance_decay_px``, ``ops_prefix_distance_interior_px``,\n    ``ops_prefix_distance_min_weight``, ``ops_prefix_weighted_quality``,\n    ``ops_prefix_weighted_min_share``, ``ops_read_neighbour_discount``,\n    ``ops_prefix_nuclei_masks``, ``ops_keep_multi_guide_cells`` and\n    ``ops_multi_guide_min_reads``, and shared controls\n    ``ops_never_barcode_k``, ``ops_never_barcode_seed`` and\n    ``ops_never_barcode_sets``. Never calibration without decoys keeps\n    the entered scale and reports the fallback.\n:returns: the normalised values under the same keys.\n:raises ValueError: without a library, for an unknown choice, for\n    tuning or a shuffle calibration without decoys, for a negative\n    decoy count, minority-read floor or small-well site count, or for a\n    weight setting that is out of range or an explicit nondefault\n    weight without a compatible method. The default discount can be\n    unavailable on a valid path; the run records that outcome.",
+   "after_sha256": "d72974eec6b76af996a481f7712279400d41c83efb8ec67aeaf0c37fc931285d"
+  },
+  {
+   "file": "918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json",
+   "symbol": "spacr.ops_prefix.run_prefix_decode",
+   "before_sha256": "d2e2aaa2e48b7b8713cab35c0f06e9e430172557b6815b385b513f0fd0d64502",
+   "after": "The ``prefix_decode`` phase: decode every indexed site against spacer prefixes.\n\nReads the cropped-site layout (item 919, ``ops_layout='cpg_cropped'``),\nbuilds the whitelist, decodes each complete site's sequencing stack\n(cycles 1 to the prefix's last cycle), takes each read's cell from\n``ops_prefix_masks`` (or the site's ``merged/`` labels), calls cells and\nwrites, under ``<dst_root>/results/ops_prefix/``:\n\n* ``library_prefix_collisions.csv`` and ``library_summary.json``;\n* ``quality_classes.json`` (the quality method, its class definitions\n  and the settings);\n* ``reads_<plate>_<well_id>.parquet`` (one row per read) and\n  ``cells_<plate>_<well_id>.csv`` (:func:`prefix_cell_calls`);\n* ``site_summary.csv`` (per site: :func:`read_fractions`, cells with\n  reads, cells with an exact read, cells per class);\n* ``cells_per_guide.csv`` and ``cells_per_gene.csv`` (perfect and great\n  cells);\n* with decoys (``ops_prefix_decoy_k`` above 0, item 942): a ``decoy``\n  column in the cell tables (a decoy call keeps its prefix but no\n  genotype), ``cells_in_labels``, ``cells_real``, ``cells_decoy`` and\n  ``fdr_pct`` in ``site_summary.csv``, and ``fdr_<plate>_<well_id>.json``\n  (:func:`spacr.ops_decode.fdr_report`);\n* with ``ops_prefix_threshold_tuning`` 'per_well_decoy': per well\n  ``threshold_tuning_<plate>_<well_id>.csv`` and ``.png`` (every grid\n  setting's tuning numbers and the genotyped-vs-FDR curve,\n  :func:`spacr.ops_decode.write_tuning_curve`) and ``.json`` (the choice,\n  :func:`spacr.ops_decode.tune_thresholds`); each site's spots are found\n  once, down to the lowest read threshold, and the chosen setting's reads\n  and cells are written;\n* with near-miss decoys (``ops_prefix_nearmiss_decoy_k`` above 0, item\n  949, :func:`prefix_nearmiss_decoys`): a ``decoy_class`` column\n  (``'far'`` or ``'nearmiss'``) in the cell tables,\n  ``cells_decoy_nearmiss`` and ``fdr_nearmiss_pct`` (near-miss calls per\n  100 real calls over ``ops_prefix_nearmiss_decoy_k``, scale 1) in\n  ``site_summary.csv``, and the near-miss count, FDR and its interval in\n  ``fdr_<plate>_<well_id>.json``; ``cells_decoy`` and ``fdr_pct`` keep\n  counting the far decoys only;\n* with ``ops_prefix_fdr_calibration`` 'shuffle' (item 949): every read is\n  also matched against :data:`spacr.ops_decode.SHUFFLE_SEEDS` shuffled\n  whitelists (:func:`shuffled_library`, seeds ``ops_control_seed`` and\n  up), and each well's FDR scale is raised from that control\n  (:func:`spacr.ops_decode.calibrate_fdr_scale`; without tuning at the\n  entered setting); ``fdr_pct`` uses the calibrated scale, and\n  ``site_summary.csv`` gains ``shuffle_called`` (mean over the shuffled\n  whitelists), ``shuffle_call_rate_pct`` and ``fdr_scale``; the FDR\n  report gains the entered scale, the calibration, the FDR's interval\n  and the shuffle call rate with its interval\n  (:func:`spacr.ops_decode.shuffle_call_rate`). With both item-949\n  settings off the outputs are those of item 942;\n* with ``ops_prefix_minority_min_reads`` 2 or more (item 967, alpha): the\n  cell calls and the tuning leave out minority stray reads\n  (:func:`prefix_cell_calls`), the cell table gains\n  ``minority_ignored`` and ``minority_rescued``, ``site_summary.csv``\n  gains ``cells_minority_rescued`` (genotyped cells called only because\n  of the rule), and one line per well reports the rescued cells. 0, the\n  default, writes what the run wrote before;\n* with ``ops_prefix_quality_method`` 'weighted_majority' (item 988,\n  alpha): cells are called by their barcodes' summed read weights\n  (:func:`prefix_cell_calls`, classes :data:`WEIGHTED_CLASSES`), the\n  tuning also tries the weight axes (:data:`WEIGHT_GRID_KEYS`;\n  :data:`PREFIX_TUNING_GRID_WEIGHTED` when the grid is empty), and the\n  cell table gains the weight columns. With a distance term the read\n  table gains ``nuc_gap_px`` and ``nuc_gap_fallback``, measured to the\n  nuclei of ``ops_prefix_nuclei_masks``;\n* with ``ops_keep_multi_guide_cells`` (item 988, alpha): per well\n  ``guide_multiplicity_<plate>_<well_id>.csv`` (the share of cells by\n  number of guides, and the share of two-guide cells whose runner-up is\n  a touching cell's top guide) and ``multi_guide_cells_<plate>_<well_id>.csv``\n  (the cells with two or more guides of ``ops_multi_guide_min_reads``\n  reads, none of them from a neighbour). With both item-988 settings\n  off the run writes what it wrote before.\n* with ``ops_prefix_tuning_min_sites`` above 0 (item 982 small-well\n  guard, alpha): a tuned well with fewer sites keeps the read-quality\n  floor at :data:`SMALL_WELL_FLOOR` and tunes only the other settings;\n  the log says so, and the well's tuning json and ``tuning`` entry gain\n  ``small_well_floor`` and ``small_well_sites``. 0, the default, writes\n  what the run wrote before.\n\nNever-barcode calibration (item 1014) adds independent distance-one\nand distance-two control passes through the same prefix matcher and\ncell votes. Their calls never replace production calls. The shared\nestimator calibrates on tuning sites and reports held-out sites;\nfixed thresholds use a one-setting grid. The shuffle call rate is\nreported alongside never calibration and enters its scale only with\n``'never+shuffle'``. Each well writes ``fdr_calibration_<well>.json``.\n\n``n_workers`` sites are decoded at once, each in its own process (item\n1224), fewer when the free RAM does not hold them. The sites are put\ntogether in order, so no output depends on the number of processes.\n\n:param settings: the OPS settings: ``dst_root``, the ``cpg_*`` reader\n    settings, the item-920, item-942, item-949, item-967 and item-988\n    settings\n    (:func:`prefix_settings`)\n    and, for tuning, the shared tuner's settings\n    (``ops_decode_auto_objective``, ``ops_decode_auto_f_beta``,\n    ``ops_decode_auto_unreachable``, ``ops_decode_auto_ci``,\n    ``ops_decode_auto_tune_fraction`` and ``ops_decode_auto_seed``).\n:param report: called with progress lines.\n:returns: the output paths, the library summary and the run's totals;\n    with any item-942 setting on also ``seconds_per_well``, ``fdr`` (per\n    well) and ``tuning`` (per well: the choice and its numbers); with\n    the shuffle calibration also ``calibration`` (per well); with the\n    minority-read rule (item 967) also ``minority_rescued`` (genotyped\n    cells rescued, per well); with ``ops_keep_multi_guide_cells`` (item\n    988) also ``multi_guide`` (per well: the two table paths and the\n    number of multi-guide cells); with tuning also ``well_choices``, one\n    line per well (item 966): the read mode and thresholds chosen and\n    the decoy FDR on the tuning and the report sites, also sent to\n    ``report`` last. An empty ``ops_read_mode`` is\n    ``'auto'`` with tuning and ``'log'`` without.\n:raises ValueError: without ``dst_root`` or a library, when the layout\n    has fewer sequencing cycles than the prefix needs, for tuning,\n    near-miss decoys or a shuffle calibration without decoys, or for a\n    distance term or the touching cells without the labels they need.",
+   "after_sha256": "db37de1c4dd5c67d3abfeab04b4f151087dec054363bf5109be6d03f33d935bf"
+  },
+  {
+   "file": "939_ops_decode_threshold_auto_api_arrivals_2026-11-13.json",
+   "symbol": "spacr.ops_decode.threshold_settings",
+   "before_sha256": "5d4fdadb03f9b04ee26373889e4d0d41b6bd3c949309d8b57a06deb782d6f6e2",
+   "after": "The decode threshold mode and, in auto mode, its grid and target.\n\nManual never-barcode calibration uses a single setting, preserving the\nentered thresholds. Without decoys it requests the reported fallback.\n\n:param settings: the run's settings, read for\n    ``ops_decode_threshold_mode``, ``ops_decode_fdr_max``,\n    ``ops_decode_auto_grid``, ``ops_decode_auto_spot_grid``,\n    ``ops_decode_auto_tune_fraction``, ``ops_decode_auto_seed`` and the\n    shared tuner's ``ops_decode_auto_ci``, ``ops_decode_auto_objective``,\n    ``ops_decode_auto_f_beta`` and ``ops_decode_auto_unreachable``, and\n    ``ops_decode_fdr_calibration`` and the shared controls\n    ``ops_never_barcode_k``, ``ops_never_barcode_seed`` and\n    ``ops_never_barcode_sets``.\n:param rule: from :func:`decode_rule`; a grid without the pixel quality,\n    or a rule without the pixel fallback, keeps ``pixel_quality``.\n:returns: ``mode``; in auto mode or manual never calibration also ``floors`` and ``pixel_qualities``\n    (sorted), ``fdr_max`` (per 100 calls), ``ci``, ``objective``,\n    ``f_beta``, ``unreachable``, ``tune_fraction``, ``seed`` and\n    ``spot_thresholds`` (the read thresholds tried jointly, sorted; empty\n    when the read threshold stays as entered); with\n    a calibration method also ``fdr_calibration``.\n:raises ValueError: for an unknown mode or FDR calibration, an FDR target that is not\n    above 0, a tuning fraction outside (0, 1), a grid that is not a\n    mapping of the two thresholds to lists of numbers 0 or above, or\n    auto mode without decoys (``ops_decoy_library_k`` 0).",
+   "after_sha256": "cc947d1628e9e8f41cedae8b0ac81c92c5ff389c2c38de8e5a874e2ad47d348a"
+  },
+  {
+   "file": "949_ops_fdr_calibration_api_arrivals_2026-11-16.json",
+   "symbol": "spacr.ops_decode.calibrate_fdr_scale",
+   "before_sha256": "662d381984d69e69a49573399c151f7ae63759b1fdb5808569b6fac1cc71c332",
+   "after": "Tune one well with a scale measured by shuffle or never-barcode controls.\n\nThe existing shuffle method only raises the entered scale until its\ncall-rate check passes. Never calibration measures wrong library calls\nfrom substitution-control opportunities and may lower or raise the\nscale, with a floor of one. Both methods use this loop and the same\nthreshold tuner. A repeated never setting ends the loop; a cycle keeps\nthe larger tested cycling scale and its matching threshold result.\nThe report half is held out from never calibration.\n\n:param counts: ``(fields, *axis lengths, 2)`` real and decoy calls.\n:param shuffled: matching shuffle-call grid, or None without shuffle.\n:param nuclei: cells per field.\n:param sites: each field site.\n:param axes: axis names and values passed to ``tune_thresholds``.\n:param k: positive matched-decoy multiplicity.\n:param scale: entered scale; shuffle cannot lower it, never can.\n:param ci: choose the upper field-bootstrap scale and tuner intervals.\n:param max_rounds: maximum tuner passes, default 20.\n:param method: none, shuffle (the compatibility default), never or\n    never+shuffle, which takes the larger of the two measured scales.\n:param never: mapping of ``never2_calls``, ``opp2_N2``, ``opp2_L`` and\n    optional ``never1_calls``, ``opp1_N1``, ``opp1_L`` field/grid arrays.\n    Entry points also supply ``library_size`` for the 50-guide guard,\n    ``never_sets`` metadata and optional N1/N2 real-call grids.\n    Fewer than 30 tuning-half N2 calls keep the entered scale.\n:param options: other ``tune_thresholds`` keywords.\n:returns: the tuner result with ``fdr_scale`` and ``calibration``.\n    Shuffle keeps its existing ratio, per-part call-rate checks and\n    round structure. Never adds point/interval estimates for each\n    half, entered-scale FDR, status, control metadata and perturbation\n    changes. Production calls are never replaced by control calls.\n:raises ValueError: for an unknown method, invalid grid shape, missing\n    never arrays or fewer than one permitted tuner pass.",
+   "after_sha256": "2b1a788f4b372b797c49100cfc5cadda7febcd56b847fd703e26ad6a118250dc"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store",
+   "before_sha256": "615973c196a6200aaca03c6e77bc8d341867657979545955b8179a0db521cf6a",
+   "after": "Ragged object crops in per-well Zarr pixel pools, with the ssCell_Crops table (items 983 and 984, alpha).\n\nEach crop is its object's bounding box plus a margin, stored at its own size.\nA well's crops of one object class go into flat pixel pools inside the\nproject's crop store, ``crops.ome.zarr/plate=<P>/well=<W>`` (item 0aj; older\nprojects have ``crops/plate=<P>/well=<W>.zarr``, which still reads):\n``<class>/pool/<k>`` holds the pixels ``(C, n)``, ``<class>/mask/<k>`` the\nobject's own mask pixels ``(n,)`` and ``<class>/labels/<other class>/<k>``\nEVERY object class's labels cut to the same box ``(n,)`` (uint16 or uint32\nby the shard's largest label), one pool array per shard of\n``crops_per_shard`` crops, written whole by the one writer. The crop table\ngives each crop its pool, offset, height and width, so a crop is one\ncontiguous read; its ``object_label`` with ``labels/<own class>`` rebuilds\nthe own-object mask exactly. The table is the ``crop_index`` table of the\none store of the project, ``<project>/measurements`` (:func:`_write_crop_index`\nand :func:`_crop_index_writer` write it, :func:`_read_crop_index` and\n:func:`crop_rows` read it); the root catalog of an older project is still read.\n\nThis is spaCR's own crop format, not an OME-Zarr image: viewers open the\nimages, not the pools. :func:`export_crops` writes crops out as TIFF, PNG\nor npy for other tools.",
+   "after_sha256": "e8e68c8b023551a1673105e32b39480c4f779d65c0e51c5b88f2c5e354bd211c"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.CropPoolWriter",
+   "before_sha256": "61b9c83b2574dc24b495d00a3b2fab2dff88ead99d7d9eb6752bda746f311880",
+   "after": "The one writer of a well's ragged crop pools (item 984).\n\n:param project: the project folder (the 974 store's root).\n:param plate: the plate name.\n:param well: the well name.\n:param object_type: the object class, such as ``'cell'``.\n:param channels: the number of channels.\n:param dtype: the pixel dtype.\n:param mask_dtype: ``bool`` by default, or ``uint8`` to preserve integer\n    mask labels from 0 to 255. Zero is background; nonzero labels are\n    foreground when reading without context. A class cannot mix mask\n    dtypes across resumed writes.\n:param crops_per_shard: crops per pool shard (default 4096). Each shard\n    is buffered until full (or :meth:`close`) and written whole, so no\n    shard is ever rewritten.\n:param attributes: metadata of this class's pools, stored on the class\n    group under ``spacr`` (for example ``channel_names``,\n    ``pixel_size_um``, ``settings_hash``, ``relationship_columns``,\n    ``source``). ``dtype``, ``channels``, ``compression``,\n    ``crops_per_shard`` and ``spacr_version`` are added. ``mask_dtype``\n    is also stored for non-Boolean masks; its absence means Boolean.\n    A key that is already stored with another value is refused, so pools of one class\n    never mix channel orders or settings.\n:param store_name: the store folder inside ``project``:\n    ``crop.ome.zarr`` (Measure), or ``datasets/<name>.ome.zarr`` for a\n    training dataset (:func:`write_training_dataset`).\n\nPools are written whole as they fill. :meth:`commit` then records them,\nwith their table rows, as the class's committed set; a stopped run\nleaves pools that no commit lists, and :meth:`discard_uncommitted`\nremoves them before a rerun. :meth:`read_commit` gives back what was\ncommitted, so a converter or a resumed run can skip the wells it has.\nOpen the well's crop store and start an empty shard buffer.",
+   "after_sha256": "877864e31495a8eaa5ff916627e51cbb0ded406b2e280cf5d433d12598926015"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.class_dir",
+   "before_sha256": "b394842f45cd3ebebd81e34d949cf7bf91e962695354edc847ffc138dde0bb1e",
+   "after": "The folder of one well's crops of one class: ``<project>/crops/plate=<P>/well=<W>.zarr/<class>``.\n\nNew projects keep it at ``<project>/crops.ome.zarr/plate=<P>/well=<W>/<class>``\n(item 0aj); the older ``crops/`` folder is returned while only it exists.\n\n:param project: the project folder.\n:param plate: the plate name.\n:param well: the well name.\n:param object_type: the object class.",
+   "after_sha256": "03e0272d2e9690c33a2e23159456d5fd46abb56bb29a459e930ddbc16ea03e81"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.committed_rows",
+   "before_sha256": "318b0ad845887bbea2a1563648e38dd56d4161dd83199132c3e4641ae07f8513",
+   "after": "Every committed crop row of the project, by plate, well and class.\n\n:param project: the project folder holding ``crops.ome.zarr`` (or an\n    older project's ``crops/``).\n:returns: the rows :meth:`CropPoolWriter.commit` recorded, in path order.",
+   "after_sha256": "ffc1172f75270d70c41591c61ab5a789992f6a50f3c030cbf8eda5d898fdf627"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.cut_crops",
+   "before_sha256": "6e24a09225dbe0b88387841d261b70414620413e07e7d725602e71bd29a0ec71",
+   "after": "Cut each object's bounding box plus ``margin`` out of a field.\n\n:param image: the field ``(C, Y, X)``, or None to give each object's\n    box only (the crop index of a run that streams its crops, item 0aj).\n:param labels: the object labels ``(Y, X)``.\n:param margin: pixels added on every side, clipped at the field edge.\n:param zero_outside: set pixels outside the object to 0 in the crop.\n:param objects: the labels to cut, ascending; every label when None.\n:param all_labels: ``{object class: labels (Y, X)}``: every class's\n    labels cut to the same box go into the record's ``labels`` (item\n    0aj), as integers, unchanged.\n:returns: one record per object: ``object_label``, ``pixels``\n    ``(C, h, w)``, ``mask`` ``(h, w)`` bool, ``bbox_y0/x0/y1/x1`` (the\n    cut box, end-exclusive), ``margin_px`` and ``clipped_at_edge``; with\n    ``all_labels`` also ``labels`` ``{class: (h, w)}``.",
+   "after_sha256": "69d2b45cd9bdc379ae27f7113b1a68ebb66926019e958485f4a6a64332182f67"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.ome_zarr_crops_exist",
+   "before_sha256": "bbf3759cd2c81c4c3c9d61a7dda8bb0d1565025853a5b6d91b215561d594003a",
+   "after": "Whether ``root`` holds OME-Zarr crops: stored or streamed, with their index.\n\n:param root: the project folder (the one holding ``crop.ome.zarr`` or an\n    older crop store, ``fov.ome.zarr`` and ``measurements/measurements.db``).\n    A project that streams its crops (saving crops off, item 0aj) has no\n    crop store, only the index and ``fov.ome.zarr``.",
+   "after_sha256": "2b0a6a2d8875bf915fb1da11e7d8de64e0b8a475df934e670712ceda2a270771"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.read_crop",
+   "before_sha256": "409c138aae773b23006c74a19d374d8f58e2b01b0a6c03cf61c194fda7e97f6a",
+   "after": "One crop and its mask from its crop-index row: THE crop reader (item 0aj).\n\nA row with a stored pool (Measure saved crops to ``crop.ome.zarr``, or\nan older project's crop store) is read from it. A row without one (the\nrun streamed its crops) is cut on the fly from ``fov.ome.zarr`` and its\nlabels through the shared field reader, by the same cut the writer\nuses, so the two give the same pixels, mask and labels.\n\n:param project: the project folder.\n:param row: the crop's table row (``crop_store``, ``crop_array``,\n    ``offset``, ``height``, ``width``, ``mask_offset``).\n:param context: keep the pixels around the object; False zeroes them.\n    A row with ``has_mask=False`` keeps its pixels because its stored\n    zero mask is a placeholder, which is still returned unchanged.\n:param size: ``(h, w)`` to resize to, nearest-neighbour and therefore\n    deterministic; the stored size when None.\n:returns: ``(pixels (C, h, w), mask (h, w))``, preserving both stored\n    dtypes and mask labels.",
+   "after_sha256": "249b839c9291e7465030139e6165be70dafe3de97c023e58127373850f4f6788"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.read_crops",
+   "before_sha256": "326461698499a9ba4109a5ce33988c747047c0843cdd692ecd57c4c4ea45789e",
+   "after": "Many crops at once, each pool opened once and requested chunk ranges read together.\n\nThe same crops as :func:`read_crop` row by row, in the order given.\nReading crop by crop opens the pool and decodes its chunk again for every\ncrop; here ranges sharing or touching chunks are read together, while\nunrequested chunks between groups are left unread. Contiguous selections\nuse one slice. Pixel and mask ranges use their own offsets and chunk sizes.\n\n:param project: the project folder.\n:param rows: ``ssCell_Crops`` rows.\n:param context: keep the pixels around each object; False zeroes them.\n    Rows with ``has_mask=False`` keep their pixels and return the stored\n    zero placeholder mask, as :func:`read_crop` does.\n:param size: ``(h, w)`` to resize every crop to (nearest-neighbour).\n:param view: a :class:`spacr.crops.CropView`: each crop comes back as the\n    view shows it (``(h, w, C)``, see :func:`spacr.crops.crop_view`)\n    instead of as raw ``(pixels, mask)``. A view with\n    ``stretch_by='field'`` needs the field's percentiles and is refused here.\n:returns: one ``(pixels (C, h, w), mask (h, w))`` per row, preserving\n    both stored dtypes and mask labels; one array per row with ``view``.",
+   "after_sha256": "8d2fbfc54cd8e12966e7e02e02bea8c76b473ce57ad16a83890b47ce55ae2872"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.crop_store.record_measure_field_crops",
+   "before_sha256": "89d314e196c3e57f5fe36d7683ac3797ba2f418626a34593fb9af315715ea204",
+   "after": "Send every class of one field's crops to the run's writer (item 984).\n\n:param classes: ``(object_type, crops, channels, dtype)`` per class.\n\nInside a Measure worker the crops join the field's write packet and reach\nthe parent's sink through the write queue; in a single-process run they go\nto the sink directly. Either way only the parent writes the store, and it\ntakes the field whole, so fields commit in plan order.\n\n:param settings: the Measure settings (``src`` names the merged folder).\n:param file_name: the field's file name, ``<plate>_<well>_<field>``.\n:param index_only: the crops carry their boxes only (saving crops is\n    off, item 0aj): they enter the crop index with no pool and are cut\n    from ``fov.ome.zarr`` when read.\n\nEvery row records how to cut its crop again (``source_field``,\n``source_channels``, ``crop_dtype``, ``zero_outside``), so a stored crop\nand its streamed cut are the same.",
+   "after_sha256": "534a879ec7635f45e51a7cfff8c674e682eec0e723e1935d4f53b71e553c7ee6"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.image_store.PlateWriter",
+   "before_sha256": "e2e08c277bc800ff3503bc3b6cd04d8104c22ab862ae7a9d04c2e10ecd354376",
+   "after": "The only writer of one plate's OME-Zarr store (item 983).\n\n:param root: the folder that holds ``<plate>.ome.zarr``.\n:param plate: the plate name.\n:param channel_names: the image channels' names, written to ``omero``.\n:param spacing: a :class:`spacr.layers.Spacing` for the pixel size, or\n    None to record pixels with no physical unit.\n:param ngff_version: ``'0.6'`` or ``'0.5'`` (item 1007): the OME-Zarr\n    version of every group in the store. None (the default) takes the\n    version of a store that already exists, so an older 0.5 store\n    resumes as 0.5, and writes a new store as 0.6 (item 0aj: 0.6 is\n    the default of every new store). One store holds one version, so a\n    store started in the other one is refused when a version is given.\n:param registration: optional field-number to OPS registration-row mapping.\n    Requires version 0.6 and pixel coordinates (spacing=None). Existing\n    stores must use the same registration mode.\n:param store_path: the store folder itself, instead of\n    ``<root>/<plate>.ome.zarr`` (item 0aj: ``<project>/fov.ome.zarr``).\n:param shards: write each field image and each label image as ONE\n    zarr v3 shard file holding its 1 x 256 x 256 chunks (item 0aj),\n    instead of one file per chunk.\n:param attributes: JSON values merged into the store root's ``spacr``\n    attributes, such as the merged plane layout; a key stored with\n    another value is refused.\n\nFields are written whole with :meth:`write_field`; the plate and well\nmetadata are rewritten from the ledger after each field, so a reader\nopening the store mid-run sees only committed fields. Image and label\narrays share the OME-Zarr default chunk policy: one channel and up to\n256 x 256 spatial pixels per chunk, clipped to the array shape. These\n128 KiB uint16 tiles align with 64- and 128-pixel cell crops and bound\nthe amount decoded for a region read. Chunks remain unsharded and use\nBlosc LZ4 with byte shuffle.\nOpen (or start) the plate store and read its commit ledger.",
+   "after_sha256": "b9a6b2d1c79cdde5693ce33ec807fa8daac735092d8953779cbb3be6705e1885"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.image_store.PlateWriter.write_field",
+   "before_sha256": "823f62fac54d4306eeb54a52ebad8216f3311d88bd9d932745d8adcee2f32e93",
+   "after": "Write one field and its label images, then commit it.\n\n:param image: the field ``(C, Y, X)`` or ``(Y, X)``, or with ``axes``\n    any of NGFF's ``t, c, z, y, x`` in that order (item 0aj P3), or\n    None to write labels only.\n:param labels: ``{object class: label image}``, ``(Y, X)`` or with\n    ``label_axes`` any of ``t, z, y, x``.\n:param record: extra JSON values kept with the field's ledger entry,\n    such as the field's file ``name`` (item 0aj).\n:param axes: the image's axes, such as ``'tczyx'`` or ``'czyx'``;\n    by default ``'cyx'`` (3-D) or ``'yx'`` (2-D), the layout of every\n    2-D project, which records no axes in the ledger.\n:param label_axes: the label images' axes, such as ``'tyx'``; by\n    default ``'yx'``.\n:returns: the field's store key.\n\nEach array is written to a temporary group, closed and renamed into\nplace, and the field enters the ledger last, so a crash leaves an\nuncommitted field that the next run rewrites.\n\nTime and depth are their own NGFF axes, never flattened into\nchannels; a field whose rank does not match its axes is refused\nbefore anything is written.\n\n:param well: the well name, e.g. ``'B03'``.\n:param field: the field number.\n:raises ValueError: the image or a label image does not have the\n    rank of its axes, or the axes are not NGFF's order.",
+   "after_sha256": "dfaa300bb12f779cfa5f5c0f2b1ea7afd66904b895f499da91dff5e3da542927"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.image_store.export_merged",
+   "before_sha256": "b08126d89af75ac63ffa98c2710b76b982c4b1b694118bfafaeb9f477dbd8693",
+   "after": "Write every ``<src>/merged`` field in ``fmt`` (Mask Generation, item 983).\n\n:param src: the run root holding ``merged/`` and its plane layout.\n:param fmt: ``'ome-zarr'``: the project's merged store,\n    ``<src>/fov.ome.zarr`` (item 0aj), one shard file per field image\n    and label image, with the masks as labels and the field names and\n    plane layout recorded, so Measure reads it in place of the stacks.\n    ``'tiff'``: ``merged_tiff/<field>.tif`` (the image, planes\n    first) and ``<field>_<object>_mask.tif`` beside it, each in its own\n    dtype; ``merged_tiff/`` is ``<src>/merged_tiff`` in ``v1`` and\n    ``<src>/reports/merged_tiff`` in ``v2``\n    (:func:`spacr.project_layout.classic_dir`). ``'npy'`` writes nothing.\n:param workers: processes reading the merged stacks; the parent writes.\n:param channel_names: names for the intensity channels.\n:returns: per plate, what :func:`run_fields` reports; or ``tiff``, the\n    files written.\n\nThe merged ``.npy`` stacks are left in place. Mask Generation itself\nwrites the merged store field by field and no stacks (item 0aj); this\nconverts an older project's ``merged/`` folder. One store holds one\nplate, so a folder of several plates is refused. The timepoints of a\ntime-lapse field become one field with a t axis (item 0aj P3).",
+   "after_sha256": "93652cd54367265332c3abfd95e8bb30ac19049c20a02b678adeb8fbbe687f51"
+  },
+  {
+   "file": "983_ome_zarr_images_and_crops_api_arrivals_2026-11-19.json",
+   "symbol": "spacr.image_store.split_field_name",
+   "before_sha256": "709a5e607c775a6bb048b42dc6b16e6ad7e15acff77880bc590312d48744f578",
+   "after": "``'plate1_B03_2.npy'`` -> ``('plate1', 'B03', 2)``, spaCR's field name.\nA vendor-prefixed field reads as its number (``plate1_B03_F002.npy`` is field 2).\n\nThe name is read as :func:`spacr.schema.parse_field_stem` reads it: the\nplate (with its underscores escaped), the well and the field, then the\ntimepoint Mask Generation appends to every stack\n(``plate1_E01_10_1.npy`` is plate1, E01, field 10), which a single\nfield's identity leaves out.\n\n:param name: a field file name or path, ``<plate>_<well>_<field>[_<time>]``.\n:returns: ``(plate, well, field)``.\n:raises ValueError: the name has another shape.",
+   "after_sha256": "2bca31ed1f6e39d4a235f2e0f61aa415191e9a0ead7b14367f32ddac40bcc167"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.failed_stages",
+   "before_sha256": "6f77a89e05ca7c33d183f45943e5c0f64c106c00c7bd2fc142d1aad03e5552b2",
+   "after": "The stages to collapse from one plate's checks (the spec's section 5 rule).\n\nS1 failing collapses prometaphase and metaphase, S2 ana_telo_cyto and\ntelophase_daughters together (it judges their 2N pairs jointly), S3 (which judges every\nstage) each model stage one level; S1 and S2 both\nfailing with S4 passing collapse to ``mitotic`` only, and S4 failing too collapses\n``mitotic`` to ``G2/M``. S5 failing collapses prometaphase and metaphase. S6 failing on\nits R² collapses G1, S and G2; on its G2/G1 ratio only, S and G2 become ``S/G2``\n(written as the failed stage ``'S/G2'``). S6b (DNA fit sanity, one row per well, item 1097)\nfailing in any well collapses G1, S and G2 to interphase (no phase label of a failed fit is\nwritten; the reasons are in the S6b row's note). A skipped check collapses nothing.\n\n:param checks: from :func:`self_checks`.\n:returns: the failed stages, sorted.",
+   "after_sha256": "e3bbbfdc1bda12b459fa732473d5420f3c5c4040e1dc5dc84106cdf060958c12"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.fine_tune",
+   "before_sha256": "8d231ec1b3154c1b9ffe43ce500282c8b180938ba0cc4043e52a31fa3cc9b3e4",
+   "after": "The base model refitted on its own labels plus the screen's, the screen's weighted ×5.\n\n:param base: from :func:`load_cell_cycle_checkpoint` (its ``training`` rows are used), or a\n    bundle with ``features``, ``card`` and no ``training`` to fit on the screen's labels\n    alone.\n:param cells: this plate's labelled cells.\n:param labels: their stages.\n:param seed: the learner seed.\n:param tabular: the learner; the base card's when None.\n:param pooled: other plates' labelled rows (the model's features, already robust z, and\n    ``stage``) for a fine-tune of the whole screen; None refits on this plate's alone.\n:param reference_cells: full wells including unlabelled cells, normalized by the same\n    helper as prediction. Omission assumes cells is the full population and warns.\n:returns: a bundle for :func:`save_cell_cycle_checkpoint`, its card recording the base;\n    ``weights`` are the sample weights, the screen rows (other plates first, this plate\n    last) after the base rows.",
+   "after_sha256": "c9ba07bba5dcc5e9195cb268f515d96c1d5cc465d78865bc3ef26d31be28cf9e"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.run_cell_cycle_phase",
+   "before_sha256": "e50067641a49d8210de2e0a5508ff868de40df7b9b438fc15acc6068e3d9e5ab",
+   "after": "The ``ph_cell_cycle`` phase: stages, probabilities and flags of every cell of a plate.\n\nA full-plate run requires at least 20 GB declared RAM in sched or a Home job\ntemplate: six wells and 5.53 million cells took 2.2-2.6 hours at four threads,\nwith peak RSS 17.6 GB; a 16 GB allocation failed. A single CP186A well took\n22-37 minutes and 2.8 GB.\n\nReads the per-well phenotype cell tables, calls the model (fine-tuned on the user's\nlabels when given), takes G1 / S / G2 from :func:`_dna_phases`, runs\n:func:`self_checks`, collapses failed stages over every plate of the screen in ``db`` and\nwrites ``ops_cell_cycle`` (one row per cell), ``ops_cell_cycle_checks`` (one row per plate\nand check) and ``ops_cell_cycle_report_<plate>.html``. With ``ops_cell_cycle_label_queue``\nabove 0 it also draws the labelling queue (:func:`build_label_queue`) into\n``cell_cycle_labels/<plate>/queue_pending.csv``.\n\n:param db: the measurements database.\n:param plate: the plate.\n:param wells: its wells.\n:param settings: read for every ``ops_cell_cycle_*`` setting, ``nucleus_channel``,\n    ``cell_cycle_field_min_cells``, ``ops_design`` and ``ops_control_prefix``.\n:param destination: the run folder holding the cell tables.\n:param permutations: S2, S3 and S5 control draws, default 500.\n:param arrest_enrichment: the S5 power alternative, default threefold.\n:returns: the phase report; ``label_queue`` names the queue folder, its size and the\n    labels file, or is None.\n:raises ValueError: for a bad setting, missing cell tables or no model to start from.",
+   "after_sha256": "c19a82331fc7a30619be43324922a3e75c42a0a9e47e7db776da6d3d0c20c623"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.save_cell_cycle_checkpoint",
+   "before_sha256": "33929d27bc8a9f1fde0e0875e59713fb97e6985df297d3741f2302be88ccab67",
+   "after": "Save every model and card revision under one stable checkpoint identity.\n\nThe directory is ``cell_cycle_tabular_<input>_<identity12>``. Its model,\ncard and SHA256SUMS are staged completely before publication. Each file\nis replaced atomically, with the card before the model and checksums last;\nan interrupted publication is refused by the loader rather than using a\nstale card with a new model.\n\n:param bundle: fitted model, features, optional training rows and mutable card.\n    The canonical checkpoint_id hashes input features, classes, fixed normalized\n    probe probabilities and saved labelled rows. It is retained across saves;\n    the rest of the card is excluded so updated cards replace the same path.\n:param folder: directory containing checkpoints.\n:param base: base model SHA-256 recorded for fine-tuning.\n:returns: the stable checkpoint directory, also when model bytes change.",
+   "after_sha256": "3fc53574214a93c0c6074a2a52423901227d9677985f77ae1e12b8686fedc7f8"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.self_checks",
+   "before_sha256": "fc952134fb4bd4a6ceab4ef22bc1d886f37f2d2bb67a6e420c6ed13d7c8c145f",
+   "after": "Checks S1-S6 of one plate.\n\n:param cells: the plate's cells: ``well``, ``site``, ``nucleus_area``,\n    OPS ``nucleus_cy``/``nucleus_cx`` (S2; legacy centroid pairs also accepted)\n    and ``gene`` (S5) when present.\n:param stages: from :func:`predict_stages`.\n:param dna: the frame of :func:`_dna_phases`.\n:param fits: its fits per group.\n:param card: the model card; its ``reference`` S1 value and S4 φ, when present, tighten\n    S1 and S4 as section 5 of the spec says.\n:param seed: the permutations' seed.\n:param arrest_genes: S5's knockouts with a known mitotic arrest; None skips S5.\n:param control_prefix: the non-targeting gene prefix.\n:param permutations: permutations of S2, S3 and S5. The S2 null now\n    permutes daughter-eligible cells within each field, preserving their\n    daughter count; the previous all-rows null is replaced.\n:param labelled: ``{\"truth\", \"predicted\", \"shuffled_macro\"}`` for S3; None skips it.\n:param arrest_enrichment: S5 alternative relative to observed NT, default threefold;\n    one-sided alpha 0.05 and power 0.80 determine its minimum arrest count.\n:returns: one row per check: ``check``, ``stages`` (judged), ``value``, ``control``,\n    ``threshold``, ``passed`` (True, False or None when skipped) and ``note``; the frame's\n    ``attrs[\"samples\"]`` keeps S2's observed share and its permutation shares for the\n    report. S5 also reports baseline, alternative, enrichment, alpha, power,\n    required_cells, judged_cells and status (UNDERPOWERED, PASS, FAIL or SKIPPED).",
+   "after_sha256": "a3c8e20a1ebb772379866233151703a9c6b794f92330a5cd7843a47f7e2f696e"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.train_cell_cycle_model",
+   "before_sha256": "9314a28d91536f9e0fabcbffab98f2dd8d5bbe8baaa4c472fac66ec5a3f90d51",
+   "after": "A base cell-cycle model and its card, from labelled cells (the one call that trains it).\n\n:param cells: the labelled cells: ``well``, the field column of ``groups``, the feature\n    columns of the cell tables and, for the plate-held-out score of two or more plates,\n    ``plate``.\n:param labels: one stage of :data:`CLASSES` per cell.\n:param input_mode: ``'DNA'`` or ``'DNA+MT'``.\n:param dna: the DNA channel name in the feature columns.\n:param mt: the microtubule channel name; required for ``'DNA+MT'``.\n:param tabular: ``'hgb'`` or ``'xgboost'``.\n:param seed: the seed of the folds, the shuffles and the learner.\n:param groups: the cross-validation group of every cell (fields); the ``well`` and\n    ``site`` pair when None.\n:param repeats: repeats of the field-grouped 5-fold cross-validation.\n:param permutations: shuffled-label models of the control.\n:param data_files: the training data files, recorded with their SHA-256 in the card.\n:param reference_cells: full wells including unlabelled cells. Required for enriched\n    label samples; omission treats cells as the full population with a warning.\n:returns: ``{\"model\", \"features\", \"card\", \"training\"}``; ``training`` keeps the labelled\n    rows (features and labels) that fine-tuning refits on. The card's ``cv`` holds the\n    field-grouped repeats, per-class F1 with field-bootstrap intervals, the shuffled-label\n    control and, with two or more plates, ``plate_held_out`` (each plate predicted by a\n    model trained on the others).\n:raises ValueError: for an unknown mode or stage, or 'DNA+MT' without ``mt``.",
+   "after_sha256": "4043b92d89a4f32c7f7a16a4cabf57583df275599d40cf6d742669c5a365ec81"
+  },
+  {
+   "file": "990_ops_cell_cycle_api_arrivals_2026-11-21.json",
+   "symbol": "spacr.ops_cell_cycle.write_label_queue",
+   "before_sha256": "f1772545d4223a04aa1b3c57ab6e4d3d7a533236d8af313bcb768e97bcd1eb62",
+   "after": "Write blind stage-labelling tiles from unmasked context and the own object mask.\n\nA fixed 96 by 96 source window starts at the rounded table centroid minus\n48; cells whose window crosses the available field context are excluded.\n``radius`` is a dilation of the own nucleus mask by one Euclidean disk,\nindependent of that window. Funk defaults use the nucleus mask. Pixels outside\nthe dilation are black, while neighbouring objects inside it remain visible.\n\nThe panels show grey DNA, grey tubulin and their blue-DNA/green-tubulin\ncomposite with a zero red channel. Each panel is enlarged threefold with\nnearest neighbours, followed by a one-pixel yellow own-mask outline. Two\nfour-pixel grey separators give a tile of 872 by 288 pixels. A white 10 µm\nscale bar requires explicit source pixel calibration; no physical size is\ninferred from image dimensions.\n\nThe fixed Funk display bounds are DAPI 550–23,039 and GFP 1,084–5,002 in raw\nuint16 units. ``ranges`` overrides these bounds in selected-channel order;\nno crop or queue statistics are used. Opaque PNG names map exactly to cells\nin the separate ``queue.csv`` manifest, which must stay outside blind inputs.\nAnnotation 1 to 7 follows :data:`CLASSES`.\n\n:param queue: unique cells from :func:`build_label_queue`, in display order;\n    optional ``cy, cx`` are field coordinates and ``pixel_size_um`` supplies\n    source calibration. A crop with a stored bounding box keeps its origin.\n:param crop_root: a ``ph_crops`` context-crop project, or a field-context\n    folder with ``crop_index.csv`` (keys plus ``cy, cx``), ``fields/`` and\n    ``masks/``. The supplied Funk plate-A layout is supported directly; its\n    recorded calibration assumption is 0.33 µm per pixel. Other field\n    indices supply ``field_path, mask_path, pixel_size_um`` explicitly.\n:param folder: the Annotate project folder to create.\n:param labels: the CSV to which collected answers are appended.\n:param channels: up to two zero-based crop indices, DNA first and tubulin\n    second; None selects the first two available planes. Other stains can\n    be selected in either slot with explicit display bounds.\n:param ranges: fixed ``(low, high)`` pairs in selected-channel order, or a\n    mapping with ``dna`` and optional ``mt`` pairs; None uses the Funk bounds.\n:param radius: nonnegative nucleus-mask dilation radius in source pixels,\n    30 by default, giving a 61 by 61 Euclidean disk.\n:param crop_source: optional source exposing ``get_raw(row)`` and returning\n    unmasked ``(pixels (C, H, W), own_object_mask)`` through existing spaCR\n    readers. Pixel calibration can be supplied as ``pixel_size_um`` or an\n    existing micrometre :class:`spacr.layers.Spacing` on the source. None\n    uses native OPS context crops or full fields with the nucleus mask; masked\n    legacy crops cannot provide neighbour context.\n:returns: ``folder``; excluded identities and reasons are kept in ``queue.json``.\n:raises ValueError: for invalid controls, missing context or nucleus masks,\n    missing physical calibration, or a queue with no complete windows.",
+   "after_sha256": "544eca9ed4a7f8c1e82c169f1d1d86fe064b36d081c5d52c1681a86d36a72be7"
+  },
+  {
+   "file": "ops_phenotype_path_api_arrivals_2026-11-05.json",
+   "symbol": "spacr.ops_sample.measure_phenotype_field",
+   "before_sha256": "f03d3e9ea04ed9fa64f54f838043a1b8c3be6374d916bbb2bd90791d98aeeb69",
+   "after": "Per-cell features of one phenotype field, with spaCR's own measurement.\n\n:param nuclei: nucleus labels, paired with ``cells`` by\n    :func:`pair_nuclei_with_cells`, so nucleus ``k`` is in cell ``k``.\n:param cells: cell labels.\n:param image: ``(H, W, C)`` intensities.\n:param channel_names: one short name per channel, used in the column\n    names in place of spaCR's ``channel_<i>``.\n:param texture: include the GLCM homogeneity block.\n:param funk_features: add Funk et al. 2022's features: the mass\n    displacement of every channel, the correlation of every channel\n    pair and the form factor, ``4 * pi * area / perimeter ** 2``\n    (``shape_features['form_factor']`` of their ``ops/cp_emulator.py``),\n    in the nucleus, the cell and the cytoplasm. They come from\n    :func:`spacr.measure._add_funk_frames`, the code Measure's\n    ``funk_object_features`` runs, with the names\n    :func:`funk_object_features` gives (``<compartment>_<ch>_mass_displacement``,\n    ``<compartment>_correlation_<a>_<b>``, ``<compartment>_form_factor``).\n:param zernike: add the Zernike moments of degree 8\n    (``zernike_0`` to ``zernike_24``) of the cell and the nucleus, as\n    :func:`spacr.measure._calculate_zernike` computes them with mahotas;\n    the cytoplasm gets none. Needs ``spacr[zernike]``. Default False.\n:param gpu: measure intensity and texture on the CUDA card\n    (:func:`_measurement_settings`).\n:param profile_features: the profiling families spaCR's measure adds\n    (:func:`spacr.measure.measure_profile_features`): ``'profiling'``\n    for the default set, ``'all'``, or family names. ``None``, the\n    default, measures exactly as before.\n:param granularity_subsample: the ``subsample`` of the granularity\n    family (:func:`spacr.measure.measure_granularity`); 1.0 sieves at\n    full resolution, 0.25 is CellProfiler's default.\n:param cytoskeleton_channels: image channel indices or names for the\n    cell-only ``cytoskeleton`` block in ``profile_features``. None\n    selects every channel. The block is absent unless selected.\n:returns: one row per cell, keyed by ``label``, with ``nucleus_``,\n    ``cell_`` and ``cytoplasm_`` columns and the nucleus centroid as\n    ``centroid_row``/``centroid_col`` in field pixels.\n\nThe features are the ones spaCR's measure writes -- morphology from\n:func:`spacr.measure._morphological_measurements`, intensity and texture\nfrom :func:`spacr.measure._intensity_measurements` -- so an OPS cell and\na measured well's cell carry the same columns and nothing is\nre-derived. The cytoplasm is the cell minus its nucleus, under the\ncell's label. The object labels the colocalisation block carries\n(``*_label_correlation``) are left out, as spaCR's database write\nleaves them out, so no column repeats the label.",
+   "after_sha256": "4373a0a91af1f265d683a98c94ae6d952030cbaf772949f2557dd32d28f3ffcb"
+  },
+  {
+   "file": "parascape_rename_api_arrivals_2026-10-18.json",
+   "symbol": "spacr._parascape.install_parascape",
+   "before_sha256": "224dbb79c59c5efc29766e230abf199c581ab03af5fa43a1705a8d5ac9e6ad87",
+   "after": "Build an isolated environment and verify ParaScape and its data setup entry point.\n\nLocal Git sources are archived from committed HEAD into temporary storage;\npip never writes build files into the original checkout. A failed install\nremoves only the environment created here, and retains ``parascape-install.log``.\n\n:param source: parascape on PyPI, or an explicit local Git checkout or\n    repository URL; default_source otherwise. PyPI resolves the latest\n    compatible stable release at installation time, without a version pin.\n:param root: external-application folder.\n:param progress: callback ``(step, steps, text)``; called off the GUI thread.\n:param cancel: threading.Event; cancels commands and their descendants.\n:param runner: optional subprocess-runner substitute for focused tests.\n:param preflight: optional interpreter-preflight substitute for focused tests.\n:returns: completed environment path.\n:raises RuntimeError: installation failed, was cancelled, or folder is unowned.\n:raises ValueError: the selected source is neither a suitable local Git\n    checkout, the PyPI package, nor an allowed official repository URL.",
+   "after_sha256": "807351e9326142828c0cb793ced8b5b8ec9559f93a615f4ce630bf040dbeb6e7"
+  },
+  {
+   "file": "parascape_rename_api_arrivals_2026-10-18.json",
+   "symbol": "spacr._parascape.is_installed",
+   "before_sha256": "435cd6f8565b591b393d54b14394ae4e8f51fda8b6cdd3720d0a9380a2166383",
+   "after": "Whether an owned environment passed imports and can open or set up its data.\n\n:param root: external-application folder.\n:returns: true only with a completed record and environment interpreter.",
+   "after_sha256": "d355385de5f6c54d641aede85a2a932f3e78669e0ef4713fb18ec7583ff13ded"
+  },
+  {
+   "file": "parascape_rename_api_arrivals_2026-10-18.json",
+   "symbol": "spacr._parascape.upgrade_parascape",
+   "before_sha256": "b4ee388c09fe5f5636b51409fa92ce792a99be065c024b9bfcf3c38b0eab0ef6",
+   "after": "Upgrade through pip and PyPI, verifying imports and the data setup entry point.\n\n:param source: ignored; upgrades always use the PyPI ParaScape package.\n:param root: external-application folder.\n:param progress: optional ``(step, total, text)`` callback.\n:param cancel: optional subprocess cancellation event.\n:param runner: optional command runner for tests.\n:returns: verified environment path.\n:raises RuntimeError: upgrade failed or was cancelled. Files and logs remain\n    for diagnosis; an interrupted environment must be repaired before launch.",
+   "after_sha256": "62db291014cf0775dbdbc565ed06e0ee13bcc8897fa56595979bf00c0ac30c90"
+  },
+  {
+   "file": "s6_store_browser_api_arrivals_2026-11-24.json",
+   "symbol": "spacr.store_browse.StoreDb",
+   "before_sha256": "062751aea58aa7b3ab113f56bdeffaf8e2ced51335badb031ad3c903149ec891",
+   "after": "A read-only Browser handle on a spaCR store or an older database.\n\nIt answers what the Database Browser asks: the tables, their columns\nand types, how a row is addressed, a page of rows after a key, an\nestimate and an exact count, whether a filter parses, and streamed\nexports. Every read goes through :mod:`spacr.store`.\n\nA store project's pages come from :meth:`spacr.store.Store.page` (keyset)\nand are kept in a small LRU cache per table, filter, sort and column\nset; an older SQLite file is paged on ``rowid`` in SQLite itself.\n\n:param path: a project folder, ``spacr.duckdb``, a run folder, or an\n    older ``measurements.db``; see :func:`spacr.store.locate`.\n:raises FileNotFoundError: when nothing there opens.\n:raises spacr.store.StoreError: when the project does not open.\nOpen ``path`` through the shared store of its project.\n\n:param path: what :func:`spacr.store.locate` accepts.",
+   "after_sha256": "70db40df5a6b993087b32f8f24a17de11bdf551d233a4aab8e06a409c9bab5ab"
+  }
+ ],
+ "retired": {
+  "spacr.plaque_papers.compare_reported.value_of": "item 846 (per-figure plaque effect table) replaced the nested helper"
+ }
+}

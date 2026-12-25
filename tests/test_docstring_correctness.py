@@ -3219,7 +3219,9 @@ def _validated_bmc_paper_items_callables(callables):
     entries = _current_l5_api(entries)
     from tests.genotype_1023_api_hooks import _current_1023_api
     entries = _current_1023_api(entries)
-    assert len(entries) == 170
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
+    assert len(entries) == 169
     assert {"spacr.ops_decode", "spacr.ops_reference"} <= entries.keys()
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert len(found) == 135
@@ -3242,6 +3244,8 @@ def _validated_bmc_paper_items_2_callables(callables):
     entries = _current_phfields_api(entries)
     from tests.l5_api_hooks import _current_l5_api
     entries = _current_l5_api(entries)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert len(entries) == 376
     assert {"spacr.gene_graph", "spacr.ops_run_infra", "spacr.channel_models"} <= entries.keys()
     found = {item.symbol: item for item in callables if item.symbol in entries}
@@ -7228,7 +7232,7 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
         ("751_published_reference_api_arrivals_2026-11-09.json", 8),
         ("865_866_budding_prediction_api_arrivals_2026-11-09.json", 10),
         ("795_moa_benchmark_api_arrivals_2026-11-09.json", 10),
-        ("871_911_bmc_paper_items_api_arrivals_2026-11-09.json", 170),
+        ("871_911_bmc_paper_items_api_arrivals_2026-11-09.json", 169),
         ("884_911_bmc_paper_items_2_api_arrivals_2026-11-10.json", 376),
         ("912_917_bmc_paper_items_3_api_arrivals_2026-11-10.json", 54),
         ("918_923_bmc_paper_items_4_api_arrivals_2026-11-11.json", 112),
@@ -7330,6 +7334,8 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
             from tests.test_ops_cell_cycle_followup_990 import _current_followup_api
 
             additions = _current_followup_api(additions, docs)
+        from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+        additions = _current_api_docs_2026_12_25(additions)
         assert len(additions) == expected_count
         assert {key: docs[key] for key in additions} == additions
         assert not additions.keys() & zoo_additions.keys()
@@ -7492,10 +7498,9 @@ def test_callable_boundary_is_cross_checked_with_i18n_extractor():
     train7_nested_arrivals = {
         "spacr.ops_engine._ph_merged.persist":
             "Commit one worker payload in the parent and retain only its small report.",
-        "spacr.ops_engine._ph_crops.ordered_results":
-            "Bound native result arrays to two fields per worker.",
     }
     assert {key: docs[key] for key in train7_nested_arrivals} == train7_nested_arrivals
+    assert "spacr.ops_engine._ph_crops.ordered_results" not in docs
     assert len((historical_docs.keys() - hidden_close.keys() - home_ui_arrivals.keys() - worker_additions.keys() - private_additions.keys() - radius_symbols
                - channel_additions.keys() - scn_additions.keys()
                - popup_additions.keys() - background_additions.keys()

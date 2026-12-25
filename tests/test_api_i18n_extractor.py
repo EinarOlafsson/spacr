@@ -2372,7 +2372,9 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     paper_item_arrivals = _current_l5_api(paper_item_arrivals)
     from tests.genotype_1023_api_hooks import _current_1023_api
     paper_item_arrivals = _current_1023_api(paper_item_arrivals)
-    assert len(paper_item_arrivals) == 170
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    paper_item_arrivals = _current_api_docs_2026_12_25(paper_item_arrivals)
+    assert len(paper_item_arrivals) == 169
     assert {key: docs[key] for key in paper_item_arrivals} == paper_item_arrivals
     assert not paper_item_arrivals.keys() & (
         zoo_arrivals.keys() | hidden_close.keys() | worker_arrivals.keys()
@@ -2385,6 +2387,8 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     paper_item_2_arrivals = _current_phfields_api(paper_item_2_arrivals)
     from tests.l5_api_hooks import _current_l5_api
     paper_item_2_arrivals = _current_l5_api(paper_item_2_arrivals)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    paper_item_2_arrivals = _current_api_docs_2026_12_25(paper_item_2_arrivals)
     assert len(paper_item_2_arrivals) == 376
     assert {key: docs[key] for key in paper_item_2_arrivals} == paper_item_2_arrivals
     assert not paper_item_2_arrivals.keys() & (
