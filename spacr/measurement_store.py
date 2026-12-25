@@ -779,7 +779,7 @@ def spool_field(db_path: Any, field: str, packet: Mapping[str, List[Any]], *,
     except Exception:
         plate, well = '_', '_'
     written: Dict[str, int] = {}
-    for table in sorted(packet):
+    for table in sorted(t for t in packet if t != _SOURCE_STAMP):
         frames = [f for f in packet[table] if f is not None and len(f)]
         if not frames:
             continue
@@ -800,6 +800,8 @@ def spool_field(db_path: Any, field: str, packet: Mapping[str, List[Any]], *,
         written[table] = int(len(frame))
     mark = pd.DataFrame([{'field_file': str(field), 'stem': stem,
                           'tables': ','.join(sorted(written))}])
+    if packet.get(_SOURCE_STAMP):
+        mark['source_stamp'] = str(packet[_SOURCE_STAMP])
     store.write_table(spool, FIELDS_TABLE, mark, plate=plate,
                       well=f'{well}@{stem}', run_id=run_id, sort_by=())
     return written
@@ -846,6 +848,34 @@ def measured_fields(db_path: Any) -> List[str]:
                                      features=['field_file'])
                 done |= set(frame['field_file'].astype(str))
     return sorted(done)
+
+
+def _field_marks(db_path: Any) -> Dict[str, Dict[str, Any]]:
+    """The commit row of every measured field: ``{stem: {tables, source_stamp, spooled}}``.
+
+    A field still in the spool counts with its spooled row, the later one,
+    and has ``spooled`` True.
+
+    :param db_path: the project's ``measurements.db`` path or folder.
+    """
+    from . import store
+
+    marks: Dict[str, Dict[str, Any]] = {}
+    spooled_fields(db_path)
+    for folder in (project_of(db_path), spool_of(db_path)):
+        if not os.path.isfile(os.path.join(folder, store.CATALOG)):
+            continue
+        with store.open(folder, verify='none') as opened:
+            if FIELDS_TABLE not in opened.tables():
+                continue
+            frame = opened.query(table=FIELDS_TABLE)
+        for row in frame.to_dict('records'):
+            stem = os.path.splitext(os.path.basename(str(row['field_file'])))[0]
+            marks[stem] = {name: (row[name] if isinstance(row.get(name), str)
+                                  else None)
+                           for name in ('tables', 'source_stamp')}
+            marks[stem]['spooled'] = folder == spool_of(db_path)
+    return marks
 
 
 def _field_order(stem: str):

@@ -17338,6 +17338,12 @@ def _commit_measure_packet(db_path, packet, *, run_id=None, timelapse=None):
         with field_packet() as collected:
             for operation in packet['operations']:
                 dispatch(operation)
+                if operation[0] == 'rescale':
+                    from .image_store import _field_stamp
+                    from .measurement_store import _SOURCE_STAMP
+
+                    collected[_SOURCE_STAMP] = _field_stamp(os.path.join(
+                        operation[1][2]['src'], packet['field']))
         spool_field(db_path, packet['field'], collected,
                     ticket=packet['ticket'], run_id=run_id,
                     timelapse=timelapse)
@@ -19054,6 +19060,13 @@ def measure_crop(settings):
                             writer.finish()
                         except BaseException as cleanup_error:
                             run.log.warning('Database writer stopped: %s', cleanup_error)
+                    if crop_format != 'png':
+                        from .crop_store import _close_interrupted_sink
+                        try:
+                            _close_interrupted_sink(_layout_project(settings['src']), db_path)
+                        except Exception as cleanup_error:
+                            run.log.warning('Crops of the finished fields were not '
+                                            'committed: %s', cleanup_error)
                     raise
                 finally:
                     for job_file in files:
