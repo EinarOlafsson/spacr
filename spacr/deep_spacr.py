@@ -3281,6 +3281,29 @@ def model_card(model_path, *, registry=None, project=None, inputs=(),
     return card, card_path, artifact
 
 
+def _set_aside_curves(dst):
+    """Move the epoch tables an earlier run left in ``dst`` out of a new run's way.
+
+    :func:`spacr.io._save_progress` appends one row per epoch, so a second
+    run into the same folder would continue the first run's table and its
+    curves, plots and advice would describe both.
+
+    :param dst: the training output folder.
+    :returns: the folder the tables were moved to, or None when there were none.
+    """
+    found = [name for name in ('train.csv', 'validation.csv')
+             if os.path.isfile(os.path.join(dst, name))]
+    if not found:
+        return None
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f')
+    kept = os.path.join(dst, f'previous_curves-{stamp}')
+    os.makedirs(kept)
+    for name in found:
+        os.replace(os.path.join(dst, name), os.path.join(kept, name))
+    print(f"The epoch tables of an earlier run in this folder were moved to {kept}")
+    return kept
+
+
 def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.0001,
                 weight_decay=0.05, amsgrad=False, optimizer_type='adamw',
                 use_checkpoint=False, dropout_rate=0, n_jobs=20, val_loaders=None,
@@ -3557,6 +3580,8 @@ def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.
                 f"Checkpoint already completed epoch {start_epoch - 1}, but "
                 f"epochs={epochs}. Increase epochs to continue training.")
 
+    if resume_payload is None:
+        _set_aside_curves(dst)
     accumulated_train_dicts, accumulated_val_dicts = [], []
     live_train_hist, live_val_hist = [], []
     live_figure = None
