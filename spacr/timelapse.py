@@ -3969,7 +3969,7 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
     
     corrected_dfs = []
     peak_details_list = []
-    total_timepoints = df['time'].nunique()
+    field_timepoints = df.groupby(_OBJECT_WELL_KEYS, dropna=False)['time'].nunique().to_dict()
     field_time_positions = {}
     if bleach_correction != 'legacy':
         for key, field in df.groupby(_OBJECT_WELL_KEYS, sort=False, dropna=False):
@@ -3982,7 +3982,8 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
     for unique_id, group in df.groupby('plate_row_column_field_object'):
         group = group.sort_values('time')
         if remove_transient:
-
+            total_timepoints = field_timepoints[
+                tuple(group[key].iloc[0] for key in _OBJECT_WELL_KEYS)]
             threshold = int(transience_threshold * total_timepoints)
 
             if verbose:
