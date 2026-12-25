@@ -436,9 +436,10 @@ def collect(run_out, dest) -> dict:
     arrays = []
     for name, array in _zarr_arrays(run_out):
         if "/labels/" in name or name.startswith(READ_STORES):
-            arrays_group.create_array(
-                name.replace("/", "__"), data=array,
-                chunks=tuple(max(int(n), 1) for n in array.shape) or None)
+            stored = arrays_group.create_array(
+                name.replace("/", "__"), shape=array.shape, dtype=array.dtype,
+                chunks=tuple(max(int(n), 1) for n in array.shape) or "auto")
+            stored[...] = array
             inventory["arrays"][name] = {"shape": list(array.shape), "dtype": str(array.dtype),
                                         "md5": hashlib.md5(
                                             np.ascontiguousarray(array).tobytes()).hexdigest()}

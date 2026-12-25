@@ -348,7 +348,8 @@ def _zarr_folder(path, mask=None, table=None):
         path / "tables" / "ops_objects.parquet", index=False)
     group = open_zarr_group(path / identity.ARRAYS_STORE, "w", zarr_format=3)
     array = mask if mask is not None else np.arange(16, dtype=np.int32).reshape(4, 4)
-    group.create_array("field", data=array, chunks=array.shape)
+    group.create_array("field", shape=array.shape, dtype=array.dtype,
+                       chunks=array.shape)[...] = array
     return path
 
 
@@ -382,7 +383,8 @@ def test_recording_writes_arrays_to_zarr_and_no_npy(tmp_path, monkeypatch):
     (run / "measurements").mkdir(parents=True)
     group = open_zarr_group(run / "decode_cache.zarr", "w", zarr_format=3)
     peaks = np.array([[1.5, 2.5], [3.5, np.nan]], np.float32)
-    group.create_array("peaks", data=peaks, chunks=peaks.shape)
+    group.create_array("peaks", shape=peaks.shape, dtype=peaks.dtype,
+                       chunks=peaks.shape)[...] = peaks
     dest = tmp_path / "ref"
     dest.mkdir()
     inventory = identity.collect(run, dest)

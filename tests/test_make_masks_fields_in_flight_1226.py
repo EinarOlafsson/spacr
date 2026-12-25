@@ -30,10 +30,16 @@ CALLS = []
 class _SlowFirstModel(_WorkingScaleModel):
     """Labels whose size follows the field's pixels; the first call is the slowest."""
 
-    def eval(self, x, channel_axis=MISSING_CHANNEL_AXIS, **kwargs):
+    def eval(self, x, batch_size=8, resample=True, channels=None,
+             channel_axis=MISSING_CHANNEL_AXIS, z_axis=None, normalize=True,
+             rescale=None, diameter=None, flow_threshold=0.4,
+             cellprob_threshold=0.0, do_3D=False, anisotropy=None,
+             flow3D_smooth=0, stitch_threshold=0.0, min_size=15,
+             max_size_fraction=0.4, niter=None, augment=False,
+             tile_overlap=0.1, bsize=None, compute_masks=True, progress=None):
         CALLS.append(threading.current_thread() is threading.main_thread())
         time.sleep(0.2 if len(CALLS) == 1 else 0.01)
-        masks, flows, styles = super().eval(x, channel_axis=channel_axis, **kwargs)
+        masks, flows, styles = super().eval(x, channel_axis=channel_axis, diameter=diameter)
         for mask, image in zip(masks, x):
             mask[:, :int(round(float(np.mean(image)) * 10)) + 2] = 0
         return masks, flows, styles
