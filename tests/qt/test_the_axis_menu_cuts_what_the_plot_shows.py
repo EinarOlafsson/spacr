@@ -221,21 +221,16 @@ def test_cancelling_the_dialog_changes_nothing(screen, monkeypatch):
     assert not screen._cutoffs.get("area").is_set
 
 
-def test_a_cutoff_that_is_not_a_number_is_reported_not_raised(
-        screen, monkeypatch):
+@pytest.mark.parametrize("low, high", [
+    pytest.param("about ten", "", id="not-a-number"),
+    pytest.param("60", "20", id="low-end-above-the-high-one"),
+])
+def test_a_cutoff_that_cannot_be_used_is_reported_not_raised(
+        screen, monkeypatch, low, high):
+    """Text that is not a number, or crossed ends that give an axis with no
+    extent (a blank panel), leave the cutoff unset with a console line."""
     _axes(screen, "area", "intensity")
-    _accept_with(monkeypatch, "about ten", "")
-
-    assert screen.ask_axis_cutoffs("x") is None
-    assert "Cutoffs not applied" in screen.console.log.toPlainText()
-    assert not screen._cutoffs.get("area").is_set
-
-
-def test_a_low_end_above_the_high_one_is_reported_not_raised(
-        screen, monkeypatch):
-    """Equal or crossed ends give an axis with no extent -- a blank panel."""
-    _axes(screen, "area", "intensity")
-    _accept_with(monkeypatch, "60", "20")
+    _accept_with(monkeypatch, low, high)
 
     assert screen.ask_axis_cutoffs("x") is None
     assert "Cutoffs not applied" in screen.console.log.toPlainText()

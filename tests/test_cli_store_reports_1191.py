@@ -78,11 +78,15 @@ def test_ui_only_prints_when_duckdb_is_missing(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out.startswith("duckdb -readonly")
 
 
-def test_a_failed_command_says_so_in_text_and_in_json(tmp_path, capsys):
+@pytest.mark.parametrize("command, missing", [
+    pytest.param("compact", "missing", id="compact-of-a-missing-store"),
+    pytest.param("verify", "nothing", id="verify-of-a-folder-with-no-store"),
+])
+def test_a_failed_command_says_so_in_text_and_in_json(tmp_path, capsys, command, missing):
     """The failure is a sentence on stderr, or an error document with --json."""
-    assert main(["compact", str(tmp_path / "missing")]) == 1
-    assert "store compact FAILED" in capsys.readouterr().err
-    assert main(["compact", str(tmp_path / "missing"), "--json"]) == 1
+    assert main([command, str(tmp_path / missing)]) == 1
+    assert f"store {command} FAILED" in capsys.readouterr().err
+    assert main([command, str(tmp_path / missing), "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["ok"] is False
 
 
@@ -128,14 +132,6 @@ def test_verify_prints_every_line_of_the_image_report(tmp_path, monkeypatch, cap
     assert main(["verify", str(tmp_path)]) == 0
     assert "OK: every stored channel plane matches." in capsys.readouterr().out
     assert main(["verify", str(tmp_path), "--json"]) == 0
-
-
-def test_verify_reports_an_unreadable_image_store(tmp_path, capsys):
-    """A folder with no store at all is a failure in both output forms."""
-    assert main(["verify", str(tmp_path / "nothing")]) == 1
-    assert "store verify FAILED" in capsys.readouterr().err
-    assert main(["verify", str(tmp_path / "nothing"), "--json"]) == 1
-    assert json.loads(capsys.readouterr().out)["ok"] is False
 
 
 def test_backfill_mitotic_prints_each_part_and_a_total(tmp_path, monkeypatch, capsys):

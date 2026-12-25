@@ -445,19 +445,14 @@ class TestApplySizeFilter:
     def test_none_mask_is_returned_untouched(self):
         assert LP._apply_size_filter(None, {"cell_min_area": 5}, "cell") is None
 
-    def test_unparseable_values_fall_back_to_the_default(self):
-        """A stray string in the settings dict must not take the filter out;
-        it falls back to the neutral default, which here means only the
+    @pytest.mark.parametrize("min_area", ["not-a-number", None], ids=["unparseable", "none"])
+    def test_unusable_values_fall_back_to_the_default(self, min_area):
+        """A stray string or None in the settings dict must not take the filter
+        out; it falls back to the neutral default, which here means only the
         max_area rule survives."""
         out = LP._apply_size_filter(
             self._two_objects(),
-            {"cell_min_area": "not-a-number", "cell_max_area": 10}, "cell")
-        assert int((out > 0).sum()) == 4          # 64 px object removed
-
-    def test_none_value_falls_back_to_the_default(self):
-        out = LP._apply_size_filter(
-            self._two_objects(),
-            {"cell_min_area": None, "cell_max_area": 10}, "cell")
+            {"cell_min_area": min_area, "cell_max_area": 10}, "cell")
         assert int((out > 0).sum()) == 4
 
     def test_legacy_min_size_key_is_honoured_as_a_fallback(self):

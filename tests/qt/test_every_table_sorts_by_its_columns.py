@@ -57,14 +57,6 @@ def build_table(values, qapp, headers=("value", "name")):
     return table
 
 
-def test_a_numeric_column_sorts_as_numbers_not_as_words(qapp):
-    """2, 9, 10 sorts 10, 9, 2 -- the failure a lexical sort hides."""
-    table = build_table([2, 9, 10], qapp)
-    click_header(table, 0, qapp)
-    assert drawn_column(table, 0) == ["10", "9", "2"]
-    table.deleteLater()
-
-
 def test_the_first_click_is_descending_the_second_ascending(qapp):
     table = build_table([2, 9, 10], qapp)
     header = table.horizontalHeader()

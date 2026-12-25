@@ -94,19 +94,15 @@ def test_the_resolver_returns_the_full_path_after_reading_its_md5(weights, monke
     assert read == [path]
 
 
-def test_different_bytes_of_the_same_size_are_refused(weights):
-    """A file whose md5 is not the pinned one is not loaded."""
+@pytest.mark.parametrize("content, reason", [
+    pytest.param(b"v1 weights?", "md5", id="same-size-other-bytes-refused-by-md5"),
+    pytest.param(b"v1 weights", "bytes", id="v1-file-refused-by-its-size"),
+])
+def test_weights_that_are_not_the_pinned_file_are_refused(weights, content, reason):
+    """A file whose md5 or size is not the pinned one is not loaded."""
     with open(weights["cpsam_v2"], "wb") as handle:
-        handle.write(b"v1 weights?")
-    with pytest.raises(ModelUnreadable, match="md5"):
-        utils.cpsam_weights("cpsam_v2")
-
-
-def test_a_file_of_another_size_is_refused(weights):
-    """The v1 file sitting where v2 should be is refused by its size."""
-    with open(weights["cpsam_v2"], "wb") as handle:
-        handle.write(b"v1 weights")
-    with pytest.raises(ModelUnreadable, match="bytes"):
+        handle.write(content)
+    with pytest.raises(ModelUnreadable, match=reason):
         utils.cpsam_weights("cpsam_v2")
 
 
@@ -223,4 +219,3 @@ def test_v1_never_reads_a_cpsam_file_in_the_working_folder(weights, built, tmp_p
     monkeypatch.chdir(work)
     ops_engine._cellpose_model({"ops_cellpose_model": "cpsam_v1"}, gpu=False)
     assert built[-1]["pretrained_model"] == weights["cpsam_v1"]
-

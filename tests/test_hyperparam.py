@@ -280,15 +280,14 @@ class TestFailedTrials:
         assert all("non-finite" in t.error for t in r.failed)
         assert all(math.isfinite(t.score) for t in r.successful)
 
-    def test_none_score_is_a_failure(self, space):
-        r = grid_search(lambda p: None, space)
+    @pytest.mark.parametrize("score, error", [
+        pytest.param(None, "returned no score", id="none"),
+        pytest.param("excellent", "not a number", id="not-numeric"),
+    ])
+    def test_a_score_that_is_not_a_number_is_a_failure(self, space, score, error):
+        r = grid_search(lambda p: score, space)
         assert r.n_failed == 6
-        assert "returned no score" in r.failed[0].error
-
-    def test_non_numeric_score_is_a_failure(self, space):
-        r = grid_search(lambda p: "excellent", space)
-        assert r.n_failed == 6
-        assert "not a number" in r.failed[0].error
+        assert error in r.failed[0].error
 
     def test_a_space_with_an_invalid_value_explains_which_one(self):
         """The space is structurally fine but one value is nonsense for the

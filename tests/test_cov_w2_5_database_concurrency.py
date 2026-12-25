@@ -294,26 +294,21 @@ def test_a_mount_table_that_cannot_be_read_cannot_tell(monkeypatch, tmp_path):
     assert dc.filesystem_type(tmp_path) is None
 
 
-def test_a_short_line_in_the_mount_table_is_skipped(monkeypatch, tmp_path):
-    """A malformed row must not stop the real one below it being found."""
-    _fake_mounts(monkeypatch, text=(
-        "garbage\n"
-        "two fields\n"
-        f"/dev/sda1 / ext4 rw 0 0\n"
-        f"tmpfs {tmp_path} tmpfs rw 0 0\n"))
+@pytest.mark.parametrize("rows, kind, wal_safe", [
+    pytest.param(("garbage", "two fields", "/dev/sda1 / ext4 rw 0 0",
+                  "tmpfs {path} tmpfs rw 0 0"), "tmpfs", True,
+                 id="short-lines-are-skipped"),
+    pytest.param(("/dev/sda1 / ext4 rw 0 0", "server:/export {path} nfs4 rw 0 0"),
+                 "nfs4", False, id="longest-mount-point-wins"),
+])
+def test_the_mount_table_row_for_the_path_is_found(monkeypatch, tmp_path, rows, kind, wal_safe):
+    """A malformed row must not stop the real one below it being found, and
+    a nested mount describes the path better than the root does."""
+    _fake_mounts(monkeypatch, text="".join(
+        row.format(path=tmp_path) + "\n" for row in rows))
 
-    assert dc.filesystem_type(tmp_path) == "tmpfs"
-    assert dc.wal_is_safe_here(tmp_path) is True
-
-
-def test_the_longest_matching_mount_point_wins(monkeypatch, tmp_path):
-    """A nested mount describes the path better than the root does."""
-    _fake_mounts(monkeypatch, text=(
-        "/dev/sda1 / ext4 rw 0 0\n"
-        f"server:/export {tmp_path} nfs4 rw 0 0\n"))
-
-    assert dc.filesystem_type(tmp_path) == "nfs4"
-    assert dc.wal_is_safe_here(tmp_path) is False
+    assert dc.filesystem_type(tmp_path) == kind
+    assert dc.wal_is_safe_here(tmp_path) is wal_safe
 
 
 def test_a_mount_point_with_a_space_in_it_is_decoded(monkeypatch, tmp_path):

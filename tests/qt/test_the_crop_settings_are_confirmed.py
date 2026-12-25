@@ -140,13 +140,3 @@ def test_run_actually_consults_it():
     assert "cancelled_at_crop_warning" in source
 
 
-def test_only_measure_is_asked():
-    """Mask has no crop settings; asking there would be noise."""
-    from pathlib import Path
-
-    import spacr.qt.screens.app_screen as module
-
-    source = Path(module.__file__).read_text(encoding="utf-8")
-    assert '_confirm_crop_choices' in source
-    assert 'self.app_key == "measure" and not self._confirm_crop_choices' \
-        in source

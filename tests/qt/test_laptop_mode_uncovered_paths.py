@@ -46,18 +46,17 @@ def _this_process_has_suppressed_nothing_yet():
         LM._suppressed_here = before
 
 
-def test_usable_cores_falls_back_to_cpu_count_without_scheduler_affinity(monkeypatch):
-    """``os.sched_getaffinity`` is Linux-only; elsewhere the machine is still counted."""
+@pytest.mark.parametrize("cpu_count, usable", [
+    pytest.param(6, 6, id="cpu-count-without-scheduler-affinity"),
+    pytest.param(None, 1, id="never-zero-cores"),
+])
+def test_usable_cores_falls_back_to_cpu_count_without_scheduler_affinity(
+        monkeypatch, cpu_count, usable):
+    """``os.sched_getaffinity`` is Linux-only; elsewhere the machine is still
+    counted, and when ``os.cpu_count`` returns None one core is the floor."""
     monkeypatch.delattr(os, "sched_getaffinity", raising=False)
-    monkeypatch.setattr(os, "cpu_count", lambda: 6)
-    assert LM.usable_cores() == 6
-
-
-def test_usable_cores_never_reports_zero_cores(monkeypatch):
-    """``os.cpu_count`` returns None on an exotic platform; one core is the floor."""
-    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
-    monkeypatch.setattr(os, "cpu_count", lambda: None)
-    assert LM.usable_cores() == 1
+    monkeypatch.setattr(os, "cpu_count", lambda: cpu_count)
+    assert LM.usable_cores() == usable
 
 
 def test_usable_cores_survives_an_affinity_call_that_fails(monkeypatch):

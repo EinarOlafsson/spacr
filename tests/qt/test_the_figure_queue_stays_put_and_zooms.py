@@ -158,15 +158,19 @@ def test_scrolling_off_the_axes_does_nothing(queue):
     assert axes.get_xlim() == (0, 10)
 
 
-def test_the_canvas_is_actually_connected():
-    """A source check: every behaviour above passes with the canvas never
-    wired to the handler."""
+@pytest.mark.parametrize("connection", [
+    'canvas.mpl_connect("scroll_event", self._on_canvas_scroll)',
+    "self._view.zoom_changed.connect(self._on_view_zoomed)",
+], ids=["canvas", "view"])
+def test_the_canvas_and_the_view_are_actually_connected(connection):
+    """A source check: every behaviour above passes with the canvas or the
+    view never wired to its handler."""
     from pathlib import Path
 
     import spacr.qt.widgets.figure_queue as module
 
     source = Path(module.__file__).read_text(encoding="utf-8")
-    assert 'canvas.mpl_connect("scroll_event", self._on_canvas_scroll)' in source
+    assert connection in source
 
 
 # ---------------------------------------------------------------------------
@@ -271,12 +275,3 @@ def test_no_vector_page_means_no_request(queue, tmp_path):
     queue._jobs = type("J", (), {"submit": lambda _s, w, d: calls.append(w)})()
     queue._on_view_zoomed(8.0)
     assert calls == []
-
-
-def test_the_view_is_actually_connected():
-    from pathlib import Path
-
-    import spacr.qt.widgets.figure_queue as module
-
-    source = Path(module.__file__).read_text(encoding="utf-8")
-    assert "self._view.zoom_changed.connect(self._on_view_zoomed)" in source

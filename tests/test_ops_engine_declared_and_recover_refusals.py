@@ -32,17 +32,14 @@ def test_declared_rows_refuse_a_json_file_that_is_not_a_list_of_objects(tmp_path
         engine._declared_rows(str(path))
 
 
-def test_declared_rows_refuse_a_table_without_the_required_columns(tmp_path):
+@pytest.mark.parametrize("text, message", [
+    pytest.param("well,phase\nA1,sbs\n", r"missing column\(s\) \['site'\]", id="missing-required"),
+    pytest.param("well,phase,site,colour\nA1,sbs,1,red\n", "unknown column", id="unknown-column"),
+])
+def test_declared_rows_refuse_a_table_with_the_wrong_columns(tmp_path, text, message):
     path = tmp_path / "x.csv"
-    path.write_text("well,phase\nA1,sbs\n")
-    with pytest.raises(ValueError, match=r"missing column\(s\) \['site'\]"):
-        engine._declared_rows(str(path))
-
-
-def test_declared_rows_refuse_unknown_columns(tmp_path):
-    path = tmp_path / "x.csv"
-    path.write_text("well,phase,site,colour\nA1,sbs,1,red\n")
-    with pytest.raises(ValueError, match="unknown column"):
+    path.write_text(text)
+    with pytest.raises(ValueError, match=message):
         engine._declared_rows(str(path))
 
 

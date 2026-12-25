@@ -1256,31 +1256,22 @@ def test_a_cancelled_screen_size_leaves_the_widget_free(volcano, monkeypatch,
     assert volcano.maximumWidth() > 640, "the widget was pinned anyway"
 
 
-def test_the_page_size_dialog_is_wired_to_the_menu(volcano, monkeypatch):
+@pytest.mark.parametrize("height, stored", [
+    pytest.param(60.0, 60.0, id="width-and-height"),
+    pytest.param(0.0, None, id="height-zero-follows-the-plot"),
+])
+def test_the_page_size_dialog_is_wired_to_the_menu(volcano, monkeypatch, height, stored):
+    """A height of 0 stores no height, as the dialog says ("0 follows the
+    plot's own shape"): the aspect is taken from the plot at export time."""
     from PySide6.QtWidgets import QInputDialog
 
-    answers = iter([(85.0, True), (60.0, True)])
+    answers = iter([(85.0, True), (height, True)])
     monkeypatch.setattr(QInputDialog, "getDouble",
                         staticmethod(lambda *a, **k: next(answers)))
 
     _action(volcano, "Exported page size").trigger()
 
-    assert volcano.export_size() == (85.0, 60.0)
-
-
-def test_a_page_height_of_nothing_means_follow_the_plot(volcano, monkeypatch):
-    """The dialog says so in words -- "0 follows the plot's own shape" -- and
-    this is that sentence as behaviour: no height stored, so the aspect is
-    taken from the plot at export time."""
-    from PySide6.QtWidgets import QInputDialog
-
-    answers = iter([(85.0, True), (0.0, True)])
-    monkeypatch.setattr(QInputDialog, "getDouble",
-                        staticmethod(lambda *a, **k: next(answers)))
-
-    _action(volcano, "Exported page size").trigger()
-
-    assert volcano.export_size() == (85.0, None)
+    assert volcano.export_size() == (85.0, stored)
 
 
 @pytest.mark.parametrize("answers", [

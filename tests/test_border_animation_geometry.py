@@ -64,26 +64,20 @@ class TestTheGateRefusesABadLayout:
         with pytest.raises(ValueError, match="does not cross"):
             gen._assert_border_layout(shipped, (205.0, 0.0, 360.0, 155.0))
 
-    def test_it_rejects_a_kept_object_that_leaves_the_frame(self):
+    @pytest.mark.parametrize("fourth, message", [
+        pytest.param(((262, 300), (18, 15), False), "leave the frame", id="below-the-camera"),
+        pytest.param(((348, 100), (18, 15), False), "border object surviving", id="on-the-edge-kept"),
+    ])
+    def test_it_rejects_a_bad_fourth_object(self, fourth, message):
         offset = gen.Y_OFFSET
+        (x, y), size, kept = fourth
         objects = [
             ((348, 40 + offset), (30, 23), True),
             ((350, 130 + offset), (27, 22), True),
             ((255, 45 + offset), (24, 19), False),
-            ((262, 300 + offset), (18, 15), False),   # below the camera
+            ((x, y + offset), size, kept),
         ]
-        with pytest.raises(ValueError, match="leave the frame"):
-            gen._assert_border_layout(objects, (228.0, 70.5, 378.0, 220.5))
-
-    def test_it_rejects_a_border_object_that_is_kept(self):
-        offset = gen.Y_OFFSET
-        objects = [
-            ((348, 40 + offset), (30, 23), True),
-            ((350, 130 + offset), (27, 22), True),
-            ((255, 45 + offset), (24, 19), False),
-            ((348, 100 + offset), (18, 15), False),   # on the edge, kept
-        ]
-        with pytest.raises(ValueError, match="border object surviving"):
+        with pytest.raises(ValueError, match=message):
             gen._assert_border_layout(objects, (228.0, 70.5, 378.0, 220.5))
 
 

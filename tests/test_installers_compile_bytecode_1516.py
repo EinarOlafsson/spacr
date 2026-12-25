@@ -7,6 +7,8 @@ check runs the shell installer, so it is covered by the same step.
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 ONLINE = ROOT / "packaging" / "online"
 
@@ -17,15 +19,12 @@ def _uv_installs(text, start):
     return [line for line in joined.splitlines() if start in line and "pip install" in line]
 
 
-def test_the_shell_installer_compiles_bytecode_in_every_install():
-    commands = _uv_installs((ONLINE / "install_spacr_unix.sh").read_text(encoding="utf-8"), '"$UV_BIN" pip install')
-    assert len(commands) == 2
-    assert all("--compile-bytecode" in command for command in commands)
-
-
-def test_the_windows_installer_compiles_bytecode_in_every_install():
-    commands = _uv_installs((ONLINE / "install_spacr_windows.ps1").read_text(encoding="utf-8"),
-                            "$UvExe pip install")
+@pytest.mark.parametrize("script, start", [
+    pytest.param("install_spacr_unix.sh", '"$UV_BIN" pip install', id="shell"),
+    pytest.param("install_spacr_windows.ps1", "$UvExe pip install", id="windows"),
+])
+def test_the_installer_compiles_bytecode_in_every_install(script, start):
+    commands = _uv_installs((ONLINE / script).read_text(encoding="utf-8"), start)
     assert len(commands) == 2
     assert all("--compile-bytecode" in command for command in commands)
 

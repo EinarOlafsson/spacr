@@ -47,13 +47,17 @@ def test_an_unbounded_normal_shows_blank_and_not_zero(tree):
     assert low.text() == "" and high.text() == ""
 
 
-def test_typing_a_pair_bounds_the_gate(tree):
+@pytest.mark.parametrize("typed, bounds", [
+    pytest.param(("1", "6"), (1.0, 6.0), id="pair-bounds-the-gate"),
+    pytest.param(("9", "2"), (2.0, 9.0), id="reversed-pair-is-ordered-not-refused"),
+])
+def test_typing_a_pair_bounds_the_gate(tree, typed, bounds):
     gates = _with(tree, _cylinder())
     low, high = tree._threshold_rows["z"]
-    low.setText("1")
-    high.setText("6")
+    low.setText(typed[0])
+    high.setText(typed[1])
     tree._apply_threshold("z")
-    assert gates.get("c").thresholds() == {"z": (1.0, 6.0)}
+    assert gates.get("c").thresholds() == {"z": bounds}
 
 
 def test_clearing_a_field_puts_the_bound_back_to_unbounded(tree):
@@ -63,15 +67,6 @@ def test_clearing_a_field_puts_the_bound_back_to_unbounded(tree):
     high.setText("")
     tree._apply_threshold("z")
     assert gates.get("c").thresholds() == {"z": (None, None)}
-
-
-def test_a_reversed_pair_is_ordered_rather_than_refused(tree):
-    gates = _with(tree, _cylinder())
-    low, high = tree._threshold_rows["z"]
-    low.setText("9")
-    high.setText("2")
-    tree._apply_threshold("z")
-    assert gates.get("c").thresholds() == {"z": (2.0, 9.0)}
 
 
 def test_text_that_is_not_a_number_reads_as_unbounded(tree):
