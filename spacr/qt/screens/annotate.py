@@ -5987,6 +5987,7 @@ class AnnotateScreen(QWidget):
         self._submitted: Dict[str, Optional[int]] = {}
         #: Round records that could not be written yet, with their database.
         self._unrecorded: List[tuple] = []
+        self._rounds_retry_at = 0.0
         #: When an unreachable database is tried again; None while it saves.
         self._retry_at: Optional[float] = None
         #: The label each crop on this page was shown with when it loaded.
@@ -11308,6 +11309,7 @@ class AnnotateScreen(QWidget):
                                  source=source)
                 del self._unrecorded[0]
         except Exception as exc:
+            self._rounds_retry_at = time.monotonic() + SAVE_RETRY_S
             self._console.append_notice(
                 "Round provenance not recorded for {n} label(s): {err}\n",
                 n=str(len(batch)), err=f"{type(exc).__name__}: {exc}")
@@ -11321,12 +11323,14 @@ class AnnotateScreen(QWidget):
         w = self._worker
         if w is None or self._closing:
             return
+        now = time.monotonic()
         if not w.last_error:
-            self._retry_at = None
-            if self._unrecorded and not w.pending_batches:
+            if self._retry_at is not None and not w.pending_batches:
+                self._retry_at, self._rounds_retry_at = None, 0.0
+            if (self._unrecorded and not w.pending_batches
+                    and now >= self._rounds_retry_at):
                 self._record_kept_rounds()
             return
-        now = time.monotonic()
         if self._retry_at is None:
             self._retry_at = now + SAVE_RETRY_S
         elif now >= self._retry_at and not w.is_alive:
