@@ -174,3 +174,54 @@ def test_the_gpu_table_has_the_cpu_values(definitions):
             torch.device("cpu"), definitions)
         for column in ("entropy_intensity", "mode_intensity"):
             np.testing.assert_allclose(gpu[column], cpu[column], rtol=1e-9)
+
+
+def _filament_cell(background, seed=0):
+    """One cell with four straight filaments: its mask, the filament centrelines and the counts."""
+    rng = np.random.default_rng(seed)
+    mask = np.zeros((170, 170), bool)
+    mask[ellipse(85, 85, 62, 48)] = True
+    centre = np.zeros_like(mask)
+    for (y, x), angle in zip([(60, 70), (75, 105), (105, 75), (110, 100)],
+                             [0.2, 1.0, 1.9, 2.7]):
+        dy, dx = 24 * np.sin(angle), 24 * np.cos(angle)
+        centre[line(int(y - dy), int(x - dx), int(y + dy), int(x + dx))] = True
+    centre &= mask
+    level = np.where(mask, background, 5.0) + 1200 * ndimage.gaussian_filter(
+        centre.astype(float), 1.0)
+    return mask, centre, rng.poisson(level).astype(np.uint16)
+
+
+@PATHS
+@pytest.mark.parametrize("background", [20, 200, 1000])
+def test_the_skeleton_follows_the_filaments(path, background):
+    """The skeleton length is the drawn filament length within 25 percent, whatever the background."""
+    mask, centre, counts = _filament_cell(background)
+    cells = mask.astype(np.int32)
+    nuclei = np.zeros_like(cells)
+    nuclei[80:90, 80:90] = 1
+    row = path(nuclei, cells, np.stack([counts, counts], -1))["cell"].loc[1]
+    assert row["cell_actin_skeleton_length"] == pytest.approx(centre.sum(), rel=0.25)
+
+
+def test_few_pixels_of_a_cell_are_filament():
+    """The pixels above the threshold are the drawn filaments; before, nearly the whole cell passed."""
+    mask, centre, counts = _filament_cell(1000)
+    region = np.where(mask, counts, 0)
+    offset = np.percentile(counts[mask], 90) - np.percentile(counts[mask], 50)
+    fibre = (region > M._fibre_threshold(region, mask, offset)) & mask
+    drawn = ndimage.binary_dilation(centre) & mask
+    assert 2 * (fibre & drawn).sum() / (fibre.sum() + drawn.sum()) > 0.8
+    from skimage.filters import threshold_local
+    before = (region > threshold_local(region, 35, offset=offset)) & mask
+    assert before.sum() > 0.9 * mask.sum()
+
+
+def test_the_fibre_threshold_is_scikit_images_where_the_object_fills_the_image():
+    """Without pixels outside the object the threshold is ``threshold_local`` with the offset added."""
+    from skimage.filters import threshold_local
+
+    plane = _field()[2][..., 1].astype(float)
+    np.testing.assert_allclose(
+        M._fibre_threshold(plane, np.ones(plane.shape, bool), 75.0),
+        threshold_local(plane, 35, offset=-75.0), rtol=1e-9)

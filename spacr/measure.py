@@ -750,7 +750,8 @@ def _load_zernike_moments():
         ) from exc
     return zernike_moments
 
-def _analyze_cytoskeleton(array, mask, channel, *, object_support=True):
+def _analyze_cytoskeleton(array, mask, channel, *, object_support=True,
+                          definitions=None):
     """Extract per-object skeleton length and branch counts from a cytoskeleton channel.
 
     Skeleton pixels are restricted to the object mask after local thresholding.
@@ -763,21 +764,50 @@ def _analyze_cytoskeleton(array, mask, channel, *, object_support=True):
     :param channel: Channel index in ``array`` holding the cytoskeleton signal.
     :param object_support: Restrict skeleton pixels to the object mask after
         local thresholding. False reproduces measurements before schema 958.
+    :param definitions: the feature definitions, as :func:`_skeleton_rows`.
     :returns: DataFrame with ``object_label``, ``skeleton_length`` and
         ``skeleton_branch_points`` columns.
     """
     return pd.DataFrame(_skeleton_rows(array, mask, channel,
-                                       object_support=object_support))
+                                       object_support=object_support,
+                                       definitions=definitions))
 
 
-def _skeleton_rows(array, mask, channel, *, object_support=True):
+def _fibre_threshold(region_intensity, object_region, offset, block_size=35):
+    """The level a fibre pixel must exceed: the local mean of the object plus ``offset``.
+
+    The mean is Gaussian-weighted (:func:`skimage.filters.threshold_local`,
+    sigma ``(block_size - 1) / 6``) and taken over the object's pixels only:
+    the smoothed intensities divided by the smoothed mask, so the zeros
+    outside the object do not lower it along the edge.
+
+    :param region_intensity: the image with 0 outside the object.
+    :param object_region: the object's boolean mask.
+    :param offset: intensity a fibre must rise above its surroundings.
+    :param block_size: the odd width of the local window in pixels.
+    """
+    mean = filters.threshold_local(region_intensity.astype(np.float64),
+                                   block_size=block_size)
+    weight = filters.threshold_local(object_region.astype(np.float64),
+                                     block_size=block_size)
+    return mean / np.maximum(weight, np.finfo(float).tiny) + offset
+
+
+def _skeleton_rows(array, mask, channel, *, object_support=True,
+                   definitions=None):
     """The rows of :func:`_analyze_cytoskeleton` as a list of dicts.
 
     :func:`measure_cytoskeleton` reads one object's row per call, so it takes
     the list rather than a frame built and indexed for every cell and
     channel. The parameters are :func:`_analyze_cytoskeleton`'s.
+
+    A fibre pixel is brighter than its local mean by more than the distance
+    from the object's median to its 90th percentile
+    (:func:`_fibre_threshold`). With ``definitions`` 1 the distance was
+    subtracted instead, so nearly every pixel of the object passed.
     """
     image = array[..., channel]
+    above_mean = _feature_definitions(definitions) >= 2
 
     properties_list = []
 
@@ -793,7 +823,11 @@ def _skeleton_rows(array, mask, channel, *, object_support=True):
             if len(valid_pixels) > 1:
                 offset = np.percentile(valid_pixels, 90) - np.percentile(valid_pixels, 50)
                 block_size = 35
-                local_thresh = filters.threshold_local(region_intensity, block_size=block_size, offset=offset)
+                if above_mean:
+                    local_thresh = _fibre_threshold(
+                        region_intensity, object_region, offset, block_size)
+                else:
+                    local_thresh = filters.threshold_local(region_intensity, block_size=block_size, offset=offset)
                 cytoskeleton = region_intensity > local_thresh
                 if object_support:
                     cytoskeleton = (region_intensity > local_thresh) & object_region
@@ -825,7 +859,8 @@ def _skeleton_rows(array, mask, channel, *, object_support=True):
     return properties_list
 
 
-def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None):
+def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
+                         feature_definitions=None):
     """Measure skeleton length and branch points in each cell and selected channel.
 
     :param labels: Two-dimensional cell label mask; zero is background.
@@ -834,6 +869,10 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None):
         ``None`` selects every channel. Repeated selections are measured once.
     :param channel_names: One name per image channel, required when selecting
         channels by name. Name matching ignores case and surrounding spaces.
+    :param feature_definitions: 2, the default, takes the pixels brighter
+        than the local mean of the cell by more than its 90th percentile less
+        its median. 1 subtracts that distance, as before settings schema
+        1185, which selects nearly every pixel of a cell.
     :returns: One row per positive cell label in ascending order, with
         ``label``, ``channel_<c>_skeleton_length`` and
         ``channel_<c>_skeleton_branch_points`` for each selected index.
@@ -898,7 +937,8 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None):
         window = _grow_window(box, 24, labels.shape)
         mask = labels[window] == label
         for channel in selected:
-            measured = _skeleton_rows(image[window], mask, channel)
+            measured = _skeleton_rows(image[window], mask, channel,
+                                      definitions=feature_definitions)
             if measured:
                 for statistic in ('skeleton_length', 'skeleton_branch_points'):
                     columns[f'channel_{channel}_{statistic}'][row] = measured[0][statistic]
@@ -3875,7 +3915,8 @@ def _intensity_measurements(
     if 'cytoskeleton' in blocks and ndim == 2:
         skeleton = measure_cytoskeleton(
             cell_mask, channel_arrays, settings.get('cytoskeleton_channels'),
-            channel_names=settings.get('channel_names'))
+            channel_names=settings.get('channel_names'),
+            feature_definitions=definitions)
         skeleton = skeleton.rename(columns={
             column: f'cell_{column}' for column in skeleton.columns
             if column != 'label'})
@@ -23848,7 +23889,7 @@ def _image_homogeneity(values, finite, distances=(2, 4, 8, 16, 32, 64)):
     return {name: float(value) for name, value in table.iloc[0].items()}
 
 
-def _image_fibres(values, finite, *, object_support=True):
+def _image_fibres(values, finite, *, object_support=True, definitions=None):
     """Measure's cytoskeleton skeleton analysis of the whole image.
 
     :func:`_analyze_cytoskeleton` thresholds the image locally, skeletonises
@@ -23859,13 +23900,15 @@ def _image_fibres(values, finite, *, object_support=True):
     :param finite: Mask of the original finite image pixels.
     :param object_support: Restrict the skeleton to finite pixels; False
         preserves the whole-image counts from settings before schema 958.
+    :param definitions: the feature definitions, as :func:`_skeleton_rows`.
 
     :returns: ``fibres_skeleton_length``, ``fibres_skeleton_density``,
         ``fibres_branch_points`` and ``fibres_branch_density``.
     """
     shifted = np.where(finite, values - min(0.0, float(values[finite].min())), 0.0)
     table = _analyze_cytoskeleton(shifted[..., None], _image_region_label(finite), 0,
-                                   object_support=object_support)
+                                   object_support=object_support,
+                                   definitions=definitions)
     area = float(np.count_nonzero(finite))
     length = float(table['skeleton_length'].iloc[0]) if len(table) else 0.0
     branches = float(table['skeleton_branch_points'].iloc[0]) if len(table) else 0.0
@@ -24052,7 +24095,8 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
             stats.update(_image_homogeneity(values, finite))
         if 'fibres' in groups:
             stats.update(_image_fibres(values, finite,
-                                       object_support=cytoskeleton_object_support))
+                                       object_support=cytoskeleton_object_support,
+                                       definitions=feature_definitions))
         above = np.zeros(values.shape, dtype=bool)
         if thresholds:
             threshold = _image_otsu(values, finite)
