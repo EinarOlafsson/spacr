@@ -96,7 +96,8 @@ def project_of(db_path: Any) -> str:
     :returns: the measurements folder.
     """
     path = os.path.abspath(os.path.expanduser(os.fspath(db_path)))
-    if os.path.basename(path) == LEGACY_NAME or path.endswith('.db'):
+    if (os.path.basename(path) in (LEGACY_NAME, 'spacr.duckdb')
+            or path.endswith('.db')):
         return os.path.dirname(path)
     if os.path.basename(path) == 'measurements':
         return path
@@ -191,9 +192,34 @@ def store_folder(db_path: Any) -> Optional[str]:
         path = os.path.abspath(os.path.expanduser(os.fspath(db_path)))
     except TypeError:
         return None
-    if os.path.basename(path) != LEGACY_NAME:
+    if os.path.basename(path) not in (LEGACY_NAME, 'spacr.duckdb'):
         return None
     return project_of(path) if store_native(path) else None
+
+
+def _named(path: Any) -> str:
+    """``path``, or for a ``spacr.duckdb`` the ``measurements.db`` path that names its store."""
+    text = os.fspath(path)
+    if os.path.basename(text) != 'spacr.duckdb':
+        return text
+    return os.path.join(os.path.dirname(text), LEGACY_NAME)
+
+
+def _locator(db_path: Any) -> str:
+    """The database path of the project at ``db_path``, whatever names it.
+
+    :param db_path: anything :func:`spacr.store.locate` accepts: a store
+        project's ``spacr.duckdb``, its folder, a run folder, or an older file.
+    :returns: the older file, or for a store project the ``measurements.db``
+        path that names the store (:func:`store_folder`).
+    :raises FileNotFoundError: when nothing there opens.
+    """
+    from . import store
+
+    found = store.locate(db_path)
+    if os.path.isfile(os.path.join(found, store.CATALOG)):
+        return os.path.join(found, LEGACY_NAME)
+    return found
 
 
 def ensure_store(db_path: Any, *, retire: bool = True) -> str:

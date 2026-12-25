@@ -54,6 +54,7 @@ from ..linked_selection import object_database_context
 from ..theme import SPACING
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.data_filter_panel import DataFilterPanel
+from ..widgets.file_list import _measurement_filter
 from ..widgets.pca_view import PCAPanel
 from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
@@ -140,7 +141,8 @@ class PCAScreen(TablePathLoader, QWidget):
 
         load = QPushButton("Load table…", self)
         load.setObjectName("PrimaryButton")
-        load.setToolTip("A measurements.db, or a CSV of measurements")
+        load.setToolTip(
+            "A spaCR project (spacr.duckdb), an older measurements.db, or a CSV table")
         load.clicked.connect(self.choose_table)
         head.addWidget(load)
 
@@ -218,7 +220,7 @@ class PCAScreen(TablePathLoader, QWidget):
         """Ask which table in the project to use."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurement table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

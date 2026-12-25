@@ -2810,6 +2810,17 @@ def save_coordinates(plan: Union[AlignPlan, Iterable[AlignPlan]],
         rows.extend(_coordinate_rows(one, canvas, stack_path))
     frame = pd.DataFrame(rows, columns=list(ALIGN_COLUMNS))
 
+    from . import measurement_store
+
+    folder = measurement_store.store_folder(db_path)
+    if folder is not None:
+        if table in measurement_store.tables(folder):
+            if if_exists == 'fail':
+                raise ValueError(f"Table '{table}' already exists.")
+            if if_exists == 'replace':
+                measurement_store.drop_tables(folder, [table])
+        measurement_store.write_rows(folder, table, frame)
+        return int(len(frame))
     parent = os.path.dirname(os.path.abspath(os.fspath(db_path)))
     os.makedirs(parent, exist_ok=True)
     connection = sqlite3.connect(str(db_path), timeout=30)

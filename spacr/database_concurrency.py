@@ -581,6 +581,14 @@ def connect(
     owned = _WRITE_PACKET_CONNECTION.get()
     if owned is not None and owned[0] == absolute:
         return owned[1]
+    if not _DIRECT_SQLITE.get() and (
+            os.path.basename(absolute) == 'spacr.duckdb' or os.path.isdir(absolute)):
+        from .measurement_store import _locator
+
+        try:
+            path = absolute = _locator(absolute)
+        except FileNotFoundError:
+            pass
     if (os.path.basename(absolute) == 'measurements.db'
             and not _DIRECT_SQLITE.get()
             and os.path.isfile(os.path.join(os.path.dirname(absolute),

@@ -85,6 +85,7 @@ from ..i18n import tr
 from ..theme import SPACING, active_palette
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import _reuse_list_items, install_sorting
 
 __all__ = [
@@ -944,8 +945,8 @@ class ForeignScreen(ScreenJobs, QWidget):
         """Ask for the measurement table to import."""
         path, _filter = QFileDialog.getOpenFileName(
             self, "Choose their measurement table", "",
-            "Tables (*.csv *.tsv *.txt *.xlsx *.xls *.parquet *.db *.sqlite);;"
-            "All files (*)")
+            _measurement_filter("*.csv", "*.tsv", "*.txt", "*.xlsx", "*.xls",
+                                "*.parquet", label="Tables"))
         if path:
             self.set_measurements(path)
 

@@ -985,7 +985,8 @@ def read_measurements(source: Union[str, 'pd.DataFrame'],
     if not os.path.isfile(path):
         raise ConfigurationError(f'Measurement table does not exist: {path}')
     ext = os.path.splitext(path)[1].lower()
-    kind = _TABLE_READERS.get(ext)
+    kind = ('store' if os.path.basename(path) == 'spacr.duckdb'
+            else _TABLE_READERS.get(ext))
     if kind is None:
         raise ConfigurationError(
             f'{path}: no reader for {ext!r} measurement tables. Supported: '
@@ -999,7 +1000,10 @@ def read_measurements(source: Union[str, 'pd.DataFrame'],
             return pd.read_excel(path)
         if kind == 'parquet':
             return pd.read_parquet(path)
-        tables = _sqlite_tables(path)
+        from . import measurement_store
+
+        tables = (measurement_store.tables(path) if kind == 'store'
+                  else _sqlite_tables(path))
         if table is None:
             if len(tables) == 1:
                 table = tables[0]
@@ -1012,6 +1016,8 @@ def read_measurements(source: Union[str, 'pd.DataFrame'],
             raise ConfigurationError(
                 f'{path} has no table {table!r}; it has: '
                 f'{", ".join(tables) or "none"}')
+        if kind == 'store':
+            return measurement_store.read(path, table)
         connection = sqlite3.connect(path, timeout=30)
         try:
             return pd.read_sql_query(f'SELECT * FROM "{table}"', connection)

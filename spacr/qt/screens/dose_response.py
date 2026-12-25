@@ -114,6 +114,7 @@ TABLE_COLUMNS = (
 )
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.toggle import Toggle
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import (
     _retire_table_cells, _spare_table_item, install_sorting, table_item,
 )
@@ -410,7 +411,8 @@ class DoseResponseScreen(QWidget):
 
         load = QPushButton("Load table…", self)
         load.setObjectName("PrimaryButton")
-        load.setToolTip("A measurements.db, or a CSV of dose and response")
+        load.setToolTip(
+            "A spaCR project (spacr.duckdb), an older measurements.db, or a CSV table")
         load.clicked.connect(self.choose_table)
         head.addWidget(load)
         from ..widgets.measurements_example import (
@@ -825,7 +827,7 @@ class DoseResponseScreen(QWidget):
         """Ask for a file and load it."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a dose–response table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

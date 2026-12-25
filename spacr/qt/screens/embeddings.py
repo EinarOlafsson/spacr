@@ -97,6 +97,7 @@ from ..widgets.measurements_example import install_test_data_button
 from ..job_runner import JobRunner
 from ..theme import SPACING
 from ..widgets.collapsible_splitter import FoldSection
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import (
     SORT_KEY_ROLE, _retire_table_cells, _spare_table_item, install_sorting,
     table_item,
@@ -315,7 +316,7 @@ class EmbeddingsScreen(QWidget):
         self._path = QLineEdit(self)
         self._path.setObjectName("EmbeddingsCropPath")
         self._path.setPlaceholderText(
-            "path to measurements.db, or to a *_png crop folder")
+            "A store project folder, a run folder, or a measurements.db.")
         self._path.editingFinished.connect(self._on_path_changed)
         picker.addWidget(self._path, 1)
 
@@ -1323,13 +1324,21 @@ class EmbeddingsScreen(QWidget):
         if not path:
             path, _filter = QFileDialog.getOpenFileName(
                 self, tr("Choose a per-cell table with well labels"), "",
-                tr("Tables or measurements.db (*.csv *.tsv *.parquet "
-                   "*.feather *.xlsx *.db)").replace("*.db", "spacr.duckdb *.db"))
+                _measurement_filter("*.csv", "*.tsv", "*.parquet", "*.feather",
+                                    "*.xlsx", label="Tables"))
         if not path:
             return ""
+        from ...measurement_store import _locator
+
         path = str(path)
-        if path.lower().endswith((".db", "spacr.duckdb")):
+        try:
+            located = _locator(path)
+        except FileNotFoundError:
+            located = path
+        if located.lower().endswith((".db", ".sqlite", ".sqlite3")):
             from ...embeddings import _mil_frame_from_db
+
+            path = located
 
             if not labels:
                 labels, _filter = QFileDialog.getOpenFileName(
@@ -2418,7 +2427,8 @@ class EmbeddingsScreen(QWidget):
                        self._plate, self._filter_label, self._filter):
             widget.setEnabled(database)
         self._path.setPlaceholderText(
-            "path to measurements.db" if database
+            "A store project folder, a run folder, or a measurements.db."
+            if database
             else tr("path to a folder of crop PNGs or TIFFs"))
         self._on_path_changed()
 
@@ -2467,11 +2477,14 @@ class EmbeddingsScreen(QWidget):
             answers with nothing to offer rather than raising, which would
             put a refusal in the status line for every keystroke.
             """
+            from ... import store
             from ...crop_loader import object_classes, plates
 
-            if not os.path.isfile(path):
+            try:
+                found = store.locate(path)
+            except FileNotFoundError:
                 return (), ()
-            return object_classes(path), plates(path)
+            return object_classes(found), plates(found)
 
         def done(answer) -> None:
             """Put the answer in the two combos."""
@@ -2490,7 +2503,7 @@ class EmbeddingsScreen(QWidget):
         if self.crop_source() == CROP_SOURCE_DATABASE:
             path, _filter = QFileDialog.getOpenFileName(
                 self, "Choose a measurements database", self._path.text(),
-                "SQLite databases (*.db *.sqlite);;Every file (*)")
+                _measurement_filter())
         else:
             path = QFileDialog.getExistingDirectory(
                 self, tr("Choose a folder of crop PNGs or TIFFs"),

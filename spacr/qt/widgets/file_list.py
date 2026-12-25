@@ -70,9 +70,26 @@ def _pair_tokens(path: str) -> set[str]:
 #: response is exactly the failure this column exists to remove.
 DATABASE_EXTENSIONS = (".db", ".sqlite", ".sqlite3")
 
+#: The file name of a project's current measurement store.
+_STORE_NAME = "spacr.duckdb"
+
+
+def _measurement_filter(*extra: str, label: str = "Measurement database") -> str:
+    """The file-dialog filter of every picker that opens measurements.
+
+    Only the label is translated, so no catalog holds a file pattern.
+
+    :param extra: further patterns the picker reads, such as ``*.csv``.
+    :param label: the English name of the first filter.
+    :returns: the filter, which lists a project's ``spacr.duckdb`` and older
+        databases, followed by one for all files.
+    """
+    patterns = (_STORE_NAME, *(f"*{suffix}" for suffix in DATABASE_EXTENSIONS), *extra)
+    return f"{tr(label)} ({' '.join(patterns)});;All files (*)"
+
 _DATABASE_GENERIC = frozenset({
     "measurements", "measurement", "database", "sqlite", "data", "merged",
-    "results", "result", "analysis"})
+    "results", "result", "analysis", "spacr", "duckdb"})
 
 
 def is_database_path(path) -> bool:
@@ -1080,14 +1097,13 @@ class PairedFileTableWidget(QWidget):
         :param side: which column it fills.
         """
         if side == "database":
-            title, filters = ("Add measurements databases",
-                              "Databases (spacr.duckdb *.db *.sqlite *.sqlite3)")
+            title, filters = "Add measurements databases", _measurement_filter()
         else:
             title = (tr("Add score tables") if side == "score"
                      else tr("Add count tables"))
-            tables = ("Tables (*.csv *.tsv *.txt *.parquet *.feather "
-                      "*.xlsx *.db *.sqlite *.sqlite3 *.duckdb "
-                      "*.ddb);;All files (*)")
+            tables = _measurement_filter(
+                "*.csv", "*.tsv", "*.txt", "*.parquet", "*.feather", "*.xlsx",
+                "*.duckdb", "*.ddb", label="Tables")
             if side == "score":
                 tables = (tr("Classify and ML scores (*_result.csv "
                              "*results.csv)") + ";;" + tables)

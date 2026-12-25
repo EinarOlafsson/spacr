@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 
 from ...measurement_store import exists as _measurements_exist
 from ..theme import SPACING
+from .file_list import _measurement_filter
 from .table_chip import TableChip
 
 __all__ = ["DatabaseSetWidget", "database_for_source"]
@@ -514,7 +515,7 @@ class DatabaseSetWidget(QWidget):
         else:
             chosen, _ = QFileDialog.getOpenFileNames(
                 self, self._title, "",
-                "Measurements (*.db *.sqlite *.sqlite3);;All files (*)")
+                _measurement_filter())
         self.add_sources(chosen)
 
     def add_sources(self, paths: Sequence[str]) -> int:

@@ -60,6 +60,7 @@ from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.data_filter_panel import DataFilterPanel
 from ..widgets.graph_builder import GraphBuilderPanel
 from ..widgets.pivot_builder import PivotPanel
+from ..widgets.file_list import _measurement_filter
 from ..widgets.measurements_example import (
     EXAMPLE_TABLE, install_test_data_button,
 )
@@ -146,7 +147,8 @@ class TabulateScreen(TablePathLoader, QWidget):
 
         load = QPushButton("Load table…", self)
         load.setObjectName("PrimaryButton")
-        load.setToolTip("A measurements.db, or a CSV of measurements")
+        load.setToolTip(
+            "A spaCR project (spacr.duckdb), an older measurements.db, or a CSV table")
         load.clicked.connect(self.choose_table)
         head.addWidget(load)
         install_test_data_button(
@@ -219,7 +221,7 @@ class TabulateScreen(TablePathLoader, QWidget):
         """Ask which table in the project to use."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurement table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

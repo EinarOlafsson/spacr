@@ -125,6 +125,7 @@ from ..widgets.measurements_example import (
     EXAMPLE_TABLE,
     install_test_data_button,
 )
+from ..widgets.file_list import _measurement_filter
 from ..widgets.table_chip import TableChip
 from .app_screen import ModuleHeader
 from .graph_builder import (
@@ -1096,7 +1097,7 @@ class GateEditorScreen(DerivedTableSource, _PngListAnnotationSaves, QWidget):
         """Ask which table in the project to gate."""
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Open one or more measurement tables", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if len(paths) == 1:
             self.load_path(paths[0])
         elif paths:

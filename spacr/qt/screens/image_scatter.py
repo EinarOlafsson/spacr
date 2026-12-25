@@ -49,6 +49,7 @@ from ..linked_selection import (DEFAULT_OPEN_KIND, LinkedView,
                                 has_object_opener, object_database_context)
 from ..theme import (RADIUS, SPACING, active_palette, block_surface,
                      register_widget_qss)
+from ..widgets.file_list import _measurement_filter
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 
 LOG = logging.getLogger(__name__)
@@ -501,9 +502,10 @@ class ImageScatterScreen(LinkedView, QWidget):
         outer.addWidget(intro)
 
         source = QHBoxLayout()
-        source.addWidget(QLabel("measurements.db", self))
+        source.addWidget(QLabel("Measurement database", self))
         self._db = QLineEdit(self)
-        self._db.setPlaceholderText("…/measurements/measurements.db")
+        self._db.setPlaceholderText(
+            "A store project folder, a run folder, or a measurements.db.")
         self._db.returnPressed.connect(self.open_source)
         source.addWidget(self._db, 1)
         self._browse = QPushButton("Browse…", self)
@@ -573,7 +575,7 @@ class ImageScatterScreen(LinkedView, QWidget):
         """Ask for a measurements database and open it."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurements database", self._db.text().strip(),
-            "SQLite (*.db *.sqlite);;All files (*)")
+            _measurement_filter())
         if path:
             self._db.setText(path)
             self.open_source()
@@ -608,7 +610,27 @@ class ImageScatterScreen(LinkedView, QWidget):
         """List the tables in the chosen database, off the GUI thread."""
         db_path = self._db.text().strip()
         self._thumbs = CropThumbnails(db_path)
-        self._jobs.submit(lambda: list_tables(db_path), self._on_tables)
+
+        def work():
+            """List the tables and find the project the crop paths belong to."""
+            from ...measurement_store import _locator
+
+            try:
+                project = _locator(db_path)
+            except FileNotFoundError:
+                project = db_path
+            return project, list_tables(db_path)
+
+        self._jobs.submit(work, self._on_source)
+
+    def _on_source(self, found) -> None:
+        """Cut previews from the project found, then fill the table picker.
+
+        :param found: the worker's ``(database path, table names)``.
+        """
+        project, tables = found
+        self._thumbs = CropThumbnails(project)
+        self._on_tables(tables)
 
     def _on_tables(self, tables: List[str]) -> None:
         """Fill the table picker. Runs on the GUI thread."""

@@ -160,6 +160,7 @@ from ..widgets.measurements_example import (
     EXAMPLE_TABLE, install_test_data_button,
 )
 from ..widgets.sortable_table import _reuse_list_items, install_sorting, table_item
+from ..widgets.file_list import _measurement_filter
 from ..widgets.toggle import Toggle
 from .app_screen import ModuleHeader
 
@@ -1276,8 +1277,7 @@ class DbBrowserScreen(LinkedView, QWidget):
         """Ask for a database file and open it."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open measurements database", "",
-            "spaCR projects (spacr.duckdb *.db *.sqlite *.sqlite3);;"
-            "All files (*)")
+            _measurement_filter())
         if path:
             self.set_database(path)
 

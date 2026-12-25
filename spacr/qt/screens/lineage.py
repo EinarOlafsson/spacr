@@ -24,7 +24,6 @@ reviewed without writing SQL.
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import pandas as pd
@@ -42,6 +41,7 @@ from ..linked_selection import DEFAULT_OPEN_KIND, LinkedView, has_object_opener
 from ..theme import SPACING, active_palette, mark_surface
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.measurements_example import install_test_data_button
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import (
     _keep_sorting_held, _prime_row_key, _reuse_list_items, _reuse_tree_items,
     _settle_sorting, _wipe, install_sorting)
@@ -175,9 +175,10 @@ class LineageScreen(LinkedView, QWidget):
         outer.addWidget(intro)
 
         source = QHBoxLayout()
-        source.addWidget(QLabel("measurements.db", self))
+        source.addWidget(QLabel("Measurement database", self))
         self._db = QLineEdit(self)
-        self._db.setToolTip("…/measurements/measurements.db")
+        self._db.setToolTip(
+            "A store project folder, a run folder, or a measurements.db.")
         self._db.returnPressed.connect(self.load)
         source.addWidget(self._db, 1)
         self._browse = QPushButton("Browse…", self)
@@ -257,7 +258,7 @@ class LineageScreen(LinkedView, QWidget):
         """Ask for a measurements database and build the tree from it."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurements database", self._db.text().strip(),
-            "SQLite (*.db *.sqlite);;All files (*)")
+            _measurement_filter())
         if path:
             self._db.setText(path)
             self.load()
@@ -274,8 +275,11 @@ class LineageScreen(LinkedView, QWidget):
 
     def load(self) -> None:
         """Read the object tables and build the forest, off the GUI thread."""
-        db_path = self._db.text().strip()
-        if not db_path or not os.path.isfile(db_path):
+        from ... import store
+
+        try:
+            db_path = store.locate(self._db.text())
+        except FileNotFoundError:
             self.status.setText("Choose a measurements database first.")
             return
         self.status.setText("Reading the object tables…")

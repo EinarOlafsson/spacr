@@ -21,3 +21,13 @@ Now:
 Checked on the example plate (50,009 cells, 465 MB): the merged rows before and after are equal; 10 min.
 2026-12-26, train 1678: Annotate "Add plate", "Add measurements databases" and "Learn from well labels" list
 spacr.duckdb; they had no "All files" entry. Open: the other file dialogs list it only under "All files".
+
+After 1.6.0.2 (train 1650), also:
+- widgets/file_list._measurement_filter is the one filter of every measurement picker and lists
+  spacr.duckdb; only its label is translated. The translated conversion-map filters held broken patterns.
+- measurement_store.project_of, store_folder and _locator, database_concurrency.connect and io._read_db
+  take spacr.duckdb and project folders, so Image Scatter, Model Explanation, filename merging and the
+  missing-path question read the store; Lineage, Image UMAP's folded views and the drop targets take it.
+- align.save_coordinates writes into the store, not into a stray measurements.db beside it.
+Decided: OPS projects (no pathogen, prcf, plateID or png_list) are not patched module by module; one
+shared adapter follows. Left as found: resume, report and Data Manager code that looks for *.db by name.

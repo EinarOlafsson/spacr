@@ -108,7 +108,7 @@ _METADATA_COLUMNS = frozenset({
     "prcfo", "prc", "cell_id", "nucleus_id", "pathogen_id",
     "cytoplasm_id", "object_label", "plate", "row", "column", "field",
     "well", "id", "index", "level_0",
-    "crop_format",
+    "crop_format", "object_key", "crop_store", "crop_index",
 })
 
 #: Columns of ``png_list`` written by a **model**, not by a person.
