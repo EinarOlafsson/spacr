@@ -1817,10 +1817,12 @@ def _source_field_path(project: Any, row: Mapping[str, Any]) -> str:
         raise ValueError(tr(
             "crop {object_id} has no stored pixels and no source field to cut "
             "it from; run Measure again", object_id=_row_field(row, "object_id")))
+    from .project_layout import merged_dir
+
     store = _merged_store_path(project)
     if name in _store_entries(store):
         return os.fspath(store / name)
-    return os.fspath(Path(project) / "merged" / name)
+    return os.fspath(Path(merged_dir(project)) / name)
 
 
 @functools.lru_cache(maxsize=16)

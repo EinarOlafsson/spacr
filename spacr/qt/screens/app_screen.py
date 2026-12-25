@@ -11443,8 +11443,10 @@ class AppScreen(QWidget):
         try:
             for source in sources:
                 folder = Path(str(source)).expanduser()
-                if not folder.name.endswith("merged"):
-                    folder = folder / "merged"
+                if not folder.name.endswith(("merged", ".ome.zarr")):
+                    from spacr.image_store import merged_source
+
+                    folder = Path(merged_source(folder))
                 if read_merged_plane_layout(folder) is None:
                     corrections.append(None)
                     continue

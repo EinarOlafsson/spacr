@@ -6653,7 +6653,7 @@ def _load_and_concatenate_arrays(
     for role in ORGANELLE_ROLES[1:]:
         add_mask_folder(role, extra_dims.get(role))
 
-    output_folder = src+'/merged'
+    output_folder = _layout_merged_dir(src)
     reference_folder = folder_paths[0]
     from .image_store import _read_stack, _stack_header, _stack_names
 
@@ -6663,6 +6663,8 @@ def _load_and_concatenate_arrays(
     from .image_quality import excluded_fields
     rejected_quality = excluded_fields(src)
     reference_files = [name for name in reference_files if name not in rejected_quality]
+    from .image_store import _merged_format
+    image_format = _merged_format(src, image_format or 'npy')
     to_store = (str(image_format or 'npy').strip().lower() == 'ome-zarr'
                 and _merged_store_plan(reference_files, series=stacks_in_store))
     first_npy = next((n for n in reference_files if n.endswith('.npy')), None)
@@ -6674,6 +6676,8 @@ def _load_and_concatenate_arrays(
                  'which the plate store has no place for yet; the fields are '
                  'merged to merged/*.npy instead.'))
         to_store = None
+    if not to_store and reference_files:
+        _refuse_npy_merge_in_v2(src)
     if not to_store:
         os.makedirs(output_folder, exist_ok=True)
     all_imgs = len(reference_files)
@@ -6866,6 +6870,29 @@ def _load_and_concatenate_arrays(
 
     return
         
+def _refuse_npy_merge_in_v2(src):
+    """Refuse a merge to ``merged/*.npy`` in a ``v2`` project.
+
+    A ``v2`` project keeps every merged field in ``images/fov.ome.zarr``
+    (:meth:`spacr.project_layout.Layout.image_store`) and holds no ``.npy``
+    working files; a run whose fields that store cannot hold stops here,
+    before anything is written, instead of writing ``.npy`` arrays.
+
+    :param src: the project folder.
+    :raises ValueError: when ``src`` is a ``v2`` project.
+    """
+    from .project_layout import Layout
+    from .qt.i18n import tr
+
+    if Layout.of(src).is_v2:
+        raise ValueError(tr(
+            'Merge refused: {src} is a v2 project, whose merged fields are kept only in '
+            'images/fov.ome.zarr, and these fields cannot be stored there (see the line '
+            'above). No .npy arrays were written. Give each plate its own project folder '
+            'with field names <plate>_<well>_<field>_<time>, or run in a v1 project '
+            '(output_layout v1).', src=src))
+
+
 def _merged_store_plan(names, series=False):
     """The plate a merged store can hold these fields as, or None (item 0aj).
 

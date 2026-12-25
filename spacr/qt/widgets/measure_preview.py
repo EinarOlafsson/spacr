@@ -376,7 +376,9 @@ def resolve_merged_source(path, rng=None):
         return candidate
     if not candidate.is_dir():
         return None
-    for folder in (candidate / "merged", candidate):
+    from spacr.project_layout import merged_dir
+
+    for folder in (Path(merged_dir(candidate)), candidate):
         if not folder.is_dir():
             continue
         arrays = sorted(folder.glob("*.npy"))

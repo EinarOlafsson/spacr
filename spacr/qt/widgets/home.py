@@ -4178,8 +4178,10 @@ def _easy_paired_layout(images, root):
     if not pairs:
         return None
     merged = None
+    from spacr.project_layout import merged_dir
+
     for folder in (root,):
-        candidate = folder / 'merged'
+        candidate = type(folder)(merged_dir(folder))
         if not candidate.is_dir() or candidate.is_symlink():
             continue
         try:
@@ -4283,7 +4285,9 @@ def _easy_merged_evidence(project):
     """Verify a bounded numeric merged-image header before suggesting spatial mapping."""
     from itertools import islice
 
-    folder = project / 'merged'
+    from spacr.project_layout import merged_dir
+
+    folder = type(project)(merged_dir(project))
     if not folder.is_dir() or folder.is_symlink():
         return False
     try:

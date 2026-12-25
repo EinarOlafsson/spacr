@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-862 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+864 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2332,3 +2332,7 @@ NEW FEATURES
        1233_short_pypi_readme.txt
   1234  LAYOUT V2 STAGE 2: SBS PIXELS IN images/sbs.ome.zarr, TEMPORARY FILES UNDER cache/, A REAL REORGANIZE
        1234_layout_v2_stage_2_writers_cache_and_reorganize.txt
+  1235  API REFERENCE, HELP INDEX AND COMMAND-LINE PAGE SINCE 1.6.0.0 (ITEM 1235, TRAIN 1619)
+       1235_api_reference_and_command_line_page_since_1_6_0_0.txt
+  1236  A V2 PROJECT KEEPS THE CLASSIC MAKE MASKS AND MEASURE FIELDS IN images/fov.ome.zarr ONLY, NO .npy
+       1236_v2_classic_mask_and_measure_write_no_npy.txt

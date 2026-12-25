@@ -185,6 +185,32 @@ def _overlay_candidates(merged_src):
     return [name for name in _listdir_visible(merged_src) if name.endswith('.npy')]
 
 
+def _fields_in_project_store(src, settings):
+    """Keep a ``v2`` project's fields in ``images/fov.ome.zarr`` only.
+
+    A ``v2`` project writes no ``.npy`` working files: ``mask_image_format``
+    ``'npy'`` or ``'tiff'`` is run as ``'ome-zarr'`` there (stack, masks and
+    merged fields in the store, :func:`spacr.image_store._merged_format`), and
+    ``'tiff'`` still exports its TIFF copy from the store at the end. A
+    ``v1`` project is unchanged.
+
+    :param src: the project folder.
+    :param settings: the run settings; ``mask_image_format`` is updated in place.
+    :returns: the requested format, for the TIFF export.
+    """
+    from .image_store import _merged_format
+    from .qt.i18n import tr
+
+    requested = str(settings.get('mask_image_format') or 'ome-zarr').strip().lower()
+    chosen = _merged_format(src, requested)
+    if chosen != requested:
+        print(tr("mask_image_format '{requested}' in a v2 project: the fields, channels and "
+                 "masks go to images/fov.ome.zarr; no .npy files are written.",
+                 requested=requested))
+        settings['mask_image_format'] = chosen
+    return requested
+
+
 def _merged_source(src, image_format='ome-zarr'):
     """The merged fields of a plate folder: ``fov.ome.zarr`` or ``merged/`` (item 0aj).
 
@@ -784,6 +810,7 @@ def preprocess_generate_masks(settings):
                     settings = set_default_settings_preprocess_generate_masks(settings)
 
                     settings = _set_organelle_defaults(settings)
+                    export_format = _fields_in_project_store(src, settings)
 
                     if settings['metadata_type'] == 'auto':
                         if settings['custom_regex'] != None:
@@ -1070,8 +1097,10 @@ def preprocess_generate_masks(settings):
                         if os.path.exists(os.path.join(src,'measurements')):
                             _pivot_counts_table(db_path=os.path.join(src,'measurements', 'measurements.db'))
 
-                        field_format = str(settings.get('mask_image_format') or 'ome-zarr').strip().lower()
-                        merge_format = 'ome-zarr' if field_format == 'ome-zarr' else 'npy'
+                        field_format = export_format
+                        merge_format = ('ome-zarr' if str(settings.get('mask_image_format')
+                                                          or 'ome-zarr').strip().lower() == 'ome-zarr'
+                                        else 'npy')
                         _load_and_concatenate_arrays(
                             src,
                             settings.get('channels'),

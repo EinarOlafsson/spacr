@@ -887,20 +887,25 @@ def run_external_masks(plan: ExternalMaskPlan,
                          for plane in [*image_planes, *mask_planes]], axis=-1)
 
     plate = None
-    if str(resolved.get("mask_image_format") or "ome-zarr").strip().lower() != "npy":
+    from .image_store import _merged_format
+
+    if _merged_format(dst, resolved.get("mask_image_format")) != "npy":
         from .io import _merged_store_plan
 
         plate = _merged_store_plan([f"{stem}.npy" for stem in plan.stems])
     if plate is not None:
-        from .image_store import MERGED_STORE_NAME, write_merged_fields
+        from .image_store import _merged_store_path, write_merged_fields
 
         merged_paths = write_merged_fields(
             dst, plate, plane_layout,
             ((f"{stem}.npy", merged_array(images, masks))
              for stem, images, masks in fields()),
             image_dtype=np.uint16, replace=True)
-        measure_src = os.path.join(dst, MERGED_STORE_NAME)
+        measure_src = os.fspath(_merged_store_path(dst))
     else:
+        from .io import _refuse_npy_merge_in_v2
+
+        _refuse_npy_merge_in_v2(dst)
         merged_paths = []
         for stem, image_planes, mask_planes in fields():
             for object_type, integer in zip(plan.object_types, mask_planes):
@@ -1430,7 +1435,9 @@ def _write_label_import(plan: Mapping[str, Any]) -> Dict[str, Any]:
             target = os.path.join(src, path)
             if os.path.isfile(target):
                 os.remove(target)
-    if plan.get("mask_image_format", "ome-zarr") != "npy":
+    from .image_store import _merged_format
+
+    if _merged_format(src, plan.get("mask_image_format", "ome-zarr")) != "npy":
         return _write_label_import_store(plan, signature, previous,
                                          manifest_path)
     existing = _label_import_existing_arrays(src)

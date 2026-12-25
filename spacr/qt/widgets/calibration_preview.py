@@ -146,8 +146,10 @@ def _plan_gains(settings):
         if '://' in source:
             raise ValueError(tr('Choose a local source folder containing merged arrays.'))
         folder = Path(format_path_for_system(source))
-        if not folder.name.endswith('merged'):
-            folder = folder / 'merged'
+        if not folder.name.endswith(('merged', '.ome.zarr')):
+            from spacr.image_store import merged_source
+
+            folder = Path(merged_source(folder))
         options = copy.deepcopy(settings)
         options['src'] = str(folder)
         options = reconcile_merged_mask_dims(

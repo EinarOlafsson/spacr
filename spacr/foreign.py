@@ -157,7 +157,6 @@ from __future__ import annotations
 import csv
 import json
 import os
-from .project_layout import merged_dir as _layout_merged_dir
 from .project_layout import classic_file as _layout_file
 from .project_layout import classic_dir as _layout_dir
 import re
@@ -2300,11 +2299,12 @@ def _build_merged(dst: str, plan: ImportPlan) -> List[str]:
         dst, None,
         cell_chann_dim=None, nucleus_chann_dim=None,
         pathogen_chann_dim=None, organelle_chann_dim=None, resume=False)
-    folder = _layout_merged_dir(dst)
+    from .image_store import _list_fields, merged_source
+
+    folder = merged_source(dst, 'npy')
     if not os.path.isdir(folder):
         return []
-    return sorted(os.path.join(folder, name)
-                  for name in os.listdir(folder) if name.endswith('.npy'))
+    return sorted(os.path.join(folder, name) for name in _list_fields(folder))
 
 
 def _foreign_frame(plan: ImportPlan, stems: Sequence[str],
@@ -3141,8 +3141,10 @@ def _cut_crops(dst: str, plan: ImportPlan, frame: 'pd.DataFrame',
 
     written: List[str] = []
     for stem, group in frame.groupby('file_name', sort=True):
-        merged_path = os.path.join(_layout_merged_dir(dst), f'{stem}.npy')
-        if not os.path.isfile(merged_path):
+        from .image_store import merged_field_path, merged_source
+
+        merged_path = merged_field_path(merged_source(dst, 'npy'), stem)
+        if merged_path is None:
             continue
         rows = list(group.itertuples(index=False))
         if limit is not None:
@@ -3310,8 +3312,9 @@ def run_import(plan: ImportPlan, dst: str, *,
 
     _populate_conversion_map(db_path, result.conversion.map_path)
 
-    frame = _foreign_frame(plan, sorted(merged_stems),
-                           _layout_merged_dir(dst))
+    from .image_store import merged_source
+
+    frame = _foreign_frame(plan, sorted(merged_stems), merged_source(dst, 'npy'))
     table = f'{FOREIGN_PREFIX}{object_type}'
     connection = sqlite3.connect(db_path, timeout=30)
     connection.isolation_level = None

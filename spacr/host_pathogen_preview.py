@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import closing
 from pathlib import Path
+from .project_layout import merged_dir as _layout_merged_dir
 import sqlite3
 
 from .measurement_store import connect as _connect_measurements
@@ -148,7 +149,8 @@ def _field_image(database, identity, settings, planes, image_channel):
         names.append(f'{base}.npy')
     if field.plateID == 'synthetic_hp' and (root / 'example_manifest.json').is_file():
         names.append(f'synthetic_hp_{field.well}_{field.fieldID.removeprefix("f")}_{time}.npy')
-    paths = [root / 'merged' / name for name in names if (root / 'merged' / name).is_file()]
+    merged = Path(_layout_merged_dir(root))
+    paths = [merged / name for name in names if (merged / name).is_file()]
     empty = dict(image=None, masks={}, planes={}, path='', image_note='No matching merged image; measurements remain available.')
     if len(paths) != 1:
         if paths:

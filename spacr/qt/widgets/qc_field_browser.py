@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+from spacr.project_layout import merged_dir as _layout_merged_dir
 import threading
 import time
 from dataclasses import dataclass
@@ -290,7 +291,7 @@ def targets_from_digest(digest: Any) -> Tuple[QCFieldTarget, ...]:
         targets.append(QCFieldTarget(
             field=name,
             plate_root=root,
-            merged_dir=os.path.join(root, "merged"),
+            merged_dir=_layout_merged_dir(root),
             verdicts=tuple(sorted(
                 group["verdicts"], key=lambda value: value.object_type)),
             reasons=tuple(group["reasons"]),

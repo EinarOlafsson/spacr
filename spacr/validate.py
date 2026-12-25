@@ -437,8 +437,10 @@ def _resolve_measure_src(src: str) -> Tuple[str, Optional[str]]:
         return direct, None
     name = os.path.basename(path)
     if name.lower() in _PLATE_OUTPUT_FOLDERS:
-        candidate = os.path.join(os.path.dirname(path), "merged")
-        store = os.path.join(os.path.dirname(path), MERGED_STORE_NAME)
+        from .image_store import _merged_store_path
+
+        candidate = _layout_merged_dir(os.path.dirname(path))
+        store = os.fspath(_merged_store_path(os.path.dirname(path)))
         if _is_merged_store(store):
             return store, (
                 f"src points at {path}, the plate's '{name}' output folder; "

@@ -259,11 +259,11 @@ def _label_of(value: Any) -> Optional[int]:
 
 
 def _merged_fields(merged: str) -> List[str]:
-    """Merged ``.npy`` field file names, sorted."""
-    if not os.path.isdir(merged):
-        return []
-    return sorted(n for n in os.listdir(merged)
-                  if n.endswith(".npy") and not n.startswith("."))
+    """Merged field file names, sorted: the ``.npy`` fields of ``merged``, or the
+    fields of the project's merged store (:func:`spacr.stream_dataset._fields_of`)."""
+    from .stream_dataset import _fields_of
+
+    return sorted(_fields_of(merged))
 
 
 def _object_name(row: Mapping[str, Any]) -> str:
@@ -280,6 +280,9 @@ def _scan_for(wanted: Dict[bytes, List[str]], merged: str, cutter: _Cutter,
     Fields are scanned one at a time, those the table references first, and the
     scan stops once every wanted crop has an owner.
     """
+    from .stream_dataset import _fields_of
+
+    found = _fields_of(merged)
     names = _merged_fields(merged)
     order = [n for n in names if os.path.splitext(n)[0] in set(first)] + \
             [n for n in names if os.path.splitext(n)[0] not in set(first)]
@@ -287,7 +290,7 @@ def _scan_for(wanted: Dict[bytes, List[str]], merged: str, cutter: _Cutter,
     for name in order:
         if not unresolved:
             return
-        if cutter.open(os.path.join(merged, name)):
+        if cutter.open(found[name]):
             continue
         try:
             labels = cutter.labels()

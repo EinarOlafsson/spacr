@@ -389,7 +389,9 @@ def generate_annotation_dataset(settings: Mapping[str, Any]) -> Dict[str, Any]:
         try:
             dims = dict(mask_dims or {})
             if object_type not in dims:
-                dims[object_type] = int(np.load(path, mmap_mode="r").shape[2]) - 1
+                from .image_store import _field_header
+
+                dims[object_type] = int(_field_header(path)[0][2]) - 1
             field = open_merged_field(path, mask_dims=dims)
             labels = field.mask_plane(object_type)
             wanted = {int(label): (split) for _i, label, split in members}

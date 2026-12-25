@@ -8985,6 +8985,62 @@ def delete_folder(folder_path):
     else:
         print(f"Folder '{folder_path}' does not exist or is not a directory.")
 
+def _measure_test_store(settings):
+    """:func:`measure_test_mode` in a ``v2`` project: the sample goes to an OME-Zarr store.
+
+    ``test_nr`` fields drawn at random from ``src`` (the project's
+    ``images/fov.ome.zarr``, or an older ``merged/`` folder) are written, with
+    their plane layout, to ``cache/measure_test/fov.ome.zarr``
+    (:meth:`spacr.project_layout.Layout.cache`) through
+    :func:`spacr.image_store.write_merged_fields`, and ``src`` points there.
+    No ``.npy`` file is written. A ``src`` that is that store already is used as it is.
+
+    :param settings: settings dict with ``src``, ``test_nr``.
+    :returns: settings with ``src`` redirected to the test store.
+    :raises ValueError: when nothing can be sampled, or the sample spans several plates.
+    """
+    import json
+    from .crops import MERGED_LAYOUT_SIDECAR
+    from .image_store import (_is_merged_store, _list_fields, _read_field, _store_layout,
+                              merged_field_path, split_field_name, write_merged_fields)
+    from .project_layout import Layout
+
+    source = settings['src']
+    target = os.path.join(Layout.of(_layout_project(source)).cache('measure_test'),
+                          'fov.ome.zarr')
+    if os.path.normpath(source) == os.path.normpath(target):
+        print(f'Test mode enabled, using source folder {source}')
+        return settings
+    all_files = sorted(_list_fields(source))
+    n_test = min(int(settings['test_nr']), len(all_files))
+    if n_test < 1:
+        raise ValueError(
+            f"test_mode is on but nothing can be sampled from {source}: it holds "
+            f"{len(all_files)} field(s) and test_nr is {settings['test_nr']}. Point src at "
+            f"a project with merged fields, and set test_nr to at least 1.")
+    if n_test < int(settings['test_nr']):
+        print(f"test_mode: {source} holds {len(all_files)} field(s), fewer than "
+              f"test_nr={settings['test_nr']}; measuring all {n_test}.")
+    chosen = random.sample(all_files, n_test)
+    plates = {split_field_name(name)[0] for name in chosen}
+    if len(plates) != 1:
+        raise ValueError(
+            f"test_mode: the sampled fields of {source} belong to {len(plates)} plates "
+            f"({', '.join(sorted(plates))}); one test store holds one plate.")
+    if _is_merged_store(source):
+        layout = _store_layout(source)
+    else:
+        with open(os.path.join(source, MERGED_LAYOUT_SIDECAR), encoding='utf-8') as handle:
+            layout = json.load(handle)
+    write_merged_fields(
+        target, plates.pop(), layout,
+        ((name, _read_field(merged_field_path(source, name))) for name in chosen),
+        replace=True)
+    settings['src'] = target
+    print(f'Changed source folder to {target} for test mode')
+    return settings
+
+
 def measure_test_mode(settings):
     """Copy a random subset of source files into a ``test/merged`` folder when ``test_mode`` is on.
 
@@ -9008,6 +9064,10 @@ def measure_test_mode(settings):
         blaming the wrong thing.
     """
     if settings['test_mode']:
+        from .project_layout import Layout
+
+        if Layout.of(_layout_project(settings['src'])).is_v2:
+            return _measure_test_store(settings)
         if not os.path.basename(settings['src']) == 'test':
             from .image_store import _is_merged_store, _list_fields, _read_field, _store_layout
             from_store = _is_merged_store(settings['src'])

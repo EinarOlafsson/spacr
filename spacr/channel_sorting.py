@@ -1748,9 +1748,11 @@ def merge_sorted(dest: str, mask_roles: Dict[int, str], *,
     if not any(role in MASK_ROLES for role in mask_roles.values()):
         return stacks, []
     _load_and_concatenate_arrays(dest, None, None, None, None, None)
-    merged_dir = _layout_merged_dir(dest)
-    merged = sorted(os.path.join(merged_dir, n) for n in os.listdir(merged_dir)
-                    if n.endswith(".npy")) if os.path.isdir(merged_dir) else []
+    from .image_store import _list_fields, merged_source
+
+    merged_dir = merged_source(dest, "npy")
+    merged = sorted(os.path.join(merged_dir, n) for n in _list_fields(merged_dir)
+                    ) if os.path.isdir(merged_dir) else []
     say(f"Wrote {len(merged)} merged array(s) to {merged_dir}.")
     return stacks, merged
 

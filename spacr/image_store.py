@@ -1174,7 +1174,7 @@ def _merged_field(task: Tuple[str, Sequence[int], Mapping[str, int]]
     :param task: ``(path, intensity planes, {object class: mask plane})``.
     """
     path, intensity, mask_dims = task
-    array = np.load(path, mmap_mode="r")
+    array = _read_field(path, mmap_mode="r")
     image = np.moveaxis(np.array(array[..., list(intensity)]), -1, 0)
     labels = {role: np.array(array[..., dim]) for role, dim in mask_dims.items()
               if dim < array.shape[-1]}
@@ -1182,10 +1182,20 @@ def _merged_field(task: Tuple[str, Sequence[int], Mapping[str, int]]
 
 
 def _merged_layout(src: Any) -> Tuple[Path, List[int], Dict[str, int], List[str]]:
-    """``merged/``, its intensity planes, mask planes and field files."""
+    """The merged fields of ``src``, their intensity planes, mask planes and field names.
+
+    ``merged/`` (:func:`spacr.project_layout.merged_dir`) when it exists,
+    otherwise the project's merged store, whose fields are read by name
+    with :func:`_read_field`.
+    """
     from .crops import MERGED_LAYOUT_SIDECAR
 
-    merged = Path(src) / "merged"
+    merged = Path(merged_source(src, "npy"))
+    if _is_merged_store(merged):
+        layout = _store_layout(merged) or {}
+        intensity = list(range(len(layout.get("intensity_channels") or ())))
+        mask_dims = {str(r): int(d) for r, d in (layout.get("mask_dims") or {}).items()}
+        return merged, intensity, mask_dims, sorted(_store_entries(merged))
     layout_path = merged / MERGED_LAYOUT_SIDECAR
     if not layout_path.is_file():
         raise ValueError(f"{merged} has no plane layout ({MERGED_LAYOUT_SIDECAR}); "
@@ -1247,6 +1257,8 @@ def export_merged(src: Any, fmt: str, *, workers: int = 1,
                 os.replace(tmp, target)
                 written.append(str(target))
         return {"tiff": written}
+    if _is_merged_store(merged):
+        return {}
     from .crops import MERGED_LAYOUT_SIDECAR
 
     layout = json.loads((merged / MERGED_LAYOUT_SIDECAR).read_text(encoding="utf-8"))
@@ -2190,8 +2202,10 @@ VOLUME_ORDER = "zyxc"
 
 
 def _stack_store(stack_dir: Any) -> Path:
-    """The fov.ome.zarr beside a project's ``stack/`` folder."""
-    return _merged_store_path(Path(os.fspath(stack_dir)).parent)
+    """The fov.ome.zarr of the project that holds ``stack_dir`` (``stack/``, or ``images/stack`` in ``v2``)."""
+    from .project_layout import classic_project
+
+    return _merged_store_path(classic_project(stack_dir))
 
 
 def _stack_entries(stack_dir: Any) -> Dict[str, Dict[str, Any]]:
@@ -2417,10 +2431,22 @@ def _mask_label_name(folder: Any) -> Optional[str]:
     return name or None
 
 
-def _mask_project_store(folder: Any) -> Path:
-    """The fov.ome.zarr of the project that holds ``<project>/masks/<folder>``."""
+def _mask_folder_project(folder: Any) -> Path:
+    """The project that holds the mask folder ``folder``.
+
+    ``<project>/masks/<class>_mask_stack`` in ``v1``,
+    ``<project>/images/labels/masks/<class>_mask_stack`` in ``v2``
+    (:func:`spacr.project_layout.classic_project` of the ``masks`` folder).
+    """
+    from .project_layout import classic_project
+
     target = Path(os.path.normpath(os.fspath(folder)))
-    return _merged_store_path(target.parent.parent)
+    return Path(classic_project(target.parent))
+
+
+def _mask_project_store(folder: Any) -> Path:
+    """The fov.ome.zarr of the project that holds the mask folder ``folder``."""
+    return _merged_store_path(_mask_folder_project(folder))
 
 
 def _mask_folder_files(folder: Any) -> List[str]:
@@ -2505,7 +2531,7 @@ def _mask_location(path: Any) -> Optional[Tuple[Path, Dict[str, Any], str]]:
         return None
     name = f"{os.path.splitext(target.name)[0]}.npy"
     entry = entries.get(name)
-    if entry is None or (folder.parent.parent / "stack" / name).is_file():
+    if entry is None or (Path(_layout_dir(_mask_folder_project(folder), "stack")) / name).is_file():
         return None
     return _mask_project_store(folder), entry, str(_mask_label_name(folder))
 
@@ -2822,10 +2848,13 @@ def _mask_run_dir(masks_dir: Any) -> str:
     target = Path(os.path.normpath(masks_dir))
     if target.name != "masks":
         return masks_dir
-    records = _merged_store_path(target.parent) / MASK_RUN_RECORDS
+    from .project_layout import classic_project
+
+    project = classic_project(target)
+    records = _merged_store_path(project) / MASK_RUN_RECORDS
     if records.is_dir():
         return os.fspath(records)
-    if os.path.isdir(masks_dir) or not _project_keeps_masks_in_store(target.parent):
+    if os.path.isdir(masks_dir) or not _project_keeps_masks_in_store(project):
         return masks_dir
     return os.fspath(records)
 
@@ -2849,8 +2878,7 @@ def _prepare_mask_folder(folder: Any) -> None:
     there, so ``masks/<class>_mask_stack`` is never created.
     """
     if _mask_label_name(folder) is not None:
-        project = Path(os.path.normpath(os.fspath(folder))).parent.parent
-        if _project_keeps_masks_in_store(project):
+        if _project_keeps_masks_in_store(_mask_folder_project(folder)):
             return
     os.makedirs(os.fspath(folder), exist_ok=True)
 
@@ -3313,6 +3341,26 @@ def z_order(key: Sequence[Any]) -> Tuple[Any, ...]:
     return (0, number)
 
 
+def _merged_format(project: Any, requested: Any = "ome-zarr") -> str:
+    """The format the merged fields of ``project`` are written in.
+
+    A ``v2`` project keeps its fields, channels and masks only in
+    ``images/fov.ome.zarr`` and writes no ``.npy`` working files, so it is
+    always ``'ome-zarr'`` there; a ``v1`` project keeps the requested format.
+
+    :param project: the project folder.
+    :param requested: ``mask_image_format``: ``'ome-zarr'``, ``'npy'`` or
+        ``'tiff'``; None is ``'ome-zarr'``.
+    :returns: the format, lower case.
+    """
+    from .project_layout import Layout
+
+    chosen = str(requested or "ome-zarr").strip().lower()
+    if chosen != "ome-zarr" and Layout.of(project).is_v2:
+        return "ome-zarr"
+    return chosen
+
+
 def merged_source(project: Any, image_format: str = "ome-zarr") -> str:
     """The merged fields of a project folder: ``fov.ome.zarr`` or ``merged/`` (item 0aj).
 
@@ -3326,8 +3374,10 @@ def merged_source(project: Any, image_format: str = "ome-zarr") -> str:
         falls back to the one that is there.
     :returns: the store or folder path.
     """
+    from .project_layout import merged_dir
+
     store = os.fspath(_merged_store_path(project))
-    folder = os.path.join(os.fspath(project), "merged")
+    folder = merged_dir(project)
     if _is_merged_store(store) and (image_format == "ome-zarr" or not os.path.isdir(folder)):
         return store
     return folder

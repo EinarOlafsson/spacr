@@ -198,6 +198,7 @@ def _store_of(folder: str) -> Optional[str]:
     from pathlib import Path
 
     from .image_store import _is_merged_store, _merged_store_path
+    from .project_layout import classic_project
 
     target = str(folder)
     if _is_merged_store(target):
@@ -206,7 +207,7 @@ def _store_of(folder: str) -> Optional[str]:
             n.endswith(".npy") and not n.startswith(".")
             for n in os.listdir(target)):
         return None
-    sibling = _merged_store_path(Path(target).parent)
+    sibling = _merged_store_path(classic_project(Path(target)))
     return str(sibling) if _is_merged_store(sibling) else None
 
 

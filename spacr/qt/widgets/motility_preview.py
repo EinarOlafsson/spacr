@@ -140,7 +140,10 @@ def resolve_merged_dir(path) -> str:
         raise MotilityInputError(f"No such folder: {p}")
     if not p.is_dir():
         p = p.parent
-    candidate = p / "merged" if (p / "merged").is_dir() else p
+    from spacr.project_layout import merged_dir
+
+    merged = Path(merged_dir(p))
+    candidate = merged if merged.is_dir() else p
     files = sorted(f for f in candidate.iterdir()
                    if f.is_file() and f.suffix.lower() == ".npy")
     if not files:

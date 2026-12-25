@@ -1,0 +1,61 @@
+1236 — A V2 PROJECT KEEPS THE CLASSIC MAKE MASKS AND MEASURE FIELDS IN images/fov.ome.zarr ONLY, NO .npy
+=====================================================================================================
+Lifecycle: new
+Status: done
+
+Request (1.6.0.2 list, train 1620): in v2 projects the classic Make Masks and
+Measure path still wrote .npy working files. Maintainer rules that apply: spaCR
+uses OME-Zarr across the board with no NPY working files; npy/npz in an output
+is a writer bug; one operation, one implementation (reuse the image_store
+OME-Zarr writer and reader and the project_layout helpers); the newest (OPS)
+implementation wins. v1 projects keep working, including `spacr store
+reorganize`; Funk and PERISCOPE OPS output must not change.
+
+What was wrong. The merge already went to fov.ome.zarr by default, but in v2:
+- the mask folder images/labels/masks/<class>_mask_stack was mapped to the store
+  images/labels/fov.ome.zarr (folder.parent.parent), so every Mask stage wrote
+  its masks as .npy working files (kept with keep_intermediate) and the run
+  records (batch_plan.json) went to images/labels/masks;
+- mask_image_format 'npy' or 'tiff' wrote stack/, masks/ and merged/*.npy, the
+  merge to <project>/merged at the root (src + '/merged');
+- Measure test_mode wrote test/merged/*.npy at the project root;
+- merged_source, crop_store, validate and several previews looked for
+  <project>/merged only, so a reorganized v1 project (images/merged) was not read.
+
+What changed.
+- Writers: image_store._mask_folder_project (classic_project of the masks
+  folder) feeds _mask_project_store, _mask_location, _prepare_mask_folder and
+  _mask_run_dir; _stack_store uses classic_project. image_store._merged_format:
+  'ome-zarr' in a v2 project, else the requested format; used by the merge
+  (io._load_and_concatenate_arrays), Mask (core._fields_in_project_store, one
+  printed line when it overrides 'npy'/'tiff') and External Masks (both paths).
+  A v2 merge the store cannot hold is refused (io._refuse_npy_merge_in_v2)
+  instead of writing .npy. Measure test_mode in v2 writes the sample with
+  write_merged_fields to cache/measure_test/fov.ome.zarr (utils._measure_test_store).
+- Readers through merged_dir / merged_source: image_store.merged_source and
+  export_merged (TIFF export now reads the store), crop_store._source_field_path,
+  validate._resolve_measure_src, foreign, channel_sorting, stream_dataset._store_of,
+  annotation_audit, annotation_dataset, qc_field_browser, app_screen and
+  calibration_preview mask-dim checks, measure/motility/home/host-pathogen previews.
+- OPS code (ops_engine) is not touched.
+
+Decisions.
+- 'npy'/'tiff' in v2 run as 'ome-zarr' (message, no error): the setting stays
+  valid for v1. 'tiff' still exports merged_tiff/ from the store.
+- reorganize keeps moving v1 merged/ to images/merged unchanged; readers find it.
+
+HOW TO KNOW IT WORKED
+tests/test_v2_classic_mask_measure_writes_no_npy.py (6 tests, all failed on
+nightly 15ea7d44fb): v2 Mask + Measure with 'ome-zarr', 'npy' and 'tiff' leave no
+.npy and give tables identical to a v1 run; test_mode samples into a store; mask
+folders map to images/fov.ome.zarr; a reorganized v1 project reads images/merged.
+OPS unchanged: the OPS v2 fixture tests (ops_phenotype_run_v2, project_layout_v2_ops,
+ops_default_funk_decode_946) give byte-identical outputs (564 zarr/parquet/tif
+files) on nightly and on this change.
+
+NOTES
+2026-12-24: train 1620. Open: the streaming_experimental engine (pipeline_v2) still
+writes merged/stack_<field>.npy by design; measure/motility/home/host-pathogen
+previews read .npy only (store fields not previewed); merged_tiff/ and the
+.spacr-measure-run.lock sit at the v2 project root. Three changed tooltips
+(mask_image_format, test_mode, test_nr) await translation (i18n catalogs not rebuilt).

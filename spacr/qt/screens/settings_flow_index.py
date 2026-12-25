@@ -362,6 +362,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'cov_type',
     'cpg_align_source',
     'cpg_align_table',
+    'cpg_checked_shifts',
     'cpg_md5',
     'cpg_missing',
     'cpg_painting_frame_shift',
