@@ -331,7 +331,9 @@ def _score_overlap(first, second, dy: int, dx: int) -> float:
     unrelated pixels and correlates near 0.
 
     Returns 0 for an overlap too small to mean anything -- four pixels
-    correlate on almost any pair of images.
+    correlate on almost any pair of images. The correlation is
+    :func:`spacr.stitch_core._ncc`, the NCC of Align & Stitch and the OPS
+    stitch core.
     """
     import numpy as np
 
@@ -347,12 +349,9 @@ def _score_overlap(first, second, dy: int, dx: int) -> float:
     right = b[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
     if left.size < MIN_OVERLAP_FRACTION * height * width:
         return 0.0
-    left = left - left.mean()
-    right = right - right.mean()
-    denominator = float(np.sqrt((left ** 2).sum() * (right ** 2).sum()))
-    if denominator <= 0:
-        return 0.0
-    return float((left * right).sum() / denominator)
+    from .stitch_core import _ncc
+
+    return _ncc(left, right)
 
 
 #: Rows (or columns) sampled for the displacement search. A translation
@@ -531,11 +530,17 @@ def _mosaic_by_correlation(images, names, rows, cols, arrangement,
     EVERY TILE IS PLACED FROM ITS OWN MEASUREMENT, not from a grid pitch.
     A stage does not step exactly: neighbours sit a few pixels off the row
     they belong to, and a uniform grid puts that error into the seam, where
-    it doubles a structure or drops a strip. So the measured displacement of
-    each pair is walked out from the first tile -- which is also why a pair
-    that could not be measured falls back to the average step rather than
-    stopping the mosaic: an approximate placement for one tile is better
-    than none for all of them, and the confidence says which happened.
+    it doubles a structure or drops a strip. The believed displacements are
+    solved together by least squares (:func:`spacr.stitch_core.solve_positions`
+    with the OPS gauge ``'lowest_site'``), so a disagreement around a loop of
+    tiles is spread over its edges rather than carried along a walk. Each
+    connected group of tiles is then moved so its first tile sits at its
+    grid position at the average step, as the core engine of Align & Stitch
+    does; a tile no believed pair reaches is a group of its own and lands
+    there: an approximate placement for one tile is better than none for
+    all of them, and the confidence says which happened. Positions are
+    rounded to whole pixels, half to even, relative to the first tile of
+    their group.
     """
     grid: Dict[Tuple[int, int], int] = {}
     for index in range(len(images)):
@@ -562,21 +567,23 @@ def _mosaic_by_correlation(images, names, rows, cols, arrangement,
     step_y = int(sum(dy_values) / len(dy_values)) if dy_values else height
     confidence = sum(scores) / len(scores) if scores else 0.0
 
-    origin = (0, 0)
-    positions: Dict[Tuple[int, int], Tuple[int, int]] = {origin: (0, 0)}
-    frontier = [origin]
-    while frontier:
-        cell = frontier.pop()
-        y, x = positions[cell]
-        for (source, target), (dy, dx) in edges.items():
-            if source == cell and target not in positions:
-                positions[target] = (y + dy, x + dx)
-                frontier.append(target)
-            elif target == cell and source not in positions:
-                positions[source] = (y - dy, x - dx)
-                frontier.append(source)
-    for cell in grid:
-        positions.setdefault(cell, (cell[0] * step_y, cell[1] * step_x))
+    import numpy as np
+
+    from .align import _components
+    from .stitch_core import solve_positions
+
+    cells = sorted(grid)
+    slot = {cell: k for k, cell in enumerate(cells)}
+    pairs = [(slot[source], slot[target], dy, dx)
+             for (source, target), (dy, dx) in edges.items()]
+    solved = solve_positions({(i, j): (dy, dx) for i, j, dy, dx in pairs},
+                             list(range(len(cells))), gauge="lowest_site")
+    roots = _components(len(cells), pairs)
+    positions: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    for k, cell in enumerate(cells):
+        root = cells[roots[k]]
+        positions[cell] = (int(np.rint(solved[k][0])) + root[0] * step_y,
+                           int(np.rint(solved[k][1])) + root[1] * step_x)
 
     top = min(y for y, _x in positions.values())
     left = min(x for _y, x in positions.values())
@@ -610,11 +617,14 @@ def stitch_tiles(paths: Sequence, tiles: Optional[Sequence] = None,
                  mosaic: Optional[Mosaic] = None):
     """The tiles of one field, assembled into one array.
 
-    Overlaps are averaged, not overwritten. Where two tiles cover the same
+    Overlaps are blended, not overwritten. Where two tiles cover the same
     pixel they are two measurements of it, and taking the last one writes a
-    visible step at every seam that a segmenter reads as an edge. When the
-    placement is slightly off, averaging blurs the seam rather than doubling a
-    structure.
+    visible step at every seam that a segmenter reads as an edge. Each tile
+    weighs its pixels by their distance to its nearest edge, plus one
+    (:func:`spacr.stitch_core.feather_weights` ``mode='distance'``, the
+    feather blend of the OPS composer, item 931), so the vignetted edge of a
+    tile counts least. When the placement is slightly off, blending blurs the
+    seam rather than doubling a structure.
 
     :param paths: the tile images, in tile order.
     :param tiles: the tile indices, for the record.
@@ -631,15 +641,19 @@ def stitch_tiles(paths: Sequence, tiles: Optional[Sequence] = None,
         mosaic = plan_mosaic(paths, tiles)
     assert mosaic is not None
 
+    from .stitch_core import feather_weights
+
     dtype = images[0].dtype
     total = np.zeros((mosaic.height, mosaic.width), dtype=np.float64)
     counts = np.zeros((mosaic.height, mosaic.width), dtype=np.float64)
     for placement, image in zip(mosaic.placements, images):
         height, width = image.shape
+        weight = feather_weights((height, width), (0, height), (0, width),
+                                 mode="distance")
         total[placement.y:placement.y + height,
-              placement.x:placement.x + width] += image
+              placement.x:placement.x + width] += image * weight
         counts[placement.y:placement.y + height,
-               placement.x:placement.x + width] += 1
+               placement.x:placement.x + width] += weight
     counts[counts == 0] = 1
     blended = total / counts
     if np.issubdtype(dtype, np.integer):

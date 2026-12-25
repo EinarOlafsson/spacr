@@ -122,3 +122,55 @@ sub-pixel = skimage's phase refinement within 0.1 px; non-adjacent pairs
 refused under 'both'; OPS_TO_ALIGN_KEYS complete.
 
 2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.
+
+936b IMAGE IMPORT STITCH AND ALIGN ON THE STITCH CORE (OPS -> ALL MODULES, TRAIN 1629, 2026-12-25)
+==================================================================================================
+Requested: Einar 2026-12-16, OPS findings apply to all modules as their
+default (port 3 of train 1629). This supersedes the 2026-11-13 decision that
+image_stitch.py stays a documented exception, except for the search below.
+
+BUILT (spacr/image_stitch.py)
+  - Placement: _mosaic_by_correlation solved the believed displacements by a
+    walk out from the first tile; it now solves them together with
+    stitch_core.solve_positions (gauge 'lowest_site', the OPS solve), and
+    each connected group of tiles is moved so its first tile sits at its
+    grid position at the average step, as the core engine of Align & Stitch
+    does (align._components finds the groups). A tile no believed pair
+    reaches lands at its grid position, as before. A disagreement around a
+    loop of tiles is spread over its edges instead of landing on one seam.
+    Positions are rounded to whole pixels relative to the first tile of
+    their group. Gauge 'anchor' was tried first and rejected: it centres
+    each group on its anchors, which puts consistent integer shifts on
+    half pixels, and rounding then broke tile spacings by 1 px
+    (test_a_stage_that_does_not_step_exactly_is_followed).
+  - Blend: stitch_tiles averaged overlaps with equal weights; it now weighs
+    each tile's pixels by stitch_core.feather_weights mode 'distance' (the
+    OPS composer feather, item 931): distance to the tile edge plus one.
+  - Score: _score_overlap uses stitch_core._ncc (same formula as before).
+  - Kept: _sliding_ncc, the search over every displacement when the overlap
+    is unknown (D1 cluster 4: phase correlation fails at a 6 % overlap).
+    The public names are unchanged.
+
+ALIGN & STITCH
+  - Not changed. Its default engine ('legacy') already registers with
+    ops_register.phase_correlate, scores with stitch_core._ncc, solves with
+    stitch_core.solve_positions and blends with the core ramp (item 936, D1
+    cluster 4). The core engine ('core', alpha) stays opt-in: the
+    maintainer decided in 936 to keep 'legacy' as the default, and the
+    switch would change Align output, so it waits for Einar.
+
+RELEASE NOTES
+  - Image import (stitching the tiles of one field): tile positions are now
+    solved from all measured tile pairs at once, so a tile can sit a pixel
+    or two from where it was when the pairs disagree; with consistent pairs
+    the positions are the same. Overlaps are blended with weights that fall
+    toward each tile edge instead of a plain average, so pixel values in the
+    overlaps change; pixels covered by one tile do not.
+
+OPS IDENTITY
+  - No ops_* file changed; OPS calls only image_stitch.read_stage_positions,
+    which is unchanged.
+
+TESTS
+  tests/test_image_stitch_on_stitch_core_936b.py (fails on nightly before the
+  port: walk placement, plain average); tests/test_the_tiles_of_a_field_are_put_back_together.py.
