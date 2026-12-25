@@ -145,3 +145,22 @@ def test_the_labelled_copy_of_a_crop_table_is_never_stored(tmp_path, sealed):
     assert len(connection.execute("SELECT annotate FROM png_list").fetchall()) == 4
     connection.close()
     ms.forget_sessions()
+
+
+def test_an_open_sql_session_reads_on_after_another_run_wrote_the_store(tmp_path):
+    """A sealed table rewritten and sealed again between two statements of one connection."""
+    from spacr import measurement_store as ms
+    from tests.test_store_seal import _frame
+
+    root = str(tmp_path / "measurements")
+    _build(root)
+    store_seal.seal(root)
+    connection = ms.connect(os.path.join(root, "measurements.db"), readonly=True)
+    assert connection.execute("SELECT count(*) FROM cells").fetchall() == [(150,)]
+    store.write_table(root, "cells", _frame(7), plate="p1", well="C3")
+    store.register(root)
+    assert connection.execute("SELECT count(*) FROM cells").fetchall() == [(200,)]
+    store_seal.seal(root)
+    assert connection.execute("SELECT count(*) FROM cells").fetchall() == [(200,)]
+    connection.close()
+    ms.forget_sessions()

@@ -1584,6 +1584,10 @@ def forget_sessions() -> None:
         _SESSIONS.clear()
 
 
+#: Times a read of a SQL session runs again after another run rewrote the store.
+_REREADS = 3
+
+
 class _StoreCursor:
     """A DB-API cursor over a :class:`_StoreConnection`, SQLite-shaped."""
 
@@ -1752,16 +1756,20 @@ class _StoreConnection(__import__('sqlite3').Connection):
                     f'{name} is a measurement table of the spaCR store and '
                     f'is read-only here; only the crop tables (png_list, '
                     f'ssCell_Crops) take edits until the edit log (step S5).')
-        try:
-            with self._session.lock, self._session.reading():
-                if many:
-                    self._db.executemany(text, parameters)
-                    count = len(parameters)
-                else:
-                    self._db.execute(text, list(parameters or ()))
-                    count = -1
-        except duckdb.Error as error:
-            raise sqlite3.OperationalError(str(error)) from error
+        for attempt in range(_REREADS + 1):
+            try:
+                with self._session.lock, self._session.reading():
+                    if many:
+                        self._db.executemany(text, parameters)
+                        count = len(parameters)
+                    else:
+                        self._db.execute(text, list(parameters or ()))
+                        count = -1
+                break
+            except duckdb.Error as error:
+                if (writes or self._dirty or attempt == _REREADS
+                        or not self._moved_on(error)):
+                    raise sqlite3.OperationalError(str(error)) from error
         cursor.description = self._db.description
         cursor.rowcount = count
         if writes:
@@ -1770,6 +1778,22 @@ class _StoreConnection(__import__('sqlite3').Connection):
             if head in ('CREATE', 'DROP', 'ALTER'):
                 self._session._master()
         return cursor
+
+    def _moved_on(self, error: BaseException) -> bool:
+        """Take a new session when another run rewrote the store since this one was made.
+
+        :param error: why a read failed.
+        :returns: True when the read can run again on a new session.
+        """
+        from . import store
+
+        if store._gone_path(error) is None:
+            return False
+        session = _session(self.project)
+        if session is self._session:
+            return False
+        self._session = session
+        return True
 
     def execute(self, sql: str, parameters=()):
         """Run one statement and return its cursor."""
