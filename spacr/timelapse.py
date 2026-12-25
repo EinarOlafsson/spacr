@@ -1854,6 +1854,10 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     logger.debug("merged_df shape: %s", merged_df.shape)
 
     final_df = merged_df[["track_id", "frame", "x", "y", "original_label"]].copy()
+    linked = len(final_df.drop_duplicates(["frame", "original_label"]))
+    if not timelapse_remove_transient and linked < len(objects_df):
+        print(f'btrack put {len(objects_df) - linked} of {len(objects_df)} {object_type} '
+              f'objects of {name} in no track; they are left out of the saved masks.')
     if timelapse_remove_transient and not final_df.empty:
         final_df = _filter_short_tracks(
             final_df.drop_duplicates(["track_id", "frame"]), min_length=n_frames).copy()
