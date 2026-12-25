@@ -9442,6 +9442,7 @@ def proportion_mixed_model(df, group_column, bin_column, unit_column):
             "statistic": float("nan"), "p_value": float("nan"),
         }])
 
+    df = df.dropna(subset=[group_column, unit_column, bin_column])
     bins = list(dict.fromkeys(df[bin_column].dropna().tolist()))
     groups = list(dict.fromkeys(df[group_column].dropna().tolist()))
     rows = []
