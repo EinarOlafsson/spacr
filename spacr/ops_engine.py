@@ -21674,22 +21674,15 @@ def _ph_crop_stack(task: Mapping[str, Any], unreadable: list) -> Optional[np.nda
 def _ph_fixed_window(cells: np.ndarray, box, label: int, size: int):
     """Where :func:`_ph_crop_cell` puts a cell's fixed ``size`` square.
 
+    :func:`spacr.crops.object_window`, the window of every crop cutter.
+
     :returns: ``((top, left), (cy, cx), edge)``: the square's top-left
         corner in field pixels (it may lie outside the field), the cell
         mask's centroid and 1 when the square crosses the field edge.
     """
-    from scipy import ndimage
+    from .crops import object_window
 
-    height, width = cells.shape
-    y0, y1 = max(0, box[0].start - size), min(height, box[0].stop + size)
-    x0, x1 = max(0, box[1].start - size), min(width, box[1].stop + size)
-    local = (cells[y0:y1, x0:x1] == label).astype(np.int32)
-    centre = np.round(ndimage.center_of_mass(local)).astype(int)
-    top, left = y0 + centre[0] - size // 2, x0 + centre[1] - size // 2
-    edge = int(top < 0 or left < 0 or top + size > height
-               or left + size > width)
-    return ((int(top), int(left)), (int(y0 + centre[0]), int(x0 + centre[1])),
-            edge)
+    return object_window(cells, label, size, size, box=box)
 
 
 def _ph_cut(stack: np.ndarray, cells: np.ndarray, nuclei: np.ndarray,
@@ -21716,32 +21709,10 @@ def _ph_cut(stack: np.ndarray, cells: np.ndarray, nuclei: np.ndarray,
     gives :func:`_ph_crop_cell`'s, whose cut zeroes the pixels off the cell
     and pads the field with 0.
     """
-    from .crop_store import _cut_box
+    from .crops import cut_object_crop
 
-    y0, x0, y1, x1 = (int(v) for v in box)
-    height, width = cells.shape
-    local = (y0, x0, y1, x1)
-    if y0 < 0 or x0 < 0 or y1 > height or x1 > width:
-        iy0, ix0 = max(y0, 0), max(x0, 0)
-        iy1, ix1 = min(y1, height), min(x1, width)
-        inner = (slice(iy0 - y0, max(iy1 - y0, iy0 - y0)),
-                 slice(ix0 - x0, max(ix1 - x0, ix0 - x0)))
-        image = np.zeros((stack.shape[0], y1 - y0, x1 - x0), stack.dtype)
-        own = np.zeros((y1 - y0, x1 - x0), cells.dtype)
-        core = np.zeros((y1 - y0, x1 - x0), nuclei.dtype)
-        if iy1 > iy0 and ix1 > ix0:
-            image[(slice(None),) + inner] = stack[:, iy0:iy1, ix0:ix1]
-            own[inner] = cells[iy0:iy1, ix0:ix1]
-            core[inner] = nuclei[iy0:iy1, ix0:ix1]
-        stack, cells, nuclei = image, own, core
-        local = (0, 0, y1 - y0, x1 - x0)
-    cut = _cut_box(stack, cells, int(label), local, zero_outside=zero_outside)
-    mask = None
-    if with_mask:
-        ly0, lx0, ly1, lx1 = local
-        mask = cut["mask"].astype(np.uint8)
-        mask[(nuclei[ly0:ly1, lx0:lx1] == label) & cut["mask"]] = 2
-    return cut["pixels"], mask
+    return cut_object_crop(stack, cells, label, box, zero_outside=zero_outside,
+                           nuclei=nuclei, with_mask=with_mask)
 
 
 def _ph_pool_crop(record: Mapping[str, Any], box: Tuple[int, int, int, int],

@@ -16302,6 +16302,55 @@ def _streams_crops_from_store(settings):
     return _is_merged_store(settings.get('src') or '')
 
 
+def _cut_png_window(png_channels, region, width, height):
+    """One legacy PNG crop: the ``width`` x ``height`` window of the OPS crop cutter.
+
+    The window is :func:`spacr.crops.object_window` of ``region`` and the
+    cut :func:`spacr.crops.cut_object_crop` with the pixels outside
+    ``region`` set to 0, the window and cut of the OPS ``ph_crops`` phase,
+    so a PNG crop and an OPS crop of the same object and size are the same
+    pixels.
+
+    :param png_channels: the field's PNG channels ``(Y, X, C)``.
+    :param region: the object's pixels ``(Y, X)``, any nonzero pixel in it
+        (the object, its dilation or its bounding box).
+    :param width: the crop width in pixels.
+    :param height: the crop height in pixels.
+    :returns: the crop ``(height, width, C)`` in the dtype of
+        ``png_channels``, 0 outside the field.
+    """
+    from .crops import cut_object_crop, object_window
+
+    own = (np.asarray(region) != 0).astype(np.uint8)
+    (top, left), _centre, _edge = object_window(own, 1, int(height), int(width))
+    pixels, _mask = cut_object_crop(
+        np.moveaxis(np.asarray(png_channels), -1, 0), own, 1,
+        (top, left, top + int(height), left + int(width)), zero_outside=True)
+    return np.ascontiguousarray(np.moveaxis(pixels, 0, -1))
+
+
+def _cut_region_array(data, region):
+    """One ``save_arrays`` region array: the bounding box of ``region`` over every plane.
+
+    Cut by :func:`spacr.crops.cut_object_crop`, the cut of the OPS crops,
+    with no pixel set to 0.
+
+    :param data: the field ``(Y, X, C)``.
+    :param region: the object's pixels ``(Y, X)``, any nonzero pixel in it.
+    :returns: ``data`` inside the box, ``(h, w, C)``.
+    """
+    from scipy import ndimage
+
+    from .crops import cut_object_crop
+
+    own = (np.asarray(region) != 0).astype(np.uint8)
+    rows, columns = ndimage.find_objects(own)[0]
+    pixels, _mask = cut_object_crop(
+        np.moveaxis(np.asarray(data), -1, 0), own, 1,
+        (rows.start, columns.start, rows.stop, columns.stop), zero_outside=False)
+    return np.ascontiguousarray(np.moveaxis(pixels, 0, -1))
+
+
 def _record_ragged_crops(settings, file_name, crop_modes, crop_source, masks,
                          data_type, index_only=False):
     """Cut one field's crops of every class in ``crop_modes``; send them in one packet.
@@ -16364,7 +16413,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
     """
     
     from .utils import _merge_overlapping_objects, _filter_object, _relabel_parent_with_child_labels, _exclude_objects, normalize_to_dtype, filepaths_to_database
-    from .utils import _merge_and_save_to_database, _measurement_store_for, _crop_center, _find_bounding_box, _generate_names, _get_percentiles
+    from .utils import _merge_and_save_to_database, _measurement_store_for, _find_bounding_box, _generate_names, _get_percentiles
 
     from .cancellation import PipelineCancelled
     from .psf_measurement import (prepare_measurement_psf, measurement_psf_record,
@@ -16933,7 +16982,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                             if not settings['normalize'] is False:
                                 percentile_list = _get_percentiles(png_channels, settings['normalize'][0], settings['normalize'][1])
 
-                        png_channels = _crop_center(png_channels, region, new_width=width, new_height=height)
+                        png_channels = _cut_png_window(png_channels, region, width, height)
                         if crop_intensity == 'raw':
                             pass
                         elif isinstance(settings['normalize'], list):
@@ -16956,8 +17005,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                             filepaths_to_database(img_paths, settings, source_folder, crop_mode)
 
                     if settings['save_arrays']:
-                        row_idx, col_idx = np.where(region)
-                        region_array = data[row_idx.min():row_idx.max()+1, col_idx.min():col_idx.max()+1, :]
+                        region_array = _cut_region_array(data, region)
                         array_folder = f"{fldr}/region_array/"            
                         os.makedirs(array_folder, exist_ok=True)
                         from .normalization import apply_crop_dtype

@@ -204,3 +204,29 @@ Tests: tests/test_cut_project_crops_1187b.py: the constants equal 7.36 GB / 6 an
   ("cut" for a fields cut, whose owned_cells counts the cut fields only; "well" for a full cut,
   fields null); the report has counts_scope and cut_fields. Built with 1193g (same commit);
   tested in tests/test_cut_project_crops_1187e.py.
+
+--------------------------------------------------------------------------------
+1187f  CLASSIC MEASURE CUTS THROUGH THE OPS CROP CUTTER (OPS -> ALL MODULES, TRAIN 1629)
+--------------------------------------------------------------------------------
+
+Status:    done 2026-12-25 (train 1629, branch ports-b-1629).
+Requested: 2026-12-25 (coordinator; Einar rule 2026-12-16, OPS findings become every module's
+           default; WS_QUEUE S6 "Measure crops through spacr.crops.cut_project_crops").
+Built:     spacr.crops.object_window (the window and its centroid rounding) and
+           spacr.crops.cut_object_crop (the cut): the bodies of ops_engine._ph_fixed_window and
+           _ph_cut, which are now thin calls (aliases kept). Measure's PNG crops
+           (measure._cut_png_window, was utils._crop_center) and save_arrays region arrays
+           (measure._cut_region_array) cut through them; crop_store.cut_objects/cut_array window
+           geometries and crops._region_for (extract_crop, the plot preview) round the centroid by
+           the same rule (crop_store._window_centre). Measure's OME-Zarr crops already cut through
+           crop_store.cut_crops/_cut_box, as OPS does. cut_project_crops itself stays OPS-only (it
+           reads OPS links, ownership and run records that classic Measure does not write).
+Release notes (output change outside OPS): a fixed window (Measure PNG crops, extract_crop,
+           CropGeometry box='window' with centre='centroid', as embedding_profiles crop_window
+           uses) is centred as OPS centres it: the centroid is rounded in a frame starting
+           max(height, width) px before the object's box, so where the centroid is a half-pixel tie
+           and that frame starts on an odd row or column the window moves by 1 px. Region arrays
+           are unchanged. OPS crops are unchanged. On the tutorial example_measure data 4 of
+           the 266 golden crops of item 1076 move (extract_crop with use_bounding_box, both fields);
+           tests/data/crops_1076/crops_1076_ex.npz regenerated with its own script.
+Tests:     tests/test_measure_ops_crop_cutter_1187f.py (all failed on nightly 66e740f1ad).

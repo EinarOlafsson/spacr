@@ -45,8 +45,9 @@ Fidelity
 :func:`extract_crop` reproduces the PNG path in ``spacr.measure._measure_crop_core``
 step for step: same channel selection (``png_dims``), same region definition
 (object mask, optionally replaced by its padded bounding box, optionally
-dilated), same ``_crop_center`` centering/padding, same ``normalize_to_dtype``
-percentile normalisation, same dtype. :func:`png_view` turns that array into
+dilated), same window centring and padding (the OPS window,
+:func:`object_window`), same ``normalize_to_dtype`` percentile
+normalisation, same dtype. :func:`png_view` turns that array into
 what a consumer sees after the PNG round trip, and :func:`read_crop_png` reads
 a crop PNG back into the same thing -- the two are the two halves of one
 contract, and ``tests/test_crops.py`` asserts they agree.
@@ -173,6 +174,8 @@ __all__ = [
     "legacy_channel_names",
     "PROJECT_CROP_SETTINGS",
     "cut_project_crops",
+    "object_window",
+    "cut_object_crop",
 ]
 
 
@@ -1507,6 +1510,8 @@ def open_merged_field(path: str, mask_dims: Optional[Mapping[str, int]] = None,
 def _region_for(fld: MergedField, spec: CropSpec):
     """Return ``(centroid_yx, region_bounds, region_mask)``.
 
+    The centroid is rounded by the OPS window rule
+    (:func:`spacr.crop_store._window_centre`, as :func:`object_window`).
     ``region_mask`` is always the boolean region restricted to
     ``region_bounds``. Bounding-box dilation is based on the number of pixels,
     independent of the object's integer label. A dilation radius that rounds
@@ -1563,7 +1568,11 @@ def _region_for(fld: MergedField, spec: CropSpec):
             cy = float(ys.astype(np.int64).sum()) / ys.size + ry0
             cx = float(xs.astype(np.int64).sum()) / xs.size + rx0
 
-    centroid = np.round(np.array([cy, cx])).astype(int)
+    try:
+        from .crop_store import _window_centre
+    except ImportError:
+        from spacr.crop_store import _window_centre
+    centroid = np.array(_window_centre(region, ry0, rx0, max(spec.size)), dtype=int)
     return centroid, (ry0, ry1, rx0, rx1), region
 
 
@@ -4995,6 +5004,109 @@ def _selection_changed(done: Mapping[str, Any], chosen, index_store: str, plate:
                                               objects)}
     sites = {key[0] for key in have}
     return bool(have - want) or any(key[0] in sites and key not in have for key in want)
+
+
+def object_window(labels: np.ndarray, label: int, height: int,
+                  width: Optional[int] = None, *, box: Any = None
+                  ) -> Tuple[Tuple[int, int], Tuple[int, int], int]:
+    """Where the fixed window of one object lies: the window of every crop cutter.
+
+    The window is ``height`` x ``width`` pixels, centred on the rounded
+    centroid of the object's own pixels. The centroid is computed in a frame
+    that starts ``max(height, width)`` pixels before the object's bounding
+    box (never before the field's first row or column) and rounded there,
+    half to even, before the frame origin is added
+    (:func:`spacr.crop_store._window_centre`). The OPS ``ph_crops`` window
+    (``ops_crop_size``), ``spacr crops --crop-size`` and Measure's PNG crops
+    (``crop_image_format`` ``'png'``) all place their window here.
+
+    :param labels: the object labels ``(Y, X)``; any integer or boolean array.
+    :param label: the object's label (1 for a boolean mask).
+    :param height: the window height in pixels.
+    :param width: the window width in pixels; None is ``height``.
+    :param box: the object's bounding box as two slices (rows, columns), as
+        ``scipy.ndimage.find_objects`` gives it; None finds it.
+    :returns: ``((top, left), (cy, cx), edge)``: the window's top-left corner
+        in field pixels (it may lie outside the field), the centroid and 1
+        when the window crosses the field edge, else 0.
+    :raises ValueError: when ``label`` is not in ``labels``.
+    """
+    try:
+        from .crop_store import _window_centre
+    except ImportError:
+        from spacr.crop_store import _window_centre
+
+    height = int(height)
+    width = height if width is None else int(width)
+    labels = np.asarray(labels)
+    if box is None:
+        ys, xs = np.nonzero(labels == label)
+        if not ys.size:
+            raise ValueError(f"label {label} is not in the labels")
+        box = (slice(int(ys.min()), int(ys.max()) + 1),
+               slice(int(xs.min()), int(xs.max()) + 1))
+    rows, columns = labels.shape
+    cy, cx = _window_centre(labels[box[0], box[1]] == label, box[0].start,
+                            box[1].start, max(height, width))
+    top, left = cy - height // 2, cx - width // 2
+    edge = int(top < 0 or left < 0 or top + height > rows
+               or left + width > columns)
+    return (int(top), int(left)), (int(cy), int(cx)), edge
+
+
+def cut_object_crop(stack: np.ndarray, labels: np.ndarray, label: int,
+                    box: Tuple[int, int, int, int], *, zero_outside: bool,
+                    nuclei: Optional[np.ndarray] = None,
+                    with_mask: bool = False):
+    """Cut one object's crop: the cut of every OPS and Measure crop.
+
+    The OPS ``ph_crops`` phase and ``spacr crops``
+    (:func:`cut_project_crops`), the crops streamed from ``fov.ome.zarr``
+    and Measure's PNG crops and region arrays all cut here, and the cut is
+    :func:`spacr.crop_store._cut_box`, the cut of Measure's OME-Zarr crops.
+
+    :param stack: the field ``(C, Y, X)``.
+    :param labels: the object labels ``(Y, X)``; any integer or boolean array.
+    :param label: the object's label (1 for a boolean mask).
+    :param box: ``(y0, x0, y1, x1)`` in field pixels, end-exclusive. A box
+        that reaches past the field edge (a fixed window, :func:`object_window`)
+        is 0 outside the field.
+    :param zero_outside: set the pixels outside the object to 0.
+    :param nuclei: the nucleus labels ``(Y, X)``, read only with ``with_mask``.
+    :param with_mask: also give the uint8 mask: 1 the object and 2 the
+        object's nucleus (the pixels of ``nuclei`` that carry ``label``).
+    :returns: ``(crop (C, h, w), mask or None)``; the crop keeps the dtype of
+        ``stack``.
+    """
+    from .crop_store import _cut_box
+
+    y0, x0, y1, x1 = (int(v) for v in box)
+    height, width = np.shape(labels)
+    local = (y0, x0, y1, x1)
+    if y0 < 0 or x0 < 0 or y1 > height or x1 > width:
+        iy0, ix0 = max(y0, 0), max(x0, 0)
+        iy1, ix1 = min(y1, height), min(x1, width)
+        inner = (slice(iy0 - y0, max(iy1 - y0, iy0 - y0)),
+                 slice(ix0 - x0, max(ix1 - x0, ix0 - x0)))
+        image = np.zeros((stack.shape[0], y1 - y0, x1 - x0), stack.dtype)
+        own = np.zeros((y1 - y0, x1 - x0), labels.dtype)
+        core = (np.zeros((y1 - y0, x1 - x0), nuclei.dtype)
+                if nuclei is not None else None)
+        if iy1 > iy0 and ix1 > ix0:
+            image[(slice(None),) + inner] = stack[:, iy0:iy1, ix0:ix1]
+            own[inner] = labels[iy0:iy1, ix0:ix1]
+            if core is not None:
+                core[inner] = nuclei[iy0:iy1, ix0:ix1]
+        stack, labels, nuclei = image, own, core
+        local = (0, 0, y1 - y0, x1 - x0)
+    cut = _cut_box(stack, labels, int(label), local, zero_outside=zero_outside)
+    mask = None
+    if with_mask:
+        ly0, lx0, ly1, lx1 = local
+        mask = cut["mask"].astype(np.uint8)
+        if nuclei is not None:
+            mask[(nuclei[ly0:ly1, lx0:lx1] == label) & cut["mask"]] = 2
+    return cut["pixels"], mask
 
 
 def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,

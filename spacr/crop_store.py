@@ -184,9 +184,10 @@ class CropGeometry:
         ``'window'``: a fixed ``size`` window centred on the object.
     :param margin: bbox: pixels added on every side.
     :param size: window: ``(height, width)`` of the window.
-    :param centre: window: ``'centroid'`` (the rounded centroid of the
-        object, or of its dilated region) or ``'coordinates'`` (the centres
-        are given, as ``crop_at`` takes them).
+    :param centre: window: ``'centroid'`` (the centroid of the object, or
+        of its dilated region, rounded as the OPS window rounds it,
+        :func:`_window_centre`) or ``'coordinates'`` (the centres are given,
+        as ``crop_at`` takes them).
     :param edge: ``'clip'``: the box stops at the field edge; ``'pad'``: the
         box may leave the field and the outside is 0.
     :param keep: ``'all'``: every pixel of the box; ``'object'``: pixels
@@ -255,6 +256,32 @@ class CropGeometry:
             data["size"] = tuple(data["size"])
         data["channels"] = tuple(data.get("channels") or ())
         return cls(**data)
+
+
+def _window_centre(region: np.ndarray, y0: int, x0: int, grow: int) -> Tuple[int, int]:
+    """The rounded centroid a fixed window is centred on: the OPS rule of every window cutter.
+
+    The centroid of ``region`` is taken in a frame that starts ``grow``
+    pixels before the region's bounding box (never before the field's first
+    row or column) and rounded there, half to even, before the frame origin
+    is added back: the rule of :func:`spacr.crops.object_window` (the OPS
+    ``ph_crops`` window), so a centroid that is a half-pixel tie rounds the
+    same way in every cutter.
+
+    :param region: the object's pixels, boolean, within its bounds.
+    :param y0: the field row of ``region``'s first row.
+    :param x0: the field column of ``region``'s first column.
+    :param grow: the larger side of the window.
+    :returns: ``(row, column)`` in field pixels.
+    """
+    ys, xs = np.nonzero(region)
+    ys = ys.astype(np.int64) + int(y0)
+    xs = xs.astype(np.int64) + int(x0)
+    fy0 = max(0, int(ys.min()) - int(grow))
+    fx0 = max(0, int(xs.min()) - int(grow))
+    centre = np.round(np.array([(ys - fy0).sum() / ys.size,
+                                (xs - fx0).sum() / xs.size])).astype(int)
+    return int(centre[0]) + fy0, int(centre[1]) + fx0
 
 
 def _pad_slice(plane: Any, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
@@ -510,16 +537,11 @@ def cut_objects(field: Any, labels: Any, geometry: Any, *, objects: Optional[Seq
                     rx1 = min(bx1 - 1 + geometry.buffer, width - 1) + 1
                     region = np.ones((ry1 - ry0, rx1 - rx0), dtype=bool)
                     area = float(region.size)
-                    cy, cx = (ry0 + ry1 - 1) / 2.0, (rx0 + rx1 - 1) / 2.0
                 else:
                     region = own[ry0:ry1, rx0:rx1] == label
                     if not region.any():
                         continue
                     area = float(region.sum())
-                    ys, xs = np.nonzero(region)
-                    count = ys.size
-                    cy = (float(ys.astype(np.int64).sum()) + ry0 * count) / count
-                    cx = (float(xs.astype(np.int64).sum()) + rx0 * count) / count
                 if geometry.dilate_ratio:
                     px = int(np.sqrt(area) * geometry.dilate_ratio)
                     if px > 0:
@@ -531,10 +553,7 @@ def cut_objects(field: Any, labels: Any, geometry: Any, *, objects: Optional[Seq
                         grown[ry0 - gy0:ry1 - gy0, rx0 - gx0:rx1 - gx0] = region
                         region = _binary_dilate(grown, px)
                         ry0, ry1, rx0, rx1 = gy0, gy1, gx0, gx1
-                        ys, xs = np.nonzero(region)
-                        cy = float(ys.astype(np.int64).sum()) / ys.size + ry0
-                        cx = float(xs.astype(np.int64).sum()) / xs.size + rx0
-                cy, cx = (int(v) for v in np.round(np.array([cy, cx])).astype(int))
+                cy, cx = _window_centre(region, ry0, rx0, max(win_h, win_w))
             y0, x0 = cy - win_h // 2, cx - win_w // 2
             y1, x1 = y0 + win_h, x0 + win_w
             clipped = y0 < 0 or x0 < 0 or y1 > height or x1 > width
