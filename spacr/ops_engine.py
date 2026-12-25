@@ -12416,7 +12416,8 @@ def _ph_measure_table(task: Mapping[str, Any]):
         outside_rule=task.get("outside_rule"),
         feature_definitions=int(task.get("feature_definitions") or 1),
         granularity_prefilter=task.get("granularity_prefilter"),
-        foci=task.get("foci"),
+        foci={k: v for k, v in (task.get("foci") or {}).items()
+              if k != "foci_parameters"},
         **({"leave_out": _ph_further_nuclei(nuclei, cells)}
            if task.get("fold_further") else {}))
     for column, source in (("nucleus_centroid_y", "centroid_row"),
@@ -12445,9 +12446,7 @@ def _ph_measure_table(task: Mapping[str, Any]):
                               "nucleus_centroid_y", "nucleus_centroid_x")
         table = _ph_flat_name(table, task["flat_folder"])
     if task.get("foci"):
-        from .measure import _foci_options, _foci_parameters
-
-        table["foci_parameters"] = _foci_parameters(_foci_options(task["foci"]))
+        table["foci_parameters"] = str(task["foci"]["foci_parameters"])
     if task.get("feature_definitions"):
         table["feature_definitions"] = np.int32(task["feature_definitions"])
     table.insert(0, "site", int(task["site"]))
@@ -12580,8 +12579,8 @@ def _ph_granularity_prefilter_option(settings: Mapping[str, Any]
 def _ph_foci_option(settings: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
     """``{"foci": {foci settings}}`` when the ``foci`` family is measured, else ``{}``.
 
-    :param settings: read for ``ops_ph_profile_features`` and the settings of
-        :data:`spacr.ops_settings.FOCI_DEFAULTS`
+    :param settings: read for ``ops_ph_profile_features``, the settings of
+        :data:`spacr.ops_settings.FOCI_DEFAULTS` and the pixel size
         (:func:`spacr.measure._foci_options`).
     :returns: the option the per-field parts record, so a well never mixes
         foci counted with two sets of values.
@@ -12593,7 +12592,8 @@ def _ph_foci_option(settings: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
     chosen = _foci_options(settings)
     return {"foci": {"foci_tophat_radius_px": chosen["radius"],
                      "foci_sigma_px": chosen["sigma"],
-                     "foci_threshold": chosen["threshold"]}}
+                     "foci_threshold": chosen["threshold"],
+                     "foci_parameters": chosen["text"]}}
 
 
 def _ph_feature_definitions_option(settings: Mapping[str, Any]

@@ -202,8 +202,11 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_granularity_prefilter": "none",
     "ops_ph_profile_outside_rule": "object",
     "ops_ph_feature_definitions": CURRENT_FEATURE_DEFINITIONS,
-    "foci_tophat_radius_px": 5,
-    "foci_sigma_px": 1.5,
+    "pixel_size_um": None,
+    "foci_tophat_radius_um": 1.0625,
+    "foci_sigma_um": 0.31875,
+    "foci_tophat_radius_px": None,
+    "foci_sigma_px": None,
     "foci_threshold": 6.0,
     "ops_ph_nucleus_fragment_merge": "off",
     "ops_ph_nucleus_fragment_max_gap_px": 2.0,
@@ -988,8 +991,11 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_granularity_prefilter": str,
     "ops_ph_profile_outside_rule": str,
     "ops_ph_feature_definitions": int,
-    "foci_tophat_radius_px": int,
-    "foci_sigma_px": (float, int),
+    "pixel_size_um": (float, int, type(None)),
+    "foci_tophat_radius_um": (float, int),
+    "foci_sigma_um": (float, int),
+    "foci_tophat_radius_px": (int, type(None)),
+    "foci_sigma_px": (float, int, type(None)),
     "foci_threshold": (float, int),
     "ops_ph_nucleus_fragment_merge": str,
     "ops_ph_nucleus_fragment_max_gap_px": (float, int),
@@ -1590,10 +1596,14 @@ EMBEDDER_DEFAULTS: Dict[str, object] = {
         "embedder_batch_size", "embedder_device")}
 
 #: The settings of the ``foci`` profiling family that OPS and Measure share
-#: (item 1252), with their defaults: :func:`spacr.measure.measure_foci`.
+#: (item 1252), with their defaults: :func:`spacr.measure._foci_options`. The
+#: sizes are lengths in micrometres, turned into pixels with ``pixel_size_um``;
+#: a size given in pixels wins. The default lengths are 5 and 1.5 pixels of
+#: 0.2125 um.
 FOCI_DEFAULTS: Dict[str, object] = {
     key: OPS_DEFAULTS[key] for key in (
-        "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold")}
+        "foci_tophat_radius_um", "foci_sigma_um", "foci_tophat_radius_px",
+        "foci_sigma_px", "foci_threshold")}
 
 OPS_CATEGORIES: Dict[str, List[str]] = {
     "GPU Memory α": ["mask_eval_batch_cap", "mask_batch_seed", "gpu_vram_budget_gb",
@@ -1820,6 +1830,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_profile_features", "ops_ph_profile_optional_families",
         "ops_ph_profile_outside_rule", "ops_ph_feature_definitions",
         "ops_ph_granularity_prefilter",
+        "foci_tophat_radius_um", "foci_sigma_um",
         "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold",
         "ops_feature_screen_old",
         "ops_feature_screen_new", "ops_feature_screen_cells",
@@ -2743,24 +2754,35 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "CellProfiler's default, is about 16 times faster than 1.0, which "
         "sieves every pixel. Only read when granularity is measured. "
         "Default 1.0. Alpha.",
+    "foci_tophat_radius_um":
+        "(float) - Radius, in micrometres, of the disc of the white top-hat "
+        "that the foci family of profile_features and ops_ph_profile_features "
+        "applies first. Structures wider than the disc are removed. "
+        "pixel_size_um turns it into whole pixels, at least 1. "
+        "foci_tophat_radius_px, when set, is used instead. Read by Measure "
+        "and OPS. Default 1.0625, which is 5 pixels of 0.2125 um. Alpha.",
+    "foci_sigma_um":
+        "(float) - Sigma, in micrometres, of the Laplacian of Gaussian of the "
+        "foci family. Spots of about this sigma respond most; spots closer "
+        "than about three sigma count as one. pixel_size_um turns it into "
+        "pixels. foci_sigma_px, when set, is used instead. Read by Measure "
+        "and OPS. Default 0.31875, which is 1.5 pixels of 0.2125 um. Alpha.",
     "foci_tophat_radius_px":
-        "(int) - Radius, in pixels, of the disc of the white top-hat that the "
-        "foci family of profile_features and ops_ph_profile_features applies "
-        "first. Structures wider than the disc are removed. The value is in "
-        "pixels and must be set again for another magnification or pixel "
-        "size. Read by Measure and OPS. Default 5. Alpha.",
+        "(int or None) - foci_tophat_radius_um in pixels, for images without "
+        "a known pixel size. A set value is used instead of the length in "
+        "micrometres and must be set again for another magnification. "
+        "Default None. Alpha.",
     "foci_sigma_px":
-        "(float) - Sigma, in pixels, of the Laplacian of Gaussian of the foci "
-        "family. Spots of about this sigma respond most; spots closer than "
-        "about three sigma count as one. The value is in pixels and must be "
-        "set again for another magnification or pixel size. Read by Measure "
-        "and OPS. Default 1.5. Alpha.",
+        "(float or None) - foci_sigma_um in pixels, for images without a "
+        "known pixel size. A set value is used instead of the length in "
+        "micrometres and must be set again for another magnification. "
+        "Default None. Alpha.",
     "foci_threshold":
         "(float) - Robust standard deviations (1.4826 times the median "
         "absolute deviation) by which a focus must exceed the median response "
         "of its own object. Higher values count fewer foci. The value has no "
-        "unit, but the response depends on foci_tophat_radius_px and "
-        "foci_sigma_px, so it must be checked again when they change or the "
+        "unit, but the response depends on the top-hat radius and the "
+        "sigma, so it must be checked again when they change or the "
         "magnification differs. Read by Measure and OPS. Default 6. Alpha.",
     "ops_ph_granularity_prefilter":
         "(str) - Subsampling of the field for the granularity family, as "

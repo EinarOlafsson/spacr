@@ -1590,12 +1590,13 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "Number of bright spots of this channel in the object.",
         "count",
         "spacr.measure.measure_foci",
-        "Local maxima of the negative Laplacian of Gaussian (foci_sigma_px, "
-        "default 1.5) of the white top-hat (disc of foci_tophat_radius_px, "
-        "default 5) that exceed the object's median response by "
-        "foci_threshold (default 6) * 1.4826 * MAD. The first two are in "
-        "pixels and depend on the magnification. The values used are in the "
-        "row's foci_parameters.",
+        "Local maxima of the negative Laplacian of Gaussian (foci_sigma_um, "
+        "default 0.31875) of the white top-hat (disc of "
+        "foci_tophat_radius_um, default 1.0625) that exceed the object's "
+        "median response by foci_threshold (default 6) * 1.4826 * MAD. The "
+        "lengths are turned into pixels with the pixel size of the run, or "
+        "given in pixels with foci_sigma_px and foci_tophat_radius_px. The "
+        "values used are in the row's foci_parameters.",
     ),
     "foci_area_fraction": PropertyInfo(
         "intensity",
@@ -2114,10 +2115,11 @@ META_COLUMNS: dict[str, PropertyInfo] = {
     "foci_parameters": PropertyInfo(
         "meta",
         "The settings the foci columns of this row were measured with: r "
-        "foci_tophat_radius_px, s foci_sigma_px, t foci_threshold, such as "
-        "'r5 s1.5 t6'.",
+        "top-hat radius, s sigma, t foci_threshold, such as 'r5px s1.5px "
+        "t6', or 'r1.0625um s0.31875um t6 (r5px s1.5px)' for sizes in "
+        "micrometres, the pixels used in brackets.",
         None,
-        "spacr.measure._foci_parameters",
+        "spacr.measure._foci_options",
         "Written when profile_features names foci. Rows with different values "
         "are not merged or aggregated together.",
     ),

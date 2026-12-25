@@ -40,9 +40,10 @@ FEATURE_DEFINITION_REMOVED: dict[int, dict[str, str]] = {
         "cytoplasm_enclosed": "cell_enclosed"},
 }
 
-#: The column that names the values the foci family was measured with
-#: (``foci_tophat_radius_px``, ``foci_sigma_px``, ``foci_threshold``), as text
-#: such as ``r5 s1.5 t6``; written on every row that has foci columns.
+#: The column that names the values the foci family was measured with, as text:
+#: ``r5px s1.5px t6``, or ``r1.0625um s0.31875um t6 (r5px s1.5px)`` for sizes
+#: in micrometres, the pixels used in brackets; r the top-hat radius, s the
+#: sigma, t the threshold. Written on every row that has foci columns.
 FOCI_PARAMETERS_COLUMN = "foci_parameters"
 
 #: The definitions a run measures with unless its settings ask for older ones.
@@ -206,18 +207,20 @@ def _model_definitions_warning(name, model_definitions, held, features):
 def _require_one_foci_setting(sources):
     """Refuse to put foci measured with different settings together.
 
+    Sizes in micrometres are compared as given: images of two pixel sizes
+    measured with the same lengths may be put together.
+
     :param sources: ``{source name: foci_parameters values}``; None and NaN,
         rows without foci columns, are left out.
     :raises MixedFeatureDefinitionsError: naming the sources and their values.
     """
-    held = {str(name): sorted({str(v) for v in values
+    held = {str(name): sorted({str(v).split(" (")[0] for v in values
                                if v is not None and v == v})
             for name, values in sources.items()}
     if len({value for values in held.values() for value in values}) < 2:
         return
     raise MixedFeatureDefinitionsError(
         "The foci columns of these rows were measured with different "
-        "settings (r: foci_tophat_radius_px, s: foci_sigma_px, t: "
-        "foci_threshold): " + "; ".join(
+        "settings (r: top-hat radius, s: sigma, t: foci_threshold): " + "; ".join(
             f"{name}: {', '.join(values)}" for name, values in held.items() if values)
         + ". Measure them all with one set of values.")

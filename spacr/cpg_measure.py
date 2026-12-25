@@ -69,6 +69,7 @@ MEASURE_SETTING_KEYS = ("cpg_painting_frame_shift", "cpg_align_table",
                         "ops_ph_zernike", "ops_ph_profile_features",
                         "ops_ph_profile_optional_families", "ops_ph_granularity_subsample",
                         "ops_ph_granularity_prefilter", "ops_ph_feature_definitions",
+                        "pixel_size_um", "foci_tophat_radius_um", "foci_sigma_um",
                         "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold")
 
 _NO_RECORD = ("No recorded Align shift for site {site} of {plate} {well}; the painting "
@@ -330,7 +331,6 @@ def run_cpg_measure(settings: Mapping[str, Any],
         masks of another grid than its painting planes.
     """
     from .cpg_cropped import cpg_site_index, load_cpg_site
-    from .measure import _foci_options, _foci_parameters
     from .ops_engine import (_ph_foci_option, _ph_granularity_subsample,
                              _ph_profile_features)
     from .tabular import write_table
@@ -347,13 +347,15 @@ def run_cpg_measure(settings: Mapping[str, Any],
     index, pinned = built["index"], built["pinned"]
     channels = list(pinned["cpg_phenotype_channels"])
     names = painting_column_names(channels)
+    foci = _ph_foci_option(settings).get("foci") or {}
+    foci_text = foci.get("foci_parameters")
     options = {"texture": stamped["ops_ph_texture"],
                "funk_features": stamped["ops_ph_funk_features"],
                "zernike": stamped["ops_ph_zernike"],
                "profile_features": _ph_profile_features(settings),
                "granularity_subsample": _ph_granularity_subsample(settings),
                "granularity_prefilter": settings.get("ops_ph_granularity_prefilter"),
-               "foci": _ph_foci_option(settings).get("foci"),
+               "foci": {k: v for k, v in foci.items() if k != "foci_parameters"} or None,
                "feature_definitions": stamped["ops_ph_feature_definitions"]}
     wells = []
     for (plate, well, well_id), rows in index.groupby(["plate", "well", "well_id"], sort=True):
@@ -382,7 +384,7 @@ def run_cpg_measure(settings: Mapping[str, Any],
             table = measure_painting_site(painting, nuclei, cells, names, dy=found["dy"],
                                           dx=found["dx"], **options)
             if options["foci"]:
-                table["foci_parameters"] = _foci_parameters(_foci_options(options["foci"]))
+                table["foci_parameters"] = foci_text
             if options["feature_definitions"] > 1:
                 table["feature_definitions"] = np.int32(options["feature_definitions"])
             for column, value in (("site", site), ("well", well_id), ("plate", plate)):

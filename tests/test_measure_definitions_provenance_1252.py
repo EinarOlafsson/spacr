@@ -303,21 +303,24 @@ def test_foci_of_two_settings_are_told_apart_and_not_put_together(tmp_path):
     from spacr.multi_database import MergeRefused, read_merged
 
     paths, frames = [], []
-    for k, text in enumerate(("r5 s1.5 t6", "r3 s1.5 t6"), 1):
+    for k, text in enumerate(("r5px s1.5px t6", "r3px s1.5px t6"), 1):
         frames.append(_rows(2, plate=f"plate{k}").assign(
             cell_channel_0_foci_count=[1.0, 2.0], foci_parameters=text))
         paths.append(_database(tmp_path / str(k), frames[-1]))
-    with pytest.raises(MergeRefused, match="r3 s1.5 t6"):
+    with pytest.raises(MergeRefused, match="r3px s1.5px t6"):
         read_merged(paths, "cell")
-    with pytest.raises(D.MixedFeatureDefinitionsError, match="r3 s1.5 t6"):
+    with pytest.raises(D.MixedFeatureDefinitionsError, match="r3px s1.5px t6"):
         _read_and_merge_data(paths, ["cell"], nuclei_limit=None, pathogen_limit=None)
-    with pytest.raises(T.MergeError, match="r3 s1.5 t6"):
+    with pytest.raises(T.MergeError, match="r3px s1.5px t6"):
         T.aggregate_by_feature(pd.concat(frames, ignore_index=True), "plateID")
     assert len(T.aggregate_by_feature(frames[0], "plateID")) == 1
-    asked = {"ops_ph_profile_features": ["foci"]}
+    lengths = [f"r1.0625um s0.31875um t6 ({used})" for used in ("r5px s1.5px", "r3px s0.98px")]
+    D._require_one_foci_setting({"two magnifications": lengths})
+    asked = {"ops_ph_profile_features": ["foci"], "pixel_size_um": 0.2125}
     one = E._ph_measure_options(asked)
-    assert one["foci"] == {"foci_tophat_radius_px": 5, "foci_sigma_px": 1.5,
-                           "foci_threshold": 6.0}
+    assert one["foci"] == {
+        "foci_tophat_radius_px": 5, "foci_sigma_px": 1.5, "foci_threshold": 6.0,
+        "foci_parameters": "r1.0625um s0.31875um t6 (r5px s1.5px)"}
     assert "foci" not in E._ph_measure_options({"foci_threshold": 9})
     E._ph_options_marker(str(tmp_path), one)
     (tmp_path / "site-1.parquet").write_bytes(b"")

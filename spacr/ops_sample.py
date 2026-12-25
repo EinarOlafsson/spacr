@@ -692,15 +692,16 @@ def _measurement_settings(channels: int, texture: bool,
         summary of further objects (item 970).
     :param granularity_prefilter: ``ops_ph_granularity_prefilter``, the
         ``prefilter`` of :func:`spacr.measure.measure_granularity`.
-    :param foci: the ``foci_*`` settings that differ from their defaults,
-        or None.
+    :param foci: ``foci_tophat_radius_px``, ``foci_sigma_px`` and
+        ``foci_threshold``; a missing size is that of
+        :data:`spacr.measure.FOCI_PIXEL_DEFAULTS`.
     :param feature_definitions: ``ops_ph_feature_definitions``; None is the
         current definitions
         (:func:`spacr.measurement_schema._resolve_feature_definitions`).
     :returns: the settings :func:`spacr.measure._measure_field_objects`
         reads.
     """
-    from .measure import (_granularity_prefilter, _resolve_outside_rule,
+    from .measure import (FOCI_PIXEL_DEFAULTS, _granularity_prefilter, _resolve_outside_rule,
                           profile_feature_families)
     from .measurement_schema import _resolve_feature_definitions
     from .ops_settings import OPS_TO_MEASURE_KEYS
@@ -727,7 +728,7 @@ def _measurement_settings(channels: int, texture: bool,
         "calculate_correlation": "colocalisation" in families,
         "homogeneity_distances": [2, 4, 8],
         "distance_gaussian_sigma": 10, "spatial_measurements": False,
-        **dict(foci or {}),
+        **FOCI_PIXEL_DEFAULTS, **dict(foci or {}),
         "channels": list(range(channels)), "verbose": False,
         "summarize_organelles_by": "cell" if summarize else None,
         **{OPS_TO_MEASURE_KEYS[key]: value for key, value in ops.items()},
@@ -838,7 +839,7 @@ def measure_phenotype_field(nuclei: np.ndarray, cells: np.ndarray,
         ``'none'``.
     :param foci: a mapping with any of ``foci_tophat_radius_px``,
         ``foci_sigma_px`` and ``foci_threshold`` for the ``foci`` family
-        (:func:`spacr.measure.measure_foci`); None is their defaults.
+        (:func:`spacr.measure.measure_foci`); missing ones are 5, 1.5 and 6.
     :returns: one row per cell, keyed by ``label``, with ``nucleus_``,
         ``cell_`` and ``cytoplasm_`` columns and the nucleus centroid as
         ``centroid_row``/``centroid_col`` in field pixels.

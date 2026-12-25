@@ -7,12 +7,14 @@ read, flat-field corrected and registered as the run measured it
 measured. Nothing in the run is changed.
 
     python tools/measure_foci_of_objects.py RUN --objects cells.csv \
-        --out foci.csv --role nucleus --channel A594 --threshold 6
+        --out foci.csv --role nucleus --channel A594 --pixel-size-um 0.2125
 
 ``--out`` has one row per listed object, in the order of the list: its columns
 and ``channel``, ``role``, ``foci_count``, ``foci_area_fraction``,
 ``foci_contrast`` and ``foci_parameters``. The settings are those of
-``profile_features`` ``foci``; without an option the default applies. An object
+``profile_features`` ``foci``; without an option the default applies. Sizes are
+in micrometres and need the pixel size of the run: ``--pixel-size-um``, else
+the size the run records. A size given in pixels is used as it is. An object
 the run does not hold is an error that names it.
 """
 from __future__ import annotations
@@ -76,16 +78,22 @@ def measure(run: str, objects: pd.DataFrame, *, role: str, channel: str, foci,
         any further columns.
     :param role: ``nucleus``, ``cell`` or ``cytoplasm``.
     :param channel: a name of ``ops_ph_channels``.
-    :param foci: ``foci_*`` settings; missing ones take their defaults.
+    :param foci: ``foci_*`` settings and ``pixel_size_um``; missing ones take
+        their defaults, the pixel size that of the run.
     :param settings_file: a settings JSON of the run, or None for the store's.
     :raises SystemExit: for repeated objects, an unknown channel, a field that
         cannot be measured or an object the run does not hold.
     """
-    from spacr.measure import _foci_options, _foci_parameters
+    from spacr.measure import _foci_options
     from spacr.store_inf_repair import _measure
 
     folder, plate, settings = run_record(run, settings_file)
-    options = _foci_options(foci)
+    known = {**{k: settings.get(k) for k in ("pixel_size_um", "voxel_size_xy_um")},
+             "dst_root": folder, **{k: v for k, v in foci.items() if v is not None}}
+    try:
+        options = _foci_options(known)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     names = [str(c).strip().lower() for c in str(settings.get("ops_ph_channels")).strip(
         "[]").replace("'", "").split(",")]
     if channel.lower() not in names:
@@ -120,7 +128,7 @@ def measure(run: str, objects: pd.DataFrame, *, role: str, channel: str, foci,
     if len(absent):
         raise SystemExit("the run holds no such object: " + ", ".join(
             "/".join(str(v) for v in row) for row in absent[KEYS].head(10).to_numpy()))
-    return found.assign(channel=channel, role=role, foci_parameters=_foci_parameters(options))
+    return found.assign(channel=channel, role=role, foci_parameters=options["text"])
 
 
 def main(argv=None) -> int:
@@ -132,13 +140,20 @@ def main(argv=None) -> int:
     parser.add_argument("--channel", required=True, help="a channel of ops_ph_channels")
     parser.add_argument("--settings", help="a settings JSON of the run, instead of the store's")
     parser.add_argument("--role", default="nucleus", choices=("nucleus", "cell", "cytoplasm"))
-    parser.add_argument("--tophat-radius-px", type=int, help="foci_tophat_radius_px, default 5")
-    parser.add_argument("--sigma-px", type=float, help="foci_sigma_px, default 1.5")
+    parser.add_argument("--pixel-size-um", type=float, help="micrometres per pixel of the run")
+    parser.add_argument("--tophat-radius-um", type=float,
+                        help="foci_tophat_radius_um, default 1.0625")
+    parser.add_argument("--sigma-um", type=float, help="foci_sigma_um, default 0.31875")
+    parser.add_argument("--tophat-radius-px", type=int, help="the radius in pixels instead")
+    parser.add_argument("--sigma-px", type=float, help="the sigma in pixels instead")
     parser.add_argument("--threshold", type=float, help="foci_threshold, default 6")
     args = parser.parse_args(argv)
     table = measure(args.run, pd.read_csv(args.objects), role=args.role, channel=args.channel,
                     settings_file=args.settings,
-                    foci={"foci_tophat_radius_px": args.tophat_radius_px,
+                    foci={"pixel_size_um": args.pixel_size_um,
+                          "foci_tophat_radius_um": args.tophat_radius_um,
+                          "foci_sigma_um": args.sigma_um,
+                          "foci_tophat_radius_px": args.tophat_radius_px,
                           "foci_sigma_px": args.sigma_px, "foci_threshold": args.threshold})
     table.to_csv(args.out, index=False)
     print(f"{len(table)} objects, {table['foci_parameters'].iloc[0]}: {args.out}")

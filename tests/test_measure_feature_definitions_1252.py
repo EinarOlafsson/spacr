@@ -485,7 +485,8 @@ def test_foci_are_measured_only_when_named_and_alike_in_both_paths():
         assert "foci" not in M.profile_feature_families(keyword, True)
     nuclei, cells, image = _field()
     ops = measure_phenotype_field(nuclei, cells, image, NAMES, profile_features=["foci"])
-    classic = _classic(nuclei, cells, image.astype(np.float32), profile_features=["foci"])
+    classic = _classic(nuclei, cells, image.astype(np.float32), profile_features=["foci"],
+                       **M.FOCI_PIXEL_DEFAULTS)
     for role, table in classic.items():
         columns = [f"{role}_{name}_foci_{stat}" for name in NAMES
                    for stat in ("count", "area_fraction", "contrast")]
@@ -511,31 +512,52 @@ def test_new_runs_have_no_skeleton_columns_unless_the_block_is_named():
     assert "cytoskeleton" not in M.profile_feature_families("all", True)
 
 
-def test_the_foci_settings_change_the_measurement_and_name_the_table():
-    """Each setting acts in both paths alike; the default values are 5, 1.5 and 6; the text tells tables apart."""
-    from spacr.ops_settings import FOCI_DEFAULTS, ops_defaults
-    from spacr.settings import get_measure_crop_settings
-
-    assert FOCI_DEFAULTS == {"foci_tophat_radius_px": 5, "foci_sigma_px": 1.5,
-                             "foci_threshold": 6.0}
-    for defaults in (get_measure_crop_settings({}), ops_defaults({})):
-        assert {key: defaults[key] for key in FOCI_DEFAULTS} == FOCI_DEFAULTS
+def test_the_foci_settings_act_alike_in_both_paths():
+    """Each size and the threshold change the foci, and Measure and OPS give the same values."""
     nuclei, cells, image = _field()
     columns = [f"cell_actin_foci_{stat}" for stat in ("count", "area_fraction", "contrast")]
-    first = None
+    pixels, first = dict(M.FOCI_PIXEL_DEFAULTS), None
     for changed in ({}, {"foci_tophat_radius_px": 3}, {"foci_sigma_px": 2.5},
                     {"foci_threshold": 3.0}):
         ops = measure_phenotype_field(nuclei, cells, image, NAMES,
                                       profile_features=["foci"], foci=changed)[columns]
-        classic = _classic(nuclei, cells, image.astype(np.float32),
-                           profile_features=["foci"], **changed)["cell"][columns]
+        classic = _classic(nuclei, cells, image.astype(np.float32), profile_features=["foci"],
+                           **{**pixels, **changed})["cell"][columns]
         np.testing.assert_array_equal(ops, classic)
         if first is None:
             first = ops
+            np.testing.assert_array_equal(ops, _classic(
+                nuclei, cells, image.astype(np.float32), profile_features=["foci"],
+                pixel_size_um=0.2125)["cell"][columns])
         else:
             assert not np.array_equal(ops, first), changed
-    assert M._foci_parameters(M._foci_options()) == "r5 s1.5 t6"
-    assert M._foci_parameters(M._foci_options({"foci_threshold": 4.5})) == "r5 s1.5 t4.5"
+
+
+def test_foci_sizes_are_lengths_turned_into_pixels_with_the_pixel_size(tmp_path):
+    """The default lengths are 5 and 1.5 pixels of 0.2125 um; a size in pixels wins; the text names both."""
+    from spacr.image_store import _stack_writer
+    from spacr.ops_settings import FOCI_DEFAULTS, ops_defaults
+    from spacr.settings import get_measure_crop_settings
+
+    for defaults in (get_measure_crop_settings({}), ops_defaults({})):
+        assert {key: defaults[key] for key in FOCI_DEFAULTS} == FOCI_DEFAULTS
+        got = M._foci_options({**defaults, "pixel_size_um": 0.2125})
+        assert (got["radius"], got["sigma"], got["threshold"]) == (5, 1.5, 6.0)
+        assert got["text"] == "r1.0625um s0.31875um t6 (r5px s1.5px)"
+    half = M._foci_options({"voxel_size_xy_um": 0.10625})
+    assert (half["radius"], half["sigma"]) == (10, 3.0)
+    old = M._foci_options({"foci_tophat_radius_px": 5, "foci_sigma_px": 1.5,
+                           "pixel_size_um": 0.1})
+    assert (old["radius"], old["sigma"], old["text"]) == (5, 1.5, "r5px s1.5px t6")
+    _stack_writer(str(tmp_path), "p1", pixel_size_um=0.425)
+    assert M._run_pixel_size({"dst_root": str(tmp_path)}) == 0.425
+    assert M._run_pixel_size({"dst_root": str(tmp_path / "other")}) is None
+
+
+def test_a_length_without_a_pixel_size_is_refused():
+    """The error names the setting that gives the pixel size and the one in pixels."""
+    with pytest.raises(ValueError, match="pixel_size_um.*foci_tophat_radius_px"):
+        M._foci_options({})
 
 
 @pytest.mark.parametrize("key,value", [
@@ -544,4 +566,4 @@ def test_the_foci_settings_change_the_measurement_and_name_the_table():
 def test_a_foci_setting_that_cannot_be_used_is_refused(key, value):
     """The error names the setting."""
     with pytest.raises(ValueError, match=key):
-        M._foci_options({key: value})
+        M._foci_options({**M.FOCI_PIXEL_DEFAULTS, key: value})

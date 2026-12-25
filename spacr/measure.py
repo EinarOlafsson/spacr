@@ -3959,7 +3959,8 @@ def _intensity_measurements(
                 'profile_granularity_prefilter'),
             outside_rule=_resolve_outside_rule(
                 settings.get('profile_outside_rule')),
-            definitions=definitions, foci=_foci_options(settings))
+            definitions=definitions,
+            foci=_foci_options(settings) if 'foci' in families else None)
     elif families:
         print("3-D mask: skipping the profiling families "
               f"({', '.join(families)}); they are defined for 2-D fields.")
@@ -7984,39 +7985,99 @@ def measure_colocalisation_extra(labels, image, bins=PROFILE_MI_BINS,
     return pd.DataFrame(out)
 
 
-def _foci_options(settings=None):
-    """The checked foci settings: ``radius``, ``sigma`` and ``threshold`` (item 1252).
+#: The sizes of :func:`measure_foci` in pixels where a caller gives none.
+FOCI_PIXEL_DEFAULTS = {'foci_tophat_radius_px': 5, 'foci_sigma_px': 1.5}
 
-    :param settings: read for ``foci_tophat_radius_px``, ``foci_sigma_px`` and
-        ``foci_threshold``; a missing or None value is the default of
+
+def _run_pixel_size(settings):
+    """The micrometres per pixel of a run's images, or None when unknown.
+
+    :param settings: read for ``pixel_size_um``, then ``voxel_size_xy_um``
+        (Measure), then the size recorded in the ``fov.ome.zarr`` of the run
+        folder (``dst_root``, OPS) or of the project (``src``, Measure).
+        A size that differs between y and x is unknown.
+    """
+    from .image_store import _pixel_size_map, _stored_pixel_size
+    from .ops_field_store import plate_store_path
+
+    for key in ('pixel_size_um', 'voxel_size_xy_um'):
+        size = _pixel_size_map(settings.get(key))
+        if size:
+            break
+    else:
+        size = {}
+        folder = settings.get('dst_root')
+        if not folder and isinstance(settings.get('src'), str):
+            folder = _layout_project(settings['src'])
+        if folder:
+            size = _stored_pixel_size(plate_store_path(str(folder)))
+    if not size or not np.isclose(size.get('y', 0), size.get('x', 0)):
+        return None
+    return float(size['x'])
+
+
+def _foci_options(settings=None):
+    """The foci settings in pixels, checked (item 1252).
+
+    :param settings: ``foci_tophat_radius_px`` and ``foci_sigma_px`` are used
+        when set; otherwise ``foci_tophat_radius_um`` and ``foci_sigma_um``
+        over the pixel size (:func:`_run_pixel_size`), the radius rounded to
+        whole pixels, at least 1. ``foci_threshold`` has no unit. A missing or
+        None value is the default of
         :data:`spacr.ops_settings.FOCI_DEFAULTS`.
-    :raises ValueError: for a radius that is no whole number of at least 1
-        pixel, or a sigma or threshold that is not a positive number.
+    :returns: ``radius`` and ``sigma`` in pixels, ``threshold`` and ``text``,
+        the ``foci_parameters`` of the table.
+    :raises ValueError: for a value that is not a positive number, a radius
+        in pixels that is not whole, or a length in micrometres without a
+        known pixel size.
     """
     from .ops_settings import FOCI_DEFAULTS
 
-    chosen = {}
-    for key, name in (('foci_tophat_radius_px', 'radius'),
-                      ('foci_sigma_px', 'sigma'), ('foci_threshold', 'threshold')):
-        value = (settings or {}).get(key)
-        value = FOCI_DEFAULTS[key] if value is None else value
+    settings = settings or {}
+
+    def positive(key, value, whole=False):
+        """``value`` as a positive number, or an error that names ``key``."""
         try:
             number = float(value)
         except (TypeError, ValueError):
             number = np.nan
-        whole = name == 'radius'
         if not (np.isfinite(number) and number > 0) or (whole and number % 1):
             raise ValueError(f"{key} must be a positive "
                              f"{'whole number of pixels' if whole else 'number'}; "
                              f"got {value!r}")
-        chosen[name] = int(number) if whole else number
+        return number
+
+    chosen, asked, used = {}, [], []
+    pixel = None
+    for name, letter in (('tophat_radius', 'r'), ('sigma', 's')):
+        whole = name == 'tophat_radius'
+        given = settings.get(f'foci_{name}_px')
+        if given is not None:
+            size = positive(f'foci_{name}_px', given, whole)
+            asked.append(f'{letter}{size:g}px')
+        else:
+            key = f'foci_{name}_um'
+            length = settings.get(key)
+            length = positive(key, FOCI_DEFAULTS[key] if length is None else length)
+            pixel = pixel or _run_pixel_size(settings)
+            if pixel is None:
+                raise ValueError(
+                    f"{key} is a length in micrometres and the pixel size of "
+                    f"the images is not known. Set pixel_size_um to the "
+                    f"micrometres per pixel, or give the size in pixels with "
+                    f"foci_{name}_px.")
+            size = round(length / pixel, 6)
+            if whole:
+                size = max(1, int(np.floor(size + 0.5)))
+            asked.append(f'{letter}{length:g}um')
+            used.append(f'{letter}{size:g}px')
+        chosen['radius' if whole else 'sigma'] = int(size) if whole else float(size)
+    chosen['threshold'] = positive('foci_threshold', (
+        FOCI_DEFAULTS['foci_threshold'] if settings.get('foci_threshold') is None
+        else settings['foci_threshold']))
+    chosen['text'] = ' '.join([*asked, f"t{chosen['threshold']:g}"]) + (
+        f" ({' '.join(used)})" if used else '')
     return chosen
-
-
-def _foci_parameters(options):
-    """The ``foci_parameters`` text of a table: ``r<radius> s<sigma> t<threshold>``."""
-    return (f"r{options['radius']} s{options['sigma']:g} "
-            f"t{options['threshold']:g}")
 
 
 def measure_foci(labels, image, *, tophat_radius_px=None, sigma_px=None,
@@ -8044,13 +8105,16 @@ def measure_foci(labels, image, *, tophat_radius_px=None, sigma_px=None,
     object's median response by ``threshold`` times 1.4826 times its median
     absolute deviation (1.2533 times the mean absolute deviation where that
     is 0). The threshold follows the object's own noise, so the count does
-    not depend on exposure or offset. Radius and sigma are in pixels: another
-    magnification needs other values.
+    not depend on exposure or offset. Radius and sigma are in pixels here:
+    another magnification needs other values. Measure and OPS take them in
+    micrometres (``foci_tophat_radius_um``, ``foci_sigma_um``).
     """
     labels, image, _present = _profile_inputs(labels, image)
+    given = {'foci_tophat_radius_px': tophat_radius_px,
+             'foci_sigma_px': sigma_px, 'foci_threshold': threshold}
     return _foci_frames([labels], image, _foci_options({
-        'foci_tophat_radius_px': tophat_radius_px, 'foci_sigma_px': sigma_px,
-        'foci_threshold': threshold}))[0]
+        **FOCI_PIXEL_DEFAULTS,
+        **{key: value for key, value in given.items() if value is not None}}))[0]
 
 
 def _foci_channel(c, *, image, index, footprint, sigma, threshold):
@@ -8106,12 +8170,13 @@ def _foci_frames(masks, image, options=None):
 
     :param masks: 2-D label masks over ``image`` (validated by the caller).
     :param image: ``(H, W, C)`` float intensities.
-    :param options: :func:`_foci_options`; None is the defaults.
+    :param options: :func:`_foci_options`; None is
+        :data:`FOCI_PIXEL_DEFAULTS` and the default threshold.
     :returns: one frame per mask, as :func:`measure_foci`.
     """
     from skimage.morphology import disk
 
-    options = options or _foci_options()
+    options = options or _foci_options(FOCI_PIXEL_DEFAULTS)
     index = _mask_index(masks)
     outs = [{'label': present} for _f, _i, _s, present, _c in index]
     filtered = partial(_foci_channel, image=image, index=index,
@@ -17507,8 +17572,8 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             if not volumetric and 'foci' in profile_feature_families(
                     settings.get('profile_features'),
                     settings.get('profile_optional_families')):
-                field_stamp = {**units_stamp, 'foci_parameters': _foci_parameters(
-                    _foci_options(settings))}
+                field_stamp = {**units_stamp, 'foci_parameters': _foci_options(
+                    settings)['text']}
             if settings.get('measure_gpu', False):
                 field_stamp = {**field_stamp,
                                'compute_path': measured['compute_path']}
@@ -19376,6 +19441,8 @@ def measure_crop(settings):
                     return
 
                 _measurement_channel_names(settings)
+                if 'foci' in profile_feature_families(settings.get('profile_features')):
+                    _foci_options(settings)
                 if (settings.get('zernike') is True
                         and not settings.get('measure_gpu', False)):
                     _load_zernike_moments()
