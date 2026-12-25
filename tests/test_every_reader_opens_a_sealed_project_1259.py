@@ -23,7 +23,7 @@ from tests import test_a_rerun_trusts_nothing_a_killed_run_left as mask_run
 from tests import test_ops_phenotype_run_v2 as ops_run
 from tests import test_project_layout_v2_ops as ops_layout
 from tests import test_v2_classic_mask_measure_writes_no_npy as classic_run
-from tests.test_store_seal import _build
+from tests.test_store_seal import _build, _frame
 
 yokogawa = classic_run.plate
 fake_cellpose = classic_run.fake_cellpose
@@ -90,7 +90,10 @@ def test_every_reader_opens_the_project_without_and_with_labels(project, tmp_pat
 
 def _declared(tmp_path, order):
     root = str(tmp_path / order)
-    _build(root)
+    for number, well in enumerate(("A1", "B2", "A10")):
+        store.write_table(root, "cells", _frame(number, wells_offset=100 * number),
+                          plate="p1", well=well)
+    store.register(root)
     if order == "seal_first":
         store_seal.seal(root)
     store.ensure_columns(root, "cells", {"annotate": "INTEGER"})
@@ -150,8 +153,6 @@ def test_the_labelled_copy_of_a_crop_table_is_never_stored(tmp_path, sealed):
 def test_an_open_sql_session_reads_on_after_another_run_wrote_the_store(tmp_path):
     """A sealed table rewritten and sealed again between two statements of one connection."""
     from spacr import measurement_store as ms
-    from tests.test_store_seal import _frame
-
     root = str(tmp_path / "measurements")
     _build(root)
     store_seal.seal(root)
@@ -193,8 +194,6 @@ def test_a_writer_waits_for_a_reader_on_another_thread(tmp_path):
     """A read of a sealed store in progress no longer stops a write in the same process."""
     import threading
     import time
-
-    from tests.test_store_seal import _frame
 
     root = str(tmp_path / "measurements")
     _build(root)
