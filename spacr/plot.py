@@ -7701,6 +7701,29 @@ class spacrGraph:
             self.df[self.grouping_column] == group, column])
             for group in unique_groups}
 
+    def _matched_pairs(self, column, unique_groups):
+        """Two groups' values matched by plate or well, or ``None``.
+
+        ``None`` when no plate or well occurs in both groups, so that the
+        rows carry no pairing of their own.
+        """
+        key = {'plate': 'plateID', 'well': 'prc'}.get(self.representation)
+        if key is None or key == self.grouping_column:
+            return None
+        sides = [self.df.loc[self.df[self.grouping_column] == group,
+                             [key, column]].set_index(key)[column]
+                 for group in unique_groups]
+        both = pd.concat(sides, axis=1, join='inner', keys=range(len(sides)))
+        both = both[np.isfinite(both.to_numpy(dtype=float)).all(axis=1)]
+        if both.empty:
+            return None
+        lost = sum(len(side) for side in sides) - both.size
+        if lost:
+            print(f"paired test on {column}: {lost} value(s) have no partner "
+                  f"with the same {key} and are left out.")
+        return {group: both[index].to_numpy(dtype=float)
+                for index, group in enumerate(unique_groups)}
+
     def perform_normality_tests(self):
         """Evaluate normality for each requested column and group.
 
@@ -7841,6 +7864,8 @@ class spacrGraph:
             refusal = None
 
             if self.paired and len(arrays) == 2:
+                groups = self._matched_pairs(column, unique_groups) or groups
+                arrays = list(groups.values())
                 first, second = arrays
                 if first.size != second.size:
                     refusal = (f'paired groups of {first.size} and '
