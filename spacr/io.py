@@ -10299,6 +10299,10 @@ def generate_training_dataset(settings):
         - ``test_split``: fraction of each class routed to ``test/``.
         - ``cv_group_by``: acquisition identity kept intact across the
           train/test boundary. Default ``'well'``.
+        - ``holdout_plate``: plate, or list of plates, that forms ``test/``
+          alone; ``test_split`` is not used then. Default None.
+        - ``classes``: the definitions of the Classes editor. A class defined
+          by a column and a value gives its name to its folder.
         - ``path_string`` (legacy alias ``png_type``): substring a crop path
           must contain. Default ``'cell_png'``.
         - ``crop_source``: ``'ome-zarr'``, ``'auto'``, ``'png'`` or ``'merged'``, as above.
@@ -10757,8 +10761,7 @@ def generate_training_dataset(settings):
     final_names = class_names or [f"class_{i}" for i in range(len(class_path_list))]
     print(f"class_path_list: {len(class_path_list)} classes")
 
-    train_class_dir, test_class_dir = generate_dataset_from_lists(
-        dst_final,
+    split = dict(
         class_data=class_path_list,
         classes=final_names,
         test_split=settings['test_split'],
@@ -10766,6 +10769,11 @@ def generate_training_dataset(settings):
         random_seed=settings.get('random_seed', 42),
         group_by=settings.get('cv_group_by', 'well'),
     )
+    if settings.get('holdout_plate'):
+        train_class_dir, test_class_dir = _write_split_dataset(
+            dst_final, **split, holdout_plate=settings['holdout_plate'])
+    else:
+        train_class_dir, test_class_dir = generate_dataset_from_lists(dst_final, **split)
 
     from .classify_classes import _record_generated_folder_names
     _record_generated_folder_names(settings, final_names)
@@ -11025,6 +11033,21 @@ def _write_class_item(item, dst_dir, *, canonicalize=False, db_path=None, taken=
     return out
 
 
+def _held_out_plates(holdout_plate):
+    """The plates of ``holdout_plate`` as crop file names write them.
+
+    :param holdout_plate: a plate name, a list of names, or a blank value.
+    :returns: a set of names, empty for a blank value.
+    """
+    from .schema import escape_filename_component
+
+    if not holdout_plate:
+        return set()
+    named = [holdout_plate] if isinstance(holdout_plate, str) else list(holdout_plate)
+    plates = {str(name).strip() for name in named if str(name).strip()}
+    return plates | {escape_filename_component(name) for name in plates}
+
+
 def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
                                 db_path=None, random_seed=42,
                                 group_by='well'):
@@ -11059,6 +11082,17 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
         per-object choice; legacy ``none`` aliases it.
     :returns: ``(train_dir, test_dir)`` tuple of the top-level split paths.
     :raises ValueError: if ``len(class_data) != len(classes)``.
+    """
+    return _write_split_dataset(dst, class_data, classes, test_split=test_split, db_path=db_path,
+                                random_seed=random_seed, group_by=group_by)
+
+
+def _write_split_dataset(dst, class_data, classes, *, test_split, db_path, random_seed, group_by,
+                         holdout_plate=None):
+    """:func:`generate_dataset_from_lists`, with named plates as the whole test split.
+
+    :param holdout_plate: the plates that make ``test/``; ``test_split`` is
+        not used then. None splits by ``test_split``.
     """
     from .utils import print_progress
     if len(class_data) != len(classes):
@@ -11105,12 +11139,13 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
                 item.name if isinstance(item, LazyCropPNG) else str(item)
                 for item in flat_items
             ]
+            held = _held_out_plates(holdout_plate)
             level, flat_groups = split_group_values(
-                group_by=group_by, paths=names,
+                group_by='plate' if held else group_by, paths=names,
                 table='generated training dataset')
             train_indices, test_indices, split_report = grouped_split(
                 flat_groups, flat_labels, test_split, seed=random_seed,
-                group_by=level,
+                group_by=level, hold_out_groups=sorted(held) or None,
             )
             train_index_set = set(map(int, train_indices))
             test_index_set = set(map(int, test_indices))
