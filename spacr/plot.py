@@ -6934,6 +6934,19 @@ def _style_standalone_grouped(figure, axis, df, grouped_data, *, grouping_column
     figure._spacr_caption=caption
 
 
+def _rows_in_order(df, grouping_column, order):
+    """The rows whose group ``order`` names, with a printed count of the rest."""
+    if not order:
+        return df
+    named = df[grouping_column].isin(list(order))
+    if not named.all():
+        print(f"{int((~named).sum())} of {len(df)} rows belong to a "
+              f"{grouping_column!r} group that the order does not name; they "
+              f"are neither drawn nor tested.")
+        df = df[named].copy()
+    return df
+
+
 def create_grouped_plot(df, grouping_column, data_column, graph_type='jitter_box', summary_func='mean', order=None, colors=None, output_dir='./output', save=False, y_lim=None, error_bar_type='std'):
     """Plot grouped observations and run assumption-aware comparisons.
 
@@ -6999,6 +7012,7 @@ def create_grouped_plot(df, grouping_column, data_column, graph_type='jitter_box
         os.makedirs(output_dir, exist_ok=True)
 
     if order:
+        df = _rows_in_order(df, grouping_column, order)
         df[grouping_column] = pd.Categorical(df[grouping_column], categories=order, ordered=True)
     else:
         df[grouping_column] = pd.Categorical(df[grouping_column], categories=sorted(df[grouping_column].unique()), ordered=True)
@@ -7611,6 +7625,7 @@ class spacrGraph:
             ``'well'`` or ``'plate'``.
         """
         df = self.df.dropna(subset=[self.grouping_column] + self.data_column).copy()
+        df = _rows_in_order(df, self.grouping_column, self.order)
 
         if self.representation == 'object':
             group_cols = None
