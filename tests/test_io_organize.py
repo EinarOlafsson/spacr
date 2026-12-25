@@ -139,7 +139,7 @@ def test_rename_and_organize_writes_one_stack_per_field_and_time(
          ["A file with the same name already exists"]),
         ("no usable MIP writes nothing",
          {_cv(chan="01"): 9}, None, {},
-         {"loader": lambda paths: {key: [] for key in paths}}, None, 0,
+         {"loader": lambda path, **_kwargs: ([], None)}, None, 0,
          [_cv(chan="01")], None,
          ["is missing channel 1",
           "No valid channels to merge for file plate1_A01_1_1.tif"]),
@@ -158,7 +158,7 @@ def test_rename_and_organize_writes_one_stack_per_field_and_time(
                     if key == "remove":
                         m.setattr(os, "remove", double)
                     elif key == "loader":
-                        m.setattr(IO, "load_images_from_paths", double)
+                        m.setattr(IO, "_read_raw_planes", double)
                     else:
                         seen = []
                         stack_dir = os.path.abspath(str(src / "stack"))

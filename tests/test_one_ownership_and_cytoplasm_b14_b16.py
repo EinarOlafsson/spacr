@@ -197,7 +197,9 @@ def test_majority_parent_breaks_an_exact_tie_to_the_lowest_label():
     # 1024: pair_nuclei_with_cells delegates to _pair_nuclei_with_cells,
     # which also carries the alpha pairing options.
     ("ops_sample.py", "_pair_nuclei_with_cells", "_assign_nuclei_to_cells"),
-    ("ops_sample.py", "_pair_nuclei_with_cells", "_best_parent"),
+    ("ops_sample.py", "_pair_nuclei_with_cells", "_cell_nuclei"),
+    ("measure.py", "_apply_extra_nuclei", "_cell_nuclei"),
+    ("measure.py", "_cell_nuclei", "_best_parent"),
     # 1024: the small-piece merge of the large-site preset (921/965) runs
     # in the shared pairing, called without cells.
     ("ops_large_sites.py", "_pair_before_cells", "_assign_nuclei_to_cells"),
