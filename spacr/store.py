@@ -27,6 +27,7 @@ import math
 import os
 import re
 import sys
+import threading as _threading
 import time
 import urllib.parse
 import uuid
@@ -311,7 +312,8 @@ _DATA_KINDS = ("parquet", _SEALED)
 
 
 def _attach_read_only(conn, catalog: str, alias: str, wait: float = 120.0) -> None:
-    """ATTACH ``catalog`` read-only as ``alias``, retrying while a writer holds it."""
+    """ATTACH ``catalog`` read-only as ``alias``, retrying while a writer
+    holds it or a detach of ``alias`` is not yet visible to ``conn``."""
     deadline = time.monotonic() + wait
     delay = 0.02
     while True:
@@ -319,7 +321,9 @@ def _attach_read_only(conn, catalog: str, alias: str, wait: float = 120.0) -> No
             conn.execute(f"ATTACH {_literal(catalog)} AS {_ident(alias)} (READ_ONLY)")
             return
         except Exception as error:
-            if not _lock_conflict(error) or time.monotonic() > deadline:
+            waiting = _lock_conflict(error) or (
+                f'name "{alias}" already exists' in str(error))
+            if not waiting or time.monotonic() > deadline:
                 raise
             time.sleep(delay)
             delay = min(delay * 2, 0.5)
@@ -3468,6 +3472,8 @@ def _gone_path(error: BaseException) -> Optional[str]:
     """The missing file a failed read names; ``""`` when it names none.
 
     None when ``error`` is not a missing file, so the read does not retry.
+    A sealed table that another run unsealed, or sealed again with other
+    columns, since the views were made counts as one that is gone.
     """
     if isinstance(error, _PartGone):
         return error.path
@@ -3476,6 +3482,9 @@ def _gone_path(error: BaseException) -> Optional[str]:
     duckdb = sys.modules.get("duckdb")
     if duckdb is not None and "spacr_sealed__" in str(error) and (
             "does not exist" in str(error)):
+        return ""
+    if duckdb is not None and isinstance(error, duckdb.BinderException) and (
+            "Contents of view were altered" in str(error)):
         return ""
     if duckdb is not None and isinstance(error, duckdb.IOException):
         text = str(error)
@@ -3653,6 +3662,60 @@ def _tolerant_iter(method):
     return read
 
 
+class _SealedHold:
+    """The one attachment of a sealed catalog in a store's DuckDB database.
+
+    A store and its forks are cursors of one database, in which a name can be
+    attached once. The first read attaches the catalog, the reads that start
+    meanwhile, on any thread, count themselves in, and the last one detaches it.
+    A detach DuckDB refuses leaves the catalog attached for the next read,
+    whose end tries again.
+
+    :param catalog: the ``spacr.duckdb`` file.
+    """
+
+    def __init__(self, catalog: str):
+        """A hold nothing uses yet."""
+        self.catalog = catalog
+        self.lock = _threading.Lock()
+        self.readers = 0
+        self.cursor = None
+
+    def enter(self, duck) -> None:
+        """Count one read in; attach the catalog when it is the first.
+
+        :param duck: a cursor of the store's database.
+        """
+        from .store_seal import ATTACHED
+
+        with self.lock:
+            if self.cursor is None:
+                cursor = duck.cursor()
+                try:
+                    _attach_read_only(cursor, self.catalog, ATTACHED)
+                except BaseException:
+                    cursor.close()
+                    raise
+                self.cursor = cursor
+            self.readers += 1
+
+    def leave(self) -> None:
+        """Count one read out; detach the catalog when it was the last."""
+        from .store_seal import ATTACHED
+
+        with self.lock:
+            self.readers -= 1
+            if self.readers or self.cursor is None:
+                return
+            try:
+                self.cursor.execute(f"DETACH {_ident(ATTACHED)}")
+            except Exception as error:
+                _log.debug("store %s: detach: %s", self.catalog, error)
+                return
+            self.cursor.close()
+            self.cursor = None
+
+
 class Store:
     """An open spaCR store, or an older SQLite project, made by :func:`open`.
 
@@ -3729,6 +3792,8 @@ class Store:
             self._attach_legacy()
             return self
         _check_version(self.project)
+        found = _stat(catalog) or {}
+        self._catalog_stamp = (found.get("bytes"), found.get("mtime_ns"))
         self._conn = _connect(threads=self.threads)
         source = _connect(catalog, read_only=True)
         try:
@@ -3763,6 +3828,7 @@ class Store:
         self._views = sorted({f["table_name"] for f in self._files
                               if f["kind"] in _DATA_KINDS})
         self._sealed = {f["table_name"] for f in self._files if f["kind"] == _SEALED}
+        self._sealed_hold = _SealedHold(os.path.join(self.project, CATALOG))
         self._described = {}
         self._parts = {}
         self._alias_tables = set()
@@ -3985,6 +4051,11 @@ class Store:
         state = _edit_signature(self.project) + tuple(self._active)
         if state == self._edit_state:
             return self._labeled
+        with self._sealed_read():
+            return self._make_labels(state)
+
+    def _make_labels(self, state: tuple) -> Dict[str, str]:
+        """Create the edit views of :meth:`_labels` for the edit log at ``state``."""
         _edit_views(self._conn, self.project)
         for name, files in _bookkeeping_files(self.project).items():
             if name in self._views:
@@ -4388,8 +4459,15 @@ class Store:
         return _check_files(self.project, self._files, full=full)
 
     def _snapshot(self) -> tuple:
-        """The registered files and hashes: one catalog generation (item 1101)."""
-        return tuple(sorted((f["path"], f.get("sha256")) for f in self._files))
+        """The registered files and hashes: one catalog generation (item 1101).
+
+        The record of a sealed table names its wells, not its content, so
+        the size and time of the catalog count too when a table is sealed.
+        """
+        stamp = (("", repr(self._catalog_stamp)),) if getattr(
+            self, "_sealed", None) else ()
+        return stamp + tuple(sorted(
+            (f["path"], f.get("sha256") or "") for f in self._files))
 
     def _build(self, names) -> None:
         """Create the DuckDB views of the tables a read names, on first use.
@@ -4464,26 +4542,19 @@ class Store:
         A store whose tables are sealed (:mod:`spacr.store_seal`) keeps their
         rows in the catalog. The catalog is attached when the outermost read
         starts and detached when it ends, so a reader between reads holds no
-        lock and a writer is never kept waiting by an open reader.
+        lock and a writer is never kept waiting by an open reader. The hold
+        (:class:`_SealedHold`) is shared by every :func:`fork` of the store,
+        which read the same DuckDB database from other threads.
         """
         if not getattr(self, "_sealed", None) or self._duck is None:
             yield
             return
-        from .store_seal import ATTACHED
-
-        self._attached = getattr(self, "_attached", 0) + 1
+        hold = self._sealed_hold
+        hold.enter(self._duck)
         try:
-            if self._attached == 1:
-                _attach_read_only(self._duck, os.path.join(self.project, CATALOG),
-                                  ATTACHED)
             yield
         finally:
-            self._attached -= 1
-            if self._attached == 0:
-                try:
-                    self._duck.execute(f"DETACH {_ident(ATTACHED)}")
-                except Exception:
-                    pass
+            hold.leave()
 
     def _build_all(self) -> None:
         """Create every view now, for a caller that reads the DuckDB connection itself.
@@ -4584,9 +4655,10 @@ class Store:
     def _columns(self, table: str) -> List[str]:
         """The columns of ``table``, read once."""
         if table not in self._described:
-            self._build([table])
-            self._described[table] = [row[0] for row in self._conn.execute(
-                f"DESCRIBE SELECT * FROM {_ident(table)}").fetchall()]
+            with self._sealed_read():
+                self._build([table])
+                self._described[table] = [row[0] for row in self._conn.execute(
+                    f"DESCRIBE SELECT * FROM {_ident(table)}").fetchall()]
         return self._described[table]
 
     def _wanted(self, table: str, source: str, features) -> List[str]:
@@ -4827,6 +4899,33 @@ class Store:
         self._require_labels_fit(statement)
         result = _upcast_half(_arrow_of(self._conn, statement, params))
         return result if as_ == "arrow" else _exact_pandas(result)
+
+    @_tolerant
+    def _arrow(self, statement: str, params=None, *, table: str):
+        """The Arrow result of a SELECT on the views of ``table``, half floats widened.
+
+        Every helper outside this class that runs its own SQL reads through
+        here or :meth:`_arrow_batches`: they build the view, hold a sealed
+        catalog attached and read again when a part was replaced.
+
+        :param statement: the SQL.
+        :param params: its ``?`` parameters.
+        :param table: the table or labelled view the SQL reads.
+        """
+        return _upcast_half(_arrow_of(self._conn, statement, params))
+
+    @_tolerant
+    def _fetched(self, statement: str, params=None, *, table: str) -> List[tuple]:
+        """:meth:`_arrow` as tuples of DuckDB's own Python values."""
+        return self._conn.execute(statement, params).fetchall()
+
+    @_tolerant_iter
+    def _arrow_batches(self, statement: str, params=None, *, table: str,
+                       rows: int) -> Iterator[Any]:
+        """:meth:`_arrow` as Arrow tables of at most ``rows`` rows."""
+        pa = _require("pyarrow")
+        for batch in _reader_of(self._conn, statement, params, int(rows)):
+            yield _upcast_half(pa.Table.from_batches([batch]))
 
     @_tolerant_iter
     def batches(self, where=None, *, table: str = "cells", features=None,
@@ -6880,11 +6979,12 @@ def _base_keys(project: str, table: str, column: str, values,
         listed = [_python(v) for v in dict.fromkeys(values)]
         select = ", ".join(_ident(c) for c in wanted)
         if not listed:
-            return _arrow_of(reader._conn, f"SELECT {select} FROM "
-                             f"{_ident(table)} LIMIT 0").to_pandas()
-        return _exact_pandas(_arrow_of(
-            reader._conn, f"SELECT {select} FROM {_ident(table)} WHERE "
-            f"{_ident(column)} IN (SELECT unnest(?))", [listed]))
+            return reader._arrow(f"SELECT {select} FROM {_ident(table)} LIMIT 0",
+                                 table=table).to_pandas()
+        return _exact_pandas(reader._arrow(
+            f"SELECT {select} FROM {_ident(table)} WHERE "
+            f"{_ident(column)} IN (SELECT unnest(?))", [listed],
+            table=table))
     finally:
         reader.close()
 
@@ -7987,9 +8087,9 @@ class Transaction:
         clause, params = _where_sql(where, legacy=False)
         if order_by:
             order = " ORDER BY " + ", ".join(_ident(c) for c in order_by)
-        return [tuple(r) for r in reader._conn.execute(
+        return [tuple(r) for r in reader._fetched(
             f"SELECT {select} FROM {_ident(source)}{clause}{order}",
-            params).fetchall()]
+            params, table=source)]
 
     def edit(self, rows, *, kind: str, source: str,
              author: Optional[str] = None, session: Optional[str] = None,
@@ -8394,7 +8494,6 @@ def migrate_legacy(project, *, db: Optional[str] = None,
     return {"source": source, "columns": wanted, "edits": recorded}
 
 
-import threading as _threading
 
 #: The read side for the GUI (unified-store step S6) starts here, one block
 #: apart from the edit side: the shared Store per project, a per-thread twin,
@@ -8593,13 +8692,12 @@ def distinct(store: Store, table: str, column: str, *, where=None,
         if column in held and (where is None or (
                 isinstance(where, Mapping) and set(where) <= held)):
             source = keys
-    store._build([source])
     sql = (f"SELECT DISTINCT {_ident(column)} FROM {_ident(source)} WHERE "
            f"{_ident(column)} IS NOT NULL")
     if clause:
         sql += " AND (" + clause[len(" WHERE "):] + ")"
     sql += f" ORDER BY 1 LIMIT {limit}"
-    result = _upcast_half(_arrow_of(store._conn, sql, params or None))
+    result = store._arrow(sql, params or None, table=source)
     return [_python(v) for v in result.column(0).to_pylist()]
 
 
@@ -8700,10 +8798,8 @@ def _export_batches(store: Store, table: str, columns, where, params,
                                            chunksize=batch_size):
                 yield _conformed(frame, schema)
         return
-    store._build([table])
-    reader = _reader_of(store._conn, sql, held or None, int(batch_size))
-    for batch in reader:
-        yield _upcast_half(pa.Table.from_batches([batch]))
+    yield from store._arrow_batches(sql, held or None, table=table,
+                                    rows=int(batch_size))
 
 
 def _affinity(declared: str) -> str:
@@ -9026,8 +9122,7 @@ def _select_rows(store: Store, table: str, columns, *, distinct: bool = False,
     if sqlite:
         with _legacy_reading(store.legacy, store.busy_timeout) as conn:
             return [tuple(row) for row in conn.execute(sql, params).fetchall()]
-    store._build([table])
-    result = _upcast_half(_arrow_of(store._conn, sql, params or None))
+    result = store._arrow(sql, params or None, table=table)
     columns_ = [result.column(i).to_pylist() for i in range(len(wanted))]
     return [tuple(_python(v) for v in row) for row in zip(*columns_)]
 

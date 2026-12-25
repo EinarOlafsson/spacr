@@ -1208,21 +1208,37 @@ class _Session:
 
         self.project = project
         self.store = store.open(project, verify='none')
-        self._hold = None
-        if is_sealed(project):
-            self._hold = self.store._sealed_read()
-            self._hold.__enter__()
+        self.sealed = is_sealed(project)
+        with self.reading():
+            self._make_objects()
+
+    def reading(self):
+        """Hold a sealed catalog attached for the statements run inside.
+
+        A session is kept between uses, so it holds the catalog only while a
+        statement runs; between statements another run can write the store.
+        """
+        return self.store._sealed_read()
+
+    def _make_objects(self) -> None:
+        """Make the tables and views the old readers expect.
+
+        The labelled copy of a crop table is kept under a ``__shadow_`` name,
+        which :meth:`_created` never stores. A store that holds a copy an
+        earlier version stored, ``__labeled_<table>``, is read without it.
+        """
         self.store._build_all()
         self.db = self.store._conn
         self.lock = __import__('threading').RLock()
         self.tables = [t for t in self.store.tables()
-                       if not t.endswith('__keys') and not t.endswith('__rows')]
+                       if not t.endswith('__keys') and not t.endswith('__rows')
+                       and not t.startswith('__labeled_')]
         self.editable = [t for t in self.tables if _editable(t)]
         self.materialized = set()
         labeled = {}
         for name, view in self.store._labels().items():
             if name in self.editable:
-                held = '"' + ('__labeled_' + name).replace('"', '""') + '"'
+                held = '"' + ('__shadow_labeled_' + name).replace('"', '""') + '"'
                 self.db.execute(f'CREATE TABLE {held} AS SELECT * FROM "{view}"')
                 labeled[name] = held
         for name in self.tables:
@@ -1267,11 +1283,6 @@ class _Session:
             self.materialized.add(_WRITE_TICKETS_TABLE)
         self._master()
 
-    @property
-    def sealed(self) -> bool:
-        """True while the session reads a sealed store (no write has unsealed it yet)."""
-        return self._hold is not None
-
     def unseal_for_write(self) -> None:
         """Unseal the store and rebuild this session over it: a write is about to happen.
 
@@ -1281,9 +1292,6 @@ class _Session:
         from .store_seal import unseal
 
         with _SESSION_LOCK, self.lock:
-            hold, self._hold = self._hold, None
-            if hold is not None:
-                hold.__exit__(None, None, None)
             try:
                 self.store.close()
             except Exception:
@@ -1341,7 +1349,7 @@ class _Session:
         """
         import sqlite3
 
-        with self.lock:
+        with self.lock, self.reading():
             if name in self.materialized or name in self.editable:
                 return
             quoted = '"' + name.replace('"', '""') + '"'
@@ -1745,7 +1753,7 @@ class _StoreConnection(__import__('sqlite3').Connection):
                     f'is read-only here; only the crop tables (png_list, '
                     f'ssCell_Crops) take edits until the edit log (step S5).')
         try:
-            with self._session.lock:
+            with self._session.lock, self._session.reading():
                 if many:
                     self._db.executemany(text, parameters)
                     count = len(parameters)

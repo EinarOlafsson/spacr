@@ -1,0 +1,147 @@
+"""Every module reads a project whose store is sealed, with and without labels (item 1259).
+
+A sealed store keeps its tables inside ``spacr.duckdb``. In 1.6.0.2 before
+release it could not be opened once Annotate had made its column, and filter
+lists, exports, transactions, the Database Browser and parallel readers failed
+even without one. The projects here are real small runs: Make Masks and
+Measure, and OPS.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+
+import pytest
+
+pytest.importorskip("scipy")
+pytest.importorskip("zarr")
+pytest.importorskip("duckdb")
+
+from spacr import store, store_seal
+from tests import reader_entry_points as readers
+from tests import test_a_rerun_trusts_nothing_a_killed_run_left as mask_run
+from tests import test_ops_phenotype_run_v2 as ops_run
+from tests import test_project_layout_v2_ops as ops_layout
+from tests import test_v2_classic_mask_measure_writes_no_npy as classic_run
+from tests.test_store_seal import _build
+
+yokogawa = classic_run.plate
+fake_cellpose = classic_run.fake_cellpose
+models = ops_run.models
+
+KINDS = ("classic", "classic_sealed", "ops_unsealed", "ops_sealed", "ops_reorganized")
+
+SMALL = dict(cell_min_size=0, nucleus_min_size=0, cytoplasm_min_size=0, cytoplasm=True,
+             save_png=True, crop_mode=["cell", "nucleus"])
+
+
+def _store(project):
+    return os.path.join(str(project), "measurements")
+
+
+@pytest.fixture
+def project(request, tmp_path, yokogawa, fake_cellpose, models):
+    """One project of ``KINDS``, freshly run."""
+    kind = request.param
+    if kind.startswith("classic"):
+        root = tmp_path / "classic"
+        shutil.copytree(yokogawa, root)
+        classic_run._mask(root, "v2")
+        classic_run._measure(root, **SMALL)
+    else:
+        layout = "v1" if kind == "ops_reorganized" else "v2"
+        root = ops_layout._run(tmp_path / "ops", layout, save_png=False)
+        if kind == "ops_reorganized":
+            from spacr.project_layout import reorganize
+
+            request.node.crops = readers.crop_digest(str(root))
+            reorganize(root, dry_run=False)
+    if kind.endswith("_sealed"):
+        store_seal.seal(_store(root))
+        assert store_seal.is_sealed(_store(root))
+    if kind.endswith("_unsealed"):
+        store_seal.unseal(_store(root))
+        assert not store_seal.is_sealed(_store(root))
+    yield kind, root
+    readers.forget()
+
+
+def _expected(kind):
+    return readers.NOT_FROM_SEALING["ops" if kind.startswith("ops") else "classic"]
+
+
+@pytest.mark.parametrize("project", KINDS, indirect=True)
+def test_every_reader_opens_the_project_without_and_with_labels(project, tmp_path, request):
+    """Both passes give exactly the failures an unsealed project has."""
+    kind, root = project
+    sealed = store_seal.is_sealed(_store(root))
+    for labelled in (False, True):
+        if labelled:
+            assert readers.label(str(root)) == 8
+        found = readers.failures(root, tmp_path, labelled)
+        expected = _expected(kind)
+        assert sorted(found) == sorted(expected), (labelled, found)
+        for name, text in expected.items():
+            assert text in found[name]
+        assert store_seal.is_sealed(_store(root)) == sealed
+    if kind == "ops_reorganized":
+        assert readers.crop_digest(str(root)) == request.node.crops
+
+
+def _declared(tmp_path, order):
+    root = str(tmp_path / order)
+    _build(root)
+    if order == "seal_first":
+        store_seal.seal(root)
+    store.ensure_columns(root, "cells", {"annotate": "INTEGER"})
+    if order == "label_first":
+        store_seal.seal(root)
+    return root
+
+
+@pytest.mark.parametrize("order", ["seal_first", "label_first"])
+def test_a_declared_label_column_and_a_seal_in_either_order(tmp_path, order):
+    """A store that already holds edits/columns.jsonl opens again without a repair."""
+    root = _declared(tmp_path, order)
+    with store.open(root) as handle:
+        assert int(handle.sql("SELECT count(*) AS n FROM cells_labeled")["n"][0]) == 150
+        assert "annotate" in handle.sql("SELECT * FROM cells_labeled LIMIT 1")
+
+
+@pytest.mark.parametrize("sealed", [False, True])
+def test_the_labelled_copy_of_a_crop_table_is_never_stored(tmp_path, sealed):
+    """A write through the SQL session of a labelled project leaves no helper table,
+    and a project in which 1.6.0.0 or 1.6.0.1 left one opens (both failed before)."""
+    from spacr import measurement_store as ms
+
+    import pandas as pd
+
+    root = str(tmp_path / "measurements")
+    db = os.path.join(root, "measurements.db")
+    crops = pd.DataFrame({"png_path": [f"/p/plate1_A01_1_{i}.png" for i in range(4)],
+                          "file_name": [f"plate1_A01_1_{i}.png" for i in range(4)],
+                          "prcfo": [f"plate1_r1_c1_f1_o{i}" for i in range(4)]})
+    ms.ensure_store(db)
+    ms.append(db, "png_list", crops)
+    store.ensure_columns(root, "png_list", {"annotate": "INTEGER"})
+    if sealed:
+        store_seal.seal(root)
+    for number in range(2):
+        connection = ms.connect(db)
+        connection.execute(f"CREATE TABLE notes{number} AS SELECT 1 AS a")
+        connection.commit()
+        connection.close()
+        ms.forget_sessions()
+    with store.open(root) as handle:
+        assert not [t for t in handle.tables() if t.startswith("__")]
+        left = handle.sql("SELECT * FROM png_list")
+    store.write_table(root, "__labeled_png_list", left.drop(columns=["plate", "well"]),
+                      plate="plate1", well="A1")
+    store.register(root)
+    connection = ms.connect(db, readonly=True)
+    names = {r[0] for r in connection.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}
+    assert "png_list" in names and not [n for n in names if n.startswith("__")]
+    assert len(connection.execute("SELECT annotate FROM png_list").fetchall()) == 4
+    connection.close()
+    ms.forget_sessions()

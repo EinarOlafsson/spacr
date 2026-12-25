@@ -1,0 +1,34 @@
+1259 — SEALED PROJECTS OPEN IN EVERY MODULE; REORGANIZE MAPS EVERY RECORD PATH
+==============================================================================
+Lifecycle: new
+Status: in progress
+Owner: WS train 1659
+Related: 1234 (layout v2, sealing), 1191 (SQL session of a store project), 1101 (reads on one
+         catalog generation), 1262 (sealing as the default again)
+
+Request (maintainer via master, 2026-12-25, RELEASE BLOCKER 1.6.0.2): a v2 project with an
+annotation column can no longer be opened (B1), and crops of a project moved by
+"spacr store reorganize --apply" cannot be read (B2).
+
+Findings (real small runs, nightly 6a0f973147).
+- B1: a sealed store keeps its tables in spacr.duckdb, attached only while a read runs. Store._labels
+  and Store._columns ran DESCRIBE without it, so a store with edits/columns.jsonl did not open.
+- Without any label: store.distinct, _select_rows, export, transaction, the Database Browser and
+  parallel forks (each counted its own attachment of one shared database) failed on a sealed store.
+- Any store, also in 1.6.0.0 and 1.6.0.1: the SQL session stored its labelled copy of a crop table
+  as the table __labeled_<table>; every later session then stopped with "View with name
+  __labeled_ssCell_Crops already exists".
+- B2: project-relative paths (ops_crop_source.json), JSON-lines and SQLite records were not
+  rewritten, and the report did not list them.
+
+What changed.
+- store._SealedHold: one attachment per DuckDB database, shared by a store and its forks. Reads
+  outside the class go through Store._arrow, _fetched and _arrow_batches, which hold the catalog and
+  read again when another run replaced a part or a sealed table.
+- The SQL session holds the catalog per statement, not for its lifetime, so it no longer keeps a
+  writer in another process waiting. Its helper copy is never stored; a stored one is ignored.
+- reorganize rewrites JSON, JSON-lines and moved SQLite records, absolute and project-relative, and
+  checks them before the move: a path it cannot map is listed by the dry run and refuses --apply.
+
+Expected failures that are not from sealing, for 1.6.0.3 (tests/reader_entry_points.py): OPS projects
+in Classify ML and Image UMAP (prcf), Recruitment (plateID), build_queue without predictions.
