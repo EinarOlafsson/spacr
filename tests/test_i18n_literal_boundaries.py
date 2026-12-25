@@ -219,3 +219,26 @@ def test_mixed_gui_and_assay_screen_stays_outside_single_sense_classifier():
     target = "L’écran GUI compare un criblage CRISPR."
     assert not builder._gui_screen_source(source)
     assert not builder._semantic_false_friends(source, target, "fr")
+
+
+def test_pipes_inside_two_code_literals_are_not_one_substitution_reference():
+    """Two ``<site|rescue>`` literals do not pair into one ``|...|`` span over the prose between them.
+
+    The prose between the literals is translated; each literal stays protected by the
+    inline-code pattern. A real RST substitution such as ``|version|`` is still checked.
+    """
+    source = (
+        "Rows go to ``<out>/<site|rescue>-<n>.parquet``; the options go to "
+        "``<out>/options.json`` (keyed ``<site|rescue>-<n>``)."
+    )
+    translated = (
+        "Raderna går till ``<out>/<site|rescue>-<n>.parquet``; alternativen går till "
+        "``<out>/options.json`` (med nyckeln ``<site|rescue>-<n>``)."
+    )
+    assert _syntax_preserved(source, translated)
+    damaged = translated.replace("``<out>/options.json``", "``<out>/option.json``")
+    assert not _syntax_preserved(source, damaged)
+    literal = translated.replace("<site|rescue>-<n>``)", "<site|räddning>-<n>``)")
+    assert not _syntax_preserved(source, literal)
+    assert _syntax_preserved("Release |version| notes.", "Versionsanteckningar för |version|.")
+    assert not _syntax_preserved("Release |version| notes.", "Versionsanteckningar för |versionen|.")

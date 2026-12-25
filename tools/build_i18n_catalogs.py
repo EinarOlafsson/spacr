@@ -565,7 +565,7 @@ _PROTECT_PATTERNS = (
         re.MULTILINE,
     ),
     re.compile(r"^\s*(?:[*-]|#\.)\s+", re.MULTILINE),
-    re.compile(r"\|[A-Za-z][^|\n]*\|"),
+    re.compile(r"\|[A-Za-z][^|\n`]*\|"),
     re.compile(r"\*\*"),
     re.compile(r"\*"),
     # RST literal-block introducer. API extraction detaches this chrome before
@@ -6703,7 +6703,7 @@ def _syntax_preserved(
         r"</?[A-Za-z][^>]*>",
         r"\{[^{}]+\}",
         r"%(?:\d+\$)?[sd]",
-        r"\|[A-Za-z][^|\n]*\|",
+        r"\|[A-Za-z][^|\n`]*\|",
         r"\*\*",
         _RST_ROLE_PATTERN,
         r"``[^`]+``|`[^`]+`_?",
