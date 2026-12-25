@@ -2164,17 +2164,19 @@ def _report_gpu_utilisation(mask_src, object_type, plan, summary):
         record = {}
     record[object_type] = {str(index): dict(row, workers=workers[index])
                            for index, row in summary.items()}
-    descriptor, temporary = tempfile.mkstemp(prefix='.gpu_utilisation_', suffix='.json',
-                                             dir=plate_dir)
+    temporary = None
     try:
+        descriptor, temporary = tempfile.mkstemp(prefix='.gpu_utilisation_', suffix='.json',
+                                                 dir=plate_dir)
         with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
             json.dump(record, handle, indent=2, sort_keys=True)
         os.replace(temporary, path)
     except OSError:
-        try:
-            os.remove(temporary)
-        except OSError:
-            pass
+        if temporary is not None:
+            try:
+                os.remove(temporary)
+            except OSError:
+                pass
 
 
 def _ordinary_mask_gpu():

@@ -765,3 +765,22 @@ Decisions:
 - Published catalogs under docs/source/_extra/tutorials and the translated phrase banks are not touched: they follow
   the recordings (and train 1617). Recordings were not redone.
 - Alpha features got no lessons; no TEM (N690) or 3D FIB-SEM lesson was created.
+
+2026-12-25 -- train 1641 (example zips, branch ws-1641, nothing uploaded).
+Which example projects are in the old layout (measurements.db, merged/*.npy, results/, masks/): in the published zips
+Investigate_Hit (35 files), SYNTHETIC_timelapse_preview (16 npy), SYNTHETIC_motility_tracks (9), Align_Stitch_nine_tiles (9 npy),
+Cellpose_training_images_masks and Train_Cellpose_API_example (6 masks each), Hit_List (5 results), Volcano (4 results),
+SYNTHETIC_plaque (4 masks), Run_Compare (2 db), and one db each in Agreement, Graph_Builder, Invasion, Replication, plus the
+Annotate/Classify set (HF einarolafsson/spacr-example-annotate, a tar, not a zip).
+Decisions:
+- tools/tutorials/package_example_zip.py packs a finished v2 project into a deterministic zip and refuses old-layout files and any
+  forbidden private string (user names, home and mount paths) in any member or README. It never edits a store.
+- SYNTHETIC_motility_tracks is rebuilt by spacr-run timelapse from the Timelapse demo, in a neutral sandbox (no user name, home or
+  mount path reaches settings, logs or run records). Not converted by hand.
+- The Annotate set cannot be converted: spacr store migrate writes 0 tables from it, because its per-object tables carry prcf and
+  not prcfo, and spacr migrate finds no fields. It is rebuilt from the raw plate (einarolafsson/toxo_mito) with spacr-run mask and measure.
+- Bug fixed: Mask failed at the end of a plate (after the whole segmentation) with FileNotFoundError when images/labels did not
+  exist, because the advisory GPU utilisation record was written outside the error guard (_mask_workers._report_gpu_utilisation).
+- Found, not fixed: a relative src doubles the batch path in Mask (masks/plate1/images/labels/masks/stack_0_norm.npz); spacr-run motility
+  writes measurements/measurements.db in a v2 project; the downloaded Measure example has no merged/.spacr_plane_layout.json, so
+  spacr migrate refuses it; the published Mask example settings name /home/carruthers/datasets/plate1.
