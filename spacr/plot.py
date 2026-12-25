@@ -8935,7 +8935,7 @@ def plot_data_from_csv(settings):
     if 'keep_groups' in settings.keys():
         if isinstance(settings['keep_groups'], str):
             settings['keep_groups'] = [settings['keep_groups']]
-        elif isinstance(settings['keep_groups'], list):
+        if isinstance(settings['keep_groups'], list):
             df = filter_rows_by_column_values(df, settings['grouping_column'], settings['keep_groups'])
             
     if settings['remove_outliers']:
