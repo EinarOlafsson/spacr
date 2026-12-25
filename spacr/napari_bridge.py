@@ -93,6 +93,7 @@ __all__ = [
     "read_image",
     "require_napari",
     "run_event_loop",
+    "store_field_specs",
     "to_spacr_mask",
     "write_back",
 ]
@@ -312,6 +313,58 @@ def layer_specs(handoff: MaskHandoff) -> Tuple[Dict[str, Any], ...]:
                       "name": IMAGE_LAYER_NAME, **common})
     specs.append({"kind": "labels", "data": np.array(handoff.mask, copy=True),
                   "name": handoff.name, "opacity": 0.6, **common})
+    return tuple(specs)
+
+
+def store_field_specs(path: Any) -> Tuple[Dict[str, Any], ...]:
+    """The layers of one field of a spaCR ``fov.ome.zarr``, as :func:`layer_specs` gives them.
+
+    One image layer per channel and one labels layer per label image, the
+    rescued cells of an OPS field (``cell_rescued``, ``nucleus_rescued``)
+    among them. A channel of a second acquisition gets the ``affine`` that
+    puts it where it was measured
+    (:func:`spacr.image_store.channel_transforms`); its pixels are the
+    stored ones. World units are pixels.
+
+    :param path: the field group, ``<project>/images/fov.ome.zarr/<row>/<column>/<field>``.
+    :returns: the image specs in channel order, then the labels specs by name.
+    """
+    import json
+
+    from .image_store import channel_transforms, read_image as read_stored, read_labels
+    from .ome_zarr_registration import registration_metadata
+
+    group = os.fspath(path)
+    with open(os.path.join(group, "zarr.json"), encoding="utf-8") as handle:
+        ome = json.load(handle)["attributes"]["ome"]
+    image = read_stored(group)
+    image = image if image.ndim > 2 else image[None]
+    names = [str(c.get("label", i)) for i, c in enumerate(
+        (ome.get("omero") or {}).get("channels") or ())] or [
+        str(i) for i in range(len(image))]
+    moves = channel_transforms(group)
+    specs = []
+    for name, plane in zip(names, image):
+        spec: Dict[str, Any] = {"kind": "image", "data": plane, "name": name,
+                                "blending": "additive"}
+        move = moves.get(name)
+        if move:
+            (m11, m12), (m21, m22) = move["m"]
+            found = registration_metadata(
+                {"secondary_dy": move["dy"], "secondary_dx": move["dx"],
+                 "secondary_m11": m11, "secondary_m12": m12, "secondary_m21": m21,
+                 "secondary_m22": m22, "field_height": plane.shape[-2],
+                 "field_width": plane.shape[-1]},
+                axes=("y", "x"))["coordinate_transformations"][0]
+            rows = found.get("affine") or [[1.0, 0.0, found["translation"][0]],
+                                           [0.0, 1.0, found["translation"][1]]]
+            spec["affine"] = np.array([*rows, [0.0, 0.0, 1.0]], float)
+        specs.append(spec)
+    folder = os.path.join(group, "labels")
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+        if os.path.isfile(os.path.join(folder, name, "zarr.json")):
+            specs.append({"kind": "labels", "data": read_labels(group, name),
+                          "name": name, "opacity": 0.6})
     return tuple(specs)
 
 

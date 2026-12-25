@@ -13733,6 +13733,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         }
     if field_shape is not None:
         _ph_transforms(db, plate, well, destination, tuple(field_shape))
+    if secondary:
+        recorded = field_store._store_channel_transforms(
+            destination, plate, well, secondary, sites=sites)
+        if recorded["fields"]:
+            report["channel_transforms"] = recorded
     report["unreadable"] = unreadable
     report["failed_fields"] = failed_fields
     report["fields_attempted"] = attempted
@@ -24458,7 +24463,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     the flagged physical cells. The flag demotes nothing.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/rescue.ome.zarr``
-    (:func:`_ph_rescue_path`), the rescued cells' features to the small
+    (:func:`_ph_rescue_path`), the same masks as the labels ``cell_rescued``
+    and ``nucleus_rescued`` of the field in ``fov.ome.zarr``
+    (:func:`spacr.ops_field_store._publish_rescued_labels`, item 1253),
+    the rescued cells' features to the small
     ``ops_phenotype_rescued_<well>.parquet`` (:func:`_ph_rescued_path`, item
     1139h; the per-copy table is never read whole or rewritten) and their
     rows of ``ops_maskpass_<well>.parquet``, marked by
@@ -24730,7 +24738,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     min_nucleus_px = float(ops_setting(settings, "ops_ph_cellless_grow_min_nucleus_px") or 0)
     steps: list = []
     tasks: Dict[int, Dict[str, Any]] = {}
-    from .ops_field_store import label_store_writer, write_label_field
+    from .ops_field_store import (_publish_rescued_labels, label_store_writer,
+                                  write_label_field)
 
     rescue_folder = os.path.join(_well_dir(destination, str(well)), "phenotype_rescue")
     rescue_writer = None
@@ -24929,6 +24938,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         written = _ph_write_rescued_rows(destination, plate, well, measured,
                                          new_rows, clipped)
         counts["rescued_rows_written"] = int(written["rows"])
+        published = _publish_rescued_labels(destination, plate, str(well))
+        counts["rescued_label_fields"] = int(published["written"] + published["unchanged"])
         counts["embedded_rescue_rows_dropped"] = int(
             written["embedded_rows_dropped"])
     return cells, counts

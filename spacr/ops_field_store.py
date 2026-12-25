@@ -33,7 +33,8 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from .project_layout import well_dir as _well_dir
@@ -449,6 +450,228 @@ def holds_labels(path: str, names: Sequence[str] = REQUIRED_MASKS) -> bool:
     """
     return all(os.path.isfile(os.path.join(path, "labels", label_class(n), leaf, "zarr.json"))
                for n in names for leaf in ("", "0"))
+
+
+#: The labels of a field's rescued seam cells beside its own (item 1253): the
+#: cells and nuclei :func:`spacr.ops_engine._ph_rescue_nearest` measured as cells
+#: of this field, on pixels no cell of ``labels/cell`` holds and with labels
+#: above all of them. ``cell`` with ``cell_rescued`` laid over it is what the
+#: tables were measured on.
+RESCUED_LABELS = {"cells": "cell_rescued", "nuclei": "nucleus_rescued"}
+
+
+def _label_metadata(folder: str, image: str, dry_run: bool) -> bool:
+    """Name the image a label group belongs to: ``image-label.source.image`` (item 1253).
+
+    :param folder: the label image group.
+    :param image: the image group, relative to it.
+    :param dry_run: write nothing.
+    :returns: whether the attribute changes.
+    """
+    path = os.path.join(folder, "zarr.json")
+    with open(path, encoding="utf-8") as handle:
+        document = json.load(handle)
+    ome = document.setdefault("attributes", {}).setdefault("ome", {})
+    label = dict(ome.get("image-label") or {})
+    if (label.get("source") or {}).get("image") == image:
+        return False
+    if not dry_run:
+        label["source"] = {"image": image}
+        ome["image-label"] = label
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="utf-8") as handle:
+            json.dump(document, handle, indent=2)
+        os.replace(part, path)
+    return True
+
+
+def _publish_rescued_labels(destination: str, plate: str, well: str, *,
+                           dry_run: bool = False) -> Dict[str, Any]:
+    """Put the rescued cells of a well among the labels of their fields (item 1253).
+
+    The rescue keeps its masks in a labels-only store
+    (:func:`spacr.ops_engine._ph_rescue_path`) no viewer connects to the images. Each
+    field that owns rescued cells gets them as the label images
+    :data:`RESCUED_LABELS`, listed in its ``labels`` group like every other,
+    and both copies name their image. ``labels/cell``, ``labels/nucleus``
+    and the image are not touched, so they stay the segmentation's. A field
+    that no longer holds rescued cells loses the two images. Only the cells
+    of ``ops_phenotype_rescued_<well>.parquet`` are published: the rescue
+    store can still hold fields of an earlier rescue. Repeating it changes
+    nothing.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param dry_run: count only.
+    :returns: ``{"fields", "cells", "written", "unchanged", "removed",
+        "linked", "without_image"}``: fields and rescued cells of the well,
+        fields whose labels were written, already equal or removed, label
+        groups of the rescue store that now name their image, and fields
+        whose image is not in ``fov.ome.zarr``.
+    """
+    import shutil
+
+    from .image_store import PlateWriter, field_key, read_labels
+    from .ops_engine import _ph_rescue_path, _ph_rescued_path
+    from .well_relocation import resolve_well_path
+
+    store = plate_store_path(destination)
+    out: Dict[str, Any] = {"fields": 0, "cells": 0, "written": 0, "unchanged": 0,
+                           "removed": 0, "linked": 0, "without_image": []}
+    if not os.path.isfile(os.path.join(store, "zarr.json")):
+        return out
+    held = {key: entry for key, entry in _ledger(store).items()
+            if str(entry.get("well")) == str(well) and entry.get("image")}
+    writer = None
+    owned: Dict[int, List[int]] = {}
+    table = resolve_well_path(destination, well, _ph_rescued_path(destination, well))
+    if os.path.isfile(table):
+        import pyarrow.parquet as pq
+
+        rows = pq.read_table(table, columns=["site", "label"]).to_pydict()
+        for site, label in zip(rows["site"], rows["label"]):
+            owned.setdefault(int(site), []).append(int(label))
+    wanted = {field_key(well, site): site for site in sorted(owned)}
+    for key, site in wanted.items():
+        source = _ph_rescue_path(destination, well, site)
+        if not (os.path.isfile(source) or holds_labels(source)):
+            continue
+        masks = read_ph_masks(source, names=list(RESCUED_LABELS))
+        measured = np.isin(masks["cells"], owned[site])
+        masks = {name: np.where(measured, mask, 0) for name, mask in masks.items()}
+        out["fields"] += 1
+        out["cells"] += int(np.count_nonzero(np.unique(masks["cells"])))
+        if key not in held:
+            out["without_image"].append(int(site))
+            continue
+        labels = os.path.join(store, key, "labels")
+        same = all(os.path.isfile(os.path.join(labels, name, leaf, "zarr.json"))
+                   for name in RESCUED_LABELS.values() for leaf in ("", "0")) and all(
+            np.array_equal(read_labels(os.path.join(store, key), name), masks[plain])
+            for plain, name in RESCUED_LABELS.items())
+        out["unchanged" if same else "written"] += 1
+        if not same and not dry_run:
+            from .image_store import write_object_labels
+
+            if writer is None:
+                writer = PlateWriter(destination, plate, store_path=store, shards=True)
+            write_object_labels(writer, well, site,
+                                {name: masks[plain] for plain, name in RESCUED_LABELS.items()})
+        if same or not dry_run:
+            for name in RESCUED_LABELS.values():
+                _label_metadata(os.path.join(labels, name), "../../", dry_run)
+        if os.path.isdir(source):
+            for name in RESCUED_LABELS:
+                folder = os.path.join(source, "labels", label_class(name))
+                image = os.path.relpath(os.path.join(store, key), folder).replace(os.sep, "/")
+                out["linked"] += _label_metadata(folder, image, dry_run)
+    for key in sorted(set(held) - set(wanted)):
+        labels = os.path.join(store, key, "labels")
+        gone = [n for n in RESCUED_LABELS.values() if os.path.isdir(os.path.join(labels, n))]
+        if not gone:
+            continue
+        out["removed"] += 1
+        if dry_run:
+            continue
+        path = os.path.join(labels, "zarr.json")
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+        ome = document["attributes"]["ome"]
+        ome["labels"] = [n for n in ome.get("labels") or () if n not in gone]
+        part = f"{path}.{os.getpid()}.part"
+        with open(part, "w", encoding="utf-8") as handle:
+            json.dump(document, handle, indent=2)
+        os.replace(part, path)
+        for name in gone:
+            shutil.rmtree(os.path.join(labels, name))
+    return out
+
+
+def _store_channel_transforms(destination: str, plate: str, well: str,
+                              reads: Mapping[int, Any], *, sites: Optional[Sequence[int]] = None,
+                              dry_run: bool = False) -> Dict[str, Any]:
+    """Record the transforms the phenotype channels were read with in ``fov.ome.zarr`` (item 1253).
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param reads: ``site -> read spec`` (:func:`spacr.ops_engine._ph_field_reads`),
+        the transforms segmentation and measurement applied.
+    :param sites: the fields to look at; every stored field of the well when None.
+    :param dry_run: count only.
+    :returns: ``{"fields", "moved", "written"}``: stored fields looked at,
+        those with a moved channel and those whose metadata changed
+        (:func:`spacr.image_store._record_channel_transforms`).
+    """
+    from .image_store import _record_channel_transforms
+    from .ops_engine import _ph_channel_map, _ph_whole_shift
+
+    store = plate_store_path(destination)
+    out = {"fields": 0, "moved": 0, "written": 0}
+    chosen = None if sites is None else {int(s) for s in sites}
+    for key, entry in sorted(_ledger(store).items() if os.path.isdir(store) else ()):
+        if str(entry.get("well")) != str(well) or not entry.get("image"):
+            continue
+        site = int(entry["field"])
+        if chosen is not None and site not in chosen:
+            continue
+        moves = _ph_channel_map(reads.get(site))
+        out["fields"] += 1
+        out["written"] += _record_channel_transforms(Path(store) / key, entry, moves, dry_run)
+        out["moved"] += any(_ph_whole_shift(t) != (0, 0) for t in moves.values())
+    return out
+
+
+def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] = None,
+                           settings: Optional[Mapping[str, Any]] = None,
+                           db: Optional[str] = None, dry_run: bool = False) -> Dict[str, Any]:
+    """Bring the ``fov.ome.zarr`` of a finished OPS run up to its tables; ``spacr store publish-fields`` (item 1253).
+
+    Per well :func:`_publish_rescued_labels` and
+    :func:`_store_channel_transforms`. No image, no segmentation label and
+    no table is written; repeating it changes nothing.
+
+    :param destination: the run folder.
+    :param wells: the wells; every well of the store when None.
+    :param settings: the run's OPS settings; those of
+        ``ops_run_record.json`` (else of the run journal) when None.
+    :param db: the run's OPS database; the project's own when None.
+    :param dry_run: count what would change; write nothing.
+    :returns: ``{"destination", "dry_run", "wells": [{"well", "plate",
+        "rescued", "channels"}]}``.
+    :raises ValueError: when the run folder has no ``fov.ome.zarr``, no
+        such well, or no recorded settings and none are given.
+    """
+    from .ops_engine import _ph_field_reads, ops_defaults, read_run_record
+    from .ops_run_infra import _run_entry, reconstruct_run_entry
+    from .ports import run_db_path
+
+    destination = os.path.abspath(destination)
+    store = plate_store_path(destination)
+    if not os.path.isfile(os.path.join(store, "zarr.json")):
+        raise ValueError(f"{destination} holds no fov.ome.zarr")
+    present = sorted({str(e["well"]) for e in _ledger(store).values() if e.get("image")})
+    unknown = sorted({str(w) for w in wells or ()} - set(present))
+    if unknown:
+        raise ValueError(f"no stored field of well {', '.join(unknown)} in {store}")
+    with open(os.path.join(store, "zarr.json"), encoding="utf-8") as handle:
+        ome = (json.load(handle).get("attributes") or {}).get("ome") or {}
+    plate = str((ome.get("plate") or {}).get("name") or "")
+    record = read_run_record(destination)
+    done = []
+    for well in [str(w) for w in wells] if wells else present:
+        if settings is None:
+            chosen = (_run_entry(record, ("ph_segment", "ph_measure")) if record
+                      else reconstruct_run_entry(destination, well)[0])["settings"]
+        else:
+            chosen = dict(settings)
+        reads = _ph_field_reads(db or run_db_path(destination), plate, well, ops_defaults(chosen))
+        done.append({"well": well, "plate": plate,
+                     "rescued": _publish_rescued_labels(destination, plate, well, dry_run=dry_run),
+                     "channels": _store_channel_transforms(destination, plate, well, reads,
+                                                           dry_run=dry_run)})
+    return {"destination": destination, "dry_run": bool(dry_run), "wells": done}
 
 
 def record_ph_segment(writer: Any, well: str, channels: Sequence[str],

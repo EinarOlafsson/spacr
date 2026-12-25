@@ -73,6 +73,15 @@ and :mod:`spacr.image_store`.
    stored masks only. ``--centroid`` is one of ``nucleus_linked``, ``linked``,
    ``linked_970`` and ``per_copy``.
 
+``publish-fields <run_folder> [--well WELL] [--settings FILE] [--db DB] [--dry-run] [--json]``
+   Adds to the ``fov.ome.zarr`` of a finished OPS run what its tables were
+   measured on. The cells rescued at field seams become the label images
+   ``cell_rescued`` and ``nucleus_rescued`` of their field, and the
+   registration shift of each moved phenotype channel becomes a coordinate
+   transformation. Stored images, segmentation labels and tables are not
+   written. A repeated run changes nothing. ``--dry-run`` counts the fields
+   that would change.
+
 ``repair-inf <project> [--dry-run] [--code-sha SHA] [--work DIR] [--well WELL] [--tolerance X] [--json]``
    Measures again the cells a store holds as inf, with the spaCR commit
    recorded for the run or ``--code-sha``. ``--dry-run`` counts the values and

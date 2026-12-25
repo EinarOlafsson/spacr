@@ -1,0 +1,27 @@
+1253: cells rescued at field seams are measured among their neighbours, flagged when fragmented, and published with the images
+
+Lifecycle: new
+Status: implemented on branch tr1653-seam-rescue; test runs still queued when committed; landing by the coordinator
+Owner: WS train 1653
+Related: 1139 (seam rescue), 1181 (rescue_biased), 1212 (registration of the phenotype files), 1138 (fov.ome.zarr), 1252 (feature formulas).
+
+Request (spacr master, 2026-12-25, external review M3, M7, L3): confirm each against known truth, fix, state every output that changes.
+
+M3. The masks of a rescue hold only the rescued cells of the field, so the neighbours and outside families saw no other
+cell. Now _ph_context_columns measures those two families again on the field's own masks with the rescued cells laid in,
+plus the cells only another field holds, taken once per physical cell (the owner's copy, else a whole one), and cells the
+field edge cuts are completed from their whole copy. Every other family reads the object's own pixels and is unchanged.
+Open: an ordinary cell beside a rescued one still does not count it, because ph_measure runs before the rescue and the
+per-copy table is not rewritten; the coordinator decides (the re-measure command of 1255 could correct it).
+
+M7. rescue_cell_pieces, rescue_nucleus_pieces and rescue_degenerate (more than one piece, or a nucleus under
+ops_ph_cellless_grow_min_nucleus_px) in ops_cross_field_<well> and ops_phenotype_rescued_<well>; rescue_degenerate also in
+the aggregate's cells table. No row left out, no value changed. secondary_coverage and secondary_partial now reach the store.
+
+L3. fov.ome.zarr gets labels/cell_rescued and labels/nucleus_rescued for fields with rescued cells, and the shift of each
+moved channel as coordinate system acquisition_<channels> plus spacr.channel_transforms. New runs write both; a finished
+project gets them with spacr store publish-fields <run folder> [--dry-run].
+
+Traceability: settings schema 1253 (no default changes), ownership_stamp schema_version 1253 per well.
+Seen, not changed: the rescue store keeps fields of an earlier rescue (30,975 masks no table lists on 10 PERISCOPE wells);
+they are ignored by the tables, the crops and publish-fields.
