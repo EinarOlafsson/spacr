@@ -9,7 +9,7 @@ Request (spacr master, 2026-12-25): independent review of Annotate and the Datab
 land on the crop shown on screen after sorting, filtering or paging; two windows or a running job must not
 silently overwrite each other; a failed save must be shown.
 
-Tests: tests/qt/test_annotate_browser_review_1247.py; every test fails on nightly d1baff044d.
+Tests: tests/qt/test_annotate_browser_review_1247.py; every test fails on nightly d1baff044d (the page-order one in two of three runs).
 
 Fixed, Annotate:
 - The class and count questions keep the crops they were asked about when the page is reloaded behind them.
