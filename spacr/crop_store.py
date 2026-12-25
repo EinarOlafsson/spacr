@@ -2539,6 +2539,7 @@ def close_measure_sink(project: Any, db_path: Any) -> int:
         ordered = [c for c in CROP_COLUMNS if c in frame.columns]
         frame = frame[ordered + [c for c in frame.columns if c not in ordered]]
         _write_crop_index(db_path, frame, project=project)
+    _drop_emptied_index_wells(project, {(str(row["plate"]), str(row["well"])) for row in rows})
     return written
 
 
