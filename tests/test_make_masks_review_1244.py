@@ -168,6 +168,18 @@ def test_a_field_without_one_mask_is_named_when_it_is_not_merged(
     assert "RUN INCOMPLETE" in out and f"{FIELDS[1]}: no nucleus mask" in out
 
 
+def test_consolidation_refuses_two_images_with_one_name(tmp_path):
+    from spacr.utils import copy_images_to_consolidated, generate_image_path_map
+
+    (tmp_path / "a_b").mkdir()
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a_b" / "x.tif").write_bytes(b"1")
+    (tmp_path / "a" / "b_x.tif").write_bytes(b"2")
+    with pytest.raises(ValueError, match="No image was copied"):
+        copy_images_to_consolidated(generate_image_path_map(str(tmp_path)), str(tmp_path))
+    assert not (tmp_path / "consolidated").exists()
+
+
 def test_a_second_run_merges_the_same_channels_as_the_first(tmp_path, segmented):
     plate = _plate(tmp_path / "plate1", channels=(1, 2, 3))
     _run(plate)
