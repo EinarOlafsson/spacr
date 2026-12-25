@@ -8689,6 +8689,10 @@ def generate_dataset(settings=None):
         tar_name_2 = f"{date_name}_{settings['experiment']}_{settings['file_metadata']}_{number}.tar"
         print(f"Warning: {os.path.basename(tar_name)} exists, saving as {os.path.basename(tar_name_2)} ")
         tar_name = os.path.join(dst, tar_name_2)
+        while os.path.exists(tar_name):
+            number += 1
+            tar_name = os.path.join(
+                dst, f"{date_name}_{settings['experiment']}_{settings['file_metadata']}_{number}.tar")
 
     source_format = _crop_format_of_items(selected_paths)
     if n_on_demand or source_format is None:
