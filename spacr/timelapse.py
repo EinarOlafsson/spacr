@@ -548,7 +548,7 @@ def _trackpy_track_cells(src, name, batch_filenames, object_type, masks, timelap
             if timelapse_displacement is None:
                 timelapse_displacement = 50
 
-        masks, features, tracks_df = _facilitate_trackin_with_adaptive_removal(masks, search_range=timelapse_displacement, max_attempts=100, memory=timelapse_memory, track_by_iou=track_by_iou)
+        masks, features, tracks_df = _facilitate_trackin_with_adaptive_removal(masks, search_range=timelapse_displacement, max_attempts=100, memory=timelapse_memory, min_mass=0, track_by_iou=track_by_iou)
 
         if 'particle' not in tracks_df.columns:
             tracks_df = tracks_df.rename(columns={'track_id': 'particle'})
