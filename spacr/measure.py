@@ -793,6 +793,21 @@ def _fibre_threshold(region_intensity, object_region, offset, block_size=35):
     return mean / np.maximum(weight, np.finfo(float).tiny) + offset
 
 
+#: Shortest connected skeleton piece, in pixels, that counts as filament
+#: (feature definitions 2, item 1252). Single noisy pixels above the threshold
+#: skeletonise to pieces of a few pixels: with the pixels of a cell scrambled,
+#: pieces of 8 or more hold 0.1 to 1.5 px per cell.
+SKELETON_MIN_PIECE = 8
+
+
+def _without_specks(skeleton):
+    """``skeleton`` without its 8-connected pieces shorter than :data:`SKELETON_MIN_PIECE`."""
+    pieces, _count = ndimage_label(skeleton, structure=np.ones((3, 3)))
+    long_enough = np.bincount(pieces.ravel()) >= SKELETON_MIN_PIECE
+    long_enough[0] = False
+    return long_enough[pieces]
+
+
 def _skeleton_rows(array, mask, channel, *, object_support=True,
                    definitions=None):
     """The rows of :func:`_analyze_cytoskeleton` as a list of dicts.
@@ -803,8 +818,10 @@ def _skeleton_rows(array, mask, channel, *, object_support=True,
 
     A fibre pixel is brighter than its local mean by more than the distance
     from the object's median to its 90th percentile
-    (:func:`_fibre_threshold`). With ``definitions`` 1 the distance was
-    subtracted instead, so nearly every pixel of the object passed.
+    (:func:`_fibre_threshold`), and short pieces of the skeleton are noise
+    (:func:`_without_specks`). With ``definitions`` 1 the distance was
+    subtracted instead, so nearly every pixel of the object passed, and every
+    piece counted.
     """
     image = array[..., channel]
     above_mean = _feature_definitions(definitions) >= 2
@@ -833,6 +850,8 @@ def _skeleton_rows(array, mask, channel, *, object_support=True,
                     cytoskeleton = (region_intensity > local_thresh) & object_region
 
                 skeleton = morphology.skeletonize(img_as_bool(cytoskeleton))
+                if above_mean:
+                    skeleton = _without_specks(skeleton)
 
                 skeleton_pixels = int(np.count_nonzero(skeleton))
                 skeleton_length = (np.float64(skeleton_pixels) if skeleton_pixels
@@ -871,8 +890,9 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
         channels by name. Name matching ignores case and surrounding spaces.
     :param feature_definitions: 2, the default, takes the pixels brighter
         than the local mean of the cell by more than its 90th percentile less
-        its median. 1 subtracts that distance, as before settings schema
-        1185, which selects nearly every pixel of a cell.
+        its median, and leaves out skeleton pieces shorter than 8 pixels. 1
+        subtracts that distance and keeps every piece, as before settings
+        schema 1185, which selects nearly every pixel of a cell.
     :returns: One row per positive cell label in ascending order, with
         ``label``, ``channel_<c>_skeleton_length`` and
         ``channel_<c>_skeleton_branch_points`` for each selected index.

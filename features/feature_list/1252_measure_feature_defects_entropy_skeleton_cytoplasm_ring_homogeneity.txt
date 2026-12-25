@@ -26,6 +26,7 @@ WHAT IT IS NOW
   columns each number changed.
   - entropy and mode: 8 equal grey levels between the object's 1st and 99th percentile.
   - skeleton: brighter than the local mean of the cell's own pixels by p90 - median.
+    Skeleton pieces under 8 px are left out as noise.
   - cytoplasm outside ring: not written any more (cytoplasm_*_outside_*, cytoplasm_enclosed).
     Without the nucleus it holds the pixels of the cell ring (identical in 99.2 % of 9,173 cells,
     a subset of it in the rest, where the nucleus reaches the cell outline): read cell_*_outside_*.

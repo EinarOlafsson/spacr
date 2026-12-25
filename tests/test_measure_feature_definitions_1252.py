@@ -217,6 +217,17 @@ def test_the_skeleton_follows_the_filaments(path, background):
     assert row["cell_actin_skeleton_length"] == pytest.approx(centre.sum(), rel=0.25)
 
 
+def test_noise_alone_gives_no_skeleton():
+    """A cell without filaments has a skeleton of at most a few pixels; before, it had thousands."""
+    rng = np.random.default_rng(1)
+    mask = _filament_cell(100)[0]
+    for background in (20, 200, 1000):
+        counts = rng.poisson(np.where(mask, background, 5)).astype(np.uint16)[..., None]
+        now, before = (M._skeleton_rows(counts, mask.astype(np.int32), 0,
+                                        definitions=d)[0]["skeleton_length"] for d in (2, 1))
+        assert now <= 40 and before > 1000
+
+
 def test_few_pixels_of_a_cell_are_filament():
     """The pixels above the threshold are the drawn filaments; before, nearly the whole cell passed."""
     mask, centre, counts = _filament_cell(1000)

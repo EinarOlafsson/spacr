@@ -1546,6 +1546,7 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "Written for the cell when profile_features names cytoskeleton. "
         "A filament pixel is brighter than the local mean of the cell (35 px "
         "window) by more than the cell's 90th percentile less its median. "
+        "Skeleton pieces shorter than 8 px are left out as noise. "
         "With feature_definitions 1 (and in rows without that column) the "
         "distance was subtracted, so nearly every pixel of the cell counted "
         "as filament. It takes no spacing, so unlike the other "
