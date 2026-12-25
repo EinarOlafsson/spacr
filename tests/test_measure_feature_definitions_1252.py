@@ -509,3 +509,39 @@ def test_new_runs_have_no_skeleton_columns_unless_the_block_is_named():
         for table in (ops, classic):
             assert any("skeleton" in str(c) for c in table) is written
     assert "cytoskeleton" not in M.profile_feature_families("all", True)
+
+
+def test_the_foci_settings_change_the_measurement_and_name_the_table():
+    """Each setting acts in both paths alike; the default values are 5, 1.5 and 6; the text tells tables apart."""
+    from spacr.ops_settings import FOCI_DEFAULTS, ops_defaults
+    from spacr.settings import get_measure_crop_settings
+
+    assert FOCI_DEFAULTS == {"foci_tophat_radius_px": 5, "foci_sigma_px": 1.5,
+                             "foci_threshold": 6.0}
+    for defaults in (get_measure_crop_settings({}), ops_defaults({})):
+        assert {key: defaults[key] for key in FOCI_DEFAULTS} == FOCI_DEFAULTS
+    nuclei, cells, image = _field()
+    columns = [f"cell_actin_foci_{stat}" for stat in ("count", "area_fraction", "contrast")]
+    first = None
+    for changed in ({}, {"foci_tophat_radius_px": 3}, {"foci_sigma_px": 2.5},
+                    {"foci_threshold": 3.0}):
+        ops = measure_phenotype_field(nuclei, cells, image, NAMES,
+                                      profile_features=["foci"], foci=changed)[columns]
+        classic = _classic(nuclei, cells, image.astype(np.float32),
+                           profile_features=["foci"], **changed)["cell"][columns]
+        np.testing.assert_array_equal(ops, classic)
+        if first is None:
+            first = ops
+        else:
+            assert not np.array_equal(ops, first), changed
+    assert M._foci_parameters(M._foci_options()) == "r5 s1.5 t6"
+    assert M._foci_parameters(M._foci_options({"foci_threshold": 4.5})) == "r5 s1.5 t4.5"
+
+
+@pytest.mark.parametrize("key,value", [
+    ("foci_tophat_radius_px", 0), ("foci_tophat_radius_px", 2.5), ("foci_sigma_px", -1),
+    ("foci_threshold", "high"), ("foci_threshold", float("nan"))])
+def test_a_foci_setting_that_cannot_be_used_is_refused(key, value):
+    """The error names the setting."""
+    with pytest.raises(ValueError, match=key):
+        M._foci_options({key: value})

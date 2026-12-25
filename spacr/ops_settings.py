@@ -202,6 +202,9 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_granularity_prefilter": "none",
     "ops_ph_profile_outside_rule": "object",
     "ops_ph_feature_definitions": CURRENT_FEATURE_DEFINITIONS,
+    "foci_tophat_radius_px": 5,
+    "foci_sigma_px": 1.5,
+    "foci_threshold": 6.0,
     "ops_ph_nucleus_fragment_merge": "off",
     "ops_ph_nucleus_fragment_max_gap_px": 2.0,
     "ops_ph_nucleus_fragment_min_solidity": 0.94,
@@ -985,6 +988,9 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_granularity_prefilter": str,
     "ops_ph_profile_outside_rule": str,
     "ops_ph_feature_definitions": int,
+    "foci_tophat_radius_px": int,
+    "foci_sigma_px": (float, int),
+    "foci_threshold": (float, int),
     "ops_ph_nucleus_fragment_merge": str,
     "ops_ph_nucleus_fragment_max_gap_px": (float, int),
     "ops_ph_nucleus_fragment_min_solidity": (float, int),
@@ -1583,6 +1589,12 @@ EMBEDDER_DEFAULTS: Dict[str, object] = {
         "embedder_channels", "embedder_stains", "embedder_precision",
         "embedder_batch_size", "embedder_device")}
 
+#: The settings of the ``foci`` profiling family that OPS and Measure share
+#: (item 1252), with their defaults: :func:`spacr.measure.measure_foci`.
+FOCI_DEFAULTS: Dict[str, object] = {
+    key: OPS_DEFAULTS[key] for key in (
+        "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold")}
+
 OPS_CATEGORIES: Dict[str, List[str]] = {
     "GPU Memory α": ["mask_eval_batch_cap", "mask_batch_seed", "gpu_vram_budget_gb",
                      "ops_gpu_vram_cap_gb"],
@@ -1808,6 +1820,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_profile_features", "ops_ph_profile_optional_families",
         "ops_ph_profile_outside_rule", "ops_ph_feature_definitions",
         "ops_ph_granularity_prefilter",
+        "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold",
         "ops_feature_screen_old",
         "ops_feature_screen_new", "ops_feature_screen_cells",
         "ops_feature_screen_id_columns", "ops_feature_screen_label",
@@ -2730,6 +2743,25 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "CellProfiler's default, is about 16 times faster than 1.0, which "
         "sieves every pixel. Only read when granularity is measured. "
         "Default 1.0. Alpha.",
+    "foci_tophat_radius_px":
+        "(int) - Radius, in pixels, of the disc of the white top-hat that the "
+        "foci family of profile_features and ops_ph_profile_features applies "
+        "first. Structures wider than the disc are removed. The value is in "
+        "pixels and must be set again for another magnification or pixel "
+        "size. Read by Measure and OPS. Default 5. Alpha.",
+    "foci_sigma_px":
+        "(float) - Sigma, in pixels, of the Laplacian of Gaussian of the foci "
+        "family. Spots of about this sigma respond most; spots closer than "
+        "about three sigma count as one. The value is in pixels and must be "
+        "set again for another magnification or pixel size. Read by Measure "
+        "and OPS. Default 1.5. Alpha.",
+    "foci_threshold":
+        "(float) - Robust standard deviations (1.4826 times the median "
+        "absolute deviation) by which a focus must exceed the median response "
+        "of its own object. Higher values count fewer foci. The value has no "
+        "unit, but the response depends on foci_tophat_radius_px and "
+        "foci_sigma_px, so it must be checked again when they change or the "
+        "magnification differs. Read by Measure and OPS. Default 6. Alpha.",
     "ops_ph_granularity_prefilter":
         "(str) - Subsampling of the field for the granularity family, as "
         "Measure's profile_granularity_prefilter. 'none' reads single "

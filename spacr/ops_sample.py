@@ -659,7 +659,7 @@ def _measurement_settings(channels: int, texture: bool,
                           zernike: bool = False,
                           summarize: bool = False,
                           feature_definitions=None,
-                          granularity_prefilter=None
+                          granularity_prefilter=None, foci=None
                           ) -> Dict[str, object]:
     """The measure settings one phenotype field is measured with.
 
@@ -692,6 +692,8 @@ def _measurement_settings(channels: int, texture: bool,
         summary of further objects (item 970).
     :param granularity_prefilter: ``ops_ph_granularity_prefilter``, the
         ``prefilter`` of :func:`spacr.measure.measure_granularity`.
+    :param foci: the ``foci_*`` settings that differ from their defaults,
+        or None.
     :param feature_definitions: ``ops_ph_feature_definitions``; None is the
         current definitions
         (:func:`spacr.measurement_schema._resolve_feature_definitions`).
@@ -725,6 +727,7 @@ def _measurement_settings(channels: int, texture: bool,
         "calculate_correlation": "colocalisation" in families,
         "homogeneity_distances": [2, 4, 8],
         "distance_gaussian_sigma": 10, "spatial_measurements": False,
+        **dict(foci or {}),
         "channels": list(range(channels)), "verbose": False,
         "summarize_organelles_by": "cell" if summarize else None,
         **{OPS_TO_MEASURE_KEYS[key]: value for key, value in ops.items()},
@@ -791,7 +794,7 @@ def measure_phenotype_field(nuclei: np.ndarray, cells: np.ndarray,
                             granularity_subsample: float = 1.0,
                             cytoskeleton_channels=None,
                             feature_definitions=None,
-                            granularity_prefilter=None):
+                            granularity_prefilter=None, foci=None):
     """Per-cell features of one phenotype field, with spaCR's own measurement.
 
     :param nuclei: nucleus labels, paired with ``cells`` by
@@ -833,6 +836,9 @@ def measure_phenotype_field(nuclei: np.ndarray, cells: np.ndarray,
     :param granularity_prefilter: the ``prefilter`` of the granularity
         family (:func:`spacr.measure.measure_granularity`); None is
         ``'none'``.
+    :param foci: a mapping with any of ``foci_tophat_radius_px``,
+        ``foci_sigma_px`` and ``foci_threshold`` for the ``foci`` family
+        (:func:`spacr.measure.measure_foci`); None is their defaults.
     :returns: one row per cell, keyed by ``label``, with ``nucleus_``,
         ``cell_`` and ``cytoplasm_`` columns and the nucleus centroid as
         ``centroid_row``/``centroid_col`` in field pixels.
@@ -853,7 +859,7 @@ def measure_phenotype_field(nuclei: np.ndarray, cells: np.ndarray,
         granularity_subsample=granularity_subsample,
         cytoskeleton_channels=cytoskeleton_channels,
         feature_definitions=feature_definitions,
-        granularity_prefilter=granularity_prefilter)
+        granularity_prefilter=granularity_prefilter, foci=foci)
 
 
 def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
@@ -863,7 +869,7 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
                              cytoskeleton_channels=None, objects=None,
                              outside_rule="object", leave_out=(),
                              feature_definitions=None,
-                             granularity_prefilter=None):
+                             granularity_prefilter=None, foci=None):
     """:func:`measure_phenotype_field` with the field's further objects.
 
     :param nuclei: nucleus labels, nucleus ``k`` in cell ``k``.
@@ -879,6 +885,7 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
     :param cytoskeleton_channels: as :func:`measure_phenotype_field`.
     :param feature_definitions: as :func:`measure_phenotype_field`.
     :param granularity_prefilter: as :func:`measure_phenotype_field`.
+    :param foci: as :func:`measure_phenotype_field`.
     :param outside_rule: ``ops_ph_profile_outside_rule``, the ring of the
         ``outside`` family (:func:`spacr.measure._outside_excludes_foreground`);
         ``'object'``, the default of :func:`measure_phenotype_field`,
@@ -923,7 +930,8 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
                                      zernike=zernike,
                                      outside_rule=outside_rule,
                                      feature_definitions=feature_definitions,
-                                     granularity_prefilter=granularity_prefilter)
+                                     granularity_prefilter=granularity_prefilter,
+                                     foci=foci)
     measured = _measure_core(masks, image, settings)
     tables = _field_role_tables(measured["morphology"], measured["intensity"],
                                ("cell", "nucleus", "cytoplasm"))

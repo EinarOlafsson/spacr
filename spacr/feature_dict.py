@@ -1590,10 +1590,12 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "Number of bright spots of this channel in the object.",
         "count",
         "spacr.measure.measure_foci",
-        "Local maxima of the negative Laplacian of Gaussian (sigma 1.5 px) "
-        "of the white top-hat (disc radius 5 px) that exceed the object's "
-        "median response by 6 * 1.4826 * MAD. Spots closer than about 4 px "
-        "count as one.",
+        "Local maxima of the negative Laplacian of Gaussian (foci_sigma_px, "
+        "default 1.5) of the white top-hat (disc of foci_tophat_radius_px, "
+        "default 5) that exceed the object's median response by "
+        "foci_threshold (default 6) * 1.4826 * MAD. The first two are in "
+        "pixels and depend on the magnification. The values used are in the "
+        "row's foci_parameters.",
     ),
     "foci_area_fraction": PropertyInfo(
         "intensity",
@@ -2108,6 +2110,16 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         "NULL or absent means 1. Rows with different values hold different "
         "quantities under those names; spaCR refuses to append, merge or "
         "aggregate them together.",
+    ),
+    "foci_parameters": PropertyInfo(
+        "meta",
+        "The settings the foci columns of this row were measured with: r "
+        "foci_tophat_radius_px, s foci_sigma_px, t foci_threshold, such as "
+        "'r5 s1.5 t6'.",
+        None,
+        "spacr.measure._foci_parameters",
+        "Written when profile_features names foci. Rows with different values "
+        "are not merged or aggregated together.",
     ),
     "n_z": PropertyInfo(
         "meta",

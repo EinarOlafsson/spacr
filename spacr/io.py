@@ -7600,7 +7600,8 @@ def _read_and_merge_data(
     from .schema import CANONICAL_OBJECT_TABLES
     from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
                                      _frame_feature_definitions,
-                                     _require_one_feature_definition)
+                                     _require_one_feature_definition,
+                                     _require_one_foci_setting)
 
     def _with_definitions(table, names):
         """The columns the caller reads, with the definitions column beside them."""
@@ -7613,6 +7614,7 @@ def _read_and_merge_data(
 
     data_dict = {table: [] for table in tables}
     definitions = {}
+    foci_settings = {}
     measured_columns = set()
     not_asked_for = set()
 
@@ -7623,6 +7625,8 @@ def _read_and_merge_data(
             if table in CANONICAL_OBJECT_TABLES:
                 definitions[f'{table} of {loc}'] = _frame_feature_definitions(df)
                 measured_columns.update(df.columns)
+                if 'foci_parameters' in df.columns:
+                    foci_settings[f'{table} of {loc}'] = df['foci_parameters'].unique()
             if table in not_asked_for:
                 df.drop(columns=FEATURE_DEFINITIONS_COLUMN, inplace=True)
 
@@ -7635,6 +7639,7 @@ def _read_and_merge_data(
             data_dict[table].append(df)
 
     _require_one_feature_definition(definitions, sorted(measured_columns))
+    _require_one_foci_setting(foci_settings)
 
     for table, dfs in data_dict.items():
         if dfs:

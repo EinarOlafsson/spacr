@@ -842,15 +842,22 @@ def _refuse_mixed_definitions(plan: MergePlan) -> None:
     :raises MergeRefused: naming the sources, their definitions and the
         columns that hold different quantities under one name.
     """
-    from .measurement_schema import (MixedFeatureDefinitionsError,
-                                     _require_one_feature_definition)
-    from .utils import _stored_feature_definitions
+    from .measurement_schema import (FOCI_PARAMETERS_COLUMN,
+                                     MixedFeatureDefinitionsError,
+                                     _require_one_feature_definition,
+                                     _require_one_foci_setting)
+    from .utils import _distinct_stamps, _stored_feature_definitions
 
     held = {source.label: _stored_feature_definitions(source.path, source.table)
             for source in plan.sources}
     columns = {column for source in plan.sources for column in source.columns}
     try:
         _require_one_feature_definition(held, sorted(columns))
+        _require_one_foci_setting({
+            source.label: [row[0] for row in _distinct_stamps(
+                source.path, source.table, (FOCI_PARAMETERS_COLUMN,))]
+            for source in plan.sources
+            if FOCI_PARAMETERS_COLUMN in source.columns})
     except MixedFeatureDefinitionsError as error:
         raise MergeRefused(str(error)) from error
 

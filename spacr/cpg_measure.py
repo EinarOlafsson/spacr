@@ -68,7 +68,8 @@ MEASURE_SETTING_KEYS = ("cpg_painting_frame_shift", "cpg_align_table",
                         "ops_prefix_masks_frame", "ops_ph_texture", "ops_ph_funk_features",
                         "ops_ph_zernike", "ops_ph_profile_features",
                         "ops_ph_profile_optional_families", "ops_ph_granularity_subsample",
-                        "ops_ph_granularity_prefilter", "ops_ph_feature_definitions")
+                        "ops_ph_granularity_prefilter", "ops_ph_feature_definitions",
+                        "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold")
 
 _NO_RECORD = ("No recorded Align shift for site {site} of {plate} {well}; the painting "
               "images cannot be matched to the masks. Set cpg_align_table or use Register.")
@@ -215,7 +216,8 @@ def measure_painting_site(painting: np.ndarray, nuclei: np.ndarray, cells: np.nd
                           zernike: bool = False, profile_features=None,
                           granularity_subsample: Optional[float] = None,
                           feature_definitions: Optional[int] = None,
-                          granularity_prefilter: Optional[str] = None) -> pd.DataFrame:
+                          granularity_prefilter: Optional[str] = None,
+                          foci: Optional[Mapping[str, Any]] = None) -> pd.DataFrame:
     """One site's painting features through its masks, after the frame shift.
 
     :param painting: ``(Y, X, C)`` painting planes as stored.
@@ -235,6 +237,7 @@ def measure_painting_site(painting: np.ndarray, nuclei: np.ndarray, cells: np.nd
     :param feature_definitions: ``ops_ph_feature_definitions``; None is the
         current definitions.
     :param granularity_prefilter: ``ops_ph_granularity_prefilter``, or None.
+    :param foci: the ``foci_*`` settings, or None for their defaults.
     :returns: :func:`spacr.ops_sample.measure_phenotype_field`'s table plus
         ``painting_shift_border`` (the cell or its nucleus touches the band
         filled with zeros by the shift). Every feature of a cell away from
@@ -251,7 +254,7 @@ def measure_painting_site(painting: np.ndarray, nuclei: np.ndarray, cells: np.nd
         profile_features=profile_features,
         granularity_subsample=float(granularity_subsample or 1.0),
         feature_definitions=feature_definitions,
-        granularity_prefilter=granularity_prefilter)
+        granularity_prefilter=granularity_prefilter, foci=foci)
     border = shift_border_labels(nuclei, cells, dy, dx)
     table["painting_shift_border"] = table["label"].isin(border).to_numpy(bool)
     return table
@@ -327,7 +330,9 @@ def run_cpg_measure(settings: Mapping[str, Any],
         masks of another grid than its painting planes.
     """
     from .cpg_cropped import cpg_site_index, load_cpg_site
-    from .ops_engine import _ph_granularity_subsample, _ph_profile_features
+    from .measure import _foci_options, _foci_parameters
+    from .ops_engine import (_ph_foci_option, _ph_granularity_subsample,
+                             _ph_profile_features)
     from .tabular import write_table
 
     say = report or print
@@ -348,6 +353,7 @@ def run_cpg_measure(settings: Mapping[str, Any],
                "profile_features": _ph_profile_features(settings),
                "granularity_subsample": _ph_granularity_subsample(settings),
                "granularity_prefilter": settings.get("ops_ph_granularity_prefilter"),
+               "foci": _ph_foci_option(settings).get("foci"),
                "feature_definitions": stamped["ops_ph_feature_definitions"]}
     wells = []
     for (plate, well, well_id), rows in index.groupby(["plate", "well", "well_id"], sort=True):
@@ -375,6 +381,8 @@ def run_cpg_measure(settings: Mapping[str, Any],
             found = shifts[site]
             table = measure_painting_site(painting, nuclei, cells, names, dy=found["dy"],
                                           dx=found["dx"], **options)
+            if options["foci"]:
+                table["foci_parameters"] = _foci_parameters(_foci_options(options["foci"]))
             if options["feature_definitions"] > 1:
                 table["feature_definitions"] = np.int32(options["feature_definitions"])
             for column, value in (("site", site), ("well", well_id), ("plate", plate)):

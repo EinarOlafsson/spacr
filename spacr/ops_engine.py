@@ -12416,6 +12416,7 @@ def _ph_measure_table(task: Mapping[str, Any]):
         outside_rule=task.get("outside_rule"),
         feature_definitions=int(task.get("feature_definitions") or 1),
         granularity_prefilter=task.get("granularity_prefilter"),
+        foci=task.get("foci"),
         **({"leave_out": _ph_further_nuclei(nuclei, cells)}
            if task.get("fold_further") else {}))
     for column, source in (("nucleus_centroid_y", "centroid_row"),
@@ -12443,6 +12444,10 @@ def _ph_measure_table(task: Mapping[str, Any]):
         table = _ph_flat_flag(table, task["flat_folder"], task["channels"], stack.shape[:2],
                               "nucleus_centroid_y", "nucleus_centroid_x")
         table = _ph_flat_name(table, task["flat_folder"])
+    if task.get("foci"):
+        from .measure import _foci_options, _foci_parameters
+
+        table["foci_parameters"] = _foci_parameters(_foci_options(task["foci"]))
     if task.get("feature_definitions"):
         table["feature_definitions"] = np.int32(task["feature_definitions"])
     table.insert(0, "site", int(task["site"]))
@@ -12570,6 +12575,25 @@ def _ph_granularity_prefilter_option(settings: Mapping[str, Any]
     if chosen == GRANULARITY_PREFILTERS[0] or subsample is None or subsample >= 1:
         return {}
     return {"granularity_prefilter": chosen}
+
+
+def _ph_foci_option(settings: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """``{"foci": {foci settings}}`` when the ``foci`` family is measured, else ``{}``.
+
+    :param settings: read for ``ops_ph_profile_features`` and the settings of
+        :data:`spacr.ops_settings.FOCI_DEFAULTS`
+        (:func:`spacr.measure._foci_options`).
+    :returns: the option the per-field parts record, so a well never mixes
+        foci counted with two sets of values.
+    """
+    from .measure import _foci_options
+
+    if "foci" not in (_ph_profile_features(settings) or []):
+        return {}
+    chosen = _foci_options(settings)
+    return {"foci": {"foci_tophat_radius_px": chosen["radius"],
+                     "foci_sigma_px": chosen["sigma"],
+                     "foci_threshold": chosen["threshold"]}}
 
 
 def _ph_feature_definitions_option(settings: Mapping[str, Any]
@@ -12902,8 +12926,8 @@ def _ph_measure_options(settings: Mapping[str, Any],
         ``funk_features``, ``zernike``, ``profile_features``,
         ``cytoskeleton_channels``, ``granularity_subsample``,
         ``measure_gpu``, ``outside_rule`` when measured,
-        ``granularity_prefilter`` when it smooths, ``feature_definitions``
-        when not the first, ``secondary`` and, with ``warp``, ``warp``.
+        ``granularity_prefilter`` when it smooths, ``foci`` when measured,
+        ``feature_definitions`` when not the first, ``secondary`` and, with ``warp``, ``warp``.
     """
     return {
         "flatfield": None,
@@ -12916,6 +12940,7 @@ def _ph_measure_options(settings: Mapping[str, Any],
         "measure_gpu": bool(settings.get("ops_ph_measure_gpu", False)),
         **_ph_outside_rule_option(settings),
         **_ph_granularity_prefilter_option(settings),
+        **_ph_foci_option(settings),
         **_ph_feature_definitions_option(settings),
         "secondary": _ph_secondary(settings) if secondary else None,
         **({"warp": dict(warp)} if warp else {})}
@@ -12965,6 +12990,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "outside_rule": options.get("outside_rule"),
             "feature_definitions": options.get("feature_definitions"),
             "granularity_prefilter": options.get("granularity_prefilter"),
+            "foci": options.get("foci"),
             "measure_gpu": options["measure_gpu"],
             "secondary": secondary,
             "objects": objects,
@@ -13665,7 +13691,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
             **{key: options[key] for key in (
-                "granularity_prefilter", "feature_definitions")
+                "granularity_prefilter", "foci", "feature_definitions")
                if key in options},
             "measure_gpu": options["measure_gpu"],
             "extra_nuclei": extra_nuclei,
@@ -15729,10 +15755,15 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     channels = [c.lower() for c in _ph_channels(settings)]
     dna_column, mitotic_inputs, mitotic_model = _ph_mitotic_inputs(
         columns, settings)
-    from .measurement_schema import _require_one_feature_definition
+    from .measurement_schema import (_require_one_feature_definition,
+                                     _require_one_foci_setting)
 
     definitions = _ph_cells_definitions([(p, n) for p, n, _r in sources])
     _require_one_feature_definition(definitions, features)
+    _require_one_foci_setting({
+        path: pq.read_table(path, columns=["foci_parameters"])
+        .column(0).unique().to_pylist()
+        for path, names, _r in sources if "foci_parameters" in names})
     _ph_check_model_definitions(
         mitotic_model, set().union(*definitions.values()),
         str(settings.get("ops_mitotic_model") or ""))
@@ -19910,9 +19941,10 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
 #: many nuclei it holds (item 1214), whether its centre lies in a replaced
 #: flat-field block (item 1179), which flat-field maps its intensities were
 #: corrected with, where a run has two sets (item 1180), and which feature
-#: definitions it was measured with, when not the first (item 1252).
+#: definitions it was measured with, when not the first, and the settings of its
+#: foci columns, when it has them (item 1252).
 _PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string",
-                  "feature_definitions": "Int32"}
+                  "feature_definitions": "Int32", "foci_parameters": "string"}
 
 
 def _ph_compartment_column(name: Any, compartment: str) -> bool:

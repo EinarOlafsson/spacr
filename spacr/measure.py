@@ -3959,7 +3959,7 @@ def _intensity_measurements(
                 'profile_granularity_prefilter'),
             outside_rule=_resolve_outside_rule(
                 settings.get('profile_outside_rule')),
-            definitions=definitions)
+            definitions=definitions, foci=_foci_options(settings))
     elif families:
         print("3-D mask: skipping the profiling families "
               f"({', '.join(families)}); they are defined for 2-D fields.")
@@ -3998,7 +3998,8 @@ def _whole_field_frames(masks, image, families, options, share=None):
 
 def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
                         granularity_subsample=1.0, outside_rule='object',
-                        definitions=None, granularity_prefilter='none'):
+                        definitions=None, granularity_prefilter='none',
+                        foci=None):
     """Append the profiling families of every non-empty mask to its frame list.
 
     :param dfs: one list of frames per role, as ``_intensity_measurements``
@@ -4012,6 +4013,8 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         :func:`measure_granularity` (``profile_granularity_subsample``).
     :param granularity_prefilter: its ``prefilter``
         (``profile_granularity_prefilter``).
+    :param foci: :func:`_foci_options` of the ``foci`` family, or None for
+        the defaults.
     :param outside_rule: ``profile_outside_rule``, the ring of the
         ``outside`` family (:func:`_outside_excludes_foreground`).
     :param definitions: the feature definitions; from 2 on the cytoplasm
@@ -4040,7 +4043,8 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
     blocks = {m: [pd.DataFrame({'label': np.unique(mask[mask > 0])})]
               for m, mask in zip(present, checked)}
     options = {'granularity': {'subsample': granularity_subsample,
-                               'prefilter': granularity_prefilter}}
+                               'prefilter': granularity_prefilter},
+               'foci': {'options': foci}}
     field_families = [f for f in families if f in _PROFILE_FIELD_FAMILIES]
 
     budget = _field_threads()
@@ -7980,24 +7984,53 @@ def measure_colocalisation_extra(labels, image, bins=PROFILE_MI_BINS,
     return pd.DataFrame(out)
 
 
-#: Radius in pixels of the disc of the white top-hat of :func:`measure_foci`;
-#: wider structures are removed.
-FOCI_TOPHAT_RADIUS = 5
+def _foci_options(settings=None):
+    """The checked foci settings: ``radius``, ``sigma`` and ``threshold`` (item 1252).
 
-#: Sigma in pixels of the Laplacian of Gaussian of :func:`measure_foci`; it
-#: responds most to spots of about this sigma.
-FOCI_SIGMA = 1.5
+    :param settings: read for ``foci_tophat_radius_px``, ``foci_sigma_px`` and
+        ``foci_threshold``; a missing or None value is the default of
+        :data:`spacr.ops_settings.FOCI_DEFAULTS`.
+    :raises ValueError: for a radius that is no whole number of at least 1
+        pixel, or a sigma or threshold that is not a positive number.
+    """
+    from .ops_settings import FOCI_DEFAULTS
 
-#: Robust standard deviations of the object's own response a focus must rise
-#: above its median. At 6 an object of Poisson noise alone gives none.
-FOCI_THRESHOLD = 6.0
+    chosen = {}
+    for key, name in (('foci_tophat_radius_px', 'radius'),
+                      ('foci_sigma_px', 'sigma'), ('foci_threshold', 'threshold')):
+        value = (settings or {}).get(key)
+        value = FOCI_DEFAULTS[key] if value is None else value
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            number = np.nan
+        whole = name == 'radius'
+        if not (np.isfinite(number) and number > 0) or (whole and number % 1):
+            raise ValueError(f"{key} must be a positive "
+                             f"{'whole number of pixels' if whole else 'number'}; "
+                             f"got {value!r}")
+        chosen[name] = int(number) if whole else number
+    return chosen
 
 
-def measure_foci(labels, image):
+def _foci_parameters(options):
+    """The ``foci_parameters`` text of a table: ``r<radius> s<sigma> t<threshold>``."""
+    return (f"r{options['radius']} s{options['sigma']:g} "
+            f"t{options['threshold']:g}")
+
+
+def measure_foci(labels, image, *, tophat_radius_px=None, sigma_px=None,
+                 threshold=None):
     """Bright spots of each channel in each object: their number, area share and contrast.
 
     :param labels: 2-D label mask.
     :param image: ``(H, W, C)`` (or ``(H, W)``) intensities.
+    :param tophat_radius_px: ``foci_tophat_radius_px``, the radius in pixels
+        of the disc of the white top-hat; None is 5.
+    :param sigma_px: ``foci_sigma_px``, the sigma in pixels of the Laplacian
+        of Gaussian; None is 1.5.
+    :param threshold: ``foci_threshold``, in robust standard deviations of
+        the object's own response; None is 6.
     :returns: ``label`` and, per channel,
 
         - ``channel_<i>_foci_count``: the number of foci;
@@ -8007,28 +8040,32 @@ def measure_foci(labels, image):
           their surroundings in intensity units, 0 without foci.
 
     A focus is a local maximum (3 x 3 pixels) of the negative Laplacian of
-    Gaussian (:data:`FOCI_SIGMA`) of the channel's white top-hat with a disc
-    of radius :data:`FOCI_TOPHAT_RADIUS`, whose response exceeds the
-    object's median response by :data:`FOCI_THRESHOLD` times 1.4826 times
-    its median absolute deviation (1.2533 times the mean absolute deviation
-    where that is 0). Spots closer than about 4 pixels are
-    counted as one. The threshold follows the object's own noise, so the
-    count does not depend on exposure or offset.
+    Gaussian of the channel's white top-hat, whose response exceeds the
+    object's median response by ``threshold`` times 1.4826 times its median
+    absolute deviation (1.2533 times the mean absolute deviation where that
+    is 0). The threshold follows the object's own noise, so the count does
+    not depend on exposure or offset. Radius and sigma are in pixels: another
+    magnification needs other values.
     """
     labels, image, _present = _profile_inputs(labels, image)
-    return _foci_frames([labels], image)[0]
+    return _foci_frames([labels], image, _foci_options({
+        'foci_tophat_radius_px': tophat_radius_px, 'foci_sigma_px': sigma_px,
+        'foci_threshold': threshold}))[0]
 
 
-def _foci_channel(c, *, image, index, footprint):
+def _foci_channel(c, *, image, index, footprint, sigma, threshold):
     """One channel's foci columns for every mask of :func:`_foci_frames`.
 
+    :param footprint: the disc of the top-hat.
+    :param sigma: the sigma of the Laplacian of Gaussian in pixels.
+    :param threshold: robust standard deviations above the object's median.
     :returns: per mask, ``[(column, values)]``.
     """
     from scipy import ndimage
 
     plane = np.ascontiguousarray(image[..., c])
     tophat = plane - cv2.morphologyEx(plane, cv2.MORPH_OPEN, footprint)
-    response = -FOCI_SIGMA ** 2 * ndimage.gaussian_laplace(tophat, FOCI_SIGMA)
+    response = -sigma ** 2 * ndimage.gaussian_laplace(tophat, sigma)
     peaks, _n = ndimage.label(
         response == ndimage.maximum_filter(response, size=3),
         structure=np.ones((3, 3), bool))
@@ -8047,7 +8084,7 @@ def _foci_channel(c, *, image, index, footprint):
             with np.errstate(invalid='ignore', divide='ignore'):
                 spread = np.where(spread > 0, spread, 1.2533 * np.bincount(
                     flat, away, size) / count)
-        above = values > (median + FOCI_THRESHOLD * spread)[flat]
+        above = values > (median + threshold * spread)[flat]
         focus = above & (peaks[inside] > 0)
         owner, spot = flat[focus], peaks[inside][focus]
         spots, first = np.unique(owner * (int(peaks.max()) + 1) + spot,
@@ -8064,19 +8101,22 @@ def _foci_channel(c, *, image, index, footprint):
     return columns
 
 
-def _foci_frames(masks, image):
+def _foci_frames(masks, image, options=None):
     """:func:`measure_foci` of several masks over one image, filtering once.
 
     :param masks: 2-D label masks over ``image`` (validated by the caller).
     :param image: ``(H, W, C)`` float intensities.
+    :param options: :func:`_foci_options`; None is the defaults.
     :returns: one frame per mask, as :func:`measure_foci`.
     """
     from skimage.morphology import disk
 
+    options = options or _foci_options()
     index = _mask_index(masks)
     outs = [{'label': present} for _f, _i, _s, present, _c in index]
     filtered = partial(_foci_channel, image=image, index=index,
-                       footprint=disk(FOCI_TOPHAT_RADIUS))
+                       footprint=disk(options['radius']),
+                       sigma=options['sigma'], threshold=options['threshold'])
     for columns in _field_map(filtered, range(image.shape[-1])):
         for m, pairs in enumerate(columns):
             outs[m].update(pairs)
@@ -17464,8 +17504,13 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             _apply_extra_nuclei_rows(measured, further_nuclei, n_nuclei)
             role_order = list(morphology)
             field_stamp = units_stamp
+            if not volumetric and 'foci' in profile_feature_families(
+                    settings.get('profile_features'),
+                    settings.get('profile_optional_families')):
+                field_stamp = {**units_stamp, 'foci_parameters': _foci_parameters(
+                    _foci_options(settings))}
             if settings.get('measure_gpu', False):
-                field_stamp = {**units_stamp,
+                field_stamp = {**field_stamp,
                                'compute_path': measured['compute_path']}
 
             enabled = {

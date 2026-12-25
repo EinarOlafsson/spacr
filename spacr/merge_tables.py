@@ -410,7 +410,8 @@ SUMMARY_METHODS: Tuple[str, ...] = (
 #: column no rule names takes the median and is listed as ``unruled`` in
 #: :func:`summary_aggregation_plan`.
 SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
-    (r"(^|_)(measurement_units|measurement_ndim|feature_definitions|n_z|"
+    (r"(^|_)(measurement_units|measurement_ndim|feature_definitions|"
+     r"foci_parameters|n_z|"
      r"voxel_size_[a-z0-9_]+|"
      r"measurement_spacing_[xyz])$", "constant",
      "A provenance stamp, not a measurement: it is kept once, and a group "
@@ -1189,9 +1190,11 @@ def _refuse_mixed_definitions(frames: Mapping[str, pd.DataFrame]) -> None:
         that hold different quantities under one name.
     """
     from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                     FOCI_PARAMETERS_COLUMN,
                                      MixedFeatureDefinitionsError,
                                      _feature_definitions_held,
-                                     _require_one_feature_definition)
+                                     _require_one_feature_definition,
+                                     _require_one_foci_setting)
 
     held: Dict[str, set] = {}
     columns: List[str] = []
@@ -1208,6 +1211,10 @@ def _refuse_mixed_definitions(frames: Mapping[str, pd.DataFrame]) -> None:
                 frame[stamp].drop_duplicates().tolist())
     try:
         _require_one_feature_definition(held, columns)
+        _require_one_foci_setting({
+            f"{name}.{column}": frame[column].drop_duplicates()
+            for name, frame in frames.items() for column in frame.columns
+            if str(column).endswith(FOCI_PARAMETERS_COLUMN)})
     except MixedFeatureDefinitionsError as error:
         raise MergeError(str(error)) from error
 

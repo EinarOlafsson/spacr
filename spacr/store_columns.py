@@ -76,7 +76,8 @@ _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
 #: and ``flatfield_map`` (item 1180): which flat-field maps the intensities
 #: were corrected with, only with ``ops_flatfield_final_map`` ``'all_masks'``;
 #: and ``feature_definitions`` (item 1252): which definitions the features were
-#: measured with (:mod:`spacr.measurement_schema`), null for the first.
+#: measured with (:mod:`spacr.measurement_schema`), null for the first;
+#: and ``foci_parameters``: the settings of the foci columns, null without them.
 #: ``phenotype``: the transform the merge solves for a field. The
 #: first well merged adds these columns while other wells are placed and not
 #: merged yet, as when all wells are placed before any is merged.
@@ -84,12 +85,12 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "merge": {**_OWNER_PROVENANCE, "sbs_depth_px": "double"},
     "cell": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32",
              "flatfield_replaced": "bool", "flatfield_map": "string",
-             "feature_definitions": "int32"},
+             "feature_definitions": "int32", "foci_parameters": "string"},
     "nucleus": {**_OWNER_PROVENANCE, "field": "int32"},
     "cytoplasm": {**_OWNER_PROVENANCE, "field": "int32"},
     "cell_wide": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32",
                   "flatfield_replaced": "bool", "flatfield_map": "string",
-                  "feature_definitions": "int32"},
+                  "feature_definitions": "int32", "foci_parameters": "string"},
     "objects": dict(_RESCUE_BIAS),
     "cells_": {**_OWNER_PROVENANCE, **_RESCUE_BIAS},
     "cell_cycle": dict(_OWNER_PROVENANCE),
@@ -191,12 +192,12 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
     "ops_phenotype_cells": {"rescue_source_field": "double",
                             "rescue_source_label": "double",
                             "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string",
-                            "feature_definitions": "int32"},
+                            "feature_definitions": "int32", "foci_parameters": "string"},
     "ops_phenotype_rescued": {
         "owner_status": "string", "rescue_source_field": "int32",
         "rescue_source_label": "uint32", "rescue_clipped_fraction": "float",
         "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string",
-        "feature_definitions": "int32"},
+        "feature_definitions": "int32", "foci_parameters": "string"},
     "ops_guides_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_genes_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_profile": {"gene": "string", "kind": "string"},

@@ -2889,7 +2889,9 @@ def _merge_and_save_to_database(morph_df, intensity_df, table_type, source_folde
             direct caller's schema exactly as it was, and is treated as 2-D/px
             by the compatibility check.
             A ``compute_path`` key (``gpu``, ``cpu`` or ``mixed``, from a GPU
-            measurement run) is written as a ``compute_path`` column as well.
+            measurement run) is written as a ``compute_path`` column as well,
+            and a ``foci_parameters`` key, the settings of the foci columns,
+            as a ``foci_parameters`` column.
         :raises MeasurementUnitsMismatch: when ``table_type`` already holds
             rows measured in other units.
         :raises spacr.schema.ObjectTableSchemaError: when a cell, cytoplasm,
@@ -2934,8 +2936,9 @@ def _merge_and_save_to_database(morph_df, intensity_df, table_type, source_folde
         if stamp:
             for col in MEASUREMENT_STAMP_COLUMNS:
                 merged_df[col] = stamp.get(col)
-            if 'compute_path' in stamp:
-                merged_df['compute_path'] = stamp['compute_path']
+            for col in ('compute_path', 'foci_parameters'):
+                if col in stamp:
+                    merged_df[col] = stamp[col]
         if timelapse:
             merged_df[['plateID', 'rowID', 'columnID', 'fieldID', 'timeID', 'prcf']] = merged_df['file_name'].apply(lambda x: pd.Series(_map_wells(x, timelapse)))
         else:
