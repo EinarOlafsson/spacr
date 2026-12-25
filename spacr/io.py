@@ -1712,6 +1712,7 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
         groups[identity].append(stem)
     files_processed = 0
     time_ls = []
+    misplaced = {}
     for _identity, stems in groups.items():
         start = time.time()
         stems.sort(key=lambda st: _time_order(field_keys[st][0][4]))
@@ -1741,6 +1742,9 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
                     print(f"Warning: FOV {stem}.tif is missing channel {channel}")
             if not present:
                 print(f"No valid channels to merge for file {stem}.tif")
+                continue
+            if present != list(sorted_channels[:len(present)]):
+                misplaced[stem] = present
                 continue
             frames.append((stem, present, [by_channel[c] for c in present]))
         if not frames:
@@ -1782,7 +1786,31 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
                        batch_size=sum(len(image_paths_by_key[k]) for st in stems
                                       for k in field_keys[st]),
                        operation_type='Preprocessing filenames')
+    _report_misplaced_channels(misplaced, sorted_channels)
     return files_processed
+
+
+def _report_misplaced_channels(misplaced, sorted_channels):
+    """Report the fields left out because an earlier channel of theirs has no image.
+
+    A field stack is read by position: plane 0 is the first channel of the
+    plate. A field without one of the earlier channels would put every later
+    channel one place too low, so another stain would be segmented and
+    measured under its name. A field that only lacks the last channels keeps
+    its places and is not reported here.
+
+    :param misplaced: ``{field stem: [channel ids it has]}``.
+    :param sorted_channels: the channel ids of the plate, in stack order.
+    """
+    if not misplaced:
+        return
+    ledger = RunLedger('field_stacks')
+    for stem, present in misplaced.items():
+        absent = [str(channel) for channel in sorted_channels if channel not in present]
+        ledger.record_failure(stem, stage='missing_channel', exc=(
+            f'no image of channel {", ".join(absent)}; its other channels would take the '
+            f'wrong places, so the field gets no stack and no masks'))
+    ledger.finalize()
 
 
 def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='', img_format='.tif', timelapse=False, save_original_images=True, metadata_well_map=None, source_plate=None, defer_originals=False, store_fields=False, pixel_size_um=None):
@@ -1905,6 +1933,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
         writer = _stack_writer(src, plate, pixel_size_um=pixel_size_um)
     files_to_process = sum(len(image_paths_by_key[key]) for key in pending_keys)
     time_ls = []
+    misplaced = {}
     if writer is not None:
         files_processed = _store_field_series(
             writer, field_keys, image_paths_by_key, sorted_channels, channels_seen,
@@ -1955,6 +1984,12 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                 continue
             planes.append(np.expand_dims(mip, axis=2))
             plane_channels.append(channel)
+        if plane_channels != list(sorted_channels[:len(plane_channels)]):
+            misplaced[stem] = plane_channels
+            planes.clear()
+            chan_mips.clear()
+            mip = None
+            continue
         if planes and writer is not None:
             checkpoint()
             from .image_store import _write_stack_field
@@ -1975,6 +2010,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                        batch_size=sum(len(image_paths_by_key[key]) for key in keys),
                        operation_type='Preprocessing filenames')
 
+    _report_misplaced_channels(misplaced, sorted_channels)
     stacked = _stack_field_stems(stack_path)
     if defer_originals:
         pass
@@ -5451,6 +5487,12 @@ def preprocess_img_data(settings):
                     os.path.normpath(requested_src)))
 
             all_imgs = len(_stack_names(stack_path))
+            if nr_channel_folders and len(settings['channels']) != nr_channel_folders:
+                print(f"Number of channels does not match number of channel folders. channels: {settings['channels']} channel folders: {nr_channel_folders}")
+                new_channels = list(range(nr_channel_folders))
+                print(f"Changing channels from {settings['channels']} to {new_channels}")
+                settings['channels'] = new_channels
+
             if resuming and all_imgs == stacks_before:
                 print(f'Nothing was added to stack/; resuming from the '
                       f'{all_imgs} field stack(s) it holds.')
@@ -5465,12 +5507,6 @@ def preprocess_img_data(settings):
                     else:
                         print(f"all images: {all_imgs},  full batch: {full_batches}, last batch: {last_batch_size}")
                         print("Warning: Last batch of size 1 detected. Adjust the batch size.")
-
-                if nr_channel_folders and len(settings['channels']) != nr_channel_folders:
-                    print(f"Number of channels does not match number of channel folders. channels: {settings['channels']} channel folders: {nr_channel_folders}")
-                    new_channels = list(range(nr_channel_folders))
-                    print(f"Changing channels from {settings['channels']} to {new_channels}")
-                    settings['channels'] = new_channels
 
                 if settings['timelapse']:
                     _create_movies_from_npy_per_channel(stack_path, fps=settings['fps'])

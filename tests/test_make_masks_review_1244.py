@@ -166,3 +166,26 @@ def test_a_field_without_one_mask_is_named_when_it_is_not_merged(
     assert sorted(merged_field_arrays(plate)) == [FIELDS[0], FIELDS[2]]
     out = capsys.readouterr().out
     assert "RUN INCOMPLETE" in out and f"{FIELDS[1]}: no nucleus mask" in out
+
+
+def test_a_second_run_merges_the_same_channels_as_the_first(tmp_path, segmented):
+    plate = _plate(tmp_path / "plate1", channels=(1, 2, 3))
+    _run(plate)
+    first = {name: field.shape for name, field in merged_field_arrays(plate).items()}
+    _run(plate)
+    assert {name: field.shape for name, field in merged_field_arrays(plate).items()} == first
+
+
+@pytest.mark.parametrize("image_format", ["ome-zarr", "npy"])
+def test_a_field_without_its_first_channel_never_lends_another_stain(
+        tmp_path, segmented, capsys, image_format):
+    plate = _plate(tmp_path / "plate1", channels=(1, 2, 3), without={(2, 1)})
+    for _attempt in range(2):
+        capsys.readouterr()
+        _run(plate, mask_image_format=image_format, output_layout="v1")
+        merged = merged_field_arrays(plate)
+        assert sorted(merged) == [FIELDS[0], FIELDS[2]]
+        for field in merged.values():
+            assert [int(np.median(field[..., c])) // 1000 for c in range(3)] == [1, 2, 3]
+        out = capsys.readouterr().out
+        assert "RUN INCOMPLETE" in out and "plate1_A01_2_1: no image of channel" in out
