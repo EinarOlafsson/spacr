@@ -199,6 +199,18 @@ def _clean(values) -> np.ndarray:
     return array[np.isfinite(array)]
 
 
+def _clean_pairs(groups) -> Optional[list]:
+    """The groups without the positions where any of them is missing.
+
+    ``None`` when the groups differ in length, so positions name no pair.
+    """
+    arrays = [np.asarray(values, dtype="float64") for values in groups]
+    if len({array.size for array in arrays}) != 1:
+        return None
+    whole = np.isfinite(np.vstack(arrays)).all(axis=0)
+    return [array[whole] for array in arrays]
+
+
 def check_normality(groups: Sequence[np.ndarray]) -> Assumption:
     """Run Shapiro-Wilk per group; report the worst p, Bonferroni-corrected.
 
@@ -345,7 +357,11 @@ def compare(groups: Mapping[str, Sequence], *, unit: str = "observation",
     if len(labels) < 2:
         raise ValueError(
             f"a comparison needs at least two groups, got {len(labels)}")
-    arrays = [_clean(groups[label]) for label in labels]
+    matched = _clean_pairs(groups.values()) if paired else None
+    if paired and len(labels) == 2 and matched is None:
+        raise ValueError("a paired test needs the same number of values in "
+                         "both groups, in the same order")
+    arrays = matched or [_clean(groups[label]) for label in labels]
     too_small = [label for label, values in zip(labels, arrays)
                  if values.size < MIN_N_FOR_TEST]
     if too_small:
@@ -644,8 +660,10 @@ def _group_statistics(frame, x, y, *, order, force, paired, pair,
         wide = wide.dropna()
         arrays = [wide[label].to_numpy(dtype=float) for label in labels]
     else:
-        arrays = [_clean(data.loc[data[x] == label, y]) for label in labels]
-        if paired and len({a.size for a in arrays}) != 1:
+        arrays = [data.loc[data[x] == label, y] for label in labels]
+        matched = _clean_pairs(arrays) if paired and arrays else None
+        arrays = matched or [_clean(values) for values in arrays]
+        if paired and matched is None:
             paired = False
             note = ("paired was asked for, but the groups differ in size and "
                     "no pairing column was given, so the groups are treated "
