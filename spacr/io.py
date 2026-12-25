@@ -7435,6 +7435,56 @@ def _read_db(db_loc, tables, columns=None):
     gc.collect()
     return frames
 
+def _crop_label_rows(db_loc):
+    """The cell crops of a project without ``png_list``, in the columns of one.
+
+    A project measured with OME-Zarr crops lists them in ``ssCell_Crops``;
+    its annotations and scores are columns of the labeled view.
+
+    :param db_loc: the project's ``measurements.db`` path.
+    :returns: one row per cell crop with its keys, ``cell_id``, ``png_path``
+        and every annotation and score column, or None without crops.
+    """
+    from . import store
+    from .measurement_store import store_folder
+    from .predictions import _prcfo_from_crop_index
+    from .training_basis import labeled_crop_rows
+
+    crops = labeled_crop_rows(db_loc, 'cell')
+    if crops is None:
+        return None
+    with store.open(store_folder(db_loc), verify='none') as opened:
+        own = set(opened.columns('ssCell_Crops')['name']) | {'plate', 'well', 'object_key'}
+    labels = [c for c in crops.columns if c not in own]
+    frame = crops[['png_path', *labels]].reset_index(drop=True)
+    frame.insert(0, 'prcfo', _prcfo_from_crop_index(crops).to_numpy())
+    frame.insert(1, 'prcf', frame['prcfo'].str.rsplit('_', n=1).str[0])
+    frame.insert(2, 'cell_id', ['o%d' % int(v) for v in crops['object_label']])
+    return frame
+
+
+def _read_with_crops(db_loc, tables, columns=None):
+    """:func:`_read_db`, with ``png_list`` from the crop index where a store has none.
+
+    :param db_loc: the database path.
+    :param tables: the table names to read.
+    :param columns: as for :func:`_read_db`.
+    :returns: one data frame per requested table, in the order asked, and
+        whether ``png_list`` came from the crop index.
+    """
+    from .measurement_store import store_folder, tables as store_tables
+
+    if ('png_list' in tables and isinstance(db_loc, (str, os.PathLike))
+            and store_folder(db_loc) is not None
+            and 'png_list' not in store_tables(db_loc)):
+        frames = dict(zip((rest := [t for t in tables if t != 'png_list']),
+                          _read_db(db_loc, rest, columns=columns)))
+        crops = _crop_label_rows(db_loc)
+        if crops is not None:
+            return [crops if t == 'png_list' else frames[t] for t in tables], True
+    return _read_db(db_loc, tables, columns=columns), False
+
+
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
         change_plate=False, acquisition_conflict="raise",
@@ -7596,10 +7646,12 @@ def _read_and_merge_data(
     data_dict = {table: [] for table in tables}
 
     for idx, loc in enumerate(locs):
-        db_dfs = _read_db(loc, tables, columns=columns)
+        db_dfs, indexed = _read_with_crops(loc, tables, columns=columns)
 
         if change_plate:
-            for df in db_dfs:
+            for table, df in zip(tables, db_dfs):
+                if indexed and table == 'png_list':
+                    continue
                 df['plateID'] = f'plate{idx+1}'
                 df['prc'] = df['plateID'].astype(str) + '_' + df['rowID'].astype(str) + '_' + df['columnID'].astype(str)
 
