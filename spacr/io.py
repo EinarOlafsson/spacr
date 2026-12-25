@@ -6671,6 +6671,7 @@ def _load_and_concatenate_arrays(
             raise ValueError(f'Mask folder override for {role} is not a directory: {folder}')
     folder_paths = [_layout_dir(src, 'stack')]
     mask_roles = []
+    on_disk_only = []
 
     _mask_stacks = set(_mask_folders(_layout_dir(src, 'masks')))
 
@@ -6689,6 +6690,9 @@ def _load_and_concatenate_arrays(
         if enabled is not None or role in overrides or f'{role}_mask_stack' in _mask_stacks:
             folder_paths.append(folder)
             mask_roles.append(role)
+            if (enabled is None and role not in overrides
+                    and not (role == 'cell' and cell_source is not None)):
+                on_disk_only.append((role, folder))
 
     add_mask_folder('cell', cell_chann_dim)
     add_mask_folder('nucleus', nucleus_chann_dim)
@@ -6708,6 +6712,15 @@ def _load_and_concatenate_arrays(
     from .image_quality import excluded_fields
     rejected_quality = excluded_fields(src)
     reference_files = [name for name in reference_files if name not in rejected_quality]
+    for role, folder in on_disk_only:
+        held = sum(_mask_variant_path(folder, name) is not None
+                   for name in reference_files if name.endswith('.npy'))
+        if held < len([name for name in reference_files if name.endswith('.npy')]):
+            print(f'{folder} holds {role} masks of {held} of the {len(reference_files)} '
+                  f'field(s), and this run has no {role} channel: the {role} plane is left '
+                  f'out, so that every field is merged.')
+            index = folder_paths.index(folder)
+            del folder_paths[index], mask_roles[index - 1]
     from .image_store import _merged_format
     image_format = _merged_format(src, image_format or 'npy')
     first_npy = next((n for n in reference_files if n.endswith('.npy')), None)
@@ -6813,6 +6826,7 @@ def _load_and_concatenate_arrays(
                                         reasons=rejected, enabled=True,
                                         src=output_folder)))
 
+    unmerged = {}
     for idx, filename in enumerate(reference_files):
         start = time.time()
         stack_ls = []
@@ -6823,6 +6837,9 @@ def _load_and_concatenate_arrays(
                 _mask_variant_path(folder, filename) is not None
                 for folder in folder_paths[1:])
 
+            if not exists_in_all_folders:
+                unmerged[filename] = [role for role, folder in zip(mask_roles, folder_paths[1:])
+                                      if _mask_variant_path(folder, filename) is None]
             if exists_in_all_folders:
                 ref_array_path = os.path.join(reference_folder, filename)
                 concatenated_array = _read_stack(ref_array_path)
@@ -6936,6 +6953,13 @@ def _load_and_concatenate_arrays(
         from .image_store import _write_merged_series
         _write_merged_series(store_writer, list(held), list(held.values()), store_layout)
 
+    if unmerged:
+        ledger = RunLedger('merged_fields')
+        for filename, roles in unmerged.items():
+            ledger.record_failure(filename, stage='merge_masks', exc=(
+                f'no {" or ".join(roles)} mask, so the field was not merged and is '
+                f'not measured'))
+        ledger.finalize()
     return
         
 def _refuse_npy_merge_in_v2(src):

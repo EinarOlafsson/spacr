@@ -101,3 +101,34 @@ def test_kept_masks_are_found_in_both_layouts(tmp_path, segmented, layout):
     _run(plate, keep_intermediate=True, output_layout=layout)
     assert list(_mask_folders(classic_dir(str(plate), "masks"))) == [
         "cell_mask_stack", "nucleus_mask_stack"]
+
+
+def test_masks_left_by_an_earlier_role_do_not_drop_new_fields(tmp_path, segmented, capsys):
+    plate = _plate(tmp_path / "plate1", fields=(1, 2))
+    _run(plate, pathogen_channel=1, keep_intermediate=True, output_layout="v1")
+    _plate(plate, fields=(3,))
+    capsys.readouterr()
+
+    _run(plate, keep_intermediate=True, output_layout="v1")
+
+    merged = merged_field_arrays(plate)
+    assert {name: field.shape[-1] for name, field in merged.items()} == dict.fromkeys(FIELDS, 4)
+    assert "the pathogen plane is left out" in capsys.readouterr().out
+
+
+def test_a_field_without_one_mask_is_named_when_it_is_not_merged(
+        tmp_path, segmented, monkeypatch, capsys):
+    import spacr.object as O
+    real = O._write_mask
+
+    def lose_one(path, mask):
+        if "nucleus" in path and path.endswith(FIELDS[1]):
+            return path
+        return real(path, mask)
+
+    monkeypatch.setattr(O, "_write_mask", lose_one)
+    plate = _plate(tmp_path / "plate1")
+    _run(plate)
+    assert sorted(merged_field_arrays(plate)) == [FIELDS[0], FIELDS[2]]
+    out = capsys.readouterr().out
+    assert "RUN INCOMPLETE" in out and f"{FIELDS[1]}: no nucleus mask" in out
