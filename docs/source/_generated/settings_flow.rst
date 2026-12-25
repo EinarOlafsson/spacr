@@ -69619,8 +69619,9 @@ ops_ph_feature_definitions
 |                 ``measure_settings`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
+| ``_measure`` **-- reads it**
 
-Read by ``measure_settings``, ``_ph_feature_definitions_option``, ``_run_objects``, ``ops_defaults``.
+Read by ``measure_settings``, ``_ph_feature_definitions_option``, ``_run_objects``, ``ops_defaults``, ``_measure``.
 
 .. _setting-flow-ops_ph_funk_features:
 

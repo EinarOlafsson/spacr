@@ -5604,10 +5604,12 @@ def _current_1008a2_ops_api(entries, docs=None):
     assert node.args.vararg is None and node.args.kwarg is None
     assert [arg.arg for arg in node.args.kwonlyargs] == [
         "texture", "funk_features", "zernike", "gpu", "profile_features",
-        "granularity_subsample", "cytoskeleton_channels"]
+        "granularity_subsample", "cytoskeleton_channels", "feature_definitions",
+        "granularity_prefilter", "foci"]
     defaults = [ast.literal_eval(value) for value in node.args.kw_defaults]
-    assert defaults == [True, False, False, False, None, 1.0, None]
-    assert [type(value) for value in defaults] == [bool, bool, bool, bool, type(None), float, type(None)]
+    assert defaults == [True, False, False, False, None, 1.0, None, None, None, None]
+    assert [type(value) for value in defaults] == [
+        bool, bool, bool, bool, type(None), float, type(None), type(None), type(None), type(None)]
     assert ast.get_docstring(node) == change["after"]
     assert hashlib.sha256(change["after"].encode()).hexdigest() == change["after_sha256"]
     if docs is not None:

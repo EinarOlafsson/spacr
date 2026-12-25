@@ -97,8 +97,9 @@ def test_search_features_matches_titles_filters_families_and_ignores_stopwords(s
         assert 0 < len(hits) < len(everything)
 
     unfiltered = fd.search_features("area")
-    with subtests.test(msg="'area' spans three families"):
-        assert {hit.doc.family for hit in unfiltered} == {"meta", "morphology", "spatial"}
+    with subtests.test(msg="'area' spans four families"):
+        assert {hit.doc.family for hit in unfiltered} == {
+            "meta", "morphology", "spatial", "intensity"}
         assert unfiltered[0].doc.key == "area"
     for family in ("morphology", "meta", "spatial", "no_such_family"):
         with subtests.test(msg=f"family filter {family}"):

@@ -55,8 +55,13 @@ ADDED_BY_1214 = ["_ph_lists_fragments"]
 
 @pytest.fixture(autouse=True)
 def _settings_the_old_commit_had(monkeypatch):
-    """Record ``ops_ph_extra_nuclei`` ``'drop'``: 'drop_exclude' is newer than OLD (item 1214)."""
+    """Record the settings OLD measured with.
+
+    ``ops_ph_extra_nuclei`` 'drop_exclude' (item 1214) and the second feature
+    definitions (item 1252) are newer than OLD.
+    """
     monkeypatch.setitem(run_v2.SETTINGS, "ops_ph_extra_nuclei", "drop")
+    monkeypatch.setitem(run_v2.SETTINGS, "ops_ph_feature_definitions", 1)
 
 
 def _old_commit():

@@ -179,6 +179,7 @@ def test_t3_none_with_painting_masks_is_the_plain_measurement(tmp_path):
                                         painting, ["dna", "er"])
         got = table[table["site"] == site].drop(
             columns=["plate", "well", "site", "painting_shift_border"]).reset_index(drop=True)
+        assert set(got.pop("feature_definitions")) == {2}
         assert list(got.columns) == list(plain.columns)
         assert got.to_numpy().tobytes() == plain.to_numpy().tobytes()
 

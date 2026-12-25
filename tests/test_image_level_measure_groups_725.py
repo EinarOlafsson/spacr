@@ -144,10 +144,15 @@ def test_spectral_focus_falls_with_blur():
 def test_homogeneity_matches_the_stripe_period():
     columns = np.indices((64, 64))[1]
     stripes = np.where((columns // 2) % 2 == 0, 10.0, 200.0)
-    record = _features({0: stripes}, 'homogeneity')
+    record = _image_level_features({0: stripes}, groups=('homogeneity',), confluency=False,
+                                   feature_definitions=1)
     assert record['channel_0_homogeneity_distance_4'] == pytest.approx(1.0)
     assert record['channel_0_homogeneity_distance_2'] < 0.01
     assert set(record) == {f'channel_0_homogeneity_distance_{d}' for d in (2, 4, 8, 16, 32, 64)}
+    turned = [_features({0: image}, 'homogeneity') for image in (stripes, stripes.T)]
+    assert turned[0] == pytest.approx(turned[1])
+    assert turned[0]['channel_0_homogeneity_distance_4'] > 0.7
+    assert turned[0]['channel_0_homogeneity_distance_2'] < 0.4
 
 
 def test_fibres_count_skeleton_length_and_branch_points():

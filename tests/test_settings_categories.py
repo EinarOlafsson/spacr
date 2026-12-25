@@ -356,6 +356,12 @@ from spacr.gene_graph import _DEFAULTS as GENE_GRAPH_DEFAULTS  # noqa: E402
 from spacr.gene_knowledge import _DEFAULTS as GENE_KNOWLEDGE_DEFAULTS  # noqa: E402
 
 KEYS_ADDED_BY_REGROUP = frozenset({
+    # 1252: the granularity prefilter, the sizes of the foci family and the
+    # OPS name of feature_definitions.
+    "foci_sigma_px", "foci_sigma_um", "foci_threshold",
+    "foci_tophat_radius_px", "foci_tophat_radius_um",
+    "ops_ph_feature_definitions", "ops_ph_granularity_prefilter",
+    "profile_granularity_prefilter",
     "ops_replay_cellpose_weights", "ops_reuse_unprovenanced_objects",
     "ops_replay_old_settings",
     "ops_sbs_store_pixels", "ops_sbs_keep_raw",

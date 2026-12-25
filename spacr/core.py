@@ -3429,14 +3429,14 @@ def _watch_merge_store(field_project, combined, key):
 
     from . import store
     from .measurement_store import (ensure_store, read, tables, write_rows)
+    from .ports import run_db_path
 
     combined_db = os.path.join(combined, 'measurements.db')
     ensure_store(combined_db)
     done = read(combined_db, 'spacr_watch_fields')
     if len(done) and key in set(done['field'].astype(str)):
         return False
-    _watch_refuse_mixed_definitions(
-        os.path.join(field_project, 'measurements.db'), combined_db)
+    _watch_refuse_mixed_definitions(run_db_path(field_project), combined_db)
     with store.open(field_project, verify='none') as opened:
         names = [t for t in tables(os.path.join(field_project, 'measurements.db'))
                  if t != 'spacr_watch_fields']

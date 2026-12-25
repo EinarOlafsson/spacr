@@ -776,8 +776,8 @@ def _analyze_cytoskeleton(array, mask, channel, *, object_support=True,
 def _fibre_threshold(region_intensity, object_region, offset, block_size=35):
     """The level a fibre pixel must exceed: the local mean of the object plus ``offset``.
 
-    The mean is Gaussian-weighted (:func:`skimage.filters.threshold_local`,
-    sigma ``(block_size - 1) / 6``) and taken over the object's pixels only:
+    The mean is Gaussian-weighted (sigma ``(block_size - 1) / 6``, as in
+    :func:`skimage.filters.threshold_local`) and taken over the object's pixels only:
     the smoothed intensities divided by the smoothed mask, so the zeros
     outside the object do not lower it along the edge.
 
@@ -786,10 +786,9 @@ def _fibre_threshold(region_intensity, object_region, offset, block_size=35):
     :param offset: intensity a fibre must rise above its surroundings.
     :param block_size: the odd width of the local window in pixels.
     """
-    mean = filters.threshold_local(region_intensity.astype(np.float64),
-                                   block_size=block_size)
-    weight = filters.threshold_local(object_region.astype(np.float64),
-                                     block_size=block_size)
+    sigma = (block_size - 1) / 6.0
+    mean = gaussian_filter(region_intensity.astype(np.float64), sigma)
+    weight = gaussian_filter(object_region.astype(np.float64), sigma)
     return mean / np.maximum(weight, np.finfo(float).tiny) + offset
 
 
@@ -5366,6 +5365,37 @@ def _torch_quantise(values, imin, imax, float32):
     return torch.trunc(scaled).to(torch.float64)
 
 
+def _torch_pair_homogeneity(owner, plane, offsets, n_obj):
+    """The homogeneity of every object over its pixel pairs at given offsets.
+
+    :param owner: the object number of each pixel, -1 outside the objects.
+    :param plane: the grey level of each pixel.
+    :param offsets: ``(directions, 2)`` row and column steps.
+    :param n_obj: the number of objects.
+    :returns: ``(value, paired)``: the mean over the directions in which an
+        object has pairs, and whether it has any.
+    """
+    import torch
+    height, width = plane.shape
+    total = torch.zeros(n_obj, dtype=torch.float64, device=plane.device)
+    directions = torch.zeros_like(total)
+    for dr, dc in offsets.tolist():
+        if dr >= height or abs(dc) >= width:
+            continue
+        here = (slice(0, height - dr), slice(max(0, -dc), min(width, width - dc)))
+        there = (slice(dr, height), slice(max(0, dc), min(width, width + dc)))
+        k = owner[here]
+        same = (k >= 0) & (k == owner[there])
+        k = k[same]
+        gap = plane[here][same] - plane[there][same]
+        pairs = torch.bincount(k, minlength=n_obj).to(torch.float64)
+        summed = _torch_segment_sum(k, 1.0 / (1.0 + gap * gap), n_obj)
+        any_pair = pairs > 0
+        total += torch.where(any_pair, summed / pairs.clamp(min=1), 0.0)
+        directions += any_pair
+    return total / directions.clamp(min=1), directions > 0
+
+
 def _torch_object_homogeneity(labels, image, distances, device):
     """Vectorised equivalent of :func:`_object_homogeneity_kernel`.
 
@@ -5398,30 +5428,7 @@ def _torch_object_homogeneity(labels, image, distances, device):
     plane[segments['row'], segments['col']] = level
     steps = [max(0, int(d)) for d in distances]
     offsets = _homogeneity_offsets(max(steps, default=0))
-    height, width = labels.shape
     computed = {}
-
-    def at(distance):
-        """``(value, paired)`` of every object at one distance."""
-        if distance not in computed:
-            total = torch.zeros(n_obj, dtype=torch.float64, device=device)
-            directions = torch.zeros_like(total)
-            for dr, dc in offsets[distance].tolist():
-                if dr >= height or abs(dc) >= width:
-                    continue
-                here = (slice(0, height - dr), slice(max(0, -dc), min(width, width - dc)))
-                there = (slice(dr, height), slice(max(0, dc), min(width, width + dc)))
-                k = owner[here]
-                same = (k >= 0) & (k == owner[there])
-                k = k[same]
-                gap = plane[here][same] - plane[there][same]
-                pairs = torch.bincount(k, minlength=n_obj).to(torch.float64)
-                summed = _torch_segment_sum(k, 1.0 / (1.0 + gap * gap), n_obj)
-                any_pair = pairs > 0
-                total += torch.where(any_pair, summed / pairs.clamp(min=1), 0.0)
-                directions += any_pair
-            computed[distance] = (total / directions.clamp(min=1), directions > 0)
-        return computed[distance]
 
     results = []
     for step in steps:
@@ -5430,7 +5437,10 @@ def _torch_object_homogeneity(labels, image, distances, device):
         for distance in range(step, 0, -1):
             if not bool(open_.any()):
                 break
-            found, paired = at(distance)
+            if distance not in computed:
+                computed[distance] = _torch_pair_homogeneity(
+                    owner, plane, offsets[distance], n_obj)
+            found, paired = computed[distance]
             take = open_ & paired
             value = torch.where(take, found, value)
             open_ = open_ & ~paired
@@ -8016,6 +8026,25 @@ def _run_pixel_size(settings):
     return float(size['x'])
 
 
+def _positive_setting(key, value, whole=False):
+    """``value`` as a positive number, or an error that names the setting.
+
+    :param key: the setting.
+    :param value: its value.
+    :param whole: the value must also be a whole number.
+    :raises ValueError: for any other value.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = np.nan
+    if not (np.isfinite(number) and number > 0) or (whole and number % 1):
+        raise ValueError(f"{key} must be a positive "
+                         f"{'whole number of pixels' if whole else 'number'}; "
+                         f"got {value!r}")
+    return number
+
+
 def _foci_options(settings=None):
     """The foci settings in pixels, checked (item 1252).
 
@@ -8035,30 +8064,18 @@ def _foci_options(settings=None):
 
     settings = settings or {}
 
-    def positive(key, value, whole=False):
-        """``value`` as a positive number, or an error that names ``key``."""
-        try:
-            number = float(value)
-        except (TypeError, ValueError):
-            number = np.nan
-        if not (np.isfinite(number) and number > 0) or (whole and number % 1):
-            raise ValueError(f"{key} must be a positive "
-                             f"{'whole number of pixels' if whole else 'number'}; "
-                             f"got {value!r}")
-        return number
-
     chosen, asked, used = {}, [], []
     pixel = None
     for name, letter in (('tophat_radius', 'r'), ('sigma', 's')):
         whole = name == 'tophat_radius'
         given = settings.get(f'foci_{name}_px')
         if given is not None:
-            size = positive(f'foci_{name}_px', given, whole)
+            size = _positive_setting(f'foci_{name}_px', given, whole)
             asked.append(f'{letter}{size:g}px')
         else:
             key = f'foci_{name}_um'
             length = settings.get(key)
-            length = positive(key, FOCI_DEFAULTS[key] if length is None else length)
+            length = _positive_setting(key, FOCI_DEFAULTS[key] if length is None else length)
             pixel = pixel or _run_pixel_size(settings)
             if pixel is None:
                 raise ValueError(
@@ -8072,7 +8089,7 @@ def _foci_options(settings=None):
             asked.append(f'{letter}{length:g}um')
             used.append(f'{letter}{size:g}px')
         chosen['radius' if whole else 'sigma'] = int(size) if whole else float(size)
-    chosen['threshold'] = positive('foci_threshold', (
+    chosen['threshold'] = _positive_setting('foci_threshold', (
         FOCI_DEFAULTS['foci_threshold'] if settings.get('foci_threshold') is None
         else settings['foci_threshold']))
     chosen['text'] = ' '.join([*asked, f"t{chosen['threshold']:g}"]) + (
@@ -8126,6 +8143,7 @@ def _foci_channel(c, *, image, index, footprint, sigma, threshold):
     :returns: per mask, ``[(column, values)]``.
     """
     from scipy import ndimage
+    from .thresholds import MAD_TO_SIGMA
 
     plane = np.ascontiguousarray(image[..., c])
     tophat = plane - cv2.morphologyEx(plane, cv2.MORPH_OPEN, footprint)
@@ -8144,7 +8162,7 @@ def _foci_channel(c, *, image, index, footprint, sigma, threshold):
             median[found] = _grouped_median(ordered, starts, runs)
             away = np.abs(values - median[flat])
             _order, ordered, starts, runs, found = _sorted_by_label(flat, away)
-            spread[found] = 1.4826 * _grouped_median(ordered, starts, runs)
+            spread[found] = MAD_TO_SIGMA * _grouped_median(ordered, starts, runs)
             with np.errstate(invalid='ignore', divide='ignore'):
                 spread = np.where(spread > 0, spread, 1.2533 * np.bincount(
                     flat, away, size) / count)
@@ -19922,12 +19940,12 @@ def _refuse_mixed_definitions_resume(settings):
         would refuse every field for it).
     """
     from . import schema
+    from .ports import measurements_db_path
     from .utils import _assert_feature_definitions_compatible
 
     if not settings.get('save_measurements', True):
         return
-    db_path = os.path.join(_layout_project(settings['src']), 'measurements',
-                           'measurements.db')
+    db_path = measurements_db_path(_layout_project(settings['src']))
     wanted = _feature_definitions(settings.get('feature_definitions'))
     for table in schema.CANONICAL_OBJECT_TABLES:
         _assert_feature_definitions_compatible(db_path, table, wanted)

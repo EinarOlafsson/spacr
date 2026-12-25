@@ -7435,6 +7435,26 @@ def _read_db(db_loc, tables, columns=None):
     gc.collect()
     return frames
 
+def _columns_with_definitions(columns, not_asked_for, table, names):
+    """The columns a caller reads, with the feature definitions column beside them.
+
+    :param columns: ``(table, names) -> names to read``, or None for all.
+    :param not_asked_for: a set that receives ``table`` when the column was
+        added here.
+    :param table: the table.
+    :param names: the names of its columns.
+    :returns: the names to read, or None for all.
+    """
+    from .measurement_schema import FEATURE_DEFINITIONS_COLUMN
+
+    chosen = columns(table, names)
+    if (chosen is not None and FEATURE_DEFINITIONS_COLUMN in names
+            and FEATURE_DEFINITIONS_COLUMN not in chosen):
+        chosen = [*chosen, FEATURE_DEFINITIONS_COLUMN]
+        not_asked_for.add(table)
+    return chosen
+
+
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
         change_plate=False, acquisition_conflict="raise",
@@ -7597,20 +7617,12 @@ def _read_and_merge_data(
             numeric = _merge_grouped(numeric, grouped_stamp)
         return numeric, non_numeric
 
+    from functools import partial
     from .schema import CANONICAL_OBJECT_TABLES
     from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
                                      _frame_feature_definitions,
                                      _require_one_feature_definition,
                                      _require_one_foci_setting)
-
-    def _with_definitions(table, names):
-        """The columns the caller reads, with the definitions column beside them."""
-        chosen = columns(table, names)
-        if (chosen is not None and FEATURE_DEFINITIONS_COLUMN in names
-                and FEATURE_DEFINITIONS_COLUMN not in chosen):
-            chosen = [*chosen, FEATURE_DEFINITIONS_COLUMN]
-            not_asked_for.add(table)
-        return chosen
 
     data_dict = {table: [] for table in tables}
     definitions = {}
@@ -7620,7 +7632,9 @@ def _read_and_merge_data(
 
     for idx, loc in enumerate(locs):
         db_dfs = _read_db(loc, tables,
-                          columns=None if columns is None else _with_definitions)
+                          columns=None if columns is None else partial(
+                              _columns_with_definitions, columns,
+                              not_asked_for))
         for table, df in zip(tables, db_dfs):
             if table in CANONICAL_OBJECT_TABLES:
                 definitions[f'{table} of {loc}'] = _frame_feature_definitions(df)

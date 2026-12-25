@@ -1661,6 +1661,18 @@ if app_key == "mask":
     for app, key in flight_1628:
         assert resolve_default_settings(app)[key] == "auto"
     recognized_arrivals |= flight_1628
+    # Item 1252 (2026-12-25): the feature definitions, the granularity
+    # prefilter and the foci sizes, each the resolved default.
+    from spacr.ops_settings import FOCI_DEFAULTS
+    corrected_defaults = {**FOCI_DEFAULTS, "profile_granularity_prefilter": "none",
+                          "feature_definitions": 2}
+    corrected_1252 = {pair for pair in compared_pairs if pair[1] in corrected_defaults}
+    assert {(app, key) for app in ("measure", "external_masks")
+            for key in corrected_defaults} <= corrected_1252
+    assert not corrected_1252 & (recognized_arrivals | set(variants))
+    for app, key in corrected_1252:
+        assert resolve_default_settings(app)[key] == corrected_defaults[key]
+    recognized_arrivals |= corrected_1252
     assert comparisons - len(recognized_arrivals) == 1005
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))

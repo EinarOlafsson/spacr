@@ -1024,6 +1024,7 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
     """
     import pandas as pd
 
+    from .measurement_schema import FIRST_FEATURE_DEFINITIONS
     from .store import StoreError
 
     settings = None
@@ -1035,6 +1036,8 @@ def _measure(fields, runs, found, code: str, work: str, run_folder: str,
         raise StoreError("the store records no run settings for the parts "
                          "holding inf, so their fields cannot be measured again")
     settings = _acquisitions_in_order(settings)
+    settings.setdefault("ops_ph_feature_definitions",
+                        FIRST_FEATURE_DEFINITIONS)
     out = os.path.join(work, out_name)
     from .ops_field_store import plate_store_path
     from .ports import run_db_path
