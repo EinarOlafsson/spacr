@@ -1669,10 +1669,10 @@ def _fold_max(planes):
 
 def _time_order(token):
     """Sort key of a time-point token: numeric when it is a number (item 0aj P3)."""
-    try:
-        return (0, int(str(token)))
-    except (TypeError, ValueError):
-        return (1, str(token))
+    from .schema import parse_int_token
+
+    number = parse_int_token(token)
+    return (1, str(token)) if number is None else (0, number)
 
 
 def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
@@ -2063,15 +2063,16 @@ def _generate_time_lists(file_list):
         list: A list of sorted file lists, where each file list contains filenames
               belonging to the same plate, well, and field, sorted by timepoint.
     """
+    from .schema import parse_int_token
+
     file_dict = defaultdict(list)
     for filename in file_list:
         if filename.endswith('.npy'):
             parts = filename.split('_')
             if len(parts) >= 4:
                 plate, well, field = parts[:3]
-                try:
-                    timepoint = int(parts[3].split('.')[0])
-                except ValueError:
+                timepoint = parse_int_token(parts[3].split('.')[0])
+                if timepoint is None:
                     continue
                 key = (plate, well, field)
                 file_dict[key].append((timepoint, filename))
@@ -3244,6 +3245,10 @@ def _concatenate_and_normalize_impl(
                 raise ValueError(
                     'illumination correction could not group every source '
                     f'NPY as plate_well_field_time: {missing}')
+            for filename in sorted(set(source_npy_names) - set(grouped_names)):
+                ledger.record_failure(
+                    filename, stage='group_series',
+                    exc='the name is not plate_well_field_time with a numbered time')
             intended_fields = [
                 os.path.splitext(os.path.basename(str(filename)))[0]
                 for group in time_stack_path_lists for filename in group
@@ -3680,16 +3685,17 @@ def _create_movies_from_npy_per_channel(src, fps=10):
     save_path = os.path.join(master_path,'movies')
     os.makedirs(save_path, exist_ok=True)
     from .image_store import _read_stack, _stack_names
+    from .schema import parse_int_token
     files = _stack_names(src)
     organized_files = {}
     for f in files:
-        match = re.match(r'(\w+)_(\w+)_(\w+)_(\d+)\.npy', f)
+        match = re.match(r'(\w+)_(\w+)_(\w+)_([A-Za-z]{0,2}\d+)\.npy', f)
         if match:
             plate, well, field, time = match.groups()
             key = (plate, well, field)
             if key not in organized_files:
                 organized_files[key] = []
-            organized_files[key].append((int(time), os.path.join(src, f)))
+            organized_files[key].append((parse_int_token(time), os.path.join(src, f)))
     for key, file_list in organized_files.items():
         plate, well, field = key
         file_list.sort(key=lambda x: x[0])

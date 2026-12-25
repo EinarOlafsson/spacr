@@ -3410,14 +3410,12 @@ def merged_field_path(source: Any, name: str) -> Optional[str]:
 
 def _time_key(name: str) -> Tuple[Any, ...]:
     """Sort key of a field file name by its time point (numeric when it is one)."""
-    from .schema import KEY_SEPARATOR
+    from .schema import KEY_SEPARATOR, parse_int_token
 
     parts = os.path.splitext(os.path.basename(str(name)))[0].split(KEY_SEPARATOR)
     token = parts[3] if len(parts) > 3 else ""
-    try:
-        return (0, int(token))
-    except ValueError:
-        return (1, token)
+    number = parse_int_token(token)
+    return (1, token) if number is None else (0, number)
 
 
 def _write_merged_series(writer: PlateWriter, names: Sequence[str],
