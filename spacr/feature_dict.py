@@ -1763,6 +1763,15 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         "the legacy column 'field', which rename_columns_in_db renamed to "
         "fieldID.",
     ),
+    "n_nuclei": PropertyInfo(
+        "meta",
+        "Number of nuclei that overlap this cell more than any other cell, "
+        "counted before extra_nuclei drops or merges the further ones.",
+        "count",
+        "spacr.measure._apply_extra_nuclei",
+        "Cell table only, written when extra_nuclei is 'drop_exclude' or "
+        "'merge'; 0 for a cell without a nucleus. Not used as a model feature.",
+    ),
     "timeID": PropertyInfo(
         "meta",
         "Timepoint of a timelapse acquisition, as 't<n>'.",
