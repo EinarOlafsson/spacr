@@ -10753,18 +10753,12 @@ def ml_analysis(
     X = combined_df[features]
     y = combined_df['target']
     
-    if prune_features:
-        before_pruning = len(X.columns)
-        selector = SelectKBest(score_func=f_classif, k=top_features)
-        X_selected = selector.fit_transform(X, y)
-        
-        selected_features = X.columns[selector.get_support()]
-        X = pd.DataFrame(X_selected, columns=selected_features, index=X.index)
-        
-        features = selected_features.tolist()
-        
-        after_pruning = len(X.columns)
-        print(f"Removed {before_pruning - after_pruning} features using SelectKBest")
+    def _pruned(rows, targets):
+        """The columns to fit on: all of them, or the best ``top_features`` of ``rows``."""
+        if not prune_features:
+            return list(rows.columns)
+        selector = SelectKBest(score_func=f_classif, k=top_features).fit(rows, targets)
+        return rows.columns[selector.get_support()].tolist()
 
     _flowview_metric("objects", len(df))
     _flowview_metric("training_objects", len(combined_df))
@@ -10792,6 +10786,13 @@ def ml_analysis(
     if held:
         cross_validation = _single_holdout(cross_validation, held)
     y_train, y_test = y.iloc[train_index], y.iloc[test_index]
+    X_all_features = X
+    if prune_features:
+        features = (_pruned(X, y) if cross_validation
+                    else _pruned(X.iloc[train_index], y_train))
+        print(f"Removed {len(X.columns) - len(features)} features using SelectKBest")
+        X = X[features]
+    X_train, X_test = X.iloc[train_index], X.iloc[test_index]
     print(split_report.summary())
 
     combined_df['data_usage'] = 'train'
@@ -10887,13 +10888,15 @@ def ml_analysis(
                     f"class-bearing {split_level}s or choose a finer split.")
             X_train, X_test = X.iloc[train_index], X.iloc[test_index]
             y_train, y_test = y.iloc[train_index], y.iloc[test_index]
+            fold_features = _pruned(X_all_features.iloc[train_index], y_train)
+            fold_test = X_all_features.iloc[test_index][fold_features]
 
-            model.fit(X_train, y_train)
+            model.fit(X_all_features.iloc[train_index][fold_features], y_train)
 
-            predictions_test = model.predict(X_test)
+            predictions_test = model.predict(fold_test)
             combined_df.loc[X_test.index, 'predictions'] = predictions_test
 
-            prediction_probabilities_test = model.predict_proba(X_test)
+            prediction_probabilities_test = model.predict_proba(fold_test)
 
             if arms is None:
                 optimal_threshold = find_optimal_threshold(y_test, prediction_probabilities_test[:, 1])
