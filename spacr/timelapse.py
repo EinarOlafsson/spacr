@@ -9334,6 +9334,29 @@ def _infection_qc_xgboost(all_df, settings, infection_col, pathogen_chan, motili
 
     return all_df, infection_col
 
+def _motility_calibration(settings):
+    """``(pixels_per_um, seconds_per_frame)`` of the motility assay.
+
+    ``pixel_size_um`` and ``frame_interval_s``, which describe the acquisition,
+    win over ``pixels_per_um`` and ``seconds_per_frame``, which have defaults.
+
+    :raises ValueError: an acquisition value is not a positive number.
+    """
+    from .division_analysis import _calibration_value
+
+    scale, seconds = settings.get('pixels_per_um'), settings.get('seconds_per_frame')
+    size = _calibration_value(settings.get('pixel_size_um'), 'pixel_size_um')
+    interval = _calibration_value(settings.get('frame_interval_s'), 'frame_interval_s')
+    if size:
+        scale = 1.0 / size
+    if interval:
+        seconds = interval
+    if size or interval:
+        print(f'Motility units: {scale} px per um, {seconds} s per frame '
+              '(pixel_size_um and frame_interval_s are used when set).')
+    return scale, seconds
+
+
 def _motility_source_stamp(merged_dir, settings):
     """What cached motility measurements were extracted from.
 
@@ -9539,8 +9562,7 @@ def automated_motility_assay(settings):
 
     channels_list = settings.get("channels", [])
 
-    pixels_per_um = settings.get("pixels_per_um", None)
-    seconds_per_frame = settings.get("seconds_per_frame", None)
+    pixels_per_um, seconds_per_frame = _motility_calibration(settings)
 
     n_channels = len(channels_list) if isinstance(channels_list, (list, tuple)) else None
     if n_channels is None or n_channels <= 0:
