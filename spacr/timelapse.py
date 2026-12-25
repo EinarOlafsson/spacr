@@ -565,6 +565,16 @@ def _trackpy_track_cells(src, name, batch_filenames, object_type, masks, timelap
         mask_stack = _masks_to_masks_stack(masks)
         return mask_stack
 
+def _object_channel(images):
+    """The object's own plane of an image stack, ``(T, Y, X)``.
+
+    Make Masks hands every tracker ``(T, Y, X, C)`` with the channel the
+    object was segmented on first; a stack without channels is returned as is.
+    """
+    images = np.asarray(images)
+    return images[..., 0] if images.ndim == 4 else images
+
+
 def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, images=None,
                             timelapse_remove_transient=False, plot=False, save=False,
                             mode='trackastra', model_name='general_2d', device='automatic',
@@ -618,7 +628,7 @@ def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, imag
         print(f"Trackastra: only {masks.shape[0]} frame(s) for {object_type}; nothing to link.")
         return _masks_to_masks_stack(masks)
 
-    imgs = np.asarray(images) if images is not None else masks.astype(np.float32)
+    imgs = _object_channel(images) if images is not None else masks.astype(np.float32)
     if imgs.shape != masks.shape:
         raise ValueError(
             f"images shape {imgs.shape} does not match masks shape {masks.shape}")
@@ -1308,7 +1318,7 @@ def _ultrack_track_cells(src, name, batch_filenames, object_type, masks, images=
     if masks.ndim != 3:
         raise ValueError(f"masks must be a (T, Y, X) stack, got shape {masks.shape}")
 
-    imgs = np.asarray(images) if images is not None else None
+    imgs = _object_channel(images) if images is not None else None
     if imgs is not None and imgs.shape != masks.shape:
         raise ValueError(
             f"images shape {imgs.shape} does not match masks shape {masks.shape}")
