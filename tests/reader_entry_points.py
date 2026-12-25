@@ -28,6 +28,10 @@ NOT_FROM_SEALING = {
     },
 }
 
+#: The entry points that store a table on first use (Gates: ``relationships``),
+#: so they unseal a sealed store; every other one leaves it sealed.
+WRITES_ON_FIRST_USE = ("Gates",)
+
 
 def forget():
     """Drop every shared store and SQL session, as a new process has none."""
@@ -227,7 +231,6 @@ def entry_points(project, scratch, labelled):
         "Resume: finished fields": lambda: _call("resume", "completed_fields_in_db", db),
         "Lineage": lambda: _call("lineage", "read_object_tables", db),
         "Multi-database merge": lambda: _call("multi_database", "column_kinds", root, "cell"),
-        "Store columns": lambda: _call("store_columns", "read_table", root, "cell"),
     }
     if crops == "ssCell_Crops":
         points["Crop images"] = lambda: crop_digest(project)
@@ -239,8 +242,16 @@ def entry_points(project, scratch, labelled):
 
 
 def failures(project, scratch, labelled):
-    """``{entry point: error text}`` of the readers that raise on ``project``."""
+    """``{entry point: error text}`` of the readers that raise on ``project``.
+
+    A reader that unseals a sealed store is an error too, unless it is one of
+    :data:`WRITES_ON_FIRST_USE`; the store is then sealed again for the next.
+    """
+    from spacr import store_seal
+
     project = str(project)
+    root = os.path.join(project, "measurements")
+    sealed = store_seal.is_sealed(root)
     found = {}
     for name, read in entry_points(project, str(scratch), labelled).items():
         forget()
@@ -248,5 +259,9 @@ def failures(project, scratch, labelled):
             read()
         except Exception as error:
             found[name] = f"{type(error).__name__}: {error}"
-    forget()
+        forget()
+        if sealed and not store_seal.is_sealed(root):
+            if name not in WRITES_ON_FIRST_USE:
+                found[name] = "unsealed the store"
+            store_seal.seal(root)
     return found

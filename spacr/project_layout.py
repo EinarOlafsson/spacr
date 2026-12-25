@@ -468,9 +468,9 @@ def _seal(layout: "Layout", settings: Any = None) -> None:
     from .store_seal import _was_sealed, seal
 
     flag = settings.get(SEAL_SETTING) if hasattr(settings, "get") else None
-    root = layout.measurements()
-    if os.path.isfile(os.path.join(root, "spacr.duckdb")) and (flag or _was_sealed(root)):
-        seal(root)
+    folder = layout.measurements()
+    if os.path.isfile(os.path.join(folder, "spacr.duckdb")) and (flag or _was_sealed(folder)):
+        seal(folder)
 
 
 def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
