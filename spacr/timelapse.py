@@ -588,6 +588,28 @@ def _trackastra_graph(result):
     return result[0] if isinstance(result, tuple) else result
 
 
+def _keep_unlinked_objects(masks, tracked):
+    """Give each object Trackastra linked to nothing a one-frame track of its own.
+
+    Its solution holds linked objects only, so an object seen in one frame,
+    or linked to no other, would otherwise be erased from the masks.
+
+    :param masks: the ``(T, Y, X)`` labels that were tracked.
+    :param tracked: the same objects relabelled by track id.
+    :returns: ``(tracked, new_ids)``.
+    """
+    tracked = np.array(tracked, dtype=np.int32)
+    new_ids = []
+    next_id = int(tracked.max()) + 1 if tracked.size else 1
+    for frame, labels in enumerate(np.asarray(masks)):
+        left = (labels > 0) & (tracked[frame] == 0)
+        for label in np.unique(labels[left]):
+            tracked[frame][left & (labels == label)] = next_id
+            new_ids.append(next_id)
+            next_id += 1
+    return tracked, new_ids
+
+
 def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, images=None,
                             timelapse_remove_transient=False, plot=False, save=False,
                             mode='trackastra', model_name='general_2d', device='automatic',
@@ -650,10 +672,12 @@ def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, imag
     track_graph = _trackastra_graph(model.track(imgs, masks, mode=linking_mode))
 
     ctc_df, masks_tracked = graph_to_ctc(track_graph, masks, outdir=None)
+    masks_tracked, unlinked = _keep_unlinked_objects(masks, masks_tracked)
 
     tracks_df = _trackastra_graph_to_tracks_df(track_graph, masks_tracked)
     if isinstance(ctc_df, pd.DataFrame) and {'label', 'parent'} <= set(ctc_df.columns):
         mothers = dict(zip(ctc_df['label'].astype(int), ctc_df['parent'].astype(int)))
+        mothers.update(dict.fromkeys(unlinked, 0))
         tracks_df = _native_lineage_columns(tracks_df, mothers, 'trackastra')
 
     if timelapse_remove_transient:

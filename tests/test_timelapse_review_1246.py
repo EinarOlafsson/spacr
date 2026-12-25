@@ -413,3 +413,23 @@ def test_a_shorter_movie_keeps_its_calcium_tracks(tmp_path):
     result = T.analyze_calcium_oscillations(str(path))
     assert result is not None
     assert result[0].groupby("fieldID")["object_label"].nunique().to_dict() == {"f1": 2, "f2": 2}
+
+
+def test_trackastra_keeps_objects_it_linked_to_nothing(tmp_path, monkeypatch):
+    masks = _squares()
+    linked = np.where(masks == 1, 1, 0)
+    package = types.ModuleType("trackastra")
+    model = types.ModuleType("trackastra.model")
+    tracking = types.ModuleType("trackastra.tracking")
+    model.Trackastra = types.SimpleNamespace(from_pretrained=lambda name, device=None:
+                                             types.SimpleNamespace(track=lambda *a, **k: None))
+    tracking.graph_to_ctc = lambda graph, labels, outdir=None: (
+        pd.DataFrame({"label": [1], "t1": [0], "t2": [2], "parent": [0]}), linked)
+    for name, module in (("trackastra", package), ("trackastra.model", model),
+                         ("trackastra.tracking", tracking)):
+        monkeypatch.setitem(sys.modules, name, module)
+    out = T._trackastra_track_cells(str(tmp_path / "masks"), "plate1_A01_1", ["a"] * 3,
+                                    "cell", masks)
+    assert [np.unique(frame).tolist() for frame in out] == [[0, 1, 2], [0, 1, 3], [0, 1, 4]]
+    table = pd.read_csv(tmp_path / "tracks" / "trackastra_tracks_cell_plate1_A01_1.csv")
+    assert set(table["parent_track_id_source"]) == {"trackastra"} and len(table) == 6

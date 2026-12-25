@@ -640,11 +640,13 @@ def _link_trackastra(masks: np.ndarray, images: Optional[np.ndarray],
     """Link with Trackastra's pretrained transformer (no hyperparameters)."""
     from trackastra.model import Trackastra
     from trackastra.tracking import graph_to_ctc
-    from spacr.timelapse import _relabelled_stack_to_tracks_df, _trackastra_graph
+    from spacr.timelapse import (_keep_unlinked_objects, _relabelled_stack_to_tracks_df,
+                                 _trackastra_graph)
     imgs = np.asarray(images) if images is not None else masks.astype(np.float32)
     model = Trackastra.from_pretrained(str(model_name), device="automatic")
     graph = _trackastra_graph(model.track(imgs, masks, mode=str(linking)))
     _ctc, tracked = graph_to_ctc(graph, masks, outdir=None)
+    tracked, _new = _keep_unlinked_objects(masks, tracked)
     return _relabelled_stack_to_tracks_df(np.asarray(tracked))
 
 
