@@ -85,7 +85,7 @@ def test_a_partly_masked_series_is_tracked_whole(tmp_path, monkeypatch, capsys, 
     calls = obs["rec"]["trackpy"]
     assert [len(call["masks"]) for call in calls] == ([tracked] if tracked else [])
     first = np.unique(obs["masks"][_names(1)[0]]).tolist()
-    assert first == ([0, 1, 2] if tracked else [0, 7])
+    assert first == ([0, 1, 2] if tracked else [7])
 
 
 @pytest.mark.parametrize("by_iou", [False, True])
@@ -238,7 +238,7 @@ def test_a_btrack_track_with_a_filled_gap_is_transient(tmp_path, monkeypatch):
 
 def test_one_bad_series_does_not_lose_the_next_field(tmp_path):
     from spacr.io import concatenate_and_normalize
-    from spacr.settings import set_default_settings_preprocess_img_data
+    from tests.test_io_normalize import _settings
 
     stack = tmp_path / "stack"
     stack.mkdir()
@@ -247,10 +247,8 @@ def test_one_bad_series_does_not_lose_the_next_field(tmp_path):
         for t, size in enumerate(sizes, 1):
             np.save(stack / f"plate1_A01_{field}_{t}.npy",
                     rng.integers(0, 900, (size, 16, 1)).astype(np.uint16))
-    settings = set_default_settings_preprocess_img_data(
-        {"src": str(tmp_path), "timelapse": True, "channels": [0], "cell_channel": 0,
-         "plot": False})
-    concatenate_and_normalize(str(stack), [0], settings=settings)
+    concatenate_and_normalize(str(stack), [0], settings=_settings(
+        timelapse=True, nucleus_channel=None, cell_channel=0))
     made = [p.name for p in (tmp_path / "masks").glob("*.npz")]
     assert made == ["plate1_A01_2_norm_timelapse.npz"]
 
