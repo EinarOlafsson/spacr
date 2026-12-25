@@ -1,0 +1,31 @@
+1248: plots, tests and hit lists keep the groups, pairs and families they name
+
+Lifecycle: new
+Status: done on branch ws-1648-plot-stats-review, not landed (release freeze)
+Owner: WS train 1648
+Related: 80 (statistics at the declared level), 1239 (last one wins)
+
+Request (2026-12-25): independent review of the plotting and statistics code: replication unit, test
+choice, paired data, correction families, NaN and empty groups, error bars, group order, lost points.
+
+Now (tests/test_plot_stats_review_1248.py):
+- spacrGraph: an omnibus row names every group ('a vs b vs c (v)') and is not drawn as the a-b
+  bracket; an order naming some groups tests and draws those rows and prints how many it leaves out;
+  a bar takes the error bar of its own group when another group is empty; paired plates or wells are
+  matched by plateID or prc; remove_outliers hides rows, not every row sharing an index label.
+- Tukey HSD ignores missing measurements (plot.create_grouped_plot, sp_stats.perform_posthoc_tests).
+- figures.stats: rows without a group are not a group 'nan'; paired tests drop a pair when either
+  value is missing; a paired interval is that of the differences, and the sentence calls it the
+  interval of the difference in means instead of printing it as the interval of the effect size.
+- The figure dialog applies 'Correct across pairs' to the comparisons it lists.
+- rank_aggregate gives tied guides their average rank instead of ranking them in file order.
+- generate_plate_heatmap keeps wells of plates whose name holds an underscore apart.
+- proportion_mixed_model leaves out objects without a condition, unit or class.
+- Regression: a raw P cut calls guide and gene terms only, not the intercept. The gene permutation
+  pass and the diagnostics use the nuisance columns the guide pass could use; level='gene' writes
+  genes, not guides, to results_significant.csv.
+- Graph Builder histogram: colour levels past the palette are one 'other' series counted once, and
+  rows with a missing colour value are drawn.
+- plot_data_from_csv: keep_groups given as one name filters to that group.
+
+Statistical choices found and left as they are, with open suspects: see the train report.

@@ -7817,7 +7817,7 @@ class spacrGraph:
         from .sp_stats import _ENGINE_TEST_NAMES
 
         labels = [str(group) for group in unique_groups]
-        comparison_label = ' vs '.join(labels[:2]) or 'no groups'
+        comparison_label = ' vs '.join(labels) or 'no groups'
 
         test_results = []
         for column in self.data_column:
