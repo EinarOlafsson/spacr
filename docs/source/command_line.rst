@@ -79,6 +79,27 @@ and :mod:`spacr.image_store`.
    fields and measures the first field into the work folder to check that the
    commit reproduces the store.
 
+``feature-families [<project>] [--json]``
+   Lists the feature families ``recompute-features`` takes and, for a
+   project, the columns each table stores of them and the columns whose
+   definition changed since they were measured.
+
+``recompute-features <project> --family NAME [--family NAME] [--well WELL] [--dry-run] [--workers N] [--sample N] [--tolerance X] [--work DIR] [--json]``
+   Measures the named families of a finished OPS or Measure project again from
+   its images and labels, with the settings, flat field and registration
+   shifts the project records, and replaces only their columns. A missing or
+   changed input is refused by name. A sample of ``--sample`` fields (default 3)
+   is measured first and every column whose definition is unchanged has to
+   equal its stored value. Each well is replaced in one catalog transaction; a
+   well with a row missing on either side is left as it was, with the count.
+   A stopped command goes on where it stopped when run again. ``--dry-run``
+   ends after the sample and prints the disk space and time needed.
+   ``--workers`` is by default the recorded ``ops_ph_measure_workers`` or
+   ``n_workers`` (OPS) or ``n_jobs`` (Measure). The old values stay in
+   ``<store>.recompute``; ``--restore`` puts them back. ``--status`` prints
+   what was computed when, with which code and definition, and the tables and
+   reports that are out of date.
+
 ``repair-types <project> [--dry-run] [--json]``
    Stores every integer measurement, for example
    ``cytoplasm_euler_number``, as the current writer does: a nullable

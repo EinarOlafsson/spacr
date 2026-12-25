@@ -1,0 +1,472 @@
+"""Item 1255: named feature families of a finished project are recomputed and only their columns replaced.
+
+Three synthetic projects are run end to end: an OPS well of two
+acquisitions (AF750 stored with a registration shift), an OPS well with a
+rescued seam cell, and a classic Measure plate of three wells. Recomputing a
+family whose definition is unchanged has to leave every table as it was; a
+family with a test-only changed definition has to change its own columns
+and nothing else. The run is stopped at three points and made again, rows
+are removed on either side, and the recorded inputs are changed.
+"""
+from __future__ import annotations
+
+import json
+import os
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pa = pytest.importorskip("pyarrow")
+pq = pytest.importorskip("pyarrow.parquet")
+pytest.importorskip("duckdb")
+pytest.importorskip("scipy")
+tifffile = pytest.importorskip("tifffile")
+
+from spacr import measure, measurement_schema, ops_engine, store, store_inf_repair as sir
+from spacr.cli_store import main as store_main
+from spacr.ports import run_db_path
+from spacr.store_seal import is_sealed, seal
+from tests import test_ops_phenotype_run_v2 as run_v2
+from tests import test_store_repair_inf_secondary_shift_1201h as shifted
+from tests.test_ops_phenotype_run_v2 import models  # noqa: F401  (fixture)
+
+SPACR_TEST_LAYOUT = "v1"  # the shared OPS fixtures read the v1 folders
+
+
+def _quiet(_text):
+    """No progress lines."""
+
+
+def _run(project, families, **options):
+    """A recompute in this process."""
+    options.setdefault("workers", 1)
+    return sir.recompute_families(project, families, say=_quiet, **options)
+
+
+def _tables(project):
+    """``table -> DataFrame`` of every table of the store, in stored order."""
+    with store.open(os.path.join(project, "measurements")) as opened:
+        return {t: opened.sql(f'SELECT * FROM "{t}"') for t in opened.tables()}
+
+
+def _files(project):
+    """``path -> DataFrame`` of the run tables outside the store."""
+    out = {}
+    for folder, _dirs, names in os.walk(project):
+        if os.sep + "measurements" in folder[len(str(project)):]:
+            continue
+        for name in names:
+            if name.endswith(".parquet"):
+                path = os.path.join(folder, name)
+                out[os.path.relpath(path, project)] = pd.read_parquet(path)
+    return out
+
+
+def _same(before, after, changed=()):
+    """Every table equals its earlier state outside ``changed``; returns the columns that differ."""
+    assert sorted(before) == sorted(after)
+    differ = set()
+    for name, old in before.items():
+        new = after[name]
+        assert list(old.columns) == list(new.columns), name
+        assert old.dtypes.tolist() == new.dtypes.tolist(), name
+        for column in old.columns:
+            if not old[column].equals(new[column]):
+                differ.add(column)
+    assert all(any(c.endswith(e) for e in changed) for c in differ), sorted(differ)
+    return differ
+
+
+def _changed_entropy(monkeypatch):
+    """A test-only definition 2 of the entropy: the measured one plus 1."""
+    real = measure._measure_field_objects
+
+    def changed(*args, **kwargs):
+        """The measured field with every entropy column raised by 1."""
+        out = real(*args, **kwargs)
+        for frame in out["intensity"].values():
+            for column in list(frame.columns):
+                if str(column).endswith("_entropy_intensity"):
+                    frame[column] = frame[column] + 1.0
+        return out
+
+    monkeypatch.setattr(measure, "_measure_field_objects", changed)
+    monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_CHANGES",
+                        {2: ("*_entropy_intensity",)}, raising=False)
+
+
+@pytest.fixture
+def ops(tmp_path, models):
+    """A finished, sealed OPS well of two acquisitions."""
+    shifted._write_tiles(tmp_path / "tiles")
+    run = tmp_path / "run"
+    run.mkdir()
+    db = str(run / "measurements.db")
+    run_v2._placed(db)
+    extra = dict(shifted.EXTRA, ops_ph_texture=True,
+                 ops_ph_profile_features=["neighbours", "outside"])
+    run_v2._run(tmp_path, ("ph_segment", "ph_measure"), **extra)
+    run_v2._sequencing(db, tmp_path, pd.read_parquet(
+        ops_engine._ph_cells_path(str(run), "A1")))
+    run_v2._run(tmp_path, run_v2.FULL, **extra)
+    seal(run / "measurements")
+    return str(run)
+
+
+def test_an_unchanged_family_gives_the_stored_values(ops):
+    """Texture, histogram, ring and neighbour families of all four channels, AF750 read at its shift."""
+    before, files = _tables(ops), _files(ops)
+    report = _run(ops, ["homogeneity", "intensity-histogram", "outside", "neighbours",
+                        "intensity_basic"])
+    assert report["state"] == "complete" and report["wells"]["replaced"] == ["P_1/A1"]
+    assert is_sealed(os.path.join(ops, "measurements"))
+    assert not _same(before, _tables(ops)) and not _same(files, _files(ops))
+    channels = report["check"]["channels"]
+    assert set(channels) == {"dapi", "gfp", "a594", "af750"}
+    assert "cell_af750_mean_intensity" in channels["af750"]
+    assert report["columns"]["cell"] and all(report["check"]["compared"].values())
+
+
+def test_the_record_names_code_version_and_sources(ops):
+    _run(ops, ["intensity_entropy"])
+    rows = sir.recompute_status(ops)["recomputed"]
+    assert {r["table_name"] for r in rows} == {"cell", "nucleus", "cytoplasm"}
+    row = rows[0]
+    assert row["definition_version"] == 1 and row["code_sha"] and row["computed_at"]
+    images, labels = json.loads(row["image_source"]), json.loads(row["label_source"])
+    assert images["fields"] == labels["fields"] == 2 and images["digest_of"]
+    assert labels["names"] == ["cells", "nuclei"] and labels["digest_of"] == ["sha256"]
+    moved = json.loads(row["registration"])
+    assert moved["recorded_in"] == "ops_phenotype: secondary_dy, secondary_dx"
+
+
+def test_a_changed_family_replaces_its_columns_only_and_can_be_put_back(ops, monkeypatch):
+    before, files = _tables(ops), _files(ops)
+    _changed_entropy(monkeypatch)
+    report = _run(ops, ["entropy"])
+    after = _tables(ops)
+    differ = _same(before, after, ("_entropy_intensity",))
+    assert {f"{o}_{c}_entropy_intensity" for o in ("cell", "nucleus", "cytoplasm")
+            for c in ("dapi", "gfp", "a594", "af750")} == differ
+    for column in sorted(c for c in differ if c.startswith("cell_")):
+        assert np.allclose(after["cell"][column], before["cell"][column] + 1.0, atol=1e-3)
+    changed = _files(ops)
+    assert _same(files, changed, ("_entropy_intensity",)) == differ
+    stale = {m["name"] for m in report["outdated"]}
+    assert {t for t in before if t.startswith(("genes_", "guides_"))} <= stale
+    listed = {f["family"]: f for f in sir.feature_families(ops)}
+    assert listed["intensity_entropy"]["computed_at"]
+    assert not any(f["changed"] for f in listed.values())
+    assert {r["definition_version"] for r in sir.recompute_status(ops)["recomputed"]} == {2}
+    back = sir.restore_families(ops, say=_quiet)
+    assert "cell_dapi_entropy_intensity" in next(
+        f for f in sir.feature_families(ops) if f["family"] == "intensity_entropy")["changed"]
+    assert back["wells"] == ["P_1/A1"] and back["outdated"] == []
+    assert not _same(before, _tables(ops)) and not _same(files, _files(ops))
+    assert sir.recompute_status(ops)["runs"][0]["state"] == "restored"
+
+
+@pytest.mark.parametrize("where", ["measuring", "committing", "moving"])
+def test_a_stopped_recompute_goes_on(ops, monkeypatch, where, caplog):
+    """Stopped while measuring, inside the catalog transaction and before the run tables move."""
+    before, files = _tables(ops), _files(ops)
+    _changed_entropy(monkeypatch)
+
+    class Killed(BaseException):
+        """The process ends here."""
+
+    name = {"measuring": "_field_problems", "committing": "_record_well",
+            "moving": "_finish_files"}[where]
+    real = getattr(sir, name)
+
+    def stop(*args, **kwargs):
+        """End the run once, at the point tested."""
+        if where == "moving" and len(args) == 1:
+            return real(*args, **kwargs)
+        if where == "measuring" and not os.path.isdir(os.path.join(
+                ops, "measurements.recompute", "never")) and stop.calls < 6:
+            stop.calls += 1
+            return real(*args, **kwargs)
+        raise Killed
+
+    stop.calls = 0
+    with monkeypatch.context() as patch:
+        patch.setattr(sir, name, stop)
+        with pytest.raises(Killed):
+            _run(ops, ["entropy"])
+    middle = _tables(ops)
+    if where == "moving":
+        assert _same(before, middle, ("_entropy_intensity",))
+        assert sir.recompute_status(ops)["runs"][0]["state"] == "running"
+        store._WARNED_RECOMPUTE.clear()
+        with caplog.at_level("WARNING", logger="spacr.store"):
+            _tables(ops)
+        assert "is not complete" in caplog.text
+    else:
+        assert not _same(before, middle)
+    assert not _same(files, _files(ops)) or where == "moving"
+    report = _run(ops, ["entropy"])
+    assert report["state"] == "complete"
+    assert len(_same(before, _tables(ops), ("_entropy_intensity",))) == 12
+    assert len(_same(files, {k: v for k, v in _files(ops).items()}, ("_entropy_intensity",))) == 12
+    assert not [n for _d, _s, names in os.walk(ops) for n in names if "recompute-" in n]
+
+
+def test_a_stored_row_without_a_measurement_leaves_the_well(ops, monkeypatch):
+    before = _tables(ops)
+    real = ops_engine._ph_measure_table
+
+    def short(task):
+        """The measurement without its last cell."""
+        table, *rest = real(task)
+        return (table.iloc[:-1], *rest)
+
+    monkeypatch.setattr(ops_engine, "_ph_measure_table", short)
+    with pytest.raises(store.StoreError, match="1 stored row.s. of cells are not in the new"):
+        _run(ops, ["entropy"])
+    assert not _same(before, _tables(ops))
+
+
+def test_changed_settings_are_refused_by_name(ops):
+    before = _tables(ops)
+    marker = os.path.join(ops, "A1", "phenotype_cells", "part_options.json")
+    with open(marker, encoding="utf-8") as handle:
+        options = json.load(handle)
+    with open(marker, "w", encoding="utf-8") as handle:
+        json.dump(dict(options, zernike=True), handle)
+    with pytest.raises(store.StoreError, match="zernike is False now and was True"):
+        _run(ops, ["entropy"])
+    assert not _same(before, _tables(ops))
+
+
+def test_a_missing_shift_or_another_shift_is_refused(ops):
+    rows = shifted._phenotype(ops)
+    moved = rows.assign(secondary_dy=rows["secondary_dy"].astype(float) + 2)
+    ops_engine._replace_well_rows(run_db_path(ops), "ops_phenotype", moved, run_v2.PLATE, "A1")
+    with pytest.raises(store.StoreError, match="cell_af750_|registration digest"):
+        _run(ops, ["intensity_entropy"])
+    lost = rows.assign(secondary_dy=np.nan)
+    ops_engine._replace_well_rows(run_db_path(ops), "ops_phenotype", lost, run_v2.PLATE, "A1")
+    with pytest.raises(store.StoreError, match="has no stored secondary shift"):
+        _run(ops, ["intensity_entropy"])
+
+
+def test_missing_images_labels_families_and_disk_are_named(ops, monkeypatch):
+    with pytest.raises(store.StoreError, match="holds no column of skeleton, granularity"):
+        _run(ops, ["skeleton", "granularity"])
+    with pytest.raises(store.StoreError, match="'wings' is not a feature family"):
+        _run(ops, ["wings"])
+    with monkeypatch.context() as patch:
+        patch.setattr(sir.shutil, "disk_usage", lambda _p: type("U", (), {"free": 10}))
+        with pytest.raises(store.StoreError, match="GB are needed on the disk"):
+            _run(ops, ["entropy"])
+    with monkeypatch.context() as patch:
+        patch.setattr(sir, "_mask_path", lambda *a: os.path.join(ops, "no-labels"))
+        with pytest.raises(store.StoreError, match="its labels .*no-labels are not there"):
+            _run(ops, ["entropy"])
+
+
+def test_a_dry_run_writes_nothing_to_the_store(ops):
+    path = os.path.join(ops, "measurements", "spacr.duckdb")
+    with open(path, "rb") as handle:
+        before = handle.read()
+    report = _run(ops, ["entropy"], dry_run=True)
+    assert report["state"] == "dry run" and report["estimate"]["fields"] == 2
+    assert report["disk"]["total"] > 0
+    with open(path, "rb") as handle:
+        assert handle.read() == before
+
+
+def test_a_rescued_cell_is_recomputed_on_its_rescue_masks(tmp_path, monkeypatch):
+    from tests import test_seam_rescue_1139b as seam
+
+    tiles = tmp_path / "tiles"
+    tiles.mkdir()
+    rng = np.random.default_rng(1)
+    for site in (0, 1):
+        for name in ("DAPI", "GFP"):
+            tifffile.imwrite(tiles / f"20X_DAPI-GFP_A1_{name}_Site-{site}.tif",
+                             rng.integers(50, 900, (seam.SIDE, seam.SIDE)).astype(np.uint16))
+    plain = seam._settings
+    monkeypatch.setattr(seam, "_settings", lambda **extra: plain(
+        phenotype_source=str(tiles), ops_ph_register_files="none", **extra))
+    run = tmp_path / "run"
+    run.mkdir()
+    db, report = seam._run(run, seam.NORMAL + [seam.SEAM], raw=True)
+    assert report["cells_rescued"] == 1
+    index = ops_engine._index_tiles(str(tiles), "uncycled")
+    settings = seam._settings()
+    ops_engine._ph_fields(db, seam.PLATE, "A1", index["A1"], settings, False, str(run),
+                          segment=False, measure=True)
+    ops_engine._ph_tables(db, seam.PLATE, ["A1"], settings, str(run))
+    before, files = _tables(str(run)), _files(str(run))
+    assert (before["cell"]["owner_status"] == "rescued").sum() == 1
+    same = _run(str(run), ["intensity_histogram"])
+    assert "P1/A1/rescue-1" in same["check"]["fields"]
+    assert not _same(before, _tables(str(run))) and not _same(files, _files(str(run)))
+    _changed_entropy(monkeypatch)
+    _run(str(run), ["entropy"])
+    after = _tables(str(run))["cell"]
+    assert np.allclose(after["cell_gfp_entropy_intensity"],
+                       before["cell"]["cell_gfp_entropy_intensity"] + 1, atol=1e-3)
+    path = os.path.relpath(ops_engine._ph_rescued_path(str(run), "A1"), run)
+    assert np.allclose(_files(str(run))[path]["cell_dapi_entropy_intensity"],
+                       files[path]["cell_dapi_entropy_intensity"] + 1, atol=1e-3)
+
+
+@pytest.fixture
+def classic(tmp_path):
+    """A finished, sealed Measure plate: three wells of one field, every object role."""
+    from spacr.measure import measure_crop
+    from spacr.settings import get_measure_crop_settings
+    from tests.test_column_name_canonicalization import _merged_stack
+
+    root = tmp_path / "plate1"
+    (root / "merged").mkdir(parents=True)
+    rng = np.random.default_rng(0)
+    for well in ("A01", "A02", "B01"):
+        np.save(root / "merged" / f"plate1_{well}_F001.npy", _merged_stack(rng))
+    settings = get_measure_crop_settings(settings={})
+    settings.update({
+        "src": str(root / "merged"), "channels": [0, 1], "cell_mask_dim": 2,
+        "nucleus_mask_dim": 3, "pathogen_mask_dim": 4, "organelle_mask_dim": 5,
+        "summarize_organelles_by": ["cell"], "save_measurements": True, "save_png": False,
+        "save_arrays": False, "plot": False, "verbose": False, "timelapse": False,
+        "crop_mode": ["cell"], "normalize": [1, 99], "normalize_by": "png",
+        "experiment": "exp", "n_jobs": 1, "test_mode": False, "cytoplasm": True,
+        "cell_min_size": 0, "nucleus_min_size": 0, "pathogen_min_size": 0,
+        "organelle_min_area": 0, "number_of_organelles": 1, "homogeneity": True,
+        "profile_features": ["cytoskeleton", "granularity", "neighbours"]})
+    measure_crop(dict(settings))
+    from spacr.measurement_store import forget_sessions
+
+    forget_sessions()
+    seal(root / "measurements")
+    return str(root)
+
+
+def test_classic_unchanged_families_give_the_stored_values(classic):
+    before = _tables(classic)
+    merged = {n: os.stat(os.path.join(classic, "merged", n)).st_mtime_ns
+              for n in os.listdir(os.path.join(classic, "merged"))}
+    report = _run(classic, ["skeleton", "outside-ring", "homogeneity", "granularity",
+                            "neighbours", "intensity_histogram"], workers=2)
+    assert report["kind"] == "classic" and report["state"] == "complete"
+    assert len(report["wells"]["replaced"]) == 3
+    assert not _same(before, _tables(classic))
+    assert merged == {n: os.stat(os.path.join(classic, "merged", n)).st_mtime_ns
+                      for n in os.listdir(os.path.join(classic, "merged"))}
+
+
+def test_classic_one_well_with_a_missing_row_is_left_and_the_plate_is_not_complete(
+        classic, monkeypatch):
+    before = _tables(classic)
+    _changed_entropy(monkeypatch)
+    inner = measure._measure_crop_core
+
+    def short(index, times, file, settings, *rest):
+        """Well B01 measured without its last cell."""
+        if "B01" not in file:
+            return inner(index, times, file, settings, *rest)
+        real = measure._read_field_or_leave_out
+
+        def erased(*args):
+            """The field with label 3 removed from every label plane."""
+            data = np.array(real(*args))
+            data[..., 2:][data[..., 2:] == 3] = 0
+            return data
+
+        with monkeypatch.context() as patch:
+            patch.setattr(measure, "_read_field_or_leave_out", erased)
+            return inner(index, times, file, settings, *rest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(measure, "_measure_crop_core", short)
+        report = _run(classic, ["entropy"], sample=1)
+    assert report["state"] == "incomplete"
+    (well, why), = report["wells"]["refused"].items()
+    assert well.endswith("r2c1") and "1 stored row(s) of cell are not in the new" in why[0]
+    assert len(report["wells"]["replaced"]) == 2
+    after = _tables(classic)
+    left = before["cell"]["well"] == "r2c1"
+    column = "cell_channel_1_entropy_intensity"
+    assert after["cell"].loc[left, column].equals(before["cell"].loc[left, column])
+    assert np.allclose(after["cell"].loc[~left, column],
+                       before["cell"].loc[~left, column] + 1, atol=1e-3)
+    status = sir.recompute_status(classic)
+    assert status["runs"][0]["state"] == "incomplete" and status["runs"][0]["wells_done"] == 2
+    with pytest.raises(store.StoreError, match="is not complete, and this call differs"):
+        _run(classic, ["homogeneity"])
+    assert _run(classic, ["entropy"])["state"] == "complete"
+    assert _same(before, _tables(classic), ("_entropy_intensity",))
+
+
+def test_classic_well_by_well_then_complete(classic, monkeypatch):
+    before = _tables(classic)
+    _changed_entropy(monkeypatch)
+    first = _run(classic, ["entropy"], wells=["r1c1"])
+    assert first["state"] == "incomplete" and len(first["wells"]["to_do"]) == 2
+    assert _run(classic, ["entropy"])["state"] == "complete"
+    sir.restore_families(classic, say=_quiet)
+    assert not _same(before, _tables(classic))
+
+
+def test_classic_changed_labels_and_missing_fields_are_refused(classic):
+    path = os.path.join(classic, "merged", "plate1_A01_F001.npy")
+    data = np.load(path)
+    kept = data.copy()
+    data[6, 6, 2] = 0
+    np.save(path, data)
+    with pytest.raises(store.StoreError, match="is not reproduced in 1 row"):
+        _run(classic, ["entropy"])
+    np.save(path, kept)
+    os.rename(path, path + ".away")
+    with pytest.raises(store.StoreError, match="1 measured field.s. are not in"):
+        _run(classic, ["entropy"])
+
+
+def test_every_measured_column_has_one_family():
+    """Each block's columns fall in the families that name the block."""
+    size = 64
+    yy, xx = np.mgrid[:size, :size]
+    cells, nuclei = np.zeros((size, size), np.int32), np.zeros((size, size), np.int32)
+    for index, (y, x) in enumerate(((16, 16), (16, 46), (46, 16), (46, 46)), 1):
+        cells[np.hypot(yy - y, xx - x) < 11] = index
+        nuclei[np.hypot(yy - y, xx - x) < 5] = index
+    image = np.random.default_rng(0).normal(100, 20, (size, size, 2)).astype(np.float32)
+    from spacr.ops_sample import _measure_phenotype_field
+
+    def columns(**options):
+        """The measured columns."""
+        return set(_measure_phenotype_field(nuclei, cells, image, ["DAPI", "A594"],
+                                            **options).columns)
+
+    base = columns(texture=False)
+    assert {c for c in base if sir.family_of(c) is None} == {
+        "label", "centroid_row", "centroid_col"}
+    blocks = {n: dict(profile_features=[n]) for n in (
+        *measure.PROFILE_FEATURE_FAMILIES, *measure.MEASURE_BLOCK_FAMILIES)}
+    blocks.update(texture=dict(texture=True), funk=dict(funk_features=True))
+    for block, options in blocks.items():
+        for column in columns(**dict(dict(texture=False), **options)) - base:
+            family = sir.family_of(column)
+            assert family and block in sir.FEATURE_FAMILIES[family]["needs"], (block, column)
+
+
+def test_the_commands_list_check_and_report(ops, capsys):
+    assert store_main(["feature-families"]) == 0
+    assert "homogeneity: grey-level" in capsys.readouterr().out
+    assert store_main(["feature-families", ops]) == 0
+    out = capsys.readouterr().out
+    assert "skeleton" in out and "not in this project" in out
+    assert "cell_af750_homogeneity_distance_2" in out
+    assert store_main(["recompute-features", ops, "--family", "entropy", "--dry-run"]) == 0
+    assert "dry run" in capsys.readouterr().out
+    assert store_main(["recompute-features", ops, "--family", "skeleton"]) == 1
+    assert store_main(["recompute-features", ops, "--family", "entropy", "--workers", "1"]) == 0
+    assert "complete; 1 well(s) replaced" in capsys.readouterr().out
+    assert store_main(["recompute-features", ops, "--status"]) == 0
+    assert "out of date: table genes_" in capsys.readouterr().out
+    assert store_main(["recompute-features", ops, "--restore"]) == 0
+    assert "put back" in capsys.readouterr().out

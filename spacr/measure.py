@@ -16503,6 +16503,11 @@ def _record_ragged_crops(settings, file_name, crop_modes, crop_source, masks,
     record_measure_field_crops(settings, file_name, classes, index_only=index_only)
 
 
+#: The settings key of a field measured for its tables only (item 1255):
+#: its measured masks are not recorded and no crop is indexed or saved.
+_TABLES_ONLY = '_tables_only'
+
+
 def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel=None):
 
     """Measure one field using selected standard or PSF-processed intensities.
@@ -16863,11 +16868,12 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             dim = settings.get(f'{organelle_role}_mask_dim')
             if dim is not None:
                 data[..., dim] = current_mask.astype(data_type)
-        _record_measured_masks(
-            os.path.join(settings['src'], file), settings,
-            {'cell': cell_mask, 'nucleus': nucleus_mask,
-             'pathogen': pathogen_mask, **organelle_masks},
-            cytoplasm_mask if settings['cytoplasm'] else None)
+        if not settings.get(_TABLES_ONLY):
+            _record_measured_masks(
+                os.path.join(settings['src'], file), settings,
+                {'cell': cell_mask, 'nucleus': nucleus_mask,
+                 'pathogen': pathogen_mask, **organelle_masks},
+                cytoplasm_mask if settings['cytoplasm'] else None)
         if settings['cytoplasm']:
             data = np.concatenate((data, cytoplasm_mask[..., np.newaxis]), axis=-1)
         crop_source = data
@@ -16974,7 +16980,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     confluency_plane, confluency_result, file_name)
         _write_image_record(source_folder, file_name, settings, image_values)
 
-        if (not volumetric and not settings['save_png']
+        if (not settings.get(_TABLES_ONLY) and not volumetric and not settings['save_png']
                 and _crop_image_format(settings) != 'png'
                 and _streams_crops_from_store(settings)):
             stream_modes = settings['crop_mode']

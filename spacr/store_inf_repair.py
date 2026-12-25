@@ -67,7 +67,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-__all__ = ["repair_inf", "remeasure_fields", "inf_counts"]
+__all__ = ["repair_inf", "remeasure_fields", "inf_counts", "feature_families",
+           "recompute_families", "restore_families", "recompute_status"]
 
 #: The files whose code measures a phenotype field; a difference between
 #: the commit used and the current checkout in any of them is reported.
@@ -850,8 +851,6 @@ def remeasure_fields(job_path: str) -> None:
 
     with open(job_path, encoding="utf-8") as handle:
         job = json.load(handle)
-    settings = dict(job["settings"])
-    destination = job["run_folder"]
     out = job["out"]
     os.makedirs(out, exist_ok=True)
     missing = [name for name in ENGINE_HELPERS if not hasattr(engine, name)]
@@ -865,94 +864,22 @@ def remeasure_fields(job_path: str) -> None:
         raise SystemExit(f"the spaCR at {spacr.__file__} has no "
                          f"ops_engine.{', '.join(lacking)}, so it cannot "
                          "measure a phenotype field")
-    db = job["db"]
-    plate_store = job["plate_store"]
-    warped = set(job.get("warped_wells") or ())
-    channels = engine._ph_channels(settings)
     has = set(ENGINE_HELPERS) - set(missing)
+    cache: Dict[str, Any] = {}
     for field in job["fields"]:
         plate, well = str(field["plate"]), str(field["well"])
         site, rescued = int(field["site"]), bool(field["rescued"])
         target = _field_file(out, plate, well, site, rescued)
         if os.path.isfile(target) or os.path.isfile(target + ".left.json"):
             continue
-        if rescued and "_ph_rescue_path" not in has:
-            _left(target, "the commit has no seam rescue "
-                          "(ops_engine._ph_rescue_path, item 1139), so it "
-                          "cannot rebuild a rescued cell's masks")
+        task, options, shift, why = _field_task(engine, job, has, cache, plate, well,
+                                                site, rescued, target + ".cells")
+        if why:
+            _left(target, why)
             continue
-        mask_path = (engine._ph_rescue_path(destination, well, site) if rescued
-                     else _mask_path(engine, settings, destination, plate,
-                                     well, site, plate_store))
-        if rescued and not os.path.exists(mask_path):
-            _left(target, f"its rescue masks {mask_path} are not there")
-            continue
-        files = _tile_files(engine, settings, destination, well)
-        if (not rescued and f"{plate}/{well}" in warped
-                and "_ph_apply_transform" not in has):
-            _left(target, "the stored ops_phenotype_registration rows of this well "
-                          "hold a linear part other than the identity, and the "
-                          "commit has no warp (ops_engine._ph_apply_transform, item "
-                          "1212); a translation-only commit would measure the "
-                          "channels misregistered")
-            continue
-        spec = engine._ph_secondary(settings) if "_ph_secondary" in has else None
-        secondary: Dict[int, Any] = {}
-        if spec:
-            stored = (job.get("secondary") or {}).get(f"{plate}/{well}") or {}
-            secondary = _secondary_by_site(spec, stored)
-            if not rescued and site not in secondary:
-                _left(target, f"site {site} of {plate}/{well} has no stored "
-                              "secondary shift (secondary_dy and secondary_dx "
-                              "of its ops_phenotype row are missing or not "
-                              "finite), so its second acquisition "
-                              f"{', '.join(spec['channels'])} cannot be placed")
-                continue
-            if ("_ph_field_reads" not in has
-                    and "_ph_secondary_by_site" in has):
-                theirs = engine._ph_secondary_by_site(db, plate, well, settings)
-                if (theirs and not rescued
-                        and theirs.get(site) != secondary.get(site)):
-                    _left(target, f"site {site} of {plate}/{well}: the "
-                                  "commit reads the secondary shift "
-                                  f"{theirs.get(site)}, the store holds "
-                                  f"{secondary.get(site)}")
-                    continue
-        if "_ph_field_reads" in has:
-            secondary = engine._ph_field_reads(db, plate, well, settings, files)
-        warp = (engine._ph_reads_warp(secondary, settings)
-                if "_ph_reads_warp" in has else None)
-        options = _measure_options(engine, settings, bool(secondary), warp)
-        options["measure_gpu"] = False
         name = f"{plate}/{well}/{'rescue' if rescued else 'site'}-{site}"
         _record_field(os.path.join(out, "options.json"), name, options)
-        _record_field(os.path.join(out, "secondary.json"), name,
-                      None if rescued else secondary.get(site))
-        flat_folder = (engine._ph_flat_folder(settings, destination)
-                       if "_ph_flatfield_mode" in has
-                       and engine._ph_flatfield_mode(settings) == "exact"
-                       else None)
-        pairing = (engine._ph_pairing_options(settings)
-                   if "_ph_pairing_options" in has else None)
-        roles = (engine._ph_object_roles(settings)
-                 if "_ph_object_roles" in has else None)
-        mask_dir = os.path.join(_engine_well_dir(engine, destination, well), "phenotype_masks")
-        task = _measure_task(
-            engine, settings, options, site=site, files=files.get(site),
-            channels=channels, mask_path=mask_path,
-            cell_path=target + ".cells",
-            store_source=(engine._ph_store_source(
-                plate_store, plate, well, site, mask_path)
-                if "_ph_store_source" in has else {}),
-            flat_folder=flat_folder,
-            secondary=None if rescued else secondary.get(site),
-            objects=None if rescued else roles,
-            fragments_path=(engine._ph_fragments_path(mask_dir, site)
-                            if (engine._ph_lists_fragments(pairing)
-                                if "_ph_lists_fragments" in has else pairing)
-                            and not rescued and "_ph_fragments_path" in has else None),
-            one_row_per_cell=bool(not rescued and (pairing or {}).get(
-                "extra_nuclei") == "keep_all"))
+        _record_field(os.path.join(out, "secondary.json"), name, shift)
         measured = engine._ph_measure_table(task)
         table = measured[0] if isinstance(measured, tuple) else measured
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -964,6 +891,126 @@ def remeasure_fields(job_path: str) -> None:
         temporary = f"{target}.tmp-{os.getpid()}.parquet"
         write_table(table, temporary, canonicalise=False)
         os.replace(temporary, target)
+
+
+def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plate: str,
+                well: str, site: int, rescued: bool, cell_path: str, switches=None
+                ) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any], Any, str]:
+    """One field's ``ph_measure`` task from the project's own inputs: ``(task, options, shift, why)``.
+
+    The one place :func:`remeasure_fields` (item 1201) and
+    :func:`recompute_families` (item 1255) build a field's inputs. A field
+    whose inputs are not all there gives no task and the reason.
+
+    :param engine: ``spacr.ops_engine`` of the commit that measures.
+    :param job: ``run_folder``, ``db``, ``plate_store``, ``settings``,
+        ``secondary`` and ``warped_wells`` as :func:`remeasure_fields` reads
+        them; ``measure_gpu`` True measures on the card.
+    :param has: the ``ENGINE_HELPERS`` the engine holds.
+    :param cache: kept by the caller between fields: the tile files and read
+        specs of each well.
+    :param plate: the plate.
+    :param well: the well.
+    :param site: the field.
+    :param rescued: the field's rescued cells, measured on their own masks.
+    :param cell_path: the task's ``cell_path``.
+    :param switches: ``switches(settings, options) -> (settings, options)``,
+        which leaves out measurement blocks; None measures every one.
+    :returns: the task or None, the measure options, the field's read spec
+        of the second acquisition, and why there is no task (empty with one).
+    """
+    settings = job["settings"]
+    destination, db = job["run_folder"], job["db"]
+    plate_store = job["plate_store"]
+    if rescued and "_ph_rescue_path" not in has:
+        return None, {}, None, (
+            "the commit has no seam rescue (ops_engine._ph_rescue_path, item 1139), "
+            "so it cannot rebuild a rescued cell's masks")
+    mask_path = (engine._ph_rescue_path(destination, well, site) if rescued
+                 else _mask_path(engine, settings, destination, plate,
+                                 well, site, plate_store))
+    if rescued and not os.path.exists(mask_path):
+        return None, {}, None, f"its rescue masks {mask_path} are not there"
+    if ("files", well) not in cache:
+        cache["files", well] = _tile_files(engine, settings, destination, well)
+    files = cache["files", well]
+    if (not rescued and f"{plate}/{well}" in set(job.get("warped_wells") or ())
+            and "_ph_apply_transform" not in has):
+        return None, {}, None, (
+            "the stored ops_phenotype_registration rows of this well "
+            "hold a linear part other than the identity, and the "
+            "commit has no warp (ops_engine._ph_apply_transform, item "
+            "1212); a translation-only commit would measure the "
+            "channels misregistered")
+    spec = engine._ph_secondary(settings) if "_ph_secondary" in has else None
+    secondary: Dict[int, Any] = {}
+    if spec:
+        stored = (job.get("secondary") or {}).get(f"{plate}/{well}") or {}
+        secondary = _secondary_by_site(spec, stored)
+        if not rescued and site not in secondary:
+            return None, {}, None, (
+                f"site {site} of {plate}/{well} has no stored "
+                "secondary shift (secondary_dy and secondary_dx "
+                "of its ops_phenotype row are missing or not "
+                "finite), so its second acquisition "
+                f"{', '.join(spec['channels'])} cannot be placed")
+        if "_ph_field_reads" not in has and "_ph_secondary_by_site" in has:
+            theirs = engine._ph_secondary_by_site(db, plate, well, settings)
+            if (theirs and not rescued
+                    and theirs.get(site) != secondary.get(site)):
+                return None, {}, None, (
+                    f"site {site} of {plate}/{well}: the "
+                    "commit reads the secondary shift "
+                    f"{theirs.get(site)}, the store holds "
+                    f"{secondary.get(site)}")
+    if "_ph_field_reads" in has:
+        if ("reads", plate, well) not in cache:
+            cache["reads", plate, well] = engine._ph_field_reads(
+                db, plate, well, settings, files)
+        secondary = cache["reads", plate, well]
+    warp = (engine._ph_reads_warp(secondary, settings)
+            if "_ph_reads_warp" in has else None)
+    options = _measure_options(engine, settings, bool(secondary), warp)
+    shift = secondary.get(site)
+    if rescued:
+        options = _measure_options(engine, settings, False)
+        shift = None
+        if hasattr(engine, "_ph_rescue_reads"):
+            if ("rescue", plate, well) not in cache:
+                cache["rescue", plate, well] = engine._ph_rescue_reads(
+                    settings, destination, plate, well, files)
+            shift = cache["rescue", plate, well].get(site)
+    options["measure_gpu"] = bool(job.get("measure_gpu", False))
+    if switches is not None:
+        settings, options = switches(settings, options)
+    flat_folder = (engine._ph_flat_folder(settings, destination)
+                   if "_ph_flatfield_mode" in has
+                   and engine._ph_flatfield_mode(settings) == "exact"
+                   else None)
+    pairing = (engine._ph_pairing_options(settings)
+               if "_ph_pairing_options" in has else None)
+    roles = (engine._ph_object_roles(settings)
+             if "_ph_object_roles" in has else None)
+    mask_dir = os.path.join(_engine_well_dir(engine, destination, well), "phenotype_masks")
+    task = _measure_task(
+        engine, settings, options, site=site, files=files.get(site),
+        channels=engine._ph_channels(settings), mask_path=mask_path,
+        cell_path=cell_path,
+        store_source=(engine._ph_store_source(
+            plate_store, plate, well, site,
+            _mask_path(engine, settings, destination, plate, well, site, plate_store)
+            if rescued else mask_path)
+            if "_ph_store_source" in has else {}),
+        flat_folder=flat_folder,
+        secondary=shift,
+        objects=None if rescued else roles,
+        fragments_path=(engine._ph_fragments_path(mask_dir, site)
+                        if (engine._ph_lists_fragments(pairing)
+                            if "_ph_lists_fragments" in has else pairing)
+                        and not rescued and "_ph_fragments_path" in has else None),
+        one_row_per_cell=bool(not rescued and (pairing or {}).get(
+            "extra_nuclei") == "keep_all"))
+    return task, options, shift, ""
 
 
 def _acquisitions_in_order(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1803,3 +1850,2311 @@ def repair_inf(store_path, *, dry_run: bool = False,
               encoding="utf-8") as handle:
         json.dump(report, handle, indent=1, default=str)
     return report
+
+
+def _family(columns: str, what: str, *needs: str) -> Dict[str, Any]:
+    """One entry of :data:`FEATURE_FAMILIES`."""
+    return {"columns": re.compile(columns), "what": what, "needs": needs}
+
+
+#: The feature families a finished project can be recomputed for (item 1255),
+#: name -> ``columns`` (the pattern a column name matches; a column belongs to
+#: the first family that matches), ``what`` (one line for the listing) and
+#: ``needs`` (the measuring blocks that write it beside the ones every field
+#: is measured with: ``texture``, ``zernike``, ``funk`` or a name of
+#: ``profile_features``).
+FEATURE_FAMILIES: Dict[str, Dict[str, Any]] = {
+    "object_summary": _family(
+        r"^cell_(pathogen|organelle\w*?)_(?!channel_\d+_(?!mean_intensity|std_intensity))"
+        r"|organelle_summary_", "per-cell summary of the pathogens and organelles"),
+    "outside_ring": _family(
+        r"(^|_)outside_(mean|percentile_\d+|\d+_percentile)$|(^|_)enclosed$",
+        "intensity of the ring outside the object", "outside"),
+    "periphery_ring": _family(
+        r"(^|_)periphery_(mean|percentile_\d+|\d+_percentile)$",
+        "intensity of the ring inside the object edge", "periphery"),
+    "skeleton": _family(r"(^|_)skeleton_(length|branch_points)$",
+                        "length and branch points of the channel skeleton",
+                        "cytoskeleton"),
+    "haralick": _family(r"_haralick_", "Haralick co-occurrence statistics",
+                        "texture_haralick"),
+    "pftas": _family(r"_pftas_\d+$", "threshold adjacency statistics", "texture_pftas"),
+    "lbp": _family(r"_lbp_", "local binary patterns", "texture_lbp"),
+    "gabor": _family(r"_gabor_", "Gabor filter responses", "texture_gabor"),
+    "granularity": _family(r"_granularity_\d+$", "granularity spectrum", "granularity"),
+    "homogeneity": _family(r"_homogeneity_distance_\d+$",
+                           "grey-level co-occurrence homogeneity", "texture"),
+    "puncta": _family(r"_puncta_", "count, area and overlap of puncta",
+                      "colocalisation_extra"),
+    "edge_intensity": _family(r"_(integrated|max|mean|min|std)_edge$",
+                              "intensity of the object edge pixels", "edge_intensity"),
+    "mass_displacement": _family(
+        r"_mass_displacement$", "distance of the intensity centre from the centroid",
+        "intensity_moments", "funk"),
+    "weighted_hu": _family(r"_weighted_hu_", "intensity-weighted Hu moments",
+                           "intensity_moments"),
+    "hu_moments": _family(r"(^|_)hu_\d+$", "Hu moments of the mask", "shape_extended"),
+    "zernike": _family(r"(^|_)zernike_\d+$", "Zernike moments of the mask", "zernike"),
+    "radial_distribution": _family(
+        r"_(frac_at_d|mean_frac|radial_cv)_\d+$", "intensity in concentric rings",
+        "radial_distribution"),
+    "legacy_radial": _family(r"(^|_)rad_dist_", "six-bin radial distribution",
+                             "legacy_radial"),
+    "correlation": _family(
+        r"_Pearson_correlation$|_M[12]_correlation_|_manders_|_correlation_",
+        "Pearson and Manders coefficients of channel pairs",
+        "coloc_block", "colocalisation", "funk"),
+    "colocalisation": _family(
+        r"_(icq|k[12]|rwc[12]|spearman|nmi|costes_m[12]|otsu_\w+|raw_k[12]|raw_overlap"
+        r"|lstsq_slope_\w+)$", "further colocalisation coefficients of channel pairs",
+        "colocalisation", "colocalisation_extra", "colocalisation_costes",
+        "colocalisation_otsu"),
+    "neighbours": _family(
+        r"(^|_)(neighbors_within_\d+|nearest_neighbor_distance|second_neighbor_distance"
+        r"|percent_touching|touching_neighbors)$", "neighbouring objects of the same type",
+        "neighbours"),
+    "object_distances": _family(
+        r"_to_own_boundary|(^|_)relative_radial_position$|(^|_)distance_to_field_edge$"
+        r"|(^|_)(centre|surface)_to_|(^|_)intensity_centre_offset$|(^|_)maxima_",
+        "distances to the own boundary, the field edge and other objects",
+        "object_distances"),
+    "nucleus_distance": _family(r"_distance_to_(nucleus|pathogen)$",
+                                "distance of the intensity to the nucleus and pathogen",
+                                "intensity_distance"),
+    "intensity_mode": _family(r"_mode_intensity$", "histogram mode of the intensity"),
+    "intensity_entropy": _family(r"_entropy_intensity$|_shannon_entropy$",
+                                 "histogram entropy of the intensity"),
+    "intensity_basic": _family(
+        r"_(mean|max|min|integrated|std|median|range)_intensity$",
+        "mean, extremes, sum, spread and median of the intensity"),
+    "intensity_distribution": _family(
+        r"_(skew|kurtosis|iqr|cv|gini)_intensity$|_frac_(high|low)\d+$",
+        "shape of the intensity distribution"),
+    "intensity_percentiles": _family(r"_percentile_\d+$", "intensity percentiles"),
+    "weighted_centroid": _family(r"_centroid_weighted", "intensity-weighted centroid"),
+    "blur": _family(r"_blur$", "variance of the Laplacian"),
+    "shape_extended": _family(r"(^|_)(compactness|form_factor|(max|mean|median)_radius)$",
+                              "compactness, form factor and radii",
+                              "shape_extended", "funk"),
+    "shape": _family(
+        r"^[a-z]+\w*?_(area|area_filled|area_bbox|convex_area|major_axis_length"
+        r"|minor_axis_length|eccentricity|solidity|extent|perimeter|euler_number"
+        r"|equivalent_diameter_area|feret_diameter_max|volume_voxels|volume_um3)$",
+        "size and shape of the mask"),
+}
+
+#: Names that stand for several families, or for another spelling of one.
+FAMILY_GROUPS: Dict[str, Tuple[str, ...]] = {
+    "intensity_histogram": ("intensity_mode", "intensity_entropy"),
+    "texture_homogeneity": ("homogeneity",), "outside": ("outside_ring",),
+    "periphery": ("periphery_ring",), "neighbors": ("neighbours",),
+    "entropy": ("intensity_entropy",), "mode": ("intensity_mode",)}
+
+#: The state tables of a recompute, in the store's catalog.
+_RECOMPUTE_DDL = (
+    "CREATE TABLE IF NOT EXISTS spacr_recompute_runs (run_id VARCHAR PRIMARY KEY, "
+    "families VARCHAR, state VARCHAR, wells_done INTEGER, wells_total INTEGER, "
+    "started_at VARCHAR, finished_at VARCHAR, work VARCHAR)",
+    "CREATE TABLE IF NOT EXISTS spacr_recomputed (run_id VARCHAR, table_name VARCHAR, "
+    "plate VARCHAR, well VARCHAR, family VARCHAR, columns VARCHAR, "
+    "definition_version INTEGER, code_sha VARCHAR, spacr_version VARCHAR, "
+    "image_source VARCHAR, label_source VARCHAR, flat_field VARCHAR, "
+    "registration VARCHAR, rows BIGINT, computed_at VARCHAR, state VARCHAR)",
+    "CREATE TABLE IF NOT EXISTS spacr_outdated (run_id VARCHAR, kind VARCHAR, "
+    "name VARCHAR, why VARCHAR, families VARCHAR, since VARCHAR, mtime_ns BIGINT)")
+
+#: The tables of a store no measured feature enters.
+_NOT_DERIVED = re.compile(
+    r"^(barcodes|geometry|merge|objects|phenotype\w*|reads\w*|crop_index|image|fov|funnel_.*"
+    r"|measure_fields|intensity_rescale|confluency|settings|settings_history|png_list|ssCell_Crops"
+    r"|object_counts)$")
+
+
+#: The settings that ask for older feature definitions; a recompute measures
+#: with the current ones.
+_DEFINITION_SETTINGS = ("feature_definitions", "ops_ph_feature_definitions")
+
+
+def _definition(column: str, held: Optional[int] = None) -> int:
+    """The number of the feature definitions that last changed what a column holds; 1 for none.
+
+    Read from ``spacr.measurement_schema.FEATURE_DEFINITION_CHANGES``
+    (number -> column patterns), when the measuring code has it.
+
+    :param column: a measured column.
+    :param held: the definitions the rows were measured with; None for the
+        current ones.
+    """
+    from fnmatch import fnmatchcase
+
+    from . import measurement_schema
+
+    changes = getattr(measurement_schema, "FEATURE_DEFINITION_CHANGES", None) or {}
+    return max([1] + [int(n) for n, patterns in changes.items()
+                      if (held is None or int(n) <= held)
+                      and any(fnmatchcase(str(column).lower(), p) for p in patterns)])
+
+
+def _stored_definitions(parts: "_Parts") -> Dict[Tuple[str, str, str], Dict[str, int]]:
+    """``(table, plate, well) -> {column: definition}`` of the family columns a store holds.
+
+    A row's ``feature_definitions`` names the definitions it was measured
+    with (none, or a missing column, is the first); the families a recompute
+    replaced since have the definition its record names.
+    """
+    recorded = _recorded_versions(parts.project)
+    out: Dict[Tuple[str, str, str], Dict[str, int]] = {}
+    for part in parts.parts:
+        key = (part["table_name"], str(part["plate"]), str(part["well"]))
+        held = 1
+        if "feature_definitions" in part["schema"].names:
+            values = set(parts.read(part, ["feature_definitions"]).column(0).to_pylist())
+            held = min((1 if v is None else int(v) for v in values), default=1)
+        mine = out.setdefault(key, {})
+        for field in part["schema"]:
+            family = family_of(field.name) if _numeric(field.type) else None
+            if family:
+                found = recorded.get((*key, family))
+                number = _definition(field.name, max(held, found[0]) if found else held)
+                mine[field.name] = min(number, mine.get(field.name, number))
+    return out
+
+
+def family_of(column: str) -> Optional[str]:
+    """The feature family a measured column belongs to, or None.
+
+    :param column: a column of an object table, e.g. ``cell_dapi_mode_intensity``.
+    """
+    for name, entry in FEATURE_FAMILIES.items():
+        if entry["columns"].search(str(column)):
+            return name
+    return None
+
+
+def _families_named(names: Sequence[str]) -> List[str]:
+    """The family names ``names`` stand for, groups resolved, in registry order.
+
+    :raises spacr.store.StoreError: for a name that is no family or group.
+    """
+    from .store import StoreError
+
+    wanted = set()
+    for raw in ([names] if isinstance(names, str) else names):
+        for part in str(raw).split(","):
+            name = re.sub(r"[\s-]+", "_", part.strip().lower())
+            if not name:
+                continue
+            if name not in FEATURE_FAMILIES and name not in FAMILY_GROUPS:
+                raise StoreError(
+                    f"{part.strip()!r} is not a feature family; the families are "
+                    f"{', '.join(FEATURE_FAMILIES)} and the groups "
+                    f"{', '.join(FAMILY_GROUPS)}")
+            wanted.update(FAMILY_GROUPS.get(name, (name,)))
+    if not wanted:
+        raise StoreError("no feature family was named")
+    return [n for n in FEATURE_FAMILIES if n in wanted]
+
+
+def feature_families(project=None) -> List[Dict[str, Any]]:
+    """The feature families, with the columns a project stores of each.
+
+    :param project: a project folder or its store; None lists the families
+        without columns.
+    :returns: one entry per family: ``family``, ``what`` and, with a project,
+        ``columns`` (``table -> [columns]``, empty for a family the project
+        does not hold), ``changed`` (the columns whose current definition is
+        not the stored one) and ``computed_at`` (of its latest recompute, or
+        None).
+    """
+    out: List[Dict[str, Any]] = [{"family": n, "what": e["what"]}
+                                 for n, e in FEATURE_FAMILIES.items()]
+    if project is None:
+        return out
+    parts = _Parts(_project_store(project))
+    held = _family_columns(parts)
+    recorded = _recorded_versions(parts.project)
+    changed = {c for columns in _stored_definitions(parts).values()
+               for c, number in columns.items() if number != _definition(c)}
+    for entry in out:
+        name = entry["family"]
+        entry["columns"] = {t: c[name] for t, c in held.items() if name in c}
+        entry["changed"] = sorted(c for c in changed if family_of(c) == name)
+        entry["computed_at"] = max((v[1] for k, v in recorded.items() if k[3] == name),
+                                   default=None)
+    return out
+
+
+def _project_store(project) -> str:
+    """The store folder of a project: the folder itself, or its ``measurements``."""
+    from .store import CATALOG, StoreError, _store_root
+
+    root = os.path.abspath(os.fspath(project))
+    child = os.path.join(root, "measurements")
+    found = _store_root(child if os.path.isfile(os.path.join(child, CATALOG)) else root)
+    if not os.path.isfile(os.path.join(found, CATALOG)):
+        raise StoreError(f"{found} holds no {CATALOG}; a feature recompute needs a store "
+                         "project (spacr store migrate converts a measurements.db)")
+    return found
+
+
+class _Parts:
+    """The parts of a store's object tables, sealed or not: who wrote them, their schema, their rows."""
+
+    #: The object tables, in the order they are listed; the classic organelle
+    #: roles and summaries follow by name.
+    TABLES = re.compile(r"^(?!.*__(keys|rows)$)(cell|nucleus|cytoplasm|cell_wide|pathogen|organelle\w*"
+                        r"|(cell|nucleus|pathogen|cytoplasm)_organelle_summary)$")
+
+    def __init__(self, project: str):
+        """Read the catalog of ``project``."""
+        import base64
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        from .store import CATALOG, _connect
+        from .store_seal import SEALED_FILES, sealed_tables
+
+        self.project = project
+        self.catalog = os.path.join(project, CATALOG)
+        self.parts: List[Dict[str, Any]] = []
+        conn = _connect(self.catalog, read_only=True)
+        try:
+            self.sealed = set(sealed_tables(conn))
+            names = [d[0] for d in conn.execute("SELECT * FROM spacr_files LIMIT 0").description]
+            rows = [dict(zip(names, r)) for r in conn.execute(
+                "SELECT * FROM spacr_files WHERE kind = 'parquet' ORDER BY path").fetchall()]
+            self.everything = [dict(r, sealed=False) for r in rows]
+            if self.sealed:
+                for number, text, record in conn.execute(
+                        f"SELECT part, schema_b64, record FROM {SEALED_FILES}").fetchall():
+                    record = dict(json.loads(record), sealed=True, number=int(number))
+                    if self.TABLES.match(record["table_name"]):
+                        record["schema"] = pa.ipc.read_schema(
+                            pa.py_buffer(base64.b64decode(text)))
+                    self.everything.append(record)
+        finally:
+            conn.close()
+        for part in self.everything:
+            if self.TABLES.match(part["table_name"]):
+                if "schema" not in part:
+                    part["schema"] = pq.read_schema(os.path.join(project, part["path"]))
+                self.parts.append(part)
+        self.parts.sort(key=lambda p: (p["table_name"], str(p["plate"]), str(p["well"]),
+                                       str(p["path"])))
+
+    def of(self, table=None, plate=None, well=None) -> List[Dict[str, Any]]:
+        """The object parts of a table, plate and well (each every one when None)."""
+        return [p for p in self.parts
+                if (table is None or p["table_name"] == table)
+                and (plate is None or str(p["plate"]) == str(plate))
+                and (well is None or str(p["well"]) == str(well))]
+
+    def tables(self) -> List[str]:
+        """The object tables."""
+        return sorted({p["table_name"] for p in self.parts})
+
+    def wells(self) -> List[Tuple[str, str]]:
+        """``(plate, well)`` of every object part."""
+        return sorted({(str(p["plate"]), str(p["well"])) for p in self.parts})
+
+    def read(self, part: Mapping[str, Any], columns: Sequence[str],
+             where: str = "", params: Sequence[Any] = ()):
+        """Rows of one part over ``columns`` as an Arrow table, in part order."""
+        from .store import _arrow_of, _connect, _ident, _literal
+        from .store_seal import PART_COLUMN, ROW_COLUMN, native_name
+
+        names = ", ".join(_ident(c) for c in columns)
+        if part["sealed"]:
+            conn = _connect(self.catalog, read_only=True)
+            source = f"{_ident(native_name(part['table_name']))} WHERE {PART_COLUMN} = {part['number']}"
+            order = ROW_COLUMN
+        else:
+            conn = _connect()
+            path = os.path.join(self.project, part["path"])
+            source = f"read_parquet({_literal(path)}, file_row_number = true) WHERE true"
+            order = "file_row_number"
+        try:
+            return _arrow_of(conn, f"SELECT {names} FROM {source}"
+                             f"{' AND ' + where if where else ''} ORDER BY {order}", list(params))
+        finally:
+            conn.close()
+
+
+def _numeric(kind) -> bool:
+    """Whether an Arrow type holds numbers or flags."""
+    import pyarrow as pa
+
+    return (pa.types.is_floating(kind) or pa.types.is_integer(kind) or pa.types.is_boolean(kind))
+
+
+def _family_columns(parts: "_Parts") -> Dict[str, Dict[str, List[str]]]:
+    """``table -> {family: [columns]}`` of the numeric columns a store's object tables hold."""
+    out: Dict[str, Dict[str, List[str]]] = {}
+    for part in parts.parts:
+        mine = out.setdefault(part["table_name"], {})
+        for field in part["schema"]:
+            name = family_of(field.name) if _numeric(field.type) else None
+            if name and field.name not in mine.setdefault(name, []):
+                mine[name].append(field.name)
+    return out
+
+
+def _recorded_versions(project: str) -> Dict[tuple, Tuple[int, str]]:
+    """``(table, plate, well, family) -> (definition version, computed at)`` of the current recomputes."""
+    from .store import CATALOG, _connect
+
+    conn = _connect(os.path.join(project, CATALOG), read_only=True)
+    try:
+        rows = conn.execute(
+            "SELECT table_name, plate, well, family, definition_version, computed_at FROM "
+            "spacr_recomputed WHERE state = 'current'").fetchall()
+    except Exception:
+        return {}
+    finally:
+        conn.close()
+    return {tuple(r[:4]): (int(r[4]), str(r[5])) for r in rows}
+
+
+def _stat_digest(paths: Sequence[str]) -> str:
+    """A sha256 over the name, size and time of files (their pixels are not read)."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        info = os.stat(path)
+        digest.update(f"{os.path.basename(path)}:{info.st_size}:{info.st_mtime_ns};".encode())
+    return digest.hexdigest()
+
+
+def _array_digest(arrays: Mapping[str, Any]) -> str:
+    """A sha256 over label images, by name, whatever integer type they are read in."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for name in sorted(arrays):
+        array = np.asarray(arrays[name])
+        digest.update(f"{name}:{array.shape};".encode())
+        digest.update(np.ascontiguousarray(array.astype(np.uint32)).tobytes())
+    return digest.hexdigest()
+
+
+def _ops_keys(names: Sequence[str]) -> List[str]:
+    """The columns that name a stored OPS cell: its field and label, else its ``object_key``.
+
+    ``object_key`` holds the same two numbers and the well. It is read only
+    where they are absent: a key above 2**53 (wells from E12 on, W1 to W6
+    among them) was stored rounded to a multiple of 8 by
+    ``ops_engine._ph_arrow_keys``, so up to 8 cells share one.
+    """
+    names = set(names)
+    field = next((n for n in ("fieldID", "field") if n in names), None)
+    return [field, "object_label"] if field and "object_label" in names else ["object_key"]
+
+
+def _ops_cells(table) -> Tuple[np.ndarray, np.ndarray]:
+    """``(site, label)`` of each row of an Arrow table holding :func:`_ops_keys`."""
+    keys = _ops_keys(table.column_names)
+    if len(keys) == 1:
+        key = np.asarray(table.column("object_key")).astype(np.int64)
+        return (key >> _LABEL_BITS) & (2 ** _FIELD_BITS - 1), key & (2 ** _LABEL_BITS - 1)
+    fields = table.column(keys[0]).to_pandas()
+    if keys[0] == "fieldID":
+        fields = fields.astype(str).str[1:]
+    return (fields.astype(np.int64).to_numpy(),
+            np.asarray(table.column("object_label")).astype(np.int64))
+
+
+class _OpsFields:
+    """An OPS project: its fields, their stored rows and their measurement (item 1255)."""
+
+    kind = "ops"
+    keys = ("site", "label")
+
+    def __init__(self, job: Mapping[str, Any]):
+        """:param job: the run's ``job.json``."""
+        self.job = job
+        self.run = job["run_folder"]
+        self.parts = _Parts(job["project"])
+        self.cache: Dict[str, Any] = {}
+        self.notes: List[str] = []
+
+    def settings(self, plate: str, well: str) -> Dict[str, Any]:
+        """The recorded settings of one well."""
+        return self.job["settings"][self.job["well_run"][f"{plate}/{well}"]]
+
+    def copies(self, plate: str, well: str) -> List[Tuple[str, str]]:
+        """``(kind, path)`` of the well's run tables holding the features of every copy of a cell."""
+        from . import ops_engine as engine
+
+        found = engine._ph_cell_parts(self.run, well)
+        return [(k, p) for k, p in zip(("cells", "rescued"), found)]
+
+    def field_copies(self, well: str, name: str = "phenotype_cells") -> Dict[int, str]:
+        """``site -> path`` of the well's per-field tables."""
+        from .well_relocation import resolve_well_path
+
+        folder = resolve_well_path(self.run, well, os.path.join(
+            _engine_well_dir(self._engine(), self.run, well), name))
+        if not os.path.isdir(folder):
+            return {}
+        return {int(m[1]): os.path.join(folder, n) for n in sorted(os.listdir(folder))
+                for m in [re.fullmatch(r"site-(\d+)\.parquet", n)] if m}
+
+    @staticmethod
+    def _engine():
+        """``spacr.ops_engine``."""
+        from . import ops_engine
+
+        return ops_engine
+
+    def index(self, plate: str, well: str):
+        """``site, label, rescued`` of every stored cell of a well: its run tables, else its store rows."""
+        import pandas as pd
+        import pyarrow.parquet as pq
+
+        if ("index", plate, well) in self.cache:
+            return self.cache["index", plate, well]
+        frames = []
+        for kind, path in self.copies(plate, well):
+            names = [n for n in ("site", "label", "rescue_source_field")
+                     if n in pq.read_schema(path).names]
+            frame = pq.read_table(path, columns=names).to_pandas()
+            frame["rescued"] = (kind == "rescued")
+            if "rescue_source_field" in frame:
+                frame["rescued"] |= frame.pop("rescue_source_field").notna()
+            frames.append(frame)
+        if frames:
+            out = pd.concat(frames, ignore_index=True)
+        else:
+            part = self.parts.of("cell", plate, well)[0]
+            held = part["schema"].names
+            table = self.parts.read(part, _ops_keys(held) + [
+                n for n in ("rescue_source_field",) if n in held])
+            out = table.to_pandas()
+            out["site"], out["label"] = _ops_cells(table)
+            out["rescued"] = (out["rescue_source_field"].notna()
+                              if "rescue_source_field" in out else False)
+        out = out[["site", "label", "rescued"]].astype(
+            {"site": np.int64, "label": np.int64, "rescued": bool})
+        self.cache["index", plate, well] = out
+        return out
+
+    def fields(self, plate: str, well: str) -> List[str]:
+        """The fields to measure: ``site-<n>``, then ``rescue-<n>``."""
+        index = self.index(plate, well)
+        return [f"{'rescue' if r else 'site'}-{s}" for r, s in sorted(
+            set(zip(index["rescued"].tolist(), index["site"].tolist())))]
+
+    def check(self, plate: str, well: str, columns: Sequence[str]) -> List[str]:
+        """Why a well cannot be measured with its recorded inputs; empty when it can."""
+        engine = self._engine()
+        out: List[str] = []
+        settings = self.settings(plate, well)
+        self._note_rounded_keys(plate, well)
+        if not settings.get("ops_ph_channels"):
+            return [f"{plate}/{well}: the run settings the store records name no ops_ph_channels"]
+        if settings.get("ops_ph_measure_gpu") and not _card():
+            out.append(f"{plate}/{well}: it was measured on a GPU (ops_ph_measure_gpu) and "
+                       "this process sees none")
+        for field in self.fields(plate, well):
+            why = self.build(plate, well, field)[3]
+            if why:
+                out.append(f"{plate}/{well} {field}: {why}")
+        marker = os.path.join(_engine_well_dir(engine, self.run, well), "phenotype_cells",
+                              "part_options.json")
+        if os.path.isfile(marker):
+            with open(marker, encoding="utf-8") as handle:
+                recorded = json.load(handle)
+            first = next((f for f in self.fields(plate, well) if f.startswith("site-")), None)
+            now = dict(self.build(plate, well, first)[1]) if first else {}
+            if engine._ph_object_roles(settings):
+                now["objects"] = engine._ph_object_options(settings)
+            if engine._ph_flatfield_mode(settings) == "exact":
+                from .ops_flatfield import load_flat_maps
+
+                try:
+                    now["flatfield"] = load_flat_maps(engine._ph_flat_folder(
+                        settings, self.run), engine._ph_channels(settings))[2]["md5"]
+                except (OSError, ValueError, KeyError) as error:
+                    out.append(f"{plate}/{well}: the flat-field maps: {error}")
+            now = json.loads(json.dumps(now))
+            differ = [n for n in sorted(set(now) | set(recorded))
+                      if n not in _DEFINITION_SETTINGS and (now.get(n) or None) != (recorded.get(n) or None)]
+            out += [f"{plate}/{well}: {n} is {now.get(n)!r} now and was {recorded.get(n)!r} "
+                    f"when its fields were measured ({marker})" for n in differ]
+        if any(f.startswith("rescue-") for f in self.fields(plate, well)):
+            spec = engine._ph_secondary(settings)
+            moved = [c for c in (spec or {}).get("channels") or ()
+                     if any(f"_{str(c).lower()}_" in name for name in columns)]
+            if moved:
+                late = [f for f in self.fields(plate, well) if f.startswith("rescue-")
+                        and not self.build(plate, well, f)[2]]
+                if late:
+                    out.append(
+                        f"{plate}/{well}: {len(late)} field(s) hold rescued cells measured "
+                        f"without the recorded shift of {', '.join(moved)} "
+                        "(secondary_dy, secondary_dx); measure the rescued cells again "
+                        "with it first, or name families of other channels only")
+        return out
+
+    def _note_rounded_keys(self, plate: str, well: str) -> None:
+        """Note a well whose stored ``object_key`` is not the key of its field and label."""
+        from .ops_run_infra import integer_cell_key
+        from .schema import parse_well
+
+        for part in self.parts.of("cell", plate, well):
+            keys = _ops_keys(part["schema"].names)
+            if len(keys) == 1 or "object_key" not in part["schema"].names:
+                continue
+            table = self.parts.read(part, [*keys, "object_key"])
+            row, column = parse_well(well, strict=True)
+            wrong = int((np.asarray(table.column("object_key")).astype(np.int64)
+                         != integer_cell_key(int(row[1:]), int(column[1:]),
+                                             *_ops_cells(table))).sum())
+            if wrong:
+                self.notes.append(f"{plate}/{well}: object_key of {wrong} of {part['rows']} cells "
+                                  "is not the key of their field and label; the rows are "
+                                  "matched by field and label")
+
+    def build(self, plate: str, well: str, field: str, switches=None):
+        """:func:`_field_task` of one field, refused when an input is not there."""
+        engine = self._engine()
+        kind, site = field.split("-")
+        settings = self.settings(plate, well)
+        job = dict(self.job, settings=settings,
+                   measure_gpu=bool(settings.get("ops_ph_measure_gpu")))
+        has = {n for n in ENGINE_HELPERS if hasattr(engine, n)}
+        task, options, shift, why = _field_task(engine, job, has, self.cache, plate, well,
+                                                int(site), kind == "rescue", "", switches)
+        if why:
+            return None, options, shift, why
+        spec = engine._ph_secondary(settings)
+        if spec and kind == "site":
+            moves = engine._ph_channel_map(shift)
+            lost = [c for c in spec["channels"] if str(c).upper() not in moves]
+            if lost:
+                return None, options, shift, ("no registration shift is recorded for "
+                                              + ", ".join(lost))
+        if not os.path.exists(task["mask_path"]):
+            return None, options, shift, f"its labels {task['mask_path']} are not there"
+        if not task.get("store_field"):
+            files = task.get("files") or {}
+            gone = [p for p in files.values() if not os.path.exists(str(p))]
+            if not files or gone:
+                return None, options, shift, (
+                    "its images are neither in fov.ome.zarr nor in phenotype_source "
+                    f"({gone[0] if gone else settings.get('phenotype_source')})")
+        if kind == "site":
+            folder = os.path.join(_engine_well_dir(engine, self.run, well), "phenotype_masks")
+            stored = engine._ph_digests(folder).get(site)
+            now = engine._ph_transform_digest(shift) or "none"
+            if stored is not None and stored != now:
+                return None, options, shift, (
+                    f"its labels were made with the registration digest {stored}, and the "
+                    f"recorded transforms have digest {now}")
+        return task, options, shift, ""
+
+    def switches(self, needs):
+        """The :func:`_field_task` switches that leave out the blocks ``needs`` does not name."""
+        if needs is None:
+            return None
+
+        def apply(settings, options):
+            """``(settings, options)`` with only the needed blocks on."""
+            settings = dict(settings, ops_ph_texture=bool(
+                settings.get("ops_ph_texture", True)) and "texture" in needs)
+            chosen = [n for n in options.get("profile_features") or () if n in needs]
+            return settings, dict(options, profile_features=chosen or None,
+                                  zernike=options["zernike"] and "zernike" in needs,
+                                  funk_features=options["funk_features"] and "funk" in needs)
+        return apply
+
+    def measure(self, plate: str, well: str, field: str, needs):
+        """``({"cells": table}, sources, why)`` of one field, keyed by ``label``."""
+        engine = self._engine()
+        task, _options, shift, why = self.build(plate, well, field, self.switches(needs))
+        if why:
+            return {}, {}, why
+        table, unreadable, _shape = engine._ph_measure_table(task)
+        if table is None:
+            return {}, {}, f"its images cannot be read: {unreadable}"
+        from .ops_field_store import read_ph_masks
+
+        names = ["nuclei", "cells", *(task.get("objects") or ())]
+        labels = (read_ph_masks(task["mask_path"], names=names))
+        sources = {"labels": {"path": task["mask_path"], "names": names,
+                              "sha256": _array_digest(labels)},
+                   "registration": engine._ph_transform_digest(shift)}
+        if task.get("store_field"):
+            from pathlib import Path
+
+            from .image_store import _image_entries
+
+            entry = _image_entries(Path(task["store_field"]["store"]))[task["store_field"]["name"]]
+            sources["images"] = {"path": task["store_field"]["store"], "key": entry.get("key"),
+                                 "sha256": entry.get("plane_sha256")}
+        else:
+            paths = [str(p) for p in task["files"].values()]
+            sources["images"] = {"path": os.path.dirname(paths[0]),
+                                 "files_digest": _stat_digest(paths)}
+        table = table.assign(site=int(field.split("-")[1])).reset_index(drop=True)
+        return {"cells": table}, sources, ""
+
+    def stored(self, plate: str, well: str, field: str):
+        """``[(name, Arrow table with the keys, measured name, schema)]``: every stored copy of a field's rows."""
+        import pyarrow.parquet as pq
+
+        from .schema import parse_well
+
+        kind, site = field.split("-")
+        index = self.index(plate, well)
+        labels = set(index.loc[(index["site"] == int(site))
+                               & (index["rescued"] == (kind == "rescue")), "label"])
+        out = []
+        for name, path in self.copies(plate, well):
+            part = self.field_copies(well).get(int(site)) if name == "cells" and kind == "site" else None
+            table = pq.read_table(part or path, filters=None if part else [("site", "=", int(site))])
+            out.append((name, table, table.schema))
+        row, column = parse_well(well, strict=True)
+        low = ((int(row[1:]) * 100 + int(column[1:])) * 2 ** _FIELD_BITS + int(site)) * 2 ** _LABEL_BITS
+        for part in self.parts.of(None, plate, well):
+            keys = _ops_keys(part["schema"].names)
+            names = [f.name for f in part["schema"] if f.name in keys
+                     or (_numeric(f.type) and family_of(f.name))]
+            where, values = {
+                "fieldID": ("fieldID = ?", [f"f{site}"]), "field": ("field = ?", [int(site)]),
+                "object_key": ("object_key BETWEEN ? AND ?", [low, low + 2 ** _LABEL_BITS - 1]),
+            }[keys[0]]
+            table = self.parts.read(part, names, where, values)
+            table = table.append_column("label", _arrow_ints(_ops_cells(table)[1]))
+            out.append((part["table_name"], table.drop_columns(keys), part["schema"]))
+        return [(n, _rows_in(t, labels), "cells", s) for n, t, s in out]
+
+
+def _arrow_ints(values):
+    """An int64 Arrow array."""
+    import pyarrow as pa
+
+    return pa.array(np.asarray(values, dtype=np.int64))
+
+
+def _rows_in(table, labels):
+    """The rows of ``table`` whose ``label`` is in ``labels``."""
+    import pyarrow as pa
+
+    mine = np.asarray(table.column("label")).astype(np.int64)
+    return table.filter(pa.array(np.isin(mine, np.fromiter(labels, np.int64, len(labels)))))
+
+
+def _card() -> bool:
+    """Whether this process sees a CUDA card."""
+    try:
+        import torch
+
+        return bool(torch.cuda.is_available())
+    except Exception:
+        return False
+
+
+class _ClassicFields:
+    """A project measured by Measure: its fields, their stored rows and their measurement (item 1255)."""
+
+    kind = "classic"
+    #: What ``object_key`` is made of; the summary tables hold no ``object_key``.
+    keys = ("file_name", "object_label")
+
+    def __init__(self, job: Mapping[str, Any]):
+        """:param job: the run's ``job.json``."""
+        self.job = job
+        self.run = job["run_folder"]
+        self.parts = _Parts(job["project"])
+        self.cache: Dict[str, Any] = {}
+        self.notes: List[str] = []
+
+    settings = _OpsFields.settings
+
+    def source(self) -> str:
+        """The folder or store Measure reads the fields from."""
+        if "source" not in self.cache:
+            from .measure import _measure_merged_folder
+
+            self.cache["source"] = _measure_merged_folder(self.run)
+        return self.cache["source"]
+
+    def fields(self, plate: str, well: str) -> List[str]:
+        """The field files of a well: those Measure recorded as measured, and those its rows name."""
+        from . import schema
+        from .measurement_store import measured_fields
+
+        if "fields" not in self.cache:
+            found: Dict[tuple, set] = {}
+            for name in measured_fields(self.job["project"]):
+                stem = os.path.splitext(os.path.basename(name))[0]
+                try:
+                    where = schema.parse_field_stem(stem, timelapse=stem.count("_") >= 3)
+                except Exception:
+                    continue
+                found.setdefault((str(where.plateID), f"{where.rowID}{where.columnID}"),
+                                 set()).add(stem + ".npy")
+            for part in self.parts.parts:
+                if "file_name" in part["schema"].names:
+                    for value in set(self.parts.read(part, ["file_name"]).column(0).to_pylist()):
+                        found.setdefault((str(part["plate"]), str(part["well"])),
+                                         set()).add(f"{value}.npy")
+            self.cache["fields"] = found
+        return sorted(self.cache["fields"].get((str(plate), str(well)), ()))
+
+    def check(self, plate: str, well: str, columns: Sequence[str]) -> List[str]:
+        """Why a well cannot be measured with its recorded inputs; empty when it can."""
+        from .errors import ConfigurationError
+        from .image_store import _list_fields
+        from .psf_measurement import (SIGNATURE_KEY, measurement_psf_signature,
+                                      prepare_measurement_psf)
+
+        settings = self.settings(plate, well)
+        where = f"{plate}/{well}"
+        if not settings.get("channels"):
+            return [f"{where}: the run settings the store records name no channels"]
+        out = []
+        if settings.get("timelapse_objects") == "nucleus" and settings.get("timelapse"):
+            out.append(f"{where}: a time course tracked by nucleus writes its labels while it "
+                       "is measured (timelapse_objects); it is not recomputed")
+        if settings.get("measure_gpu") and not _card():
+            out.append(f"{where}: it was measured on a GPU (measure_gpu) and this process "
+                       "sees none")
+        try:
+            there = set(_list_fields(self.source()))
+        except (ConfigurationError, OSError) as error:
+            return out + [f"{where}: {error}"]
+        gone = [f for f in self.fields(plate, well) if f not in there]
+        if gone:
+            out.append(f"{where}: {len(gone)} measured field(s) are not in {self.source()} "
+                       f"({', '.join(gone[:3])})")
+        now = measurement_psf_signature(prepare_measurement_psf(dict(settings, src=self.source())))
+        if settings.get(SIGNATURE_KEY) not in (None, now):
+            out.append(f"{where}: the point-spread correction is {now!r} now and was "
+                       f"{settings[SIGNATURE_KEY]!r}")
+        if settings.get("illumination_correction") and not self.flat(settings):
+            out.append(f"{where}: it was measured with an illumination correction whose saved "
+                       "model is not there (illumination_model)")
+        return out
+
+    def flat(self, settings: Mapping[str, Any]) -> Optional[str]:
+        """The saved illumination model of the run, or None."""
+        from .illumination import _model_folder, model_path_in
+
+        path = str(settings.get("illumination_model") or "").strip() or model_path_in(
+            _model_folder(self.run))
+        return path if settings.get("illumination_correction") and os.path.exists(path) else None
+
+    def switches(self, settings: Mapping[str, Any], needs) -> Dict[str, Any]:
+        """The recorded settings with only the blocks ``needs`` names on (all of them when None)."""
+        out = dict(settings)
+        if needs is None:
+            return out
+        from .measure import profile_feature_families
+
+        chosen = [n for n in profile_feature_families(
+            settings.get("profile_features"), settings.get("profile_optional_families"))
+            if n in needs]
+        out.update(profile_features=chosen or None, profile_optional_families=None)
+        for key, names in (("homogeneity", ("texture",)), ("radial_dist", ("legacy_radial",)),
+                           ("calculate_correlation", ("coloc_block", "colocalisation")),
+                           ("funk_object_features", ("funk",)),
+                           ("spatial_measurements", ("neighbours",)),
+                           ("object_distances", ("object_distances",)),
+                           ("zernike", ("zernike",))):
+            if not set(names) & set(needs):
+                out[key] = False
+        if "intensity_distance" not in needs:
+            out["distance_gaussian_sigma"] = 0
+        return out
+
+    def measure(self, plate: str, well: str, field: str, needs):
+        """``({table: rows}, sources, why)`` of one field, keyed by field and object, by Measure's own field worker."""
+        import pandas as pd
+
+        from . import measurement_store as tables
+        from .database_concurrency import _capture_write_packet
+        from .measure import _TABLES_ONLY, _measure_crop_core, _read_measure_field
+        from .utils import _merge_and_save_to_database
+
+        settings = self.switches(self.settings(plate, well), needs)
+        settings.update({"src": self.source(), "save_png": False, "save_arrays": False,
+                         "plot": False, "export_vvvv": False, "confluency": False,
+                         "save_measurements": True, "verbose": False, _TABLES_ONLY: True})
+        with _illumination(self.flat(settings), settings), _capture_write_packet() as writes:
+            result = _measure_crop_core(0, [], field, settings)
+        if result[4]:
+            return {}, {}, str(result[4]).strip().splitlines()[-1]
+        scratch = os.path.join(self.job["work"], "scratch")
+        tables.ensure_store(os.path.join(scratch, "measurements", "measurements.db"))
+        with tables.field_packet() as packet:
+            for name, arguments, keywords in writes:
+                if name == "merge":
+                    arguments = list(arguments)
+                    arguments[3] = scratch
+                    _merge_and_save_to_database(*arguments, **keywords)
+        out = {t: tables._clean(tables._with_keys(t, pd.concat(
+            frames, ignore_index=True, sort=False))) for t, frames in packet.items()}
+        path = os.path.join(self.source(), field)
+        data = _read_measure_field(path, settings)
+        roles = {k[:-len("_mask_dim")]: int(v) for k, v in settings.items()
+                 if k.endswith("_mask_dim") and v is not None}
+        sources = {"images": {"path": path, "planes": list(settings["channels"])},
+                   "labels": {"path": path, "names": sorted(roles), "sha256": _array_digest(
+                       {r: data[..., d] for r, d in roles.items()})}}
+        from .image_store import _is_merged_store, _store_entries
+
+        entry = (_store_entries(self.source()).get(field) if _is_merged_store(self.source())
+                 else None) or {}
+        if entry.get("plane_sha256"):
+            sources["images"]["sha256"] = entry["plane_sha256"]
+        elif os.path.isfile(path):
+            sources["images"]["files_digest"] = _stat_digest([path])
+        return out, sources, ""
+
+    def stored(self, plate: str, well: str, field: str):
+        """As :meth:`_OpsFields.stored`: the store rows of one field, table by table."""
+        out = []
+        for part in self.parts.of(None, plate, well):
+            names = [f.name for f in part["schema"] if f.name in self.keys
+                     or (_numeric(f.type) and family_of(f.name))]
+            table = self.parts.read(part, names, "file_name = ?",
+                                    [os.path.splitext(field)[0]])
+            out.append((part["table_name"], table, part["table_name"], part["schema"]))
+        return out
+
+    def copies(self, plate: str, well: str) -> List[Tuple[str, str]]:
+        """None: Measure keeps its features in the store only."""
+        return []
+
+
+class _illumination:
+    """Measure one field with a saved illumination model, and leave the process as it was."""
+
+    def __init__(self, path: Optional[str], settings: Mapping[str, Any]):
+        """:param path: the model, or None for no correction."""
+        self.path, self.settings = path, settings
+
+    def __enter__(self):
+        """Install the correction."""
+        if self.path:
+            from .illumination import (HOOKS_ENV_VAR, MODEL_ENV_VAR, ON_MISSING_ENV_VAR,
+                                       enable_illumination_correction)
+
+            self.before = {n: os.environ.get(n) for n in (
+                HOOKS_ENV_VAR, MODEL_ENV_VAR, ON_MISSING_ENV_VAR)}
+            enable_illumination_correction(self.path, on_missing=str(
+                self.settings.get("illumination_on_missing", "error")), verbose=False)
+
+    def __exit__(self, *_error):
+        """Remove it again."""
+        if self.path:
+            from .illumination import HOOK_NAME
+            from .measure_hooks import unregister_preprocessing_hook
+
+            unregister_preprocessing_hook(HOOK_NAME)
+            for name, value in self.before.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+
+def _keyed(table, keys: Sequence[str]):
+    """The index of a frame's rows by its key columns."""
+    import pandas as pd
+
+    if "label" in keys:
+        return pd.Index(table["label"].astype(np.int64))
+    return pd.Index(table["file_name"].astype(str) + "|" + table["object_label"].astype(str))
+
+
+def _compare_rows(stored, measured, schema, ignore: Sequence[str], keys: Sequence[str],
+                  tolerance: float) -> Dict[str, Any]:
+    """The stored rows of one table against the field's new measurement, matched by key.
+
+    :param stored: Arrow table of the stored rows, with their keys.
+    :param measured: DataFrame of the new measurement.
+    :param schema: the part's Arrow schema: values are compared in the type
+        the part stores them in.
+    :param ignore: columns not compared.
+    :param keys: the key columns.
+    :param tolerance: see :func:`_reproduces`.
+    :returns: ``stored`` and ``measured`` (rows), ``not_measured`` (stored
+        rows the measurement lacks), ``not_stored`` (the reverse),
+        ``duplicates``, ``compared`` (columns), ``differ``: ``column ->
+        {"rows", "max_abs", "max_rel", "type"}``.
+    """
+    frame = stored.to_pandas()
+    old_keys, new_keys = _keyed(frame, keys), _keyed(measured, keys)
+    out: Dict[str, Any] = {
+        "stored": len(frame), "measured": len(measured),
+        "duplicates": int(old_keys.duplicated().sum() + new_keys.duplicated().sum()),
+        "not_measured": int((~old_keys.isin(new_keys)).sum()),
+        "not_stored": int((~new_keys.isin(old_keys)).sum()), "compared": [], "differ": {}}
+    if out["duplicates"]:
+        return out
+    here = new_keys.get_indexer(old_keys)
+    found = here >= 0
+    for name in frame.columns:
+        if (name in ignore or name in ("label", "site", "object_key") or name not in measured
+                or name not in schema.names or not _numeric(schema.field(name).type)
+                or not family_of(name)):
+            continue
+        kind = schema.field(name).type
+        old = _floats(frame[name])[found]
+        new = _floats(measured[name])[here[found]]
+        with np.errstate(over="ignore", invalid="ignore"):
+            cast = (new.astype(kind.to_pandas_dtype()).astype(np.float64)
+                    if str(kind) in ("halffloat", "float") else new)
+            same = (old == cast) | (np.isnan(old) & np.isnan(cast))
+            if not same.all() and str(kind) in ("float", "double"):
+                held = old[np.isfinite(old)]
+                if (held != np.rint(held)).any():
+                    for narrow in ("float16", "float32"):
+                        if np.array_equal(held.astype(narrow).astype(np.float64), held):
+                            cast = new.astype(narrow).astype(np.float64)
+                            same = (old == cast) | (np.isnan(old) & np.isnan(cast))
+                            break
+            gap = np.abs(cast - old)
+            if tolerance > 0:
+                same |= gap <= tolerance * np.abs(old)
+        out["compared"].append(name)
+        if not same.all():
+            worst = gap[~same]
+            size = np.abs(old[~same])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                relative = worst / size
+            out["differ"][name] = {
+                "rows": int((~same).sum()), "type": str(kind),
+                "max_abs": float(np.nanmax(worst)) if np.isfinite(worst).any() else None,
+                "max_rel": (float(np.max(relative[np.isfinite(relative)]))
+                            if np.isfinite(relative).any() else None)}
+    return out
+
+
+def _floats(values) -> np.ndarray:
+    """A column as float64, missing values as NaN."""
+    import pandas as pd
+
+    return pd.to_numeric(values, errors="coerce").astype("Float64").to_numpy(
+        dtype=np.float64, na_value=np.nan)
+
+
+#: The project readers of a worker process, by job file.
+_RECOMPUTE_READERS: Dict[str, Any] = {}
+
+
+def _reader(job_path: str):
+    """The project reader of ``job_path``, made once per process."""
+    if job_path not in _RECOMPUTE_READERS:
+        with open(job_path, encoding="utf-8") as handle:
+            job = json.load(handle)
+        _RECOMPUTE_READERS[job_path] = (_OpsFields if job["kind"] == "ops"
+                                        else _ClassicFields)(job)
+    return _RECOMPUTE_READERS[job_path]
+
+
+def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
+                     target: str) -> Dict[str, Any]:
+    """Measure one field again, check it against the stored rows and stage the new columns.
+
+    Every column of the measurement whose definition is the stored one has to
+    equal its stored value, so a field measured from other images, labels, shifts
+    or settings than the stored one is found here.
+
+    :param job_path: the run's ``job.json``.
+    :param plate: the plate.
+    :param well: the well.
+    :param field: the field, as :meth:`_OpsFields.fields` names it.
+    :param needs: the measuring blocks to run; None for every recorded one.
+    :param target: the staged files' path without a suffix; ``<target>.json``
+        is written last.
+    :returns: what ``<target>.json`` holds: ``why`` (empty when measured),
+        ``seconds``, ``sources``, ``rows`` (per stored table,
+        :func:`_compare_rows`) and ``missing`` (columns to replace the
+        measurement does not write).
+    """
+    import time
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    if os.path.isfile(target + ".json"):
+        with open(target + ".json", encoding="utf-8") as handle:
+            return json.load(handle)
+    reader = _reader(job_path)
+    tick = time.perf_counter()
+    tables, sources, why = reader.measure(plate, well, field, needs)
+    seconds = time.perf_counter() - tick
+    record: Dict[str, Any] = {"field": field, "plate": plate, "well": well, "why": why,
+                              "seconds": seconds, "sources": sources, "rows": {},
+                              "missing": [], "new": []}
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if not why:
+        import pandas as pd
+
+        for name, stored, measured, schema in reader.stored(plate, well, field):
+            table = tables.get(measured)
+            if table is None:
+                table = pd.DataFrame({k: [] for k in reader.keys})
+            mine = [c for c in schema.names if c in reader.job["replaced"]]
+            record["missing"] += [f"{name}.{c}" for c in mine
+                                  if len(table) and c not in table.columns]
+            record["rows"][name] = _compare_rows(
+                stored, table, schema, reader.job["ignored"], reader.keys,
+                float(reader.job["tolerance"]))
+        for name, table in tables.items():
+            if reader.kind == "classic" and name not in record["rows"] and len(table):
+                record["rows"][name] = {
+                    "stored": 0, "measured": len(table), "duplicates": 0, "not_measured": 0,
+                    "not_stored": len(table), "compared": [], "differ": {}}
+            columns = [c for c in table.columns if c in reader.job["replaced"]]
+            record["new"] += [c for c in table.columns if c not in reader.job["replaced"]
+                              and family_of(c) in reader.job["families"]]
+            frame = pd.DataFrame({k: table[k] for k in reader.keys if k in table})
+            for column in columns:
+                frame[column] = _floats(table[column])
+            temporary = f"{target}.{name}.tmp-{os.getpid()}"
+            pq.write_table(pa.Table.from_pandas(frame, preserve_index=False), temporary,
+                           compression="zstd")
+            os.replace(temporary, f"{target}.{name}.parquet")
+    temporary = f"{target}.tmp-{os.getpid()}.json"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, default=str)
+    os.replace(temporary, target + ".json")
+    return record
+
+
+def _field_problems(record: Mapping[str, Any]) -> List[str]:
+    """Why a measured field cannot replace the stored one; empty when it can."""
+    where = f"{record['plate']}/{record['well']} {record['field']}"
+    if record["why"]:
+        return [f"{where}: not measured: {record['why']}"]
+    out = []
+    if record["missing"]:
+        out.append(f"{where}: the measurement writes no {', '.join(record['missing'][:5])}")
+    whole = {"cells", "rescued"} & set(record["rows"])
+    for name, rows in record["rows"].items():
+        if rows["duplicates"]:
+            out.append(f"{where}: {rows['duplicates']} object key(s) of {name} are not unique")
+        if rows["not_measured"]:
+            out.append(f"{where}: {rows['not_measured']} stored row(s) of {name} are not in "
+                       "the new measurement")
+        if rows["not_stored"] and (name in whole or (
+                not whole and record["field"].endswith(".npy"))):
+            if not (name == "cells" and record["field"].startswith("rescue-")
+                    and "rescued" in whole) and not (
+                        name == "rescued" and record["field"].startswith("site-")):
+                out.append(f"{where}: {rows['not_stored']} measured row(s) are not among the "
+                           f"stored rows of {name}")
+        for column, gap in list(rows["differ"].items())[:3]:
+            out.append(f"{where}: {column} of {name} is not reproduced in {gap['rows']} row(s) "
+                       f"(largest difference {gap['max_abs']}, relative {gap['max_rel']}); "
+                       f"{len(rows['differ'])} of {len(rows['compared'])} compared columns differ")
+    return out
+
+
+def _write_json(path: str, record: Any) -> None:
+    """Write a JSON file atomically and synced."""
+    temporary = f"{path}.tmp-{os.getpid()}"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=1, default=str)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+
+
+def _read_json(path: str) -> Optional[Dict[str, Any]]:
+    """A JSON file, or None when it is not there."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+class _recompute_lock:
+    """Hold a project's recompute for this process; a second one refuses."""
+
+    def __init__(self, work: str):
+        """:param work: the recompute folder of the project."""
+        self.path = os.path.join(work, ".lock")
+
+    def __enter__(self):
+        """Take the lock."""
+        from .store import StoreError
+
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.handle = open(self.path, "a", encoding="utf-8")
+        try:
+            import fcntl
+        except ImportError:
+            return self
+        try:
+            fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            self.handle.close()
+            raise StoreError(f"another recompute of this project is running "
+                             f"({self.path})") from error
+        return self
+
+    def __exit__(self, *_error):
+        """Release it."""
+        self.handle.close()
+
+
+def _recompute_folder(project: str, work: Optional[str]) -> str:
+    """The recompute folder of a store: ``work``, or ``<store>.recompute`` beside it."""
+    return os.path.abspath(work or project.rstrip(os.sep) + ".recompute")
+
+
+def _open_run(folder: str) -> Optional[Dict[str, Any]]:
+    """The job of the unfinished recompute of ``folder``, or None."""
+    current = _read_json(os.path.join(folder, "current.json"))
+    return (_read_json(os.path.join(folder, current["run_id"], "job.json"))
+            if current else None)
+
+
+def _recompute_job(project: str, families: Sequence[str], folder: str,
+                   tolerance: float) -> Dict[str, Any]:
+    """What a recompute replaces and measures with, read from the store.
+
+    :raises spacr.store.StoreError: when the project does not hold a family, or the store
+        does not record the settings its cells were measured with.
+    """
+    import pyarrow.parquet as pq
+
+    from .store import StoreError, _code_sha
+
+    parts = _Parts(project)
+    if not parts.parts:
+        raise StoreError(f"{project} holds no object table (cell, nucleus, ...)")
+    held = _family_columns(parts)
+    absent = [n for n in families if not any(n in c for c in held.values())]
+    if absent:
+        present = [n for n in FEATURE_FAMILIES if any(n in c for c in held.values())]
+        raise StoreError(f"this project holds no column of {', '.join(absent)}: it was "
+                         f"measured without them. The families it holds are "
+                         f"{', '.join(present)}")
+    columns = {t: [c for n in families for c in held[t].get(n, ())] for t in held}
+    columns = {t: c for t, c in columns.items() if c}
+    runs = _run_settings(project)
+    well_run: Dict[str, str] = {}
+    settings: Dict[str, Any] = {}
+    for part in parts.parts:
+        name, run = f"{part['plate']}/{part['well']}", str(part.get("run_id"))
+        if part["table_name"] not in ("cell", "nucleus", "pathogen") and name in well_run:
+            continue
+        if run not in runs or not runs[run]:
+            raise StoreError(f"the store records no run settings for {part['path']} (run "
+                             f"{run}); without them its cells cannot be measured as they were")
+        if well_run.setdefault(name, run) != run and runs[well_run[name]] != runs[run]:
+            raise StoreError(f"the object tables of {name} were written by runs with different "
+                             f"settings ({well_run[name]} and {run})")
+        settings[run] = runs[run]
+    kind = ("ops" if any(k.startswith("ops_ph_") for s in settings.values() for k in s)
+            else "classic")
+    if kind == "ops":
+        settings = {r: _acquisitions_in_order(s) for r, s in settings.items()}
+    settings = {r: {k: v for k, v in s.items() if k not in _DEFINITION_SETTINGS}
+                for r, s in settings.items()}
+    replaced = {c for names in columns.values() for c in names}
+    run_folder = os.path.dirname(project)
+    job: Dict[str, Any] = {
+        "kind": kind, "project": project, "run_folder": run_folder, "work": folder,
+        "families": list(families), "columns": columns,
+        "versions": {c: _definition(c) for t in held for names in held[t].values()
+                     for c in names},
+        "code_sha": _code_sha(), "tolerance": float(tolerance), "settings": settings,
+        "well_run": well_run, "sealed": sorted(parts.sealed & set(columns)),
+        "wells": [list(w) for w in parts.wells()]}
+    if kind == "ops":
+        from .ops_field_store import plate_store_path
+        from .ports import run_db_path
+
+        job["db"] = run_db_path(run_folder)
+        job["plate_store"] = plate_store_path(run_folder)
+        job["secondary"] = {}
+        for plate in sorted({w[0] for w in job["wells"]}):
+            wells = [w for p, w in job["wells"] if p == plate]
+            for well, shifts in _stored_secondary_shifts(run_folder, plate, wells).items():
+                job["secondary"][f"{plate}/{well}"] = {
+                    str(site): (list(s) if s is not None else None)
+                    for site, s in sorted(shifts.items())}
+        reader = _OpsFields(job)
+        for plate, well in job["wells"]:
+            for _name, path in reader.copies(plate, well):
+                replaced |= {f.name for f in pq.read_schema(path) if _numeric(f.type)
+                             and family_of(f.name) in families}
+    changed = {c for columns in _stored_definitions(parts).values()
+               for c, number in columns.items() if number != job["versions"][c]}
+    names = {family_of(c) for c in changed}
+    job["changed"] = [n for n in FEATURE_FAMILIES if n in names and n in families]
+    job["changed_elsewhere"] = [n for n in FEATURE_FAMILIES if n in names and n not in families]
+    job["replaced"] = sorted(replaced)
+    job["ignored"] = sorted(changed)
+    job["needs"] = sorted({b for n in families for b in FEATURE_FAMILIES[n]["needs"]})
+    return job
+
+
+def _run_settings(project: str) -> Dict[str, Dict[str, Any]]:
+    """``run id -> settings`` of the runs a store's catalog records."""
+    from .store import CATALOG, _connect
+
+    conn = _connect(os.path.join(project, CATALOG), read_only=True)
+    try:
+        rows = conn.execute("SELECT run_id, settings FROM spacr_runs").fetchall()
+    finally:
+        conn.close()
+    return {str(r): json.loads(s) if s else {} for r, s in rows}
+
+
+def _job_digest(job: Mapping[str, Any]) -> str:
+    """What two calls have to share to be one recompute: columns, definitions, code, settings and tolerance."""
+    import hashlib
+
+    keep = {k: job[k] for k in ("families", "columns", "versions", "code_sha", "tolerance",
+                                "settings", "well_run")}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _disk_needed(job: Mapping[str, Any]) -> Dict[str, int]:
+    """The bytes a recompute writes before it frees any, estimated from the catalog.
+
+    :returns: ``unsealed`` (the tables put back as parts), ``staged`` (the new
+        columns), ``old_values`` (the replaced columns kept), ``rewrite``
+        (the largest well, written beside its old files), ``total``.
+    """
+    reader = _OpsFields(job) if job["kind"] == "ops" else None
+    parts = _Parts(job["project"])
+    mine = [p for p in parts.parts if p["table_name"] in job["columns"]]
+    rows = sum(int(p["rows"]) * len(job["columns"][p["table_name"]]) for p in mine)
+    wells: Dict[tuple, int] = {}
+    copies = 0
+    for part in mine:
+        key = (str(part["plate"]), str(part["well"]))
+        wells[key] = wells.get(key, 0) + int(part["bytes"])
+    if reader is not None:
+        import pyarrow.parquet as pq
+
+        for plate, well in job["wells"]:
+            files = [p for _n, p in reader.copies(plate, well)]
+            copies += sum(pq.ParquetFile(p).metadata.num_rows for p in files)
+            files += list(reader.field_copies(well).values())
+            files += list(reader.field_copies(well, "phenotype_rescue").values())
+            wells[(plate, well)] = wells.get((plate, well), 0) + sum(map(os.path.getsize, files))
+    copies *= len(job["replaced"])
+    out = {"unsealed": sum(int(p["bytes"]) for p in mine if p["sealed"]),
+           "staged": 8 * max(rows, copies) + 8 * (rows + copies) // max(1, len(wells)),
+           "old_values": 8 * (rows + copies), "rewrite": 2 * max(wells.values(), default=0)}
+    out["total"] = sum(out.values())
+    return out
+
+
+def _disk_refusal(job: Mapping[str, Any], need: Mapping[str, int]) -> str:
+    """Why the disk cannot hold a recompute; empty when it can."""
+    spots = {os.stat(p).st_dev: p for p in (job["project"], _existing(job["work"]))}
+    share = {os.stat(job["project"]).st_dev: need["unsealed"] + need["rewrite"]}
+    device = os.stat(_existing(job["work"])).st_dev
+    share[device] = share.get(device, 0) + need["staged"] + need["old_values"]
+    for device, wanted in share.items():
+        free = shutil.disk_usage(spots[device]).free
+        if free < wanted:
+            return (f"{wanted / 1e9:.2f} GB are needed on the disk of {spots[device]} and "
+                    f"{free / 1e9:.2f} GB are free")
+    return ""
+
+
+def _existing(path: str) -> str:
+    """``path``, or its nearest parent that exists."""
+    while not os.path.exists(path):
+        path = os.path.dirname(path)
+    return path
+
+
+def _sample(fields: Sequence[tuple], count: int) -> List[tuple]:
+    """``count`` fields spread over the plate, a field of rescued cells among them when there is one."""
+    rescued = [f for f in fields if f[2].startswith("rescue-")]
+    plain = [f for f in fields if not f[2].startswith("rescue-")]
+    count = max(1, int(count))
+    picked = [plain[i] for i in sorted({int(round(x)) for x in np.linspace(
+        0, len(plain) - 1, min(count, len(plain)))})] if plain else []
+    return picked + rescued[len(rescued) // 2:][:1]
+
+
+def _recompute_workers(job: Mapping[str, Any], fields: int, workers: Optional[int]) -> int:
+    """How many fields are measured at once: ``workers``, else the recorded worker setting of the module.
+
+    OPS: ``ops_ph_measure_workers`` or ``n_workers``. Measure: ``n_jobs``.
+    A Measure project with ``ram_guard`` on is lowered to what fits in RAM,
+    as Measure does.
+    """
+    settings = dict(next(iter(job["settings"].values())))
+    if job["kind"] == "ops":
+        from .ops_engine import _ph_measure_workers
+
+        if workers:
+            settings["ops_ph_measure_workers"] = int(workers)
+        return _ph_measure_workers(settings, fields, bool(settings.get("ops_ph_measure_gpu")))
+    from .measure import _clamp_workers_to_ram, _ram_guard_plan, resolve_n_jobs
+
+    count = max(1, min(int(workers or resolve_n_jobs(settings.get("n_jobs"))), fields or 1))
+    return _clamp_workers_to_ram(settings, count, _ram_guard_plan(
+        _ClassicFields(job).source(), count))
+
+
+def _measure_fields(job_path: str, tasks: Sequence[tuple], workers: int, say) -> List[Dict[str, Any]]:
+    """Run :func:`_recompute_field` over ``(plate, well, field, needs, target)``, ``workers`` at once."""
+    if workers <= 1 or len(tasks) <= 1:
+        return [_recompute_field(job_path, *task) for task in tasks]
+    import multiprocessing
+    from concurrent.futures import as_completed
+
+    from .measure import _initialize_measure_worker, _single_threaded_children
+    from .resource_log import _parallel_process_executor
+
+    done = []
+    with _single_threaded_children(), _parallel_process_executor(
+            workers, mp_context=multiprocessing.get_context("spawn"),
+            initializer=_initialize_measure_worker) as pool:
+        futures = [pool.submit(_recompute_field, job_path, *task) for task in tasks]
+        try:
+            for number, future in enumerate(as_completed(futures), 1):
+                done.append(future.result())
+                if number % 50 == 0 or number == len(futures):
+                    say(f"{number} of {len(futures)} fields measured")
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
+    return done
+
+
+def recompute_families(project, families: Sequence[str], *, wells: Sequence[str] = (),
+                       dry_run: bool = False, workers: Optional[int] = None,
+                       sample: int = 3, tolerance: float = 0.0, work: Optional[str] = None,
+                       say=print) -> Dict[str, Any]:
+    """Measure named feature families of a finished project again and replace only their columns (item 1255).
+
+    The fields are measured from the project's own images and labels
+    with the settings, flat field and registration shifts the project
+    records, by the code the project was measured with: the OPS
+    ``ph_measure`` field worker, or Measure's. Four steps:
+
+    1. the recorded inputs are looked for; a missing or changed one refuses,
+       naming it, and so does a disk without room (:func:`_disk_needed`);
+    2. a sample of fields is measured, once with every recorded block and
+       once with only the blocks the families need. Every column whose
+       family has the definition it is stored with has to equal its stored
+       value, a channel intensity of every channel among them, and the two
+       measurements have to agree;
+    3. every field is measured and its new columns are staged in the work
+       folder, each field checked the same way against its stored rows,
+       matched by object key;
+    4. well by well, the staged columns replace the stored ones in one
+       catalog transaction, with the record of what they were made from. A
+       well with a row missing on either side, or a value not reproduced, is
+       left as it was. The old values are kept in the work folder.
+
+    A stopped call goes on where it stopped when made again. Until every
+    well is replaced the store records the recompute as not complete, and
+    opening the store logs it.
+
+    :param project: the project folder or its store.
+    :param families: family or group names (:func:`feature_families`).
+    :param wells: only these wells (as stored, ``A1`` or ``r1c1``); every
+        well when empty. The recompute is complete when every well is done.
+    :param dry_run: stop after step 2; the store is only read.
+    :param workers: fields measured at once; the recorded worker setting of
+        the project's module when None (:func:`_recompute_workers`).
+    :param sample: how many fields step 2 measures.
+    :param tolerance: the relative difference allowed in the columns whose
+        definition is unchanged; 0 asks for equality in the stored type.
+    :param work: the work folder; ``<store>.recompute`` when None.
+    :param say: called with each progress line.
+    :returns: ``run_id``, ``state`` (``'dry run'``, ``'complete'`` or
+        ``'incomplete'``), ``columns``, ``disk``, ``check`` (step 2),
+        ``wells`` (``replaced``, ``refused`` with reasons and ``to_do``),
+        ``estimate`` (``fields``, ``workers``, ``hours``), ``outdated``
+        (:func:`recompute_status`), ``notes`` and ``work``.
+    :raises spacr.store.StoreError: when an input is missing or changed, a family is not
+        in the project, the disk is too small or the sample is not reproduced;
+        nothing in the store is changed.
+    """
+    from .store import StoreError, _in_wells
+
+    project = _project_store(project)
+    names = _families_named(families)
+    folder = _recompute_folder(project, work)
+    with _recompute_lock(folder):
+        job = _recompute_job(project, names, folder, tolerance)
+        digest = _job_digest(job)
+        earlier = _open_run(folder)
+        if earlier is not None and earlier["started"]:
+            _finish_files(earlier)
+        if (earlier is not None and earlier["digest"] != digest
+                and any(_well_state(earlier, *w) == "replaced" for w in earlier["wells"])):
+            raise StoreError(
+                f"the recompute of {', '.join(earlier['families'])} started "
+                f"{earlier['started_at']} is not complete, and this call differs from it in "
+                "its families, definitions, code, settings or tolerance; finish it with the "
+                "same call and code, or put the old values back (restore_families)")
+        if earlier is not None and earlier["digest"] == digest:
+            job = earlier
+        else:
+            job.update(run_id=_new_run_id(), digest=digest, started=False,
+                       started_at=_utc_now())
+        home = os.path.join(folder, job["run_id"])
+        job["home"] = home
+        job_path = os.path.join(home, "job.json")
+        report: Dict[str, Any] = {
+            "run_id": job["run_id"], "state": "dry run", "project": project, "work": home,
+            "kind": job["kind"], "families": names, "columns": job["columns"],
+            "changed": job["changed"], "changed_elsewhere": job["changed_elsewhere"],
+            "notes": []}
+        same = [n for n in names if n not in job["changed"]]
+        if same:
+            report["notes"].append(
+                f"the definition of {', '.join(same)} is the one stored, so its new values "
+                "have to equal the stored ones")
+        _RECOMPUTE_READERS.pop(job_path, None)
+        reader = (_OpsFields if job["kind"] == "ops" else _ClassicFields)(job)
+        chosen = [(p, w) for p, w in job["wells"] if _in_wells(w, wells)]
+        if not chosen:
+            raise StoreError(f"the store holds none of the wells {', '.join(map(str, wells))}")
+        states = {tuple(w): _well_state(job, *w) for w in job["wells"]}
+        todo = [w for w in chosen if states[w] != "replaced"]
+        problems = [why for p, w in todo for why in reader.check(p, w, job["replaced"])]
+        report["notes"] += reader.notes
+        if problems:
+            raise StoreError("nothing was replaced; " + "; ".join(problems[:20]) + (
+                f"; and {len(problems) - 20} more" if len(problems) > 20 else ""))
+        report["disk"] = _disk_needed(job)
+        say(f"disk: up to {report['disk']['total'] / 1e9:.2f} GB in {home} and {project}")
+        refusal = _disk_refusal(job, report["disk"])
+        if refusal:
+            raise StoreError(f"nothing was replaced; {refusal}")
+        os.makedirs(home, exist_ok=True)
+        _write_json(job_path, job)
+        _write_json(os.path.join(folder, "current.json"), {"run_id": job["run_id"]})
+        fields = [(p, w, f) for p, w in todo for f in reader.fields(p, w)]
+        count = _recompute_workers(job, len(fields), workers)
+        if fields:
+            report["check"] = _sample_check(job, job_path, _sample(fields, sample), count, say)
+            seconds = report["check"]["seconds_per_field"]
+            report["estimate"] = {
+                "fields": len(fields), "workers": count, "seconds_per_field": seconds,
+                "hours": round(seconds * len(fields) / count / 3600.0, 3)}
+            say(f"{len(fields)} fields at {seconds:.1f} s each on {count} worker(s): about "
+                f"{report['estimate']['hours']} h")
+            if not report["check"]["ok"]:
+                raise StoreError("nothing was replaced; the stored values are not reproduced: "
+                                 + "; ".join(report["check"]["problems"][:10]))
+        report["wells"] = {"replaced": [], "refused": {}, "to_do": []}
+        if dry_run:
+            report["wells"]["to_do"] = [f"{p}/{w}" for p, w in todo]
+            if not job["started"]:
+                os.remove(os.path.join(folder, "current.json"))
+                shutil.rmtree(home, ignore_errors=True)
+            return report
+        needs = job["needs"]
+        records = _measure_fields(job_path, [
+            (p, w, f, needs, _staged(home, p, w, f)) for p, w, f in fields], count, say)
+        if not job["started"]:
+            job["started"] = True
+            _write_json(job_path, job)
+        for plate, well in todo:
+            mine = [r for r in records if (r["plate"], r["well"]) == (plate, well)]
+            why = [text for r in mine for text in _field_problems(r)]
+            if not why:
+                why = _replace_well(job, reader, plate, well, mine)
+            if why:
+                report["wells"]["refused"][f"{plate}/{well}"] = why
+                say(f"{plate}/{well}: left as it was: {why[0]}")
+                for record in mine:
+                    if _field_problems(record):
+                        os.remove(_staged(home, plate, well, record["field"]) + ".json")
+            else:
+                say(f"{plate}/{well}: replaced")
+        added = sorted({c for r in records for c in r["new"]})
+        if added:
+            report["notes"].append("measured columns the store does not hold were not added: "
+                                   + ", ".join(added[:20]))
+        report["state"] = _close_run(job, folder)
+        status = recompute_status(project)
+        report["wells"]["replaced"] = [f"{p}/{w}" for p, w in job["wells"]
+                                       if _well_state(job, p, w) == "replaced"]
+        report["wells"]["to_do"] = [
+            f"{p}/{w}" for p, w in job["wells"]
+            if _well_state(job, p, w) != "replaced"
+            and f"{p}/{w}" not in report["wells"]["refused"]]
+        report["outdated"] = status["outdated"]
+        _write_json(os.path.join(home, "report.json"), report)
+        return report
+
+
+def _new_run_id() -> str:
+    """A run id that sorts by time."""
+    import uuid
+
+    return f"recompute-{_utc_now().replace(':', '').replace('-', '')[:15]}-{uuid.uuid4().hex[:8]}"
+
+
+def _utc_now() -> str:
+    """The time the catalog stamps its rows with."""
+    from .store import _now
+
+    return _now()
+
+
+def _staged(home: str, plate: str, well: str, field: str) -> str:
+    """The staged files of one field, without a suffix."""
+    return os.path.join(home, "fields", str(plate), str(well), os.path.splitext(field)[0])
+
+
+def _sample_check(job, job_path: str, picked: Sequence[tuple], workers: int, say) -> Dict[str, Any]:
+    """Measure the sample fields twice and compare them with the store and with each other.
+
+    :returns: ``ok``, ``fields``, ``problems``, ``compared`` (values equal to
+        the stored ones, per column), ``channels`` (``channel -> its compared
+        intensity columns``) and ``seconds_per_field`` of the measurement the
+        run will use.
+    """
+    import pandas as pd
+
+    folder = os.path.join(job["home"], "check")
+    shutil.rmtree(folder, ignore_errors=True)
+    say(f"checking {len(picked)} field(s): {', '.join('/'.join(f) for f in picked)}")
+    tasks = [(p, w, f, needs, os.path.join(folder, kind, p, w, os.path.splitext(f)[0]))
+             for p, w, f in picked for kind, needs in (("all", None), ("needed", job["needs"]))]
+    records = _measure_fields(job_path, tasks, workers, lambda _text: None)
+    problems = [text for r in records for text in _field_problems(r)]
+    compared: Dict[str, int] = {}
+    for record in records:
+        for rows in record["rows"].values():
+            for column in rows["compared"]:
+                if column not in rows["differ"]:
+                    compared[column] = compared.get(column, 0) + rows["stored"]
+    for plate, well, field in picked:
+        stem = os.path.splitext(field)[0]
+        first = os.path.join(folder, "all", plate, well)
+        for name in sorted(os.listdir(first)) if os.path.isdir(first) else ():
+            if not (name.startswith(stem + ".") and name.endswith(".parquet")):
+                continue
+            other = os.path.join(folder, "needed", plate, well, name)
+            left = pd.read_parquet(os.path.join(first, name))
+            right = (pd.read_parquet(other) if os.path.isfile(other) else pd.DataFrame())
+            if not left.equals(right):
+                problems.append(f"{plate}/{well} {field}: the families measured alone differ "
+                                "from the families measured with every recorded block")
+    channels = _channel_controls(job, compared)
+    problems += [f"no stored intensity column of channel {c} was compared, so its image and "
+                 "registration are not shown to be the measured ones"
+                 for c, names in channels.items() if not names]
+    alone = [_read_json(task[4] + ".json") for task in tasks if task[3] is not None]
+    seconds = [r["seconds"] for r in alone if not r["why"]]
+    return {"ok": not problems, "fields": ["/".join(f) for f in picked], "problems": problems,
+            "compared": compared, "channels": channels,
+            "seconds_per_field": float(np.mean(seconds or [0.0]))}
+
+
+def _channel_controls(job, compared: Mapping[str, int]) -> Dict[str, List[str]]:
+    """``channel -> compared intensity columns`` of the channels the replaced columns read."""
+    settings = next(iter(job["settings"].values()))
+    if job["kind"] == "ops":
+        from .ops_engine import _ph_channels
+
+        names = [str(c).lower() for c in _ph_channels(settings)]
+    else:
+        from .measure import _measurement_channel_names
+
+        names = _measurement_channel_names(settings) or [
+            f"channel_{i}" for i in range(len(settings.get("channels") or ()))]
+    out = {}
+    for name in names:
+        token = re.compile(rf"_{re.escape(str(name))}_")
+        if any(token.search(c) for c in job["replaced"]):
+            out[str(name)] = sorted(
+                c for c, rows in compared.items() if rows and token.search(c)
+                and str(family_of(c)).startswith("intensity"))
+    return out
+
+
+def _well_state(job: Mapping[str, Any], plate: str, well: str) -> str:
+    """``'replaced'`` when the catalog holds the well's new values of this run, else ``'stored'``."""
+    from .store import CATALOG, _connect
+
+    conn = _connect(os.path.join(job["project"], CATALOG), read_only=True)
+    try:
+        found = conn.execute("SELECT count(*) FROM spacr_recomputed WHERE run_id = ? AND "
+                             "plate = ? AND well = ? AND state = 'current'",
+                             [job["run_id"], plate, well]).fetchone()[0]
+    except Exception:
+        return "stored"
+    finally:
+        conn.close()
+    return "replaced" if found else "stored"
+
+
+class _NewValues:
+    """The staged new columns of one well, field by field."""
+
+    def __init__(self, job, reader, plate: str, well: str):
+        """:param reader: the project reader."""
+        self.job, self.reader = job, reader
+        self.plate, self.well = plate, well
+        self.home = os.path.join(job["home"], "fields", plate, well)
+        self.held: Tuple[Any, Any] = (None, None)
+
+    def field(self, site: int):
+        """The rows of an OPS field, its rescued cells included, indexed by label."""
+        import pandas as pd
+
+        if self.held[0] != site:
+            frames = [pd.read_parquet(p) for p in (
+                os.path.join(self.home, f"{kind}-{site}.cells.parquet")
+                for kind in ("site", "rescue")) if os.path.isfile(p)]
+            frame = (pd.concat(frames, ignore_index=True) if frames
+                     else pd.DataFrame({"site": [], "label": []}))
+            self.held = (site, frame.set_index(frame["label"].astype(np.int64)))
+        return self.held[1]
+
+    def table(self, name: str):
+        """The rows of a Measure table of the well, indexed by field and object."""
+        import pandas as pd
+
+        frames = [pd.read_parquet(os.path.join(self.home, n))
+                  for n in sorted(os.listdir(self.home)) if n.endswith(f".{name}.parquet")]
+        frame = pd.concat(frames, ignore_index=True)
+        return frame.set_index(_keyed(frame, self.reader.keys))
+
+
+def _aligned(path: str, columns: Sequence[str], runs) -> Tuple[Any, int]:
+    """Write new values in the row order of a stored table and map them: ``(Arrow table, missing rows)``.
+
+    :param path: the file written, an Arrow IPC file, mapped and not held in
+        memory.
+    :param columns: the columns.
+    :param runs: yields ``(frame, positions)``: the rows to take, -1 for a
+        stored row without a new one.
+    """
+    import pyarrow as pa
+
+    schema = pa.schema([(c, pa.float64()) for c in columns])
+    missing = 0
+    with pa.OSFile(path, "wb") as sink, pa.ipc.new_file(sink, schema) as out:
+        for frame, positions in runs:
+            missing += int((positions < 0).sum())
+            if missing:
+                continue
+            arrays = []
+            for column in columns:
+                values = _floats(frame[column])[positions]
+                arrays.append(pa.array(values, pa.float64(), mask=np.isnan(values)))
+            out.write_batch(pa.record_batch(arrays, schema=schema))
+    return pa.ipc.open_file(pa.memory_map(path)).read_all(), missing
+
+
+def _site_runs(sites, labels, new: _NewValues):
+    """The :func:`_aligned` runs of a table of OPS cells, a field at a time."""
+    if not len(sites):
+        return
+    cuts = np.concatenate([[0], np.flatnonzero(np.diff(sites)) + 1, [len(sites)]])
+    for start, stop in zip(cuts[:-1], cuts[1:]):
+        frame = new.field(int(sites[start]))
+        yield frame, frame.index.get_indexer(labels[start:stop])
+
+
+def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
+    """Replace one well's columns with its staged ones: ``[]``, or why the well was left.
+
+    The order makes a stop at any point recoverable: the new run tables are
+    written beside the old ones and listed in the well's journal; the store's
+    parts and the record are committed together, which is the moment the well
+    is replaced; then the listed files take their places
+    (:func:`_finish_files` does that part again after a stop).
+    """
+    import pyarrow.parquet as pq
+
+    from . import store
+    from .store_seal import unseal
+
+    home = os.path.join(job["home"], "wells", plate, well)
+    shutil.rmtree(home, ignore_errors=True)
+    os.makedirs(home)
+    kept = os.path.join(job["home"], "old", plate, well)
+    shutil.rmtree(kept, ignore_errors=True)
+    os.makedirs(kept)
+    unseal(job["project"], list(job["columns"]))
+    reader.parts = _Parts(job["project"])
+    new = _NewValues(job, reader, plate, well)
+    patches: Dict[str, Dict[str, tuple]] = {}
+    widen: Dict[str, Dict[str, str]] = {}
+    rows: Dict[str, int] = {}
+    parts = [p for p in reader.parts.of(None, plate, well) if p["table_name"] in job["columns"]]
+    snapshot = {}
+    for part in reader.parts.parts:
+        if part["table_name"] in job["columns"]:
+            info = os.stat(os.path.join(job["project"], part["path"]))
+            snapshot[part["path"]] = (int(info.st_size), int(info.st_mtime_ns))
+    for number, part in enumerate(parts):
+        table = part["table_name"]
+        path = os.path.join(job["project"], part["path"])
+        columns = [c for c in job["columns"][table] if c in part["schema"].names]
+        keys = (_ops_keys(part["schema"].names) if job["kind"] == "ops"
+                else list(reader.keys))
+        held = pq.read_table(path, columns=keys)
+        if job["kind"] == "ops":
+            runs = _site_runs(*_ops_cells(held), new)
+        else:
+            frame = new.table(table)
+            runs = [(frame, frame.index.get_indexer(_keyed(held.to_pandas(), keys)))]
+        values, missing = _aligned(os.path.join(home, f"{table}-{number}.arrow"), columns, runs)
+        if missing:
+            return [f"{plate}/{well}: {missing} stored row(s) of {table} have no new measurement"]
+        _keep_old(path, os.path.join(kept, f"{table}-{number}.parquet"), keys + columns)
+        patches[part["path"]] = {c: (None, values.column(c)) for c in columns}
+        rows[table] = rows.get(table, 0) + len(held)
+        for name, kind in _wider(part["schema"], values).items():
+            widen.setdefault(table, {})[name] = kind
+    journal: Dict[str, Any] = {"files": [], "run_id": job["run_id"],
+                               "parts": {str(n): p["path"] for n, p in enumerate(parts)}}
+    if job["kind"] == "ops":
+        why = _new_run_tables(job, reader, plate, well, new, home, kept, journal)
+        if why:
+            _drop_files(journal)
+            return why
+    _write_json(os.path.join(home, "journal.json"), journal)
+    made = _made_from(job, plate, well, records)
+    try:
+        store._patch_parts(
+            job["project"], patches, widen=widen, snapshot=snapshot,
+            tables=list(job["columns"]), verify=True,
+            record=lambda conn: _record_well(conn, job, plate, well, rows, made))
+    except store.StoreError as error:
+        _drop_files(journal)
+        return [f"{plate}/{well}: {error}"]
+    _finish_files(job, plate, well)
+    return []
+
+
+def _wider(schema, values) -> Dict[str, str]:
+    """``column -> float type`` of the columns whose new values do not fit their stored float type."""
+    import pyarrow as pa
+
+    from .store import _finite_abs_max, _float_holding
+
+    out = {}
+    for name in values.column_names:
+        kind = schema.field(name).type
+        if pa.types.is_floating(kind):
+            stored = np.dtype(kind.to_pandas_dtype()).name
+            limit = _finite_abs_max(values.column(name))
+            holding = _float_holding(stored, limit) if limit is not None else stored
+            if holding != stored:
+                out[name] = holding
+    return out
+
+
+def _keep_old(path: str, target: str, columns: Sequence[str]) -> None:
+    """Copy ``columns`` of a Parquet file to ``target``, row group by row group, in their own types."""
+    import pyarrow.parquet as pq
+
+    source = pq.ParquetFile(path)
+    schema = source.schema_arrow.remove_metadata()
+    columns = [c for c in schema.names if c in set(columns)]
+    import pyarrow as pa
+
+    with pq.ParquetWriter(target + ".tmp", pa.schema([schema.field(c) for c in columns]),
+                          compression="zstd") as out:
+        for group in range(source.metadata.num_row_groups):
+            out.write_table(source.read_row_group(group, columns=columns).replace_schema_metadata(None))
+    os.replace(target + ".tmp", target)
+
+
+def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: str,
+                    journal: Dict[str, Any]) -> List[str]:
+    """Write the well's run tables with the new columns beside the old ones and list them in ``journal``.
+
+    These are the tables ``merge``, ``aggregate`` and ``ph_tables`` read: with
+    the old columns in them, running one of those phases again would bring the
+    old values back.
+    """
+    import pyarrow.parquet as pq
+
+    paths = [(name, path, True) for name, path in reader.copies(plate, well)]
+    paths += [("field", p, False) for p in reader.field_copies(well).values()]
+    paths += [("field", p, False) for p in reader.field_copies(well, "phenotype_rescue").values()]
+    for number, (name, path, keep) in enumerate(paths):
+        names = pq.read_schema(path).names
+        columns = [c for c in names if c in job["replaced"]]
+        if not columns:
+            continue
+        held = pq.read_table(path, columns=["site", "label"])
+        values, missing = _aligned(
+            os.path.join(home, f"run-{number}.arrow"), columns, _site_runs(
+                np.asarray(held.column("site")).astype(np.int64),
+                np.asarray(held.column("label")).astype(np.int64), new))
+        if missing:
+            return [f"{plate}/{well}: {missing} row(s) of {path} have no new measurement"]
+        if keep:
+            _keep_old(path, os.path.join(kept, f"run-{name}.parquet"), ["site", "label"] + columns)
+        written = path + f".{job['run_id']}"
+        journal["files"].append([written, path])
+        _rewrite_columns(path, written, values)
+        os.remove(os.path.join(home, f"run-{number}.arrow"))
+    return []
+
+
+def _rewrite_columns(path: str, target: str, values) -> None:
+    """Write the Parquet file ``path`` to ``target`` with the columns of ``values`` in place of its own."""
+    import pyarrow.parquet as pq
+
+    from .store import _fsync, _patched_rows
+
+    source = pq.ParquetFile(path)
+    meta = source.metadata
+    codec = (meta.row_group(0).column(0).compression.lower() if meta.num_row_groups else "snappy")
+    patches = {c: (None, values.column(c)) for c in values.column_names}
+    start = 0
+    with pq.ParquetWriter(target, source.schema_arrow,
+                          compression="none" if codec == "uncompressed" else codec) as out:
+        for group in range(meta.num_row_groups):
+            data = source.read_row_group(group)
+            out.write_table(_patched_rows(data, patches, start, path),
+                            row_group_size=max(1, data.num_rows))
+            start += data.num_rows
+    _fsync(target)
+
+
+def _drop_files(journal: Mapping[str, Any]) -> None:
+    """Remove the new run tables of a well that is not replaced."""
+    for written, _path in journal["files"]:
+        if os.path.exists(written):
+            os.remove(written)
+
+
+def _finish_files(job, plate: Optional[str] = None, well: Optional[str] = None) -> None:
+    """Move the new run tables of every committed well into place, and drop those of the others."""
+    for p, w in ([(plate, well)] if plate is not None else job["wells"]):
+        home = os.path.join(job["home"], "wells", p, w)
+        journal = _read_json(os.path.join(home, "journal.json"))
+        if journal is None:
+            _drop_strays(job, w)
+            continue
+        if _well_state(job, p, w) == journal.get("wanted", "replaced"):
+            for written, path in journal["files"]:
+                if os.path.exists(written):
+                    os.replace(written, path)
+        else:
+            _drop_files(journal)
+        shutil.rmtree(home)
+
+
+def _drop_strays(job, well: str) -> None:
+    """Remove new run tables a stop left before their journal was written."""
+    if job["kind"] != "ops":
+        return
+    reader = _OpsFields(job)
+    folders = {os.path.dirname(p) for _n, p in reader.copies("", well)}
+    folders |= {os.path.join(_engine_well_dir(reader._engine(), job["run_folder"], well), n)
+                for n in ("phenotype_cells", "phenotype_rescue")}
+    for folder in folders:
+        for name in os.listdir(folder) if os.path.isdir(folder) else ():
+            if name.endswith(f".{job['run_id']}"):
+                os.remove(os.path.join(folder, name))
+
+
+def _source_text(records, kind: str) -> str:
+    """The images or labels of a well's fields as one JSON text: paths, names and a digest over the fields."""
+    import hashlib
+
+    digest, paths, names, basis = hashlib.sha256(), set(), set(), set()
+    for record in sorted(records, key=lambda r: r["field"]):
+        source = record["sources"].get(kind) or {}
+        for key in ("sha256", "files_digest"):
+            if source.get(key):
+                basis.add(key)
+                digest.update(f"{record['field']}:{source[key]};".encode())
+        paths.add(str(source.get("path")))
+        names |= {str(n) for n in source.get("names") or source.get("planes") or ()}
+    found = sorted(paths)
+    return json.dumps({"path": found[0] if len(found) == 1 else os.path.commonpath(found),
+                       "names": sorted(names), "fields": len(records),
+                       "digest_of": sorted(basis), "sha256": digest.hexdigest()}, sort_keys=True)
+
+
+def _made_from(job, plate: str, well: str, records) -> Dict[str, Optional[str]]:
+    """What one well's new columns were made from: ``images``, ``labels``, ``flat`` and ``registration``, as JSON texts.
+
+    ``registration`` holds the digest of the fields' read transforms and
+    names the table and columns they are recorded in: ``ops_phenotype``
+    ``secondary_dy``/``secondary_dx``, or ``ops_phenotype_registration``
+    ``dy``, ``dx``, ``m11`` to ``m22``. None without a moved channel.
+    """
+    import hashlib
+
+    settings = job["settings"][job["well_run"][f"{plate}/{well}"]]
+    shifts = {r["field"]: r["sources"].get("registration") for r in records}
+    registration = None
+    if any(shifts.values()):
+        registration = json.dumps({
+            "recorded_in": _shift_table(job, plate, well, settings), "fields": len(shifts),
+            "sha256": hashlib.sha256(json.dumps(shifts, sort_keys=True).encode()).hexdigest()},
+            sort_keys=True)
+    return {"images": _source_text(records, "images"), "labels": _source_text(records, "labels"),
+            "flat": _flat_record(job, settings), "registration": registration}
+
+
+def _record_well(conn, job, plate: str, well: str, rows: Mapping[str, int],
+                 made: Mapping[str, Optional[str]]) -> None:
+    """Record a well's new columns in the transaction that replaces them.
+
+    The first well also starts the run's row and marks the tables made from
+    the old columns.
+
+    :param conn: the open catalog transaction.
+    :param job: the run's job.
+    :param plate: the plate.
+    :param well: the well.
+    :param rows: ``table -> rows`` replaced.
+    :param made: :func:`_made_from`.
+    """
+    from . import __version__
+
+    for statement in _RECOMPUTE_DDL:
+        conn.execute(statement)
+    now = _utc_now()
+    if not conn.execute("SELECT count(*) FROM spacr_recompute_runs WHERE run_id = ?",
+                        [job["run_id"]]).fetchone()[0]:
+        conn.execute("INSERT INTO spacr_recompute_runs VALUES (?, ?, 'running', 0, ?, ?, NULL, ?)",
+                     [job["run_id"], ",".join(job["families"]), len(job["wells"]),
+                      job["started_at"], job["home"]])
+        _mark_outdated(conn, job, now)
+    for table, count in rows.items():
+        for family in job["families"]:
+            columns = [c for c in job["columns"][table] if family_of(c) == family]
+            if not columns:
+                continue
+            conn.execute("UPDATE spacr_recomputed SET state = ? WHERE table_name = ? AND "
+                         "plate = ? AND well = ? AND family = ? AND state = 'current'",
+                         [f"replaced by {job['run_id']}", table, plate, well, family])
+            conn.execute(f"INSERT INTO spacr_recomputed VALUES ({', '.join('?' * 16)})", [
+                job["run_id"], table, plate, well, family, json.dumps(columns),
+                max(job["versions"][c] for c in columns), job["code_sha"], str(__version__), made["images"],
+                made["labels"], made["flat"], made["registration"], int(count), now, "current"])
+    conn.execute("UPDATE spacr_recompute_runs SET wells_done = (SELECT count(*) FROM (SELECT "
+                 "DISTINCT plate, well FROM spacr_recomputed WHERE run_id = ? AND state = "
+                 "'current')) WHERE run_id = ?", [job["run_id"], job["run_id"]])
+
+
+def _shift_table(job, plate: str, well: str, settings) -> str:
+    """Where the project records the shifts one well was read with."""
+    from . import ops_engine
+
+    table = ops_engine._ph_register_files(settings) != "none" and \
+        ops_engine._ph_registration_rows(job["db"], plate, well) is not None
+    return ("ops_phenotype_registration: token, dy, dx, m11, m12, m21, m22" if table
+            else "ops_phenotype: secondary_dy, secondary_dx")
+
+
+def _flat_record(job, settings) -> Optional[str]:
+    """The flat field a well was measured with, as JSON text, or None."""
+    if job["kind"] == "ops":
+        from . import ops_engine
+        from .ops_flatfield import load_flat_maps
+
+        if ops_engine._ph_flatfield_mode(settings) != "exact":
+            return None
+        folder = ops_engine._ph_flat_folder(settings, job["run_folder"])
+        return json.dumps({"path": folder, "md5": load_flat_maps(
+            folder, ops_engine._ph_channels(settings))[2]["md5"]}, sort_keys=True)
+    path = _ClassicFields(job).flat(settings)
+    return json.dumps({"path": path}) if path else None
+
+
+def _mark_outdated(conn, job, now: str) -> None:
+    """Record every table and report file that may hold results of the old columns.
+
+    Marked are the store's tables that hold a replaced column, or that record
+    no inputs and are not one of the tables no feature enters
+    (:data:`_NOT_DERIVED`), and the files of the project's reports folder. A mark
+    is dropped from :func:`recompute_status` when its table or file has been
+    written again since.
+    """
+    from .store_seal import NATIVE_PREFIX
+
+    families = ",".join(job["families"])
+    replaced = set(job["replaced"])
+    held: Dict[str, set] = {}
+    for table, column in conn.execute(
+            "SELECT table_name, column_name FROM spacr_columns").fetchall():
+        held.setdefault(table, set()).add(column)
+    tables = {r[0] for r in conn.execute("SELECT DISTINCT table_name FROM spacr_files").fetchall()}
+    base = {"intensity_basic", "shape"} & set(job["families"])
+    for table in sorted(tables):
+        if (table.endswith(("__keys", "__rows")) or table.startswith(NATIVE_PREFIX)
+                or _Parts.TABLES.match(table) or _NOT_DERIVED.match(table)):
+            continue
+        mine = replaced & held.get(table, set())
+        if mine:
+            why = f"holds {len(mine)} column(s) made from the replaced ones"
+        elif table.startswith("cells_") and not base:
+            continue
+        else:
+            why = "may be made from the replaced columns (it records no inputs)"
+        conn.execute("INSERT INTO spacr_outdated VALUES (?, 'table', ?, ?, ?, ?, NULL)",
+                     [job["run_id"], table, why, families, now])
+    if base and "mitotic" in held.get("cell", ()):
+        conn.execute("INSERT INTO spacr_outdated VALUES (?, 'column', 'cell.mitotic', "
+                     "'called from the replaced intensity and shape columns', ?, ?, NULL)",
+                     [job["run_id"], families, now])
+    from .project_layout import Layout
+
+    reports = Layout.of(job["run_folder"]).reports()
+    for folder, _dirs, names in os.walk(reports):
+        if os.path.basename(folder) in ("ops_prefix", "ops_decode_qc"):
+            continue
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            conn.execute("INSERT INTO spacr_outdated VALUES (?, 'file', ?, ?, ?, ?, ?)", [
+                job["run_id"], os.path.relpath(path, job["run_folder"]),
+                "a report written before the columns were replaced", families, now,
+                os.stat(path).st_mtime_ns])
+
+
+def _close_run(job, folder: str) -> str:
+    """Seal the tables that were sealed and record whether every well is replaced: the run's state."""
+    from . import store
+    from .store_seal import seal
+
+    if job["sealed"]:
+        seal(job["project"], job["sealed"])
+    done = [w for w in job["wells"] if _well_state(job, *w) == "replaced"]
+    state = "complete" if len(done) == len(job["wells"]) else "incomplete"
+    if done:
+        with store._register_lock(job["project"]):
+            conn = store._connect(os.path.join(job["project"], store.CATALOG))
+            try:
+                conn.execute("UPDATE spacr_recompute_runs SET state = ?, finished_at = ? "
+                             "WHERE run_id = ?", [
+                                 state, _utc_now() if state == "complete" else None,
+                                 job["run_id"]])
+            finally:
+                conn.close()
+    if state == "complete":
+        os.remove(os.path.join(folder, "current.json"))
+        shutil.rmtree(os.path.join(job["home"], "fields"), ignore_errors=True)
+        shutil.rmtree(os.path.join(job["home"], "check"), ignore_errors=True)
+    return state
+
+
+def recompute_status(project) -> Dict[str, Any]:
+    """The feature recomputes a store records, and what they left out of date.
+
+    :param project: the project folder or its store.
+    :returns: ``runs`` (each recompute with its ``state``: ``complete``,
+        ``incomplete``, ``running`` or ``restored``), ``recomputed`` (one row per
+        table, well and family now in the store: definition number, commit,
+        image and label source, flat field, registration, time) and
+        ``outdated`` (the tables and report files not written again since).
+    """
+    from .store import CATALOG, _connect
+
+    project = _project_store(project)
+    out: Dict[str, Any] = {"project": project, "runs": [], "recomputed": [], "outdated": []}
+    conn = _connect(os.path.join(project, CATALOG), read_only=True)
+
+    def rows(sql: str) -> List[Dict[str, Any]]:
+        """The rows of a query, empty without the recompute tables."""
+        try:
+            cursor = conn.execute(sql)
+        except Exception:
+            return []
+        names = [d[0] for d in cursor.description]
+        return [dict(zip(names, r)) for r in cursor.fetchall()]
+
+    try:
+        out["runs"] = rows("SELECT * FROM spacr_recompute_runs ORDER BY started_at")
+        out["recomputed"] = rows("SELECT * FROM spacr_recomputed WHERE state = 'current' "
+                                 "ORDER BY table_name, plate, well, family")
+        marks = rows("SELECT * FROM spacr_outdated ORDER BY kind DESC, name")
+    finally:
+        conn.close()
+    written: Dict[str, str] = {}
+    for part in _Parts(project).everything:
+        name = part["table_name"]
+        written[name] = min(written.get(name, "9"), str(part.get("written_at") or ""))
+    for mark in marks:
+        if mark["kind"] in ("table", "column"):
+            name = mark["name"].split(".")[0]
+            if name not in written or written[name] > mark["since"]:
+                continue
+        else:
+            path = os.path.join(os.path.dirname(project), mark["name"])
+            if not os.path.isfile(path) or os.stat(path).st_mtime_ns != mark["mtime_ns"]:
+                continue
+        out["outdated"].append(mark)
+    return out
+
+
+def restore_families(project, *, run_id: Optional[str] = None, work: Optional[str] = None,
+                     say=print) -> Dict[str, Any]:
+    """Put back the values a recompute replaced, from the old values in its work folder.
+
+    :param project: the project folder or its store.
+    :param run_id: the recompute; the one that is not complete, else the
+        latest, when None.
+    :param work: the work folder, when the recompute was given one.
+    :param say: called with each progress line.
+    :returns: ``run_id``, ``wells`` put back and ``outdated``.
+    :raises spacr.store.StoreError: when there is no such recompute, its old values are
+        gone, a later recompute replaced the same columns, or a well's rows
+        changed since.
+    """
+    import pyarrow.parquet as pq
+
+    from . import store
+    from .store_seal import unseal
+
+    project = _project_store(project)
+    folder = _recompute_folder(project, work)
+    with _recompute_lock(folder):
+        job = _open_run(folder)
+        if run_id or job is None:
+            runs = [r["run_id"] for r in recompute_status(project)["runs"]
+                    if r["state"] != "restored"]
+            run_id = run_id or (runs[-1] if runs else None)
+            job = (_read_json(os.path.join(folder, run_id, "job.json")) if run_id else None)
+        if job is None:
+            raise store.StoreError(f"{folder} holds no recompute to put back")
+        _finish_files(job)
+        done = [w for w in job["wells"] if _well_state(job, *w) == "replaced"]
+        if done:
+            unseal(project, list(job["columns"]))
+        for plate, well in done:
+            kept = os.path.join(job["home"], "old", plate, well)
+            parts = [p for p in _Parts(project).of(None, plate, well)
+                     if p["table_name"] in job["columns"]]
+            patches, home = {}, os.path.join(job["home"], "wells", plate, well)
+            os.makedirs(home, exist_ok=True)
+            for number, part in enumerate(parts):
+                old = os.path.join(kept, f"{part['table_name']}-{number}.parquet")
+                path = os.path.join(project, part["path"])
+                patches[part["path"]] = _old_values(old, path, job["replaced"],
+                                                    ("object_key", "file_name", "fieldID", "field",
+                                                     "object_label"))
+            journal: Dict[str, Any] = {"files": [], "wanted": "stored"}
+            reader = _OpsFields(job) if job["kind"] == "ops" else None
+            if reader is not None:
+                cells = {}
+                for name, path in reader.copies(plate, well):
+                    old = os.path.join(kept, f"run-{name}.parquet")
+                    values = _old_values(old, path, job["replaced"], ("site", "label"))
+                    written = f"{path}.{job['run_id']}"
+                    journal["files"].append([written, path])
+                    _rewrite_columns(path, written, _table_of(values))
+                    cells[name] = pq.read_table(old).to_pandas()
+                for name, path in [("cells", p) for p in reader.field_copies(well).values()] + [
+                        ("rescued", p) for p in reader.field_copies(
+                            well, "phenotype_rescue").values()]:
+                    names = [c for c in pq.read_schema(path).names if c in job["replaced"]]
+                    frame = cells.get(name)
+                    if frame is None or not names:
+                        continue
+                    keys = pq.read_table(path, columns=["site", "label"]).to_pandas()
+                    found = keys.merge(frame, on=["site", "label"], how="left", indicator=True)
+                    if (found["_merge"] != "both").any():
+                        raise store.StoreError(f"{path} holds rows the old values lack")
+                    written = f"{path}.{job['run_id']}"
+                    journal["files"].append([written, path])
+                    _rewrite_columns(path, written, _table_of(
+                        {c: (None, _null_nan(_floats(found[c]))) for c in names}))
+            _write_json(os.path.join(home, "journal.json"), journal)
+
+            def record(conn, plate=plate, well=well):
+                """Take back the well's record in the transaction that puts its values back."""
+                conn.execute("UPDATE spacr_recomputed SET state = 'restored' WHERE run_id = ? "
+                             "AND plate = ? AND well = ? AND state = 'current'",
+                             [job["run_id"], plate, well])
+                conn.execute("UPDATE spacr_recomputed SET state = 'current' WHERE state = ? "
+                             "AND plate = ? AND well = ?",
+                             [f"replaced by {job['run_id']}", plate, well])
+
+            store._patch_parts(project, patches, tables=list(job["columns"]), verify=True,
+                               record=record)
+            _finish_files(job, plate, well)
+            say(f"{plate}/{well}: old values put back")
+        if done:
+            if job["sealed"]:
+                from .store_seal import seal
+
+                seal(project, job["sealed"])
+            still = {(m["kind"], m["name"]) for m in recompute_status(project)["outdated"]}
+            with store._register_lock(project):
+                conn = store._connect(os.path.join(project, store.CATALOG))
+                try:
+                    conn.execute("BEGIN TRANSACTION")
+                    conn.execute("UPDATE spacr_recompute_runs SET state = 'restored', "
+                                 "wells_done = 0, finished_at = ? WHERE run_id = ?",
+                                 [_utc_now(), job["run_id"]])
+                    marks = conn.execute("SELECT kind, name FROM spacr_outdated WHERE "
+                                         "run_id = ?", [job["run_id"]]).fetchall()
+                    conn.execute("DELETE FROM spacr_outdated WHERE run_id = ?", [job["run_id"]])
+                    for kind, name in marks:
+                        path = os.path.join(job["run_folder"], name)
+                        if (kind, name) in still or (kind == "file" and not os.path.isfile(path)):
+                            continue
+                        conn.execute("INSERT INTO spacr_outdated VALUES (?, ?, ?, ?, ?, ?, ?)", [
+                            job["run_id"], kind, name, "written between a recompute and its "
+                            "restore", ",".join(job["families"]), _utc_now(),
+                            os.stat(path).st_mtime_ns if kind == "file" else None])
+                    conn.execute("COMMIT")
+                finally:
+                    conn.close()
+        current = os.path.join(folder, "current.json")
+        if os.path.isfile(current) and _read_json(current)["run_id"] == job["run_id"]:
+            os.remove(current)
+        return {"run_id": job["run_id"], "wells": [f"{p}/{w}" for p, w in done],
+                "outdated": recompute_status(project)["outdated"]}
+
+
+def _null_nan(values):
+    """A float64 Arrow array, NaN as null."""
+    import pyarrow as pa
+
+    return pa.array(values, pa.float64(), mask=np.isnan(values))
+
+
+def _table_of(patches: Mapping[str, tuple]):
+    """The new columns of whole-column patches as an Arrow table."""
+    import pyarrow as pa
+
+    return pa.table({c: v for c, (_rows, v) in patches.items()})
+
+
+def _old_values(old: str, path: str, columns: Sequence[str], keys: Sequence[str]
+                ) -> Dict[str, tuple]:
+    """The kept old columns of a table as whole-column patches, refused unless its rows are the same.
+
+    :param old: the kept columns.
+    :param path: the table now.
+    :param columns: the columns put back.
+    :param keys: the key columns, those both hold.
+    """
+    import pyarrow.parquet as pq
+
+    from .store import StoreError
+
+    if not os.path.isfile(old):
+        raise StoreError(f"the old values {old} are not there")
+    names = pq.read_schema(old).names
+    keys = [k for k in keys if k in names]
+    if not pq.read_table(old, columns=keys).equals(pq.read_table(
+            path, columns=keys).replace_schema_metadata(None).select(keys)):
+        raise StoreError(f"the rows of {path} are not those the old values were kept for")
+    kept = pq.read_table(old, columns=[c for c in names if c in set(columns)])
+    return {c: (None, _null_nan(_floats(kept.column(c).to_pandas()))) for c in kept.column_names}

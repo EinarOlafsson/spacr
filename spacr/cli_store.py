@@ -181,6 +181,51 @@ def build_parser() -> argparse.ArgumentParser:
                         help="keep the checkout of the commit afterwards")
     repair.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
+    families = commands.add_parser(
+        "feature-families",
+        help="list the feature families recompute-features takes and, for a "
+             "project, the columns it stores of each")
+    families.add_argument("project", nargs="?", default=None,
+                          help="the project folder or its store")
+    families.add_argument("--json", action="store_true",
+                          help="print one machine-readable JSON document")
+    recompute = commands.add_parser(
+        "recompute-features",
+        help="measure named feature families of a finished project again from "
+             "its images and labels and replace only their columns")
+    recompute.add_argument("project", help="the project folder or its store")
+    recompute.add_argument("--family", action="append", default=[],
+                           help="a family or group of feature-families "
+                                "(repeatable, or comma separated)")
+    recompute.add_argument("--well", action="append", default=[],
+                           help="replace only this well, as stored, e.g. B3 or "
+                                "r2c3 (repeatable); the recompute is complete "
+                                "when every well is replaced")
+    recompute.add_argument("--dry-run", action="store_true",
+                           help="check the inputs, the disk and a sample of "
+                                "fields and print the estimate; write nothing "
+                                "to the store")
+    recompute.add_argument("--workers", type=int, default=None,
+                           help="fields measured at once; by default the "
+                                "recorded ops_ph_measure_workers or n_workers "
+                                "(OPS) or n_jobs (Measure)")
+    recompute.add_argument("--sample", type=int, default=3,
+                           help="fields measured in the check before anything "
+                                "is replaced (default 3)")
+    recompute.add_argument("--tolerance", type=float, default=0.0,
+                           help="the relative difference allowed in columns "
+                                "whose definition is unchanged; 0 (the "
+                                "default) asks for equality in the stored type")
+    recompute.add_argument("--work", default=None,
+                           help="the folder for the measured fields and the old "
+                                "values; <store>.recompute by default")
+    recompute.add_argument("--status", action="store_true",
+                           help="print the recomputes the store records and the "
+                                "tables and reports that are out of date")
+    recompute.add_argument("--restore", action="store_true",
+                           help="put back the values the last recompute replaced")
+    recompute.add_argument("--json", action="store_true",
+                           help="print one machine-readable JSON document")
     retype = commands.add_parser(
         "repair-types",
         help="store every integer measurement (e.g. cytoplasm_euler_number) "
@@ -355,6 +400,27 @@ def _run_other(args) -> int:
                                     code_sha=args.code_sha, work=args.work,
                                     repo=args.repo, tolerance=args.tolerance,
                                     keep_code=args.keep_code, wells=args.well)
+            elif command == "feature-families":
+                from .store_inf_repair import feature_families
+
+                result = {"families": feature_families(args.project)}
+            elif command == "recompute-features":
+                from .store_inf_repair import (recompute_families,
+                                               recompute_status, restore_families)
+
+                def progress(text):
+                    """Print a progress line, on standard error beside a JSON document."""
+                    print(text, file=sys.stderr if args.json else sys.stdout, flush=True)
+
+                if args.status:
+                    result = recompute_status(args.project)
+                elif args.restore:
+                    result = restore_families(args.project, work=args.work, say=progress)
+                else:
+                    result = recompute_families(
+                        args.project, args.family, wells=args.well, dry_run=args.dry_run,
+                        workers=args.workers, sample=args.sample,
+                        tolerance=args.tolerance, work=args.work, say=progress)
             elif command == "reown-fields":
                 from .ops_engine import reown_cross_field
 
@@ -431,6 +497,12 @@ def _run_other(args) -> int:
         return _emit(args, result, lines)
     if command == "repair-inf":
         return _repair_inf_report(args, result)
+    if command == "feature-families":
+        return _emit(args, result, _family_lines(result["families"], args.project))
+    if command == "recompute-features":
+        _emit(args, result, _recompute_lines(args, result))
+        return 1 if (result.get("wells") and not args.restore
+                     and result["wells"]["refused"]) else 0
     if command == "ui":
         text = " ".join(result["command"])
         if args.show or shutil.which("duckdb") is None:
@@ -440,6 +512,63 @@ def _run_other(args) -> int:
 
         return subprocess.call(result["command"])
     return _compare_report(args, result)
+
+
+def _family_lines(families, project) -> list:
+    """The lines of ``spacr store feature-families``.
+
+    :param families: :func:`spacr.store_inf_repair.feature_families`.
+    :param project: the project asked for, or None.
+    """
+    lines = []
+    for entry in families:
+        text = f"{entry['family']}: {entry['what']}"
+        if project is None:
+            lines.append(text)
+            continue
+        if not entry["columns"]:
+            lines.append(f"{text}; not in this project")
+            continue
+        lines.append(text + (f"; recomputed {entry['computed_at']}"
+                             if entry["computed_at"] else ""))
+        if entry["changed"]:
+            lines.append(f"  definition changed since: {', '.join(entry['changed'])}")
+        lines += [f"  {table}: {', '.join(columns)}"
+                  for table, columns in entry["columns"].items()]
+    return lines
+
+
+def _recompute_lines(args, result) -> list:
+    """The lines of ``spacr store recompute-features``.
+
+    :param args: the parsed arguments.
+    :param result: what the called function returned.
+    """
+    marks = [f"out of date: {m['kind']} {m['name']}: {m['why']} ({m['families']})"
+             for m in result["outdated"]] if result.get("outdated") else []
+    if args.status:
+        lines = [f"{r['run_id']}: {r['families']}: {r['state']}, {r['wells_done']} of "
+                 f"{r['wells_total']} wells" for r in result["runs"]]
+        lines += [f"{r['table_name']} {r['plate']}/{r['well']} {r['family']}: definition "
+                  f"{r['definition_version']}, commit {r['code_sha']}, {r['computed_at']}"
+                  for r in result["recomputed"]]
+        return lines + marks or ["no recompute is recorded"]
+    if args.restore:
+        return [f"{result['run_id']}: {len(result['wells'])} well(s) put back"] + marks
+    check = result.get("check") or {}
+    lines = [f"check: {sum(1 for _c in check.get('compared', ()))} columns of "
+             f"{len(check.get('fields', ()))} field(s) equal the stored values"]
+    lines += [f"note: {n}" for n in result["notes"]]
+    if result["changed_elsewhere"]:
+        lines.append("note: the definition of "
+                     f"{', '.join(result['changed_elsewhere'])} differs from the stored one "
+                     "and is not recomputed by this call")
+    lines += [f"REFUSED {why}" for reasons in result["wells"]["refused"].values()
+              for why in reasons[:5]]
+    lines.append(f"{result['run_id']}: {result['state']}; {len(result['wells']['replaced'])} "
+                 f"well(s) replaced, {len(result['wells']['refused'])} left, "
+                 f"{len(result['wells']['to_do'])} to do; {result['work']}")
+    return lines + marks
 
 
 def _repair_inf_report(args, result) -> int:
