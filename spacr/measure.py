@@ -3796,14 +3796,14 @@ def _intensity_measurements(
                 if on_gpu:
                     homogeneity_df = _guarded(
                         lambda: _torch_homogeneity(
-                            label, channel, distances, device),
+                            label, channel, distances, device, definitions),
                         lambda: _calculate_homogeneity(
-                            label, channel, distances),
+                            label, channel, distances, definitions),
                         site='measure_homogeneity', device=device,
                         settings=settings)
                 else:
                     homogeneity_df = _calculate_homogeneity(
-                        label, channel, distances)
+                        label, channel, distances, definitions)
                 mask_intensity_df = pd.concat([mask_intensity_df.reset_index(drop=True), homogeneity_df], axis=1)
 
             if periphery:
@@ -4657,9 +4657,139 @@ def _homogeneity_kernel(image, offsets, out):
         out[k] = total / pairs if pairs else np.nan
 
 
-def _calculate_homogeneity(label, channel, distances=None):
+#: Grey levels of ``homogeneity_distance_<d>`` (feature definitions 2, item
+#: 1252), of equal width between the object's 1st and 99th percentile, as the
+#: histogram of :data:`INTENSITY_HISTOGRAM_LEVELS`; the count is that of the
+#: Haralick family (:data:`PROFILE_HARALICK_LEVELS`). With 256 levels the
+#: difference of two neighbouring pixels of a nucleus is mostly camera noise.
+HOMOGENEITY_LEVELS = 32
+
+
+def _homogeneity_offsets(largest):
+    """The ``(row, column)`` offsets of scikit-image's co-occurrence matrix, for every distance up to ``largest``.
+
+    :param largest: the largest distance in pixels.
+    :returns: an ``(largest + 1, 4, 2)`` int64 array: per distance the offset
+        at 0, 45, 90 and 135 degrees, ``round(sin(angle) * distance)`` rows
+        and ``round(cos(angle) * distance)`` columns.
+    """
+    angles = np.arange(4) * np.pi / 4
+    steps = np.arange(int(largest) + 1)[:, None]
+    return np.stack([np.rint(np.sin(angles) * steps),
+                     np.rint(np.cos(angles) * steps)], axis=-1).astype(np.int64)
+
+
+def _object_homogeneity_kernel(labels, image, boxes, present, levels,
+                               distances, offsets, out):
+    """GLCM homogeneity of every object's own pixels, mean of four directions, into ``out``.
+
+    Each object is quantised to ``levels`` equal levels between its 1st and
+    99th percentile (NumPy's linear percentile), the pixels beyond them in
+    the end levels. For each distance and direction the value is the mean of
+    ``1 / (1 + (a - b)^2)`` over the pairs of pixels that both belong to the
+    object, which is ``graycoprops(..., 'homogeneity')`` of a symmetric
+    matrix that leaves other pixels out; the directions that pair any pixels
+    are averaged. An object no direction pairs at a distance is read at the
+    largest shorter distance that pairs some, and one without any pair (a
+    single pixel) is 1. Compile with :func:`_compiled`.
+
+    :param distances: the distances, int64.
+    :param offsets: :func:`_homogeneity_offsets` of the largest distance.
+    :param out: ``(objects, distances)`` float64.
+    """
+    likeness = np.empty(levels)
+    for k in range(levels):
+        likeness[k] = 1.0 / (1.0 + np.float64(k * k))
+    gaps = np.zeros(levels, dtype=np.int64)
+    for index in range(present.size):
+        label = present[index]
+        r0, r1, c0, c1 = boxes[index, 0], boxes[index, 1], boxes[index, 2], boxes[index, 3]
+        h, w = r1 - r0, c1 - c0
+        n = 0
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                if labels[r, c] == label:
+                    n += 1
+        values = np.empty(n)
+        k = 0
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                if labels[r, c] == label:
+                    values[k] = np.float64(image[r, c])
+                    k += 1
+        edges = np.zeros(2)
+        for j in range(2):
+            position = (n - 1) * ((1.0, 99.0)[j] / 100.0)
+            below = np.floor(position)
+            gamma = position - below
+            rank = int(below)
+            values = np.partition(values, rank)
+            low = values[rank]
+            high = low
+            if rank + 1 < n:
+                high = values[rank + 1]
+                for k in range(rank + 2, n):
+                    high = min(high, values[k])
+            difference = high - low
+            if gamma >= 0.5:
+                edges[j] = high - difference * (1 - gamma)
+            else:
+                edges[j] = low + difference * gamma
+        low = edges[0]
+        high = edges[1]
+        if not high > low:
+            low = values.min()
+            high = values.max()
+        plane = np.full((h, w), -1, dtype=np.int64)
+        for r in range(h):
+            for c in range(w):
+                if labels[r0 + r, c0 + c] == label:
+                    level = 0.0
+                    if high > low:
+                        level = np.floor((np.float64(image[r0 + r, c0 + c]) - low)
+                                         / (high - low) * levels)
+                        level = min(max(level, 0.0), levels - 1.0)
+                    plane[r, c] = int(level)
+        for k in range(distances.size):
+            value = 1.0
+            for distance in range(distances[k], 0, -1):
+                total = 0.0
+                directions = 0
+                for d in range(4):
+                    dr = offsets[distance, d, 0]
+                    dc = offsets[distance, d, 1]
+                    gaps[:] = 0
+                    for r in range(h - dr):
+                        for c in range(max(0, -dc), min(w, w - dc)):
+                            a = plane[r, c]
+                            b = plane[r + dr, c + dc]
+                            if a >= 0 and b >= 0:
+                                gaps[abs(a - b)] += 1
+                    summed = 0.0
+                    pairs = 0
+                    for gap in range(levels):
+                        summed += gaps[gap] * likeness[gap]
+                        pairs += gaps[gap]
+                    if pairs:
+                        total += summed / pairs
+                        directions += 1
+                if directions:
+                    value = total / directions
+                    break
+            out[index, k] = value
+
+
+def _calculate_homogeneity(label, channel, distances=None, definitions=None):
         """Return per-region GLCM homogeneity across the requested co-occurrence distances.
 
+        :param label: 2-D label mask.
+        :param channel: the co-aligned intensity image.
+        :param distances: pair distances in pixels.
+        :param definitions: the feature definitions. From 2 on the pairs are
+            those of the object's own pixels in four directions
+            (:func:`_object_homogeneity_kernel`); 1 is the horizontal pairs
+            of the bounding box, other pixels of the box set to 0
+            (:func:`_homogeneity_kernel`).
         :raises ValueError: when ``label`` is not 2-D.
             ``skimage.feature.graycomatrix`` accepts a 2-D image only, and a
             grey-level co-occurrence matrix of a volume is a different
@@ -4676,6 +4806,19 @@ def _calculate_homogeneity(label, channel, distances=None):
                 "3-D run writes no homogeneity_distance_* columns.")
         if distances is None:
             distances = [2,4,8,16,32,64]
+        if _feature_definitions(definitions) >= 2:
+            labels = np.ascontiguousarray(label, dtype=np.int64)
+            present = np.unique(labels[labels > 0])
+            steps = np.asarray([max(0, int(d)) for d in distances], np.int64)
+            values = np.empty((present.size, steps.size))
+            if present.size and steps.size:
+                _compiled(_object_homogeneity_kernel)(
+                    labels, np.ascontiguousarray(channel),
+                    _object_boxes(labels, present), present,
+                    HOMOGENEITY_LEVELS, steps,
+                    _homogeneity_offsets(steps.max()), values)
+            return pd.DataFrame(values, columns=[
+                f'homogeneity_distance_{d}' for d in distances])
         kernel = _compiled(_homogeneity_kernel)
         homogeneity_values = []
         for region in regionprops(label):
@@ -5185,8 +5328,85 @@ def _torch_quantise(values, imin, imax, float32):
     return torch.trunc(scaled).to(torch.float64)
 
 
-def _torch_homogeneity(labels, image, distances, device):
+def _torch_object_homogeneity(labels, image, distances, device):
+    """Vectorised equivalent of :func:`_object_homogeneity_kernel`.
+
+    The field is quantised once, each pixel by its own object's levels, and
+    every pair of pixels of one object is found by shifting the field against
+    itself; a distance that pairs no pixels of some object is read again one
+    pixel shorter for those objects.
+
+    :returns: an ``(objects, distances)`` float64 array, objects in label
+        order.
+    """
+    import torch
+    labels = np.asarray(labels)
+    segments = _torch_label_segments(labels, image, device)
+    seg, counts = segments['seg'], segments['counts']
+    n_obj = int(counts.shape[0])
+    ends = segments['starts'] + counts - 1
+    low = _torch_segment_percentile(segments, 1)
+    high = _torch_segment_percentile(segments, 99)
+    narrow = ~(high > low)
+    low = torch.where(narrow, segments['val'][segments['starts']], low)
+    span = torch.where(narrow, segments['val'][ends], high) - low
+    safe = torch.where(span > 0, span, torch.ones_like(span))
+    level = torch.clamp(torch.floor((segments['val'] - low[seg]) / safe[seg]
+                                    * HOMOGENEITY_LEVELS),
+                        0, HOMOGENEITY_LEVELS - 1)
+    owner = torch.full(labels.shape, -1, dtype=torch.int64, device=device)
+    plane = torch.zeros(labels.shape, dtype=torch.float64, device=device)
+    owner[segments['row'], segments['col']] = seg
+    plane[segments['row'], segments['col']] = level
+    steps = [max(0, int(d)) for d in distances]
+    offsets = _homogeneity_offsets(max(steps, default=0))
+    height, width = labels.shape
+    computed = {}
+
+    def at(distance):
+        """``(value, paired)`` of every object at one distance."""
+        if distance not in computed:
+            total = torch.zeros(n_obj, dtype=torch.float64, device=device)
+            directions = torch.zeros_like(total)
+            for dr, dc in offsets[distance].tolist():
+                if dr >= height or abs(dc) >= width:
+                    continue
+                here = (slice(0, height - dr), slice(max(0, -dc), min(width, width - dc)))
+                there = (slice(dr, height), slice(max(0, dc), min(width, width + dc)))
+                k = owner[here]
+                same = (k >= 0) & (k == owner[there])
+                k = k[same]
+                gap = plane[here][same] - plane[there][same]
+                pairs = torch.bincount(k, minlength=n_obj).to(torch.float64)
+                summed = _torch_segment_sum(k, 1.0 / (1.0 + gap * gap), n_obj)
+                any_pair = pairs > 0
+                total += torch.where(any_pair, summed / pairs.clamp(min=1), 0.0)
+                directions += any_pair
+            computed[distance] = (total / directions.clamp(min=1), directions > 0)
+        return computed[distance]
+
+    results = []
+    for step in steps:
+        value = torch.ones(n_obj, dtype=torch.float64, device=device)
+        open_ = torch.ones(n_obj, dtype=torch.bool, device=device)
+        for distance in range(step, 0, -1):
+            if not bool(open_.any()):
+                break
+            found, paired = at(distance)
+            take = open_ & paired
+            value = torch.where(take, found, value)
+            open_ = open_ & ~paired
+        results.append(value)
+    if not results:
+        return np.empty((n_obj, 0))
+    return torch.stack(results, dim=1).detach().cpu().numpy()
+
+
+def _torch_homogeneity(labels, image, distances, device, definitions=None):
     """Vectorised equivalent of :func:`_calculate_homogeneity` for a 2-D mask.
+
+    From feature definitions 2 on this is
+    :func:`_torch_object_homogeneity`; the rest is definitions 1.
 
     The CPU path builds, per object, a 256-level horizontal co-occurrence
     matrix of the object's bounding box (object pixels rescaled to 0-255, every
@@ -5200,6 +5420,10 @@ def _torch_homogeneity(labels, image, distances, device):
     import torch
     if distances is None:
         distances = [2, 4, 8, 16, 32, 64]
+    if _feature_definitions(definitions) >= 2:
+        return pd.DataFrame(
+            _torch_object_homogeneity(labels, image, distances, device),
+            columns=[f'homogeneity_distance_{d}' for d in distances])
     image = np.asarray(image)
     labels = np.asarray(labels)
     float32 = image.dtype == np.float32
@@ -23900,15 +24124,18 @@ def _image_spectral_focus(values, crop=512, band=(0.05, 0.45), cutoff=0.25):
     return dict(focus_power_spectrum_slope=slope, focus_high_frequency_ratio=ratio)
 
 
-def _image_homogeneity(values, finite, distances=(2, 4, 8, 16, 32, 64)):
+def _image_homogeneity(values, finite, distances=(2, 4, 8, 16, 32, 64),
+                       definitions=None):
     """Measure's multi-distance GLCM homogeneity of the whole full-resolution image.
 
     :func:`_calculate_homogeneity` with the image as one region, so the values
-    match Measure's ``homogeneity_distance_<d>`` columns.
+    match Measure's ``homogeneity_distance_<d>`` columns of the same feature
+    ``definitions``.
 
     :returns: ``homogeneity_distance_<d>`` per distance in pixels.
     """
-    table = _calculate_homogeneity(_image_region_label(finite), values, list(distances))
+    table = _calculate_homogeneity(_image_region_label(finite), values,
+                                   list(distances), definitions)
     return {name: float(value) for name, value in table.iloc[0].items()}
 
 
@@ -24115,7 +24342,8 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
         if 'radial_texture' in groups:
             stats.update(_image_radial_texture(values, finite))
         if 'homogeneity' in groups:
-            stats.update(_image_homogeneity(values, finite))
+            stats.update(_image_homogeneity(values, finite,
+                                            definitions=feature_definitions))
         if 'fibres' in groups:
             stats.update(_image_fibres(values, finite,
                                        object_support=cytoskeleton_object_support,

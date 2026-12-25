@@ -255,3 +255,71 @@ def test_the_other_rings_and_the_first_definitions_are_unchanged():
         same = np.allclose(now[column], before[column], rtol=0, atol=0)
         assert same == (not column.startswith("cytoplasm_")), column
     assert (before["cytoplasm_dna_outside_percentile_95"] > 2000).all()
+
+
+def _reference_homogeneity(values, mask, distances):
+    """scikit-image's homogeneity of the object's own pixels, mean of four directions."""
+    low, high = np.percentile(values[mask].astype(float), [1, 99])
+    levels = np.clip(np.floor((values.astype(float) - low) / (high - low) * 32), 0, 31) + 1
+    matrix = graycomatrix(np.where(mask, levels, 0).astype(np.uint8), distances,
+                          [0, np.pi / 4, np.pi / 2, 3 * np.pi / 4], levels=33,
+                          symmetric=True).astype(float)[1:, 1:]
+    return graycoprops(matrix / matrix.sum((0, 1)), "homogeneity").mean(1)
+
+
+@PATHS
+def test_homogeneity_is_that_of_the_objects_own_pixels_in_four_directions(path):
+    """The columns are ``graycoprops`` of a matrix that leaves out every pixel outside the object."""
+    nuclei, cells, image = _field()
+    tables = path(nuclei, cells, image)
+    for role, labels in _masks(nuclei, cells).items():
+        for label, box in enumerate(ndimage.find_objects(labels), 1):
+            for c, name in enumerate(NAMES):
+                wanted = _reference_homogeneity(
+                    image[box][..., c].astype(np.float32), labels[box] == label, [2, 4, 8])
+                got = tables[role].loc[label, [
+                    f"{role}_{name}_homogeneity_distance_{d}" for d in (2, 4, 8)]]
+                np.testing.assert_allclose(got.to_numpy(float), wanted, atol=1e-6)
+
+
+def test_homogeneity_does_not_change_when_the_field_is_turned():
+    """A quarter turn of image and mask keeps the values; before, stripes gave another value."""
+    rows, _cols = np.mgrid[:120, :120]
+    labels = np.zeros((120, 120), np.int32)
+    labels[ellipse(60, 60, 50, 25)] = 1
+    stripes = (1000 + 300 * np.sin(rows / 3.0)).astype(np.float32)
+    turned = [np.rot90(a).copy() for a in (labels, stripes)]
+    now = [M._calculate_homogeneity(a, b, [2, 4, 8]).to_numpy()
+           for a, b in ((labels, stripes), turned)]
+    np.testing.assert_allclose(now[0], now[1], atol=1e-12)
+    before = [M._calculate_homogeneity(a, b, [2, 4, 8], 1).to_numpy()
+              for a, b in ((labels, stripes), turned)]
+    assert np.abs(before[0] - before[1]).max() > 0.2
+
+
+def test_homogeneity_does_not_follow_the_share_of_the_box_the_object_fills():
+    """Noise of one texture in a disc and in a thin diagonal bar gives one value; before, it rose with the empty box."""
+    rng = np.random.default_rng(5)
+    labels = np.zeros((130, 260), np.int32)
+    labels[ellipse(65, 65, 55, 55)] = 1
+    labels[ellipse(65, 195, 60, 14, rotation=np.pi / 4)] = 2
+    noise = rng.normal(1000, 60, labels.shape)
+    now = M._calculate_homogeneity(labels, noise, [2, 8]).to_numpy()
+    before = M._calculate_homogeneity(labels, noise, [2, 8], 1).to_numpy()
+    np.testing.assert_allclose(now[0], now[1], atol=0.03)
+    assert (before[1] - before[0] > 0.2).all()
+
+
+@pytest.mark.parametrize("definitions", [1, 2])
+def test_the_gpu_homogeneity_has_the_cpu_values(definitions):
+    """The vectorised texture gives the compiled kernel's values, objects narrower than a distance included."""
+    torch = pytest.importorskip("torch")
+    nuclei, _cells, image = _field()
+    nuclei[250:253, 3:5] = 4
+    nuclei[255, 100] = 5
+    plane = image[..., 0].astype(np.float32)
+    cpu = M._calculate_homogeneity(nuclei, plane, [2, 8, 64], definitions)
+    gpu = M._torch_homogeneity(nuclei, plane, [2, 8, 64], torch.device("cpu"), definitions)
+    np.testing.assert_allclose(gpu, cpu, atol=1e-12)
+    assert np.isfinite(cpu.to_numpy()).all()
+    assert (cpu.iloc[4] == 1).all()
