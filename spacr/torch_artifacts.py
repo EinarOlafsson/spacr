@@ -22,6 +22,108 @@ from torch import nn
 ARTIFACT_TYPE = "spacr.torch_model"
 ARTIFACT_VERSION = 1
 
+#: ``class_order`` of a model file whose ``classes`` are in the order of its outputs.
+CLASS_ORDER_LABELS = "labels"
+
+_COUNT_WEIGHTED_LOSSES = frozenset({
+    "auto", "ce", "cross_entropy", "ce_smooth", "label_smoothing",
+    "ce_weighted", "logit_adjust_ce", "la_ce"})
+
+
+def _training_record(path: str) -> tuple[dict[str, Any], dict[str, int]]:
+    """The settings a model was trained with and its training images per class.
+
+    The class order is taken from ``settings.csv`` of the training folder, or
+    from the model card when the card lists the class names. A card keeps the
+    definitions of the Classes editor sorted by name, so their order is not
+    read from it, and a ``settings.csv`` newer than the model may belong to a
+    later run and is not read at all.
+
+    :param path: the model file.
+    :returns: ``(settings, counts)``, either empty when nothing was recorded.
+    """
+    import ast
+    import csv
+    import json
+    from pathlib import Path
+
+    model = Path(path)
+    settings: dict[str, Any] = {}
+    counts: dict[str, int] = {}
+    try:
+        card = json.loads(model.with_suffix(".card.json").read_text(encoding="utf-8"))
+        settings = dict(card.get("settings") or {})
+        balance = (card.get("training_set") or {}).get("class_balance") or {}
+        counts = {str(k): int(v) for k, v in dict(balance.get("train") or {}).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    folders = [model.parent]
+    while folders[-1].name.startswith(("fold_", "inner_")):
+        folders.append(folders[-1].parent)
+    for folder in folders:
+        record = folder / "settings.csv"
+        try:
+            if record.stat().st_mtime > model.stat().st_mtime:
+                continue
+            with record.open(encoding="utf-8", newline="") as handle:
+                rows = {row["Key"]: row["Value"] for row in csv.DictReader(handle)}
+        except (OSError, KeyError, ValueError, csv.Error):
+            continue
+        if rows.get("train") != "True":
+            continue
+        for key, value in rows.items():
+            try:
+                rows[key] = ast.literal_eval(value)
+            except (ValueError, SyntaxError, TypeError):
+                pass
+        return rows, counts
+    if isinstance(settings.get("classes"), Mapping) and settings["classes"]:
+        settings.pop("classes")
+        settings.pop("class_folder_names", None)
+    return settings, counts
+
+
+def _restore_class_order(path: Any, payload: dict[str, Any]) -> None:
+    """Put the class names of an older model file in the order of its outputs.
+
+    spaCR 1.6.0.1 and earlier saved the class names in alphabetical order
+    whatever order the labels had, and weighted the loss with the image
+    counts in that order. The order the model was trained with is known only
+    from the record beside it; without one the file is left as it is.
+
+    :param path: the file the payload was read from.
+    :param payload: the loaded artifact; ``classes`` and ``class_order`` are
+        updated in place.
+    """
+    from .classify_classes import folder_names
+
+    saved = [str(name) for name in payload.get("classes") or []]
+    if (payload.get("class_order") == CLASS_ORDER_LABELS or len(saved) < 2
+            or not isinstance(path, (str, os.PathLike))):
+        return
+    settings, counts = _training_record(os.fspath(path))
+    trained = folder_names(settings)
+    if (len(trained) != int((payload.get("model_config") or {}).get("num_classes") or 0)
+            or not set(trained) <= set(saved)):
+        return
+    payload["classes"] = trained
+    payload["class_order"] = CLASS_ORDER_LABELS
+    if [name for name in saved if name in trained] == trained:
+        return
+    print(f"WARNING: {path} was saved by spaCR 1.6.0.1 or earlier with its class names in "
+          f"alphabetical order {saved}. It was trained with the order {trained}, which is used here.")
+    loss = str(settings.get("loss_type") or "").lower()
+    weighted = (loss in _COUNT_WEIGHTED_LOSSES
+                or settings.get("class_balance") == "weighted_loss")
+    indexed = os.path.isfile(os.path.join(str(settings.get("src") or ""), "crop_index.csv"))
+    sizes = [counts.get(name) for name in trained]
+    if weighted and not indexed and not (None not in sizes and len(set(sizes)) == 1):
+        known = (f"The classes had {counts} training images" if None not in sizes
+                 else "The number of training images per class is not recorded")
+        print(f"WARNING: loss_type {settings.get('loss_type')!r} weights the classes by their image "
+              f"counts, and this model was trained with those weights in the wrong order. {known}. "
+              "Retrain the model if the counts differ.")
+
 
 def model_configuration(model: nn.Module) -> dict[str, Any]:
     """Return the constructor information required to rebuild ``model``.
@@ -197,6 +299,7 @@ def make_model_artifact(
         "metrics": dict(metrics or {}),
         "preprocessing": dict(preprocessing or {}),
         "classes": list(classes) if classes is not None else None,
+        "class_order": CLASS_ORDER_LABELS if classes is not None else None,
         "channels": list(channels) if channels is not None else None,
         "dependencies": dependency_versions(),
         "rng_state": capture_rng_state() if include_rng else None,
@@ -364,6 +467,7 @@ def load_model_artifact(
         config = dict(payload.get("model_config") or {})
         state_dict = payload.get("model_state_dict")
         payload["legacy"] = False
+        _restore_class_order(path, payload)
     elif "model" in raw and isinstance(raw["model"], Mapping):
         payload = dict(raw)
         config = _legacy_configuration(payload)
