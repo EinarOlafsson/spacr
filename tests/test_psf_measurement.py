@@ -337,9 +337,11 @@ def test_float_texture_keeps_subinteger_variation():
     expected_image = rescale_intensity(image, out_range=(0, 255)).astype(np.uint8)
     expected = graycoprops(graycomatrix(expected_image, [1], [0],
                                        symmetric=True, normed=True), 'homogeneity')[0, 0]
-    actual = _calculate_homogeneity(labels, image, [1])['homogeneity_distance_1'][0]
+    actual = _calculate_homogeneity(
+        labels, image, [1], definitions=1)['homogeneity_distance_1'][0]
     assert actual == pytest.approx(expected)
     assert actual < 1
+    assert _calculate_homogeneity(labels, image, [1])['homogeneity_distance_1'][0] < 1
 
 
 def test_legacy_provenance_table_migrates_without_losing_existing_rows(tmp_path):

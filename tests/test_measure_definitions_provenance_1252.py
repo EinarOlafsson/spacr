@@ -205,3 +205,20 @@ def test_the_ops_cell_store_declares_the_column():
         assert declared_type(table, "feature_definitions") == "int32"
     assert E._ph_compartment_column("feature_definitions", "cell")
     assert not E._ph_feature_columns(["feature_definitions"])
+
+
+def test_a_rescued_cell_is_measured_as_the_other_cells_of_its_well(tmp_path, monkeypatch):
+    """The options of a rescue take the definitions of the well's cell table over those of the settings."""
+    from spacr import ops_engine as E
+
+    frame = pd.DataFrame({"site": [1], "label": [1], "nucleus_area": [9.0]})
+    path = str(tmp_path / "cells.parquet")
+    monkeypatch.setattr(E, "_ph_cell_parts", lambda _folder, _well: [path])
+    for held, asked in ((1, 2), (2, 1)):
+        (frame if held == 1 else frame.assign(feature_definitions=np.int32(held))
+         ).to_parquet(path, index=False)
+        settings = E._ph_with_cells_definitions(
+            {"ops_ph_feature_definitions": asked}, str(tmp_path), "A1")
+        assert E._ph_measure_options(settings).get("feature_definitions", 1) == held
+    monkeypatch.setattr(E, "_ph_cell_parts", lambda _folder, _well: [])
+    assert E._ph_with_cells_definitions({"a": 1}, str(tmp_path), "A1") == {"a": 1}

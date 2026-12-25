@@ -163,8 +163,13 @@ def test_mode_intensity_picks_the_smallest_value_when_multimodal():
     img = np.zeros((8, 8), np.float64)
     img[0, :4] = [3.0, 3.0, 9.0, 9.0]        # 3 and 9 tie; scipy returns the smallest
 
-    df = M._extended_regionprops_table(mask, img, ["label", "mean_intensity"])
+    df = M._extended_regionprops_table(mask, img, ["label", "mean_intensity"],
+                                       definitions=1)
     assert df["mode_intensity"].iloc[0] == pytest.approx(3.0)
+    # Feature definitions 2 (item 1252): the lowest of the tied grey levels,
+    # whose centre lies half a level, a sixteenth of the range, above 3.
+    now = M._extended_regionprops_table(mask, img, ["label", "mean_intensity"])
+    assert now["mode_intensity"].iloc[0] == pytest.approx(3.0 + 6.0 / 16)
 
 
 def test_uniform_intensity_has_undefined_moments_without_runtime_warnings():

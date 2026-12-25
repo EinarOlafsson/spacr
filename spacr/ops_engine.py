@@ -12613,6 +12613,31 @@ def _ph_cells_definitions(sources) -> Dict[str, set]:
         for path, names in sources}
 
 
+def _ph_with_cells_definitions(settings: Mapping[str, Any], destination: str,
+                               well: str) -> Dict[str, Any]:
+    """``settings`` with the feature definitions the well's cells already have (item 1252).
+
+    A rescued cell joins the measured cells of its well, so it is measured
+    with their definitions whatever a later run's settings say.
+
+    :param settings: the OPS settings.
+    :param destination: the run folder.
+    :param well: the well.
+    :returns: a copy; unchanged when the well has no cell table.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when its
+        cell tables hold two definitions.
+    """
+    import pyarrow.parquet as pq
+
+    from .measurement_schema import _require_one_feature_definition
+
+    held = _require_one_feature_definition(_ph_cells_definitions([
+        (path, pq.ParquetFile(path).schema_arrow.names)
+        for path in _ph_cell_parts(destination, well)[:1]]))
+    return {**settings, **({} if held is None else
+                           {"ops_ph_feature_definitions": held})}
+
+
 def _ph_check_model_definitions(model, definitions, path: str = "") -> None:
     """Refuse a mitotic classifier trained on other feature definitions than the cells have (item 1252).
 
@@ -24517,7 +24542,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     new_rows = []
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
     reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
-    options = None if dry_run else _ph_measure_options(settings)
+    options = (None if dry_run else _ph_measure_options(
+        _ph_with_cells_definitions(settings, destination, well)))
     flat_folder = (_ph_flat_folder(settings, destination)
                    if not dry_run and _ph_flatfield_mode(settings) == "exact"
                    else None)

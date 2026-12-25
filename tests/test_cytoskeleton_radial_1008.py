@@ -190,8 +190,9 @@ def test_skeleton_never_skeletonizes_pixels_outside_the_object(monkeypatch):
         return result
 
     monkeypatch.setattr(M.morphology, 'skeletonize', recorded)
-    corrected = M._analyze_cytoskeleton(image, mask, 0)
-    legacy = M._analyze_cytoskeleton(image, mask, 0, object_support=False)
+    corrected = M._analyze_cytoskeleton(image, mask, 0, definitions=1)
+    legacy = M._analyze_cytoskeleton(image, mask, 0, object_support=False,
+                                     definitions=1)
     assert not inputs[0][~mask].any()
     assert not skeletons[0][~mask].any()
     assert inputs[1][~mask].any()

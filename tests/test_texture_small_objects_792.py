@@ -46,14 +46,14 @@ def test_every_object_gets_a_finite_value_at_every_offset():
 
 def test_an_object_wide_enough_for_every_offset_is_unchanged():
     labels, image = _field()
-    table = M._calculate_homogeneity(labels, image, [8, 16, 32])
+    table = M._calculate_homogeneity(labels, image, [8, 16, 32], definitions=1)
     for column, d in zip(table.columns, (8, 16, 32)):
         assert table.loc[0, column] == pytest.approx(_reference(labels, image, 1, d), rel=1e-12)
 
 
 def test_a_small_object_is_read_at_its_widest_horizontal_offset():
     labels, image = _field()
-    table = M._calculate_homogeneity(labels, image, [8, 32])
+    table = M._calculate_homogeneity(labels, image, [8, 32], definitions=1)
     # The 11-px disc keeps d=8 and reads d=32 at offset 10.
     assert table.loc[1, 'homogeneity_distance_8'] == pytest.approx(_reference(labels, image, 2, 8), rel=1e-12)
     assert table.loc[1, 'homogeneity_distance_32'] == pytest.approx(_reference(labels, image, 2, 10), rel=1e-12)
@@ -69,11 +69,12 @@ def test_the_offset_rule():
     assert M._homogeneity_offset(32, 1) == 0
 
 
-def test_the_vectorised_kernel_caps_the_same_way():
+@pytest.mark.parametrize("definitions", [1, 2])
+def test_the_vectorised_kernel_caps_the_same_way(definitions):
     torch = pytest.importorskip("torch")
     labels, image = _field()
     distances = [2, 8, 32, 200]
-    cpu = M._calculate_homogeneity(labels, image, distances)
-    gpu = M._torch_homogeneity(labels, image, distances, torch.device("cpu"))
+    cpu = M._calculate_homogeneity(labels, image, distances, definitions)
+    gpu = M._torch_homogeneity(labels, image, distances, torch.device("cpu"), definitions)
     assert np.isfinite(gpu.values).all()
     np.testing.assert_allclose(gpu.values, cpu.values, rtol=0, atol=1e-12)
