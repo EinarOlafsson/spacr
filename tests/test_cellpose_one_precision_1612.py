@@ -61,10 +61,7 @@ def test_cellpose_kwargs_reads_the_setting(monkeypatch):
 def test_the_default_on_a_cpu_is_float32(monkeypatch):
     """Without a GPU the default weights are float32."""
     monkeypatch.setenv("SPACR_DEVICE", "cpu")
-    try:
-        kwargs = A.cellpose_kwargs()
-    except Exception:
-        pytest.skip("accelerator cannot be forced to cpu here")
+    kwargs = A.cellpose_kwargs()
     if not kwargs["gpu"]:
         assert kwargs["use_bfloat16"] is False
 

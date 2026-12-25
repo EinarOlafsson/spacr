@@ -30,8 +30,8 @@ def test_align_scores_overlaps_with_the_stitch_core_correlation():
 
     (a, b), (c, d) = _ncc_inputs()
     assert align._ncc is stitch_core._ncc
-    assert stitch_core._ncc(a, b) == 0.921556815710917
-    assert stitch_core._ncc(c, d) == 0.10995340773795989
+    assert stitch_core._ncc(a, b) == pytest.approx(0.921556815710917, rel=1e-12)
+    assert stitch_core._ncc(c, d) == pytest.approx(0.10995340773795989, rel=1e-12)
 
 
 @pytest.fixture

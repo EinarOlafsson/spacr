@@ -9,6 +9,10 @@ from tests import locale_cases
 
 ROOT = Path(__file__).resolve().parents[2]
 LANGUAGES = ("de", "es", "fr", "sv", "pt", "is", "zh_CN", "ko", "hi")
+#: Headings of the 2026-09-22 inventory whose review rows left the current
+#: review file on 2026-12-24: "Job queue" is translated by the built-in table
+#: of spacr.qt.i18n, "Validation problems" is no longer a heading.
+WITHDRAWN = {"Job queue", "Validation problems"}
 
 
 def _reviewed_headings_render_and_preserve_fold_names_case(qtbot, language):
@@ -28,8 +32,8 @@ def _reviewed_headings_render_and_preserve_fold_names_case(qtbot, language):
     retired = {row["source"] for row in archive["records"]
                if row["source"] in inventory["added"]}
     assert retired == {"Job details and log"}
-    assert set(records).isdisjoint(retired)
-    assert set(records) | retired == set(inventory["added"])
+    assert set(records).isdisjoint(retired | WITHDRAWN)
+    assert set(records) | retired | WITHDRAWN == set(inventory["added"])
     splitter = CollapsibleSplitter(Qt.Vertical)
     qtbot.addWidget(splitter)
     sections = {source: splitter.add_section(QWidget(), source)

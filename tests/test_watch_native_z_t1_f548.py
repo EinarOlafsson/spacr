@@ -113,8 +113,7 @@ def test_native_z_t1_matches_raw_volume_batch_and_measure(tmp_path, fake_model,
     watched, batch, rows = _inputs(tmp_path)
     source_hashes = {row['target']: hashlib.sha256(
         (watched / row['target']).read_bytes()).hexdigest() for row in rows}
-    mask = _mask(batch)
-    core.preprocess_generate_masks(mask)
+    core.preprocess_generate_masks(dict(_mask(batch), output_layout='v1'))
     measure = dict(MEASURE, anisotropy=2)
     measure_crop(dict(measure, src=str(batch / 'merged')))
     recipe = tmp_path / 'measure.json'

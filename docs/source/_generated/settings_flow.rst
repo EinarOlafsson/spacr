@@ -17606,7 +17606,7 @@ Read by ``preprocess_generate_masks``, ``_measure_crop_core``, ``_validate_unmix
 extra_nuclei
 ------------
 
-(str) - 'keep_all' keeps every nucleus of a cell that holds several, each as its own nucleus row linked to that cell, and the cell row gets nucleus_count, binucleate and nucleus_ids (its nucleus labels joined by ';'), so the cell table stays one row per physical cell. Measure already keeps every nucleus in the nucleus table; 'drop' adds no columns. The same option in OPS keeps the second nucleus the OPS pairing otherwise drops. Default 'drop'. Alpha.
+(str) - What happens to a cell with several nuclei, the rule OPS uses (ops_ph_extra_nuclei). 'drop_exclude': the cell keeps one nucleus row, the nucleus it overlaps most; the others get no row, and no nucleus counts as cytoplasm. 'merge': all nuclei of the cell are measured as one nucleus. Both add n_nuclei to the cell row. 'keep_all': every nucleus keeps its own row linked to the cell, and the cell row gets nucleus_count, binucleate and nucleus_ids. 'drop': every nucleus keeps its own row; no column is added. Default 'drop_exclude'; settings files saved before schema 1184 keep 'drop'. Alpha.
 
 | ``_assign_nuclei_to_cells`` **-- reads it**
 |     ``_nucleus_pairing_active`` **-- reads it**
@@ -17614,7 +17614,7 @@ extra_nuclei
 | ``_keeps_extra_nuclei`` **-- reads it**
 |     ``bool(...)  [UNRESOLVED]``
 | ``_measure_crop_queued``
-|     ``_measure_crop_core``
+|     ``_measure_crop_core`` **-- reads it**
 |         ``_nucleus_pairing_active`` **-- reads it**
 |             ``bool(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -17643,7 +17643,7 @@ extra_nuclei
 |     ``_nucleus_pairing_active`` **-- reads it**
 |         ``bool(...)  [UNRESOLVED]``
 
-Read by ``_assign_nuclei_to_cells``, ``_keeps_extra_nuclei``, ``_nucleus_pairing_active``, ``_ph_lists_fragments``, ``get_measure_crop_settings``.
+Read by ``_assign_nuclei_to_cells``, ``_keeps_extra_nuclei``, ``_measure_crop_core``, ``_nucleus_pairing_active``, ``_ph_lists_fragments``, ``get_measure_crop_settings``.
 
 .. _setting-flow-extra_seeds:
 
@@ -26897,7 +26897,7 @@ Read by ``_parallel_mask_plan``.
 mask_image_format
 -----------------
 
-(str) - Where Mask Generation keeps the fields Measure reads. 'ome-zarr' stores each field in fov.ome.zarr in the project folder: the acquired channels in their own dtype (no stack/ folder) and the masks of every stage as label images (no masks/ folder); no merged/\*.npy is written. 'npy' writes stack/\*.npy and merged/\*.npy in a v1 project; 'tiff' adds merged_tiff/<field>.tif and <field>_<object>_mask.tif. A v2 project keeps every field in images/fov.ome.zarr whatever the value: 'npy' and 'tiff' write no .npy there, and 'tiff' exports its TIFF copy from the store to reports/merged_tiff/. Timelapse frames go on a t axis, z slices on a z axis (projected when read). Older layouts (stack/, masks/, merged/\*.npy, images/<plate>.ome.zarr) still read. Default 'ome-zarr'. Alpha.
+(str) - Where Make Masks keeps the fields Measure reads. 'ome-zarr' stores each field and the masks of every stage in fov.ome.zarr and writes no .npy. 'npy' writes the older stack/ and merged/\*.npy folders in a v1 project; 'tiff' also writes merged TIFF copies. A v2 project always keeps fov.ome.zarr: 'tiff' exports its TIFF copy to reports/merged_tiff/. Older layouts still read. Default 'ome-zarr'. Alpha.
 
 | ``_in_its_own_era``
 |     ``_volume_replay_format`` **-- reads it**
@@ -48350,7 +48350,7 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -48359,6 +48359,8 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -48368,7 +48370,7 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48377,6 +48379,8 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48386,7 +48390,7 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48395,6 +48399,8 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48403,7 +48409,7 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_false_call_fit``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_qc_max_calls:
 
@@ -48418,7 +48424,7 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -48427,6 +48433,8 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -48436,7 +48444,7 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48445,6 +48453,8 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48454,7 +48464,7 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48463,6 +48473,8 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48471,7 +48483,7 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_false_call_fit``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_qc_model:
 
@@ -48486,7 +48498,7 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -48495,6 +48507,8 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -48504,7 +48518,7 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48513,6 +48527,8 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48522,7 +48538,7 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48531,6 +48547,8 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48539,7 +48557,7 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_false_call_fit``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_qc_seed:
 
@@ -48555,7 +48573,7 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -48564,6 +48582,8 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -48573,7 +48593,7 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48582,6 +48602,8 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48591,7 +48613,7 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -48600,6 +48622,8 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_false_call_phase``
+|                 ``_false_call_fit`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -48608,7 +48632,7 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_fit_bleed_model``, ``run_decode_qc``, ``ops_defaults``.
+Read by ``_false_call_fit``, ``_fit_bleed_model``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_qc_split:
 

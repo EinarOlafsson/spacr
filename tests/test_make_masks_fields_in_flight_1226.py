@@ -19,6 +19,7 @@ import pytest
 import spacr.object as objects
 from spacr import _fields_in_flight as fif
 from spacr import _gpu_governor as G
+from tests.conftest import MISSING_CHANNEL_AXIS
 from tests.test_cov_object_masks_sam import _settings, force_cpu  # noqa: F401
 from tests.test_masks_come_back_at_the_field_size import FIELD, _WorkingScaleModel
 
@@ -29,10 +30,10 @@ CALLS = []
 class _SlowFirstModel(_WorkingScaleModel):
     """Labels whose size follows the field's pixels; the first call is the slowest."""
 
-    def eval(self, x, **kwargs):
+    def eval(self, x, channel_axis=MISSING_CHANNEL_AXIS, **kwargs):
         CALLS.append(threading.current_thread() is threading.main_thread())
         time.sleep(0.2 if len(CALLS) == 1 else 0.01)
-        masks, flows, styles = super().eval(x, **kwargs)
+        masks, flows, styles = super().eval(x, channel_axis=channel_axis, **kwargs)
         for mask, image in zip(masks, x):
             mask[:, :int(round(float(np.mean(image)) * 10)) + 2] = 0
         return masks, flows, styles

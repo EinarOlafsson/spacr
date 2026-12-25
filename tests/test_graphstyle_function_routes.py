@@ -155,7 +155,7 @@ def test_inventory_functions_and_new_creators_use_a_shared_route_or_an_explicit_
     root = Path(__file__).resolve().parents[1]
     folder = root / 'reports/graphstyle/routes'
     raw = (folder / 'initial_plan.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '58aba19d929e122ee86d9b4809fce86755a46ef97a39eff068c4fd4298ce6277'
+    assert hashlib.sha256(raw).hexdigest() == '3388b2f10744daa73ca7ac64a43cd8493ae96bf28bb11e37d89571128eda87a5'
     plan = json.loads(raw)
     assert plan['schema'] == 1 and plan['source_spec'] == '4f14c247cf'
     inventory = (folder / 'inventory.csv').read_bytes()

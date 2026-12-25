@@ -97,17 +97,17 @@ def test_unreadable_pinned_checkpoint_cannot_claim_availability(pinned, monkeypa
     checkpoint = Path(settings['model_path'])
     checkpoint.write_bytes(payload)
     original = deepcopy(settings)
-    actual_open = Path.open
+    actual_open = open
     attempts = []
 
     def unreadable(path, *args, **kwargs):
-        if path == checkpoint:
-            attempts.append(path)
+        if not isinstance(path, int) and Path(path) == checkpoint:
+            attempts.append(Path(path))
             raise PermissionError('checkpoint became unreadable')
         return actual_open(path, *args, **kwargs)
 
     with monkeypatch.context() as scoped:
-        scoped.setattr(Path, 'open', unreadable)
+        scoped.setattr('builtins.open', unreadable)
         assert not validate._has_planned_model_pin(settings, 'model_path', ('classifier',))
 
     assert attempts == [checkpoint]

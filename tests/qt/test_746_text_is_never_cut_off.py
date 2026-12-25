@@ -26,8 +26,8 @@ from tests import locale_cases
 LONG_TIP = (
     "spaCR keeps logs and a folder per run in its home folder. Pruning "
     "deletes the oldest of them once a folder is over its size cap, and "
-    "never anything newer than the age you keep, the run in progress or a "
-    "log that is open. You see the list before anything is deleted.")
+    "never anything newer than the age set under Keep, the run in progress "
+    "or a log that is open. The list is shown before anything is deleted.")
 
 LANGUAGES = ("en", "de", "es", "fr", "hi", "is", "ko", "pt", "sv", "zh_CN")
 

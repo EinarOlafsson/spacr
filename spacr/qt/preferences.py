@@ -171,10 +171,20 @@ from PySide6.QtCore import QSettings, Qt
 from .night_themes import (DATA_ART_THEMES, DATA_ART_THEME_KEYS,
                            NIGHT_THEME_KEYS, is_night_theme, theme_for)
 from .prefs import _store_args
-from .button_roles import alive as _widget_is_alive
 from . import _after
 
 LOG = logging.getLogger(__name__)
+
+
+def _widget_is_alive(widget) -> bool:
+    """Whether the C++ object of ``widget`` still exists (:func:`spacr.qt.button_roles.alive`).
+
+    ``button_roles`` loads ``QtWidgets``, which importing the preferences
+    must not, so it is loaded at the first question.
+    """
+    from .button_roles import alive
+
+    return alive(widget)
 
 
 _ORG = "spacr"

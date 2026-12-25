@@ -1,5 +1,7 @@
 1240: a copy in a checked field is preferred over one placed at the well median shift; the OPS phase records are written atomically
 
+Lifecycle: new
+
 Source: the OPS review of 2026-12-25 (trains/t1630/OPS_REVIEW_20261225.md), items F11 and F10,
 left open by item 1239; asked by master as train 1630b for 1.6.0.2.
 

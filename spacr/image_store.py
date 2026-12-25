@@ -3422,11 +3422,12 @@ def _time_key(name: str) -> Tuple[Any, ...]:
 
 def _write_merged_series(writer: PlateWriter, names: Sequence[str],
                          stacks: Sequence[np.ndarray], layout: Mapping[str, Any]) -> str:
-    """Write an older project's merged time-lapse frames as one field with a t axis (item 0aj P3).
+    """Write merged time-lapse frames held as ``.npy`` as one field with a t axis (item 0aj P3).
 
     :param writer: the merged store's writer.
     :param names: the frames' field file names.
-    :param stacks: each merged frame ``(Y, X, planes)``, same shape and dtype.
+    :param stacks: each merged frame ``(Y, X, planes)``, or ``(Z, Y, X, planes)``
+        for a native time volume; same shape and dtype.
     :param layout: the store's plane layout.
     :returns: the field's store key.
     """
@@ -3442,7 +3443,9 @@ def _write_merged_series(writer: PlateWriter, names: Sequence[str],
               for role, dim in (layout.get("mask_dims") or {}).items()
               if int(dim) < stacks[0].shape[-1]}
     _plate, well, field = split_field_name(names[0])
-    return writer.write_field(well, field, image, labels, axes="tcyx", label_axes="tyx", record={
+    volume = stacks[0].ndim == 4
+    return writer.write_field(well, field, image, labels, axes="tczyx" if volume else "tcyx",
+                              label_axes="tzyx" if volume else "tyx", record={
         "frames": names, "dtype": stacks[0].dtype.str,
         "shape": [int(v) for v in stacks[0].shape], "image_dtype": image.dtype.str,
         "image_shape": [int(v) for v in image.shape], "plane_sha256": _plane_hashes(image),

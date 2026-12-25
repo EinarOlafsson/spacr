@@ -6710,12 +6710,15 @@ def _load_and_concatenate_arrays(
     reference_files = [name for name in reference_files if name not in rejected_quality]
     from .image_store import _merged_format
     image_format = _merged_format(src, image_format or 'npy')
-    to_store = (str(image_format or 'npy').strip().lower() == 'ome-zarr'
-                and _merged_store_plan(reference_files, series=stacks_in_store))
     first_npy = next((n for n in reference_files if n.endswith('.npy')), None)
-    if to_store and first_npy is not None and len(_stack_header(
-            os.path.join(reference_folder, first_npy))[0]) not in (
-                (3, 4) if stacks_in_store else (3,)):
+    reference_ndim = (len(_stack_header(os.path.join(reference_folder, first_npy))[0])
+                      if first_npy is not None else 3)
+    from .project_layout import Layout
+    npy_volumes = (not stacks_in_store and reference_ndim == 4 and Layout.of(src).is_v2)
+    to_store = (str(image_format or 'npy').strip().lower() == 'ome-zarr'
+                and _merged_store_plan(reference_files, series=stacks_in_store or npy_volumes))
+    if to_store and reference_ndim not in (
+            (3, 4) if stacks_in_store or npy_volumes else (3,)):
         from .qt.i18n import tr
         print(tr('fov.ome.zarr not written: the fields have time or depth axes, '
                  'which the plate store has no place for yet; the fields are '
@@ -6728,6 +6731,12 @@ def _load_and_concatenate_arrays(
     all_imgs = len(reference_files)
     time_ls = []
     layout_written = False
+    field_frames, held_frames = {}, {}
+    if to_store and npy_volumes:
+        from .image_store import split_field_name
+        for name in reference_files:
+            if name.endswith('.npy'):
+                field_frames.setdefault(split_field_name(name), []).append(name)
 
     reference_npy = next(
         (name for name in reference_files if name.endswith('.npy')), None)
@@ -6896,7 +6905,17 @@ def _load_and_concatenate_arrays(
                     stack = np.concatenate(stack_ls, axis=-1)
 
                 if stack.shape[-1] > concatenated_array.shape[-1]:
-                    if to_store:
+                    frames = field_frames.get(split_field_name(filename)) if field_frames else None
+                    if frames and len(frames) > 1:
+                        from .image_store import _write_merged_series
+                        held = held_frames.setdefault(frames[0], {})
+                        held[filename] = stack
+                        if len(held) == len(frames):
+                            _write_merged_series(store_writer, frames,
+                                                 [held[name] for name in frames],
+                                                 store_layout)
+                            del held_frames[frames[0]]
+                    elif to_store:
                         from .image_store import _write_merged_field
                         _write_merged_field(store_writer, filename, stack,
                                             store_layout,
@@ -6912,6 +6931,10 @@ def _load_and_concatenate_arrays(
         files_processed = idx+1
         files_to_process = all_imgs
         print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="Merging Arrays")
+
+    for held in held_frames.values():
+        from .image_store import _write_merged_series
+        _write_merged_series(store_writer, list(held), list(held.values()), store_layout)
 
     return
         

@@ -127,6 +127,7 @@ See Also:
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import html
 import json
@@ -2015,6 +2016,8 @@ def sha256_file(path: Any, chunk_size: int = 1 << 20) -> str:
     """
     p = Path(path)
     try:
+        if p.is_dir():
+            raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(p))
         return file_hash(p, "sha256", chunk_size)
     except FileNotFoundError:
         raise ModelUnreadable(f"no such model file: {p}") from None

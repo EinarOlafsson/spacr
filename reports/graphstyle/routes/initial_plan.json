@@ -21,7 +21,8 @@
   "retired": {
     "spacr.plot.spacrGraph.create_plot._generate_tabels": "The private create_plot helper was replaced by the shared condition presentation during G1; its original function identity is intentionally retired.",
     "spacr.plot.spacrGraph.create_plot._place_symbols": "The private create_plot helper was replaced by the shared condition presentation during G1; its original function identity is intentionally retired.",
-    "spacr.plot.spacrGraph.create_plot._get_positions": "The private create_plot helper was replaced by the shared condition presentation during G1; its original function identity is intentionally retired."
+    "spacr.plot.spacrGraph.create_plot._get_positions": "The private create_plot helper was replaced by the shared condition presentation during G1; its original function identity is intentionally retired.",
+    "spacr.plot._generate_mask_random_cmap": "The private duplicate was removed when the label colormap got one implementation; its callers use spacr.plot.generate_mask_random_cmap."
   },
   "non_plot": {
     "spacr._segmentation_backends._worker_read_pdf": {

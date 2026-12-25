@@ -1563,12 +1563,12 @@ class ModelZooPicker(QDialog):
         A newer call cancels the draw in progress. The table ends exactly as
         :meth:`_rebuild` leaves it.
         """
-        from PySide6.QtCore import QTimer
+        from .. import _after
 
         self._draw_generation += 1
         generation = self._draw_generation
         self._begin_rebuild(entries)
-        QTimer.singleShot(0, self, partial(self._draw_a_slice, generation, 0))
+        _after(0, self, partial(self._draw_a_slice, generation, 0))
 
     def _draw_a_slice(self, generation: int, first: int) -> None:
         """Draw rows from ``first`` until the slice budget is spent.
@@ -1584,8 +1584,9 @@ class ModelZooPicker(QDialog):
         """
         import time
 
-        from PySide6.QtCore import QTimer
         from shiboken6 import isValid
+
+        from .. import _after
 
         if generation != self._draw_generation:
             return
@@ -1600,7 +1601,7 @@ class ModelZooPicker(QDialog):
             if time.perf_counter() - started >= self._STEP_BUDGET_S:
                 break
         if row < rows:
-            QTimer.singleShot(0, self, partial(self._draw_a_slice, generation, row))
+            _after(0, self, partial(self._draw_a_slice, generation, row))
         else:
             self._end_rebuild()
 

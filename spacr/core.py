@@ -3094,7 +3094,8 @@ def _watch_image_format(field_dir, settings):
     for a run that asks for it by name (``mask_image_format='npy'``, which
     older watch projects carry) and for the field kinds whose staging is
     still built on ``stack/`` and ``masks/`` working folders: native Z/T
-    volumes, time-lapse and Z-stack fields.
+    volumes, time-lapse and Z-stack fields. The staging folder of such a
+    field is a ``v1`` project, because a ``v2`` project holds no ``.npy``.
 
     :param field_dir: the field's staging folder.
     :param settings: the watch run settings.
@@ -3134,6 +3135,8 @@ def _watch_analyse_field(field_dir, settings):
     run.update(src=field_dir, consolidate=False, dry_run=False, test_mode=False)
     image_format = _watch_image_format(field_dir, settings)
     run.update(mask_image_format=image_format)
+    if image_format != 'ome-zarr':
+        run['output_layout'] = 'v1'
     if _watch_truthy(run.get('t_stack', False)):
         run.update(keep_intermediate=True, delete_intermediate=False)
     preprocess_generate_masks(run)

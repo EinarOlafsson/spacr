@@ -62,7 +62,7 @@ def test_keyboard_selectors_show_node_and_connection_details_without_resizing(qt
     bounds = {key: node.sceneBoundingRect() for key, node in dialog.view.nodes.items()}
     dialog.module_picker.setCurrentIndex(dialog.module_picker.findData('measure'))
     assert 'Measure' in dialog.details.toPlainText()
-    assert 'measurements/measurements.db' in dialog.details.toPlainText()
+    assert 'measurements/spacr.duckdb' in dialog.details.toPlainText()
     number = next(i for i, e in enumerate(dialog.view.edges)
                   if e.edge['from'] == 'ops' and e.edge['to'] == 'regression')
     dialog.edge_picker.setCurrentIndex(dialog.edge_picker.findData(number))
