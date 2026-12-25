@@ -155,6 +155,7 @@ Contents
    host_pathogen
    plaque_assay
    python_api
+   command_line
    anndata_export
    settings_flow
    model_zoo

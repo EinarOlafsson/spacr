@@ -1,0 +1,26 @@
+================================================================================
+API REFERENCE, HELP INDEX AND COMMAND-LINE PAGE SINCE 1.6.0.0 (ITEM 1235, TRAIN 1619)
+================================================================================
+Lifecycle: new
+Status:    DONE 2026-12-24 on train 1619.
+Requested: 2026-12-24 (Einar). Bring the docs and API reference up to date for
+           everything added since the v1.6.0.0 tag.
+
+FINDINGS
+  - The Sphinx API reference is built by AutoAPI from the docstrings, so a
+    symbol is in the reference when it has a docstring. A scan of every public
+    class and function added since v1.6.0.0 (141 across spacr/project_layout.py,
+    _fields_in_flight.py, cpg_cropped.py, ops_decode.py, store_seal.py,
+    run_journal.py, qt/bridge.py, cpg_full.py, accelerator.py and others) found
+    none without a docstring.
+  - Setting tooltips for pipeline_style, batch_fields and mask_inference_precision
+    were already rewritten in spacr/settings.py.
+  - The Help search index (spacr/qt/help_api_index.py) was stale against the new
+    symbols; regenerated with tools/build_help_search_index.py after
+    tools/build_documentation_i18n.py --sources-only wrote the English API
+    manifest (16060 symbols).
+  - No page listed the command-line commands. Added docs/source/command_line.rst
+    (spacr store, spacr ops, spacr crops, spacr relocate-record), linked from
+    docs/source/index.rst. Option text is taken from the argparse help.
+
+NO PRODUCTION OUTPUT CHANGES. Translations and tutorials untouched.
