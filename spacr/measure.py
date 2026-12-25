@@ -18920,6 +18920,7 @@ def measure_crop(settings):
                 deferred = _DeferredOverloadRetries()
                 index_to_file = dict(enumerate(files))
                 reported_files = set()
+                left_out_files = []
                 verdict_lock = threading.Lock()
                 writer = None
                 writer_started = False
@@ -18961,6 +18962,7 @@ def measure_crop(settings):
 
                         with verdict_lock:
                             reported_files.add(item)
+                            left_out_files.append(item)
                         note_left_out(left_out, say=lambda line: None, run=journal)
                     elif isinstance(result[2], int) and result[2] == 0:
                         detail = (result[4] if len(result) > 4 else "") or (
@@ -19221,6 +19223,11 @@ def measure_crop(settings):
                         _emit_profiles(settings, db_path)
                     if _measurement_export_backend(settings):
                         _copy_to_measurement_backend(db_path, settings)
+                missing = _missing_fields_message(ledger, left_out_files, len(files))
+                if missing:
+                    print(missing)
+                    run.log.warning(missing)
+                else:
                     print("Successfully completed run")
 
             run.register_outputs(settings=settings, roots=source_folders)
@@ -19230,6 +19237,27 @@ def measure_crop(settings):
 _STEPS_NOT_ON_THE_STORE = (
     ('feature_qc_drop', 'dropping the flagged feature columns'),
 )
+
+
+def _missing_fields_message(ledger, left_out, n_fields):
+    """The last line of a run with fields that have no measurements, or ''.
+
+    :param ledger: the run's :class:`spacr.errors.RunLedger`.
+    :param left_out: the fields left out for a damaged or unreadable file.
+    :param n_fields: the fields the run was to measure.
+    :returns: every missing field by name, or an empty text when none is.
+    """
+    failed = sorted({str(failure.item) for failure in ledger.failures})
+    left_out = sorted({str(name) for name in left_out})
+    if not failed and not left_out:
+        return ''
+    lines = [f'Measure finished with missing fields: {len(failed) + len(left_out)} of '
+             f'{n_fields} field(s) have no measurements.']
+    if failed:
+        lines.append(f'  failed ({len(failed)}): ' + ', '.join(failed))
+    if left_out:
+        lines.append(f'  left out, unreadable file ({len(left_out)}): ' + ', '.join(left_out))
+    return '\n'.join(lines)
 
 
 def _report_steps_not_on_the_store(settings, db_path):

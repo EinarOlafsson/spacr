@@ -295,6 +295,23 @@ def test_keep_all_nuclei_measures_the_field(tmp_path):
     assert len(cells) == 4 and cells["nucleus_count"].tolist() == [1] * 4
 
 
+def test_the_last_line_of_a_run_names_every_field_without_measurements(tmp_path, capsys):
+    """A run with an unreadable field still said "Successfully completed run"."""
+    from spacr.measure import measure_crop
+
+    merged = _npy_project(tmp_path, [f"plate1_A01_{n}" for n in (1, 2, 3, 4)])
+    (merged / "plate1_A01_3.npy").write_bytes(
+        (merged / "plate1_A01_3.npy").read_bytes()[:5000])
+    np.save(merged / "plate1_A01_4.npy", np.zeros((120, 120, 3), np.int32))
+    measure_crop(_npy_settings(tmp_path))
+    out = capsys.readouterr().out
+    assert "Successfully completed run" not in out
+    assert "2 of 4 field(s) have no measurements" in out
+    assert "failed (1): plate1_A01_4.npy" in out
+    assert "left out, unreadable file (1): plate1_A01_3.npy" in out
+    assert _cells(tmp_path)["file_name"].nunique() == 2
+
+
 def test_a_resume_keeps_one_rescaling_factor_per_plate(tmp_path):
     """A brighter field added before the resume changed the factor of the new field only."""
     from spacr.measure import measure_crop

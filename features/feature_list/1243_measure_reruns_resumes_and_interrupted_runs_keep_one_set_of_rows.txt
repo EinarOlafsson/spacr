@@ -36,8 +36,15 @@ What changed.
 - The exclusion guard of a resume reads the store.
 - The cell table may hold nucleus_count and nucleus_ids: with extra_nuclei='keep_all',
   nucleus_fragment_merge='rule' or another pairing option every field was refused at the write.
+- A pathogen over two or more cells, when merge_edge_pathogen_cells is off or its label is in
+  separate pieces, no longer refuses the whole field. It keeps all its pixels and one row, with the
+  cell_id of the cell it overlaps most, as organelles do; the log gives the count per field. Nuclei
+  have followed that rule since 1.6.0.0 (2c5995b87b); 1.5.1.7 and earlier lost the field.
+- The last line of a run names every field without measurements, failed or left out for an
+  unreadable file. With a left-out field the run said "Successfully completed run".
 
-Not changed: OPS output, formulas, English user text.
+Not changed: formulas, tooltips and docstrings of the public API. OPS measures through the same
+morphology function: a field with a pathogen over several cells is kept there too, where it raised.
 
 Left open: streamed time-lapse crops carry the same crop_key and object_key at every timepoint
 (crop_store.record_measure_field_crops writes no timepoint), so a lookup by key can return another
