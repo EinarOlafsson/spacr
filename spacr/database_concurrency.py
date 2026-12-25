@@ -77,7 +77,7 @@ def _capture_write_operation(name, arguments, keywords=None):
     if operations is None:
         return False
     if name not in {'merge', 'append', 'rescale', 'confluency', 'image', 'simulation',
-                    'crops'}:
+                    'crops', 'joined'}:
         raise ValueError('Unsupported queued database operation')
     if name in {'merge', 'append'} and arguments[-1] is not None:
         raise ValueError('An atomic SQLite packet cannot contain external-store writes')

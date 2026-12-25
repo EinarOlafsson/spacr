@@ -16724,7 +16724,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                 pairing_record = ({} if _nucleus_pairing_active(pairing)
                                   else None)
                 (nucleus_mask, cell_mask, shared_nuclei, shared_cells,
-                 _merged) = _assign_nuclei_to_cells(
+                 joined) = _assign_nuclei_to_cells(
                     nucleus_mask, cell_mask,
                     options=pairing if pairing_record is not None else None,
                     dna=(_pairing_stain(data, settings)
@@ -16733,6 +16733,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                                 if pairing_record is not None else None),
                     record=pairing_record,
                     spanning=settings.get('spanning_merge'))
+                _note_joined_cells(source_folder, file_name, joined)
                 shared_labels = {'nucleus': shared_nuclei, 'cell': shared_cells}
                 if pairing_record is not None:
                     shared_labels['pairing'] = pairing_record
@@ -17311,6 +17312,37 @@ def _measure_crop_queued(index, time_ls, file, settings, psf_plan=None,
     return (*result, ticket)
 
 
+#: ``{measurements.db path: {field: cells joined into another}}`` of the runs
+#: in progress (:func:`_note_joined_cells`).
+_JOINED_CELLS = defaultdict(dict)
+
+
+def _note_joined_cells(source_folder, file_name, joined):
+    """Count the cells of one field that a shared nucleus joined into another.
+
+    A worker sends the count with the field's rows, so the parent process
+    counts each committed field once.
+
+    :param source_folder: the run folder holding ``measurements/``.
+    :param file_name: the field's stem.
+    :param joined: the cell labels merged into another label.
+    """
+    from .database_concurrency import _capture_write_operation
+
+    if not _capture_write_operation('joined', (source_folder, file_name, int(joined))):
+        from .ports import measurements_db_path
+
+        path = os.path.abspath(measurements_db_path(source_folder))
+        _JOINED_CELLS[path][file_name] = int(joined)
+
+
+def _joins_cells(settings):
+    """Whether this run joins cells that share a nucleus (``spanning_merge`` ``'merge'``)."""
+    return (settings.get('cell_mask_dim') is not None
+            and settings.get('nucleus_mask_dim') is not None
+            and _spanning_mode(settings.get('spanning_merge')) == 'merge')
+
+
 #: The run id and time-lapse flag of each Measure run in progress, by the
 #: absolute ``measurements.db`` path its packets name.
 _MEASURE_RUNS = {}
@@ -17345,6 +17377,7 @@ def _commit_measure_packet(db_path, packet, *, run_id=None, timelapse=None):
         'rescale': _write_intensity_rescale_record,
         'confluency': _write_confluency_record,
         'image': _write_image_record,
+        'joined': _note_joined_cells,
     }
 
     def dispatch(operation):
@@ -18709,6 +18742,12 @@ def measure_crop(settings):
                     settings, src_fldr, explicit_keys=explicit_mask_keys)
                 settings = get_measure_crop_settings(settings)
                 settings = measure_test_mode(settings)
+                joins_cells = _joins_cells(settings)
+                if joins_cells:
+                    message = ('Cells that share a nucleus are joined (rule of versions up to '
+                               '1.5.1.7). Set spanning_merge to best_parent to keep them apart.')
+                    print(message)
+                    run.log.warning(message)
                 if settings.get('confluency'):
                     _resolve_confluency_source(settings)
                 if settings.get('wound_closure'):
@@ -19033,6 +19072,7 @@ def measure_crop(settings):
                     measure_run_id = _uuid.uuid4().hex
                     _MEASURE_RUNS[os.path.abspath(db_path)] = (
                         measure_run_id, bool(settings.get('timelapse')))
+                    _JOINED_CELLS.pop(os.path.abspath(db_path), None)
                     writer = _DatabaseWriteQueue(
                         os.path.join(os.path.dirname(db_path), '.write_queue'),
                         lambda packet: _commit_measure_packet(db_path, packet),
@@ -19224,6 +19264,12 @@ def measure_crop(settings):
                         _emit_profiles(settings, db_path)
                     if _measurement_export_backend(settings):
                         _copy_to_measurement_backend(db_path, settings)
+                if joins_cells:
+                    joined = _JOINED_CELLS.pop(os.path.abspath(db_path), {})
+                    message = (f'Cells joined into a neighbour by a shared nucleus: '
+                               f'{sum(joined.values())} in {len(joined)} field(s).')
+                    print(message)
+                    run.log.warning(message)
                 outcome = _field_outcome_lines(
                     ledger.failures, left_out_files, excluded_here,
                     *_fields_without_objects(db_path, settings, files))

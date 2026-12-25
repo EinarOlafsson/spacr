@@ -371,14 +371,15 @@ def test_settings_are_registered_with_best_parent_as_default():
 
 
 @pytest.mark.parametrize("version, ops, measure", [
-    (0, "best_parent", "merge"), (931, "best_parent", "merge"),
+    (0, "best_parent", "best_parent"), (931, "best_parent", "merge"),
     (958, "best_parent", "merge"), (959, "merge", "merge"),
     (965, "merge", "merge"), (968, "merge", "merge"), (975, "merge", "merge"),
     (976, None, None),
 ])
 def test_files_replay_what_they_ran(version, ops, measure):
     """Schema 976: OPS files below 959 (the frozen A1 era) get 'best_parent',
-    959 to 975 'merge'; Measure files below 976 always get 'merge'."""
+    959 to 975 'merge'; Measure files stamped below 976 get 'merge', and a file
+    without a stamp (0) keeps the cells apart (item 1243)."""
     from spacr.ops_settings import OPS_DEFAULTS
     from spacr.settings import (DEFAULT_CHANGES, SETTINGS_SCHEMA_VERSION,
                                 _fold_older_defaults)

@@ -82,7 +82,7 @@ def _speck_field(strips, rows, specks, far):
     return d
 
 
-def _measure_planes(root, fields):
+def _measure_planes(root, fields, **over):
     """``{field: ([(cell_id, area) per nucleus], cell labels)}`` of a Measure run."""
     from spacr.measure import measure_crop
     from spacr.settings import get_measure_crop_settings
@@ -99,6 +99,7 @@ def _measure_planes(root, fields):
              verbose=False, n_jobs=1, homogeneity=False, radial_dist=False,
              calculate_correlation=False, zernike=False, distance_gaussian_sigma=0,
              merge_edge_pathogen_cells=True)
+    s.update(over)
     measure_crop(s)
     db = str(root / "measurements" / "measurements.db")
     nuclei = read_table(db, table="nucleus", report=None)
@@ -128,3 +129,88 @@ def test_specks_of_a_nucleus_label_do_not_lose_the_field(tmp_path):
     got = _measure_planes(tmp_path, fields)
     named = dict(zip(fields, SPECKS))
     assert {named[k]: v for k, v in got.items()} == {named[k]: v for k, v in want.items()}
+
+
+#: Settings as 1.5.1.7 saved them: no stamp and no spanning_merge.
+OLD_CSV = ("Key,Value\nchannels,\"[0, 1]\"\ncell_mask_dim,2\nnucleus_mask_dim,3\n"
+           "merge_edge_pathogen_cells,True\n")
+
+
+def _cli(path, *overrides):
+    from spacr import cli
+
+    return cli.resolve_settings(cli.MODULES["measure"], str(path), overrides)
+
+
+def _gui(path):
+    from types import SimpleNamespace
+
+    from spacr.qt.screens.app_screen import AppScreen
+    from spacr.settings import get_measure_crop_settings
+
+    form = SimpleNamespace(collect=lambda: get_measure_crop_settings({}))
+    return AppScreen._in_its_own_era(
+        SimpleNamespace(_settings_model=form), AppScreen._load_settings_csv(str(path)))
+
+
+def _python(path):
+    from spacr.cli import load_settings_file
+    from spacr.settings import get_measure_crop_settings
+
+    return get_measure_crop_settings(load_settings_file(str(path)))
+
+
+@pytest.mark.parametrize("read", [_cli, _gui, _python])
+def test_a_file_without_a_stamp_keeps_cells_apart_unless_it_says_merge(tmp_path, caplog, read):
+    path = tmp_path / "settings.csv"
+    path.write_text(OLD_CSV)
+    assert read(path)["spanning_merge"] == "best_parent"
+    said = [r for r in caplog.messages if "are kept apart" in r]
+    assert len(said) == (0 if read is _python else 1)
+    path.write_text(OLD_CSV + "spanning_merge,merge\n")
+    assert read(path)["spanning_merge"] == "merge"
+
+
+@pytest.mark.parametrize("read", [_cli, _gui])
+def test_a_stamp_before_976_is_refused_or_joins_as_it_ran(tmp_path, read):
+    path = tmp_path / "settings.csv"
+    path.write_text(OLD_CSV + "spacr_settings_version,975\n")
+    with pytest.raises(Exception, match="spanning_merge"):
+        read(path)
+    path.write_text(OLD_CSV + "spacr_settings_version,975\nops_replay_old_settings,True\n")
+    assert read(path)["spanning_merge"] == "merge"
+
+
+def test_an_ops_file_without_a_stamp_keeps_cells_apart():
+    from spacr.settings import _fold_older_defaults
+
+    settings = {}
+    _fold_older_defaults(settings, 0, known={"ops_ph_spanning_merge"})
+    assert settings["ops_ph_spanning_merge"] == "best_parent"
+
+
+@pytest.mark.parametrize("case, joined", [
+    ("stamp before 976", 1), ("no stamp", None), ("new file", None),
+    ("merge without a shared nucleus", 0)])
+def test_a_run_says_whether_it_joins_cells_and_how_many(tmp_path, capfd, case, joined):
+    """One nucleus over two cells, measured with the value each settings file gives."""
+    from spacr.settings import SETTINGS_SCHEMA_VERSION
+
+    stamp = {"stamp before 976": "spacr_settings_version,975\nops_replay_old_settings,True\n",
+             "new file": f"spacr_settings_version,{SETTINGS_SCHEMA_VERSION}\n",
+             "merge without a shared nucleus": "spanning_merge,merge\n"}.get(case, "")
+    path = tmp_path / "settings.csv"
+    path.write_text(OLD_CSV + stamp)
+    mode = _cli(path)["spanning_merge"]
+    strips = [(1, 30)] if joined == 0 else [(1, 20), (2, 14)]
+    got = _measure_planes(tmp_path, {"plate1_A01_1": _speck_field(strips, 20, [], (2,) * (joined == 0))},
+                          spanning_merge=mode)
+    out = "".join(capfd.readouterr())
+    assert mode == ("best_parent" if joined is None else "merge")
+    assert ("Cells that share a nucleus are joined (rule of versions up to 1.5.1.7). "
+            "Set spanning_merge to best_parent to keep them apart." in out) is (joined is not None)
+    line = "Cells joined into a neighbour by a shared nucleus: "
+    assert (line in out) is (joined is not None)
+    if joined is not None:
+        assert f"{line}{joined} in 1 field(s)." in out
+    assert got["plate1_A01_1"][1] == ([1] if joined else [1, 2])

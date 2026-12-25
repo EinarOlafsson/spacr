@@ -45,6 +45,11 @@ What changed.
 - The end of a run counts and names, apart, the fields that failed (with the reason), were left out
   for a damaged file, were left out by the image-quality policy, or were measured and have no object
   of the main class. With a failed or damaged field it no longer says "Successfully completed run".
+- A run that joins cells sharing a nucleus (spanning_merge 'merge') says so at the start and gives
+  the number of joined cells at the end, 0 included. A settings file without a stamp that does not
+  set spanning_merge now takes 'best_parent', with a log line; it took 'merge' (row 976). The rule
+  for every other setting of an unstamped file is unchanged. The OPS setting already took
+  'best_parent' there; OPS runs with 'merge' give no notice or count yet.
 
 Not changed: formulas, tooltips and docstrings of the public API. OPS measures through the same
 morphology function: a field with a pathogen over several cells is kept there too, where it raised.
