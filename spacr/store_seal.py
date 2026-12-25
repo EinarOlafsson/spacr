@@ -98,6 +98,23 @@ def is_sealed(project: Any) -> bool:
         conn.close()
 
 
+def _was_sealed(root: str) -> bool:
+    """True when the store was sealed before and not unsealed with :func:`_unseal_for_good`.
+
+    Sealing makes :data:`SEALED_FILES`; a write that unseals tables empties
+    it and leaves it, so a run knows at its end to seal the store again.
+    """
+    from . import store
+
+    conn = store._connect(os.path.join(root, store.CATALOG), read_only=True)
+    try:
+        return bool(conn.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_name = ?",
+            [SEALED_FILES]).fetchone()[0])
+    finally:
+        conn.close()
+
+
 _SEALED_DDL = (f"CREATE TABLE IF NOT EXISTS {SEALED_FILES} (part INTEGER, "
                "schema_b64 VARCHAR, record VARCHAR)")
 

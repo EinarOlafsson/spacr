@@ -3,7 +3,7 @@
 Maintainer rule (layout v2): a project holds only images/, measurements/,
 settings/, logs/, reports/ and cache/, and cache/ is gone after a successful
 run. OPS writes v2 fully; its run is checked end to end in
-test_project_layout_v2_ops.py (six folders, cache/ removed, store sealed).
+test_project_layout_v2_ops.py (six folders, cache/ removed).
 
 The classic modules (mask, measure, crops and the others) still write v1
 folders at the project root. Each such root folder name is listed per source

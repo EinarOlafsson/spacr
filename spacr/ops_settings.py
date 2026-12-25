@@ -235,6 +235,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_runs": 0,
     "ops_mitotic_model": None,
     "ops_merged_root": None,
+    "ops_seal_store": False,
     "ops_merged_flatfield": True,
     "ops_merged_dtype": 'uint16',
     "ops_merged_save_sbs": False,
@@ -1011,6 +1012,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_runs": int,
     "ops_mitotic_model": (str, type(None)),
     "ops_merged_root": (str, type(None)),
+    "ops_seal_store": bool,
     "ops_merged_flatfield": bool,
     "ops_merged_dtype": str,
     "ops_merged_save_sbs": bool,
@@ -1831,7 +1833,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_flatfield_bootstrap_seed", "ops_flatfield_min_bin_cells",
     ],
     "Merged images & tables": [
-        "ops_merged_root", "ops_merged_flatfield", "ops_merged_dtype",
+        "ops_merged_root", "ops_seal_store", "ops_merged_flatfield", "ops_merged_dtype",
         "ops_merged_save_sbs",
         "ops_tables_integer_keys", "ops_tables_layout", "ops_storage",
         "ops_store_row_copy",
@@ -4251,6 +4253,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "ops_mitotic_rule, as a mapping or JSON text such as "
         "{\"texture\": 2.0}; a term not listed uses its built-in value "
         "(texture 2, cv -1, solidity -0.5, halo 2). Default None. Alpha.",
+    "ops_seal_store":
+        "(bool) - Store the measurement tables of a finished run inside "
+        "measurements/spacr.duckdb, one file, instead of as Parquet parts. A "
+        "project that is sealed already is sealed again at the end of every "
+        "run, also with this off; spacr store unseal ends that. Default "
+        "False. Alpha.",
     "ops_merged_root":
         "(str or None) - Folder the ph_merged phase writes merged/ (one "
         "compressed array file per phenotype field: channels, nucleus, cell "

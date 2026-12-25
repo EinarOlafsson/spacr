@@ -455,18 +455,29 @@ def requested(settings: Any, default: Optional[str] = None) -> str:
 KEEP_CACHE_SETTING = "keep_cache"
 
 
-def _seal(layout: "Layout") -> None:
-    """Seal the store of a ``v2`` project into ``spacr.duckdb``, when it has one."""
-    if os.path.isfile(os.path.join(layout.measurements(), "spacr.duckdb")):
-        from .store_seal import seal
+#: The setting that seals the store of a finished run (:mod:`spacr.store_seal`).
+SEAL_SETTING = "ops_seal_store"
 
-        seal(layout.measurements())
+
+def _seal(layout: "Layout", settings: Any = None) -> None:
+    """Seal the store of a ``v2`` project into ``spacr.duckdb`` when it is asked for.
+
+    :data:`SEAL_SETTING` asks for it, and so does a store that was sealed
+    before: a run unseals such a store to write and leaves it as it found it.
+    """
+    from .store_seal import _was_sealed, seal
+
+    flag = settings.get(SEAL_SETTING) if hasattr(settings, "get") else None
+    root = layout.measurements()
+    if os.path.isfile(os.path.join(root, "spacr.duckdb")) and (flag or _was_sealed(root)):
+        seal(root)
 
 
 def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
-    """End a successful ``v2`` run: seal its store and remove ``cache/``.
+    """End a successful ``v2`` run: remove ``cache/`` and seal its store when asked.
 
-    The measurement tables are sealed into ``spacr.duckdb``
+    With :data:`SEAL_SETTING` true, or in a store that was sealed before, the
+    measurement tables are sealed into ``spacr.duckdb``
     (:func:`spacr.store_seal.seal`).
 
     Called only when a run ends without error, so a failed run keeps its
@@ -482,7 +493,7 @@ def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
 
     layout = Layout.of(project)
     if layout.is_v2:
-        _seal(layout)
+        _seal(layout, settings)
     folder = os.path.join(layout.project, CACHE)
     flag = (settings or {}).get(KEEP_CACHE_SETTING) if hasattr(settings or {}, "get") else None
     if not layout.is_v2 or bool(flag) or not os.path.isdir(folder):
@@ -1692,6 +1703,10 @@ def reorganize(project: Any, *, dry_run: bool = True,
         while parent != root and os.path.isdir(parent) and not any(_files(parent)):
             _prune(parent, root)
             parent = os.path.dirname(parent)
+    if _has_catalog(root):
+        from .store_seal import unseal
+
+        unseal(os.path.join(root, MEASUREMENTS))
     patched = _rewrite_path_columns(root, _path_rewrites(root, moving, aliases=aliases))
     moved_records = [(plan.get(path, path),) + tuple(rest) for path, *rest in records
                      if path in intact]

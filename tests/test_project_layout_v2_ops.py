@@ -81,8 +81,7 @@ def test_v1_and_v2_runs_differ_only_in_paths(tmp_path, models):
     runs = (_run(tmp_path / "v1", "v1"), _run(tmp_path / "v2", "v2"))
     from spacr.store_seal import is_sealed
 
-    assert is_sealed(str(runs[1] / "measurements"))
-    assert not is_sealed(str(runs[0] / "measurements"))
+    assert not any(is_sealed(str(run / "measurements")) for run in runs)
     _images_under_images(runs)
     _store_tables_identical(runs)
     _run_folder_tables_identical(runs)
@@ -188,7 +187,7 @@ def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
     done = reorganize(old, dry_run=False)
     from spacr.store_seal import is_sealed
 
-    assert is_sealed(str(old / "measurements"))
+    assert not is_sealed(str(old / "measurements"))
     assert done["moved"] > 0 and done["patched"]
     assert Layout.of(old).version == "v2"
     assert _file_md5s(old / "images" / "fov.ome.zarr") == images_before
