@@ -596,7 +596,8 @@ class AnnotationSetModel:
         :param size: rows to return.
         """
         if self.crop_set:
-            rows = self.source.rows()[int(offset):int(offset) + int(size)]
+            stop = None if int(size) < 0 else int(offset) + int(size)
+            rows = self.source.rows()[int(offset):stop]
             return [(str(r["crop_key"]), None if r.get("annotate") is None else int(r["annotate"]))
                     for r in rows]
         from .qt.annotate_engine import fetch_page

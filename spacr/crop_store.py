@@ -3687,6 +3687,28 @@ def _cleared_columns(before: Sequence[Mapping[str, Any]], edited, wells) -> Tupl
     return tuple(sorted(held - kept))
 
 
+def _crop_sets_locked(write):
+    """Run a crop-set write alone: it reads every set, changes some rows and replaces the wells.
+
+    Two windows (or a window and a generator) that did this at the same time would each write
+    back the rows they had read, and the second would undo the labels of the first.
+    """
+    import functools
+
+    @functools.wraps(write)
+    def locked(project, *args, **kwargs):
+        """``write`` while holding the crop-set lock file of the project."""
+        from . import store
+
+        folder = _index_folder(project, write=True)
+        if not folder.is_dir():
+            return write(project, *args, **kwargs)
+        with store._register_lock(str(folder), name=".spacr-crop-sets.lock"):
+            return write(project, *args, **kwargs)
+
+    return locked
+
+
 LEGACY_DATABASE_MESSAGE = (
     "This project keeps its measurements in the old measurements.db. Convert it to the spaCR store "
     "first (spacr.store.migrate_sqlite <db>, or `spacr migrate <project>` in spaCR 1.6), then "
@@ -3722,6 +3744,7 @@ def legacy_database_problem(project: Any) -> Optional[str]:
     return LEGACY_DATABASE_MESSAGE if held else None
 
 
+@_crop_sets_locked
 def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], geometry: Any, *,
                    pooled: bool = False) -> List[Dict[str, Any]]:
     """Save a crop set in the project's ``crop_sets`` table (item 1076); it replaces ``png_list_N``.
@@ -3770,6 +3793,7 @@ def write_crop_set(project: Any, name: str, rows: Sequence[Mapping[str, Any]], g
     return rows
 
 
+@_crop_sets_locked
 def annotate_crop_set(project: Any, name: str, annotations: Mapping[str, Any], column: str = "annotate") -> int:
     """Write the ``annotate`` value (or ``annotate_verdict``) of some objects of a crop set; pixels are never touched.
 
