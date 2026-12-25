@@ -16049,7 +16049,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         target = _ph_output_table("cells", plate, tag)
         kept = cells[["well", "site", "label", "object_id", "mapped_guide",
                       "sgRNA", "gene", "mitotic",
-                      *[c for c in (*_PH_OWNER_PROVENANCE, "rescue_biased")
+                      *[c for c in (*_PH_OWNER_PROVENANCE, "rescue_biased",
+                                  "rescue_degenerate")
                         if c in cells.columns], "call_source"]].copy()
         kept.insert(0, "plate", plate)
         kept["mitotic"] = kept["mitotic"].astype(bool)
@@ -19502,9 +19503,9 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
     :param settings: the OPS settings; None is returned when the readers do
         not read the cross-field ownership table
         (:func:`_ph_uses_cross_field_table`).
-    :param unclipped: also return the boolean ``rescue_unclipped`` (False
-        where the table lacks it), which :func:`spacr.ops_tvn.rescue_biased`
-        reads (item 1181).
+    :param unclipped: also return the booleans ``rescue_unclipped``, which
+        :func:`spacr.ops_tvn.rescue_biased` reads (item 1181), and
+        ``rescue_degenerate`` (item 1253); False where the table lacks them.
     :returns: ``well``, ``site``, ``label`` and :data:`_PH_OWNER_PROVENANCE`
         (null where the table lacks a column) in the dtypes of
         :func:`_ph_owner_provenance_fields`, one row per copy; None when no
@@ -19523,7 +19524,7 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
         names = set(pq.ParquetFile(path).schema_arrow.names)
         frame = pd.read_parquet(path, columns=["site", "label", *[
             c for c in (*_PH_OWNER_PROVENANCE, *(
-                ("rescue_unclipped",) if unclipped else ()))
+                ("rescue_unclipped", "rescue_degenerate") if unclipped else ()))
             if c in names]])
         frame.insert(0, "well", well)
         parts.append(frame)
@@ -19547,10 +19548,9 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
     out["rescue_clipped_fraction"] = pd.to_numeric(
         frame["rescue_clipped_fraction"] if "rescue_clipped_fraction" in frame
         else absent, errors="coerce").to_numpy(np.float32)
-    if unclipped:
-        out["rescue_unclipped"] = (
-            frame["rescue_unclipped"].fillna(False).astype(bool).to_numpy()
-            if "rescue_unclipped" in frame else np.zeros(len(frame), bool))
+    for name in ("rescue_unclipped", "rescue_degenerate") if unclipped else ():
+        out[name] = (frame[name].astype("boolean").fillna(False).to_numpy(bool)
+                     if name in frame else np.zeros(len(frame), bool))
     return out
 
 
@@ -19564,14 +19564,15 @@ def _ph_with_owner_provenance(cells, destination: str,
     is returned unchanged when there is no ownership table to read
     (:func:`_ph_owner_provenance`); a copy the table does not list gets
     nulls. With ``flag_bias`` (the aggregate phase, item 1181) the cells
-    also get ``rescue_unclipped`` and ``rescue_biased``
-    (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``).
+    also get ``rescue_unclipped``, ``rescue_biased``
+    (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``) and
+    ``rescue_degenerate`` (:data:`_PH_RESCUE_SHAPE`).
     """
     provenance = _ph_owner_provenance(destination, wells, settings,
                                       unclipped=flag_bias)
     if provenance is None or cells is None:
         return cells
-    extra = ("rescue_unclipped", "rescue_biased") if flag_bias else ()
+    extra = ("rescue_unclipped", "rescue_biased", "rescue_degenerate") if flag_bias else ()
     cells = cells.drop(columns=[c for c in (*_PH_OWNER_PROVENANCE, *extra)
                                 if c in cells.columns])
     keys = cells[["well", "site", "label"]].astype(
@@ -19588,6 +19589,8 @@ def _ph_with_owner_provenance(cells, destination: str,
         out["rescue_unclipped"] = found["rescue_unclipped"].fillna(
             False).astype(bool).to_numpy()
         out["rescue_biased"] = rescue_biased(found, settings)
+        out["rescue_degenerate"] = found["rescue_degenerate"].astype(
+            "boolean").fillna(False).to_numpy(bool)
     return out
 
 
@@ -19961,8 +19964,10 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
 #: because they are facts of the cell and not features, with their type: how
 #: many nuclei it holds (item 1214), whether its centre lies in a replaced
 #: flat-field block (item 1179) and which flat-field maps its intensities were
-#: corrected with, where a run has two sets (item 1180).
-_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string"}
+#: corrected with, where a run has two sets (item 1180), and the share of its
+#: pixels every moved channel covers with the flag below 1 (items 1212, 1253).
+_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string",
+                  "secondary_coverage": "Float32", "secondary_partial": "Int8"}
 
 
 def _ph_compartment_column(name: Any, compartment: str) -> bool:
@@ -24448,6 +24453,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     ``counts`` gains ``clipped_rescue`` and ``rescued_unclipped``.
     Item 1181: every copy also gets ``rescue_biased``
     (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``),
+    and :data:`_PH_RESCUE_SHAPE` (item 1253; ``counts["rescue_degenerate"]``),
     written to the ownership table; ``counts["rescue_biased"]`` counts
     the flagged physical cells. The flag demotes nothing.
 
@@ -24511,6 +24517,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cells["rescue_clipped_fraction"] = np.nan
     cells["rescue_unclipped"] = False
     cells["rescue_biased"] = False
+    for column, kind in zip(_PH_RESCUE_SHAPE, ("Int32", "Int32", "boolean")):
+        cells[column] = pd.array([pd.NA] * len(cells), dtype=kind)
     missed = cells[cells["owner_status"].eq("nearest_missed")
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
@@ -24697,7 +24705,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     new_rows = []
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
     reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
-    options = None if dry_run else _ph_measure_options(settings)
+    options = None if dry_run else _ph_measure_options(
+        settings, warp=_ph_reads_warp(reads, settings))
     flat_folder = (_ph_flat_folder(settings, destination)
                    if not dry_run and _ph_flatfield_mode(settings) == "exact"
                    else None)
@@ -24718,6 +24727,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     clipped: Dict[int, float] = {}
     unclipped: set = set()
     max_clipped = _ph_rescue_max_clipped(settings)
+    min_nucleus_px = float(ops_setting(settings, "ops_ph_cellless_grow_min_nucleus_px") or 0)
     steps: list = []
     tasks: Dict[int, Dict[str, Any]] = {}
     from .ops_field_store import label_store_writer, write_label_field
@@ -24816,6 +24826,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                              "label": new, "area": float(body.sum()),
                              "well_y": well_y, "well_x": well_x,
                              "source": source, "source_label": label,
+                             **_ph_rescue_shape(body, core, min_nucleus_px),
                              "cell_px": int(body.sum()),
                              "nucleus_px": int(core.sum()),
                              "cell_edge_distance_px": _ph_mask_edge_distance(
@@ -24872,6 +24883,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             by["source"]).astype(int).to_numpy()
         cells.loc[mine, "rescue_source_label"] = component.map(
             by["source_label"]).astype(int).to_numpy()
+        for column in _PH_RESCUE_SHAPE:
+            cells.loc[mine, column] = component.map(by[column]).to_numpy()
         cells["is_owner"] = ((cells["site"] == cells["owner_field"])
                              & (cells["label"] == cells["owner_label"]))
         if "owned_area_share" in cells:
@@ -24901,6 +24914,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cells["rescue_biased"] = rescue_biased(cells, settings)
     counts["rescue_biased"] = int(cells.loc[cells["rescue_biased"],
                                             "component"].nunique())
+    for column, kind in zip(_PH_RESCUE_SHAPE, ("Int32", "Int32", "boolean")):
+        cells[column] = cells[column].astype(kind)
+    counts["rescue_degenerate"] = int(cells.loc[
+        cells["rescue_degenerate"].fillna(False), "component"].nunique())
     still = cells[cells["owner_status"].eq("nearest_missed")].drop_duplicates(
         "component")
     counts["still_missed"] = int(len(still))
@@ -25461,8 +25478,8 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
     """Write the rescued cells beside the well's per-copy tables (item 1139h).
 
     The measured features go to the small rescued-cell table
-    (:func:`_ph_rescued_path`) with :data:`_PH_OWNER_PROVENANCE`, in the
-    per-copy table's column types; the per-copy table is read only for the
+    (:func:`_ph_rescued_path`) with :data:`_PH_OWNER_PROVENANCE` and
+    :data:`_PH_RESCUE_SHAPE`, in the per-copy table's column types; the per-copy table is read only for the
     source copies' ``n_nuclei`` (item 1214) and not rewritten (only an older one that holds rescue rows of its own is
     streamed again without them, :func:`_ph_drop_embedded_rescues`). The
     mask-pass rows go into ``ops_maskpass_<well>`` (one narrow row per
@@ -25513,10 +25530,15 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
         frame["rescue_clipped_fraction"] = [
             clipped.get(int(source[k].get("component", -1)), np.nan)
             for k in keys]
+        shape_fields = [pa.field("rescue_cell_pieces", pa.int32()),
+                        pa.field("rescue_nucleus_pieces", pa.int32()),
+                        pa.field("rescue_degenerate", pa.bool_())]
+        for name in _PH_RESCUE_SHAPE:
+            frame[name] = [source[k].get(name) for k in keys]
         fields = [main.field(n) for n in main.names
                   if not n.startswith("__index_level_")
-                  and n not in _PH_OWNER_PROVENANCE]
-        schema = pa.schema(fields + _ph_owner_provenance_fields())
+                  and n not in (*_PH_OWNER_PROVENANCE, *_PH_RESCUE_SHAPE)]
+        schema = pa.schema(fields + _ph_owner_provenance_fields() + shape_fields)
         frame = frame[[f.name for f in schema]].sort_values(
             ["site", "label"], kind="mergesort").reset_index(drop=True)
         for f in fields:
