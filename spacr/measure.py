@@ -16739,7 +16739,10 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     from .image_store import _store_field
                     field_path = os.path.join(settings['src'], file)
                     if _store_field(field_path) is None:
-                        np.save(field_path, data)
+                        merged = np.load(field_path)
+                        merged[..., settings['cell_mask_dim']] = cell_mask
+                        merged[..., settings['nucleus_mask_dim']] = nucleus_mask
+                        np.save(field_path, merged)
         else:
             nucleus_mask = np.zeros_like(data[..., 0])
 
@@ -19131,8 +19134,9 @@ def measure_crop(settings):
                 if settings['timelapse']:
                     if settings['timelapse_objects'] == 'nucleus':
                         folder_path = settings['src']
-                        mask_channels = [settings['nucleus_mask_dim'], settings['pathogen_mask_dim'], settings['cell_mask_dim']]
-                        object_types = ['nucleus', 'pathogen', 'cell']
+                        object_types = [role for role in ('nucleus', 'pathogen', 'cell')
+                                        if settings[f'{role}_mask_dim'] is not None]
+                        mask_channels = [settings[f'{role}_mask_dim'] for role in object_types]
                         _timelapse_masks_to_gif(folder_path, mask_channels, object_types)
 
                 if ledger.is_complete:
