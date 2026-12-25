@@ -352,9 +352,9 @@ def _case_summarize_per_well_inf_non_inf_splits_rows_by_infection_status():
         ("A_01", "non_infected"),
         ("B_02", "non_infected"),
     ]
-    assert list(out["peaks_per_well"]) == [2, 1, 1]
+    assert list(out["peaks_per_well"]) == [2, 0, 1]
     assert list(out["cells_per_well"]) == [1, 1, 1]
-    np.testing.assert_allclose(out["peaks_per_cell"], [2.0, 1.0, 1.0])
+    np.testing.assert_allclose(out["peaks_per_cell"], [2.0, 0.0, 1.0])
     np.testing.assert_allclose(out["amplitude"], [0.6, np.nan, 0.3])
     np.testing.assert_allclose(out["infected"], [2.0, 0.0, 0.0])
     return (list(zip(out["well_ID"], out["infected_status"])), list(out["peaks_per_well"]), list(out["cells_per_well"]), out["peaks_per_cell"].tolist())
@@ -371,7 +371,8 @@ def _case_summarize_per_well_inf_non_inf_treats_nan_infected_as_uninfected():
                         out["peaks_per_well"]))
     # Row 0 moved from 'infected' to 'non_infected'.
     assert statuses["A_01|infected"] == 1
-    assert statuses["A_01|non_infected"] == 2
+    # The peak-less cell 2 is uninfected too and adds no peak.
+    assert statuses["A_01|non_infected"] == 1
     return (statuses["A_01|infected"], statuses["A_01|non_infected"])
 
 
@@ -385,7 +386,7 @@ def _case_summarize_per_well_inf_non_inf_all_infected_yields_one_row_per_well():
     assert set(out["infected_status"]) == {"infected"}
     assert list(out["well_ID"]) == ["A_01", "B_02"]
     assert list(out["cells_per_well"]) == [2, 1]
-    np.testing.assert_allclose(out["peaks_per_cell"], [1.5, 1.0])
+    np.testing.assert_allclose(out["peaks_per_cell"], [1.0, 1.0])
     return (set(out["infected_status"]), list(out["well_ID"]), list(out["cells_per_well"]), out["peaks_per_cell"].tolist())
 
 
@@ -495,7 +496,7 @@ def _case_analyze_calcium_oscillations_full_run(tmp_path, capsys):
     assert "Removed 1 objects due to size filter fluctuation" in printed
     assert "Removed 1 objects due to transience" in printed
     assert "Average number of peaks per infected cell: 2.00" in printed
-    assert "Average number of peaks per non-infected cell: 1.00" in printed
+    assert "Average number of peaks per non-infected cell: 0.50" in printed
     return {"kept": sorted(kept), "n_rows": len(result_df), "obj1_times": list(obj1["time"]), "obj3_times": list(obj3["time"]), "obj2_rows": len(obj2), "files": sorted(p.name for p in results.iterdir()), "wells": sorted(well["well_ID"]), "n_lines": len(fig.axes[0].lines), "printed_peaks": [ln for ln in printed.splitlines() if ln.startswith("Average number of peaks")]}
 
 
@@ -740,9 +741,9 @@ _summaries_count_peaks_and_cells_per_well_CASES = [
     pytest.param(_case_summarize_per_well_explodes_ID_into_identifier_columns, {"rowID": ["A", "A", "A", "B"], "columnID": ["01", "01", "01", "02"], "object_number": ["o1", "o1", "o2", "o3"], "well_ID": ["A_01", "A_01", "A_01", "B_02"]}, id="summarize-per-well-explodes-ID-into-identifier-columns"),
     pytest.param(_case_summarize_per_well_all_null_amplitudes_gives_empty_summary, 0, id="summarize-per-well-all-null-amplitudes-gives-empty-summary"),
     pytest.param(_case_summarize_per_well_cells_per_well_is_keyed_by_well, (["B_02"], [3], [1.0]), id="summarize-per-well-cells-per-well-is-keyed-by-well"),
-    pytest.param(_case_summarize_per_well_inf_non_inf_splits_rows_by_infection_status, ([("A_01", "infected"), ("A_01", "non_infected"), ("B_02", "non_infected")], [2, 1, 1], [1, 1, 1], [2.0, 1.0, 1.0]), id="summarize-per-well-inf-non-inf-splits-rows-by-infection-status"),
-    pytest.param(_case_summarize_per_well_inf_non_inf_treats_nan_infected_as_uninfected, (1, 2), id="summarize-per-well-inf-non-inf-treats-nan-infected-as-uninfected"),
-    pytest.param(_case_summarize_per_well_inf_non_inf_all_infected_yields_one_row_per_well, ({"infected"}, ["A_01", "B_02"], [2, 1], [1.5, 1.0]), id="summarize-per-well-inf-non-inf-all-infected-yields-one-row-per-well"),
+    pytest.param(_case_summarize_per_well_inf_non_inf_splits_rows_by_infection_status, ([("A_01", "infected"), ("A_01", "non_infected"), ("B_02", "non_infected")], [2, 0, 1], [1, 1, 1], [2.0, 0.0, 1.0]), id="summarize-per-well-inf-non-inf-splits-rows-by-infection-status"),
+    pytest.param(_case_summarize_per_well_inf_non_inf_treats_nan_infected_as_uninfected, (1, 1), id="summarize-per-well-inf-non-inf-treats-nan-infected-as-uninfected"),
+    pytest.param(_case_summarize_per_well_inf_non_inf_all_infected_yields_one_row_per_well, ({"infected"}, ["A_01", "B_02"], [2, 1], [1.0, 1.0]), id="summarize-per-well-inf-non-inf-all-infected-yields-one-row-per-well"),
     pytest.param(_case_preprocess_pathogen_data_counts_parasites_and_renames_cell_id, ([7, 7, 9], 3, pytest.approx(20.0), "a", False), id="preprocess-pathogen-data-counts-parasites-and-renames-cell-id"),
 ]
 
@@ -755,7 +756,7 @@ def test_summaries_count_peaks_and_cells_per_well(case, expected, tmp_path, monk
 
 
 _analyze_calcium_oscillations_succeeds_and_writes_results_CASES = [
-    pytest.param(_case_analyze_calcium_oscillations_full_run, {"kept": [f"{PLATE}_r1_{COLUMN}_{FIELD}_o1", f"{PLATE}_r1_{COLUMN}_{FIELD}_o2", f"{PLATE}_r2_{COLUMN}_{FIELD}_o3"], "n_rows": 30, "obj1_times": [4, 8], "obj3_times": [6], "obj2_rows": 1, "files": ["figure_1.pdf", "figure_2.pdf", "peak_details.csv", "results.csv", "well_results.csv", "well_results_inf_non_inf.csv"], "wells": ["r1_c1", "r2_c1"], "n_lines": 3, "printed_peaks": ["Average number of peaks per infected cell: 2.00", "Average number of peaks per non-infected cell: 1.00"]}, id="analyze-calcium-oscillations-full-run"),
+    pytest.param(_case_analyze_calcium_oscillations_full_run, {"kept": [f"{PLATE}_r1_{COLUMN}_{FIELD}_o1", f"{PLATE}_r1_{COLUMN}_{FIELD}_o2", f"{PLATE}_r2_{COLUMN}_{FIELD}_o3"], "n_rows": 30, "obj1_times": [4, 8], "obj3_times": [6], "obj2_rows": 1, "files": ["figure_1.pdf", "figure_2.pdf", "peak_details.csv", "results.csv", "well_results.csv", "well_results_inf_non_inf.csv"], "wells": ["r1_c1", "r2_c1"], "n_lines": 3, "printed_peaks": ["Average number of peaks per infected cell: 2.00", "Average number of peaks per non-infected cell: 0.50"]}, id="analyze-calcium-oscillations-full-run"),
     pytest.param(_case_analyze_calcium_oscillations_without_optional_tables, (False, 4), id="analyze-calcium-oscillations-without-optional-tables"),
     pytest.param(_case_analyze_calcium_oscillations_num_lines_subsamples_the_plot, (3, 1), id="analyze-calcium-oscillations-num-lines-subsamples-the-plot"),
     pytest.param(_case_analyze_calcium_oscillations_num_lines_above_track_count_plots_all, 3, id="analyze-calcium-oscillations-num-lines-above-track-count-plots-all"),

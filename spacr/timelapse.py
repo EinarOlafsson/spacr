@@ -3515,15 +3515,8 @@ def plot_data(measurement, group, ax, label, marker='o', linestyle='-'):
     """
     ax.plot(group['time'], group['delta_' + measurement], marker=marker, linestyle=linestyle, label=label)
 
-def infected_vs_noninfected(result_df, measurement):
-    """Plot per-well mean ``delta_<measurement>`` for infected vs uninfected cell groups.
-
-    :param result_df: per-cell/time DataFrame keyed by the composed
-        ``plate_row_column_field_object`` column, with ``time``,
-        ``parasite_count`` and the ``delta_<measurement>`` column.
-    :param measurement: base measurement column name to plot (the ``delta_`` variant is drawn).
-    :returns: None.
-    """
+def _infected_vs_noninfected_figure(result_df, measurement):
+    """Draw :func:`infected_vs_noninfected` and return its figure."""
     infected_cells_df = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') > 0]
     uninfected_cells_df = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') == 0]
 
@@ -3551,6 +3544,19 @@ def infected_vs_noninfected(result_df, measurement):
 
     plt.tight_layout()
     _show_if_interactive()
+    return fig
+
+
+def infected_vs_noninfected(result_df, measurement):
+    """Plot per-well mean ``delta_<measurement>`` for infected vs uninfected cell groups.
+
+    :param result_df: per-cell/time DataFrame keyed by the composed
+        ``plate_row_column_field_object`` column, with ``time``,
+        ``parasite_count`` and the ``delta_<measurement>`` column.
+    :param measurement: base measurement column name to plot (the ``delta_`` variant is drawn).
+    :returns: None.
+    """
+    _infected_vs_noninfected_figure(result_df, measurement)
 
 def save_figure(fig, src, figure_number):
     """Save ``fig`` as ``figure_<figure_number>`` inside a sibling ``results`` folder.
@@ -3677,7 +3683,7 @@ def summarize_per_well(peak_details_df):
 
     numeric_cols = filtered_df.select_dtypes(include=['number']).columns
 
-    summary_df = filtered_df.groupby('well_ID').agg(
+    summary_df = filtered_df.groupby(['plateID', 'well_ID']).agg(
         peaks_per_well=('ID', 'size'),
         unique_IDs_with_amplitude=('ID', 'nunique'),
         **{col: (col, 'mean') for col in numeric_cols}
@@ -3686,11 +3692,11 @@ def summarize_per_well(peak_details_df):
     peak_details_df['_field_object'] = (
         peak_details_df['fieldID'].astype(str) + '_'
         + peak_details_df['object_number'].astype(str))
-    summary_df_2 = peak_details_df.groupby('well_ID').agg(
+    summary_df_2 = peak_details_df.groupby(['plateID', 'well_ID']).agg(
         cells_per_well=('_field_object', 'nunique'),
     ).reset_index()
 
-    summary_df = summary_df.merge(summary_df_2, on='well_ID', how='left',
+    summary_df = summary_df.merge(summary_df_2, on=['plateID', 'well_ID'], how='left',
                                   validate='one_to_one')
     summary_df['peaks_per_cell'] = summary_df['peaks_per_well'] / summary_df['cells_per_well']
     
@@ -3720,9 +3726,9 @@ def summarize_per_well_inf_non_inf(peak_details_df):
     peak_details_df['_field_object'] = (
         peak_details_df['fieldID'].astype(str) + '_'
         + peak_details_df['object_number'].astype(str))
-    summary_df = peak_details_df.groupby(['well_ID', 'infected_status']).agg(
+    summary_df = peak_details_df.groupby(['plateID', 'well_ID', 'infected_status']).agg(
         cells_per_well=('_field_object', 'nunique'),
-        peaks_per_well=('ID', 'size'),
+        peaks_per_well=('amplitude', 'count'),
         **{col: (col, 'mean') for col in numeric_cols}
     ).reset_index()
 
@@ -3938,7 +3944,7 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
             if verbose:
                 print(f'Group length: {len(group)} Timelapse length: {total_timepoints}, threshold:{threshold}')
 
-            if len(group) <= threshold:
+            if len(group) <= threshold and len(group) < total_timepoints:
                 transience_removed += 1
                 if verbose:
                     print(f'removed group {unique_id} due to transience')
@@ -4067,14 +4073,15 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
     save_figure(fig, src=db_loc, figure_number=1)
     
     if pathogen:
-        infected_vs_noninfected(result_df, measurement)
-        save_figure(fig, src=db_loc, figure_number=2)
+        save_figure(_infected_vs_noninfected_figure(result_df, measurement),
+                    src=db_loc, figure_number=2)
 
         infected_cells = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') > 0]['plate_row_column_field_object'].unique()
         noninfected_cells = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') == 0]['plate_row_column_field_object'].unique()
 
-        infected_peaks = peak_details_df[peak_details_df['ID'].isin(infected_cells)]
-        noninfected_peaks = peak_details_df[peak_details_df['ID'].isin(noninfected_cells)]
+        found_peaks = peak_details_df[peak_details_df['amplitude'].notna()]
+        infected_peaks = found_peaks[found_peaks['ID'].isin(infected_cells)]
+        noninfected_peaks = found_peaks[found_peaks['ID'].isin(noninfected_cells)]
 
         avg_inf_peaks_per_cell = len(infected_peaks) / len(infected_cells) if len(infected_cells) > 0 else 0
         avg_non_inf_peaks_per_cell = len(noninfected_peaks) / len(noninfected_cells) if len(noninfected_cells) > 0 else 0
