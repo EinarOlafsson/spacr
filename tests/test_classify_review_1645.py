@@ -497,3 +497,12 @@ def test_rows_marked_test_were_not_trained_on_with_cross_validation():
     accuracy = ((rows["columnID"] == "c2").astype(int) == rows["predictions"]).mean()
     assert len(rows) == len(frame)
     assert accuracy == pytest.approx(output[8].loc["accuracy", "precision"], abs=0.02)
+
+
+def test_mahalanobis_similarity_does_not_depend_on_feature_units():
+    frame = _objects(rows=2, centres=(0, 1))
+    other = frame.assign(**{FEATURES[0]: frame[FEATURES[0]] * 1000})
+    column = "similarity_to_pos_mahalanobis"
+    first, second = (ML._calculate_similarity(f.copy(), FEATURES, "columnID", "c2", "c1")[column]
+                     for f in (frame, other))
+    assert first.tolist() == pytest.approx(second.tolist(), rel=1e-3)

@@ -11281,8 +11281,11 @@ def _calculate_similarity(df, features, col_to_compare, val1, val2):
         df['similarity_to_neg_euclidean'] = df[features].apply(lambda row: safe_similarity(euclidean, row, neg_control), axis=1)
         df['similarity_to_pos_cosine'] = df[features].apply(lambda row: safe_similarity(cosine, row, pos_control), axis=1)
         df['similarity_to_neg_cosine'] = df[features].apply(lambda row: safe_similarity(cosine, row, neg_control), axis=1)
-        df['similarity_to_pos_mahalanobis'] = df[features].apply(lambda row: safe_similarity(mahalanobis, row, pos_control, inv_cov_matrix), axis=1)
-        df['similarity_to_neg_mahalanobis'] = df[features].apply(lambda row: safe_similarity(mahalanobis, row, neg_control, inv_cov_matrix), axis=1)
+        scaled = pd.DataFrame(scaled_features, columns=features, index=df.index)
+        for sign, control in (('pos', pos_control), ('neg', neg_control)):
+            centre = (control[features] - scaler.mean_) / scaler.scale_
+            df[f'similarity_to_{sign}_mahalanobis'] = scaled.apply(
+                lambda row: safe_similarity(mahalanobis, row, centre, inv_cov_matrix), axis=1)
         df['similarity_to_pos_manhattan'] = df[features].apply(lambda row: safe_similarity(cityblock, row, pos_control), axis=1)
         df['similarity_to_neg_manhattan'] = df[features].apply(lambda row: safe_similarity(cityblock, row, neg_control), axis=1)
         df['similarity_to_pos_minkowski'] = df[features].apply(lambda row: safe_similarity(minkowski, row, pos_control, p=3), axis=1)
