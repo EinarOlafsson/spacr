@@ -5217,7 +5217,7 @@ def _load_masks_from_merged(
             elif nucleus_chan is not None and pathogen_chan is not None:
                 nucleus_masks[t] = arr[n_channels + 1].astype(dtype)
 
-        if n_masks >= 3 and pathogen_chan is not None:
+        if n_masks >= 3 and nucleus_chan is not None and pathogen_chan is not None:
             pathogen_masks[t] = arr[n_channels + 2].astype(dtype)
 
     return cell_masks, nucleus_masks, pathogen_masks
