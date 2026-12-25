@@ -1239,7 +1239,7 @@ class _Session:
         for name, view in self.store._labels().items():
             if name in self.editable:
                 held = '"' + ('__shadow_labeled_' + name).replace('"', '""') + '"'
-                self.db.execute(f'CREATE TABLE {held} AS SELECT * FROM "{view}"')
+                self._hold_labeled(name, view, held)
                 labeled[name] = held
         for name in self.tables:
             quoted = '"' + name.replace('"', '""') + '"'
@@ -1282,6 +1282,31 @@ class _Session:
             self.tables.append(_WRITE_TICKETS_TABLE)
             self.materialized.add(_WRITE_TICKETS_TABLE)
         self._master()
+
+    def _hold_labeled(self, name: str, view: str, held: str) -> None:
+        """Hold a labelled crop table in memory, its rows in their stored order.
+
+        The view joins the labels onto the rows, and a join may return them
+        in another order once many rows are labelled. Annotate pages by
+        position, so its pages would then skip some crops and repeat others.
+
+        :param name: the crop table.
+        :param view: its labelled view.
+        :param held: the quoted name of the table to create.
+        """
+        from . import store
+
+        identity = store._identity(name)
+        columns = [r[0] for r in self.db.execute(
+            f'DESCRIBE SELECT * FROM "{view}"').fetchall()]
+        if identity not in columns:
+            self.db.execute(f'CREATE TABLE {held} AS SELECT * FROM "{view}"')
+            return
+        self.db.execute(
+            f'CREATE TABLE {held} AS SELECT v.* FROM "{view}" v LEFT JOIN '
+            f'(SELECT "{identity}" AS _id, min(_n) AS _n FROM (SELECT '
+            f'"{identity}", row_number() OVER () AS _n FROM "{name}") '
+            f'GROUP BY 1) o ON v."{identity}" = o._id ORDER BY o._n')
 
     def unseal_for_write(self) -> None:
         """Unseal the store and rebuild this session over it: a write is about to happen.
