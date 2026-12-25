@@ -2081,6 +2081,23 @@ def _tracking_workers(settings):
     return _user_workers(settings.get('n_jobs'), lambda: (os.cpu_count() or 1) - 2)
 
 
+def _series_must_restart(name, pending, filenames):
+    """Whether a tracked series with some masks on disk is segmented whole again.
+
+    Track ids hold only within one linking pass, so linking the missing
+    frames alone would reuse the ids of the frames already written.
+
+    :param name: the series' batch name, for the message.
+    :param pending: the frames without a usable mask.
+    :param filenames: every frame of the series.
+    """
+    if not 0 < len(pending) < len(filenames):
+        return False
+    print(f'{name}: {len(filenames) - len(pending)} of {len(filenames)} frames already have '
+          'masks; the whole series is segmented and tracked again so track ids stay consistent.')
+    return True
+
+
 def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                 on_batch_done=None, run_qc=True,
                                 progress_share=None):
@@ -2332,9 +2349,12 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
 
                     if not settings['plot'] and not (
                             z_plan is None and t_plan is None and _mask_replay(settings)):
-                        batch, batch_filenames = _check_masks(
+                        pending = _check_masks(
                             batch, batch_filenames, output_folder,
                             resume=settings.get('resume', False))
+                        if not (timelapse and object_type in timelapse_objects
+                                and _series_must_restart(name, pending[1], batch_filenames)):
+                            batch, batch_filenames = pending
                     if batch.size == 0:
                         del batch
                         clock = _add_stage(stages, 'prep', clock)
@@ -2894,9 +2914,12 @@ def generate_cellpose_masks(src, settings, object_type):
             batch, batch_filenames = filter_batch(batch, batch_filenames, settings)
 
             if not settings['plot'] and not _mask_replay(settings):
-                batch, batch_filenames = _check_masks(
+                pending = _check_masks(
                     batch, batch_filenames, output_folder,
                     resume=settings.get('resume', False))
+                if not (timelapse and object_type in timelapse_objects
+                        and _series_must_restart(name, pending[1], batch_filenames)):
+                    batch, batch_filenames = pending
             if batch.size == 0:
                 continue
             
