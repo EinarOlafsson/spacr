@@ -412,6 +412,56 @@ def unseal_locked(root: str, tables: Optional[Iterable[str]] = None) -> List[str
     return done
 
 
+def _unseal_for_good(project: Any) -> Dict[str, Any]:
+    """Put every sealed table back as Parquet parts and stop sealing the store.
+
+    The parts are written beside the sealed tables before those are dropped,
+    so the disk needs room for both; it is checked first, against the size of
+    the catalog file. The record that the store was sealed is dropped too, so
+    a later run leaves it unsealed, and the catalog file is made small again.
+
+    :param project: the run folder or its store folder.
+    :returns: ``{"store", "unsealed": [tables], "bytes_before", "bytes_after"}``,
+        the sizes being those of the catalog file.
+    :raises spacr.store.StoreError: when the disk has too little free space;
+        nothing is then changed.
+    """
+    import shutil
+
+    from . import store
+
+    root = os.path.abspath(os.fspath(project))
+    inside = os.path.join(root, "measurements")
+    if not os.path.isfile(os.path.join(root, store.CATALOG)) and os.path.isdir(inside):
+        root = inside
+    root = store._store_root(root)
+    catalog = os.path.join(root, store.CATALOG)
+    before = os.path.getsize(catalog)
+    done: List[str] = []
+    if is_sealed(root):
+        free = shutil.disk_usage(root).free
+        if free < before:
+            raise store.StoreError(
+                f"unsealing {root} needs {before / 1e9:.1f} GB of free disk space and "
+                f"{free / 1e9:.1f} GB is free; nothing was changed")
+        done = unseal(root)
+    with store._register_lock(root):
+        for number in range(4):
+            conn = store._connect(catalog)
+            try:
+                if number == 0:
+                    conn.execute(f"DROP TABLE IF EXISTS {SEALED_FILES}")
+                conn.execute("FORCE CHECKPOINT")
+                total, free_blocks = conn.execute(
+                    "SELECT total_blocks, free_blocks FROM pragma_database_size()").fetchone()
+            finally:
+                conn.close()
+            if free_blocks * 2 <= total:
+                break
+    return {"store": root, "unsealed": done, "bytes_before": before,
+            "bytes_after": os.path.getsize(catalog)}
+
+
 def _restored_column(data, field):
     """The column ``field`` of an unsealed part, in the part's own Arrow type.
 

@@ -85,6 +85,12 @@ and :mod:`spacr.image_store`.
    integer, also in the key table. A sealed store is unsealed and sealed
    again. ``--dry-run`` lists the columns with their row and null counts.
 
+``unseal <project> [--json]``
+   Puts the tables that a sealed store keeps inside ``spacr.duckdb`` back as
+   Parquet parts, and keeps the store unsealed after later runs. It needs free
+   disk space of the size of ``spacr.duckdb`` and refuses, with nothing
+   changed, when there is less.
+
 ``spacr ops``
 -------------
 

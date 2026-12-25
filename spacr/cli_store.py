@@ -192,6 +192,14 @@ def build_parser() -> argparse.ArgumentParser:
                              "null counts; write nothing")
     retype.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
+    unseal = commands.add_parser(
+        "unseal",
+        help="put the tables a sealed store keeps inside spacr.duckdb back as "
+             "Parquet parts and keep the store unsealed after later runs")
+    unseal.add_argument("project", help="the project (run) folder or its "
+                                        "measurements folder")
+    unseal.add_argument("--json", action="store_true",
+                        help="print one machine-readable JSON document")
     reorganize = commands.add_parser(
         "reorganize",
         help="print the plan that moves a project to the six-folder layout "
@@ -238,6 +246,20 @@ def _reorganize(args) -> int:
     if done.get("record"):
         lines.append(f"record: {done['record']}")
     return _emit(args, {"ok": True, "dry_run": False, **done}, lines)
+
+
+def _unseal(args) -> int:
+    """``spacr store unseal``: put the tables of a sealed store back as
+    Parquet parts (:func:`spacr.store_seal._unseal_for_good`)."""
+    from .store_seal import _unseal_for_good
+
+    try:
+        done = _unseal_for_good(args.project)
+    except Exception as exc:
+        return _fail(args, "unseal", exc)
+    lines = [f"unsealed {len(done['unsealed'])} tables of {done['store']}"
+             if done["unsealed"] else f"not sealed: {done['store']}"]
+    return _emit(args, {"ok": True, **done}, lines)
 
 
 def _repair_types(args) -> int:
@@ -315,6 +337,8 @@ def _run_other(args) -> int:
     command = args.command
     if command == "reorganize":
         return _reorganize(args)
+    if command == "unseal":
+        return _unseal(args)
     if command == "repair-types":
         return _repair_types(args)
     try:
