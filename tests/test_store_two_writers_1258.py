@@ -549,7 +549,7 @@ def test_dropping_a_well_leaves_another_writers_part(tmp_path, monkeypatch):
 
 
 def test_a_store_in_use_is_not_an_empty_store(tmp_path, monkeypatch):
-    from spacr import crop_store, io, measurement_store, original_filenames, training_basis
+    from spacr import crop_store, io, measurement_store
     from spacr.anndata_export import _available_tables
     from spacr.architecture_training import _crop_index_of
 
@@ -562,12 +562,10 @@ def test_a_store_in_use_is_not_an_empty_store(tmp_path, monkeypatch):
         "tables": lambda: measurement_store.tables(db),
         "crop index": lambda: crop_store._index_store(root),
         "crop sets": lambda: crop_store._set_rows(root),
-        "settings history": lambda: io.settings_history(db),
+        "settings history": lambda: io.read_settings_history(db),
         "available": lambda: _available_tables(project),
         "one well's crops": lambda: _crop_index_of(root, "P1", "A1"),
     }
-    readers = {k: v for k, v in readers.items()
-               if k != "settings history" or hasattr(io, "settings_history")}
     for name in ("read", "tables", "crop sets"):
         assert len(readers[name]()) == 0, name
     _put(project, "A1")

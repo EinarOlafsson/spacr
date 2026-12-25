@@ -484,20 +484,20 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     kept; a field refill reads the latest that ran its phases.
     """
     path = _run_file(destination, RUN_RECORD)
-    record = read_run_record(destination) or {}
-    runs = list(record.get("runs") or [])
     plain = json.loads(json.dumps(dict(settings), default=str))
     if library is not None and not isinstance(library, (str, os.PathLike)):
         library = [str(code) for code in library]
-    runs.append({"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "phases": list(phases),
-                 "wells": None if wells is None else [str(w) for w in wells],
-                 "settings": plain,
-                 "library": None if library is None else (
-                     str(library) if isinstance(library, (str, os.PathLike)) else library),
-                 "code_stamp": code_stamp()})
-    record["runs"] = runs[-50:]
-    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
-                 normalize=False, ensure_ascii=True, newline=False)
+    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "phases": list(phases),
+             "wells": None if wells is None else [str(w) for w in wells],
+             "settings": plain,
+             "library": None if library is None else (
+                 str(library) if isinstance(library, (str, os.PathLike)) else library),
+             "code_stamp": code_stamp()}
+    with _file_lock(path):
+        record = read_run_record(destination) or {}
+        record["runs"] = [*(record.get("runs") or []), entry][-50:]
+        _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                     normalize=False, ensure_ascii=True, newline=False)
 
 
 def read_run_record(destination: str) -> Optional[Dict[str, Any]]:
@@ -11304,6 +11304,15 @@ def _report_lock(path: str, waiting: Optional[str] = None):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def _file_lock(path: str):
+    """:func:`_report_lock` of one result file, for its read, change and write (item 1258).
+
+    :param path: the file; the lock is ``.<name>.lock`` beside it.
+    """
+    return _report_lock(os.path.join(os.path.dirname(os.path.abspath(path)),
+                                     f".{os.path.basename(path)}.lock"))
+
+
 #: The append-only provenance record beside each well's ``ops_report.json``
 #: (item 1228): one JSON line per change of a segmentation role's weights
 #: record (``cellpose_models``, with md5 and settings digest) or of
@@ -14138,14 +14147,15 @@ def _write_merge_report(destination: str, row: Mapping[str, Any]) -> str:
 
     path = _merge_report_path(destination)
     frame = pd.DataFrame([dict(row)])
-    if os.path.isfile(path):
-        old = read_table(path, canonicalise=False)
-        keep = ~((old["plate"].astype(str) == str(row["plate"]))
-                 & (old["well"].astype(str) == str(row["well"])))
-        frame = pd.concat([old[keep], frame], ignore_index=True)
-    frame = frame.sort_values(["plate", "well"], kind="stable")
     os.makedirs(destination, exist_ok=True)
-    write_table(frame, path, canonicalise=False)
+    with _file_lock(path):
+        if os.path.isfile(path):
+            old = read_table(path, canonicalise=False)
+            keep = ~((old["plate"].astype(str) == str(row["plate"]))
+                     & (old["well"].astype(str) == str(row["well"])))
+            frame = pd.concat([old[keep], frame], ignore_index=True)
+        frame = frame.sort_values(["plate", "well"], kind="stable")
+        write_table(frame, path, canonicalise=False)
     return path
 
 
