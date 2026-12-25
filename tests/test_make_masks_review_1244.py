@@ -180,6 +180,29 @@ def test_consolidation_refuses_two_images_with_one_name(tmp_path):
     assert not (tmp_path / "consolidated").exists()
 
 
+@pytest.mark.parametrize("change", ["separator", "encoding"])
+def test_verdicts_that_cannot_be_read_are_kept_aside(tmp_path, change):
+    pytest.importorskip("imageio")
+    from spacr.qt import mask_engine as engine
+
+    folder = str(tmp_path)
+    for index in range(3):
+        engine.record_curation(folder, f"/plate/f\u00e4lt{index}.tif", "m.tif", 4, True)
+    path = Path(engine.curation_csv_path(folder))
+    text = path.read_text(encoding="utf-8")
+    saved = (text.replace(",", ";").encode("utf-8") if change == "separator"
+             else text.encode("latin-1"))
+    path.write_bytes(saved)
+
+    engine.record_curation(folder, "/plate/new.tif", "m.tif", 1, False)
+
+    assert Path(f"{path}.unread").read_bytes() == saved
+    assert list(engine.read_curation(folder)) == ["/plate/new.tif"]
+    engine.record_curation(folder, "/plate/other.tif", "m.tif", 1, True)
+    assert len(engine.read_curation(folder)) == 2
+    assert not os.path.exists(f"{path}.unread.1")
+
+
 def test_a_second_run_merges_the_same_channels_as_the_first(tmp_path, segmented):
     plate = _plate(tmp_path / "plate1", channels=(1, 2, 3))
     _run(plate)
