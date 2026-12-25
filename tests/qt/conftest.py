@@ -106,16 +106,19 @@ def _activate_focus_window(widget, qtbot):
     cooperative activation policy. Only that environment can skip when the
     window stays inactive; offscreen and other platforms must still fail.
     Once active, all widget focus and keyboard assertions remain mandatory.
+    The request is repeated at every poll: a window an earlier test left behind
+    can take the activation after the first request (hosted Qt shard 2,
+    2026-12-25), and nothing gives it back.
     """
     from PySide6.QtWidgets import QApplication
 
     window = widget.window()
     assert window.isVisible(), "focus test window must be shown before activation"
-    window.raise_()
-    window.activateWindow()
     for _ in range(ACTIVATION_POLLS):
         if window.isActiveWindow():
             break
+        window.raise_()
+        window.activateWindow()
         qtbot.wait(100)
     if not window.isActiveWindow():
         message = ("the window manager did not make the test window active "
