@@ -6439,8 +6439,9 @@ class_balance
 |             ``get_train_test_model_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``trainer(...)  [UNRESOLVED]``
+| ``_restore_class_order`` **-- reads it**
 
-Read by ``_cross_validate_model``, ``_inner_loader``, ``_shuffled_train_loader``, ``train_test_model``, ``get_train_test_model_settings``.
+Read by ``_cross_validate_model``, ``_inner_loader``, ``_shuffled_train_loader``, ``train_test_model``, ``get_train_test_model_settings``, ``_restore_class_order``.
 
 .. _setting-flow-class_column:
 
@@ -6645,6 +6646,8 @@ classes
 |     :py:func:`~spacr.io.generate_training_dataset`
 |         ``_record_generated_folder_names`` **-- reads it**
 |         ``_class_column`` **-- reads it**
+|         ``_defined_class_names`` **-- reads it**
+|             ``class_rules`` **-- reads it**
 |         :py:func:`~spacr.settings.set_generate_training_dataset_defaults`
 |             ``_fold_the_classes``
 |                 :py:func:`~spacr.classify_classes.fold_into_classes`
@@ -6743,8 +6746,9 @@ classes
 | ``_start_volume_detection`` **-- reads it**
 | ``_threshold_histogram`` **-- reads it**
 | :py:func:`~spacr.qt.settings_pack.settings_from_pack` **-- reads it**
+| ``_training_record`` **-- reads it**
 
-Read by ``_record_generated_folder_names``, ``annotation_column_of``, ``class_metadata_of``, ``class_names``, ``class_rules``, ``folder_names``, ``normalize_settings``, ``_cross_validate_model``, ``ops_fold_setup``, ``_class_column``, ``_describe_classifier_training``, ``_migrate_control_wells``, ``_cpu_detect``, ``_otsu_description``, ``_start_volume_detection``, ``_threshold_histogram``, ``settings_from_pack``, ``get_train_test_model_settings``.
+Read by ``_record_generated_folder_names``, ``annotation_column_of``, ``class_metadata_of``, ``class_names``, ``class_rules``, ``folder_names``, ``normalize_settings``, ``_cross_validate_model``, ``ops_fold_setup``, ``_class_column``, ``_defined_class_names``, ``_describe_classifier_training``, ``_migrate_control_wells``, ``_cpu_detect``, ``_otsu_description``, ``_start_volume_detection``, ``_threshold_histogram``, ``settings_from_pack``, ``get_train_test_model_settings``, ``_training_record``.
 
 .. _setting-flow-classifier_accuracy:
 
@@ -11472,7 +11476,7 @@ Read by ``cross_screen_similarity``.
 cross_validation
 ----------------
 
-(bool) - Score the feature-based classifier (Classify, 'ml' family) with class-stratified cross-validation instead of a single train/test split: up to 5 folds, whole cv_group_by groups per fold, so every control object receives an out-of-fold prediction. Each fold's optimal probability threshold is computed and printed when verbose is on; predictions are not re-thresholded. Gives a less variable accuracy estimate on small control sets, at roughly 5x the training time. Default True.
+(bool) - Score the feature-based classifier (Classify, 'ml' family) with class-stratified cross-validation instead of a single train/test split: up to 5 folds, whole cv_group_by groups per fold; the metrics are averaged over the folds. Skipped when holdout_plate is set. Each fold's optimal probability threshold is computed and printed when verbose is on; predictions are not re-thresholded. Gives a less variable accuracy estimate on small control sets, at roughly 5x the training time. Default True.
 
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
 
@@ -11775,20 +11779,20 @@ cv_best_model_path
 ------------------
 
 | :py:func:`~spacr.deep_spacr.deep_spacr` **-- reads it**
-|     :py:func:`~spacr.deep_spacr.train_test_model`
+|     :py:func:`~spacr.deep_spacr.train_test_model` **-- reads it**
 |         ``_cross_validate_model`` **-- reads it**
 |         ``_held_out_evaluation``
 |             ``_cross_validate_model`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 | ``_default_train``
-|     ``train_test_model``
+|     ``train_test_model`` **-- reads it**
 |         ``_cross_validate_model`` **-- reads it**
 |         ``_held_out_evaluation``
 |             ``_cross_validate_model`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.classify_cv_fit_fn`
-|         ``train_test_model``
+|         ``train_test_model`` **-- reads it**
 |             ``_cross_validate_model`` **-- reads it**
 |             ``_held_out_evaluation``
 |                 ``_cross_validate_model`` **-- reads it**
@@ -11796,7 +11800,7 @@ cv_best_model_path
 |         ``dict(...)  [UNRESOLVED]``
 |         ``trainer(...)  [UNRESOLVED]``
 
-Read by ``_cross_validate_model``, ``deep_spacr``.
+Read by ``_cross_validate_model``, ``deep_spacr``, ``train_test_model``.
 
 .. _setting-flow-cv_csv:
 
@@ -21816,11 +21820,21 @@ Read by ``hit_investigation_default_settings``, ``investigate_hit``.
 holdout_plate
 -------------
 
-(str | list | None) - Train without this plate and score on it. None -- the default -- splits within the available data. Cross-validation can otherwise learn plate-associated variation rather than the phenotype while retaining apparently strong metrics. Performance on a held-out plate directly evaluates generalization across plates. The run is rejected if either split would omit a class.
+(str | list | None) - Plate, or list of plates, kept out of training and used for scoring. In the 'ml' family the model is trained once without these plates and cross-validation is skipped. In the 'cv' family the plates form test/ when the training dataset is generated, and test_split is not used; training stops when an existing train/ holds crops of these plates. The run is rejected if either side lacks a class. Default None: every plate can be used for training.
 
+| :py:func:`~spacr.deep_spacr.deep_spacr`
+|     :py:func:`~spacr.deep_spacr.train_test_model` **-- reads it**
+|     :py:func:`~spacr.io.generate_training_dataset` **-- reads it**
+| ``_default_train``
+|     ``train_test_model`` **-- reads it**
+| :py:func:`~spacr.hyperparam.run_search_for_app`
+|     :py:func:`~spacr.hyperparam.classify_cv_fit_fn`
+|         ``train_test_model`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+|         ``trainer(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
 
-Read by ``generate_ml_scores``.
+Read by ``train_test_model``, ``generate_training_dataset``, ``generate_ml_scores``.
 
 .. _setting-flow-homogeneity:
 
@@ -25563,8 +25577,9 @@ loss_type
 |             ``get_train_test_model_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``trainer(...)  [UNRESOLVED]``
+| ``_restore_class_order`` **-- reads it**
 
-Read by ``_cross_validate_model``, ``_fit_one``, ``train_test_model``, ``get_train_test_model_settings``.
+Read by ``_cross_validate_model``, ``_fit_one``, ``train_test_model``, ``get_train_test_model_settings``, ``_restore_class_order``.
 
 .. _setting-flow-low:
 
@@ -111594,9 +111609,10 @@ src
 |     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.sweep_child.main` **-- reads it**
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
+| ``_restore_class_order`` **-- reads it**
 | :py:func:`~spacr.utils.delete_intermedeate_files` **-- reads it**
 
-Read by ``_settings_after_role``, ``align_folder``, ``anndata_export_settings``, ``run_anndata_export``, ``generate_annotation_dataset``, ``_src_values``, ``default_label``, ``_call_entry``, ``_workflow_plates``, ``convert_folder``, ``_watch_check_settings``, ``_watch_closed_pool_spec``, ``_watch_vendor_recipe``, ``generate_image_umap``, ``generate_screen_graphs``, ``preprocess_generate_masks``, ``reducer_hyperparameter_search``, ``record_measure_field_crops``, ``resolve_crop_source``, ``_cross_validate_model``, ``annotate_filter_vision``, ``deep_spacr``, ``generate_activation_map``, ``train_test_model``, ``_import_label_images_for_measure``, ``_plan_label_import``, ``_source_value``, ``run_import``, ``_titration_objects``, ``analyze_host_pathogen``, ``analyze_titration``, ``nuclear_translocation``, ``preview_fields``, ``load_activation_data``, ``load_search_data``, ``umap_checkpoint_path``, ``illumination_settings``, ``prepare_illumination_model``, ``prepare_segmentation_illumination``, ``validate_illumination``, ``validate_measurement_illumination_inputs``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_save_settings_to_db``, ``generate_dataset``, ``generate_training_dataset``, ``open_crop_source``, ``preprocess_img_data``, ``_project_root``, ``_archive_measure_store``, ``_calibration_reference_hashes``, ``_check_measure_field_names``, ``_export_vvvv_measured_field``, ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_plan_loader``, ``_measured_fields``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``_prepare_measurement_calibration``, ``_prepare_measurement_crop_output``, ``_run_cellprofiler_step``, ``_run_plate_barcode_step``, ``_streams_crops_from_store``, ``_write_intensity_rescale_record``, ``measure_crop``, ``process_measure_crop_results``, ``_annotation_cache``, ``_ml_eval_frame``, ``_perform_drug_screen_regression``, ``_perform_regression_set_paths``, ``_show_response_distribution``, ``create_extended_radar_plot``, ``export_annotation_sample``, ``generate_ml_scores``, ``interpret_vision_model``, ``read_and_preprocess_data``, ``run_ml_evaluation``, ``_describe_cellpose_training``, ``_describe_classifier_training``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``_needs_cloud_run``, ``_run_with_cloud_sources``, ``_trial_settings``, ``rerun_trial``, ``run_trial_contained``, ``settings_for_trial``, ``compare_figure_sizes``, ``run_figure_scoring``, ``score_figure_folder``, ``graph_importance``, ``plot_data_from_csv``, ``plot_data_from_db``, ``plot_region``, ``fill_psf_settings``, ``_prepare_measure_unmixing``, ``_open_easy_suggestion``, ``apply``, ``build``, ``import_plates_from_csv``, ``_claim_the_project``, ``_confirm_measure_plane_layout``, ``_confirm_plate_split``, ``_confirm_ram_guard``, ``_load_regression_results``, ``_lock_analysis_now``, ``_measurements_destination``, ``_on_run``, ``_search_figure_dir``, ``plan_barcode_search``, ``_make_screen``, ``_trial_figures_ready``, ``apply_settings``, ``_on_click``, ``wire_add_current``, ``resolve_default_settings``, ``settings_from_pack``, ``_plan_gains``, ``apply_settings``, ``load_source_async``, ``run_preview``, ``apply_settings``, ``_dose_runs``, ``_journal_dose_runs``, ``_colony_preview_pass``, ``detect_figure``, ``figure_pass``, ``seed_well_boxes``, ``__init__``, ``_open_field_overview``, ``_open_overview_module``, ``run``, ``_protocol_handoff``, ``destination``, ``_settings_point_at``, ``_app_unit_bytes``, ``measurements_db_path``, ``plan_measure_resume``, ``plates_of``, ``_check_lock_for_run``, ``_observe_settings_changes``, ``_recorded_models``, ``check_analysis_lock``, ``_mask_defaults``, ``_measure_defaults``, ``import_plate``, ``run_screen``, ``generate_barecode_mapping``, ``default_settings_analyze_percent_positive``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_test_cellpose_model_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``set_annotate_default_settings``, ``_run_and_save_queued``, ``run_and_save``, ``run_multiple_simulations``, ``check_cellpose_models``, ``identify_masks_finetune``, ``stream_dataset``, ``_analyze_colony_plates``, ``_analyze_plaque_figures``, ``_recruitment_new_filters``, ``_recruitment_report_impl``, ``_recruitment_tile_config``, ``_replication_report_impl``, ``_replication_tile_config``, ``_segment_plaque_folder``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_percent_positive``, ``analyze_plaques``, ``analyze_recruitment``, ``analyze_replication``, ``apply_cellpose_model``, ``count_phenotypes``, ``interpret_vision_model``, ``read_and_preprocess_data``, ``split_wells``, ``test_cellpose_model``, ``train_cellpose``, ``main``, ``automated_motility_assay``, ``_measure_test_store``, ``delete_intermedeate_files``, ``measure_test_mode``, ``_check_annotation_column_in_png_list``, ``_describe_outputs``, ``_describe_regression_plan``.
+Read by ``_settings_after_role``, ``align_folder``, ``anndata_export_settings``, ``run_anndata_export``, ``generate_annotation_dataset``, ``_src_values``, ``default_label``, ``_call_entry``, ``_workflow_plates``, ``convert_folder``, ``_watch_check_settings``, ``_watch_closed_pool_spec``, ``_watch_vendor_recipe``, ``generate_image_umap``, ``generate_screen_graphs``, ``preprocess_generate_masks``, ``reducer_hyperparameter_search``, ``record_measure_field_crops``, ``resolve_crop_source``, ``_cross_validate_model``, ``annotate_filter_vision``, ``deep_spacr``, ``generate_activation_map``, ``train_test_model``, ``_import_label_images_for_measure``, ``_plan_label_import``, ``_source_value``, ``run_import``, ``_titration_objects``, ``analyze_host_pathogen``, ``analyze_titration``, ``nuclear_translocation``, ``preview_fields``, ``load_activation_data``, ``load_search_data``, ``umap_checkpoint_path``, ``illumination_settings``, ``prepare_illumination_model``, ``prepare_segmentation_illumination``, ``validate_illumination``, ``validate_measurement_illumination_inputs``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_save_settings_to_db``, ``generate_dataset``, ``generate_training_dataset``, ``open_crop_source``, ``preprocess_img_data``, ``_project_root``, ``_archive_measure_store``, ``_calibration_reference_hashes``, ``_check_measure_field_names``, ``_export_vvvv_measured_field``, ``_gpu_check_before_run``, ``_measure_crop_core``, ``_measure_plan_loader``, ``_measured_fields``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``_prepare_measurement_calibration``, ``_prepare_measurement_crop_output``, ``_run_cellprofiler_step``, ``_run_plate_barcode_step``, ``_streams_crops_from_store``, ``_write_intensity_rescale_record``, ``measure_crop``, ``process_measure_crop_results``, ``_annotation_cache``, ``_ml_eval_frame``, ``_perform_drug_screen_regression``, ``_perform_regression_set_paths``, ``_show_response_distribution``, ``create_extended_radar_plot``, ``export_annotation_sample``, ``generate_ml_scores``, ``interpret_vision_model``, ``read_and_preprocess_data``, ``run_ml_evaluation``, ``_describe_cellpose_training``, ``_describe_classifier_training``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``_needs_cloud_run``, ``_run_with_cloud_sources``, ``_trial_settings``, ``rerun_trial``, ``run_trial_contained``, ``settings_for_trial``, ``compare_figure_sizes``, ``run_figure_scoring``, ``score_figure_folder``, ``graph_importance``, ``plot_data_from_csv``, ``plot_data_from_db``, ``plot_region``, ``fill_psf_settings``, ``_prepare_measure_unmixing``, ``_open_easy_suggestion``, ``apply``, ``build``, ``import_plates_from_csv``, ``_claim_the_project``, ``_confirm_measure_plane_layout``, ``_confirm_plate_split``, ``_confirm_ram_guard``, ``_load_regression_results``, ``_lock_analysis_now``, ``_measurements_destination``, ``_on_run``, ``_search_figure_dir``, ``plan_barcode_search``, ``_make_screen``, ``_trial_figures_ready``, ``apply_settings``, ``_on_click``, ``wire_add_current``, ``resolve_default_settings``, ``settings_from_pack``, ``_plan_gains``, ``apply_settings``, ``load_source_async``, ``run_preview``, ``apply_settings``, ``_dose_runs``, ``_journal_dose_runs``, ``_colony_preview_pass``, ``detect_figure``, ``figure_pass``, ``seed_well_boxes``, ``__init__``, ``_open_field_overview``, ``_open_overview_module``, ``run``, ``_protocol_handoff``, ``destination``, ``_settings_point_at``, ``_app_unit_bytes``, ``measurements_db_path``, ``plan_measure_resume``, ``plates_of``, ``_check_lock_for_run``, ``_observe_settings_changes``, ``_recorded_models``, ``check_analysis_lock``, ``_mask_defaults``, ``_measure_defaults``, ``import_plate``, ``run_screen``, ``generate_barecode_mapping``, ``default_settings_analyze_percent_positive``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_test_cellpose_model_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``set_annotate_default_settings``, ``_run_and_save_queued``, ``run_and_save``, ``run_multiple_simulations``, ``check_cellpose_models``, ``identify_masks_finetune``, ``stream_dataset``, ``_analyze_colony_plates``, ``_analyze_plaque_figures``, ``_recruitment_new_filters``, ``_recruitment_report_impl``, ``_recruitment_tile_config``, ``_replication_report_impl``, ``_replication_tile_config``, ``_segment_plaque_folder``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_percent_positive``, ``analyze_plaques``, ``analyze_recruitment``, ``analyze_replication``, ``apply_cellpose_model``, ``count_phenotypes``, ``interpret_vision_model``, ``read_and_preprocess_data``, ``split_wells``, ``test_cellpose_model``, ``train_cellpose``, ``main``, ``automated_motility_assay``, ``_restore_class_order``, ``_measure_test_store``, ``delete_intermedeate_files``, ``measure_test_mode``, ``_check_annotation_column_in_png_list``, ``_describe_outputs``, ``_describe_regression_plan``.
 
 .. _setting-flow-ssmd_estimator:
 
