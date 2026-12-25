@@ -1595,8 +1595,9 @@ _CONNECT_WAIT = 120.0
 
 
 def _lock_conflict(error: BaseException) -> bool:
-    """Whether a DuckDB error is another process holding the file's lock."""
-    return "Could not set lock" in str(error)
+    """Whether a DuckDB error is another process, or another thread's database, holding the file."""
+    return any(text in str(error) for text in (
+        "Could not set lock", "Unique file handle conflict"))
 
 
 def _connect_file(duckdb, path: str, read_only: bool):
@@ -1615,7 +1616,7 @@ def _connect_file(duckdb, path: str, read_only: bool):
     while True:
         try:
             return duckdb.connect(path, read_only=read_only)
-        except duckdb.IOException as error:
+        except duckdb.Error as error:
             if not _lock_conflict(error):
                 raise
             if time.monotonic() + delay > deadline:

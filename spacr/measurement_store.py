@@ -1540,6 +1540,22 @@ def _catalog_key(project: str) -> tuple:
             store._edit_signature(project), stamped)
 
 
+def _new_session(project: str) -> _Session:
+    """A session over ``project``, made again when another run rewrites the store meanwhile."""
+    import time
+
+    from . import store
+
+    for attempt in range(_REREADS):
+        try:
+            return _Session(project)
+        except Exception as error:
+            if store._gone_path(error) is None:
+                raise
+            time.sleep(store._backoff(attempt))
+    return _Session(project)
+
+
 def _session(project: str) -> _Session:
     """The process's session over ``project``, rebuilt when its catalog changed."""
     with _SESSION_LOCK:
@@ -1548,7 +1564,7 @@ def _session(project: str) -> _Session:
         if session is None:
             for old in [k for k in _SESSIONS if k[0] == project]:
                 _SESSIONS.pop(old, None)
-            session = _Session(project)
+            session = _new_session(project)
             session.key = key
             _SESSIONS[key] = session
         else:

@@ -164,3 +164,53 @@ def test_an_open_sql_session_reads_on_after_another_run_wrote_the_store(tmp_path
     assert connection.execute("SELECT count(*) FROM cells").fetchall() == [(200,)]
     connection.close()
     ms.forget_sessions()
+
+
+def test_a_session_made_while_another_run_unseals_is_made_again(tmp_path, monkeypatch):
+    """The sealed tables are gone between its reading of the catalog and its first query."""
+    from spacr import measurement_store as ms
+
+    root = str(tmp_path / "measurements")
+    _build(root)
+    store_seal.seal(root)
+    asked = store_seal.is_sealed
+    calls = []
+
+    def once(project):
+        if not calls:
+            calls.append(1)
+            store_seal.unseal(root)
+        return asked(project)
+
+    monkeypatch.setattr(store_seal, "is_sealed", once)
+    connection = ms.connect(os.path.join(root, "measurements.db"), readonly=True)
+    assert calls and connection.execute("SELECT count(*) FROM cells").fetchall() == [(150,)]
+    connection.close()
+    ms.forget_sessions()
+
+
+def test_a_writer_waits_for_a_reader_on_another_thread(tmp_path):
+    """A read of a sealed store in progress no longer stops a write in the same process."""
+    import threading
+    import time
+
+    from tests.test_store_seal import _frame
+
+    root = str(tmp_path / "measurements")
+    _build(root)
+    store_seal.seal(root)
+    with store.open(root) as handle:
+        reading = threading.Event()
+
+        def read():
+            with handle._sealed_read():
+                reading.set()
+                time.sleep(1.0)
+
+        thread = threading.Thread(target=read)
+        thread.start()
+        reading.wait()
+        store.write_table(root, "cells", _frame(7), plate="p1", well="C3")
+        store.register(root)
+        thread.join()
+        assert handle.count("cells", "object_key >= 0") == 200
