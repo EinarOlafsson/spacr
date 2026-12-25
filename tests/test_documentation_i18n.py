@@ -35,11 +35,11 @@ TOOLS = ROOT / "tools"
 # 2026-11-05 items 791, 770, 771: +22, sp_stats.flag_degenerate_features, batch_correction.spherize_features and .harmony_embedding, the spacr.division_analysis module and its fourteen functions, and batch_correction's EMBEDDING_METHODS, TVN_WHITENINGS, TVN_SCOPES and HARMONY_MISSING_MESSAGE.
 # 2026-11-13 items 936/940: +2, the spacr.stitch_core module docstring and spacr.stitch_core.StripRegistration.shift (measured after the second landing train's last merge; the ten new stitch_core callables are in their arrival contract).
 # 2026-11-21 train 7: +2, the nested OPS helpers spacr.ops_engine._ph_merged.persist and spacr.ops_engine._ph_crops.ordered_results (the same two counted in test_api_i18n_extractor and test_docstring_correctness; reviewed records in spacr-translations tr_train7c b8f6a232).
-# 2026-12-25 train 1632: 13,247 -> 13,402, +155. The arrivals of 2026-11-22 to 2026-11-25 (store edit log, store
+# 2026-12-25 train 1632: 13,247 -> 13,400, +153. The arrivals of 2026-11-22 to 2026-11-25 (store edit log, store
 # browser and the L3 to L5 merges: spacr.store.EditJournal, Transaction, WellWriter, store_browse.StoreDb,
 # figures.style, image_store and others) were never counted in this ratchet, and the dated contract
-# api_docs_arrivals_2026-12-25.json (978 added and 52 retired since 3079123523, plus fourteen later ones) covers the rest.
-DOCUMENTATION_API_SYMBOL_COUNT_RATCHET = 13_402
+# api_docs_arrivals_2026-12-25.json (978 added and 52 retired since 3079123523, plus sixteen later ones) covers the rest.
+DOCUMENTATION_API_SYMBOL_COUNT_RATCHET = 13_400
 SOURCE_REVIEWED_SYMBOLS_2026_10_07 = frozenset({
     "spacr.qt.preferences.PreferencesDialog._build_the_dialog._pick_ambient_background",
     "spacr.convert.read_scn",
