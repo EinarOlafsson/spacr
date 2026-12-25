@@ -50,20 +50,7 @@ from spacr.qt.screens.model_compare import (
 # fixtures
 # ---------------------------------------------------------------------------
 
-@pytest.fixture(autouse=True)
-def _isolated_run_journal(monkeypatch, tmp_path):
-    """Keep this screen's manifests out of the user's real run history.
-
-    ``_run_job`` goes through :func:`spacr.qt.bridge.make_thread`, which
-    journals by default; left alone a Qt suite buries the records of real
-    analyses under its own debris.
-    """
-    from spacr import run_journal
-
-    root = tmp_path / "runs"
-    root.mkdir()
-    monkeypatch.setattr(run_journal, "runs_root", lambda: root)
-    return root
+from tests.qt._shared_fixtures import _isolated_run_journal  # noqa: E402,F401
 
 
 @pytest.fixture(autouse=True)

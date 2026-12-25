@@ -26,15 +26,7 @@ from PySide6.QtCore import QObject, Signal  # noqa: E402
 pytestmark = pytest.mark.qt
 
 
-@pytest.fixture(autouse=True)
-def _isolated_run_journal(monkeypatch, tmp_path):
-    """Keep these screens' manifests out of the user's real run history."""
-    from spacr import run_journal
-
-    root = tmp_path / "runs"
-    root.mkdir()
-    monkeypatch.setattr(run_journal, "runs_root", lambda: root)
-    return root
+from tests.qt._shared_fixtures import _isolated_run_journal  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------------------

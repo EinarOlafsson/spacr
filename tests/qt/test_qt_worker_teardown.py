@@ -58,15 +58,7 @@ from spacr.qt.bridge import (                                    # noqa: E402
 )
 
 
-@pytest.fixture(autouse=True)
-def _isolated_run_journal(monkeypatch, tmp_path):
-    """Never write into the user's real ``~/.spacr/runs`` from a test."""
-    from spacr import run_journal
-
-    root = tmp_path / "runs"
-    root.mkdir()
-    monkeypatch.setattr(run_journal, "runs_root", lambda: root)
-    return root
+from tests.qt._shared_fixtures import _isolated_run_journal  # noqa: E402,F401
 
 
 def _retired(thread) -> bool:

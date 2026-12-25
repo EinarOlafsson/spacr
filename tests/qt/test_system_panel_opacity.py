@@ -74,20 +74,6 @@ def _isolated_qsettings(monkeypatch, tmp_path):
     return store
 
 
-@pytest.fixture
-def app_theme_restored(qt_theme_applied):
-    """Undo what this file does to the session-scoped QApplication.
-
-    ``apply_preferences_to_app`` re-palettes and re-stylesheets the whole
-    application. Leaving it at 30 % opacity would take out every later test
-    that measures a pixel.
-    """
-    yield
-    from spacr.qt.theme import apply_qpalette, stylesheet
-    apply_qpalette(qt_theme_applied)
-    qt_theme_applied.setStyleSheet(stylesheet())
-
-
 def _screen(qtbot, opacity, *, ambient=True):
     """Build a module screen at ``opacity``, in the window it really lives in.
 

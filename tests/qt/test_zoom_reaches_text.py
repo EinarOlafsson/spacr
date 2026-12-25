@@ -56,19 +56,6 @@ def _isolated_qsettings(monkeypatch, tmp_path):
     return store
 
 
-@pytest.fixture
-def app_theme_restored(qt_theme_applied):
-    """Put the shared QApplication back at 100 % afterwards.
-
-    ``apply_preferences_to_app`` restyles the whole application; leaving it
-    at 150 % would move every later test that measures a pixel.
-    """
-    yield
-    from spacr.qt.theme import apply_qpalette, stylesheet
-    apply_qpalette(qt_theme_applied)
-    qt_theme_applied.setStyleSheet(stylesheet())
-
-
 def _at(scale: float):
     """Apply ``scale`` to the running application and settle the events."""
     prefs.set_theme("dark")

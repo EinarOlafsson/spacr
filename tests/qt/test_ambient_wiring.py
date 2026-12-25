@@ -274,21 +274,6 @@ def ambient_prefs(monkeypatch):
     return state
 
 
-@pytest.fixture
-def app_theme_restored(qt_theme_applied):
-    """Undo anything a test does to the shared QApplication's look.
-
-    ``apply_preferences_to_app`` re-palettes and re-stylesheets the whole
-    application, and the QApplication is session-scoped: a test that
-    left it in the light theme would take out every later test that
-    checks a dark-theme pixel.
-    """
-    yield
-    from spacr.qt.theme import apply_qpalette, stylesheet
-    apply_qpalette(qt_theme_applied)
-    qt_theme_applied.setStyleSheet(stylesheet())
-
-
 def _screen(qtbot, app_key, adopted=False):
     """Build one module screen.
 

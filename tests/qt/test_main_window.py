@@ -1,8 +1,6 @@
 """MainWindow + Sidebar + Home screen tests."""
 from __future__ import annotations
 
-import pytest
-
 from PySide6.QtCore import Qt
 
 from spacr.qt.app import (APPS, MainWindow, Sidebar, _icon_for_app,
@@ -33,23 +31,6 @@ def test_sidebar_emits_nav_selected(qtbot, qt_theme_applied):
     with qtbot.waitSignal(bar.nav_selected, timeout=1000) as blocker:
         buttons[1].click()   # first is Home, second is first app
     assert isinstance(blocker.args[0], str)
-
-
-@pytest.fixture
-def _normal_home_preferences(tmp_path, monkeypatch):
-    """Select ordinary Home in a private copy of current preferences."""
-    from PySide6.QtCore import QSettings
-    from spacr.qt import preferences
-
-    source = preferences._settings()
-    path = str(tmp_path / "normal-home.ini")
-    private = QSettings(path, QSettings.IniFormat)
-    for key in source.allKeys():
-        private.setValue(key, source.value(key))
-    private.sync()
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(path, QSettings.IniFormat))
-    preferences.set_easy_mode(False)
 
 
 def test_main_window_constructs_and_switches(qtbot, qt_theme_applied):

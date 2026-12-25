@@ -170,6 +170,60 @@ def prefs(tmp_path, monkeypatch):
     return preferences
 
 
+@pytest.fixture
+def app_theme_restored(qt_theme_applied):
+    """Undo anything a test does to the shared QApplication's look.
+
+    ``apply_preferences_to_app`` re-palettes and re-stylesheets the whole
+    application, and the QApplication is session-scoped: a test that
+    left it in the light theme would take out every later test that
+    checks a dark-theme pixel.
+    """
+    yield
+    from spacr.qt.theme import apply_qpalette, stylesheet
+    apply_qpalette(qt_theme_applied)
+    qt_theme_applied.setStyleSheet(stylesheet())
+
+
+@pytest.fixture
+def _normal_home_preferences(tmp_path, monkeypatch):
+    """Select ordinary Home in a private copy of current preferences."""
+    from PySide6.QtCore import QSettings
+    from spacr.qt import preferences
+
+    source = preferences._settings()
+    path = str(tmp_path / "normal-home.ini")
+    private = QSettings(path, QSettings.IniFormat)
+    for key in source.allKeys():
+        private.setValue(key, source.value(key))
+    private.sync()
+    monkeypatch.setattr(preferences, "_settings",
+                        lambda: QSettings(path, QSettings.IniFormat))
+    preferences.set_easy_mode(False)
+
+
+@pytest.fixture
+def _unit_pixel_scale(monkeypatch, _restore_font_scale):
+    """Measure the literal pixels of a test at an explicit unit scale of 1.0."""
+    from spacr.qt import gui_scale, preferences
+
+    store = preferences._settings()
+    keys = (preferences._KEY_FONT_SCALE, preferences._KEY_GUI_SCALE)
+    saved = [(key, store.contains(key), store.value(key, None)) for key in keys]
+    preferences.set_font_scale(1.0)
+    preferences.set_gui_scale(1.0)
+    with monkeypatch.context() as patch:
+        patch.setattr(gui_scale, "_SCALE", 1.0)
+        try:
+            yield
+        finally:
+            for key, present, value in saved:
+                if present:
+                    store.setValue(key, value)
+                else:
+                    store.remove(key)
+
+
 @pytest.fixture(scope="session")
 def qt_theme_applied(qapp):
     """Apply the spacr palette + QSS to the shared QApplication once."""

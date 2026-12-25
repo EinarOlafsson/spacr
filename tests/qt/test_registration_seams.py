@@ -60,23 +60,6 @@ SANDBOX_NOTE = ("Declared by the test fixture, claimed by nothing until a "
 
 
 @pytest.fixture
-def _normal_home_preferences(tmp_path, monkeypatch):
-    """Select ordinary Home in a private copy of current preferences."""
-    from PySide6.QtCore import QSettings
-    from spacr.qt import preferences
-
-    source = preferences._settings()
-    path = str(tmp_path / "normal-home.ini")
-    private = QSettings(path, QSettings.IniFormat)
-    for key in source.allKeys():
-        private.setValue(key, source.value(key))
-    private.sync()
-    monkeypatch.setattr(preferences, "_settings",
-                        lambda: QSettings(path, QSettings.IniFormat))
-    preferences.set_easy_mode(False)
-
-
-@pytest.fixture
 def registry_sandbox():
     """Restore the whole app registry after the test.
 

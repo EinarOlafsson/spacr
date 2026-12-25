@@ -12,15 +12,7 @@ from spacr.cancellation import checkpoint as cancellation_checkpoint
 from spacr.qt.bridge import make_thread, registry
 
 
-@pytest.fixture(autouse=True)
-def _isolated_run_journal(monkeypatch, tmp_path):
-    """Lifecycle stress must never write into the user's real run history."""
-    from spacr import run_journal
-
-    root = tmp_path / "runs"
-    root.mkdir()
-    monkeypatch.setattr(run_journal, "runs_root", lambda: root)
-    return root
+from tests.qt._shared_fixtures import _isolated_run_journal  # noqa: E402,F401
 
 
 def _console_text(console) -> str:

@@ -56,29 +56,7 @@ from spacr.qt.screens.image_import import (  # noqa: E402
 # Fixtures
 # ---------------------------------------------------------------------------
 
-@pytest.fixture(autouse=True)
-def _no_modal_dialogs(monkeypatch):
-    """Blow up loudly if any code path under test opens a modal dialog.
-
-    A QMessageBox in a headless run waits for a press that never comes, and
-    the suite hangs rather than fails. Every error path on this screen goes
-    to the inline status label instead, and this makes the alternative
-    impossible to reintroduce quietly.
-    """
-    from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
-
-    def _boom(*_a, **_k):
-        raise AssertionError(
-            "a modal dialog was opened — errors must be reported inline")
-
-    for name in ("about", "critical", "information", "question", "warning"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(_boom))
-    for name in ("exec", "exec_", "open", "show"):
-        monkeypatch.setattr(QMessageBox, name, _boom, raising=False)
-    monkeypatch.setattr(QDialog, "exec", _boom, raising=False)
-    for name in ("getOpenFileName", "getSaveFileName", "getExistingDirectory"):
-        monkeypatch.setattr(QFileDialog, name, staticmethod(_boom))
-    yield
+from tests.qt._shared_fixtures import _no_modal_dialogs  # noqa: E402,F401
 
 
 @pytest.fixture(scope="module")

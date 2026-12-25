@@ -34,7 +34,7 @@ from spacr.qt.widgets.gate_spec import (  # noqa: E402
     BoxGate, CylinderGate, GateSet, RectGate, ThresholdGate,
 )
 from spacr.qt.widgets.graph_spec import CONTINUOUS, GraphSpec  # noqa: E402
-from tests.qt.test_requested_gate_table_merges import db  # noqa: E402,F401
+from tests.qt.test_requested_table_merges import db  # noqa: E402,F401
 
 pytestmark = pytest.mark.qt
 

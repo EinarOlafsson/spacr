@@ -47,28 +47,7 @@ def _col(panel, name: str) -> int:
 # Fixtures
 # ---------------------------------------------------------------------------
 
-@pytest.fixture(autouse=True)
-def _no_modal_dialogs(monkeypatch):
-    """Blow up loudly if any code path under test opens a modal dialog.
-
-    Copied from ``tests/qt/test_db_browser.py``: a QMessageBox in a headless
-    run hangs the suite forever, so every error this panel can produce must
-    land on its inline status label instead.
-    """
-    from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
-
-    def _boom(*_a, **_k):
-        raise AssertionError(
-            "a modal dialog was opened — errors must be reported inline")
-
-    for name in ("about", "critical", "information", "question", "warning"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(_boom))
-    for name in ("exec", "exec_", "open", "show"):
-        monkeypatch.setattr(QMessageBox, name, _boom, raising=False)
-    monkeypatch.setattr(QDialog, "exec", _boom, raising=False)
-    for name in ("getOpenFileName", "getSaveFileName", "getExistingDirectory"):
-        monkeypatch.setattr(QFileDialog, name, staticmethod(_boom))
-    yield
+from tests.qt._shared_fixtures import _no_modal_dialogs  # noqa: E402,F401
 
 
 @pytest.fixture

@@ -104,15 +104,6 @@ def _isolated_qsettings(monkeypatch, tmp_path):
     return store
 
 
-@pytest.fixture
-def app_theme_restored(qt_theme_applied):
-    """Undo what this file does to the session-scoped QApplication."""
-    yield
-    from spacr.qt.theme import apply_qpalette, stylesheet
-    apply_qpalette(qt_theme_applied)
-    qt_theme_applied.setStyleSheet(stylesheet())
-
-
 def _show(qtbot, app_key: str, opacity: float = OPACITY,
           with_strip: bool = False, ambient: bool = True):
     """Build one module screen the way ``MainWindow`` puts it on screen.

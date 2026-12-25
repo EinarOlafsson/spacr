@@ -10,7 +10,7 @@ pytest.importorskip("PySide6")
 
 from spacr.derived_tables import default_definition  # noqa: E402
 from spacr.qt.screens import gate_editor as ge  # noqa: E402
-from tests.qt.test_requested_gate_table_merges import db, make_screen  # noqa: E402,F401
+from tests.qt.test_requested_table_merges import db, make_screen  # noqa: E402,F401
 
 
 def _saved_merge(path, name="Derived gate data"):
