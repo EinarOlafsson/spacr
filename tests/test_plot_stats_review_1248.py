@@ -310,3 +310,106 @@ def test_keep_groups_takes_a_name_or_a_list(tmp_path, chosen):
             "graph_name": "kept", "keep_groups": chosen,
             "representation": "object", "graph_type": "bar"}))
     assert not results["Comparison"].str.contains("for a|for c").any()
+
+
+def _plate_database(folder, plates=("plate1",), field="f1"):
+    import sqlite3
+
+    cells = pd.DataFrame([
+        {"plateID": plate, "rowID": "r1", "columnID": f"c{column}",
+         "fieldID": field, "object_label": label,
+         "prcf": f"{plate}_r1_c{column}_{field}",
+         "prc": f"{plate}_r1_c{column}", "cell_area": 100.0 * column + label}
+        for plate in plates for column in (1, 2, 3, 4)
+        for label in range(1, 5)])
+    crops = cells[["plateID", "rowID", "columnID", "fieldID", "prcf"]].assign(
+        cell_id="o" + cells["object_label"].astype(str),
+        prcfo=cells["prcf"] + "_o" + cells["object_label"].astype(str),
+        png_path="x.png", score=cells["object_label"].astype(float))
+    path = folder / "measurements" / "measurements.db"
+    path.parent.mkdir(parents=True)
+    with sqlite3.connect(path) as connection:
+        cells.to_sql("cell", connection, index=False)
+        crops.to_sql("png_list", connection, index=False)
+        for child in ("nucleus", "pathogen"):
+            cells.rename(columns={"cell_area": f"{child}_area"}).assign(
+                cell_id=cells["object_label"]).to_sql(
+                    child, connection, index=False)
+    return str(path)
+
+
+@pytest.mark.parametrize("change_plate", [True, False])
+@pytest.mark.parametrize("plates", [("plate1",), ("plate1", "plate2")])
+def test_equally_named_plates_of_two_folders_stay_apart(tmp_path, plates,
+                                                        change_plate):
+    from spacr.io import _read_and_merge_data
+
+    paths = [_plate_database(tmp_path / name, plates) for name in ("a", "b")]
+    merged, _frames = _read_and_merge_data(paths, ["cell", "png_list"],
+                                           change_plate=change_plate)
+    assert len(merged) == 32 * len(plates)
+    assert merged.index.is_unique and merged["score"].notna().all()
+    expected = (set(plates) | {f"{plate}-2" for plate in plates}
+                if not change_plate else {"plate1", "plate2"}
+                if len(plates) == 1 else
+                {f"{new}-{old}" for new in ("plate1", "plate2")
+                 for old in plates})
+    assert set(merged["plateID"]) == expected
+
+
+def test_one_plate_split_over_two_folders_stays_one_plate(tmp_path):
+    from spacr.io import _read_and_merge_data
+
+    paths = [_plate_database(tmp_path / name, field=name)
+             for name in ("f1", "f2")]
+    merged, _frames = _read_and_merge_data(paths, ["cell"])
+    assert len(merged) == 32 and set(merged["plateID"]) == {"plate1"}
+
+
+def test_plot_data_from_db_counts_the_wells_of_both_folders(tmp_path):
+    from spacr.plot import plot_data_from_db
+
+    for name in ("a", "b"):
+        _plate_database(tmp_path / name)
+    _figure, results, _frame = plot_data_from_db({
+        "src": [str(tmp_path / "a"), str(tmp_path / "b")],
+        "table_names": ["cell"], "data_column": "cell_area",
+        "grouping_column": "treatment", "cell_types": ["host"],
+        "treatments": ["t", "u"], "save": False, "representation": "well",
+        "treatment_plate_metadata": [["c1", "c2"], ["c3", "c4"]]})
+    row = results[results["Comparison"].str.endswith("(cell_area)")]
+    assert row["n_well"].tolist() == [8] and row["n_object"].tolist() == [32]
+
+
+@pytest.mark.parametrize("folders", [1, 2])
+@pytest.mark.parametrize("change_plate", [True, False])
+@pytest.mark.parametrize("limit", [None, True])
+def test_a_renamed_plate_keeps_its_nuclei_and_pathogens(tmp_path, folders,
+                                                        change_plate, limit):
+    from spacr.io import _read_and_merge_data
+
+    paths = [_plate_database(tmp_path / str(index), ("mine",))
+             for index in range(folders)]
+    merged, _frames = _read_and_merge_data(
+        paths, ["cell", "nucleus", "pathogen"], change_plate=change_plate,
+        nuclei_limit=limit, pathogen_limit=limit)
+    assert len(merged) == 16 * folders
+    assert (merged["pathogen_prcfo_count"] == 1).all()
+    assert merged["nucleus_area"].notna().all()
+
+
+@pytest.mark.parametrize("change_plate", [True, False])
+def test_field_qc_finds_the_fields_of_a_renamed_plate(tmp_path, change_plate):
+    from spacr.io import _read_and_merge_data
+    from spacr.submodules import _replication_filters
+
+    paths = [_plate_database(tmp_path / name) for name in ("a", "b")]
+    merged, _frames = _read_and_merge_data(paths, ["cell"],
+                                           change_plate=change_plate)
+    tables = [(path, "cell", names or None) for path, names in
+              zip(paths, merged.attrs["plate_names"])]
+    kept, _log, flags = _replication_filters(
+        merged, {"field_qc": True, "field_qc_min_objects": 5}, "cell_area",
+        None, tables, unit="objects", first_step="all")
+    assert len(flags) == 8 and not flags["field_qc_pass"].any()
+    assert len(kept) == 0

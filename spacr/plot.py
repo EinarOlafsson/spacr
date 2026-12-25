@@ -8730,7 +8730,7 @@ def plot_data_from_db(settings):
         or grouping column is missing.
     :raises ValueError: if ``src`` is neither a string nor a list.
     """
-    from .io import _read_db, _read_and_merge_data
+    from .io import _read_db, _read_and_merge_data, _separate_equal_plates
     from .utils import annotate_conditions, save_settings
     from .settings import set_default_plot_data_from_db
 
@@ -8763,6 +8763,7 @@ def plot_data_from_db(settings):
     save_settings(settings, name=f"{settings['graph_name']}_plot_settings_db", show=True)
 
     dfs = []
+    field_keys = set()
     for i, src in enumerate(srcs):
         db_loc = os.path.join(src, 'measurements', settings['database'][i])
         print(f"Database: {db_loc}")
@@ -8775,7 +8776,8 @@ def plot_data_from_db(settings):
                                     verbose=settings['verbose'],
                                     nuclei_limit=settings['nuclei_limit'],
                                     pathogen_limit=settings['pathogen_limit'])
-            
+
+        _separate_equal_plates([df1], field_keys, i + 1, src)
         dft = annotate_conditions(df1, 
                                 cells=settings['cell_types'], 
                                 cell_loc=settings['cell_plate_metadata'], 

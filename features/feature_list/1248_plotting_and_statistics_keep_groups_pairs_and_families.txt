@@ -26,5 +26,10 @@ Now (tests/test_plot_stats_review_1248.py):
 - Graph Builder histogram: colour levels past the palette are one 'other' series counted once, and
   rows with a missing colour value are drawn.
 - plot_data_from_csv: keep_groups given as one name filters to that group.
+- Plates of the same name in several source folders: io._separate_equal_plates renames the later
+  plate (plate1-2) when field keys repeat, and change_plate renames prc, prcf and prcfo as well as
+  plateID. Before, cells were averaged across plates (two plates of 36 cells gave 36 rows) or wells
+  were pooled. Used by _read_and_merge_data (analyze_endodyogeny, which offers change_plate, and
+  analyze_class_proportion), plot_data_from_db and generate_screen_graphs. Found by train 1650.
 
 Statistical choices found and left as they are, with open suspects: see the train report.

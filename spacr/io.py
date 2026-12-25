@@ -7435,6 +7435,64 @@ def _read_db(db_loc, tables, columns=None):
     gc.collect()
     return frames
 
+def _separate_equal_plates(frames, field_keys, number, source, plate=None):
+    """Keep the fields of one source apart from those of earlier sources, in place.
+
+    Plates of the same name in different folders have the same field keys, so
+    their cells would be averaged into one row and their wells pooled. When a
+    key already occurred, the plates of this source are renamed
+    ``<plate>-<number>`` in ``plateID``, ``prc``, ``prcf`` and ``prcfo``. One
+    plate spread over folders by field repeats no key and keeps its name.
+
+    :param frames: the tables of one source.
+    :param field_keys: the ``prcf`` values of earlier sources; this source's
+        are added.
+    :param number: the position of the source, from 1.
+    :param source: the source, named in the printed notice.
+    :param plate: the name ``change_plate`` gives the source, whether or not
+        a key repeats. Several plates in one source are named
+        ``<plate>-<old name>``, so that they stay apart as well.
+    :returns: ``{old name: new name}``, empty when nothing was renamed.
+    """
+    from .schema import KEY_SEPARATOR, escape_filename_component
+
+    keyed = [frame for frame in frames if 'prcf' in frame.columns]
+    own = set().union(*(frame['prcf'].dropna().astype(str) for frame in keyed))
+    names = sorted({str(name) for frame in frames if 'plateID' in frame.columns
+                    for name in frame['plateID'].dropna().unique()}, key=len)
+    if plate is None and field_keys.isdisjoint(own):
+        field_keys |= own
+        return {}
+    if plate is None:
+        renamed = {name: f'{name}-{number}' for name in names}
+        print(f"{source}: its fields have the same keys as those of an earlier "
+              f"source, so its plates are named {', '.join(renamed.values())} "
+              f"here.")
+    elif len(names) == 1:
+        renamed = {names[0]: plate}
+    else:
+        renamed = {name: f'{plate}-{name}' for name in names}
+
+    for frame in frames:
+        for column in ('prc', 'prcf', 'prcfo'):
+            if column not in frame.columns:
+                continue
+            old = frame[column].astype(str)
+            new = f'{plate or number}{KEY_SEPARATOR}' + old
+            for name, other in renamed.items():
+                for spelled in (str, escape_filename_component):
+                    head = spelled(name) + KEY_SEPARATOR
+                    new = new.where(
+                        ~old.str.startswith(head),
+                        spelled(other) + KEY_SEPARATOR + old.str[len(head):])
+            frame[column] = new.where(frame[column].notna(), frame[column])
+        if 'plateID' in frame.columns:
+            frame['plateID'] = (frame['plateID'].astype(str).map(renamed)
+                                .fillna(plate or f'{number}'))
+    field_keys.update(*(frame['prcf'].dropna().astype(str) for frame in keyed))
+    return renamed
+
+
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
         change_plate=False, acquisition_conflict="raise",
@@ -7594,14 +7652,16 @@ def _read_and_merge_data(
         return numeric, non_numeric
 
     data_dict = {table: [] for table in tables}
+    field_keys = set()
+    plate_names = []
 
     for idx, loc in enumerate(locs):
         db_dfs = _read_db(loc, tables, columns=columns)
 
-        if change_plate:
-            for df in db_dfs:
-                df['plateID'] = f'plate{idx+1}'
-                df['prc'] = df['plateID'].astype(str) + '_' + df['rowID'].astype(str) + '_' + df['columnID'].astype(str)
+        if change_plate or len(locs) > 1:
+            plate_names.append(_separate_equal_plates(
+                db_dfs, field_keys, idx + 1, loc,
+                plate=f'plate{idx+1}' if change_plate else None))
 
         for table, df in zip(tables, db_dfs):
             data_dict[table].append(df)
@@ -7807,6 +7867,9 @@ def _read_and_merge_data(
 
     if verbose:
         print(f'Generated dataframe with: {len(merged_df.columns)} columns and {len(merged_df)} rows')
+
+    if any(plate_names):
+        merged_df.attrs['plate_names'] = plate_names
 
     object_table_order = [
         'cell', 'cytoplasm', 'nucleus', 'pathogen', *ORGANELLE_ROLES]
