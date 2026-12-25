@@ -38,6 +38,17 @@ def _parts(project):
                   for f in fs)
 
 
+def _left(project, well=None):
+    """Mark waiting manifests (of ``well``) as written by a process that is gone (item 1258)."""
+    for path in _pending(project):
+        with open(path) as handle:
+            manifest = json.load(handle)
+        if well in (None, manifest["well"]):
+            manifest["writer"]["chain"] = [[os.getpid(), 1.0]]
+            with open(path, "w") as handle:
+                json.dump(manifest, handle)
+
+
 def _count(project):
     with store.open(project) as s:
         return s.count("cell")
@@ -91,11 +102,14 @@ def test_a_crashed_writer_is_finished_or_rolled_back_by_the_next_write(
         if manifest["well"] == "C1":
             gone = manifest["files"][0]["path"]
     os.remove(os.path.join(project, gone))
+    _left(project)
     _put(project, "D1", seed=4, first=300)
     store.register(project)
     assert not _pending(project)
     assert _count(project) == 60
-    assert not any("C1" in p for p in _parts(project))
+    # what is left of C1 is not registered and, being another writer's, not deleted
+    with store.open(project) as opened:
+        assert "C1" not in set(opened.sql("SELECT DISTINCT well FROM cell")["well"])
 
 
 def test_a_part_rewritten_after_its_entry_is_rolled_back(tmp_path):
@@ -107,7 +121,8 @@ def test_a_part_rewritten_after_its_entry_is_rolled_back(tmp_path):
     with open(full, "ab") as handle:
         handle.write(b"x")
     _put(project, "B1", seed=2, first=100)
-    store.register(project)
+    with pytest.raises(store.StoreError, match="changed after it was recorded"):
+        store.register(project)
     assert not _pending(project)
     assert not os.path.exists(full)
     assert _count(project) == 20

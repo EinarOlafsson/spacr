@@ -355,6 +355,8 @@ def _write_parts(project: str, table: str, parts,
     their waiting manifests and files are removed, so a later registration
     cannot make half of the write visible.
 
+    :raises StoreError: when the catalog does not hold every part with the
+        rows it was given afterwards (item 1258).
     :param allow_nulled: columns the parts may hold all-null where the parts
         they replace held values, passed to :func:`spacr.store.register`
         (item 1211); the caller names why each is legitimately empty.
@@ -373,7 +375,14 @@ def _write_parts(project: str, table: str, parts,
                                       f"{manifest['uuid']}.json"),
                 manifest, f"writing {table} failed")
         raise
-    store.register(project, allow_nulled=tuple(allow_nulled))
+    for (plate, well), manifest in zip(parts, written):
+        rows = int(manifest["files"][0]["rows"])
+        if rows != len(parts[plate, well]):
+            raise StoreError(store._message(
+                "{table}, {plate} {well}: {given} rows were given and {rows} "
+                "written", table=table, plate=plate, well=well,
+                given=len(parts[plate, well]), rows=rows))
+    store._register_parts(project, written, allow_nulled=tuple(allow_nulled))
 
 
 def _empty_schema(project: str, name: str):
@@ -524,8 +533,10 @@ def _write_well(db_path: str, table: str, frame, plate: str,
             if _WHOLE in where:
                 parts[where] = frame.iloc[:0]
     if schema is not None:
-        _write_part(project, table, frame, plate, well, schema=schema)
-        store.register(project, allow_nulled=tuple(allow_nulled))
+        written = _write_part(project, table, frame, plate, well,
+                              schema=schema, manifest=True)
+        store._register_parts(project, [written],
+                              allow_nulled=tuple(allow_nulled))
     else:
         _write_parts(project, table, parts, allow_nulled)
     return row_count(db_path, table) or 0

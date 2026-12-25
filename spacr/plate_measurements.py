@@ -1450,13 +1450,14 @@ def save_merge(project: Any, name: str, paths: Sequence[str], tables: Any, *,
                     raise MergeCancelled("stopped while saving; nothing was saved.")
                 yield merged.iloc[begin:begin + step]
     run_id = f"merge-{uuid.uuid4().hex[:12]}"
-    rows = _write_merged(target, name, _chunks, run_id=run_id,
-                         progress=progress, total=total)
+    with store._collecting() as parts:
+        rows = _write_merged(target, name, _chunks, run_id=run_id,
+                             progress=progress, total=total)
     settings = {"merge": how, "tables": merged_tables, "labels": chosen,
                 "projects": located, "columns": columns,
                 "keep": list(keep) if keep is not None else None}
-    store.register(target, run={"run_id": run_id,
-                                "settings": json.loads(json.dumps(settings))})
+    store._register_parts(target, parts, run={
+        "run_id": run_id, "settings": json.loads(json.dumps(settings))})
     with store._SHARED_LOCK:
         held = store._SHARED.get(target)
         if held is not None:

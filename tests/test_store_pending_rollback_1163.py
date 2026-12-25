@@ -38,6 +38,17 @@ def _pending(project):
     return sorted(glob.glob(os.path.join(project, "_pending", "*.json")))
 
 
+def _left(project, well=None):
+    """Mark waiting manifests (of ``well``) as written by a process that is gone (item 1258)."""
+    for path in _pending(project):
+        with open(path) as handle:
+            manifest = json.load(handle)
+        if well in (None, manifest["well"]):
+            manifest["writer"]["chain"] = [[os.getpid(), 1.0]]
+            with open(path, "w") as handle:
+                json.dump(manifest, handle)
+
+
 def _aborted(project):
     return sorted(glob.glob(os.path.join(project, "_pending", "aborted",
                                          "*.json")))
@@ -143,20 +154,28 @@ def test_an_all_absent_manifest_is_set_aside_and_the_write_succeeds(
     assert _count(project) == 40
 
 
+@pytest.mark.parametrize("gone", [False, True])
 def test_a_partly_missing_manifest_is_corruption_not_an_aborted_write(
-        tmp_path, caplog):
+        tmp_path, caplog, gone):
     project = str(tmp_path)
     _put(project, "A1", seed=1)
     store.register(project)
     manifest = _put(project, "B1", seed=2, first=100)
     assert len(manifest["files"]) > 1
     os.remove(os.path.join(project, manifest["files"][0]["path"]))
+    if gone:
+        _left(project)
     with caplog.at_level(logging.WARNING, logger="spacr.store"):
-        store.register(project)
-    # the existing 1133 path: rolled back with the existing message, never
-    # mistaken for an aborted write
+        if gone:
+            store.register(project)
+        else:
+            with pytest.raises(store.StoreError, match="cell P1 B1"):
+                store.register(project)
+    # the existing 1133 path: an own part is rolled back with the existing
+    # message and the caller told; another writer's is set aside (item 1258)
     assert f"{manifest['files'][0]['path']} is missing" in caplog.text
-    assert not _aborted(project)
+    assert "aborted write" not in caplog.text
+    assert len(_aborted(project)) == int(gone)
     assert not _pending(project)
     assert _count(project) == 20
 

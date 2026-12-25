@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import atexit
 import builtins
+import contextvars
 import datetime
 import functools
 import glob
@@ -87,6 +88,10 @@ _LOCK_STALE = 600.0
 
 #: Seconds between the touches of a held lock file.
 _LOCK_BEAT = 30.0
+
+#: Seconds a waiting part of another computer's writer is left to it before
+#: it counts as left behind (item 1258).
+_LEFT_BEHIND = 86400.0
 
 #: ``lock file -> (process, thread)`` of the locks this process holds.
 _LOCKS_HELD: Dict[str, tuple] = {}
@@ -1273,6 +1278,7 @@ class WellWriter:
                           "rows": int(len(order)),
                           **_fingerprint(self._crop_final)})
         _fsync(self._temporary)
+        self._take_name()
         os.replace(self._temporary, self._final)
         rel = os.path.relpath(self._final, self.project).replace(os.sep, "/")
         self._landed.append(rel)
@@ -1298,7 +1304,8 @@ class WellWriter:
                     "sort_by": self.sort_by if self._ordered else [],
                     "key_columns": self.key_columns, "files": files,
                     "schema_version": SCHEMA_VERSION, "written_at": _now(),
-                    "run_id": self.run_id, "promoted": self.promoted,
+                    "run_id": self.run_id, "writer": _writer_record(),
+                    "promoted": self.promoted,
                     "dtype_map_version": self.dtype_map_version,
                     "adds_columns": self._adds(),
                     "retypes_columns": list(self.retypes_columns)}
@@ -1308,7 +1315,27 @@ class WellWriter:
         path = os.path.join(pending, f"{self.uid}.json")
         _write_manifest(path, manifest)
         self.manifest = manifest
+        collected = _COLLECTED.get()
+        if collected is not None:
+            collected.append(manifest)
         return manifest
+
+    def _take_name(self) -> None:
+        """Take a part name no other writer has, as an empty file (item 1258).
+
+        Two writers of one well may have chosen the same name when they
+        began; the second to finish would have put its file over the
+        first's.
+        """
+        folder = os.path.dirname(self._final)
+        while True:
+            try:
+                os.close(os.open(self._final,
+                                 os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return
+            except FileExistsError:
+                self._final = os.path.join(folder, _next_name(
+                    folder, "part-", ".parquet"))
 
     def _adds(self) -> List[str]:
         """The columns this part may add to the table (item 1170).
@@ -1325,6 +1352,22 @@ class WellWriter:
         """Drop the unfinished part; nothing of it reaches the catalog."""
         self._close()
         self._roll_back("the write was aborted")
+
+
+#: The list :func:`_collecting` gathers finished manifests in, or None.
+_COLLECTED: contextvars.ContextVar = contextvars.ContextVar(
+    "spacr_store_collected", default=None)
+
+
+@contextmanager
+def _collecting() -> Iterator[List[Dict[str, Any]]]:
+    """The manifests of the parts finished in the block, for :func:`_register_parts`."""
+    parts: List[Dict[str, Any]] = []
+    token = _COLLECTED.set(parts)
+    try:
+        yield parts
+    finally:
+        _COLLECTED.reset(token)
 
 
 def _write_manifest(path: str, manifest: Mapping[str, Any]) -> None:
@@ -1765,10 +1808,25 @@ def _read_lock(path: str) -> tuple:
         return text, None
 
 
-def _holder_state(holder) -> str:
-    """``alive``, ``dead`` or ``unknown`` for the holder of a lock file."""
-    if holder is None or holder.get("host") not in (None, _this_host()):
+def _before_restart(host: Any, stamp: float) -> bool:
+    """Whether ``host`` is this computer before its last start and ``stamp`` is older than that."""
+    then, now = str(host).rsplit(" ", 2), _this_host().rsplit(" ", 2)
+    if len(then) != 3 or len(now) != 3 or then[0] != now[0] or then[1] == now[1]:
+        return False
+    try:
+        import psutil
+
+        return stamp < psutil.boot_time()
+    except Exception:
+        return False
+
+
+def _holder_state(holder, stamp: float = float("inf")) -> str:
+    """``alive``, ``dead`` or ``unknown`` for the holder of a lock file last touched at ``stamp``."""
+    if holder is None:
         return "unknown"
+    if holder.get("host") not in (None, _this_host()):
+        return "dead" if _before_restart(holder["host"], stamp) else "unknown"
     if _alive(holder["pid"], holder.get("started")):
         return "alive"
     return "unknown" if holder.get("host") is None else "dead"
@@ -1812,6 +1870,48 @@ def _take_over_lock(path: str, text: str) -> None:
         pass
     finally:
         _remove(guard)
+
+
+def _writer_record() -> Dict[str, Any]:
+    """Who writes a part: this computer, this process and the one whose pool it works for.
+
+    ``chain`` is ``[[pid, start], ...]``, this process first. A pool worker
+    names its parent too, since the parent registers what its workers wrote.
+    """
+    import multiprocessing
+
+    chain = [[os.getpid(), _started(os.getpid())]]
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        chain.append([parent.pid, _started(parent.pid)])
+    return {"host": _this_host(), "chain": chain}
+
+
+def _part_owner(manifest: Mapping[str, Any], stamp: float) -> str:
+    """Whose waiting part this is: ``mine``, ``other`` or ``left`` (item 1258).
+
+    ``mine``: written by this process or by a worker of its pools.
+    ``other``: its writer, or the process that writer works for, still runs,
+    or may run on another computer. ``left``: they are gone, a writer on
+    another computer has not registered it for :data:`_LEFT_BEHIND`
+    seconds, or an older spaCR, which names no writer, left it more than
+    :data:`_LOCK_STALE` seconds ago.
+
+    :param manifest: the waiting manifest.
+    :param stamp: when it was written, as a file time.
+    """
+    record = manifest.get("writer")
+    age = time.time() - stamp
+    if not isinstance(record, Mapping):
+        return "left" if age > _LOCK_STALE else "other"
+    if record.get("host") != _this_host():
+        gone = _before_restart(record.get("host"), stamp)
+        return "left" if gone or age > _LEFT_BEHIND else "other"
+    chain = [tuple(entry) for entry in record.get("chain") or ()]
+    if (os.getpid(), _started(os.getpid())) in chain:
+        return "mine"
+    return ("other" if any(_alive(pid, started) for pid, started in chain)
+            else "left")
 
 
 def _touch_lock(path: str, text: str, stop) -> None:
@@ -1878,7 +1978,7 @@ def _register_lock(project: str, wait: Optional[float] = None, *,
             continue
         if stamp != seen:
             seen, since = stamp, now
-        state = _holder_state(holder)
+        state = _holder_state(holder, stamp[1] / 1e9)
         old = (holder is not None and holder.get("host") is None
                and time.time() - stamp[1] / 1e9 > _LOCK_STALE)
         if state == "dead" or (state == "unknown" and (
@@ -2674,6 +2774,7 @@ def _reconcile(conn, project: str, manifests: List[tuple],
     reference: Dict[str, Any] = {}
     added: Dict[str, List[str]] = {}
     changed: set = {id(m) for _path, m in manifests if m.get("reconciled")}
+    paths = {id(m): path for path, m in manifests}
     todo: List[tuple] = []
     for name in order:
         entries = groups[name]
@@ -2704,6 +2805,7 @@ def _reconcile(conn, project: str, manifests: List[tuple],
                 if main_entry is None or main not in reference or (
                         mine == names and id(manifest) not in changed):
                     continue
+                _announce(paths[id(manifest)], manifest)
                 _rebuilt_keys(project, full,
                               os.path.join(project, main_entry["path"]),
                               names, reference[main], first)
@@ -2740,6 +2842,7 @@ def _reconcile(conn, project: str, manifests: List[tuple],
         for (manifest, entry), schema in zip(entries, schemas):
             if not _same_columns(schema, declared):
                 full = os.path.join(project, entry["path"])
+                _announce(paths[id(manifest)], manifest)
                 _conformed_part(full, declared, name)
                 entry.update(_fingerprint(full))
                 changed.add(id(manifest))
@@ -2757,6 +2860,7 @@ def _reconcile(conn, project: str, manifests: List[tuple],
         for path, manifest in manifests:
             if id(manifest) in changed:
                 manifest["reconciled"] = True
+            manifest.pop("conforming", None)
             _write_manifest(path, manifest)
         raise _WidenAhead(unmade)
     for rel, declared, name, given in todo:
@@ -2896,19 +3000,22 @@ def _stage(manifests: List[tuple]) -> tuple:
 def register(project, *, run: Optional[Mapping[str, Any]] = None,
              accept_changes: bool = False,
              allow_nulled: Sequence[str] = ()) -> Dict[str, Any]:
-    """Register every waiting manifest in one transaction.
+    """Register this process's waiting manifests in one transaction.
 
     Each manifest's files are checked against their recorded size and
     mtime first. The well's earlier files of the same table are replaced in
     the registry, the views are rebuilt and, after the commit, the replaced
     files and the manifests are deleted.
 
-    A manifest whose file is missing or changed (a crashed writer, or a part
-    rewritten after its entry) is rolled back with its unregistered parts and
-    logged, so a rerun needs no manual step; a failed commit rolls back the
-    same way and re-raises. A manifest none of whose files exists (an
-    aborted write) is moved to ``_pending/aborted/`` with a warning
-    instead (item 1163).
+    Only the parts this process or a worker of its pools wrote are taken in,
+    and only they are rolled back (item 1258): a failed commit removes them
+    and re-raises; one whose file is missing or changed is removed, the
+    others are registered, and the error is raised. The waiting parts of
+    another running process are left to it. The parts of a process that is
+    gone are registered first, in a transaction of their own; those that
+    cannot be, or whose well was registered again since, stay on disk
+    and their manifest moves to ``_pending/aborted/`` with a warning, as does
+    a manifest none of whose files exists (an aborted write, item 1163).
 
     :param project: the project folder.
     :param run: a ``spacr_runs`` row (``run_id``, ``settings``), or None.
@@ -2928,6 +3035,22 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
         registered part holds a column all-null that the replaced part
         held values in; nothing is registered and the new parts are
         rolled back.
+    :raises StoreError: when a part of this process could not be registered.
+    """
+    return _register_parts(project, None, run=run,
+                           accept_changes=accept_changes,
+                           allow_nulled=allow_nulled)
+
+
+def _register_parts(project, parts: Optional[Sequence[Mapping[str, Any]]], *,
+                    run: Optional[Mapping[str, Any]] = None,
+                    accept_changes: bool = False,
+                    allow_nulled: Sequence[str] = ()) -> Dict[str, Any]:
+    """:func:`register`, which then finds every one of ``parts`` in the catalog.
+
+    :param parts: the manifests the caller wrote, or None to check none.
+    :raises StoreError: when the catalog lacks one of them, or holds it with
+        another number of rows; the others stay registered.
     """
     project = os.path.abspath(os.fspath(project))
     os.makedirs(project, exist_ok=True)
@@ -2939,11 +3062,11 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
                 with _register_lock(project):
                     return _register_locked(
                         project, run, accept_changes, tuple(allow_nulled),
-                        ahead, rounds > 0)
+                        ahead, rounds > 0, parts)
             except _WidenAhead as needed:
-                parts, rounds = needed.parts, rounds - 1
+                narrow, rounds = needed.parts, rounds - 1
             try:
-                _widen_beside(project, parts, ahead)
+                _widen_beside(project, narrow, ahead)
             except Exception as error:
                 _log.warning("store %s: could not widen parts ahead of the "
                              "lock (%s); doing it under the lock", project,
@@ -2957,8 +3080,67 @@ def register(project, *, run: Optional[Mapping[str, Any]] = None,
 def _register_locked(project: str, run, accept_changes: bool,
                      allow_nulled: Sequence[str] = (),
                      ahead: Optional[Dict[str, Dict[str, Any]]] = None,
-                     release: bool = False) -> Dict[str, Any]:
+                     release: bool = False,
+                     parts: Optional[Sequence[Mapping[str, Any]]] = None
+                     ) -> Dict[str, Any]:
     """:func:`register` while the lock file is held.
+
+    The parts of a writer that is gone are finished first
+    (:func:`_register_left`), so a part this process wrote of the same well
+    replaces them. Then this process's own parts are committed.
+    """
+    _restore_widened(project)
+    mine, left, lost = _waiting_parts(project, accept_changes)
+    adopted = _register_left(project, left) if left else 0
+    try:
+        report = _commit_waiting(project, run, mine, allow_nulled, ahead,
+                                 release)
+    except _WidenAhead:
+        raise
+    except BaseException:
+        _rollback_pending(project, mine, "register failed")
+        raise
+    held = report.pop("held")
+    report["registered"] += adopted
+    if lost:
+        raise StoreError(_message(
+            "{project}: {count} part(s) just written could not be "
+            "registered, and their rows are not in the store: {parts}",
+            project=project, count=len(lost), parts="; ".join(lost[:5])))
+    if parts is not None:
+        _require_held(project, parts, held)
+    return report
+
+
+def _require_held(project: str, parts, held: Mapping[str, int]) -> None:
+    """Refuse to go on when the catalog lacks one of ``parts``, or rows of it (item 1258).
+
+    :param parts: manifests; of several for one well and table, the last.
+    :param held: ``path -> rows`` of the catalog.
+    """
+    last = {_part_place(m): m for m in parts}
+    wrong = []
+    for (table, plate, well), manifest in sorted(last.items(),
+                                                 key=lambda item: item[0]):
+        entry = manifest["files"][0]
+        found = held.get(entry["path"])
+        if found is None or int(found) != int(entry["rows"]):
+            wrong.append(f"{table} {plate}/{well}: {int(entry['rows'])} -> "
+                         f"{0 if found is None else int(found)}")
+    if wrong:
+        raise StoreError(_message(
+            "{project}: the store does not hold the rows just written "
+            "(written -> registered): {parts}", project=project,
+            parts="; ".join(wrong[:5])))
+
+
+def _waiting_parts(project: str, accept_changes: bool) -> tuple:
+    """``(mine, left, lost)`` of the waiting manifests, each file checked.
+
+    ``mine`` and ``left`` are ``(path, manifest)`` lists in the order they
+    were written (:func:`_part_owner`); the parts of another running writer
+    are in neither. ``lost`` describes this process's own parts that cannot
+    be registered and that no other part of the same well replaces.
 
     A manifest none of whose files is there, or each of whose names now
     holds another waiting write's file, is an aborted write, not a corrupt
@@ -2969,29 +3151,32 @@ def _register_locked(project: str, run, accept_changes: bool,
     read here never belongs to a writer whose parts are still to come.
     What leaves one behind is a failed write or clean-up that removed the
     files and not the manifest. It is moved to ``_pending/aborted/``, never
-    deleted, and the register goes on. A manifest only some of whose files
-    are missing is still rolled back as before (item 1133).
+    deleted, and the register goes on. An own manifest only some of whose
+    files are missing is rolled back (item 1133); another writer's is set
+    aside and its files stay.
     """
-    pa = _require("pyarrow")
-    _restore_widened(project)
-    pending = sorted(glob.glob(os.path.join(glob.escape(project), _PENDING,
-                                            "*.json")),
-                     key=os.path.getmtime)
     loaded = []
-    for path in pending:
+    for path in glob.glob(os.path.join(glob.escape(project), _PENDING,
+                                       "*.json")):
         try:
+            stamp = os.path.getmtime(path)
             with builtins.open(path, encoding="utf-8") as handle:
                 manifest = json.load(handle)
             recorded = [(e["path"], (e["bytes"], e["mtime_ns"]))
                         for e in manifest["files"]]
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            _rollback_pending(project, [(path, None)],
-                              f"unreadable ({error})")
+        except FileNotFoundError:
             continue
-        loaded.append((path, manifest, recorded))
-    owners = _file_owners(loaded)
-    manifests = []
-    for path, manifest, _recorded in loaded:
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            _set_aside(project, path, f"unreadable ({error})")
+            continue
+        loaded.append((stamp, path, manifest, recorded))
+    loaded.sort(key=lambda entry: entry[:2])
+    owners = _file_owners([entry[1:] for entry in loaded])
+    mine, left, broken = [], [], []
+    for stamp, path, manifest, _recorded in loaded:
+        owner = _part_owner(manifest, stamp)
+        if owner == "other":
+            continue
         entries = manifest["files"]
         found = {e["path"]: _stat(os.path.join(project, e["path"]))
                  for e in entries}
@@ -3000,42 +3185,143 @@ def _register_locked(project: str, run, accept_changes: bool,
                  and _owned_elsewhere(owners, path, e, found[e["path"]])}
         if entries and all(found[e["path"]] is None or e["path"] in taken
                            for e in entries):
-            _set_aside_aborted(project, path)
+            _set_aside(project, path,
+                       "it lists no file that exists (an aborted write)")
             continue
         bad = None
+        if manifest.get("conforming"):
+            bad = _after_a_kill(project, manifest)
+            entries = []
         for entry in entries:
-            found = _stat(os.path.join(project, entry["path"]))
-            if found is None:
+            stat = found[entry["path"]]
+            if stat is None:
                 bad = f"{entry['path']} is missing"
                 break
             if entry["path"] in taken:
                 bad = f"{entry['path']} now holds another write's file"
                 break
-            if (found["bytes"], found["mtime_ns"]) != (entry["bytes"],
-                                                       entry["mtime_ns"]):
+            if (stat["bytes"], stat["mtime_ns"]) != (entry["bytes"],
+                                                     entry["mtime_ns"]):
                 if not accept_changes:
                     bad = f"{entry['path']} changed after it was recorded"
                     break
                 entry.update(_fingerprint(os.path.join(project,
                                                        entry["path"])))
-        if bad:
+        if bad and owner == "left":
+            _set_aside(project, path, bad)
+        elif bad:
             _rollback_pending(project, [(path, manifest)], bad)
+            broken.append((_part_place(manifest), bad))
+        else:
+            (mine if owner == "mine" else left).append((path, manifest))
+    kept = {_part_place(m) for _p, m in mine}
+    lost = [f"{' '.join(place)}: {bad}" for place, bad in broken
+            if place not in kept]
+    return mine, left, lost
+
+
+def _announce(path: str, manifest) -> None:
+    """Say in a waiting manifest that its own files are about to be rewritten (item 1258).
+
+    A register brings a new part to the table's schema before it commits.
+    Killed in between, it left a manifest whose sizes and hashes were those
+    of the files before, and the part was refused as changed. With
+    ``conforming`` set, :func:`_after_a_kill` reads the files again.
+    """
+    if not manifest.get("conforming"):
+        manifest["conforming"] = True
+        _write_manifest(path, manifest)
+
+
+def _after_a_kill(project: str, manifest) -> Optional[str]:
+    """Take the files of a ``conforming`` manifest as they are now; why not, else None.
+
+    Each was replaced whole or not at all, so a table file that opens and
+    has the recorded rows is the part, before or after its rewrite. The row
+    copy is made again (``reconciled``), so it is not looked at.
+    """
+    for entry in manifest["files"]:
+        full = os.path.join(project, entry["path"])
+        if entry.get("table") == _rows_name(manifest["table"]):
             continue
-        manifests.append((path, manifest))
+        stat = _stat(full)
+        if stat is None:
+            return f"{entry['path']} is missing"
+        if (stat["bytes"], stat["mtime_ns"]) == (entry["bytes"],
+                                                 entry["mtime_ns"]):
+            continue
+        try:
+            rows = _require("pyarrow.parquet").ParquetFile(
+                full).metadata.num_rows if entry["kind"] == "parquet" else -1
+        except Exception:
+            rows = -1
+        if rows != int(entry["rows"]):
+            return f"{entry['path']} changed after it was recorded"
+        entry.update(_fingerprint(full))
+    manifest["reconciled"] = True
+    return None
+
+
+def _part_place(manifest: Mapping[str, Any]) -> tuple:
+    """``(table, plate, well)`` of a manifest, as text."""
+    return (str(manifest["table"]), str(manifest["plate"]),
+            str(manifest["well"]))
+
+
+def _register_left(project: str, left) -> int:
+    """Finish the complete parts of writers that are gone; how many were registered (item 1258).
+
+    They are committed without this process's own parts, so one that cannot
+    be registered costs it nothing. A part whose well the catalog holds from
+    a later write is not put over it. What is not registered stays on disk
+    and its manifest goes to ``_pending/aborted/``.
+    """
+    catalog = os.path.join(project, CATALOG)
+    newer: Dict[tuple, str] = {}
+    if os.path.isfile(catalog):
+        conn = _connect(catalog, read_only=True)
+        try:
+            newer = {(r[0], r[1], r[2]): str(r[3]) for r in conn.execute(
+                "SELECT table_name, plate, well, max(written_at) FROM "
+                "spacr_files GROUP BY ALL").fetchall()}
+        except _require("duckdb").CatalogException:
+            newer = {}
+        finally:
+            conn.close()
+    ready = []
+    for path, manifest in left:
+        if newer.get(_part_place(manifest), "") > str(manifest["written_at"]):
+            _set_aside(project, path, "its well was registered again since")
+        else:
+            ready.append((path, manifest))
+    if not ready:
+        return 0
+    try:
+        _commit_waiting(project, None, ready)
+    except _StoreBusy:
+        raise
+    except Exception as error:
+        if len(ready) == 1:
+            _set_aside(project, ready[0][0], f"register failed ({error})")
+            return 0
+        return sum(_register_left(project, [one]) for one in ready)
+    _log.warning("store %s: registered %d part(s) left by a writer that is "
+                 "gone", project, len(ready))
+    return len(ready)
+
+
+def _commit_waiting(project: str, run, manifests,
+                    allow_nulled: Sequence[str] = (), ahead=None,
+                    release: bool = False) -> Dict[str, Any]:
+    """Unseal the tables of ``manifests`` and commit them (:func:`_commit_manifests`)."""
     tables = sorted({e.get("table", m["table"]) for _p, m in manifests
                      for e in m["files"]} | {m["table"] for _p, m in manifests})
     if tables:
         from .store_seal import unseal_locked
 
         unseal_locked(project, tables)
-    try:
-        return _commit_manifests(project, run, manifests, tables,
-                                 allow_nulled, ahead, release)
-    except _WidenAhead:
-        raise
-    except BaseException:
-        _rollback_pending(project, manifests, "register failed")
-        raise
+    return _commit_manifests(project, run, manifests, tables, allow_nulled,
+                             ahead, release)
 
 
 def _file_owners(loaded) -> Dict[str, Dict[str, tuple]]:
@@ -3061,12 +3347,13 @@ def _owned_elsewhere(owners, path: str, entry, found) -> bool:
                for other, recorded in owners.get(entry["path"], {}).items())
 
 
-def _set_aside_aborted(project: str, path: str) -> str:
-    """Move a manifest whose files are all gone to ``_pending/aborted/``.
+def _set_aside(project: str, path: str, why: str) -> str:
+    """Move a waiting manifest to ``_pending/aborted/``; its files are not touched.
 
     Kept for forensics; a name already there gets a ``-1``, ``-2`` ...
     suffix. Runs under the register lock (item 1163).
 
+    :param why: the reason, for the log.
     :returns: where the manifest went.
     """
     folder = os.path.join(project, _PENDING, "aborted")
@@ -3078,9 +3365,9 @@ def _set_aside_aborted(project: str, path: str) -> str:
         count += 1
         target = os.path.join(folder, f"{stem}-{count}{suffix}")
     os.replace(path, target)
-    _log.warning("store %s: pending manifest %s lists no file that exists "
-                 "(an aborted write); moved to %s", project,
-                 os.path.basename(path), os.path.relpath(target, project))
+    _log.warning("store %s: pending manifest %s not registered: %s; moved "
+                 "to %s", project, os.path.basename(path), why,
+                 os.path.relpath(target, project))
     return target
 
 
@@ -3275,14 +3562,14 @@ def _commit_manifests(project: str, run, manifests, tables,
     for _full, backup in widened:
         _remove(backup)
     _write_version(project)
-    still = _registered_paths(project)
+    still = _registered_rows(project)
     for rel in superseded:
         if rel not in still:
             _remove(os.path.join(project, rel))
     for path, _manifest in manifests:
         _remove(path)
     return {"registered": len(manifests), "superseded": len(superseded),
-            "tables": tables, "nulls_grew": grew}
+            "tables": tables, "nulls_grew": grew, "held": still}
 
 
 #: Columns every writer may leave all-null where an earlier part held
@@ -3658,13 +3945,24 @@ def _same_beyond(old, new, skip, what: str) -> None:
 
 def _registered_paths(project: str) -> set:
     """Every path the catalog registers."""
+    return set(_registered_rows(project))
+
+
+def _registered_rows(project: str) -> Dict[str, int]:
+    """``path -> rows`` of every file the catalog registers.
+
+    A catalog without the table (its first register was rolled back)
+    registers none.
+    """
     catalog = os.path.join(project, CATALOG)
     if not os.path.isfile(catalog):
-        return set()
+        return {}
     conn = _connect(catalog, read_only=True)
     try:
-        return {row[0] for row in conn.execute(
-            "SELECT path FROM spacr_files").fetchall()}
+        return dict(conn.execute(
+            "SELECT path, rows FROM spacr_files").fetchall())
+    except _require("duckdb").CatalogException:
+        return {}
     finally:
         conn.close()
 
@@ -5522,8 +5820,13 @@ def _drop_tables(project, tables: Sequence[str], *, plate=None,
 
 def _drop_tables_locked(project: str, names: Sequence[str], scoped: bool,
                         plate, chosen: Sequence[str]) -> List[str]:
-    """:func:`_drop_tables` under the register lock (item 1072)."""
+    """:func:`_drop_tables` under the register lock (item 1072).
+
+    The waiting parts of another running writer stay, and with them the
+    folders of these tables (item 1258).
+    """
     removed: List[str] = []
+    theirs: set = set()
     catalog = os.path.join(project, CATALOG)
     if os.path.isfile(catalog):
         conn = _connect(catalog)
@@ -5567,10 +5870,16 @@ def _drop_tables_locked(project: str, names: Sequence[str], scoped: bool,
         if manifest.get("table") in names and (
                 not scoped or (str(manifest.get("plate")) == str(plate)
                                and str(manifest.get("well")) in chosen)):
+            if _part_owner(manifest, os.path.getmtime(path)) == "other":
+                theirs.update(entry["path"] for entry in manifest["files"])
+                continue
             removed.extend(entry["path"] for entry in manifest["files"])
             _remove(path)
     for rel in removed:
-        _remove(os.path.join(project, rel))
+        if rel not in theirs:
+            _remove(os.path.join(project, rel))
+    if theirs:
+        return removed
     for name in names:
         for top in ("tables", "rows"):
             if not scoped:

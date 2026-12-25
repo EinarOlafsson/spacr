@@ -2840,7 +2840,7 @@ class _IndexStream:
             self._append(self.lines)
             self.lines = []
         manifest = self.writer.finish()
-        store.register(str(self.project))
+        store._register_parts(str(self.project), [manifest])
         return manifest
 
 
@@ -2890,11 +2890,12 @@ def _write_crop_index(db_path: Any, frame: Any, *, project: Any = None) -> None:
     project = Path(project) if project is not None else Path(db_path).parent.parent
     folder = _index_folder(project, write=True)
     index = _index_frame(frame)
-    for (plate, well), part in index.groupby(["plate", "well"], sort=True):
-        part = part.sort_values(list(_INDEX_ORDER), kind="stable", na_position="last")
-        with _crop_index_writer(folder, plate, well) as writer:
-            writer.append(part.reset_index(drop=True))
-    store.register(str(folder))
+    with store._collecting() as parts:
+        for (plate, well), part in index.groupby(["plate", "well"], sort=True):
+            part = part.sort_values(list(_INDEX_ORDER), kind="stable", na_position="last")
+            with _crop_index_writer(folder, plate, well) as writer:
+                writer.append(part.reset_index(drop=True))
+    store._register_parts(str(folder), parts)
     from .measurement_store import store_native
     if store_native(db_path):
         return
@@ -3651,16 +3652,17 @@ def _store_set_rows(project: Any, plate_wells: Iterable[Tuple[str, str]], rows: 
     from . import store
 
     folder = _index_folder(project, write=True)
-    for plate, well in sorted(set(plate_wells)):
-        part = [r for r in rows if str(r["plate"]) == plate and str(r["well"]) == well]
-        if not part:
-            store._drop_tables(str(folder), [CROP_SETS_TABLE], plate=plate, wells=[well])
-            continue
-        frame = _set_frame(part).sort_values(list(_SET_ORDER), kind="stable", na_position="last")
-        with store.writer(str(folder), CROP_SETS_TABLE, plate=plate, well=well,
-                          sort_by=_SET_ORDER, key_columns=_SET_KEYS) as writer:
-            writer.append(frame.reset_index(drop=True))
-    store.register(str(folder), allow_nulled=tuple(allow_nulled))
+    with store._collecting() as written:
+        for plate, well in sorted(set(plate_wells)):
+            part = [r for r in rows if str(r["plate"]) == plate and str(r["well"]) == well]
+            if not part:
+                store._drop_tables(str(folder), [CROP_SETS_TABLE], plate=plate, wells=[well])
+                continue
+            frame = _set_frame(part).sort_values(list(_SET_ORDER), kind="stable", na_position="last")
+            with store.writer(str(folder), CROP_SETS_TABLE, plate=plate, well=well,
+                              sort_by=_SET_ORDER, key_columns=_SET_KEYS) as writer:
+                writer.append(frame.reset_index(drop=True))
+    store._register_parts(str(folder), written, allow_nulled=tuple(allow_nulled))
 
 
 def _cleared_columns(before: Sequence[Mapping[str, Any]], edited, wells) -> Tuple[str, ...]:

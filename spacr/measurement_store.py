@@ -852,7 +852,7 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
     if not os.path.isfile(os.path.join(spool, store.CATALOG)):
         discard_spool(db_path)
         return report
-    with store.open(spool, verify='none') as opened:
+    with store._collecting() as parts, store.open(spool, verify='none') as opened:
         grouped: Dict[str, List[str]] = {}
         for name in opened.tables():
             if name.endswith('__keys') or name.endswith('__rows') or '~' not in name:
@@ -899,7 +899,7 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
     run = None
     if run_id is not None:
         run = {'run_id': run_id, 'settings': dict(settings or {})}
-    report['registered'] = store.register(project, run=run)
+    report['registered'] = store._register_parts(project, parts, run=run)
     discard_spool(db_path)
     return report
 
@@ -1121,11 +1121,12 @@ def retire_legacy_database(db_path: Any, *, keep: Iterable[str] = ()) -> Optiona
         names = [t for t in opened.tables() if t not in skip
                  and not t.startswith('sqlite_')
                  and not t.startswith('_spacr_write_queue')]
-    for name in names:
-        frame = read_table(legacy, table=name, canonicalise=False, report=None)
-        if len(frame):
-            write_rows(project, name, frame, register=False)
-    store.register(project)
+    with store._collecting() as parts:
+        for name in names:
+            frame = read_table(legacy, table=name, canonicalise=False, report=None)
+            if len(frame):
+                write_rows(project, name, frame, register=False)
+    store._register_parts(project, parts)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime(
         '%Y%m%dT%H%M%S%fZ')
     archive = os.path.join(project, 'archive')

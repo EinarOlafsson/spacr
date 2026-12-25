@@ -20822,7 +20822,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     return {"rows": rows, "owned": int(owned.sum()), **left_out,
             "source": source, "dtypes": dict(sorted(counts.items())),
             "promoted": promoted, "mitotic": mitotic_note,
-            "all_null_keys": {t: c for t, c in all_null.items() if c}}
+            "all_null_keys": {t: c for t, c in all_null.items() if c},
+            "manifests": [part.manifest for part in opened.values()]}
 
 
 def _ph_tables(db: str, plate: str, wells: Sequence[str],
@@ -20928,6 +20929,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     counts: Dict[str, int] = {}
     wells_report: Dict[str, Any] = {}
     null_keys: Dict[str, Dict[str, List[str]]] = {}
+    written: List[Mapping[str, Any]] = []
     total = copies = 0
     from .measure import _IMAGE_KEY_COLUMNS, _image_sql_value, _image_table_keys
 
@@ -20939,6 +20941,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                                    prior=prior.get(well),
                                    plan=plans.get(well))
         _record_refill_mitotic(destination, well, streamed["mitotic"])
+        written += streamed["manifests"]
         for table in layouts:
             counts[table] = counts.get(table, 0) + streamed["rows"]
         total += streamed["owned"]
@@ -20975,12 +20978,12 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                 **{str(k): _image_sql_value(v) for k, v in record.items()
                    if k not in _IMAGE_KEY_COLUMNS}})
         if image_rows:
-            store.write_table(folder, "image", pd.DataFrame(image_rows),
-                              plate=plate, well=well, run_id=run_id,
-                              sort_by=(),
-                              key_columns=("file_name", "prcf"))
+            written.append(store.write_table(
+                folder, "image", pd.DataFrame(image_rows), plate=plate,
+                well=well, run_id=run_id, sort_by=(),
+                key_columns=("file_name", "prcf")))
             counts["image"] = counts.get("image", 0) + len(image_rows)
-    registered = store.register(folder, run={
+    registered = store._register_parts(folder, written, run={
         "run_id": run_id, "settings": _ph_mitotic_stamp(
             settings, {w: r["mitotic"] for w, r in wells_report.items()},
             run_id)})
@@ -25604,7 +25607,7 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
         plan=_ph_mitotic_writeback_plan(destination, plate, well, folder))
     _record_refill_mitotic(destination, well, streamed["mitotic"])
     _reown_phase("store_register")
-    registered = store.register(folder, run={
+    registered = store._register_parts(folder, streamed["manifests"], run={
         "run_id": run_id, "settings": _ph_mitotic_stamp(
             chosen, {well: streamed["mitotic"]}, run_id)})
     return {"store": folder, "tables": sorted(layouts),
