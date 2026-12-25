@@ -89,6 +89,8 @@ def test_the_tool_reports_the_rescued_cell_measured_on_a_copy(old_store):
                                    "measured_before": False}]
     assert report["linked_unmeasured_before"] == [key]
     assert report["linked_unmeasured"] == []
+    assert report["owners_unmeasured_before"] == [key]
+    assert report["owners_unmeasured"] == []
     for table in ("cell", "nucleus", "cytoplasm"):
         found = report["tables"][table]
         assert found["added"] == [key] and found["lost"] == []
@@ -98,6 +100,15 @@ def test_the_tool_reports_the_rescued_cell_measured_on_a_copy(old_store):
         tool.copy_run(str(root), copy)
     with pytest.raises(SystemExit):
         tool.copy_run(str(root), str(root / "inside"))
+
+
+def test_direct_count_finds_an_owner_cell_absent_from_merge(old_store):
+    tmp_path, root, key = old_store
+    tool = _tool()
+    parts = tool.store_parts(str(root), "A1")
+    only_cell = {"cell": parts["cell"]}
+    assert tool.linked_unmeasured(str(root), "A1", only_cell) == []
+    assert tool.owners_unmeasured(str(root), "A1", only_cell) == [key]
 
 
 def test_the_tool_fails_on_rows_it_was_not_told_to_expect(old_store):

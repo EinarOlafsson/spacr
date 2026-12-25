@@ -1,0 +1,16 @@
+1238 — SMALL OPS ITEMS A (1.6.0.2, train 1625): RESCUED-CELL CHECK, CROPS --REBUILD, SEAL MEMORY PEAK, RECORDED OUTPUTS OUT OF SETTINGS
+=====================================================================================================
+Lifecycle: new
+Status: in progress
+
+Request (WS_QUEUE 2026-12-24): four open 1.6.0.2 items. Funk and PERISCOPE output values must not change.
+1. tools/check_rescued_measured.py counted only owner cells that merge links; a cell absent from merge was reported as 0 (CP186F/G).
+2. spacr crops --rebuild cut crops silently for fewer cells than chosen when a field had no stored image or no mask.
+3. store_seal built each native table in one statement (global sort, EXCEPT ALL over the whole table); sched logs show about 40 GB on PERISCOPE plates.
+4. decode wrote ops_read_neighbour_discount_applied into the settings record, so a re-run looked like a settings change.
+
+Decisions:
+- 1: owners_unmeasured() counts owner copies of the cross-field table without a cell row, edge-cut copies excluded, with and without merge; reported as owners_unmeasured and owners_unmeasured_before, a problem when nonzero.
+- 2: the well report gains uncut_cells and uncut_fields only when nonzero (done record and Funk/PERISCOPE crop files unchanged otherwise); spacr crops exits 1 and names them on stderr.
+
+2026-12-25 item 1 landed with tests/test_check_rescued_measured_tool.py.

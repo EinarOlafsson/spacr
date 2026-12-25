@@ -20,7 +20,9 @@ What it does:
    copy, keyed by field and object label: the rows only in the copy, the
    rows only in the original, and every column of the common rows compared
    value for value (Arrow equality, so float bits and nulls count);
-4. checks the store invariant on the copy: every owner copy (cross-field
+4. counts directly every owner copy of the cross-field table (not cut at
+   its edge) without a ``cell`` row, linked or not (``owners_unmeasured``),
+   and checks the store invariant on the copy: every owner copy (cross-field
    table) that ``merge`` links has a ``cell`` row, unless the mask pass
    cuts it at its field edge and it is not a rescued cell;
 5. with ``--expect SITE:LABEL,...`` checks those cells are measured in the
@@ -240,6 +242,30 @@ def linked_unmeasured(run: str, well: str, parts: Dict[str, str]) -> List[Tuple[
         if isinstance(missing, pd.DataFrame) else []
 
 
+def owners_unmeasured(run: str, well: str, parts: Dict[str, str]) -> List[Tuple[int, int]]:
+    """Owner copies of the cross-field table with no ``cell`` row, counted directly.
+
+    Unlike :func:`linked_unmeasured` this does not need ``merge``: a cell
+    absent from ``merge`` (not linked to a sequencing nucleus) is counted
+    too. An owner copy the mask pass cuts at its field edge (not a rescued
+    one) is left out of the tables on purpose and not counted.
+    """
+    import pyarrow.parquet as pq
+
+    from spacr import ops_engine
+
+    if "cell" not in parts:
+        return []
+    owners = ops_engine._ph_cross_field_owners(run, well)
+    if owners is None or not len(owners):
+        return []
+    mine = owners[owners["is_owner"].astype(bool)]
+    cut = ops_engine._ph_edge_cut_keys(run, well)
+    cells = set(_key_of(pq.read_table(parts["cell"], columns=list(KEY))))
+    wanted = {(int(s), int(l)) for s, l in zip(mine["site"], mine["label"])}
+    return sorted(wanted - cells - set(cut))
+
+
 def rescued_owners(run: str, well: str) -> set:
     """``(site, label)`` of every rescued owner copy of the cross-field table."""
     import pandas as pd
@@ -285,6 +311,11 @@ def compare(old_run: str, new_run: str, well: str,
     report["linked_unmeasured_before"] = linked_unmeasured(old_run, well, old_parts)
     if unmeasured:
         problems.append(f"linked but unmeasured in the copy: {unmeasured[:10]}")
+    direct = owners_unmeasured(new_run, well, new_parts)
+    report["owners_unmeasured"] = direct
+    report["owners_unmeasured_before"] = owners_unmeasured(old_run, well, old_parts)
+    if direct:
+        problems.append(f"owner cells without a cell row in the copy: {direct[:10]}")
     if expect and "cell" in new_parts:
         import pyarrow.parquet as pq
 
@@ -347,6 +378,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
               f"differing columns {len(found['differing_columns'])}")
     print(f"linked but unmeasured: before {len(report['linked_unmeasured_before'])}, "
           f"after {len(report['linked_unmeasured'])}")
+    print(f"owner cells without a cell row: before "
+          f"{len(report['owners_unmeasured_before'])}, "
+          f"after {len(report['owners_unmeasured'])}")
     for item in report.get("expected", []):
         print(f"site {item['site']} label {item['label']}: measured before "
               f"{item['measured_before']}, now {item['measured_now']}")
