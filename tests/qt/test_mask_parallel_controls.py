@@ -45,7 +45,7 @@ def test_without_two_gpus_the_gpu_list_is_greyed_with_the_reason(qtbot, monkeypa
 def test_with_two_gpus_the_list_is_usable(qtbot, monkeypatch):
     panel, indices = _panel(qtbot, monkeypatch, 2)
     indices.setEnabled(False)
-    indices.setProperty(NOTE, "Waiting for controls")
+    sm._apply_greyed_note(indices, "Waiting for controls")
     panel._refresh_mask_gpu_enablement()
     assert indices.isEnabled() and not indices.property(NOTE)
 

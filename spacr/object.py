@@ -3327,7 +3327,7 @@ def _build_object_settings(settings):
         'resample': settings['organelle_resample'],
         'filter_size': False,
         'filter_intensity': False,
-        'remove_border_objects': settings['organelle_remove_border_objects'],
+        'remove_border_objects': settings.get('organelle_remove_border_objects', False),
         'merge': False,
     }
 

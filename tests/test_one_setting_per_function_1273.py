@@ -232,7 +232,7 @@ def test_one_distance_for_every_tracker(mode, ultrack, displacement, expected):
 @pytest.mark.parametrize("second_new", [None, True, False])
 def test_either_organelle_border_switch_removes_as_before(
         first_old, first_new, second_old, second_new):
-    """A slot that lacks a switch took the value of the first slot."""
+    """A slot that lacked the second switch took the value of the first slot."""
     from spacr.organelle_types import ALL_ORGANELLE_ROLES
 
     second = ALL_ORGANELLE_ROLES[1]
@@ -242,7 +242,7 @@ def test_either_organelle_border_switch_removes_as_before(
            f"{second}_remove_border_objects": second_new}
     got = _mask(**{key: value for key, value in old.items() if value is not None})
     first = (first_old or False, first_new or False)
-    other = (first[0] if second_old is None else second_old,
+    other = (second_old or False,
              first[1] if second_new is None else second_new)
     assert got["organelle_remove_border_objects"] is any(first)
     assert got[f"{second}_remove_border_objects"] is any(other)
@@ -262,10 +262,10 @@ def test_the_form_shows_only_the_setting_that_stays(app):
 
 
 def test_a_merged_setting_is_not_reported_as_lost(tmp_path):
-    from spacr.cli import load_settings_file
+    from spacr.cli import MODULES, resolve_settings
 
     path = tmp_path / "old.csv"
     path.write_text("Key,Value\nsave_original_images,False\nkeep_original_images,True\n"
                     "mask_parallel,True\nmask_gpu_indices,\n")
-    got = load_settings_file(str(path))
+    got = resolve_settings(MODULES["mask"], str(path))
     assert got["keep_original_images"] is False and got["mask_gpu_indices"] == "all"

@@ -2940,7 +2940,7 @@ Read by ``run_synthetic_pooled``.
 batch_size
 ----------
 
-(int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. The streaming engine loads this many fields into RAM per batch, and 8 for 'auto_vram'. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.
+(int or str) - How many images are processed together: fields in mask generation and OPS, crops per step in a classifier. 'auto_vram' measures GPU memory on the run data and divides the fields into batches whose sizes differ by at most one; resident field arrays count toward the budget. 0 or 'whole' is the earlier largest-fitting-batch estimate. A positive number is a field count, reduced with a warning if the fields do not fit. The streaming engine loads this many fields per batch, 8 for 'auto_vram'. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.
 
 | ``_needs_calibration`` **-- reads it**
 | ``_resolve_plan``
@@ -34140,6 +34140,19 @@ number_of_organelles
 | ``_infer_legacy_organelle_count``
 |     ``organelle_count`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.qt.screens.app_screen.apply_settings_dict`
+|     ``_translate_legacy_setting_keys``
+|         ``_fold_merged_settings``
+|             ``_fold_organelle_borders``
+|                 ``declared_organelle_roles``
+|                     ``active_organelle_roles``
+|                         ``organelle_count`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``isinstance(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
+|         ``list(...)  [UNRESOLVED]``
+|     ``_migrate_control_wells(...)  [UNRESOLVED]``
+|     ``_infer_legacy_organelle_count(...)  [UNRESOLVED]``
 | ``_hide_the_headings_of_slots_the_run_lacks``
 |     ``active_organelle_roles``
 |         ``organelle_count`` **-- reads it**
@@ -34173,6 +34186,13 @@ number_of_organelles
 |             ``active_organelle_roles``
 |                 ``organelle_count`` **-- reads it**
 |         ``organelle_count`` **-- reads it**
+|         ``_fold_merged_settings``
+|             ``_fold_organelle_borders``
+|                 ``declared_organelle_roles``
+|                     ``active_organelle_roles``
+|                         ``organelle_count`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``isinstance(...)  [UNRESOLVED]``
 |     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.qt.widgets.live_preview.apply_settings`
 |     ``organelle_count`` **-- reads it**
@@ -34196,6 +34216,28 @@ number_of_organelles
 |                     ``organelle_count`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| :py:func:`~spacr.settings.set_analyze_invasion_defaults`
+|     ``_fold_renamed_settings``
+|         ``_fold_merged_settings``
+|             ``_fold_organelle_borders``
+|                 ``declared_organelle_roles``
+|                     ``active_organelle_roles``
+|                         ``organelle_count`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``isinstance(...)  [UNRESOLVED]``
+|         ``list(...)  [UNRESOLVED]``
+|         ``isinstance(...)  [UNRESOLVED]``
+| :py:func:`~spacr.settings.set_annotate_default_settings`
+|     ``_fold_renamed_settings``
+|         ``_fold_merged_settings``
+|             ``_fold_organelle_borders``
+|                 ``declared_organelle_roles``
+|                     ``active_organelle_roles``
+|                         ``organelle_count`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|             ``isinstance(...)  [UNRESOLVED]``
+|         ``list(...)  [UNRESOLVED]``
+|         ``isinstance(...)  [UNRESOLVED]``
 
 Read by ``organelle_count``, ``apply_settings``.
 

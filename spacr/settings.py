@@ -4381,21 +4381,24 @@ def _fold_merged_settings(settings, quiet=False):
 def _fold_organelle_borders(settings):
     """Join the two border switches of each organelle slot: either one on removes.
 
-    A slot that lacks one of the two switches had the value of the first slot.
+    A slot that lacked ``remove_border`` had it off. One that lacked
+    ``remove_border_objects`` had the value of the first slot.
 
     :param settings: the settings mapping, edited in place.
     """
     pairs = {old: new for old, new in MERGED_SETTINGS.items()
              if old.endswith('_remove_border')}
-    first_old, first_new = 'organelle_remove_border', 'organelle_remove_border_objects'
+    first = 'organelle_remove_border_objects'
     before = {key: settings[key] for pair in pairs.items() for key in pair if key in settings}
     if not any(old in before for old in pairs):
         return
+    declared = {_organelle_slot_key(first, role)
+                for role in declared_organelle_roles(settings)}
     for old, new in pairs.items():
-        if old in before or new in before:
+        if old in before or new in before or new in declared:
             settings[new] = any(
-                _legacy_switch_is_on(before.get(key, before.get(first, False)))
-                for key, first in ((old, first_old), (new, first_new)))
+                _legacy_switch_is_on(value) for value in
+                (before.get(old, False), before.get(new, before.get(first, False))))
 
 
 def _fold_renamed_model_record(settings, old, new):
@@ -5806,7 +5809,7 @@ expected_types = {
     "examples_to_plot": int,
     "randomize": bool,
     "timelapse": bool,
-    "timelapse_displacement": (int, float),
+    "timelapse_displacement": (float, int, type(None)),
     "timelapse_memory": int,
     "timelapse_frame_limits": (list, type(None)),
     "timelapse_remove_transient": bool,
@@ -7262,7 +7265,7 @@ tooltips = {
     "nucleus_channel": "(int or None) - Zero-indexed raw acquisition channel segmented into nucleus masks, and the channel that nucleus_background, nucleus_signal_to_noise and remove_background_nucleus apply to. None means no nucleus masks, hence no nucleus table, no cell-to-nucleus linking, and nothing subtracted from the cytoplasm mask. Set it whenever a DNA stain was acquired. Default None.",
     "pathogen_channel": "(int or None) - Zero-indexed raw acquisition channel segmented into pathogen masks (Toxoplasma etc.), and the channel pathogen_background, pathogen_signal_to_noise and remove_background_pathogen apply to. None disables pathogen segmentation, the pathogen table, the infected-only filter (uninfected) and the adjust_cells step, which needs cell, nucleus and pathogen masks together. Default None.",
     "nucleus_mask_dim": "(int) - Position along the last axis of each merged/*.npy array where the nucleus label mask sits, one plane after the cell mask. With the default four image channels (0-3) that is 5; keep a different number of channels and it shifts by the same amount. None makes measure_crop skip nucleus measurements and cell-to-nucleus linking. Default 5.",
-    "batch_size": "(int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. The streaming engine loads this many fields into RAM per batch, and 8 for 'auto_vram'. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
+    "batch_size": "(int or str) - How many images are processed together: fields in mask generation and OPS, crops per step in a classifier. 'auto_vram' measures GPU memory on the run data and divides the fields into batches whose sizes differ by at most one; resident field arrays count toward the budget. 0 or 'whole' is the earlier largest-fitting-batch estimate. A positive number is a field count, reduced with a warning if the fields do not fit. The streaming engine loads this many fields per batch, 8 for 'auto_vram'. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
     "pipeline_style": "(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; fields go to fov.ome.zarr (NGFF 0.6, masks as label images), tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.",
     "CP_probability": "(int) - Cellpose cellprob_threshold used by the standalone apply/test-model submodules, where it carries this name instead of the per-object <object>_cellprob_threshold used by the Mask module. Only pixels whose predicted cell probability exceeds it join a mask, so raising it shrinks outlines and drops faint objects while lowering it grows them and recovers dim ones. Default 0.",
     "FT": "(float) - Cellpose flow_threshold for the standalone apply/test-model submodules, the counterpart of the Mask module's per-object <object>_flow_threshold. Masks whose recomputed flows disagree with the network's prediction by more than this are discarded, so a low value strips ragged or implausible objects and also loses real ones. Typical range 0 to 3; above 3 practically every candidate is kept. Default 0.4, Cellpose's own default.",
@@ -10310,7 +10313,6 @@ def _set_organelle_defaults(settings):
         'organelle_max_area': None,
         'organelle_min_intensity': 0.0,
         'organelle_max_intensity': 0.0,
-        'organelle_remove_border_objects': False,
 
         'organelle_background': 100,
         'organelle_signal_to_noise': 10,

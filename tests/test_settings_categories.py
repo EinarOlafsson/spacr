@@ -111,7 +111,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "organelle_min_area", "organelle_min_watershed_distance",
     "organelle_minimum_area_to_split", "organelle_min_area", "organelle_model_name",
     "organelle_morph_radius", "organelle_morphology", "organelle_network_threshold",
-    "organelle_perimeter_fraction", "organelle_remove_border",
+    "organelle_perimeter_fraction",
     "organelle_remove_border_objects", "organelle_resample", "organelle_ridge_filter",
     "organelle_ridge_sigmas", "organelle_ring_fill_method", "organelle_ring_min_prominence",
     "organelle_ring_sigma_inner", "organelle_ring_sigma_outer", "organelle_rolling_ball",

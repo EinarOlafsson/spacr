@@ -46,7 +46,7 @@ VERIFIED_TOOLTIP_FACTS = {
     "train_channels": ("'r', 'g' and 'b'", "input tensor", "Default ['r', 'g', 'b']"),
     "rescale": ("30/diameter", "Cellpose", "Default False"),
     "pathogen_limit": ("Maximum pathogens per cell", "varies by module", "1000"),
-    "save": ("optional disk artifacts", "three-item list", "varies by module"),
+    "save": ("optional disk artifacts", "varies by module"),
 }
 
 TYPE_PREFIX = re.compile(r"^\((?P<type>[^)]+)\)\s*-\s*(?P<body>.+)$", re.S)
@@ -1654,7 +1654,9 @@ if app_key == "mask":
     for app, key in flight_1628:
         assert resolve_default_settings(app)[key] == "auto"
     recognized_arrivals |= flight_1628
-    assert comparisons - len(recognized_arrivals) == 1005
+    # Item 1273 removed settings of Mask and Measure, and with them their
+    # default claims: 1005 -> 999.
+    assert comparisons - len(recognized_arrivals) == 999
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
     assert census_508['comparisons_before'] == 716
