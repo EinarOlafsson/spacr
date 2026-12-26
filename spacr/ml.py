@@ -9833,8 +9833,8 @@ def _evaluate_after_training(settings, output, label_column):
         return None
     frame = output[0]
     features = [f for f in output[9] if f in frame.columns]
-    return run_ml_evaluation(dict(settings, ml_label_column=label_column), df=frame,
-                             features=features)
+    return run_ml_evaluation(dict(settings, ml_label_column=label_column,
+                                  _trained_model=output[3]), df=frame, features=features)
 
 ML_EVAL_SPLITS = ('random', 'leave_one_well_out', 'leave_one_plate_out')
 ML_EVAL_CONTROLS = ('majority', 'shuffled')
@@ -9959,8 +9959,48 @@ def classifier_metrics(y_true, y_pred, classes, name, y_score=None) -> dict:
     return out
 
 
-def _ml_eval_predict(df, features, folds, classes, model_type, n_estimators, shuffle_seed=None):
-    """Out-of-fold predictions and class probabilities over ``folds``."""
+class _RefitTrained:
+    """An unfitted copy of the model a run trained, for one evaluation fold.
+
+    :func:`_evaluate_after_training` hands ``trained`` to
+    :func:`evaluate_classifier` under ``_trained_model``. The copy has its
+    type and parameters. Labels are numbered from 0 before the fit, which
+    XGBoost needs. A training fold with one class predicts that class.
+    """
+
+    def __init__(self, trained):
+        from sklearn.base import clone
+
+        self._model = clone(trained)
+        self.classes_ = None
+
+    def fit(self, rows, labels):
+        """Fit the copy to one training fold."""
+        self.classes_, codes = np.unique(labels, return_inverse=True)
+        if len(self.classes_) > 1:
+            self._model.fit(rows, codes)
+        return self
+
+    def predict_proba(self, rows):
+        """Class probabilities, one column per entry of ``classes_``."""
+        if len(self.classes_) == 1:
+            return np.ones((len(rows), 1))
+        return self._model.predict_proba(rows)
+
+    def predict(self, rows):
+        """Predicted labels."""
+        if len(self.classes_) == 1:
+            return np.repeat(self.classes_, len(rows))
+        return self.classes_[np.asarray(self._model.predict(rows)).ravel().astype(int)]
+
+
+def _ml_eval_predict(df, features, folds, classes, model_type, n_estimators, shuffle_seed=None,
+                     trained=None):
+    """Out-of-fold predictions and class probabilities over ``folds``.
+
+    With ``trained`` every fold refits a copy of that model and
+    ``model_type`` is not read.
+    """
     predictions = pd.Series(index=df.index, dtype=object)
     scores = pd.DataFrame(np.nan, index=df.index, columns=classes)
     rng = np.random.default_rng(shuffle_seed)
@@ -9968,7 +10008,8 @@ def _ml_eval_predict(df, features, folds, classes, model_type, n_estimators, shu
         y = df.loc[train, 'label'].to_numpy()
         if shuffle_seed is not None:
             y = rng.permutation(y)
-        model = _ml_eval_classifier(model_type, n_estimators)
+        model = (_ml_eval_classifier(model_type, n_estimators) if trained is None
+                 else _RefitTrained(trained))
         model.fit(df.loc[train, features], y)
         predictions[test] = model.predict(df.loc[test, features])
         fitted = list(getattr(model, 'classes_', None) if not hasattr(model, 'steps')
@@ -10033,26 +10074,37 @@ def evaluate_classifier(df, features, settings) -> pd.DataFrame:
                                      None if scores is None else scores.loc[test].to_numpy())
             rows.append({**row, 'role': role, 'fold': fold})
 
-    predictions, scores = _ml_eval_predict(df, features, folds, classes, model_type, n_estimators)
-    add(f'{model_type}, {split}', 'model', predictions.astype(y.dtype), scores)
+    trained = settings.get('_trained_model')
+    if trained is None:
+        scored = [(model_type, model_type, None)]
+    else:
+        trained_type = settings.get('model_type_ml') or type(trained).__name__
+        scored = [(trained_type, f'{trained_type} (trained model)', trained)]
+        if model_type != trained_type:
+            scored.append((model_type, f'{model_type} (ml_model_type, not the trained model)', None))
+    for kind, name, fitted in scored:
+        predictions, scores = _ml_eval_predict(df, features, folds, classes, kind, n_estimators,
+                                               trained=fitted)
+        add(f'{name}, {split}', 'model', predictions.astype(y.dtype), scores)
     if 'majority' in controls:
         majority = y.value_counts().idxmax()
         constant = pd.DataFrame(0.0, index=df.index, columns=classes)
         constant[majority] = 1.0
         add(f'control: majority class ({majority})', 'control',
             pd.Series(majority, index=df.index), constant)
-    if 'shuffled' in controls:
+    for kind, name, fitted in (scored if 'shuffled' in controls else ()):
         start = len(rows)
         for s in range(seed, seed + repeats):
-            p, sc = _ml_eval_predict(df, features, folds, classes, model_type, n_estimators,
-                                     shuffle_seed=s)
+            p, sc = _ml_eval_predict(df, features, folds, classes, kind, n_estimators,
+                                     shuffle_seed=s, trained=fitted)
             add('shuffled', 'control', p.astype(y.dtype), sc)
         repeated = pd.DataFrame(rows[start:])
         del rows[start:]
         numeric = repeated.select_dtypes(include=[np.number]).columns
         for fold, table in repeated.groupby('fold', sort=False):
             mean = table[numeric].mean().to_dict()
-            rows.append({'model': f'control: shuffled training labels (mean of {repeats})',
+            suffix = f', {kind}' if len(scored) > 1 else ''
+            rows.append({'model': f'control: shuffled training labels (mean of {repeats}){suffix}',
                          **mean, 'role': 'control', 'fold': fold})
     out = pd.DataFrame(rows)
     lead = ['role', 'model', 'fold']
