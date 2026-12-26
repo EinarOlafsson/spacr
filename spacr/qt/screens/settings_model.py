@@ -1774,7 +1774,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("Map Quantification", ("correlation", "manders_thresholds")),
         ("Counterfactuals", (
-            "counterfactuals", "counterfactual_crops", "counterfactual_epochs",
+            "counterfactual_crops", "counterfactual_epochs",
             "counterfactual_condition", "counterfactual_target",
             "counterfactual_generator", "counterfactual_strength",
             "counterfactual_structure_weight", "counterfactual_checkpoint",

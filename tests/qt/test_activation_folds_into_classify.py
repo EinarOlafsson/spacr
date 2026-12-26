@@ -191,7 +191,7 @@ def test_the_attribution_settings_arrive_and_the_host_never_had_them(
             "normalize_input", "object_type"} <= only_here
     # 564 (2026-09-28, alpha) put its three counterfactual settings here too.
     # 574 (93999a609, alpha) added its per-condition target.
-    assert {"counterfactuals", "counterfactual_crops",
+    assert {"counterfactual_crops",
             "counterfactual_epochs", "counterfactual_condition",
             "counterfactual_target", "counterfactual_generator"} <= only_here
     # 564 (2026-10-03, alpha): counterfactual_target, the chosen target.

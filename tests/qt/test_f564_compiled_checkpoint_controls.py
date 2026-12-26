@@ -35,7 +35,7 @@ def _actual_checkpoint_labels_and_help_use_compiled_targets_case(qtbot, tmp_path
     screen = AppScreen('activation')
     qtbot.addWidget(screen)
     try:
-        screen._open_the_heading_of('counterfactuals')
+        screen._open_the_heading_of('counterfactual_crops')
         screen._refresh_alpha_visibility()
         retranslate_widget_tree(screen, language)
         model = screen._settings_model

@@ -2547,6 +2547,7 @@ SEMANTIC_FOLD_MEANINGS.update({
 #: applies them.
 MERGED_SWITCHES = {
     'outlier_points': ('outlier_points_method', 'none', 'mad'),
+    'counterfactuals': ('counterfactual_crops', 0, 256),
     'representative_crops': ('representative_crops_n', 0, 5),
 }
 
@@ -6421,7 +6422,6 @@ expected_types = {
     'attribution_steps':int,
     'attribution_baseline':str,
     'sanity_check':bool,
-    'counterfactuals':bool,
     'counterfactual_crops':int,
     'counterfactual_epochs':int,
     'counterfactual_condition':str,
@@ -8134,9 +8134,8 @@ tooltips = {
     'object_type': "(str) - Mask used to define an object when the pointing game scores an attribution map: 'cell', 'nucleus', 'pathogen' or 'cytoplasm'. The metric checks only whether the map's maximum-valued pixel lies inside that mask. It has low computational cost but does not evaluate the rest of the map, so a method can score 1.0 while assigning spurious attribution elsewhere. Default 'cell'.",
     'occlusion_stride': '(int) - How far the occlusion patch moves between evaluations. Equal to occlusion_window it tiles without overlap and is fastest; half of it doubles the passes and halves the blockiness. A stride larger than the window leaves unmeasured gaps that appear as an artificial grid in the map. Default 4.',
     'occlusion_window': "(int) - Side length in pixels of the patch moved across the image during occlusion analysis. Larger windows reduce runtime but spatial resolution and can miss features smaller than the window; smaller windows resolve finer structure with quadratically more forward passes. Occlusion provides a gradient-independent comparison for gradient-based attribution methods. Default 8.",
-    'counterfactuals': '(bool) - Also train a small class-conditional generator on the crops, guided by the loaded classifier, and morph held-out crops toward the other class in steps. Writes each crop\'s classifier score along its sequence, the flip rate, how far the edit moved the crop, a class-mean-shift baseline and a figure to counterfactuals/ next to the maps. The same classifier guides and scores the edits, so read the flip rate with the edit size. Default False.',
-    'counterfactual_crops': '(int) - How many crops, taken in dataset order, train and test the counterfactual generator; a quarter is held out for scoring. More crops give a steadier estimate and a slower run. Ignored unless counterfactuals is on. Default 256.',
-    'counterfactual_epochs': '(int) - Training passes of the counterfactual generator over its crops. Ignored unless counterfactuals is on. Default 30.',
+    'counterfactual_crops': "(int) - Above 0, also train a small class-conditional generator on this many crops, taken in dataset order and guided by the loaded classifier, and morph held-out crops toward the other class in steps; a quarter of the crops is held out for scoring. Writes each crop's classifier score along its sequence, the flip rate, how far the edit moved the crop, a class-mean-shift baseline and a figure to counterfactuals/ next to the maps. The same classifier guides and scores the edits, so read the flip rate with the edit size. More crops give a steadier estimate and a slower run; 256 is a good start. Default 0, no counterfactuals.",
+    'counterfactual_epochs': '(int) - Training passes of the counterfactual generator over its crops. Ignored while counterfactual_crops is 0. Default 30.',
     'counterfactual_condition': "(str) - What the counterfactuals morph between: 'class' uses the classifier's classes; 'plate', 'well', 'row' or 'column' uses that condition, read from each crop's file name, and pushes every edit toward the classifier's mean class probabilities for the target condition, so a control well's cells are drawn the way the classifier sees a treated well's. Needs at least two conditions among the crops. Ignored unless counterfactuals is on. Default 'class'.",
     'counterfactual_target': "(str) - Which class or condition every counterfactual morphs toward: a class index such as 1 when counterfactual_condition is 'class', otherwise a condition name as read from the crop file names, such as a well. Cells already in the target are left out. Empty morphs each cell to the next class or condition in sorted order. Ignored unless counterfactuals is on. Default ''.",
     'counterfactual_strength': '(float) - Fraction of the diffusion noise schedule used for inversion, from 0 to 1. Lower values retain more of the source but may change the phenotype less. Zero leaves the crop unchanged. Used only by the diffusion counterfactual generator. Default 0.95.',
@@ -8483,7 +8482,7 @@ categories = {
     ],
     "Regression: Diagnostics": ["regression_qc"],
 
-    "Activation Maps": ["smoothgrad_samples", "smoothgrad_sigma", "occlusion_window", "occlusion_stride", "ig_steps", "ig_baseline", "attribution_steps", "attribution_baseline", "sanity_check", "object_type", "cam_type", "target_layer", "overlay", "correlation", "manders_thresholds", "normalize_input", "counterfactuals", "counterfactual_crops", "counterfactual_epochs", "counterfactual_condition", "counterfactual_target", "counterfactual_generator", "counterfactual_strength", "counterfactual_structure_weight", "counterfactual_checkpoint", "counterfactual_checkpoint_sha256"],
+    "Activation Maps": ["smoothgrad_samples", "smoothgrad_sigma", "occlusion_window", "occlusion_stride", "ig_steps", "ig_baseline", "attribution_steps", "attribution_baseline", "sanity_check", "object_type", "cam_type", "target_layer", "overlay", "correlation", "manders_thresholds", "normalize_input", "counterfactual_crops", "counterfactual_epochs", "counterfactual_condition", "counterfactual_target", "counterfactual_generator", "counterfactual_strength", "counterfactual_structure_weight", "counterfactual_checkpoint", "counterfactual_checkpoint_sha256"],
 
     "Sequencing": ["mode", "single_direction", "sequencer", "target_sequence", "regex", "offset_start", "window_length", "barcode_mismatches", "chunk_size", "fill_na", "save_h5", "comp_type", "comp_level"],
 
@@ -9652,6 +9651,7 @@ def get_default_generate_activation_map_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('dataset', 'path')
     settings.setdefault('model_type', 'maxvit')
     settings.setdefault('model_path', 'path')
@@ -9680,8 +9680,7 @@ def get_default_generate_activation_map_settings(settings):
     settings.setdefault('attribution_baseline', 'blur')
     settings.setdefault('sanity_check', True)
     settings.setdefault('object_type', 'cell')
-    settings.setdefault('counterfactuals', False)
-    settings.setdefault('counterfactual_crops', 256)
+    settings.setdefault('counterfactual_crops', 0)
     settings.setdefault('counterfactual_epochs', 30)
     settings.setdefault('counterfactual_condition', 'class')
     settings.setdefault('counterfactual_target', '')
@@ -11556,7 +11555,7 @@ ALPHA_FEATURES = {
         'choices': {'plaque_mode': ('figure_sizes',)},
     },
     564: {
-        'settings': ('counterfactuals', 'counterfactual_crops',
+        'settings': ('counterfactual_crops',
                      'counterfactual_epochs', 'counterfactual_condition',
                      'counterfactual_target', 'counterfactual_generator',
                      'counterfactual_strength', 'counterfactual_structure_weight',

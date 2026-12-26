@@ -516,7 +516,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "image_qc_classifier_labels", "image_qc_classifier_threshold",
     # NEW SETTINGS, not a regrouping (item 564, 2026-09-28): the generative
     # counterfactuals, appended to the Activation Maps category.
-    "counterfactuals", "counterfactual_crops", "counterfactual_epochs",
+    "counterfactual_crops", "counterfactual_epochs",
     # item 564 (2026-10-03): the per-condition counterfactual target.
     "counterfactual_condition",
     # item 564 (2026-10-03): the chosen counterfactual target.

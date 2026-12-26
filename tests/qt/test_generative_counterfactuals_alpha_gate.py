@@ -16,7 +16,7 @@ pytest.importorskip("pytestqt")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
-KEYS = ("counterfactuals", "counterfactual_crops", "counterfactual_epochs",
+KEYS = ("counterfactual_crops", "counterfactual_epochs",
         "counterfactual_condition", "counterfactual_target",
         "counterfactual_generator", "counterfactual_strength",
         "counterfactual_structure_weight", "counterfactual_checkpoint",

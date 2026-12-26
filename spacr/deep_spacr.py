@@ -3918,8 +3918,8 @@ def generate_activation_map(settings):
         ``settings.get_default_generate_activation_map_settings`` for
         keys (``dataset``, ``model_path``, ``cam_type``, ``target_layer``,
         ``image_size``, ``batch_size``, ``channels``, ``normalize``,
-        ``save``, ``plot``, ``correlation``, ...). With ``counterfactuals``
-        on, up to ``counterfactual_crops`` of the crops also train a small
+        ``save``, ``plot``, ``correlation``, ...). With
+        ``counterfactual_crops`` above 0, up to that many crops also train a small
         class-conditional generator against the loaded model, and the
         held-out crops are morphed toward the other class with the
         classifier's score written at every step (see
@@ -4032,7 +4032,7 @@ def generate_activation_map(settings):
         cam_generator = SaliencyMapGenerator(model)
 
     time_ls = []
-    cf_limit = int(settings.get('counterfactual_crops') or 0) if settings.get('counterfactuals') else 0
+    cf_limit = int(settings.get('counterfactual_crops') or 0)
     cf_crops, cf_names = [], []
     for batch_idx, (inputs, filenames) in enumerate(data_loader):
         start = time.time()

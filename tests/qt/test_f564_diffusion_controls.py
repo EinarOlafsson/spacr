@@ -27,7 +27,7 @@ def test_diffusion_controls_are_in_the_actual_counterfactuals_heading(
     screen = AppScreen('activation')
     qtbot.addWidget(screen)
     try:
-        screen._open_the_heading_of('counterfactuals')
+        screen._open_the_heading_of('counterfactual_crops')
         screen._refresh_alpha_visibility()
         model = screen._settings_model
         heading = next(section for section in screen.rendered_settings_sections()
