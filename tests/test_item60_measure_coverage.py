@@ -563,4 +563,4 @@ def test_measure_crop_timelapse_nucleus_emits_gif(tmp_path, monkeypatch):
                             (folder, channels, objects)))
     M.measure_crop(_orchestrator_settings(
         merged, timelapse=True, timelapse_objects="nucleus"))
-    assert seen and seen[0][2] == ["nucleus", "pathogen", "cell"]
+    assert seen and seen[0][1:] == ([1], ["cell"])  # only the masks the project has

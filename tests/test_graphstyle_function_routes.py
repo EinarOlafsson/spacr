@@ -180,7 +180,7 @@ def test_inventory_functions_and_new_creators_use_a_shared_route_or_an_explicit_
     support = routes.reviewed_support_functions(functions, contracts)
     graph = routes.call_graph(functions, classes)
     context_raw = (folder / 'context_contracts_g1.json').read_bytes()
-    assert hashlib.sha256(context_raw).hexdigest() == '05a1471b93e182f4a7b0b82d3d3670fd5efa1b242f46f0baac5a8cd3b89305ee'
+    assert hashlib.sha256(context_raw).hexdigest() == '160acd40e28a553c28d4c0ea33f4c37f8d21b48324a3bc97c6a504d2a0b7352f'
     context_contracts = json.loads(context_raw)
     assert context_contracts.keys() <= plan['maximum_deferred']['1'].keys()
     assert not context_contracts.keys() & (deferred.keys() | support)

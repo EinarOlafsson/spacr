@@ -264,10 +264,10 @@ def test_generate_activation_map_builds_its_inputs_and_hands_them_on(
     base = ["ToTensor", "CenterCrop"]
     transform_cases = [
         ("symmetric", dict(input_statistics="symmetric"),
-         base + [("Normalize", (0.5,) * 3, (0.5,) * 3), "SelectChannels"]),
+         base + ["SelectChannels", ("Normalize", (0.5,) * 3, (0.5,) * 3)]),
         ("imagenet", dict(input_statistics="imagenet"),
-         base + [("Normalize", (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
-                 "SelectChannels"]),
+         base + ["SelectChannels",
+                 ("Normalize", (0.485, 0.456, 0.406), (0.229, 0.224, 0.225))]),
         ("statistics-none", dict(input_statistics="none"), base + ["SelectChannels"]),
         ("normalize-input-off", dict(normalize_input=False), base + ["SelectChannels"]),
     ]

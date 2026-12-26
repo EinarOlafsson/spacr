@@ -66,7 +66,7 @@ class TestReadingAnImageFilter:
 
         source = inspect.getsource(E)
         assert 'if annotation_column not in df.columns:' in source
-        assert '"png_path" not in df.columns' in source
+        assert 'if table == DEFAULT_PNG_TABLE and "png_path" in df.columns:' in source
 
         frame = pd.DataFrame({"png_path": ["a.png", "b.png"]})
         assert "test_column" not in frame.columns

@@ -6153,7 +6153,7 @@
       "spacr.plot.spacrGraph._create_bar_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "b0220eb4a52d3d2abd226e1cceb50cf9bddab625c8a2ed5b35028f24becf1467",
+          "syntax_sha256": "18c5fb24165cbeb4a9cd9628e905b2797f7117cba009504633221017109c187a",
           "calls": [
             {
               "raw": "len",
@@ -6228,20 +6228,12 @@
               "resolved": "isinstance"
             },
             {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
               "raw": "summary_df.set_index",
               "resolved": "summary_df.set_index"
             },
             {
-              "raw": "zip",
-              "resolved": "zip"
-            },
-            {
-              "raw": "summary_df.iterrows",
-              "resolved": "summary_df.iterrows"
+              "raw": "bar.get_width",
+              "resolved": "bar.get_width"
             },
             {
               "raw": "bar.get_x",
