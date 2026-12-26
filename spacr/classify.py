@@ -86,7 +86,7 @@ FAMILY_SETTINGS: Dict[str, Tuple[str, ...]] = {
     ),
     "ml": (
         "model_type_ml", "n_estimators", "reg_alpha", "reg_lambda",
-        "test_size", "cross_validation",
+        "test_size",
         "prune_features", "top_features", "n_repeats", "min_cells_per_well",
         "remove_low_variance_features", "remove_highly_correlated_features",
         "heatmap_feature", "grouping", "min_max", "cmap",
@@ -283,6 +283,7 @@ def classify(settings: Mapping[str, Any]) -> Any:
         estimator or CV crop source.
     """
     from .classify_classes import normalize_settings as normalize_classes
+    from .settings import _fold_renamed_settings
     from .training_basis import normalize_settings
 
     family = resolve_family(settings)
@@ -295,7 +296,8 @@ def classify(settings: Mapping[str, Any]) -> Any:
     except Exception:
         pass
 
-    resolved = dict(normalize_classes(normalize_settings(settings)))
+    resolved = dict(normalize_classes(normalize_settings(
+        _fold_renamed_settings(dict(settings)))))
 
     if family == "cv":
         from .crop_source import validate as validate_crops
@@ -311,9 +313,6 @@ def classify(settings: Mapping[str, Any]) -> Any:
                 resolved["annotation_column"] = column
         if "test_split" in resolved:
             resolved.setdefault("test_size", resolved["test_split"])
-        if "cross_validation_enabled" in resolved:
-            resolved.setdefault("cross_validation",
-                                resolved["cross_validation_enabled"])
         return generate_ml_scores(resolved)
 
     from .deep_spacr import deep_spacr

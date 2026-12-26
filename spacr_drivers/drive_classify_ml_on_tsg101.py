@@ -35,7 +35,7 @@ SETTINGS = dict(
     n_estimators=100, n_jobs=4,
     negative_control="c1", positive_control="c2",
     channel_of_interest=3, min_cell_count=25,
-    cross_validation=False, n_repeats=2, verbose=False)
+    cross_validation_enabled=False, n_repeats=2, verbose=False)
 
 
 def merged_rows(database):

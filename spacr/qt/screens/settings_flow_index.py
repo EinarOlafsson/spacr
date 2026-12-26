@@ -418,7 +418,6 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'cross_screen_seed',
     'cross_screen_string',
     'cross_screen_top_pairs',
-    'cross_validation',
     'cross_validation_enabled',
     'cross_validation_folds',
     'csv',

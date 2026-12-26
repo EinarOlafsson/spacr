@@ -1274,7 +1274,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("Classifier & Validation", (
             "model_type_ml", "n_estimators", "learning_rate", "test_size",
-            "cross_validation", "reg_alpha", "reg_lambda",
+            "cross_validation_enabled", "reg_alpha", "reg_lambda",
         )),
         ("Feature Selection & Importance", (
             "prune_features", "top_features", "n_repeats",
@@ -2936,7 +2936,7 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
                     "batch_min_samples", "batch_missing_control"],
                 "Model & Features": [
                     "model_type_ml", "n_estimators", "test_size",
-                    "cross_validation", "reg_alpha", "reg_lambda",
+                    "reg_alpha", "reg_lambda",
                     "exclude", "nuclei_limit", "pathogen_limit",
                     "remove_highly_correlated_features",
                     "remove_low_variance_features", "min_cells_per_well",

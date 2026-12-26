@@ -94,6 +94,8 @@ FACTORIES = {
     "ops_ph_tile_batch": "spacr.ops_settings.ops_defaults",
     # 2026-12-13, item 1214: one seed for the decoys of both OPS decodes.
     "ops_decoy_seed": "spacr.ops_settings.ops_defaults",
+    # 2026-12-26: one setting switches cross-validation in Classify.
+    "cross_validation_enabled": "set_default_analyze_screen",
 }
 
 

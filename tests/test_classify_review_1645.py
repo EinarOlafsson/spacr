@@ -506,3 +506,67 @@ def test_mahalanobis_similarity_does_not_depend_on_feature_units():
     first, second = (ML._calculate_similarity(f.copy(), FEATURES, "columnID", "c2", "c1")[column]
                      for f in (frame, other))
     assert first.tolist() == pytest.approx(second.tolist(), rel=1e-3)
+
+
+@pytest.mark.parametrize("labels, positive, negative", [
+    ([1, 2], "2", "1"), (["infected", "control"], "infected", "control"), ([9, 10, 2], "10", "2")])
+def test_the_positive_class_does_not_depend_on_row_order(monkeypatch, capsys, labels, positive, negative):
+    """Without control names the highest label is positive, however the rows are ordered."""
+    from spacr import training_basis as TB
+
+    class Stop(Exception):
+        pass
+
+    seen = []
+
+    def analysis(df, channel, column, pos, neg, *args, **kwargs):
+        seen.append((pos, neg))
+        raise Stop
+
+    names = [f"plate1_r1_c1_f1_o{i}" for i in range(12)]
+    crops = pd.DataFrame({"prcfo": names, "annotate": (labels * 6)[:12]})
+    monkeypatch.setattr(IO, "_read_and_merge_data",
+                        lambda *a, **k: (pd.DataFrame({"area": range(12)}, index=names), None))
+    monkeypatch.setattr(TB, "_annotation_column_absent", lambda *a: "")
+    monkeypatch.setattr("spacr.utils.save_settings", lambda *a, **k: None)
+    monkeypatch.setattr("spacr.utils._measurement_store_for", lambda *a: "store")
+    monkeypatch.setattr(ML, "ml_analysis", analysis)
+    for seed in range(6):
+        rows = crops.sample(frac=1, random_state=seed)
+        monkeypatch.setattr(TB, "crop_annotations", lambda *a, rows=rows: rows)
+        with pytest.raises(Stop):
+            ML.generate_ml_scores({"src": "p", "tables": ["cell"], "dataset_mode": "annotation",
+                                   "annotation_column": "annotate", "positive_control_id": None,
+                                   "negative_control_id": None, "verbose": False})
+        assert f"the positive class is {positive} " in capsys.readouterr().out
+    assert set(seen) == {(positive, negative)}
+
+
+@pytest.mark.parametrize("given, combined, features", [
+    ({}, False, True),
+    ({"cross_validation": False}, False, False),
+    ({"cross_validation": True}, True, True),
+    ({"cross_validation": True, "cross_validation_enabled": False}, False, False),
+    ({"cross_validation": False, "cross_validation_enabled": True}, True, True)])
+def test_an_old_cross_validation_value_is_read_by_the_one_setting(given, combined, features):
+    from spacr.settings import set_default_analyze_screen, set_default_classify
+
+    for fill, expected in ((set_default_classify, combined), (set_default_analyze_screen, features)):
+        filled = fill(dict(given))
+        assert filled["cross_validation_enabled"] is expected
+        assert "cross_validation" not in filled
+
+
+def test_two_cross_validation_values_that_differ_are_logged(monkeypatch, caplog):
+    """An old combined file recorded both defaults; it ran without cross-validation and still does."""
+    from spacr.classify import classify
+    from spacr.qt.screens.app_screen import _surviving_name_of
+
+    seen = []
+    monkeypatch.setattr(ML, "generate_ml_scores", seen.append)
+    with caplog.at_level("WARNING"):
+        classify({"classifier_family": "ml", "cross_validation": True,
+                  "cross_validation_enabled": False})
+    assert seen[0]["cross_validation_enabled"] is False
+    assert "names both 'cross_validation' and 'cross_validation_enabled'" in caplog.text
+    assert _surviving_name_of("cross_validation") == "cross_validation_enabled"

@@ -107,7 +107,8 @@ def test_the_ml_pipeline_still_gets_the_names_it_reads(monkeypatch):
     s = seen["settings"]
     assert s["model_type_ml"] == "xgboost"
     assert s["test_size"] == 0.25
-    assert s["cross_validation"] is False
+    assert s["cross_validation_enabled"] is False
+    assert "cross_validation" not in s
     # ...and the shared names are present too, so either can be read.
     assert s["model_type"] == "xgboost"
     assert s["test_split"] == 0.25

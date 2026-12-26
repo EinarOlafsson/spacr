@@ -1202,6 +1202,7 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "gradient_accumulation": "gradient_accumulation_steps",
     "expected_end": "window_length",
     "min_n": "min_observations_per_hit",
+    "cross_validation": "cross_validation_enabled",
     "min_cell_count": "min_cells_per_well",
     "positive_control": "positive_control_id",
     "negative_control": "negative_control_id",

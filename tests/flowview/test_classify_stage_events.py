@@ -429,7 +429,7 @@ def test_ml_pipeline_events_wrap_load_fit_evaluate_and_writeback(
         "remove_low_variance_features": False,
         "remove_highly_correlated_features": False,
         "prune_features": False,
-        "cross_validation": False,
+        "cross_validation_enabled": False,
         "cv_group_by": "cell",
         "holdout_plate": None,
         "heatmap_feature": "predictions",
