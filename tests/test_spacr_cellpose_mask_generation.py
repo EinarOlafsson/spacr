@@ -378,8 +378,8 @@ def test_identify_masks_finetune_loads_the_right_model_and_feeds_it_the_right_pi
             assert len(cellpose.calls) == 2
 
     for case_id, resize, size in [("verbose-resize-restores-source", True, 32),
-                                  ("verbose-no-resize-keeps-loader", False,
-                                   16)]:
+                                  ("verbose-no-resize-keeps-source-size", False,
+                                   32)]:
         with subtests.test(msg=case_id):
             src, _, _ = run(case_id, size=32, verbose=True, resize=resize,
                             save=True)
