@@ -997,7 +997,9 @@
   "spacr.well_relocation.record_path": "``<run>/<well>.relocated.json``, the relocation record of one well.\n\n:param destination: the run folder.\n:param well: the well name.\n:returns: the record path (it need not exist).",
   "spacr.well_relocation.relocate_record_main": "Run ``spacr relocate-record RUN --well A2 --root DST --mode plate`` (item 1187d).\n\n:param argv: arguments after ``relocate-record``; ``sys.argv[1:]`` when None.\n:returns: 0 when the record is written, 2 when it cannot be.",
   "spacr.well_relocation.resolve_well_path": "Where a file or folder of one well is: in the run folder, else where its move put it.\n\nThe one resolver every reader of a well's tables and masks calls (item\n1187d). ``path`` is the run-folder path a reader would read, such as\n``<run>/ops_phenotype_cells_<well>.parquet`` or\n``<run>/<well>/phenotype_masks``.\n\n1. When ``path`` is a file, or a folder holding a file\n   (:func:`_present`), it is returned.\n2. Else, when the well has a relocation record (:func:`read_record`)\n   and the record's ``root`` holds the path (:func:`moved_path`), that\n   is returned.\n3. Else ``path`` is returned unchanged (the caller finds it missing,\n   as before), or, with ``required``, a ``ValueError`` names both places.\n\n:param destination: the run folder.\n:param well: the well name.\n:param path: the path in the run folder, absolute or relative to it.\n:param required: refuse when neither place holds the path.\n:returns: the path to read.\n:raises ValueError: with ``required`` when the path is in neither place,\n    or when the well's record is not valid.",
-  "spacr.well_relocation.write_record": "Write ``<run>/<well>.relocated.json`` (replacing an older record of the well).\n\n:param destination: the run folder; it must exist.\n:param well: the well name.\n:param root: the folder now holding the moved files (see the module text).\n:param mode: ``'plate'`` or ``'per_well'``.\n:param plate: the plate name; the run folder name when None.\n:param files: how many files moved.\n:param n_bytes: how many bytes moved.\n:param verified_at: when the copy was verified (ISO 8601); a record\n    without it says ``verified: false``.\n:returns: the record written.\n:raises ValueError: when the run folder or the root is not a folder, or\n    the mode is unknown."
+  "spacr.well_relocation.write_record": "Write ``<run>/<well>.relocated.json`` (replacing an older record of the well).\n\n:param destination: the run folder; it must exist.\n:param well: the well name.\n:param root: the folder now holding the moved files (see the module text).\n:param mode: ``'plate'`` or ``'per_well'``.\n:param plate: the plate name; the run folder name when None.\n:param files: how many files moved.\n:param n_bytes: how many bytes moved.\n:param verified_at: when the copy was verified (ISO 8601); a record\n    without it says ``verified: false``.\n:returns: the record written.\n:raises ValueError: when the run folder or the root is not a folder, or\n    the mode is unknown.",
+  "spacr.io._refuse_a_shortened_series.field_of": "``(plate, well, field)`` of a stem, or None when it names no field.",
+  "spacr.io._store_field_series.read_frame": "``({channel: [planes]}, files read, whether the frame is left out)``."
  },
  "provenance": {
   "spacr._fields_in_flight": {
@@ -4975,6 +4977,14 @@
   "spacr.well_relocation.write_record": {
    "commit": "8d25edae5c",
    "item": "1187d"
+  },
+  "spacr.io._refuse_a_shortened_series.field_of": {
+   "commit": "b6d537c47c",
+   "item": "WIP train 1679: raw images stay until their field is merged;"
+  },
+  "spacr.io._store_field_series.read_frame": {
+   "commit": "b6d537c47c",
+   "item": "WIP train 1679: raw images stay until their field is merged;"
   }
  },
  "retired": [
