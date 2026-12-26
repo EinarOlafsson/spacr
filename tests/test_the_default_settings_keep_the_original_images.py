@@ -41,6 +41,19 @@ def _finished_plate(tmp_path):
     return tmp_path
 
 
+def _named_plate(tmp_path):
+    """The same, with a field spaCR named and the Mask settings that name its raw image."""
+    plate = _finished_plate(tmp_path)
+    for folder in ("merged", "stack"):
+        (plate / folder / "f1.npy").rename(plate / folder / "plate1_A01_1_1.npy")
+    (plate / "orig" / "f1_c1.tif").rename(
+        plate / "orig" / "plate1_A01_T0001F001L01A01Z01C01.tif")
+    (plate / "settings").mkdir()
+    (plate / "settings" / "gen_mask_settings.json").write_text(
+        '{"metadata_type": "cellvoyager", "custom_regex": null}')
+    return plate
+
+
 def test_the_default_cleanup_leaves_the_raw_images_in_orig(tmp_path):
     plate = _finished_plate(tmp_path)
     defaults = spacr_settings.set_default_settings_preprocess_generate_masks({})
@@ -52,7 +65,7 @@ def test_the_default_cleanup_leaves_the_raw_images_in_orig(tmp_path):
 
 
 def test_opting_out_deletes_orig_and_says_so(tmp_path, capsys):
-    plate = _finished_plate(tmp_path)
+    plate = _named_plate(tmp_path)
     cleanup_pipeline_folders(str(plate), keep_original=False)
     assert not (plate / "orig").exists()
     assert "1 raw image(s)" in capsys.readouterr().out

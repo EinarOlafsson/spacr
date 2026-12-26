@@ -2915,6 +2915,28 @@ def _apply_extra_nuclei(nucleus_mask, cell_mask, mode):
     return nucleus_mask, set(), n_nuclei
 
 
+def _one_nucleus_of_joined_cells(nucleus_mask, cell_mask, further, mode):
+    """Item 1214 (G8) in Measure, for cells joined because they share a pathogen.
+
+    Each part of a joined cell brings its own nucleus, chosen before the
+    join. Of these the joined cell keeps the one it overlaps most, by the
+    rule of :func:`_apply_extra_nuclei`; a nucleus already set apart as a
+    further nucleus of its part is not considered again. A cell that was not
+    joined has one nucleus here and is unchanged.
+
+    :param nucleus_mask: the nucleus labels.
+    :param cell_mask: the cell labels after the join.
+    :param further: the labels already set apart.
+    :param mode: ``'drop_exclude'`` or ``'merge'``.
+    :returns: ``(nucleus_mask, further)``: the mask (relabelled under
+        ``'merge'``) and the labels set apart by the join.
+    """
+    chosen = (np.where(np.isin(nucleus_mask, list(further)), 0, nucleus_mask)
+              if further else nucleus_mask)
+    joined, new, _counts = _apply_extra_nuclei(chosen, cell_mask, mode)
+    return (joined if mode == 'merge' else nucleus_mask), new
+
+
 def _apply_extra_nuclei_rows(measured, further, n_nuclei):
     """Item 1214 (G8) in Measure: one nucleus row per cell and the cell's ``n_nuclei``.
 
@@ -16778,6 +16800,10 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     cells_before = cell_mask.copy()
                     pathogen_mask, cell_mask = _merge_overlapping_objects(mask1=pathogen_mask, mask2=cell_mask)
                     _follow_merged_cells(cells_before, cell_mask, shared_labels, n_nuclei)
+                    if n_nuclei is not None and not np.array_equal(cells_before, cell_mask):
+                        nucleus_mask, joined_further = _one_nucleus_of_joined_cells(
+                            nucleus_mask, cell_mask, further_nuclei, extra_mode)
+                        further_nuclei = further_nuclei | joined_further
             pathogen_max = settings.get('pathogen_max_size')
             if ((settings['pathogen_min_size'] is not None
                  and settings['pathogen_min_size'] != 0) or pathogen_max):

@@ -1319,7 +1319,7 @@ def _raw_images_by_key(src, regular_expression, metadata_type, img_format, *,
         for key, paths in parsed.items():
             if (folder != src and metadata_type != 'scanr_indexed'
                     and 'plateID' not in regular_expression.groupindex):
-                key = (os.path.basename(src),) + tuple(key[1:])
+                key = (source_plate,) + tuple(key[1:])
             image_paths_by_key[key].extend(paths)
     return image_paths_by_key
 
@@ -1589,6 +1589,19 @@ def _store_settles_originals(settings):
     return str(settings.get('mask_image_format') or 'ome-zarr').strip().lower() == 'ome-zarr'
 
 
+def _ingest_sets_originals_aside(settings):
+    """Whether preprocessing moves the raw images to ``orig/`` instead of deleting them.
+
+    True with ``save_original_images``, and always inside a Mask run: there
+    the raw images are deleted, when that is asked for, only by the cleanup
+    at its end, once their fields are merged
+    (:func:`spacr.utils.cleanup_pipeline_folders`). A direct
+    :func:`preprocess_img_data` call with ``save_original_images`` off
+    deletes each image once its field stack is written.
+    """
+    return bool(settings.get('save_original_images', True) or _ORIGINALS_WAIT.get())
+
+
 def _keep_originals(settings):
     """``keep_original_images`` as the run applies it (item 0aj).
 
@@ -1702,7 +1715,8 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
     :returns: the number of files read.
     """
     from .cancellation import checkpoint
-    from .image_store import (_write_stack_field, _write_stack_series, z_order)
+    from .image_store import (_field_frames, _write_stack_field, _write_stack_series,
+                              z_order)
     from .qt.i18n import tr
     from .utils import print_progress
 
@@ -1713,26 +1727,34 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
     files_processed = 0
     time_ls = []
     misplaced = {}
+    raw_keys = defaultdict(list)
+    if timelapse:
+        for key in image_paths_by_key:
+            raw_keys[_escaped_field_stem(key[0], key[1], key[2], key[4])].append(key)
+
+    def read_frame(stem, keys):
+        """``({channel: [planes]}, files read, whether the frame is left out)``."""
+        by_channel, count = {}, 0
+        for key in sorted(keys, key=z_order):
+            for path in image_paths_by_key[key]:
+                checkpoint()
+                loaded, left_out = _read_raw_planes(path, field=stem)
+                count += 1
+                if left_out is not None:
+                    return {}, count, True
+                by_channel.setdefault(key[3], []).extend(loaded)
+                channels_seen.add(key[3])
+        return by_channel, count, False
+
     for _identity, stems in groups.items():
         start = time.time()
         stems.sort(key=lambda st: _time_order(field_keys[st][0][4]))
         frames = []
         for stem in stems:
             checkpoint()
-            by_channel = {}
-            left_out = None
-            for key in sorted(field_keys[stem], key=z_order):
-                for path in image_paths_by_key[key]:
-                    checkpoint()
-                    loaded, left_out = _read_raw_planes(path, field=stem)
-                    files_processed += 1
-                    if left_out is not None:
-                        break
-                    by_channel.setdefault(key[3], []).extend(loaded)
-                    channels_seen.add(key[3])
-                if left_out is not None:
-                    break
-            if left_out is not None:
+            by_channel, count, left_out = read_frame(stem, field_keys[stem])
+            files_processed += count
+            if left_out:
                 continue
             present = []
             for channel in sorted_channels:
@@ -1743,21 +1765,47 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
             if not present:
                 print(f"No valid channels to merge for file {stem}.tif")
                 continue
-            if present != list(sorted_channels[:len(present)]):
+            if present != list(sorted_channels):
                 misplaced[stem] = present
                 continue
             frames.append((stem, present, [by_channel[c] for c in present]))
         if not frames:
             continue
+        only_stored = False
+        if timelapse:
+            new = {stem for stem, _present, _chans in frames}
+            for stem, present, chans, problems in _field_frames(writer, frames[0][0], new):
+                if problems:
+                    by_channel, _count, left_out = read_frame(stem, raw_keys.get(stem, ()))
+                    present = [c for c in sorted_channels if by_channel.get(c)]
+                    if left_out or present != list(sorted_channels):
+                        raise ValueError(
+                            f'{stem}: this stored frame of the series cannot be read back '
+                            f'({problems[0]}) and its raw images are not in the project, so '
+                            f'the new frame(s) {_name_list(sorted(new))} were not added. The '
+                            f'stored series was not changed. Put the raw images of the '
+                            f'earlier frames back and run again')
+                    chans = [by_channel[c] for c in present]
+                elif len(chans[0]) > 1 and stem not in raw_keys:
+                    only_stored = True
+                frames.append((stem, present, chans))
+            from .image_store import _time_key
+            frames.sort(key=lambda frame: _time_key(frame[0]))
         depths = {len(planes) for _s, _p, chans in frames for planes in chans}
         kinds = {(plane.shape, plane.dtype.str) for _s, _p, chans in frames
                  for planes in chans for plane in planes}
         raw_z = max(depths) > 1 and len(depths) == 1 and len(kinds) == 1
+        if only_stored and not raw_z:
+            raise ValueError(
+                f'{frames[0][0]}: the new frame(s) {_name_list(sorted(new))} have other z '
+                f'slices than the stored series, whose raw images are not in the project; '
+                f'adding them would replace the stored slices by a projection. The stored '
+                f'series was not changed')
         if max(depths) > 1 and not raw_z:
             print(tr("{field}: the channels have different z slices (counts, sizes or "
                      "types), so their maximum projection is stored, not the slices.",
                      field=frames[0][0]))
-        if len(frames) > 1 and len({tuple(p) for _s, p, _c in frames}) > 1:
+        if len(frames) > 1 and len({tuple(map(str, p)) for _s, p, _c in frames}) > 1:
             raise ValueError(tr(
                 "{field}: the time points do not all have the same channels; a "
                 "time-lapse field is stored as one array with a time axis.",
@@ -1790,14 +1838,73 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
     return files_processed
 
 
+class _SeriesFramesGone(RuntimeError):
+    """New frames cannot join their series, because its earlier frames exist only merged."""
+
+
+def _refuse_a_shortened_series(src, pending, held):
+    """Stop before new frames are tracked without the merged frames of their field.
+
+    ``merged/*.npy`` holds the projected channels and masks of a finished
+    run, from which no field stack is built. When the raw images of the
+    merged frames are gone, a run would segment and track the new frames
+    alone, under track ids that do not match the merged ones.
+
+    :param src: the project folder.
+    :param pending: the field stems to build.
+    :param held: the field stems that raw images or a stack exist for.
+    :raises _SeriesFramesGone: naming the frames; nothing was written.
+    """
+    from .image_store import _image_entries, _merged_store_path, split_field_name
+
+    def field_of(stem):
+        """``(plate, well, field)`` of a stem, or None when it names no field."""
+        try:
+            return tuple(map(str, split_field_name(stem + '.npy')))
+        except ValueError:
+            return None
+
+    merged = {os.path.splitext(name)[0]
+              for name in [*_listdir_npy(_layout_merged_dir(src)),
+                           *_image_entries(_merged_store_path(src))]}
+    fields = {field_of(stem) for stem in pending} - {None}
+    gone = sorted(stem for stem in merged - held if field_of(stem) in fields)
+    if gone:
+        new = sorted(stem for stem in pending if field_of(stem) in {field_of(s) for s in gone})
+        raise _SeriesFramesGone(
+            f'{_name_list(new)} would be added to a time series whose earlier frames '
+            f'({_name_list(gone)}) are merged but have no raw images left in the project '
+            f'(keep_original_images was off). The series cannot be tracked whole, so '
+            f'nothing was written. Put the raw images of the earlier frames back, or '
+            f'process the new images in their own project folder')
+
+
+def _plate_channels(stack_path, found):
+    """The channel ids of a plate, in stack order.
+
+    With ``keep_original_images`` off, the raw images left on disk can be
+    those of a field that lacks a channel, so the channels recorded with the
+    stored fields count too: such a field is not taken for a complete one.
+
+    :param stack_path: the project's ``stack/`` path.
+    :param found: the channel ids of the raw images on disk.
+    """
+    from .image_store import _stack_entries
+
+    known = {str(channel) for channel in found}
+    stored = {str(channel) for entry in _stack_entries(stack_path).values()
+              for channel in entry.get('source_channels') or ()}
+    return sorted(set(found) | (stored - known))
+
+
 def _report_misplaced_channels(misplaced, sorted_channels):
-    """Report the fields left out because an earlier channel of theirs has no image.
+    """Report the fields left out because a channel of theirs has no image.
 
     A field stack is read by position: plane 0 is the first channel of the
     plate. A field without one of the earlier channels would put every later
     channel one place too low, so another stain would be segmented and
-    measured under its name. A field that only lacks the last channels keeps
-    its places and is not reported here.
+    measured under its name. A field without the last channels has fewer
+    planes than the others and cannot be batched or merged with them.
 
     :param misplaced: ``{field stem: [channel ids it has]}``.
     :param sorted_channels: the channel ids of the plate, in stack order.
@@ -1808,8 +1915,8 @@ def _report_misplaced_channels(misplaced, sorted_channels):
     for stem, present in misplaced.items():
         absent = [str(channel) for channel in sorted_channels if channel not in present]
         ledger.record_failure(stem, stage='missing_channel', exc=(
-            f'no image of channel {", ".join(absent)}; its other channels would take the '
-            f'wrong places, so the field gets no stack and no masks'))
+            f'no image of channel {", ".join(absent)}, so the field gets no stack and '
+            f'no masks; its images stay where they are'))
     ledger.finalize()
 
 
@@ -1924,13 +2031,16 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
     field_keys = defaultdict(list)
     for key in pending_keys:
         field_keys[stem_of[key]].append(key)
-    sorted_channels = sorted({key[3] for key in image_paths_by_key})
+    sorted_channels = _plate_channels(
+        stack_path, {key[3] for key in image_paths_by_key})
     writer = None
     if (store_fields and not _listdir_npy(stack_path)
             and (plate := _merged_store_plan([stem + '.npy' for stem in sorted(wanted)],
                                              series=bool(timelapse)))):
         from .image_store import _stack_writer
         writer = _stack_writer(src, plate, pixel_size_um=pixel_size_um)
+    if timelapse and writer is None and pending_keys:
+        _refuse_a_shortened_series(src, set(field_keys), wanted | existing)
     files_to_process = sum(len(image_paths_by_key[key]) for key in pending_keys)
     time_ls = []
     misplaced = {}
@@ -1984,7 +2094,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                 continue
             planes.append(np.expand_dims(mip, axis=2))
             plane_channels.append(channel)
-        if plane_channels != list(sorted_channels[:len(plane_channels)]):
+        if plane_channels and plane_channels != list(sorted_channels):
             misplaced[stem] = plane_channels
             planes.clear()
             chan_mips.clear()
@@ -2270,9 +2380,15 @@ def _merge_channels(src, plot=False):
               f'{sorted(wanted)[0]}.npy); it was written under another '
               f'naming scheme, so nothing is added to it.')
         pending = []
+        misplaced = {}
     else:
+        held = {d: {os.path.splitext(name)[0]
+                    for name in _raw_image_names(os.path.join(src, d))} for d in chan_dirs}
+        misplaced = {stem: [d for d in chan_dirs if stem in held[d]]
+                     for stem in sorted(set().union(*held.values()) - existing)
+                     if any(stem not in held[d] for d in chan_dirs)}
         pending = [name for stem, name in wanted.items()
-                   if stem not in existing]
+                   if stem not in existing and stem not in misplaced]
         if existing and pending:
             print(f'Resuming: stack/ holds {len(existing & set(wanted))} of '
                   f'{len(wanted)} field(s); merging the other {len(pending)} '
@@ -2289,6 +2405,7 @@ def _merge_channels(src, plot=False):
             files_processed = i + 1
             print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type='Merging channels into npy stacks')
 
+    _report_misplaced_channels(misplaced, chan_dirs)
     if plot:
         plot_arrays(_layout_dir(src, 'stack'))
 
@@ -4370,7 +4487,7 @@ def _rebuild_stacks_from_raw(settings, src, metadata_well_map=None):
     _rename_and_organize_image_files(
         src, regex, int(settings.get('batch_size') or 50), metadata_type,
         list(_RAW_IMAGE_SUFFIXES), timelapse=settings.get('timelapse', False),
-        save_original_images=settings.get('save_original_images', True),
+        save_original_images=_ingest_sets_originals_aside(settings),
         defer_originals=_ORIGINALS_WAIT.get() and _store_settles_originals(settings),
         metadata_well_map=(metadata_well_map if metadata_well_map is not None
                            else settings.get('metadata_well_map')),
@@ -5368,6 +5485,8 @@ def preprocess_img_data(settings):
         return _preprocess_volume_tiffs(settings, metadata_well_map=metadata_well_map)
     src = settings['src']
     requested_src = src
+    from .image_store import _restore_replaced_series
+    _restore_replaced_series(src)
     
     if len(_listdir_visible(src)) < 100:
         delete_empty_subdirectories(src)
@@ -5493,7 +5612,7 @@ def preprocess_img_data(settings):
             nr_channel_folders = _rename_and_organize_image_files(
                 src, regex, settings['batch_size'], settings['metadata_type'], img_format,
                 timelapse=settings['timelapse'],
-                save_original_images=settings.get('save_original_images', True),
+                save_original_images=_ingest_sets_originals_aside(settings),
                 defer_originals=store_fields,
                 store_fields=store_fields,
                 pixel_size_um=settings.get('pixel_size_um'),
@@ -5534,7 +5653,7 @@ def preprocess_img_data(settings):
                     plot_arrays(stack_path, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=settings['normalize'])
 
 
-        except PipelineCancelled:
+        except (PipelineCancelled, _SeriesFramesGone):
             raise
         except Exception as e:
             print(f"Error: {e}")
