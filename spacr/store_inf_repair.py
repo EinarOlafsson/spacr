@@ -2755,7 +2755,7 @@ class _ClassicFields:
         if result[4]:
             return {}, {}, str(result[4]).strip().splitlines()[-1]
         scratch = os.path.join(self.job["work"], "scratch")
-        tables.ensure_store(os.path.join(scratch, "measurements", "measurements.db"))
+        tables.ensure_store(os.path.join(scratch, "measurements"))
         with tables.field_packet() as packet:
             for name, arguments, keywords in writes:
                 if name == "merge":
@@ -3049,8 +3049,7 @@ def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
     """
     import time
 
-    import pyarrow as pa
-    import pyarrow.parquet as pq
+    from .tabular import _write_parquet
 
     if os.path.isfile(target + ".json"):
         with open(target + ".json", encoding="utf-8") as handle:
@@ -3092,10 +3091,8 @@ def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
             frame = pd.DataFrame({k: table[k] for k in reader.keys if k in table})
             for column in columns:
                 frame[column] = _floats(table[column])
-            temporary = f"{target}.{name}.tmp-{os.getpid()}"
-            pq.write_table(pa.Table.from_pandas(frame, preserve_index=False), temporary,
+            _write_parquet(frame, f"{target}.{name}.parquet", canonicalise=False,
                            compression="zstd")
-            os.replace(temporary, f"{target}.{name}.parquet")
     temporary = f"{target}.tmp-{os.getpid()}.json"
     with open(temporary, "w", encoding="utf-8") as handle:
         json.dump(record, handle, default=str)
@@ -3893,8 +3890,8 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
         if missing:
             return [f"{plate}/{well}: {missing} stored row(s) of {table} have no new measurement"]
         values = _with_definitions(job, values, part["schema"].names, len(held), table)
-        _keep_old(path, os.path.join(kept, f"{table}-{number}.parquet"),
-                  keys + values.column_names)
+        store._copy_columns(path, os.path.join(kept, f"{table}-{number}.parquet"),
+                            keys + values.column_names)
         patches[part["path"]] = {c: (None, values.column(c)) for c in values.column_names}
         if _DEFINITIONS in values.column_names:
             add[table] = {_DEFINITIONS: "int32"}
@@ -3966,22 +3963,6 @@ def _wider(schema, values) -> Dict[str, str]:
     return out
 
 
-def _keep_old(path: str, target: str, columns: Sequence[str]) -> None:
-    """Copy ``columns`` of a Parquet file to ``target``, row group by row group, in their own types."""
-    import pyarrow.parquet as pq
-
-    source = pq.ParquetFile(path)
-    schema = source.schema_arrow.remove_metadata()
-    columns = [c for c in schema.names if c in set(columns)]
-    import pyarrow as pa
-
-    with pq.ParquetWriter(target + ".tmp", pa.schema([schema.field(c) for c in columns]),
-                          compression="zstd") as out:
-        for group in range(source.metadata.num_row_groups):
-            out.write_table(source.read_row_group(group, columns=columns).replace_schema_metadata(None))
-    os.replace(target + ".tmp", target)
-
-
 def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: str,
                     journal: Dict[str, Any]) -> List[str]:
     """Write the well's run tables with the new columns beside the old ones and list them in ``journal``.
@@ -3991,6 +3972,8 @@ def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: st
     old values back.
     """
     import pyarrow.parquet as pq
+
+    from .store import _copy_columns, _rewrite_columns
 
     paths = [(name, path, True) for name, path in reader.copies(plate, well)]
     paths += [("field", p, False) for p in reader.field_copies(well).values()]
@@ -4009,7 +3992,7 @@ def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: st
             return [f"{plate}/{well}: {missing} row(s) of {path} have no new measurement"]
         values = _with_definitions(job, values, names, len(held))
         if keep:
-            _keep_old(path, os.path.join(kept, f"run-{name}.parquet"),
+            _copy_columns(path, os.path.join(kept, f"run-{name}.parquet"),
                       ["site", "label"] + values.column_names)
         written = path + f".{job['run_id']}"
         journal["files"].append([written, path])
@@ -4024,38 +4007,6 @@ def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: st
         journal["files"].append([written, marker])
         _write_json(written, dict(options, **{_DEFINITIONS: job["definitions"]}))
     return []
-
-
-def _rewrite_columns(path: str, target: str, values) -> None:
-    """Write the Parquet file ``path`` to ``target`` with the columns of ``values`` in place of its own.
-
-    ``feature_definitions`` is added to a file that lacks it.
-    """
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    from .store import _fsync, _patched_rows
-
-    source = pq.ParquetFile(path)
-    meta = source.metadata
-    codec = (meta.row_group(0).column(0).compression.lower() if meta.num_row_groups else "snappy")
-    patches = {c: (None, values.column(c)) for c in values.column_names}
-    start = 0
-    schema = source.schema_arrow
-    lacks = _DEFINITIONS in patches and _DEFINITIONS not in schema.names
-    if lacks:
-        schema = schema.append(pa.field(_DEFINITIONS, pa.int32()))
-    with pq.ParquetWriter(target, schema,
-                          compression="none" if codec == "uncompressed" else codec) as out:
-        for group in range(meta.num_row_groups):
-            data = source.read_row_group(group)
-            if lacks:
-                data = data.append_column(schema.field(_DEFINITIONS),
-                                          pa.nulls(data.num_rows, pa.int32()))
-            out.write_table(_patched_rows(data, patches, start, path),
-                            row_group_size=max(1, data.num_rows))
-            start += data.num_rows
-    _fsync(target)
 
 
 def _drop_files(journal: Mapping[str, Any]) -> None:
@@ -4407,7 +4358,7 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                     values = _old_values(old, path, back, ("site", "label"))
                     written = f"{path}.{job['run_id']}"
                     journal["files"].append([written, path])
-                    _rewrite_columns(path, written, _table_of(values))
+                    store._rewrite_columns(path, written, _table_of(values))
                     cells[name] = pq.read_table(old).to_pandas()
                 for name, path in [("cells", p) for p in reader.field_copies(well).values()] + [
                         ("rescued", p) for p in reader.field_copies(
@@ -4422,7 +4373,7 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                         raise store.StoreError(f"{path} holds rows the old values lack")
                     written = f"{path}.{job['run_id']}"
                     journal["files"].append([written, path])
-                    _rewrite_columns(path, written, _table_of(
+                    store._rewrite_columns(path, written, _table_of(
                         {c: (None, _null_nan(_floats(found[c]) if c in found else np.full(
                             len(found), np.nan))) for c in names}))
                 options = _read_json(os.path.join(kept, "part_options.json"))

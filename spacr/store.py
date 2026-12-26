@@ -2301,6 +2301,51 @@ def _replaced_column(data, name: str, values, path: str):
                            pa.array(new.astype(target), kind, mask=nulls))
 
 
+def _copy_columns(path: str, target: str, columns: Sequence[str]) -> None:
+    """Copy ``columns`` of a Parquet file to ``target``, row group by row group, in their own types (item 1255)."""
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    source = pq.ParquetFile(path)
+    schema = source.schema_arrow.remove_metadata()
+    columns = [c for c in schema.names if c in set(columns)]
+    with pq.ParquetWriter(target + ".tmp", pa.schema([schema.field(c) for c in columns]),
+                          compression="zstd") as out:
+        for group in range(source.metadata.num_row_groups):
+            out.write_table(source.read_row_group(group, columns=columns).replace_schema_metadata(None))
+    os.replace(target + ".tmp", target)
+
+
+def _rewrite_columns(path: str, target: str, values) -> None:
+    """Write the Parquet file ``path`` to ``target`` with the columns of ``values`` in place of its own (item 1255).
+
+    ``feature_definitions`` is added to a file that lacks it.
+    """
+    from .measurement_schema import FEATURE_DEFINITIONS_COLUMN as stamp
+
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    source = pq.ParquetFile(path)
+    meta = source.metadata
+    codec = (meta.row_group(0).column(0).compression.lower() if meta.num_row_groups else "snappy")
+    patches = {c: (None, values.column(c)) for c in values.column_names}
+    start = 0
+    schema = source.schema_arrow
+    lacks = stamp in patches and stamp not in schema.names
+    if lacks:
+        schema = schema.append(pa.field(stamp, pa.int32()))
+    with pq.ParquetWriter(target, schema,
+                          compression="none" if codec == "uncompressed" else codec) as out:
+        for group in range(meta.num_row_groups):
+            data = source.read_row_group(group)
+            if lacks:
+                data = data.append_column(schema.field(stamp),
+                                          pa.nulls(data.num_rows, pa.int32()))
+            out.write_table(_patched_rows(data, patches, start, path),
+                            row_group_size=max(1, data.num_rows))
+            start += data.num_rows
+    _fsync(target)
+
+
 def _columns_rows(table: str, schema, version) -> List[tuple]:
     """The ``spacr_columns`` rows of one table's schema."""
     pa = _require("pyarrow")
