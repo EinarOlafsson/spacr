@@ -92,7 +92,7 @@ are.
 |---|---|---|
 | `crops_1076/crops_1076_{ex,syn,shard}.npz` + `golden_cases.py`, `shard_cases.py` | golden byte-equality return values of 12 crop callers (pixels, masks, boxes, PNG bytes, npy), keyed by caller/case/label. These are not one crop set: `crop.ome.zarr` would store only the `cut_crops` part, so the other callers would lose their reference | `test_crop_cutter_1076.py`, `test_crop_consumers_1076_ab.py`, `test_stream_dataset_1076_s3c.py`, `test_annotation_sets_1076_s3de.py`, `test_cropset_verdict_1099.py` |
 | `one_decode_1108/*.pkl` (27) and `*.csv` (13) | frozen DataFrame/Series returns of the decode core (dtype-exact `assert_frame_equal`) | `test_one_decode_1108.py` |
-| `lineage_cil10524/tracks.csv`, `division_labels.csv` | tracker CSV (the format the tracker writes and `_run_lineage_step` reads) and curated labels | `test_lineage_division_rules_f537.py` |
+| `lineage_cil10524/tracks.csv`, `division_labels.csv` | tracker CSV (the format the tracker writes and `_run_lineage_step` reads) and hand labels | `test_lineage_division_rules_f537.py` |
 | `recruitment_eval_899/*.csv` | features CSV input of the ML eval route, settings, reference metrics | `test_recruitment_classifier_eval_899.py` |
 | `ml_two_class_reference/*.csv` (5) | reference scores and metrics | `test_multiclass_ml_scores.py` |
 | `division_onsets_901/*.csv` | per-frame effects and reference onsets | `test_division_onsets_901.py` |

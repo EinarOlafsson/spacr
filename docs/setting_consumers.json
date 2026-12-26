@@ -209,7 +209,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "Signal_to_noise",
-    "line": 2599,
+    "line": 2595,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -218,7 +218,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "Signal_to_noise",
-    "line": 2614,
+    "line": 2610,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -301,7 +301,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "adjust_cells",
-    "line": 5124,
+    "line": 5120,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -1542,7 +1542,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "annotate_sample_n",
-    "line": 10311,
+    "line": 10310,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -1562,7 +1562,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "annotate_sample_seed",
-    "line": 10312,
+    "line": 10311,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -1582,7 +1582,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "annotate_sample_strata",
-    "line": 10311,
+    "line": 10310,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -1591,7 +1591,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "annotate_sample_strata",
-    "line": 10313,
+    "line": 10312,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -1667,7 +1667,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "annotation_column",
-    "line": 11099,
+    "line": 11091,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -1925,7 +1925,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "apply_model_to_dataset",
-    "line": 5114,
+    "line": 5110,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -2095,7 +2095,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "background",
-    "line": 2598,
+    "line": 2594,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -2371,7 +2371,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "background_mask_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -2380,7 +2380,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "background_mask_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -2389,7 +2389,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "background_mask_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -2528,7 +2528,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "balance_to_smallest",
-    "line": 10755,
+    "line": 10747,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -3503,7 +3503,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 3518,
+    "line": 3514,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -3512,7 +3512,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 3545,
+    "line": 3541,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -3521,7 +3521,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 3584,
+    "line": 3580,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -3530,7 +3530,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 3618,
+    "line": 3614,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -3539,7 +3539,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 4514,
+    "line": 4510,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -3548,7 +3548,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 5639,
+    "line": 5635,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -3557,7 +3557,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "batch_size",
-    "line": 5663,
+    "line": 5659,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -3941,7 +3941,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "black_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -3950,7 +3950,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "black_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4116,7 +4116,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "blue_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4125,7 +4125,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "blue_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4134,7 +4134,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "blue_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4622,7 +4622,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4631,7 +4631,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4640,7 +4640,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_background",
-    "line": 3739,
+    "line": 3735,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -4649,7 +4649,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_background",
-    "line": 3741,
+    "line": 3737,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -4988,7 +4988,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -4997,7 +4997,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -5006,7 +5006,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -5015,7 +5015,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_channel",
-    "line": 3731,
+    "line": 3727,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -5024,7 +5024,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_channel",
-    "line": 3738,
+    "line": 3734,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -5334,7 +5334,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_cycle_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -5343,7 +5343,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_cycle_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -5352,7 +5352,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_cycle_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -6233,7 +6233,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_mask_dim",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -7345,7 +7345,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cell_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -7354,7 +7354,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cell_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -7363,7 +7363,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_signal_to_noise",
-    "line": 3740,
+    "line": 3736,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -7372,7 +7372,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cell_signal_to_noise",
-    "line": 3741,
+    "line": 3737,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -7888,7 +7888,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cellpose3_add_nucleus_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -7897,7 +7897,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose3_add_nucleus_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -7906,7 +7906,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "cellpose3_add_nucleus_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -8125,7 +8125,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_all",
-    "line": 5081,
+    "line": 5077,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -8134,7 +8134,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_all",
-    "line": 5394,
+    "line": 5390,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -8143,7 +8143,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_all",
-    "line": 5730,
+    "line": 5726,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -8172,7 +8172,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_diameter",
-    "line": 5081,
+    "line": 5077,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -8181,7 +8181,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_diameter",
-    "line": 5394,
+    "line": 5390,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -8190,7 +8190,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_diameter",
-    "line": 5730,
+    "line": 5726,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -8399,7 +8399,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_masks",
-    "line": 5081,
+    "line": 5077,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -8408,7 +8408,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_masks",
-    "line": 5394,
+    "line": 5390,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -8417,7 +8417,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "cellpose_masks",
-    "line": 5730,
+    "line": 5726,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -9319,7 +9319,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 5082,
+    "line": 5078,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -9328,10 +9328,37 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 5395,
+    "line": 5391,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "channels",
+    "line": 5649,
+    "module": "spacr.io",
+    "nested": false,
+    "qualname": "preprocess_img_data"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "channels",
+    "line": 5650,
+    "module": "spacr.io",
+    "nested": false,
+    "qualname": "preprocess_img_data"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "channels",
+    "line": 5652,
+    "module": "spacr.io",
+    "nested": false,
+    "qualname": "preprocess_img_data"
    },
    {
     "form": "subscript",
@@ -9346,7 +9373,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 5654,
+    "line": 5686,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -9355,34 +9382,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "channels",
-    "line": 5656,
-    "module": "spacr.io",
-    "nested": false,
-    "qualname": "preprocess_img_data"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "channels",
-    "line": 5657,
-    "module": "spacr.io",
-    "nested": false,
-    "qualname": "preprocess_img_data"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "channels",
-    "line": 5690,
-    "module": "spacr.io",
-    "nested": false,
-    "qualname": "preprocess_img_data"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "channels",
-    "line": 5691,
+    "line": 5687,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -10377,7 +10377,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "class_metadata",
-    "line": 11052,
+    "line": 11044,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -10514,7 +10514,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "classes",
-    "line": 10666,
+    "line": 10658,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_defined_class_names"
@@ -10523,7 +10523,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "classes",
-    "line": 11304,
+    "line": 11296,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_class_column"
@@ -11078,7 +11078,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cmap",
-    "line": 3475,
+    "line": 3471,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -11087,7 +11087,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cmap",
-    "line": 3630,
+    "line": 3626,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -11096,7 +11096,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "cmap",
-    "line": 5679,
+    "line": 5675,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -12734,7 +12734,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "confluency_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -12743,7 +12743,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "confluency_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -12752,7 +12752,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "confluency_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -14235,7 +14235,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "crop_mode",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -14607,7 +14607,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "crop_source",
-    "line": 8567,
+    "line": 8559,
     "module": "spacr.io",
     "nested": false,
     "qualname": "open_crop_source"
@@ -15246,7 +15246,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "custom_regex",
-    "line": 4510,
+    "line": 4506,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -15255,7 +15255,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "custom_regex",
-    "line": 4931,
+    "line": 4927,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -15264,7 +15264,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "custom_regex",
-    "line": 5129,
+    "line": 5125,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -15273,7 +15273,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "custom_regex",
-    "line": 5600,
+    "line": 5596,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -15594,7 +15594,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "cv_group_by",
-    "line": 11178,
+    "line": 11170,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -15603,7 +15603,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "cv_group_by",
-    "line": 11184,
+    "line": 11176,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -16927,7 +16927,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "dialate_png_ratios",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -16974,7 +16974,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "dialate_pngs",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -18704,7 +18704,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "enhance_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -18713,7 +18713,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "enhance_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -19893,7 +19893,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "experiment",
-    "line": 9099,
+    "line": 9091,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -19902,7 +19902,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "experiment",
-    "line": 9103,
+    "line": 9095,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -19911,7 +19911,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "experiment",
-    "line": 9109,
+    "line": 9101,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -20409,7 +20409,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "feature_importance",
-    "line": 11906,
+    "line": 11905,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -20418,7 +20418,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "feature_importance",
-    "line": 11914,
+    "line": 11913,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -20767,7 +20767,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "fields",
-    "line": 5695,
+    "line": 5691,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -21414,7 +21414,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "figuresize",
-    "line": 3475,
+    "line": 3471,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -21423,7 +21423,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "figuresize",
-    "line": 3630,
+    "line": 3626,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -21432,7 +21432,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "figuresize",
-    "line": 5679,
+    "line": 5675,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -21542,7 +21542,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "file_metadata",
-    "line": 9049,
+    "line": 9041,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -21551,7 +21551,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "file_metadata",
-    "line": 9066,
+    "line": 9058,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -21560,7 +21560,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "file_metadata",
-    "line": 9066,
+    "line": 9058,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -21569,7 +21569,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "file_metadata",
-    "line": 9103,
+    "line": 9095,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -21578,7 +21578,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "file_metadata",
-    "line": 9109,
+    "line": 9101,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -21587,7 +21587,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "file_metadata",
-    "line": 9207,
+    "line": 9199,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_dataset_crop_refs"
@@ -22290,7 +22290,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "fps",
-    "line": 5675,
+    "line": 5671,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -22299,7 +22299,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "fps",
-    "line": 5675,
+    "line": 5671,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -22619,7 +22619,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "generate_training_dataset",
-    "line": 5115,
+    "line": 5111,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -23552,7 +23552,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "green_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -23561,7 +23561,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "green_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -23570,7 +23570,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "green_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -24956,7 +24956,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "holdout_plate",
-    "line": 11186,
+    "line": 11178,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -24965,7 +24965,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "holdout_plate",
-    "line": 11187,
+    "line": 11179,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -24974,7 +24974,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "holdout_plate",
-    "line": 11188,
+    "line": 11180,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -25509,7 +25509,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_correction",
-    "line": 4626,
+    "line": 4622,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_resume_normalized_archives"
@@ -25518,7 +25518,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_correction",
-    "line": 4926,
+    "line": 4922,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -25527,7 +25527,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_correction",
-    "line": 5120,
+    "line": 5116,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -25536,7 +25536,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_correction",
-    "line": 5571,
+    "line": 5567,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -25545,7 +25545,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_correction",
-    "line": 5701,
+    "line": 5697,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -25865,7 +25865,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "illumination_for_later_masks",
-    "line": 5744,
+    "line": 5740,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_segmentation_inputs_wanted"
@@ -26212,7 +26212,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "illumination_nuclear_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -26221,7 +26221,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "illumination_nuclear_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -26230,7 +26230,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "illumination_nuclear_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -31081,7 +31081,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "lower_percentile",
-    "line": 2642,
+    "line": 2638,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalize_recorded_batch"
@@ -31090,7 +31090,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "lower_percentile",
-    "line": 2772,
+    "line": 2768,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalize_img_channels"
@@ -31762,7 +31762,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "masks",
-    "line": 5743,
+    "line": 5739,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_segmentation_inputs_wanted"
@@ -32921,7 +32921,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 4289,
+    "line": 4285,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_report_stopped_ingest"
@@ -32930,7 +32930,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 4508,
+    "line": 4504,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -32939,7 +32939,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 4931,
+    "line": 4927,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -32948,7 +32948,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 4933,
+    "line": 4929,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -32957,7 +32957,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 5128,
+    "line": 5124,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -32966,7 +32966,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 5494,
+    "line": 5490,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -32975,7 +32975,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 5600,
+    "line": 5596,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -32984,7 +32984,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 5639,
+    "line": 5635,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -32993,7 +32993,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "metadata_type",
-    "line": 5698,
+    "line": 5694,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -33256,7 +33256,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "metadata_well_map",
-    "line": 4288,
+    "line": 4284,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_report_stopped_ingest"
@@ -33265,7 +33265,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_well_map",
-    "line": 4290,
+    "line": 4286,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_report_stopped_ingest"
@@ -33274,7 +33274,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_well_map",
-    "line": 4519,
+    "line": 4515,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -33283,7 +33283,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_well_map",
-    "line": 4935,
+    "line": 4931,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -33292,7 +33292,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_well_map",
-    "line": 5503,
+    "line": 5499,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -33301,7 +33301,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "metadata_well_map",
-    "line": 5646,
+    "line": 5642,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -33608,7 +33608,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "microscope_feedback",
-    "line": 5112,
+    "line": 5108,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -34643,7 +34643,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_classes",
-    "line": 10197,
+    "line": 10196,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -34663,7 +34663,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_controls",
-    "line": 10082,
+    "line": 10081,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -34683,7 +34683,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_features",
-    "line": 10204,
+    "line": 10203,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -34712,7 +34712,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ml_eval_features_table",
-    "line": 10162,
+    "line": 10161,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "_ml_eval_frame"
@@ -34721,7 +34721,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_features_table",
-    "line": 10304,
+    "line": 10303,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -34730,7 +34730,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "ml_eval_features_table",
-    "line": 10306,
+    "line": 10305,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -34750,7 +34750,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_join_column",
-    "line": 10157,
+    "line": 10156,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "_ml_eval_frame"
@@ -34759,7 +34759,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_join_column",
-    "line": 10305,
+    "line": 10304,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -34779,7 +34779,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_random_folds",
-    "line": 10095,
+    "line": 10094,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -34828,7 +34828,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_shuffle_repeats",
-    "line": 10090,
+    "line": 10089,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -34848,7 +34848,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_shuffle_seed",
-    "line": 10089,
+    "line": 10088,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -34868,7 +34868,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_split",
-    "line": 10081,
+    "line": 10080,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -34877,7 +34877,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_eval_split",
-    "line": 10218,
+    "line": 10217,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -34897,7 +34897,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_label_column",
-    "line": 10156,
+    "line": 10155,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "_ml_eval_frame"
@@ -34906,7 +34906,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_label_column",
-    "line": 10193,
+    "line": 10192,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -34915,7 +34915,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_label_column",
-    "line": 10315,
+    "line": 10314,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -34935,7 +34935,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ml_model_type",
-    "line": 10086,
+    "line": 10085,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -36708,7 +36708,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "model_type_ml",
-    "line": 10113,
+    "line": 10112,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -37059,7 +37059,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "n_estimators",
-    "line": 10088,
+    "line": 10087,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "evaluate_classifier"
@@ -37421,7 +37421,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 8948,
+    "line": 8940,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_tar_worker_count"
@@ -37475,7 +37475,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 11907,
+    "line": 11906,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -37484,7 +37484,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 11907,
+    "line": 11906,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -37493,7 +37493,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 11930,
+    "line": 11929,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -37502,7 +37502,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 11930,
+    "line": 11929,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -37511,7 +37511,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 11953,
+    "line": 11952,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -37520,7 +37520,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "n_jobs",
-    "line": 11953,
+    "line": 11952,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -38833,7 +38833,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "normalize",
-    "line": 5679,
+    "line": 5675,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -38842,7 +38842,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "normalize",
-    "line": 5679,
+    "line": 5675,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -38851,7 +38851,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "normalize",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -39258,7 +39258,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "normalize_by",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -39381,7 +39381,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "nr",
-    "line": 3475,
+    "line": 3471,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -39390,7 +39390,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nr",
-    "line": 3475,
+    "line": 3471,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -39399,7 +39399,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "nr",
-    "line": 3630,
+    "line": 3626,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -39408,7 +39408,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nr",
-    "line": 3630,
+    "line": 3626,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -39417,7 +39417,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nr",
-    "line": 5678,
+    "line": 5674,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -39426,7 +39426,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "nr",
-    "line": 5679,
+    "line": 5675,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -39435,7 +39435,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nr",
-    "line": 5679,
+    "line": 5675,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -39491,7 +39491,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nuclei_limit",
-    "line": 10766,
+    "line": 10758,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -39518,7 +39518,7 @@
     "form": "keyword",
     "function_depth": 2,
     "key": "nuclei_limit",
-    "line": 11825,
+    "line": 11824,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -39527,7 +39527,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "nuclei_limit",
-    "line": 11829,
+    "line": 11828,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -39738,7 +39738,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -39747,7 +39747,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -39756,7 +39756,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_background",
-    "line": 3734,
+    "line": 3730,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -39765,7 +39765,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_background",
-    "line": 3736,
+    "line": 3732,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -40095,7 +40095,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -40104,7 +40104,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -40113,7 +40113,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -40122,7 +40122,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 3731,
+    "line": 3727,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -40131,7 +40131,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_channel",
-    "line": 3733,
+    "line": 3729,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -40969,7 +40969,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_mask_dim",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -41620,7 +41620,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "nucleus_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -41629,7 +41629,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "nucleus_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -41638,7 +41638,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_signal_to_noise",
-    "line": 3735,
+    "line": 3731,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -41647,7 +41647,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "nucleus_signal_to_noise",
-    "line": 3736,
+    "line": 3732,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -43276,7 +43276,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_cell_cycle_dna_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -43285,7 +43285,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_cell_cycle_dna_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -43294,7 +43294,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_cell_cycle_dna_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -43612,7 +43612,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_cell_cycle_mt_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -43621,7 +43621,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_cell_cycle_mt_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -43630,7 +43630,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_cell_cycle_mt_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -44602,7 +44602,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_cluster_sweep_controls_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -44611,7 +44611,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_cluster_sweep_controls_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -49091,7 +49091,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_flatfield_nuclear_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -49100,7 +49100,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_flatfield_nuclear_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -49109,7 +49109,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_flatfield_nuclear_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -52153,7 +52153,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_cell_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -52162,7 +52162,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_ph_cell_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -52171,7 +52171,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_cell_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -53316,7 +53316,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_organelle_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -53325,7 +53325,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_ph_organelle_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -53334,7 +53334,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_organelle_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -53877,7 +53877,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_pathogen_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -53886,7 +53886,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "ops_ph_pathogen_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -53895,7 +53895,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "ops_ph_pathogen_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -61057,7 +61057,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -61066,7 +61066,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -61351,7 +61351,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -61360,7 +61360,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -61369,7 +61369,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -62315,7 +62315,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_mask_dim",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -63531,7 +63531,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelle_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -63540,7 +63540,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelle_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -63761,7 +63761,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelleb_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -63770,7 +63770,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -63972,7 +63972,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -63981,7 +63981,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelleb_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -63990,7 +63990,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -64805,7 +64805,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelleb_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -64814,7 +64814,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelleb_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -64854,7 +64854,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organellec_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -64863,7 +64863,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65065,7 +65065,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65074,7 +65074,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organellec_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65083,7 +65083,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65898,7 +65898,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organellec_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65907,7 +65907,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organellec_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65947,7 +65947,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelled_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -65956,7 +65956,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -66158,7 +66158,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -66167,7 +66167,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelled_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -66176,7 +66176,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -66991,7 +66991,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "organelled_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -67000,7 +67000,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "organelled_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -67402,7 +67402,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "outside_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -67411,7 +67411,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "outside_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -67420,7 +67420,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "outside_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -67778,7 +67778,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "overview_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -67787,7 +67787,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "overview_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -68207,7 +68207,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "overview_measure_cross_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -68216,7 +68216,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "overview_measure_cross_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -68225,7 +68225,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "overview_measure_cross_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -68968,7 +68968,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "overview_reference_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -68977,7 +68977,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "overview_reference_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -68986,7 +68986,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "overview_reference_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -69719,7 +69719,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "path_string",
-    "line": 9049,
+    "line": 9041,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -69728,7 +69728,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "path_string",
-    "line": 10756,
+    "line": 10748,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -69739,7 +69739,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -69748,7 +69748,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -69757,7 +69757,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_background",
-    "line": 3744,
+    "line": 3740,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -69766,7 +69766,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_background",
-    "line": 3746,
+    "line": 3742,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -70087,7 +70087,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -70096,7 +70096,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -70105,7 +70105,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -70114,7 +70114,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_channel",
-    "line": 3731,
+    "line": 3727,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -70123,7 +70123,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_channel",
-    "line": 3743,
+    "line": 3739,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -70648,7 +70648,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_limit",
-    "line": 10768,
+    "line": 10760,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -70675,7 +70675,7 @@
     "form": "keyword",
     "function_depth": 2,
     "key": "pathogen_limit",
-    "line": 11825,
+    "line": 11824,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -70684,7 +70684,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "pathogen_limit",
-    "line": 11830,
+    "line": 11829,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -70931,7 +70931,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_mask_dim",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -71955,7 +71955,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "pathogen_signal_to_noise",
-    "line": 2604,
+    "line": 2600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -71964,7 +71964,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "pathogen_signal_to_noise",
-    "line": 2612,
+    "line": 2608,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -71973,7 +71973,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_signal_to_noise",
-    "line": 3745,
+    "line": 3741,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -71982,7 +71982,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "pathogen_signal_to_noise",
-    "line": 3746,
+    "line": 3742,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -72558,7 +72558,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "permutation_importance",
-    "line": 11906,
+    "line": 11905,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -72567,7 +72567,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "permutation_importance",
-    "line": 11928,
+    "line": 11927,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -72872,7 +72872,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "pixel_size_um",
-    "line": 4871,
+    "line": 4867,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_stage_volumes_in_store"
@@ -72881,7 +72881,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pixel_size_um",
-    "line": 4871,
+    "line": 4867,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_stage_volumes_in_store"
@@ -72890,7 +72890,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "pixel_size_um",
-    "line": 5638,
+    "line": 5634,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -72899,7 +72899,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "pixel_size_um",
-    "line": 5644,
+    "line": 5640,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -74147,7 +74147,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 3474,
+    "line": 3470,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -74156,7 +74156,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 3544,
+    "line": 3540,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -74165,7 +74165,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 3628,
+    "line": 3624,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -74174,7 +74174,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "plot",
-    "line": 5124,
+    "line": 5120,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -74183,7 +74183,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 5604,
+    "line": 5600,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -74192,7 +74192,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "plot",
-    "line": 5677,
+    "line": 5673,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -75038,7 +75038,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "png_dims",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -75047,7 +75047,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "png_dims",
-    "line": 9315,
+    "line": 9307,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_write_crop_tar"
@@ -75139,7 +75139,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "png_size",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -75195,7 +75195,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "png_type",
-    "line": 9050,
+    "line": 9042,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -75204,7 +75204,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "png_type",
-    "line": 10756,
+    "line": 10748,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -77442,7 +77442,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "random_seed",
-    "line": 10763,
+    "line": 10755,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -77451,7 +77451,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "random_seed",
-    "line": 11178,
+    "line": 11170,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -77460,7 +77460,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "random_seed",
-    "line": 11183,
+    "line": 11175,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -77552,7 +77552,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "random_test",
-    "line": 5614,
+    "line": 5610,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -77561,7 +77561,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "random_test",
-    "line": 5620,
+    "line": 5616,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -77673,7 +77673,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "real_object_classifier",
-    "line": 5116,
+    "line": 5112,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -77850,7 +77850,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "red_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -77859,7 +77859,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "red_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -77868,7 +77868,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "red_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78786,7 +78786,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "remove_background",
-    "line": 2600,
+    "line": 2596,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78795,7 +78795,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78804,7 +78804,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78905,7 +78905,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_cell",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78914,7 +78914,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_cell",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78923,7 +78923,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "remove_background_cell",
-    "line": 3742,
+    "line": 3738,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -78943,7 +78943,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_nucleus",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78952,7 +78952,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_nucleus",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78961,7 +78961,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "remove_background_nucleus",
-    "line": 3737,
+    "line": 3733,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -78981,7 +78981,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -78990,7 +78990,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79010,7 +79010,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle_2",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79019,7 +79019,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle_2",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79030,7 +79030,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle_3",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79039,7 +79039,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle_3",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79050,7 +79050,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle_4",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79059,7 +79059,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_organelle_4",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79070,7 +79070,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "remove_background_pathogen",
-    "line": 2605,
+    "line": 2601,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79079,7 +79079,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "remove_background_pathogen",
-    "line": 2617,
+    "line": 2613,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -79088,7 +79088,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "remove_background_pathogen",
-    "line": 3747,
+    "line": 3743,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_get_lists_for_normalization"
@@ -80210,7 +80210,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "resume",
-    "line": 3660,
+    "line": 3656,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -80780,7 +80780,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "sample",
-    "line": 9073,
+    "line": 9065,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -80789,7 +80789,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "sample",
-    "line": 9073,
+    "line": 9065,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -80798,7 +80798,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "sample",
-    "line": 9074,
+    "line": 9066,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -80807,7 +80807,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "sample",
-    "line": 9077,
+    "line": 9069,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -80816,7 +80816,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "sample",
-    "line": 9077,
+    "line": 9069,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -80825,7 +80825,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "sample",
-    "line": 9078,
+    "line": 9070,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -81000,7 +81000,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "save",
-    "line": 11794,
+    "line": 11793,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.create_extended_radar_plot"
@@ -81009,7 +81009,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save",
-    "line": 11923,
+    "line": 11922,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -81018,7 +81018,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save",
-    "line": 11925,
+    "line": 11924,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -81027,7 +81027,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save",
-    "line": 11940,
+    "line": 11939,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -81036,7 +81036,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save",
-    "line": 11942,
+    "line": 11941,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -81045,7 +81045,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "save",
-    "line": 11967,
+    "line": 11966,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -82129,7 +82129,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "score_column",
-    "line": 11873,
+    "line": 11872,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -82138,7 +82138,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "score_column",
-    "line": 11898,
+    "line": 11897,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -82147,7 +82147,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "score_column",
-    "line": 11900,
+    "line": 11899,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -82342,7 +82342,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "scores",
-    "line": 11833,
+    "line": 11832,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -82351,7 +82351,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "scores",
-    "line": 11861,
+    "line": 11860,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -82360,7 +82360,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "scores",
-    "line": 11884,
+    "line": 11883,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -83033,7 +83033,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "segmentation_backend",
-    "line": 5125,
+    "line": 5121,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -83136,7 +83136,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "shap",
-    "line": 11906,
+    "line": 11905,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -83145,7 +83145,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "shap",
-    "line": 11945,
+    "line": 11944,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -83183,7 +83183,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "shap_sample",
-    "line": 11956,
+    "line": 11955,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -85458,7 +85458,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 4919,
+    "line": 4915,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -85467,7 +85467,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 5111,
+    "line": 5107,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -85476,7 +85476,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 5497,
+    "line": 5493,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -85485,7 +85485,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 5512,
+    "line": 5508,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -85494,7 +85494,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 5614,
+    "line": 5610,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -85503,7 +85503,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 5615,
+    "line": 5611,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -85512,7 +85512,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 6409,
+    "line": 6405,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_save_settings_to_db"
@@ -85521,7 +85521,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "src",
-    "line": 8569,
+    "line": 8561,
     "module": "spacr.io",
     "nested": false,
     "qualname": "open_crop_source"
@@ -85530,7 +85530,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "src",
-    "line": 9035,
+    "line": 9027,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85539,7 +85539,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9045,
+    "line": 9037,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85548,7 +85548,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9046,
+    "line": 9038,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85557,7 +85557,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9046,
+    "line": 9038,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85566,7 +85566,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9052,
+    "line": 9044,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85575,7 +85575,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9056,
+    "line": 9048,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85584,7 +85584,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 9096,
+    "line": 9088,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_dataset"
@@ -85593,7 +85593,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10772,
+    "line": 10764,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -85602,7 +85602,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10773,
+    "line": 10765,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -85611,7 +85611,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10773,
+    "line": 10765,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -85620,7 +85620,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10997,
+    "line": 10989,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -85629,7 +85629,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11000,
+    "line": 10992,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -85638,7 +85638,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11004,
+    "line": 10996,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -86250,7 +86250,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10155,
+    "line": 10154,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "_ml_eval_frame"
@@ -86259,7 +86259,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10155,
+    "line": 10154,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "_ml_eval_frame"
@@ -86268,7 +86268,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10155,
+    "line": 10154,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "_ml_eval_frame"
@@ -86277,7 +86277,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10213,
+    "line": 10212,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -86286,7 +86286,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10213,
+    "line": 10212,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -86295,7 +86295,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10213,
+    "line": 10212,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "run_ml_evaluation"
@@ -86304,7 +86304,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10301,
+    "line": 10300,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -86313,7 +86313,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10301,
+    "line": 10300,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -86322,7 +86322,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 10301,
+    "line": 10300,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "export_annotation_sample"
@@ -86331,7 +86331,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "src",
-    "line": 11794,
+    "line": 11793,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.create_extended_radar_plot"
@@ -86340,7 +86340,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "src",
-    "line": 11822,
+    "line": 11821,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -86349,7 +86349,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11922,
+    "line": 11921,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -86358,7 +86358,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11926,
+    "line": 11925,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -86367,7 +86367,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11939,
+    "line": 11938,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -86376,7 +86376,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11943,
+    "line": 11942,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -86385,7 +86385,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11966,
+    "line": 11965,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -88545,6 +88545,24 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
+    "line": 11419,
+    "module": "spacr.utils",
+    "nested": false,
+    "qualname": "delete_intermedeate_files"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "src",
+    "line": 11420,
+    "module": "spacr.utils",
+    "nested": false,
+    "qualname": "delete_intermedeate_files"
+   },
+   {
+    "form": "subscript",
+    "function_depth": 1,
+    "key": "src",
     "line": 11421,
     "module": "spacr.utils",
     "nested": false,
@@ -88653,7 +88671,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11433,
+    "line": 11439,
     "module": "spacr.utils",
     "nested": false,
     "qualname": "delete_intermedeate_files"
@@ -88662,7 +88680,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11434,
+    "line": 11440,
     "module": "spacr.utils",
     "nested": false,
     "qualname": "delete_intermedeate_files"
@@ -88671,25 +88689,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "src",
-    "line": 11441,
-    "module": "spacr.utils",
-    "nested": false,
-    "qualname": "delete_intermedeate_files"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "src",
-    "line": 11442,
-    "module": "spacr.utils",
-    "nested": false,
-    "qualname": "delete_intermedeate_files"
-   },
-   {
-    "form": "subscript",
-    "function_depth": 1,
-    "key": "src",
-    "line": 11452,
+    "line": 11450,
     "module": "spacr.utils",
     "nested": false,
     "qualname": "delete_intermedeate_files"
@@ -89519,7 +89519,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "t_stack",
-    "line": 3327,
+    "line": 3323,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_mask_batches_stay_in_memory"
@@ -89528,7 +89528,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "t_stack",
-    "line": 4920,
+    "line": 4916,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -89537,7 +89537,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "t_stack",
-    "line": 5507,
+    "line": 5503,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -89676,7 +89676,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "tables",
-    "line": 10757,
+    "line": 10749,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -89694,7 +89694,7 @@
     "form": "keyword",
     "function_depth": 2,
     "key": "tables",
-    "line": 11825,
+    "line": 11824,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -89703,7 +89703,7 @@
     "form": "subscript",
     "function_depth": 2,
     "key": "tables",
-    "line": 11827,
+    "line": 11826,
     "module": "spacr.ml",
     "nested": true,
     "qualname": "interpret_vision_model.read_and_preprocess_data"
@@ -90707,7 +90707,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "test_images",
-    "line": 5614,
+    "line": 5610,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -90716,7 +90716,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "test_images",
-    "line": 5619,
+    "line": 5615,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -90801,7 +90801,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "test_mode",
-    "line": 4521,
+    "line": 4517,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -90810,7 +90810,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "test_mode",
-    "line": 4924,
+    "line": 4920,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -90819,7 +90819,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "test_mode",
-    "line": 5120,
+    "line": 5116,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -90828,7 +90828,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "test_mode",
-    "line": 5564,
+    "line": 5560,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -90837,7 +90837,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "test_mode",
-    "line": 5602,
+    "line": 5598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -91068,7 +91068,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "test_split",
-    "line": 11178,
+    "line": 11170,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -91077,7 +91077,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "test_split",
-    "line": 11181,
+    "line": 11173,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -92299,7 +92299,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 3327,
+    "line": 3323,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_mask_batches_stay_in_memory"
@@ -92308,7 +92308,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 3412,
+    "line": 3408,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -92317,7 +92317,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 3506,
+    "line": 3502,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_concatenate_and_normalize_impl"
@@ -92326,7 +92326,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 4513,
+    "line": 4509,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -92335,7 +92335,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 4515,
+    "line": 4511,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_rebuild_stacks_from_raw"
@@ -92344,7 +92344,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 4627,
+    "line": 4623,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_resume_normalized_archives"
@@ -92353,7 +92353,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 4920,
+    "line": 4916,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -92362,7 +92362,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 5112,
+    "line": 5108,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -92371,7 +92371,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 5614,
+    "line": 5610,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -92380,7 +92380,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 5616,
+    "line": 5612,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -92389,7 +92389,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 5638,
+    "line": 5634,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -92398,7 +92398,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 5640,
+    "line": 5636,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -92407,7 +92407,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "timelapse",
-    "line": 5674,
+    "line": 5670,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -94495,7 +94495,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11916,
+    "line": 11915,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94504,7 +94504,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11920,
+    "line": 11919,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94513,7 +94513,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11923,
+    "line": 11922,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94522,7 +94522,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11933,
+    "line": 11932,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94531,7 +94531,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11937,
+    "line": 11936,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94540,7 +94540,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11940,
+    "line": 11939,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94549,7 +94549,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11950,
+    "line": 11949,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94558,7 +94558,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "top_features",
-    "line": 11967,
+    "line": 11966,
     "module": "spacr.ml",
     "nested": false,
     "qualname": "interpret_vision_model"
@@ -94776,7 +94776,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "total_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -94785,7 +94785,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "total_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -94794,7 +94794,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "total_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -95650,7 +95650,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "translocation_background",
-    "line": 2603,
+    "line": 2599,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -95659,7 +95659,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "translocation_background",
-    "line": 2609,
+    "line": 2605,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -95818,7 +95818,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "translocation_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -95827,7 +95827,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "translocation_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -95836,7 +95836,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "translocation_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -96045,7 +96045,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "translocation_control_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -96054,7 +96054,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "translocation_control_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -96063,7 +96063,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "translocation_control_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -97825,7 +97825,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "use_bounding_box",
-    "line": 8483,
+    "line": 8475,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_crop_shape_overrides"
@@ -98372,7 +98372,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "vacuole_signal_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -98381,7 +98381,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "vacuole_signal_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -98390,7 +98390,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "vacuole_signal_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -98938,7 +98938,7 @@
     "form": "keyword",
     "function_depth": 1,
     "key": "verbose",
-    "line": 5577,
+    "line": 5573,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -98947,7 +98947,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "verbose",
-    "line": 5584,
+    "line": 5580,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -99923,7 +99923,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "viability_dead_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -99932,7 +99932,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "viability_dead_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -99941,7 +99941,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "viability_dead_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -100159,7 +100159,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "viability_live_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -100168,7 +100168,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "viability_live_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -100177,7 +100177,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "viability_live_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -100768,7 +100768,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "watch_pipeline",
-    "line": 5113,
+    "line": 5109,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_mapped_volume_series"
@@ -101446,7 +101446,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "wound_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -101455,7 +101455,7 @@
     "form": "subscript-dynamic",
     "function_depth": 1,
     "key": "wound_channel",
-    "line": 2602,
+    "line": 2598,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -101464,7 +101464,7 @@
     "form": "get-dynamic",
     "function_depth": 1,
     "key": "wound_channel",
-    "line": 2607,
+    "line": 2603,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_normalization_profile"
@@ -102054,7 +102054,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "write_random_annotation_column",
-    "line": 10758,
+    "line": 10750,
     "module": "spacr.io",
     "nested": false,
     "qualname": "generate_training_dataset"
@@ -102188,7 +102188,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "z_axis",
-    "line": 4922,
+    "line": 4918,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -102197,7 +102197,7 @@
     "form": "subscript",
     "function_depth": 1,
     "key": "z_axis",
-    "line": 5083,
+    "line": 5079,
     "module": "spacr.io",
     "nested": false,
     "qualname": "_preprocess_volume_tiffs"
@@ -102338,7 +102338,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "z_segmentation_mode",
-    "line": 5508,
+    "line": 5504,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -102347,7 +102347,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "z_segmentation_mode",
-    "line": 5510,
+    "line": 5506,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -102439,7 +102439,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "z_stack",
-    "line": 5507,
+    "line": 5503,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"
@@ -102448,7 +102448,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "z_stack",
-    "line": 5510,
+    "line": 5506,
     "module": "spacr.io",
     "nested": false,
     "qualname": "preprocess_img_data"

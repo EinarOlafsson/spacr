@@ -23072,7 +23072,7 @@ Read by ``quality_policy``, ``screen_fields``.
 image_qc_classifier_labels
 --------------------------
 
-(str or None) - Table of labelled fields to fine-tune the classifier on, with a field column (the raw file name) and a label column: good, or out_of_focus, saturated, debris, bubble or empty, several separated by semicolons; an optional channel column picks the channel. With 10 or more fields, cross-validated precision and recall against the rule metrics go to qc/image_qc_benchmark.csv; the tuned model is saved as qc/image_qc_model.pt. Default None.
+(str or None) - Table of hand-labelled fields to fine-tune the classifier on, with a field column (the raw file name) and a label column: good, or out_of_focus, saturated, debris, bubble or empty, several separated by semicolons; an optional channel column picks the channel. With 10 or more fields, cross-validated precision and recall against the rule metrics go to qc/image_qc_benchmark.csv; the tuned model is saved as qc/image_qc_model.pt. Default None.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
@@ -32261,7 +32261,7 @@ Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_opt
 nucleus_fragment_max_area_rel
 -----------------------------
 
-(float or None) - Set, it refuses to merge two pieces whose union is too large for one nucleus: the most the combined area may be, as a multiple of the median nucleus area of the field, for nucleus_fragment_merge to join them. 2.5 is the tuned value, but it added nothing on the curated sample. Only read when nucleus_fragment_merge is 'rule'. Default None (off). Alpha.
+(float or None) - Set, it refuses to merge two pieces whose union is too large for one nucleus: the most the combined area may be, as a multiple of the median nucleus area of the field, for nucleus_fragment_merge to join them. 2.5 is the tuned value, but it added nothing on the sample with AI-made labels. Only read when nucleus_fragment_merge is 'rule'. Default None (off). Alpha.
 
 | ``_assign_nuclei_to_cells``
 |     ``_merge_nucleus_fragments`` **-- reads it**
@@ -32401,7 +32401,7 @@ Read by ``_assign_nuclei_to_cells``, ``_keeps_extra_nuclei``, ``_nucleus_pairing
 nucleus_fragment_min_contact_px
 -------------------------------
 
-(float) - Higher refuses two pieces that touch only at a corner, as two neighbouring nuclei do, while a cut nucleus touches along the cut: the least number of pixels of the smaller piece touching the other (4-connected) for nucleus_fragment_merge to join them (AUC 0.80 on curated labels). 0 turns the test off. Only read when nucleus_fragment_merge is 'rule'. Default 0 (off). Alpha.
+(float) - Higher refuses two pieces that touch only at a corner, as two neighbouring nuclei do, while a cut nucleus touches along the cut: the least number of pixels of the smaller piece touching the other (4-connected) for nucleus_fragment_merge to join them (AUC 0.80 on AI-made labels). 0 turns the test off. Only read when nucleus_fragment_merge is 'rule'. Default 0 (off). Alpha.
 
 | ``_assign_nuclei_to_cells``
 |     ``_merge_nucleus_fragments``
@@ -32425,7 +32425,7 @@ Read by ``_fragment_pair_test``, ``get_measure_crop_settings``.
 nucleus_fragment_min_solidity
 -----------------------------
 
-(float) - Lower joins more pairs, including two real nuclei side by side, which is what lowered the precision of the first build: the least solidity (area over the area of the convex hull) the union of two nucleus pieces needs for nucleus_fragment_merge to join them. The strongest single test on curated labels (AUC 0.83). Only read when nucleus_fragment_merge is 'rule'. Provisional (paper session, labels pending review). Default 0.94. Alpha.
+(float) - Lower joins more pairs, including two real nuclei side by side, which is what lowered the precision of the first build: the least solidity (area over the area of the convex hull) the union of two nucleus pieces needs for nucleus_fragment_merge to join them. The strongest single test on AI-made labels (AUC 0.83). Only read when nucleus_fragment_merge is 'rule'. Provisional (paper session, labels pending review). Default 0.94. Alpha.
 
 | ``_assign_nuclei_to_cells``
 |     ``_merge_nucleus_fragments``
@@ -114978,7 +114978,7 @@ Read by ``preprocess_generate_masks``, ``archive_steps``, ``generate_cellpose_ma
 timelapse_events_annotations
 ----------------------------
 
-(str or None) - Table of annotated events with columns field (the tracks file's field name), track_id, frame and event, plus an optional object column. Every event of an annotated field must be listed. The detector is scored on held-out annotated fields (precision, recall and timing error in frames, matched within 2 frames), trained on all of them and saved as tracks/events/event_model.pt. Blank uses timelapse_events_model. Default None.
+(str or None) - Table of hand-annotated events with columns field (the tracks file's field name), track_id, frame and event, plus an optional object column. Every event of an annotated field must be listed. The detector is scored on held-out annotated fields (precision, recall and timing error in frames, matched within 2 frames), trained on all of them and saved as tracks/events/event_model.pt. Blank uses timelapse_events_model. Default None.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
