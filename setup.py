@@ -390,7 +390,7 @@ dependencies = [
     'zarr<4,>=3.0.8; python_version >= "3.10"',
 ]
 
-VERSION = "1.6.0.1"
+VERSION = "1.6.0.2"
 name = "spacr"
 
 setup(
