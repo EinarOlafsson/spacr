@@ -91,3 +91,51 @@ def test_the_panels_read_the_outlier_method_alone():
     assert _outlier_points_method({"outlier_points_method": "iqr:2"}) == "iqr:2"
     for defaults in (S.get_analyze_recruitment_default_settings, S.set_analyze_replication_defaults):
         assert defaults({"outlier_points": False})["outlier_points_method"] == "none"
+
+
+UNREAD = {"ig_steps": (50, 80), "ig_baseline": ("zero", "blur"),
+          "occlusion_window": (8, 16), "occlusion_stride": (4, 8)}
+
+
+def test_the_method_settings_of_the_activation_maps_reach_the_run(tmp_path, caplog):
+    """They were stored, shown and read by nothing; an older file runs as it ran."""
+    from spacr.deep_spacr import _attribution_method_options
+
+    chosen = {key: other for key, (_used, other) in UNREAD.items()}
+    assert _attribution_method_options("integrated_gradients", chosen) == {
+        "n_steps": 80, "baseline": "blur"}
+    assert _attribution_method_options("occlusion", chosen) == {"window": 16, "stride": 8}
+    assert _attribution_method_options("gradcam", chosen) == {}
+
+    stamped = {S.SETTINGS_VERSION_KEY: S.SETTINGS_SCHEMA_VERSION, **chosen}
+    now = _resolve(tmp_path, "activation", stamped)
+    assert {key: now[key] for key in chosen} == chosen
+    old = {S.SETTINGS_VERSION_KEY: 1184, S.REPLAY_OLD_SETTINGS_KEY: True, **chosen}
+    with caplog.at_level(logging.WARNING, logger=S.LOG.name):
+        then = _resolve(tmp_path, "activation", old)
+    assert {key: then[key] for key in chosen} == {key: used for key, (used, _) in UNREAD.items()}
+    assert all(key in caplog.text for key in chosen)
+    # A pipeline that has no such setting is left alone.
+    assert "ig_steps" not in _resolve(tmp_path, "regression", {})
+
+
+def test_integrated_gradients_uses_the_steps_and_baseline_it_is_given():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("captum")
+    from spacr.attribution import AttributionMapGenerator
+    from spacr.deep_spacr import _attribution_method_options
+
+    torch.manual_seed(0)
+    model = torch.nn.Sequential(torch.nn.Conv2d(1, 2, 3, padding=1), torch.nn.Tanh(),
+                                torch.nn.Flatten(), torch.nn.Linear(2 * 64, 2)).eval()
+    crops = torch.rand(1, 1, 8, 8)
+
+    def maps(method, **settings):
+        options = _attribution_method_options(method, settings)
+        return AttributionMapGenerator(model, method=method, **options).compute_maps_and_predictions(crops)[0]
+
+    for method, defaults, other in (
+            ("integrated_gradients", {"ig_steps": 50, "ig_baseline": "zero"}, {"ig_baseline": "blur"}),
+            ("occlusion", {"occlusion_window": 8, "occlusion_stride": 4}, {"occlusion_window": 2, "occlusion_stride": 1})):
+        assert torch.equal(maps(method), maps(method, **defaults)), "the defaults give the map of older runs"
+        assert not torch.equal(maps(method), maps(method, **{**defaults, **other}))

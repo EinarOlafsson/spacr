@@ -2754,8 +2754,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1184
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
+SETTINGS_SCHEMA_VERSION = 1273
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178, 1273})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -2899,6 +2899,14 @@ VALUE_MEANING_CHANGES = {
     979: {'profile_outside_rule': {'background': 'legacy'}},
     1004: {'ops_cross_field_owner_centroid': {'linked': 'linked_970'}},
     1156: {'ops_profile_recipe': {None: 'legacy_median', '': 'legacy_median'}},
+}
+
+#: Per version, ``{key: the value every run used}``: a setting that was stored
+#: and shown but read by nothing before that version. A file stamped below the
+#: version gets the value its run used, whatever it holds (item 1273).
+UNREAD_BEFORE = {
+    1273: {'ig_steps': 50, 'ig_baseline': 'zero',
+           'occlusion_window': 8, 'occlusion_stride': 4},
 }
 
 #: Per version, ``{preset: {key: value}}``: what a named preset gave before
@@ -3363,7 +3371,7 @@ def _keys_changed_between(version, current):
         ``VALUE_MEANING_CHANGES``).
     """
     keys = set()
-    for table in (DEFAULT_CHANGES, VALUE_MEANING_CHANGES):
+    for table in (DEFAULT_CHANGES, VALUE_MEANING_CHANGES, UNREAD_BEFORE):
         for changed, rows in table.items():
             if version < changed <= current:
                 keys.update(rows)
@@ -4227,6 +4235,35 @@ def _fold_older_defaults(settings, version, known=None):
     return applied
 
 
+def _fold_unread_values(settings, version, known=None):
+    """Give an older file the value its run used for a setting nothing read.
+
+    :param settings: the file's settings, edited in place.
+    :param version: the file's schema version; 0 for an unstamped file.
+    :param known: as :func:`_fold_older_defaults`.
+    :returns: ``key -> (value of the file, value the run used)``.
+    """
+    replaced = {}
+    for changed in sorted(UNREAD_BEFORE):
+        if changed <= int(version):
+            continue
+        for key, used in UNREAD_BEFORE[changed].items():
+            if key not in settings or (known is not None and key not in known):
+                continue
+            if settings[key] != used:
+                replaced[key] = (settings[key], used)
+                settings[key] = used
+    if replaced:
+        LOG.warning(
+            "These settings had no effect before settings version %d, so this "
+            "older file is run as it ran: %s. To use the values of the file, "
+            "add %s = %d to it.", max(UNREAD_BEFORE),
+            ", ".join(f"{key}={used!r} instead of {held!r}"
+                      for key, (held, used) in sorted(replaced.items())),
+            SETTINGS_VERSION_KEY, SETTINGS_SCHEMA_VERSION)
+    return replaced
+
+
 def _fold_changed_meanings(settings, version, known=None):
     """Read a value whose meaning changed after ``version`` as its replay value.
 
@@ -4237,6 +4274,7 @@ def _fold_changed_meanings(settings, version, known=None):
     :returns: ``key -> (old value, replay value, version)`` for every value
         replaced (``VALUE_MEANING_CHANGES``).
     """
+    _fold_unread_values(settings, version, known)
     replaced = {}
     for changed in sorted(VALUE_MEANING_CHANGES):
         if changed <= int(version):

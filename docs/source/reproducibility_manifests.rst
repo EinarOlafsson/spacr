@@ -339,6 +339,10 @@ default after a higher-numbered item takes the next free number:
   phenotype file whose band-passed NCC fails is estimated on edge planes.
   Files stamped before 1175 keep ``['bandpass']``.
 
+- 1273 (item 1273, one setting for each thing): the activation maps read
+  ``ig_steps``, ``ig_baseline``, ``occlusion_window`` and
+  ``occlusion_stride``. Before, the run used ``50``, ``'zero'``, ``8`` and
+  ``4`` whatever the file held, so files stamped before 1273 keep those.
 - 1181 (item 1219, rotation of a second phenotype acquisition):
   ``ops_ph_register_linear`` is ``'field'``: the rotation and scale of a
   second acquisition are measured inside its fields, from the shifts of the
