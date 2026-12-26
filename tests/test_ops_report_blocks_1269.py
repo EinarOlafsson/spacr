@@ -19,7 +19,7 @@ from tests.test_ops_ph_store_1077 import SITES, _run, _settings as _store_settin
 from tests.test_ops_provenance_975 import weights  # noqa: F401
 
 PHASES = ["objects", "ph_segment", "ph_measure", "prefix_decode", "ph_masks", "ph_ownership", "merge"]
-TIMES = ("seconds", "peak_rss_gb", "seconds_per_well")
+TIMES = ("seconds", "total_seconds", "peak_rss_gb", "seconds_per_well", "field_seconds")
 
 
 def _plain(value, root):
