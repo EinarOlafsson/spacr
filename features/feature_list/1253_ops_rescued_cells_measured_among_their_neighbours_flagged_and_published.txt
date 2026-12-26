@@ -1,7 +1,7 @@
 1253: cells rescued at field seams are measured among their neighbours, flagged when fragmented, and published with the images
 
 Lifecycle: new
-Status: implemented on branch tr1653-seam-rescue; test runs still queued when committed; landing by the coordinator
+Status: done on branch tr1653-seam-rescue, held for 1.6.0.3; not landed
 Owner: WS train 1653
 Related: 1139 (seam rescue), 1181 (rescue_biased), 1212 (registration of the phenotype files), 1138 (fov.ome.zarr), 1252 (feature formulas).
 
@@ -40,3 +40,9 @@ Who reads the rescue store: the crops (fields listed in ops_phenotype_rescued_<w
 command (rescued rows only), publish-fields and the rescue itself (measured labels only). None of them reads a field
 without a table row, so the old masks reach no output. They are kept because deleting masks of a finished project is the
 maintainer's decision; a viewer opened directly on images/labels/rescue does show them.
+
+Tests: tests/test_rescued_neighbours_1253.py, test_rescue_degenerate_1253.py, test_field_metadata_1253.py and
+test_rescued_cells_follow_the_shift_1253.py. On the commit before the change 22 of 23 fail: nearest cell 70.3 px where 25.0
+is true and 0 neighbours within 50 px where 3 are; ring mean 269.7 where the background is 10.0; the moved channel 254.0 on
+a rescued cell of 500.0; no labels and no transforms in fov.ome.zarr; no shape columns. The other one checks that the
+remaining feature families do not depend on the surrounding cells, which holds before and after.
