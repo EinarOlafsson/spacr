@@ -195,6 +195,8 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the positive class depended on the order of the rows when no controls were named. See Required actions.
 - Fixed a problem where the held-out report of the feature-based classifier scored another model type than the trained one. It now lists the trained model first.
 - Fixed a problem where the feature-based Classify ignored `test_size` without a message. It uses `test_split`, and the run prints the value.
+- Fixed a problem where tabular Classify stopped when two folders held a plate of the same name.
+- Fixed a problem where `None` or `NA` in a settings file was read as text on the command line, so that `holdout_plate,None` held out a plate named None.
 
 #### Annotate and Database Browser
 
@@ -209,6 +211,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the labelled tables of the Database Browser were empty. `<table>_labeled`, without a sort order.
 - Fixed a problem where an edit was reported although no row had changed.
 - Fixed a problem where a search for 01 in a text column found 1. `=` and `!=` compare text.
+- Fixed a problem where adding a plate in Annotate or in the database list did not offer `spacr.duckdb`.
 
 #### Plots and statistics
 
@@ -228,6 +231,8 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the chosen correction was not applied in the figure window. `Correct across pairs`.
 - Fixed a problem where a regression file or call that named only `analysis_mode='regression'` ran the permutation test.
 - Fixed a problem where `--set analysis_mode=...` was ignored when `inference` was not given.
+- Fixed a problem where a paired test compared plates or wells by row order when none was in both groups.
+- Fixed a problem where plate and screen terms were listed as hits of `lasso`, `elasticnet` and `group_lasso`.
 
 #### Projects and stores
 

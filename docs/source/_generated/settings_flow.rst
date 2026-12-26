@@ -95507,7 +95507,7 @@ Read by ``score_ops_profiles``, ``ops_defaults``.
 ops_seal_store
 --------------
 
-(bool) - Store the measurement tables of a finished run inside measurements/spacr.duckdb, one file, instead of as Parquet parts. A project that is sealed already is sealed again at the end of every run, also with this off; spacr store unseal ends that. Default False. Alpha.
+Store the measurement tables of a finished run inside measurements/spacr.duckdb, one file, instead of as Parquet parts. A project that is sealed already is sealed again at the end of every run, also with this off; spacr store unseal ends that. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -96324,7 +96324,7 @@ Under the new decode rules, write each field's decode evidence -- every spot, it
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
-|     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
+|     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_calls`
 |             ``decode_rule`` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -96346,17 +96346,13 @@ Under the new decode rules, write each field's decode evidence -- every spot, it
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
 |             ``decode_rule`` **-- reads it**
-|         ``_ops_admitted_run``
-|         ``_ph_staged_run``
 |         ``_run_cpg``
-|             :py:func:`~spacr.cpg_full.run_cpg_full`
-|                 ``dict(...)  [UNRESOLVED]``
 |             ``run_prefix_decode`` **-- reads it**
 |                 ``prefix_rule`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
-|     ``run_ops`` **-- reads it**
+|     ``run_ops``
 |         ``run_compare_calls``
 |             ``decode_rule`` **-- reads it**
 |         ``run_decode_qc``
@@ -96378,17 +96374,13 @@ Under the new decode rules, write each field's decode evidence -- every spot, it
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
 |             ``decode_rule`` **-- reads it**
-|         ``_ops_admitted_run``
-|         ``_ph_staged_run``
 |         ``_run_cpg``
-|             ``run_cpg_full``
-|                 ``dict(...)  [UNRESOLVED]``
 |             ``run_prefix_decode`` **-- reads it**
 |                 ``prefix_rule`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
-|     ``run_ops`` **-- reads it**
+|     ``run_ops``
 |         ``run_compare_calls``
 |             ``decode_rule`` **-- reads it**
 |         ``run_decode_qc``
@@ -96410,17 +96402,13 @@ Under the new decode rules, write each field's decode evidence -- every spot, it
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
 |             ``decode_rule`` **-- reads it**
-|         ``_ops_admitted_run``
-|         ``_ph_staged_run``
 |         ``_run_cpg``
-|             ``run_cpg_full``
-|                 ``dict(...)  [UNRESOLVED]``
 |             ``run_prefix_decode`` **-- reads it**
 |                 ``prefix_rule`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``decode_rule``, ``_dataset_mode_settings``, ``run_ops``, ``prefix_rule``, ``run_prefix_decode``, ``ops_defaults``.
+Read by ``decode_rule``, ``_dataset_mode_settings``, ``prefix_rule``, ``run_prefix_decode``, ``ops_defaults``.
 
 .. _setting-flow-ops_store_raw_masks:
 
