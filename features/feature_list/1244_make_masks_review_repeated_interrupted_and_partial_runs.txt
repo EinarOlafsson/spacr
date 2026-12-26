@@ -61,3 +61,7 @@ Second review (2026-12-26, train 1679), fixed:
   npy project whose earlier raw images are gone, stop with a message before anything of the series is written.
 
 Tests: tests/test_raw_images_and_series_1679.py.
+- Channel folders with time-lapse frames stopped with "Merge refused" in a v2 project (commit f01c319511 plus the v2
+  default; 1.6.0.1 completed them). The frames are now merged into one stored series, with the pixels and Measure
+  values of 1.6.0.1. Channel folders with free file names (img1.tif) cannot be placed by well and field; a v2 run
+  refuses them before segmentation. output_layout v1 still merges them, but Measure cannot read such names.
