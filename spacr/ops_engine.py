@@ -5387,7 +5387,7 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
     channels named ``c<cycle>_<channel>``, every plane stored exactly as the
     tile holds it (values and dtype) with its sha256 recorded and checked
     after the write. A field already stored with the same channels is not
-    read again. The tiles are kept; with ``ops_sbs_keep_raw`` False the run
+    read again. The tiles are kept; with ``ops_sbs_store_pixels`` ``'store'`` the run
     deletes them after the well's decode (:func:`_sbs_release_raw`).
 
     :param db: the run's measurements database.
@@ -28687,7 +28687,7 @@ def run_ops(settings: Mapping[str, Any], *,
         value skips; ``dst_root``, where the run's spaCR store
         (``measurements/``) and the per-well reports go, the source folder when empty; ``plate``, the source
         folder's name when empty; ``ops_gpu``; ``n_workers``, how many fields
-        decode at once; ``cellpose_model`` and ``cellpose_diameter``;
+        decode at once; ``ops_sbs_nucleus_model`` and ``ops_sbs_cellpose_diameter``;
         ``ops_library``, a guide library CSV the ``library`` keyword
         overrides; and the five measured numbers ``ops_base_channels``,
         ``ops_read_threshold``, ``ops_raster_overlap``,

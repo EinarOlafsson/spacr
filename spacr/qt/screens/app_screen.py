@@ -4225,7 +4225,7 @@ class AppScreen(QWidget):
         yield
         from .settings_model import has_section_explainer
 
-        if self.app_key == "ops" and any(key == "ops_voyager3_enabled" for key, _label, _widget in declared):
+        if self.app_key == "ops" and any(key == "ops_voyager3_clusters" for key, _label, _widget in declared):
             self._install_voyager3_controls(section)
         if depth == 0 and has_section_explainer(self.app_key, title):
             self._install_section_explainer(section, title)
@@ -6022,7 +6022,7 @@ class AppScreen(QWidget):
     def _install_voyager3_controls(self, section) -> None:
         """Add the Voyager3 button, bar and status line to OPS's section that holds its settings (item 973).
 
-        :param section: the section holding ``ops_voyager3_enabled``.
+        :param section: the section holding ``ops_voyager3_clusters``.
         """
         try:
             from ..voyager3_panel import install_voyager3_controls

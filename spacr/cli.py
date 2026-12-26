@@ -1646,6 +1646,15 @@ def apply_overrides(settings: Dict[str, Any], overrides: Sequence[str],
             close = difflib.get_close_matches(key, sorted(known), n=1, cutoff=0.6)
             hint = f" Did you mean '{close[0]}'?" if close else ""
             where = f" for module '{module.key}'" if module is not None else ""
+            from .ops_settings import MERGED_OPS_SETTINGS
+
+            kept = MERGED_OPS_SETTINGS.get(key, ("",))[0]
+            if kept:
+                from .settings import SEMANTIC_FOLD_MEANINGS
+
+                raise SettingsError(
+                    f"--set {key}=... names a setting that '{kept}' took over: set {kept} instead. In an "
+                    f"older settings file {SEMANTIC_FOLD_MEANINGS.get(key, '')}.")
             raise SettingsError(
                 f"--set {key}=... names a setting that does not exist{where}: "
                 f"'{key}'.{hint}\n"

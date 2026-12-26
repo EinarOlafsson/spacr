@@ -346,6 +346,28 @@ default after a higher-numbered item takes the next free number:
   ``'stage'``: they come from the change of the shift with field position, and
   are not applied when more than 5 % of the fields lie over 3 px from that
   model. A plate with one acquisition does not read the setting.
+- 1273 (item 1273, one setting for each thing in OPS): no default changed.
+  Settings that decided the same thing are one, and a file stamped before
+  1273 is read with the precedence its run had. Each old name that is read is
+  named in the log. ``ops_crop_size`` decides alone, where any
+  ``crop_margin_px`` hid it. ``ops_ph_register_files`` took over
+  ``ops_ph_secondary_registration``, ``_accept`` and ``_fallback``;
+  ``ops_mitotic_source`` decides alone, where a set ``ops_mitotic_model`` won;
+  ``ops_phases`` took over ``ops_consensus_enabled``,
+  ``ops_cluster_search_enabled``, ``ops_maxproj_enabled``,
+  ``ops_voyager3_enabled`` and ``ops_power_sim`` (``cluster_sweep`` includes the
+  consensus, ``cluster_sweep_only`` does not); ``ops_pixel_footprint`` is no
+  longer cut to ``ops_pixel_radius``; ``ops_sbs_cellpose_diameter`` took over
+  ``cellpose_diameter``, ``ops_reference_dir`` ``ops_cluster_reference_dir``,
+  ``ops_cluster_target_clusters`` ``ops_cluster_target``, ``ops_penetrance``
+  ``ops_escapers``, ``ops_ph_shared_cell_split``
+  ``ops_ph_shared_cell_split_cellprob``, ``ops_sbs_store_pixels``
+  ``ops_sbs_keep_raw``, ``cpg_align_source`` ``cpg_painting_frame_shift`` and
+  ``n_workers`` the six worker counts of the analysis phases. ``ops_storage``
+  and ``ops_decode_qc_split`` had one value and are gone. What an old file
+  asked for and the settings of today cannot say is kept in the record
+  ``_meta_merged_ops`` until the setting beside it is changed.
+
 - 1182 (item 1180): ``ops_flatfield_final_map`` ``'all_masks'`` fits the maps
   that correct the intensities on the masks of the whole plate. The plate is
   segmented once, with the maps of a sample of fields. ``flat_info.json``

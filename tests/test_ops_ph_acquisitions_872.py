@@ -177,7 +177,7 @@ def test_run_ops_takes_the_second_acquisitions_channels_from_the_setting(
     out = ops_engine.run_ops({"ops_flatfield_build": "phases",
         "plate": "P_1", "dst_root": str(run), "phenotype_source": str(tmp_path),
         "ops_ph_acquisitions": ACQUISITIONS,
-        "ops_ph_secondary_registration": "phase_correlation"},
+        "ops_ph_register_files": "ncc"},
         phases=("ph_segment",))
     assert seen["channels"] == "AF750"
     assert seen["files"] == ["A594", "A594@1", "AF750", "DAPI", "GFP"]
