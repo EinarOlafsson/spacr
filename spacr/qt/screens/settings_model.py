@@ -1396,7 +1396,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     ),
     "measure": (
         ("Input & Experiment", (
-            "src", "experiment", "plot", "test_mode", "test_nr",
+            "src", "experiment", "plot", "test_mode", "test_images",
         )),
         ("Cloud α", (
             "cloud_anonymous", "cloud_profile", "cloud_endpoint",

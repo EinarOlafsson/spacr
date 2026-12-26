@@ -2095,7 +2095,7 @@ def get_measure_crop_settings(settings=None):
     
     settings.setdefault('test_mode', False)
     settings.setdefault('dry_run', False)
-    settings.setdefault('test_nr', 10)
+    settings.setdefault('test_images', 10)
     settings.setdefault('channels', [0,1,2,3])
     settings.setdefault('cloud_anonymous', False)
     settings.setdefault('cloud_profile', '')
@@ -2307,7 +2307,7 @@ def get_measure_crop_settings(settings=None):
     if settings['test_mode']:
         settings['verbose'] = True
         settings['plot'] = True
-        test_imgs = settings['test_nr']
+        test_imgs = settings['test_images']
         print(f'Test mode enabled with {test_imgs} images, plotting set to True')
 
     settings.setdefault('strict_errors', None)
@@ -2451,6 +2451,7 @@ def _set_classifier_evaluation_defaults(settings):
 #: -- seven at once is one commit nobody can review and one mistake nobody
 #: can bisect.
 RENAMED_SETTINGS = {
+    "test_nr": "test_images",
     "ops_prefix_decoy_seed": "ops_decoy_seed",
     "ops_ph_batch_size": "ops_ph_tile_batch",
     "expected_end": "window_length",
@@ -6002,7 +6003,6 @@ expected_types = {
     "color_by": (str, type(None)),
     "analyze_clusters": bool,
     "resnet_features": bool,
-    "test_nr": int,
     "radial_dist": bool,
     "bystander_measurements": bool,
     "bystander_reach_in_diameters": float,
@@ -7768,10 +7768,9 @@ tooltips = {
     "target_width": "(int) - Width in pixels that images are resized to before segmentation; masks are scaled back to the original dimensions afterwards. Only applied when both target_width and target_height are set (and, on the non-normalized path, when resize is True). Use it to match the field size the model was trained at. Default None, which disables resizing; 1120 for plaque analysis.",
     "tables": "(list) - Measurement tables read from each plate's database and merged into one analysis frame. Supported tables are registered object roles, including organelles, and png_list. For tabular Classify, choose a nonempty list of distinct supported tables with at least one object-role table. Default ['cell', 'nucleus', 'pathogen', 'cytoplasm'].",
     "test": "(bool) - In classifier training, run the held-out evaluation pass, either with train or alone to score an existing model. In the sequencing barcode mapper, process only the first read chunk and print a preview so the regex and barcode CSVs can be validated quickly. Default False.",
-    "test_images": "(int) - How many plate/well/field image sets are copied into a test/ folder when test_mode is on; every channel file belonging to a chosen set is copied together. Raise it for a broader smoke test, lower it for a faster one. Forced to 1 for timelapse runs so a full sequence stays intact. Default 10.",
-    "test_mode": "(bool) - Run the pipeline on a small random subset instead of the whole folder. Mask generation copies test_images (default 10) complete image sets into <src>/test and works there; measure_crop copies test_nr (default 10) merged fields into test/merged (v1) or into cache/measure_test/fov.ome.zarr (v2). Both also force verbose and plot on. Use it to check channel assignment, diameters and thresholds before committing to a full plate. Default False.",
+    "test_images": '(int) - How many fields a test_mode run works on. Mask generation copies that many plate/well/field image sets into a test/ folder, with every channel file of a set, and uses 1 for timelapse runs. Measure draws them at random into test/merged (v1) or cache/measure_test/fov.ome.zarr (v2). Default 10.',
+    "test_mode": "(bool) - Run the pipeline on a small random subset instead of the whole folder. Mask generation copies test_images (default 10) complete image sets into <src>/test and works there; measure_crop copies test_images (default 10) merged fields into test/merged (v1) or into cache/measure_test/fov.ome.zarr (v2). Both also force verbose and plot on. Use it to check channel assignment, diameters and thresholds before committing to a full plate. Default False.",
     "dry_run": "(bool) - Validate settings against the selected data, report the planned operations, and stop before any compute begins. Checks that src contains the expected files, channel and mask-plane indices are valid, and required models, barcode CSV files, or measurements.db files are present. Each problem is reported with a suggested correction, followed by a summary of the planned segmentation, measurement, and output locations. Nothing is written and no model is loaded. Default False.",
-    "test_nr": "(int) - How many fields are sampled at random into test/merged (v1) or cache/measure_test/fov.ome.zarr (v2) when test_mode is on in the measure-and-crop pipeline, so measurement runs on a small subset. Raise it if a handful of fields is not representative; each extra file costs a full measurement pass. Default 10.",
     "treatment_loc": "(list of lists) - Plate wells that received each entry of treatments, one inner list per treatment in the same order, e.g. [['r1','r2'],['r3']]. Identifiers must start with 'r' (row) or 'c' (column); wells not listed get no treatment label. Used by the vision-score annotation step. No default - supply it alongside treatments.",
     "treatments": "(list or None) - Names of the drug or treatment conditions in the experiment, e.g. ['dmso','lovastatin']. Each name is written into the treatment column and folded into the combined condition label used for grouping and plotting; positionally paired with treatment_plate_metadata (or treatment_loc), which lists the wells for each. Default ['cm','lovastatin']. Invasion and Replication start at None, so they add no treatment condition until names and matching well groups are supplied.",
     "top_features": "(int) - Feature cap in the ML screen analysis: how many rows the feature-importance and permutation-importance bar plots show, and how many top-ranked features the SHAP refit and its summary plot use. It is also the k of the SelectKBest pruning applied before the model is fitted, but only when prune_features is True - with prune_features at its default False the classifier trains on every feature and this is reporting/SHAP scope only. Raise for a fuller picture, lower for readable plots. Default 30.",
@@ -8478,7 +8477,7 @@ categories = {
         "qc_plot_max_panels",
     ],
 
-    "Advanced": ["resume", "strict_errors", "max_failure_rate", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "size_filter_inclusive", "consolidate", ],
+    "Advanced": ["resume", "strict_errors", "max_failure_rate", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "size_filter_inclusive", "consolidate", ],
 
     "3D Settings (Beta)": [
         "z_stack", "z_segmentation_mode", "z_axis", "z_projection",

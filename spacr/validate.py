@@ -1202,6 +1202,7 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "gradient_accumulation": "gradient_accumulation_steps",
     "expected_end": "window_length",
     "min_n": "min_observations_per_hit",
+    "test_nr": "test_images",
     "min_cell_count": "min_cells_per_well",
     "positive_control": "positive_control_id",
     "negative_control": "negative_control_id",
@@ -1615,7 +1616,7 @@ def _check_numeric_sanity(settings: Dict[str, Any], app: str = "") -> List[Probl
         if key == "batch_size" and app in _AUTOMATIC_BATCH_APPS:
             problems.extend(_automatic_batch_problems(value))
         elif number is not None and key in (
-                "batch_size", "test_images", "test_nr", "nr_imgs",
+                "batch_size", "test_images", "nr_imgs",
                 "epochs", "n_epochs", "image_size", "size", "chunk_size",
                 "magnification", "examples_to_plot", "guide_permutations",
                 "mask_eval_batch_cap"):

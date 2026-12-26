@@ -116,7 +116,7 @@ def test_measure_test_mode_samples_only_fields(tmp_path, capsys):
     (merged / ".spacr_plane_layout.json").write_text("{}", encoding="utf-8")
 
     settings = measure_test_mode({"src": str(merged), "test_mode": True,
-                                  "test_nr": 3})
+                                  "test_images": 3})
 
     copied = sorted(p.name for p in Path(settings["src"]).iterdir())
     assert FIELD in copied

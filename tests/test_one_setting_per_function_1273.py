@@ -163,3 +163,12 @@ def test_masks_of_an_older_run_are_reused_when_only_dead_settings_differ(tmp_pat
     B._write_role_settings(str(masks), {"pathogen": {"settings": before, "finished": False}})
     B._match_role_settings(str(masks), settings, ["pathogen"])
     assert (masks / "pathogen_mask_stack" / "f1.npy").exists()
+
+
+# --- merges -----------------------------------------------------------------
+
+@pytest.mark.parametrize("given, expected", [
+    ({"test_nr": 3}, 3), ({"test_nr": 3, "test_images": 5}, 5), ({}, 10)])
+def test_test_nr_is_test_images(given, expected):
+    got = S.get_measure_crop_settings(dict(given))
+    assert got["test_images"] == expected and "test_nr" not in got

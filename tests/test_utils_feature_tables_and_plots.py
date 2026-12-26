@@ -726,7 +726,7 @@ def test_generate_path_list_from_db_selects_by_metadata_substring(subtests, tmp_
 # ---------------------------------------------------------------------------
 
 def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path, capsys):
-    """Test mode copies test_nr files into <parent>/test/<name>; off or already-test is a no-op."""
+    """Test mode copies test_images files into <parent>/test/<name>; off or already-test is a no-op."""
     with subtests.test(case="copies subset and clears stale folder"):
         root = tmp_path / "a"
         src = root / "merged"
@@ -737,7 +737,7 @@ def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path,
         (stale / "leftover_dir").mkdir(parents=True)
         (stale / "stale.npy").write_text("old", encoding="utf-8")
         capsys.readouterr()
-        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_nr": 3})
+        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_images": 3})
         expected = os.path.join(str(root), "test", "merged")
         assert out["src"] == expected
         copied = sorted(os.listdir(expected))
@@ -752,7 +752,7 @@ def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path,
         src = root / "test"
         src.mkdir(parents=True)
         capsys.readouterr()
-        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_nr": 2})
+        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_images": 2})
         assert out["src"] == str(src)
         assert not (src / "merged").exists()
         assert f"Test mode enabled, using source folder {src}" in capsys.readouterr().out
@@ -761,7 +761,7 @@ def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path,
         root = tmp_path / "c"
         src = root / "merged"
         src.mkdir(parents=True)
-        out = U.measure_test_mode({"src": str(src), "test_mode": False, "test_nr": 2})
+        out = U.measure_test_mode({"src": str(src), "test_mode": False, "test_images": 2})
         assert out["src"] == str(src)
         assert not (root / "test").exists()
 

@@ -207,10 +207,10 @@ def test_actual_appscreen_bulk_import_and_late_control_commit(qtbot, qt_theme_ap
     record = rj.lock_analysis(screen._settings_model.collect(), app_key="measure")
     screen.apply_settings_dict({"n_jobs": 3})
     assert "n_jobs" in {e["key"] for e in events(record)}
-    widget = screen._settings_model._widgets["test_nr"]
+    widget = screen._settings_model._widgets["test_images"]
     value = screen._settings_model._read_widget(widget)
-    screen._settings_model.set_value_for_key("test_nr", int(value or 1) + 1)
-    assert "test_nr" in {e["key"] for e in events(record)}
+    screen._settings_model.set_value_for_key("test_images", int(value or 1) + 1)
+    assert "test_images" in {e["key"] for e in events(record)}
 
 
 def test_row_exclusion_checks_and_removal_commit_without_background_load_events(qtbot, journal):

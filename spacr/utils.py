@@ -9013,7 +9013,7 @@ def _sampled_fields(source, chosen):
 def _measure_test_store(settings):
     """:func:`measure_test_mode` in a ``v2`` project: the sample goes to an OME-Zarr store.
 
-    ``test_nr`` fields drawn at random from ``src`` (the project's
+    ``test_images`` fields drawn at random from ``src`` (the project's
     ``images/fov.ome.zarr``, or an older ``merged/`` folder; each time-lapse
     frame counts as one, and the sampled frames of one field are kept
     together as one field with a t axis) are written, with
@@ -9022,7 +9022,7 @@ def _measure_test_store(settings):
     :func:`spacr.image_store.write_merged_fields`, and ``src`` points there.
     No ``.npy`` file is written. A ``src`` that is that store already is used as it is.
 
-    :param settings: settings dict with ``src``, ``test_nr``.
+    :param settings: settings dict with ``src``, ``test_images``.
     :returns: settings with ``src`` redirected to the test store.
     :raises ValueError: when nothing can be sampled, or the sample spans several plates.
     """
@@ -9039,15 +9039,15 @@ def _measure_test_store(settings):
         print(f'Test mode enabled, using source folder {source}')
         return settings
     all_files = sorted(_list_fields(source))
-    n_test = min(int(settings['test_nr']), len(all_files))
+    n_test = min(int(settings['test_images']), len(all_files))
     if n_test < 1:
         raise ValueError(
             f"test_mode is on but nothing can be sampled from {source}: it holds "
-            f"{len(all_files)} field(s) and test_nr is {settings['test_nr']}. Point src at "
-            f"a project with merged fields, and set test_nr to at least 1.")
-    if n_test < int(settings['test_nr']):
+            f"{len(all_files)} field(s) and test_images is {settings['test_images']}. Point src at "
+            f"a project with merged fields, and set test_images to at least 1.")
+    if n_test < int(settings['test_images']):
         print(f"test_mode: {source} holds {len(all_files)} field(s), fewer than "
-              f"test_nr={settings['test_nr']}; measuring all {n_test}.")
+              f"test_images={settings['test_images']}; measuring all {n_test}.")
     chosen = random.sample(all_files, n_test)
     plates = {split_field_name(name)[0] for name in chosen}
     if len(plates) != 1:
@@ -9069,7 +9069,7 @@ def _measure_test_store(settings):
 def measure_test_mode(settings):
     """Copy a random subset of source files into a ``test/merged`` folder when ``test_mode`` is on.
 
-    Fewer files than ``test_nr`` is not an error: every available file is
+    Fewer files than ``test_images`` is not an error: every available file is
     copied and a message reports the shortfall, so test_mode also runs on a
     small plate.
 
@@ -9081,10 +9081,10 @@ def measure_test_mode(settings):
     the sampled fields are written to ``test/merged`` as ``.npy`` arrays with
     the store's plane layout: a test run's own scratch copy.
 
-    :param settings: settings dict; must contain ``src``, ``test_mode``, ``test_nr``.
+    :param settings: settings dict; must contain ``src``, ``test_mode``, ``test_images``.
     :returns: settings dict with ``src`` optionally redirected to the test folder.
     :raises ValueError: if there is nothing to sample -- an empty ``src``, or a
-        ``test_nr`` below 1. Sampling zero files would point ``src`` at an
+        ``test_images`` below 1. Sampling zero files would point ``src`` at an
         empty ``test/merged`` and the run would report "no fields found",
         blaming the wrong thing.
     """
@@ -9102,16 +9102,16 @@ def measure_test_mode(settings):
                 all_files = [f for f in os.listdir(settings['src'])
                              if f.endswith('.npy') and not f.startswith('.')
                              and os.path.isfile(os.path.join(settings['src'], f))]
-            n_test = min(int(settings['test_nr']), len(all_files))
+            n_test = min(int(settings['test_images']), len(all_files))
             if n_test < 1:
                 raise ValueError(
                     f"test_mode is on but nothing can be sampled from "
                     f"{settings['src']}: it holds {len(all_files)} file(s) and "
-                    f"test_nr is {settings['test_nr']}. Point src at a folder "
-                    f"with merged arrays in it, and set test_nr to at least 1.")
-            if n_test < int(settings['test_nr']):
+                    f"test_images is {settings['test_images']}. Point src at a folder "
+                    f"with merged arrays in it, and set test_images to at least 1.")
+            if n_test < int(settings['test_images']):
                 print(f"test_mode: {settings['src']} holds {len(all_files)} "
-                      f"file(s), fewer than test_nr={settings['test_nr']}; "
+                      f"file(s), fewer than test_images={settings['test_images']}; "
                       f"measuring all {n_test}.")
             random_files = random.sample(all_files, n_test)
 

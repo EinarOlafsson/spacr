@@ -595,7 +595,7 @@ def test_measure_crop_settings_leaves_ordinary_values_untouched():
 
 
 def test_measure_crop_settings_test_mode_turns_on_verbose_and_plot(capsys):
-    got = S.get_measure_crop_settings({"test_mode": True, "test_nr": 7})
+    got = S.get_measure_crop_settings({"test_mode": True, "test_images": 7})
     assert got["verbose"] is True and got["plot"] is True
     assert "Test mode enabled with 7 images" in capsys.readouterr().out
 

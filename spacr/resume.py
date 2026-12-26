@@ -367,7 +367,7 @@ COSMETIC_SETTINGS = frozenset({
     'timelapse_events', 'timelapse_events_annotations',
     'timelapse_events_model', 'timelapse_events_window',
     'timelapse_events_threshold', 'timelapse_events_conditions',
-    'test_mode', 'test_images', 'test_nr', 'random_test', 'test_size',
+    'test_mode', 'test_images', 'random_test', 'test_size',
     'examples_to_plot', 'figuresize', 'cmap', 'save_figures', 'show',
     'dry_run', 'strict_errors', 'timestamp', 'from_scratch',
 })

@@ -319,7 +319,7 @@ def test_plot_clusters_ignores_invalid_fixed_color():
 def test_measure_test_mode_rejects_empty_source(tmp_path):
     with pytest.raises(ValueError, match="nothing can be sampled"):
         U.measure_test_mode({"src": str(tmp_path), "test_mode": True,
-                             "test_nr": 2})
+                             "test_images": 2})
 
 
 def test_measure_test_mode_reports_small_source(tmp_path, capsys):
@@ -327,8 +327,8 @@ def test_measure_test_mode_reports_small_source(tmp_path, capsys):
     source.mkdir()
     (source / "one.npy").write_bytes(b"x")
     out = U.measure_test_mode({"src": str(source), "test_mode": True,
-                               "test_nr": 5})
-    assert "fewer than test_nr" in capsys.readouterr().out
+                               "test_images": 5})
+    assert "fewer than test_images" in capsys.readouterr().out
     assert os.path.isfile(os.path.join(out["src"], "one.npy"))
 
 
