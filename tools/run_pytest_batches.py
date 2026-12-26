@@ -462,7 +462,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--select-file-shard", action="store_true",
         help="keep only the files of the shard named by "
-        "SPACR_PYTEST_FILE_SHARD_INDEX/COUNT before forming batches",
+        "SPACR_PYTEST_FILE_SHARD_INDEX/COUNT before forming batches; "
+        "--skip-qt-only-batches implies it, because tests/conftest.py drops "
+        "the files of the other shards anyway",
     )
     parser.add_argument(
         "--preselect-nonqt-files", action="store_true",
@@ -514,7 +516,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise ValueError(
             "--preselect-nonqt-files requires --precollect-nonqt-batches"
         )
-    if args.select_file_shard:
+    if args.select_file_shard or args.skip_qt_only_batches:
         index, count = _environment_file_shard()
         total = len(files)
         files = [path for path in files if file_shard(path, count) == index]

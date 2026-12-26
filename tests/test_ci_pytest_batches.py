@@ -581,18 +581,30 @@ def test_selecting_the_file_shard_batches_only_that_shards_files(
     assert f"file shard 1 of 3: {len(expected)} of 12 files" in capsys.readouterr().out
 
 
-def test_without_the_flag_every_file_is_batched_whatever_the_shard(
-    tmp_path, monkeypatch,
+@pytest.mark.parametrize("count", [None, "1", "3"])
+def test_the_jobs_without_qt_batch_only_their_own_files_without_the_flag(
+    tmp_path, monkeypatch, count,
 ):
-    for index in range(6):
+    """The control shard 3 of 5 started 192 batches for a fifth of the files and hit 180 minutes."""
+    for index in range(12):
         (tmp_path / f"test_{index}.py").write_text("", encoding="utf-8")
-    monkeypatch.setenv("SPACR_PYTEST_FILE_SHARD_INDEX", "1")
-    monkeypatch.setenv("SPACR_PYTEST_FILE_SHARD_COUNT", "3")
-    commands = []
-    monkeypatch.setattr(runner, "_run_bounded", lambda command, *, timeout, env=None:
-                        commands.append(command) or SimpleNamespace(returncode=0))
-    assert runner.main([str(tmp_path), "--marker", "qt", "--batch-size", "1"]) == 0
-    assert len(commands) == 6
+    for name in ("INDEX", "COUNT"):
+        monkeypatch.delenv(f"SPACR_PYTEST_FILE_SHARD_{name}", raising=False)
+    if count:
+        monkeypatch.setenv("SPACR_PYTEST_FILE_SHARD_COUNT", count)
+    files = runner._test_files([str(tmp_path)])
+    ran = {}
+    for index in range(int(count or 1)):
+        if count:
+            monkeypatch.setenv("SPACR_PYTEST_FILE_SHARD_INDEX", str(index))
+        commands = []
+        monkeypatch.setattr(runner, "_run_bounded", lambda command, *, timeout, env=None:
+                            commands.append(command) or SimpleNamespace(returncode=0))
+        assert runner.main([str(tmp_path), "--marker", "not qt", "--batch-size", "1",
+                            "--skip-qt-only-batches"]) == 0
+        ran[index] = [path for command in commands for path in command[3:command.index("-m", 3)]]
+        assert ran[index] == [p for p in files if runner.file_shard(p, int(count or 1)) == index]
+    assert sorted(path for paths in ran.values() for path in paths) == sorted(files)
 
 
 def test_an_out_of_range_shard_is_refused(tmp_path, monkeypatch):
