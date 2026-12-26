@@ -227,6 +227,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - A crop set keeps its labels in one column, whatever annotation column is set. A second annotator overwrites the labels of the first.
 - After an edit in the Database Browser the original table shows the measured value again. The edited value is in the table with the ending `_labeled`.
 - Crops of a movie that are read from the images carry the same key at every time point.
+- In a new project, Make Masks stops with 'Merge refused' before the segmentation when images are sorted into channel folders (`1/`, `2/`) under names that are not `<plate>_<well>_<field>`, for example `img1.tif`. Rename the files. With `output_layout` set to `v1` masks are made, but Measure cannot read such names. No image is deleted.
 
 ### Known limitations
 
