@@ -998,6 +998,14 @@ def _is_unrendered_module(module: str) -> bool:
     return any(part.startswith("_") for part in module.split(".")[1:])
 
 
+def _is_private(qualname: str) -> bool:
+    """Whether AutoAPI publishes no anchor for ``qualname``.
+
+    A public method of a private class has none either.
+    """
+    return any(part.startswith("_") for part in qualname.split("."))
+
+
 def _rank(hit: dict) -> tuple:
     """Order candidate consumers best-first.
 
@@ -1013,7 +1021,7 @@ def _rank(hit: dict) -> tuple:
     # published anchor. Preferring a public consumer keeps the link landing on
     # a heading that exists; where only a private one reads the setting the
     # resolver drops to the module page rather than emitting a dead fragment.
-    private = hit["qualname"].rsplit(".", 1)[-1].startswith("_")
+    private = _is_private(hit["qualname"])
     return (hit["nested"], private, form_rank, hit["function_depth"],
             hit["module"], hit["line"])
 
@@ -1073,12 +1081,11 @@ def resolve_targets_by_module(consumers: dict, wanted: set) -> dict:
         rows = {}
         for module, module_hits in grouped.items():
             best = sorted(module_hits, key=_rank)[0]
-            leaf = best["qualname"].rsplit(".", 1)[-1]
             if best["nested"]:
                 outer = best["qualname"].split(".")[0]
                 symbol = "" if outer.startswith("_") else outer
                 rows[module] = (symbol, False)
-            elif leaf.startswith("_"):
+            elif _is_private(best["qualname"]):
                 rows[module] = ("", False)
             else:
                 rows[module] = (best["qualname"], True)
@@ -1116,7 +1123,7 @@ def resolve_targets(consumers: dict) -> dict:
             targets[key] = {"module": best["module"],
                             "symbol": "" if outer.startswith("_") else outer,
                             "exact": False}
-        elif best["qualname"].rsplit(".", 1)[-1].startswith("_"):
+        elif _is_private(best["qualname"]):
             # Read by a private function. The module page is honest; an anchor
             # to an undocumented symbol would land the reader at the top of the
             # page having promised them a heading.
