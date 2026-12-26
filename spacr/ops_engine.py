@@ -899,8 +899,20 @@ _RAW_CHECK_SCOPE = (
     "so a cut file of normal size is found then and its field is left out")
 
 
+def _raw_read_threads(settings: Mapping[str, Any], source: str) -> int:
+    """How many raw files of one acquisition are read at once (item 1263).
+
+    :param settings: the run settings: ``ops_ph_stage_threads`` for the
+        phenotype tiles, ``ops_decode_read_threads`` for the sequencing tiles.
+    :param source: ``phenotype_source`` or ``genotype_source``.
+    :returns: at least 1.
+    """
+    key = "ops_decode_read_threads" if source == "genotype_source" else "ops_ph_stage_threads"
+    return max(1, int(_setting_number(settings.get(key), key, 4)))
+
+
 def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
-                    source: str) -> Dict[str, Dict[str, Any]]:
+                    source: str, workers: int = 1) -> Dict[str, Dict[str, Any]]:
     """The raw tiles of the chosen wells that the run leaves out (items 1140, 1214).
 
     A tile is excluded when a partial-download marker sits beside it, or when
@@ -919,6 +931,7 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
     :param index: ``well -> cycle -> site -> channel -> path`` (:func:`_index_tiles`).
     :param wells: the wells the run will read; the others are not checked.
     :param source: the setting name, ``genotype_source`` or ``phenotype_source``.
+    :param workers: how many files are open at once (:func:`_raw_read_threads`).
     :returns: normalised path -> ``{"acquisition", "well", "cycle", "site",
         "channel", "path", "kind", "reason"}``; ``acquisition`` is ``"sbs"``
         or ``"phenotype"``.
@@ -942,7 +955,7 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
                if os.path.basename(path).startswith(_MISSING_REIMAGE)}
     problems = raw_exclusions(
         [path for path in where if path not in missing],
-        group_key=lambda path: where[str(path)]["channel"])
+        group_key=lambda path: where[str(path)]["channel"], workers=workers)
     found = {key: {**where[hit["path"]], "kind": hit["kind"],
                    "source": "preflight",
                    "reason": f"{source}: {hit['reason']}"}
@@ -1774,12 +1787,37 @@ def _read_plane(source: Optional[Tuple[str, Optional[int]]],
     return None if array is None else array.astype(np.float32)
 
 
+def _read_file_planes(sources: Sequence[Optional[Tuple[str, Optional[int]]]],
+                      unreadable: Optional[list] = None) -> List[Optional[np.ndarray]]:
+    """:func:`_read_plane` of several planes of ONE file, which is read once (item 1263).
+
+    :param sources: ``(path, plane)`` pairs with the same path, or None.
+    :param unreadable: as for :func:`_read_plane`; one entry per plane.
+    :returns: the planes, None for each that cannot be read.
+    """
+    held: list = []
+
+    def load(path):
+        """The file as :func:`_guarded_field_read` gives it, read on the first call."""
+        if not held:
+            held.append(_guarded_field_read(lambda: _load_tiff(path), path=path))
+        return held[0]
+
+    out = []
+    for source in sources:
+        array = _read_plane_raw(source, unreadable, load)
+        out.append(None if array is None else array.astype(np.float32))
+    return out
+
+
 def _read_plane_raw(source: Optional[Tuple[str, Optional[int]]],
-                    unreadable: Optional[list] = None) -> Optional[np.ndarray]:
+                    unreadable: Optional[list] = None, load=None) -> Optional[np.ndarray]:
     """One 2-D plane as :func:`_read_plane` reads it, in the dtype the file stores.
 
     :param source: ``(path, plane)`` from :func:`_plane_sources`, or None.
     :param unreadable: a list to append ``(path, reason)`` to on failure.
+    :param load: ``path -> (loaded, failed)`` in place of a read of the file
+        (:func:`_read_file_planes`).
     :returns: the plane, or None.
     """
     if source is None:
@@ -1789,7 +1827,8 @@ def _read_plane_raw(source: Optional[Tuple[str, Optional[int]]],
         if unreadable is not None:
             unreadable.append((path, "not a file"))
         return None
-    loaded, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+    loaded, failed = (load(path) if load is not None else
+                      _guarded_field_read(lambda: _load_tiff(path), path=path))
     if failed is not None:
         if unreadable is not None:
             unreadable.append((path, failed["reason"]))
@@ -5764,14 +5803,18 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     loaded = {cycle: [None] * len(sources)
               for cycle, sources in task['planes'].items()}
 
-    def load_slot(slot):
-        """Read one original source with the shared deferred overload policy."""
-        cycle, channel, source = slot
-        return cycle, channel, _read_plane(source, unreadable)
+    by_file: Dict[Any, list] = {}
+    for number, slot in enumerate(slots):
+        by_file.setdefault(slot[2][0] if slot[2] else number, []).append(slot)
 
-    with ThreadPoolExecutor(max(1, min(int(task.get("read_threads") or 4), len(slots)))) as pool:
-        for cycle, channel, array in pool.map(load_slot, slots):
-            loaded[cycle][channel] = array
+    def load_file(group):
+        """Read one original file with the shared deferred overload policy, once for all its planes."""
+        return group, _read_file_planes([source for _cycle, _channel, source in group], unreadable)
+
+    with ThreadPoolExecutor(max(1, min(int(task.get("read_threads") or 4), len(by_file)))) as pool:
+        for group, arrays in pool.map(load_file, by_file.values()):
+            for (cycle, channel, _source), array in zip(group, arrays):
+                loaded[cycle][channel] = array
     for cycle, got in loaded.items():
         planes[cycle] = None if any(one is None for one in got) else got
     ticks["read"] = time.perf_counter() - tick
@@ -10860,7 +10903,8 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
         if others and _ph_maps_incomplete(folder):
             declared = set(_raw_excluded())
             _publish_raw_exclusions({path: record for path, record in _raw_exclusions(
-                phenotype_index, others, "phenotype_source").items() if path not in declared})
+                phenotype_index, others, "phenotype_source",
+                _raw_read_threads(settings, "phenotype_source")).items() if path not in declared})
         started = os.path.isfile(os.path.join(folder, "flat_info.json"))
         out["ph_flatfield"] = _ph_flatfield(
             plate, sorted(set(phenotype_index) - set(() if started else skipped)), phenotype_index,
@@ -28974,7 +29018,8 @@ def run_ops(settings: Mapping[str, Any], *,
         if missing:
             raise ValueError(f"no tiles for wells {missing}; found {sorted(index)}")
         if not cropped:
-            _publish_raw_exclusions(_raw_exclusions(index, chosen, "genotype_source"))
+            _publish_raw_exclusions(_raw_exclusions(
+                index, chosen, "genotype_source", _raw_read_threads(settings, "genotype_source")))
     elif set(phases) <= {"decode_qc", "compare_calls"}:
         chosen = _decoded_wells(db, plate, wells)
     else:
@@ -29033,7 +29078,8 @@ def run_ops(settings: Mapping[str, Any], *,
             _one_acquisition(phenotype_index, "phenotype_source",
                              str(phenotype_root))
         _publish_raw_exclusions(
-            _raw_exclusions(phenotype_index, chosen, "phenotype_source"))
+            _raw_exclusions(phenotype_index, chosen, "phenotype_source",
+                            _raw_read_threads(settings, "phenotype_source")))
 
     _publish_raw_exclusions(_declared_exclusions(settings, plate, {
         name: tiles for name, tiles in (

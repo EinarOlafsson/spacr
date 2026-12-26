@@ -1036,13 +1036,30 @@ class Run:
         *,
         setting_key: str = "",
     ) -> None:
-        """Hash ``path`` into ``destination`` without raising."""
+        """Hash ``path`` into ``destination`` without raising.
+
+        ``n_jobs``, else ``n_workers``, of the settings is how many files are
+        read at once, one when neither names a number. An input named by two
+        settings is read once (item 1263).
+        """
+        from .raw_integrity import _file_fact, _read_files
+
+        def hashed(file_path: Path) -> Optional[Dict[str, Any]]:
+            """The record of one file; an input already hashed is not read again."""
+            if destination is not self.input_hashes:
+                return _file_record(file_path)
+            record = _file_fact("provenance", str(file_path), lambda: _file_record(file_path),
+                                keep=lambda value: value is not None)
+            return None if record is None else dict(record)
+
         try:
             path = path.expanduser().resolve(strict=False)
-            found = False
-            for file_path in _iter_files(path, (self.dir, runs_root())):
-                found = True
-                record = _file_record(file_path)
+            files = list(_iter_files(path, (self.dir, runs_root())))
+            found = bool(files)
+            workers = next((int(value) for value in (self.settings.get("n_jobs"),
+                                                     self.settings.get("n_workers"))
+                            if isinstance(value, int) and value >= 1), 1)
+            for file_path, record in zip(files, _read_files(hashed, files, workers)):
                 if record is None:
                     warning = f"could not hash provenance file {file_path}"
                     self.provenance_warnings.append(warning)

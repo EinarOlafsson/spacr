@@ -162,12 +162,29 @@ def _well_folders(root: str) -> List[str]:
 
 
 def _tiff_header(path: str):
-    """The first page's shape and dtype of a TIFF, without decoding pixels."""
-    import tifffile
+    """The first page's shape and dtype of a TIFF, without decoding pixels.
 
-    with tifffile.TiffFile(path) as handle:
-        page = handle.pages[0]
-        return tuple(int(v) for v in page.shape), str(page.dtype)
+    A file already asked in this process is not opened again
+    (:func:`spacr.raw_integrity._file_fact`, item 1263).
+    """
+    from .raw_integrity import _file_fact
+
+    def _read():
+        """Open the file for its first page."""
+        import tifffile
+
+        with tifffile.TiffFile(path) as handle:
+            page = handle.pages[0]
+            return tuple(int(v) for v in page.shape), str(page.dtype)
+
+    return _file_fact("tiff_shape", path, _read)
+
+
+def _tiff_md5(path: str) -> str:
+    """The md5 of a file's bytes, read once per process (item 1263)."""
+    from .raw_integrity import _file_fact
+
+    return _file_fact("md5", path, lambda: file_hash(path, "md5"))
 
 
 def file_md5(path: Any, chunk: int = 1 << 22) -> str:
@@ -224,7 +241,7 @@ def _drop_sbs_only_well(rows: List[Dict[str, Any]], first: int,
 
 def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                       sites: Any = None, md5: bool = False,
-                      headers: bool = True) -> pd.DataFrame:
+                      headers: bool = True, workers: int = 1) -> pd.DataFrame:
     """Index a cropped-site tree from its paths, one row per file.
 
     :param root: ``images_corrected_cropped/`` or one ``<plate>_Well<N>/``.
@@ -234,6 +251,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
     :param md5: add an ``md5`` column of each file's bytes.
     :param headers: read each TIFF's header for ``shape`` and ``dtype``. No
         pixels are decoded either way; False leaves both empty.
+    :param workers: how many files are open at once.
     :returns: the index (:data:`INDEX_COLUMNS`, plus ``md5``), sorted by
         plate, well, site, modality (phenotype first), cycle and channel.
         ``modality`` is ``phenotype`` or ``sbs``; ``cycle`` is 0 for a
@@ -242,6 +260,8 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
     :raises ValueError: for a well folder without ``_Well<N>``, a file whose
         name does not match its channel folder, or a tree with no site files.
     """
+    from .raw_integrity import _read_files
+
     keep_wells = None
     if wells:
         keep_wells = set()
@@ -296,7 +316,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                             f"{skipped_wells})" if skipped_wells else ""))
     frame = pd.DataFrame(rows)
     if headers:
-        found = [_tiff_header(path) for path in frame["path"]]
+        found = _read_files(_tiff_header, frame["path"], workers)
         frame["shape"] = ["x".join(str(v) for v in shape) for shape, _ in found]
         frame["dtype"] = [dtype for _, dtype in found]
     else:
@@ -307,7 +327,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                                "channel"], kind="mergesort")
     frame = frame[list(INDEX_COLUMNS)].reset_index(drop=True)
     if md5:
-        frame["md5"] = [file_hash(path, "md5") for path in frame["path"]]
+        frame["md5"] = _read_files(_tiff_md5, frame["path"], workers)
     frame.attrs["skipped_wells"] = list(skipped_wells)
     return frame
 
@@ -1491,7 +1511,8 @@ def cpg_site_index(settings: Mapping[str, Any], *, md5: Optional[bool] = None
     pinned = cpg_settings(settings)
     index = cpg_cropped_index(pinned["cpg_root"], wells=pinned["cpg_wells"],
                               sites=pinned["cpg_sites"],
-                              md5=pinned["cpg_md5"] if md5 is None else md5)
+                              md5=pinned["cpg_md5"] if md5 is None else md5,
+                              workers=int(settings.get("ops_decode_read_threads") or 4))
     channels = expected_channels(pinned["cpg_phenotype_channels"],
                                  pinned["cpg_sbs_cycles"], pinned["cpg_sbs_bases"],
                                  pinned["cpg_sbs_dapi"])
