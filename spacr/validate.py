@@ -659,7 +659,8 @@ def _inventory(src: Any, settings: Dict[str, Any], app: str) -> _Inventory:
     db_root = os.path.dirname(os.path.normpath(src)) if os.path.basename(
         os.path.normpath(src)).endswith("merged") else src
     inv.db_path = os.path.join(db_root, "measurements", "measurements.db")
-    inv.db_exists = os.path.isfile(inv.db_path)
+    from .measurement_store import exists as _measurements_exist
+    inv.db_exists = _measurements_exist(inv.db_path)
     return inv
 
 

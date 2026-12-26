@@ -1139,7 +1139,10 @@ def _ops_shape(frame, *, keep_store_keys: bool = False):
     An OPS nucleus or cytoplasm row describes one cell and carries that
     cell's label, so ``cell_id`` is ``object_label``. The integer keys are
     left out, not converted: a later mean or join would turn them into
-    floats. An empty ``timeID`` goes too, as in a run without time points.
+    floats. The sequencing nucleus, ``object_id`` in the store, is given as
+    ``ops_object_id``, the name the crop table uses: the older readers take
+    ``object_id`` for the object's own label. An empty ``timeID`` goes too, as
+    in a run without time points.
 
     :param frame: a table read from the store; one that is not an OPS table
         is returned unchanged.
@@ -1164,7 +1167,8 @@ def _ops_shape(frame, *, keep_store_keys: bool = False):
     plates = (frame['plate'].astype(str).iloc[first].tolist()
               if 'plate' in frame.columns
               else [well.rsplit('_', 2)[0] for well in wells])
-    out = frame.copy(deep=False) if keep_store_keys else frame.drop(columns=drop)
+    out = (frame.copy(deep=False) if keep_store_keys else
+           frame.drop(columns=drop).rename(columns={'object_id': 'ops_object_id'}))
     for position, (name, values) in enumerate((
             ('plateID', plates), ('prc', wells), ('prcf', names)), start=1):
         out.insert(position, name, pd.Series(values, dtype=object).take(
@@ -1192,7 +1196,8 @@ def _ops_select(columns: Sequence[str], timed: bool) -> str:
     for name in columns:
         if name in hidden:
             continue
-        listed.append('"' + name.replace('"', '""') + '"')
+        listed.append('object_id AS ops_object_id' if name == 'object_id'
+                      else '"' + name.replace('"', '""') + '"')
         if name == 'object_label' and 'parent_cell_key' in columns:
             listed.append('CAST(object_label AS BIGINT) AS cell_id')
     return 'SELECT ' + ', '.join(listed)
@@ -1212,9 +1217,9 @@ def _once_per_cell(frames: Mapping[str, Any]) -> Dict[str, Any]:
     cell = frames.get('cell')
     if cell is None or not {'gene', 'sgRNA', 'owned'} <= set(cell.columns):
         return dict(frames)
-    repeated = _OPS_FACT_COLUMNS | {'object_id'}
     return {name: frame if name == 'cell' or name not in _OPS_TABLES
-            else frame.drop(columns=[c for c in frame.columns if c in repeated])
+            else frame.drop(columns=[c for c in frame.columns
+                                     if c in _OPS_FACT_COLUMNS])
             for name, frame in frames.items()}
 
 

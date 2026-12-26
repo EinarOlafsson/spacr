@@ -2129,8 +2129,8 @@ def _is_identifier_role(text: str) -> bool:
 #: the genotype, the mitotic call and how the cell came to be owned. Several
 #: are numbers, and none is a feature.
 _OPS_FACT_COLUMNS = frozenset({
-    'gene', 'sgRNA', 'genotype_rule', 'call_source', 'mitotic', 'owned',
-    'owner_status', 'rescue_source_field', 'rescue_source_label',
+    'gene', 'sgRNA', 'ops_object_id', 'genotype_rule', 'call_source',
+    'mitotic', 'owned', 'owner_status', 'rescue_source_field', 'rescue_source_label',
     'rescue_clipped_fraction', 'flatfield_replaced', 'flatfield_map'})
 
 

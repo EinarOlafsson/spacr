@@ -2463,7 +2463,7 @@ def _ops_rows_to_read(db_path: str, tables: Sequence[str],
     limit = _rows_that_fit(db_path, tables)
     if limit is None:
         return None
-    listed = ", ".join("'" + str(k).replace("'", "''") + "'" for k in keep or ())
+    listed = ", ".join("'" + str(k).replace("'", "''") + "'" for k in ([] if keep is None else keep))
     return _sampled_rows(db_path, limit,
                          f"prcfo IN ({listed})" if listed else "false")
 
@@ -2564,7 +2564,8 @@ def _is_missing(value: Any) -> bool:
 def _crop_object_keys(crops: pd.DataFrame) -> pd.DataFrame:
     """What object each ``png_list`` row shows, and how to find its rows.
 
-    ``object_type`` comes from the per-mode id column the row fills
+    ``object_type`` is the crop index's own column, else it comes from the
+    per-mode id column the row fills
     (``cell_id``, ``nucleus_id``, ...); a row with none of them is a cell
     crop, which is what a table without those columns holds. ``own_key`` is
     the object's own ``prcf_o<label>``: the stored ``prcfo`` after the plate
@@ -2583,7 +2584,8 @@ def _crop_object_keys(crops: pd.DataFrame) -> pd.DataFrame:
 
     own = [None if _is_missing(v) or not str(v) else
            schema.canonical_plate_id(str(v)) for v in crops["prcfo"]]
-    types = ["cell"] * len(crops)
+    types = (crops["object_type"].astype(str).tolist()
+             if "object_type" in crops.columns else ["cell"] * len(crops))
     for mode, column in PNG_OBJECT_ID_COLUMNS.items():
         if mode == "cell" or column not in crops.columns:
             continue
@@ -2838,13 +2840,16 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     con = _connect(db_path)
     try:
         columns = _table_columns(con, table, db_path)
-        if "prcfo" not in columns:
+        named = [c for c in ("plate", "well", "field", "object_label",
+                             "object_type") if c in columns]
+        if "prcfo" not in columns and len(named) < 5:
             raise ValueError(
                 f"{table!r} has no 'prcfo' column, so a crop cannot be matched "
                 f"to its measurements. Re-run Measure with save_png=True.")
         extra = [c for c in ("file_name", "cell_id", *_CHILD_CROP_ID_COLUMNS)
                  if c in columns and c != key]
-        select = list(dict.fromkeys([key, "prcfo", *extra]))
+        select = list(dict.fromkeys(
+            [key, "prcfo", *extra] if "prcfo" in columns else [key, *named]))
         rows = con.execute(
             f"SELECT {', '.join(_quote_ident(c) for c in select)} "
             f"FROM {_quote_ident(table)}").fetchall()
@@ -2854,7 +2859,12 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     finally:
         con.close()
 
-    crops = pd.DataFrame(rows, columns=select).dropna(subset=["prcfo"])
+    crops = pd.DataFrame(rows, columns=select)
+    if "prcfo" not in crops.columns:
+        from .predictions import _prcfo_from_crop_index
+
+        crops["prcfo"] = _prcfo_from_crop_index(crops.assign(object_type="cell"))
+    crops = crops.dropna(subset=["prcfo"])
     crops = crops.loc[~crops[key].duplicated(keep="first")]
     crops = crops.reset_index(drop=True)
     keys = _crop_object_keys(crops)
