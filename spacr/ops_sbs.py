@@ -59,6 +59,53 @@ BASES = ("G", "T", "A", "C")
 
 _SCORE_BAND_VALUES = 2 ** 22
 
+#: The filters a read passes through, in pixels: the sigma of the -LoG, how
+#: far apart two spot peaks lie (:func:`find_peaks`), the side of the local
+#: minimum a peak is measured against and the half-width of the window its
+#: intensity is the maximum of.
+_SPOT_LOG_SIGMA = 1.0
+_SPOT_PEAK_DISTANCE = 2
+_SPOT_MINIMUM_SIZE = 5
+_READ_WINDOW = 1
+
+
+def _read_reach(sigma: float = _SPOT_LOG_SIGMA) -> int:
+    """How far from a read the pixels lie that its position, strength and bases depend on.
+
+    :param sigma: the sigma of the -LoG; :mod:`scipy.ndimage` cuts its
+        kernel at 4 sigma.
+    :returns: the reach in pixels, 6 at the default sigma: 4 for the filter
+        and 2 for the peak and minimum windows laid over it.
+    """
+    windows = max(_SPOT_PEAK_DISTANCE, _SPOT_MINIMUM_SIZE // 2, _READ_WINDOW)
+    return max(int(4.0 * float(sigma) + 0.5) + windows, _RAW_READ_RADIUS)
+
+
+def _border_box(edge, height: int, width: int) -> Tuple[int, int, int, int]:
+    """The part of a field reads are taken from, as ``(y0, y1, x0, x1)``, ends excluded.
+
+    :param edge: one width in pixels cut from all four sides, or the box itself.
+    :param height: the field's rows.
+    :param width: the field's columns.
+    :returns: the box.
+    """
+    if np.ndim(edge) == 0:
+        return int(edge), int(height) - int(edge), int(edge), int(width) - int(edge)
+    y0, y1, x0, x1 = (int(v) for v in edge)
+    return y0, y1, x0, x1
+
+
+def _in_box(ys: np.ndarray, xs: np.ndarray, box: Sequence[int]) -> np.ndarray:
+    """Which positions lie in a box from :func:`_border_box`.
+
+    :param ys: the rows.
+    :param xs: the columns.
+    :param box: ``(y0, y1, x0, x1)``, ends excluded.
+    :returns: one boolean per position.
+    """
+    y0, y1, x0, x1 = box
+    return (ys >= y0) & (ys < y1) & (xs >= x0) & (xs < x1)
+
 
 def estimate_read_locations(stack: np.ndarray) -> np.ndarray:
     """Return a map of likely read positions, scored by variance across cycles.

@@ -3,12 +3,12 @@
  "route": "tools/build_ops_e2e_reference.py --l6",
  "counts": {
   "objects": 5028,
-  "barcodes": 12280,
+  "barcodes": 12362,
   "phenotype_cells": 490
  },
  "timing": {
   "objects_s": 990.3,
-  "decode_s": 538.2,
+  "decode_s": 286.9,
   "phenotype_s": 1717.9,
   "placement_s": 24.4
  },
@@ -35,8 +35,8 @@
    "machine": "carruthers"
   },
   "barcodes": {
-   "spacr_commit": "936a09dd97",
-   "reason": "ops_cycle_subpixel 'per_plane' is the default since 1f32708163 (schema 1168). Home result, summary only: Funk plate A, 6 wells x 24 sequencing fields, 1f32708163 against whole-pixel 870e08b47b, 4 decoys, fixed thresholds, paired by well: genotyped nuclei +1,135 per well (95 % interval +886 to +1,383), pixel-fallback false-call rate -0.51 points (-0.71 to -0.30), read-call rate tied",
+   "spacr_commit": "f4146290d9",
+   "reason": "ops_read_edge_margin 'valid_pixels' is the default since item 1271 (schema 1271, provisional). Funk LaC024F B3, 100 raw fields: called nuclei 228,037 to 228,270 at 575 decoy calls in both. Funk plate A, well A1, 24 raw fields: 58,364 to 58,490, decoy calls 78 to 80",
    "settings_overrides": {},
    "environment": {
     "python": "3.13.14",

@@ -29,7 +29,7 @@ import os
 import logging
 import warnings
 from functools import lru_cache
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from .ops_settings import OPS_DEFAULTS, ops_setting
 from .ops_sbs import BASES, NO_DECOY_RULE, _DecoyRule
 
@@ -996,7 +996,7 @@ def _local_minimum_at(stack: np.ndarray, py: np.ndarray, px: np.ndarray,
 def field_evidence(stack: np.ndarray, filtered: np.ndarray,
                    score: np.ndarray, peaks: np.ndarray,
                    strength: np.ndarray, kept: Sequence[int],
-                   task: Mapping[str, Any], *, edge: int,
+                   task: Mapping[str, Any], *, edge: Union[int, Sequence[int]],
                    floor: float, pixel_percentile: Optional[float] = None,
                    features: bool = False) -> Dict[str, np.ndarray]:
     """One field's decode evidence, in the study's field-cache layout.
@@ -1016,7 +1016,9 @@ def field_evidence(stack: np.ndarray, filtered: np.ndarray,
         pixels outside every cell are dropped, and the evidence carries
         :data:`CELL_MASK_KEYS`: ``read_assignment`` and ``pix_assignment``
         'cell_mask' and ``cell_labels`` with the object ids as values.
-    :param edge: how many pixels from the field edge a peak must lie.
+    :param edge: how many pixels from the field edge a peak must lie, or the
+        part of the field peaks are taken from as ``(y0, y1, x0, x1)``, ends
+        excluded.
     :param floor: the weakest strength kept.
     :param pixel_percentile: keep the pixels above this percentile of the
         score for the pixel fallback; None keeps none.
@@ -1030,16 +1032,15 @@ def field_evidence(stack: np.ndarray, filtered: np.ndarray,
     """
     from scipy import ndimage
 
-    from .ops_sbs import extract_bases
+    from .ops_sbs import _border_box, _in_box, extract_bases
     from .point_ownership import cell_candidates, disc_candidates
 
     cycles = list(task["cycles"])
     height, width = filtered.shape[-2:]
     peaks = np.asarray(peaks).reshape(-1, 2)
     strength = np.asarray(strength).reshape(-1)
-    keep = (strength > floor) & (peaks[:, 0] >= edge) \
-        & (peaks[:, 0] < height - edge) & (peaks[:, 1] >= edge) \
-        & (peaks[:, 1] < width - edge)
+    region = _border_box(edge, height, width)
+    keep = (strength > floor) & _in_box(peaks[:, 0], peaks[:, 1], region)
     peaks, strength = peaks[keep], strength[keep]
     measured = extract_bases(filtered, peaks, window=1)
     n_channels = filtered.shape[1]
@@ -1098,7 +1099,7 @@ def field_evidence(stack: np.ndarray, filtered: np.ndarray,
                     "f_density": density.astype(np.int16)})
     if pixel_percentile is not None and len(centres):
         ys, xs = np.nonzero(score > np.percentile(score, float(pixel_percentile)))
-        inside = (ys >= edge) & (ys < height - edge) & (xs >= edge) & (xs < width - edge)
+        inside = _in_box(ys, xs, region)
         ys, xs = ys[inside], xs[inside]
         pixel_values = np.full((len(ys), len(cycles), n_channels), np.nan,
                                np.float32)

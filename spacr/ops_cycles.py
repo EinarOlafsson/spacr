@@ -227,6 +227,31 @@ def _translate_into(out: np.ndarray, image: np.ndarray, dy: int,
     return out
 
 
+def _filled_box(shape: Sequence[int], *moves: Sequence[float]) -> Tuple[int, int, int, int]:
+    """The part of a plane that holds its own pixels after it was moved (item 1271).
+
+    A moved plane is 0 where it moved away from the edge. A pixel of a
+    subpixel move is filled when every plane pixel it is blended from exists.
+
+    :param shape: the plane's rows and columns.
+    :param moves: each ``(dy, dx)`` in the order it was applied. Two moves are
+        not their sum: what the first pushed out stays empty when the second
+        brings it back.
+    :returns: ``(y0, y1, x0, x1)``, ends excluded; empty when an end does not
+        exceed its start.
+    """
+    box = []
+    for axis in (0, 1):
+        size = int(shape[axis])
+        start, end = 0, size
+        for move in moves:
+            step = float(move[axis])
+            start = max(0, start + int(np.ceil(step)))
+            end = min(size, end + int(np.floor(step)))
+        box += [start, end]
+    return box[0], box[1], box[2], box[3]
+
+
 @dataclass(frozen=True)
 class AlignedField:
     """One field's sequencing cycles, every channel moved into one frame.
@@ -255,6 +280,9 @@ class AlignedField:
         weak and which took their cycle's summed-base estimate.
     :ivar unmeasured_planes: weak pairs whose cycle's summed bases were weak
         too; they keep their whole-pixel answer.
+    :ivar plane_boxes: per kept cycle, in stack order, one ``(y0, y1, x0,
+        x1)`` per channel, ends excluded: the part of the stack that holds the
+        plane's own pixels. Outside it the plane is 0.
     """
 
     stack: np.ndarray
@@ -268,6 +296,7 @@ class AlignedField:
     subpixel: str = "off"
     weak_planes: Tuple[Tuple[int, int], ...] = ()
     unmeasured_planes: Tuple[Tuple[int, int], ...] = ()
+    plane_boxes: Tuple[Tuple[Tuple[int, int, int, int], ...], ...] = ()
 
 
 #: How the channels are registered (``align_field(channel_mode=...)``).
@@ -1476,10 +1505,16 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
     stack = np.empty((len(kept), len(planes32[reference])) + first.shape,
                      np.float32)
     scratch = np.empty_like(first)
+    shape = first.shape
     del first
+    plane_boxes = []
     for cycle in [cycle for cycle in planes32 if cycle not in kept]:
         del planes32[cycle]
     for index, cycle in enumerate(kept):
+        plane_boxes.append(tuple(
+            _filled_box(shape, totals[cycle][channel]) if spots
+            else _filled_box(shape, channel_shifts[cycle][channel], cycle_shifts[cycle])
+            for channel in range(len(planes32[cycle]))))
         for channel in range(len(planes32[cycle])):
             plane, planes32[cycle][channel] = planes32[cycle][channel], None
             if spots:
@@ -1501,4 +1536,5 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         channel_shifts=channel_shifts, cycle_shifts=cycle_shifts,
         refused_channels=tuple(refused_channels),
         spot_replaced=tuple(replaced), subpixel=subpixel,
-        weak_planes=tuple(weak), unmeasured_planes=tuple(unmeasured))
+        weak_planes=tuple(weak), unmeasured_planes=tuple(unmeasured),
+        plane_boxes=tuple(plane_boxes))

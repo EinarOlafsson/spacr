@@ -753,14 +753,15 @@ def test_a_cropped_plane_is_written_for_the_engines_reader(world, tmp_path):
 # Spots & genotyping
 # --------------------------------------------------------------------------
 
-def _planted_in(world, result):
-    """The planted nuclei inside the crop of a spots result: ``(y, x, code)``."""
+def _planted_in(world, result, inset=8):
+    """The planted nuclei inside the crop of a spots result, ``inset`` px from its edge: ``(y, x, code)``."""
     site, (row, column, size) = result["site"], result["crop"]
     tile_top, tile_left = world.tops[site]
     found = []
     for (y, x), code in zip(world.nuclei, world.codes):
         local = (y - tile_top, x - tile_left)
-        if row + 8 <= local[0] < row + size - 8 and column + 8 <= local[1] < column + size - 8:
+        if (row + inset <= local[0] < row + size - inset
+                and column + inset <= local[1] < column + size - inset):
             found.append((local[0] - row, local[1] - column, code))
     return found
 
@@ -1151,7 +1152,10 @@ def test_the_voyager3_tab_annotates_the_largest_clusters(world, aligned, cluster
 
 
 def test_the_voyager3_tab_needs_clusters_to_name(world, aligned, clustered):
+    """The clusters of this form are made first: the tests run in any order, and another
+    one may have left the clusters of other settings in the shared cache."""
     _result, shared = aligned
+    ops_live._run_step(dict(world.form), "cluster", shared)
     signature, result = shared["cluster"]
     cache = {k: v for k, v in shared.items() if k != "voyager3"}
     cache["cluster"] = (signature, dict(result, labels=None))
@@ -1366,9 +1370,14 @@ def test_rule_a_reads_the_cached_spot_evidence_and_scores_each_call(world):
     planted = {code for _y, _x, code in _planted_in(world, spots)}
     called = {row["barcode"] for row in spots["cells"] if row["barcode"]}
     assert len(called & planted) >= 0.7 * len(planted)
+    everywhere = {code for _y, _x, code in _planted_in(world, spots, inset=0)}
     for row in spots["cells"]:
         assert row["guide"] in set(world.library) | {""}
-        assert row["reads"] >= row["agreeing"] >= 0 and row["quality"] > 0.0
+        if row["pixels"]:
+            assert row["reads"] == 0 and row["agreeing"] >= 2 and row["barcode"] in everywhere, \
+                "a cell with no read is called from its pixels; agreeing counts them"
+        else:
+            assert row["reads"] >= row["agreeing"] >= 0 and row["quality"] > 0.0
 
 
 def test_a_placement_that_fails_after_one_that_worked_leaves_no_fields_behind(world):

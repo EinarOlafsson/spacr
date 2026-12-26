@@ -1,25 +1,25 @@
 {
  "what": "ops_barcodes of this store against the calls it replaced; the replaced calls were first reproduced exactly with the 'from' values",
- "reason": "ops_cycle_subpixel 'per_plane' is the default since 1f32708163 (schema 1168). Home result, summary only: Funk plate A, 6 wells x 24 sequencing fields, 1f32708163 against whole-pixel 870e08b47b, 4 decoys, fixed thresholds, paired by well: genotyped nuclei +1,135 per well (95 % interval +886 to +1,383), pixel-fallback false-call rate -0.51 points (-0.71 to -0.30), read-call rate tied",
+ "reason": "ops_read_edge_margin 'valid_pixels' is the default since item 1271 (schema 1271, provisional). Funk LaC024F B3, 100 raw fields: called nuclei 228,037 to 228,270 at 575 decoy calls in both. Funk plate A, well A1, 24 raw fields: 58,364 to 58,490, decoy calls 78 to 80",
  "steps": [
   {
-   "setting": "ops_cycle_subpixel",
-   "from": "off",
+   "setting": "ops_read_edge_margin",
+   "from": "largest_shift",
    "to": "today's default",
-   "old": 12256,
-   "new": 12280,
-   "gained": 419,
-   "lost": 395,
-   "other_guide": 5,
-   "other_read_count": 1411
+   "old": 12280,
+   "new": 12362,
+   "gained": 123,
+   "lost": 41,
+   "other_guide": 0,
+   "other_read_count": 72
   }
  ],
  "total": {
-  "old": 12256,
-  "new": 12280,
-  "gained": 419,
-  "lost": 395,
-  "other_guide": 5,
-  "other_read_count": 1411
+  "old": 12280,
+  "new": 12362,
+  "gained": 123,
+  "lost": 41,
+  "other_guide": 0,
+  "other_read_count": 72
  }
 }
