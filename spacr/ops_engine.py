@@ -1798,7 +1798,7 @@ def _read_file_planes(sources: Sequence[Optional[Tuple[str, Optional[int]]]],
     """
     held: list = []
 
-    def load(path):
+    def _load(path):
         """The file as :func:`_guarded_field_read` gives it, read on the first call."""
         if not held:
             held.append(_guarded_field_read(lambda: _load_tiff(path), path=path))
@@ -1806,7 +1806,7 @@ def _read_file_planes(sources: Sequence[Optional[Tuple[str, Optional[int]]]],
 
     out = []
     for source in sources:
-        array = _read_plane_raw(source, unreadable, load)
+        array = _read_plane_raw(source, unreadable, _load)
         out.append(None if array is None else array.astype(np.float32))
     return out
 
@@ -4131,8 +4131,8 @@ def _ops_batch_fields(records, load, settings, *, gpu, plan_path, max_fields,
 
     order_sha256 = batches._order_sha256(map(str, names))
 
-    def saved_plan():
-        """The plan file, with what the run adds to it; written back by :func:`save`."""
+    def _saved_plan():
+        """The plan file, with what the run adds to it; written back by :func:`_save`."""
         with open(plan_path, encoding='utf-8') as handle:
             plan = json.load(handle)
         plan.update(calibration=settings.get('_mask_calibration'),
@@ -4143,12 +4143,12 @@ def _ops_batch_fields(records, load, settings, *, gpu, plan_path, max_fields,
                     sizes=[group['fields'] for group in plan['groups']])
         return plan
 
-    def save(plan):
+    def _save(plan):
         """Write the plan by rename."""
         _replace_atomically(plan_path, lambda handle: handle.write(
             json.dumps(plan, indent=1).encode('utf-8')), prefix='.spacr_plan_')
 
-    def journal(plan, record, source, count):
+    def _journal(plan, record, source, count):
         """Record the batch of one field."""
         group_index, group = next(
             (i, group) for i, group in enumerate(plan['groups'])
@@ -4163,12 +4163,12 @@ def _ops_batch_fields(records, load, settings, *, gpu, plan_path, max_fields,
 
     waiting: list = []
 
-    def journal_closed(plan, last=False):
+    def _journal_closed(plan, last=False):
         """Record the waiting fields of every group that is read to its end."""
         still = {name for group in plan['groups'] if 'absent' in group
                  for name in group['records']} if not last else set()
         for entry in [entry for entry in waiting if str(entry[0]) not in still]:
-            journal(plan, *entry)
+            _journal(plan, *entry)
             waiting.remove(entry)
 
     with _array_batches(records, load, settings, gpu=gpu, plan_path=plan_path,
@@ -4177,18 +4177,18 @@ def _ops_batch_fields(records, load, settings, *, gpu, plan_path, max_fields,
                         one_by_one=one_by_one) as resident:
         for record, image, metadata, count in resident:
             if active and image is not None:
-                plan = saved_plan()
+                plan = _saved_plan()
                 if one_by_one:
-                    journal_closed(plan)
+                    _journal_closed(plan)
                     waiting.append((record, _resolved_source(image), count))
                 else:
-                    journal(plan, record, _resolved_source(image), count)
-                save(plan)
+                    _journal(plan, record, _resolved_source(image), count)
+                _save(plan)
             yield record, image, metadata, count
         if one_by_one and waiting:
-            plan = saved_plan()
-            journal_closed(plan, last=True)
-            save(plan)
+            plan = _saved_plan()
+            _journal_closed(plan, last=True)
+            _save(plan)
 
 
 def _ops_present(present, available):
@@ -13325,7 +13325,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         return _ph_read_field(files[site], channels, lost,
                               segment_reads.get(site)), lost
 
-    def ingest_read(site: int):
+    def _ingest_read(site: int):
         """One field's acquired planes, for the read-ahead of the field store."""
         return _ph_read_ahead(mask_writer, plate_store, plate, well, site, files[site],
                               channels, segment_reads.get(site))
@@ -13393,7 +13393,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 writer = _OneThread(1, thread_name_prefix="spacr-ph-write")
             if stager is None:
                 reader = FieldStager(None, [s for s in order if s in todo],
-                                     ingest_read if in_store else segment_read,
+                                     _ingest_read if in_store else segment_read,
                                      ahead=read_threads + overlap_depth, threads=read_threads)
 
             from ._mask_batches import (_read_field_tiles, _record_field_tiles,

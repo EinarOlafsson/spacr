@@ -1044,7 +1044,7 @@ class Run:
         """
         from .raw_integrity import _file_fact, _read_files, _reading_files
 
-        def hashed(file_path: Path) -> Optional[Dict[str, Any]]:
+        def _hashed(file_path: Path) -> Optional[Dict[str, Any]]:
             """The record of one file; an input already hashed is not read again."""
             if destination is not self.input_hashes:
                 return _file_record(file_path)
@@ -1060,7 +1060,7 @@ class Run:
                                                      self.settings.get("n_workers"))
                             if isinstance(value, int) and value >= 1), 1)
             with _reading_files(workers):
-                records = _read_files(hashed, files)
+                records = _read_files(_hashed, files)
             for file_path, record in zip(files, records):
                 if record is None:
                     warning = f"could not hash provenance file {file_path}"

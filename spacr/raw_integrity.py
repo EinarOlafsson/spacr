@@ -1044,14 +1044,14 @@ def _shallow_problems(paths: Iterable[str],
     sizes = {}
     prints: dict = {}
 
-    def on_disk(path):
+    def _on_disk(path):
         """The unfinished-download files beside ``path``, and its size or None."""
         try:
             return _markers_of(path), os.path.getsize(path)
         except OSError:
             return _markers_of(path), None
 
-    for path, (marks, size) in zip(files, _read_files(on_disk, files)):
+    for path, (marks, size) in zip(files, _read_files(_on_disk, files)):
         if marks:
             flagged.add(path)
             problems.append(Problem(path, "partial_marker",
