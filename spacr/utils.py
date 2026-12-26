@@ -8741,7 +8741,8 @@ def plot_clusters_grid(embedding, labels, image_nr, image_paths, colors, figures
     :param theme_colors: dict with ``background``/``foreground``/``border``
         colors. Entries Matplotlib cannot parse are dropped silently and fall
         back to the ``black_background`` choice. Default ``None``.
-    :returns: the Matplotlib ``Figure``, or ``None`` when every label is ``-1``.
+    :returns: the Matplotlib ``Figure``, or ``None`` when every label is ``-1``
+        or no cell of a cluster has an image.
     """
     unique_labels = np.unique(labels)
     num_clusters = len(unique_labels[unique_labels != -1])
@@ -8763,6 +8764,14 @@ def plot_clusters_grid(embedding, labels, image_nr, image_paths, colors, figures
             cluster_images[cluster_label].append(img)
             selection.append({'cluster': cluster_label, 'row': int(index), 'path': img_path})
     bindings = dict(zip(unique_labels, colors))
+    without = [label for label, images in cluster_images.items() if not images]
+    if without:
+        print(f"{len(without)} of {len(cluster_images)} clusters show no image: "
+              f"none of their cells has a crop.")
+        cluster_images = {label: images for label, images
+                          in cluster_images.items() if images}
+        if not cluster_images:
+            return
     fig = plot_grid(
         cluster_images, bindings, figuresize, black_background, verbose,
         theme_colors=theme_colors)

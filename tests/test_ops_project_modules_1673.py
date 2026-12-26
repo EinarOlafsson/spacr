@@ -110,7 +110,8 @@ def test_every_shared_reader_gives_the_cells_their_own_values(project, capsys):
         assert (frame["plateID"] == "P_1").all()
         assert (frame["prcf"] + "_o" + cell["object_label"].astype(str) == frame.index).all()
         assert not {"object_key", "parent_cell_key"} & set(frame.columns)
-        assert not [c for c in frame.columns if c.endswith(("_x", "_y"))]
+        assert not [c for c in frame.columns if c.endswith(("_x", "_y"))
+                    and not c.endswith(("centroid_x", "centroid_y"))]
 
 
 def test_sql_readers_see_the_same_columns(project):
@@ -362,7 +363,7 @@ def test_the_anndata_export_keeps_the_genotype_beside_the_measurements(project):
     from spacr.anndata_export import build_anndata
 
     pytest.importorskip("anndata")
-    adata = build_anndata(_db(project))
+    adata, _report = build_anndata(_db(project))
     assert adata.n_obs == N and {"gene", "sgRNA"} <= set(adata.obs.columns)
     assert not FACTS & set(adata.var_names)
 

@@ -6061,7 +6061,7 @@ def generate_image_umap(settings=None, return_fig=False):
         embedding_path = os.path.join(results_dir, f'{reduction_method}_embedding.pdf')
         embedding_path = save_figure(umap_plt, embedding_path)
         print(f'Saved {reduction_method} embedding to {embedding_path} and grid to {embedding_path}')
-        if settings['plot_cluster_grids'] and settings['plot_images']:
+        if settings['plot_cluster_grids'] and settings['plot_images'] and grid_plt is not None:
             grid_path = os.path.join(results_dir, f'{reduction_method}_grid.pdf')
             grid_path = save_figure(grid_plt, grid_path)
             print(f'Saved {reduction_method} embedding to {embedding_path} and grid to {grid_path}')
