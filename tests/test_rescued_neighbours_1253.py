@@ -108,7 +108,7 @@ def test_the_background_ring_holds_no_cell(rescued):
 
 def _task(run, *, rescued, context):
     """The ph_measure task of field 1 for its rescued or its own cells."""
-    settings = seam._settings()
+    settings = ops_engine._ph_with_cells_definitions(seam._settings(), str(run), "A1")
     path = (ops_engine._ph_rescue_path(str(run), "A1", 1) if rescued
             else str(run / "A1" / "phenotype_masks" / "site-1.npz"))
     task = ops_engine._ph_measure_task(

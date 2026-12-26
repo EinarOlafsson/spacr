@@ -35,7 +35,8 @@ def test_a_replayed_run_measures_the_cytoplasm_ring_among_the_neighbours(run, st
                                     != after[f"{part}_dapi_outside_mean"], "label"])
                for part in ("cell", "cytoplasm")}
     assert changed["cell"] and changed["cell"] == changed["cytoplasm"]
-    now = ops_engine._ph_measure_table(_task(run, rescued=False, context=context))[0]
+    now = ops_engine._ph_measure_table(dict(
+        _task(run, rescued=False, context=context), feature_definitions=2))[0]
     assert not [c for c in now.columns if c.startswith("cytoplasm_") and "_outside_" in c]
     assert set(now["feature_definitions"]) == {2}
 
