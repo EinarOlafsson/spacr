@@ -2577,6 +2577,18 @@ SEMANTIC_FOLD_MEANINGS.update({
         "whole fields are held out, whatever it says"),
     "cpg_painting_frame_shift": (
         "a value that differs from cpg_align_source is kept for the images of the file that names it, and masks in the painting frame need none"),
+    "ops_scoring_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_cluster_search_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_consensus_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_maxproj_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_etest_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_power_sim_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
@@ -10465,7 +10477,7 @@ ALPHA_FEATURES = {
                      'ops_auto_reps', 'ops_auto_seed', 'ops_auto_min_silver'),
     },
     1123: {
-        'settings': ('ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
+        'settings': ('ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
     },
     1154: {
         'settings': ('ops_consensus_resolution',),
@@ -11260,7 +11272,6 @@ ALPHA_FEATURES = {
                      'ops_scoring_references',
                      'ops_scoring_cluster_jitter',
                      'ops_scoring_cluster_seeds',
-                     'ops_scoring_workers',
                      'ops_scoring_figures'),
     },
     912: {
@@ -11347,7 +11358,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_store_row_copy'),
     },
     992: {
-        'settings': ('ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', 'ops_maxproj_workers',),
+        'settings': ('ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', ),
     },
     990: {
         'settings': ('ops_cell_cycle', 'ops_cell_cycle_model_family', 'ops_cell_cycle_tabular', 'ops_cell_cycle_base_model', 'ops_cell_cycle_finetune', 'ops_cell_cycle_dna_channel', 'ops_cell_cycle_mt_channel', 'ops_cell_cycle_arrest_genes', 'ops_cell_cycle_labels', 'ops_cell_cycle_label_queue', 'ops_cell_cycle_label_channels', 'ops_cell_cycle_seed',),
@@ -11402,13 +11413,13 @@ ALPHA_FEATURES = {
         'settings': ('ops_phases',),
     },
     917: {
-        'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_etest_workers', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
+        'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
         'widgets': ('PowerOpsCurve',),
     },
     968: {
         'settings': ('ops_power_calibration_run', 'ops_power_mode',
                      'ops_power_grid', 'ops_power_sim_seeds', 'ops_power_effect_types',
-                     'ops_power_scorers', 'ops_power_sim_workers'),
+                     'ops_power_scorers'),
     },
     919: {
         'settings': ('ops_layout', 'cpg_root', 'cpg_wells', 'cpg_sites',

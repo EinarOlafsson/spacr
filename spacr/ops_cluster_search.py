@@ -54,6 +54,8 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
     :param settings: the OPS settings, defaults filled in.
     """
+    from .ops_settings import phase_workers
+
     resolutions = settings["ops_cluster_search_resolutions"]
     return {"grid": {"inputs": list(settings["ops_cluster_search_inputs"]),
                      "methods": list(settings["ops_cluster_search_methods"]),
@@ -64,7 +66,7 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
                      "maps": [str(m).lower() for m in settings["ops_cluster_search_maps"]],
                      "max_largest": float(settings["ops_cluster_search_max_largest"]),
                      "f1_keep": float(settings["ops_cluster_search_f1_keep"])},
-            "workers": int(settings["ops_cluster_search_workers"]), "seed": int(settings["ops_cluster_search_seed"]),
+            "workers": phase_workers(settings, "cluster_search"), "seed": int(settings["ops_cluster_search_seed"]),
             "budget_minutes": float(settings["ops_cluster_search_budget_minutes"]),
             "max_genes": int(settings["ops_cluster_search_max_genes"]),
             "apply": bool(settings["ops_cluster_search_apply"])}

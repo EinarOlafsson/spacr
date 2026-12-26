@@ -502,7 +502,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_scoring_references": ["CORUM@REPORT", "STRING>=0.7@REPORT"],
     "ops_scoring_cluster_jitter": 1e-3,
     "ops_scoring_cluster_seeds": [0, 1, 2],
-    "ops_scoring_workers": 4,
     "ops_scoring_figures": True,
     "ops_scoring_metrics": None,
     "ops_scoring_corum_file": None,
@@ -589,7 +588,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_space": 'hybrid',
     "ops_consensus_mode": 'profile',
     "ops_consensus_pairs_search": 'fast',
-    "ops_consensus_workers": 1,
     "ops_consensus_cells": None,
     "ops_consensus_view_columns": 50,
     "ops_bench_replicates": 20,
@@ -621,7 +619,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_maxproj_k": None,
     "ops_maxproj_consensus": False,
     "ops_maxproj_save_views": True,
-    "ops_maxproj_workers": 1,
     "ops_voyager3_clusters": None,
     "ops_voyager3_cluster_column": "cluster",
     "ops_voyager3_cluster_ids": None,
@@ -645,7 +642,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_etest_holdout": 500,
     "ops_etest_mode": 'guide_null',
     "ops_etest_permutations": 1000,
-    "ops_etest_workers": 0,
     "ops_decode_read_threads": 4,
     "ops_power_cells": [10, 25, 50, 100, 200, 500, None],
     "ops_power_seeds": [0, 1, 2],
@@ -658,7 +654,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_power_sim_seeds": [0, 1, 2],
     "ops_power_effect_types": ["mean", "variance", "subpopulation"],
     "ops_power_scorers": ["etest", "clustering", "information"],
-    "ops_power_sim_workers": 1,
     "ops_layout": "tiles",
     "cpg_root": None,
     "cpg_wells": None,
@@ -743,7 +738,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_search_whiten_epsilon": "auto",
     "ops_cluster_search_max_genes": 20000,
     "ops_cluster_search_budget_minutes": 60,
-    "ops_cluster_search_workers": 4,
     "ops_cluster_search_seed": 0,
     "ops_cluster_search_apply": False,
 }
@@ -1259,7 +1253,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_scoring_references": list,
     "ops_scoring_cluster_jitter": float,
     "ops_scoring_cluster_seeds": list,
-    "ops_scoring_workers": int,
     "ops_scoring_figures": bool,
     "ops_scoring_metrics": (list, type(None)),
     "ops_scoring_corum_file": (str, type(None)),
@@ -1346,7 +1339,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_space": str,
     "ops_consensus_mode": str,
     "ops_consensus_pairs_search": str,
-    "ops_consensus_workers": int,
     "ops_consensus_cells": (str, list, type(None)),
     "ops_consensus_view_columns": int,
     "ops_bench_replicates": int,
@@ -1378,7 +1370,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_maxproj_k": (int, type(None)),
     "ops_maxproj_consensus": bool,
     "ops_maxproj_save_views": bool,
-    "ops_maxproj_workers": int,
     "ops_voyager3_clusters": (str, type(None)),
     "ops_voyager3_cluster_column": str,
     "ops_voyager3_cluster_ids": (str, list, type(None)),
@@ -1402,7 +1393,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_etest_holdout": int,
     "ops_etest_mode": str,
     "ops_etest_permutations": int,
-    "ops_etest_workers": int,
     "ops_decode_read_threads": int,
     "ops_power_cells": (list, str),
     "ops_power_seeds": (list, str),
@@ -1415,7 +1405,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_power_sim_seeds": (list, str),
     "ops_power_effect_types": (list, str),
     "ops_power_scorers": (list, str),
-    "ops_power_sim_workers": int,
     "ops_layout": str,
     "cpg_root": (str, type(None)),
     "cpg_wells": (list, str, type(None)),
@@ -1500,7 +1489,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_search_whiten_epsilon": (str, float, int),
     "ops_cluster_search_max_genes": int,
     "ops_cluster_search_budget_minutes": (float, int),
-    "ops_cluster_search_workers": int,
     "ops_cluster_search_seed": int,
     "ops_cluster_search_apply": bool,
 }
@@ -1911,7 +1899,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
         "ops_etest_reference_cells", "ops_etest_null", "ops_etest_holdout",
-        "ops_etest_mode", "ops_etest_permutations", "ops_etest_workers",
+        "ops_etest_mode", "ops_etest_permutations",
     ],
     "OPS power curve": [
         "ops_power_cells", "ops_power_seeds", "ops_power_retrieval",
@@ -1920,7 +1908,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Power simulation": [
         "ops_power_calibration_run", "ops_power_mode",
         "ops_power_grid", "ops_power_sim_seeds", "ops_power_effect_types",
-        "ops_power_scorers", "ops_power_sim_workers",
+        "ops_power_scorers",
     ],
     "Cluster benchmark": [
         "ops_cluster_benchmark", "ops_benchmark_corum", "ops_benchmark_kegg",
@@ -1946,7 +1934,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Consensus inputs": [
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
-        "ops_consensus_pairs_search", "ops_consensus_workers",
+        "ops_consensus_pairs_search",
         "ops_consensus_cells", "ops_consensus_view_columns",
     ],
     "Cluster search": [
@@ -1957,7 +1945,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_cluster_search_references", "ops_cluster_search_compartments",
         "ops_cluster_search_max_largest", "ops_cluster_search_f1_keep",
         "ops_cluster_search_whiten_epsilon", "ops_cluster_search_max_genes",
-        "ops_cluster_search_budget_minutes", "ops_cluster_search_workers",
+        "ops_cluster_search_budget_minutes",
         "ops_cluster_search_seed", "ops_cluster_search_apply",
     ],
     "Calibrated cluster test": [
@@ -1975,7 +1963,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_maxproj_seed", "ops_maxproj_graph", "ops_maxproj_knn",
         "ops_maxproj_edge_p", "ops_maxproj_resolutions", "ops_maxproj_leiden_seeds",
         "ops_maxproj_k", "ops_maxproj_consensus", "ops_maxproj_save_views",
-        "ops_maxproj_workers",
     ],
     "Module atlas & MitoCarta": [
         "ops_modules_runs", "ops_modules_precomputed_embedding",
@@ -1996,7 +1983,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_scoring_inputs", "ops_scoring_genes", "ops_scoring_metrics",
         "ops_scoring_null_size", "ops_scoring_min_complex",
         "ops_scoring_references", "ops_scoring_cluster_jitter",
-        "ops_scoring_cluster_seeds", "ops_scoring_workers",
+        "ops_scoring_cluster_seeds",
         "ops_scoring_figures",
     ],
     "Scoring references": [
@@ -2139,9 +2126,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "well, channels and site. Every well found is stitched, segmented "
         "and decoded. Default None.",
     "n_workers":
-        "(int) - How many parallel workers to use. More is faster until the "
-        "disk becomes the limit; each worker holds its own tiles, so this "
-        "multiplies memory. Default is 26.",
+        "(int) - How many parallel workers to use, in the image phases and in "
+        "scoring, clustering, the E-test and the power simulation. More is "
+        "faster until the "
+        "disk becomes the limit; each worker holds its own data, so this "
+        "multiplies memory, and a phase starts fewer when they would not "
+        "fit. Default is 26.",
     "ops_base_channels":
         "(str) - Which channels carry the four bases, in the order G, T, A, "
         "C, separated by commas. These names are matched against the channel "
@@ -2881,9 +2871,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(list) - Seeds of the cluster-row noise; the cluster scores are "
         "averaged over them, so more seeds give steadier cluster mAP at more "
         "run time. Default [0, 1, 2]. Alpha.",
-    "ops_scoring_workers":
-        "(int) - copairs worker threads. More is faster and uses more "
-        "memory; the scores do not change. Default 4. Alpha.",
     "ops_scoring_figures":
         "(bool) - Draw the profile and cluster figures (bars with jittered "
         "points and Holm-corrected tests). False writes the tables only. "
@@ -3786,10 +3773,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "single precision, about 10 times faster with the same accuracy on "
         "the test plates; 'exact' searches every bootstrap fully in double "
         "precision, as the published analysis. Default 'fast'.",
-    "ops_consensus_workers":
-        "(int) - Processes for the consensus bootstraps of the 'pairs' "
-        "mode. The result does not depend on it; each process needs about "
-        "2 GB. Default 1.",
     "ops_consensus_cells":
         "(str, list or None) - The per-cell table (or tables) the 'pairs' "
         "mode builds its interphase and mitosis profiles from: one row per "
@@ -3985,10 +3968,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Save every view's calibrated pair scores "
         "(per_view_scores.npz), the structure at each view. Default True. "
         "Alpha.",
-    "ops_maxproj_workers":
-        "(int) - Processes for the permutations. More processes finish sooner "
-        "and need more memory, each holding a copy of the gene and guide "
-        "tables; the results do not depend on it. Default 1. Alpha.",
     "ops_etest":
         "(bool) - Keep the per-cell aligned embedding when the profile phase "
         "runs (cells_E.npy and cells_meta.parquet in its folder), which the "
@@ -4008,10 +3987,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(int) - The non-targeting pseudo-genes, drawn from cells outside the "
         "reference at a gene's cell count, whose E-distances form the "
         "empirical null of the E-test. Default 1000. Alpha.",
-    "ops_etest_workers":
-        "(int) - Threads that score the genes of the E-test at once. 0 picks "
-        "the number from the cores and the BLAS threads, at most 4, as "
-        "before; the scores are the same for any number. Default 0. Alpha.",
     "ops_decode_read_threads":
         "(int) - Threads that read the tile planes of one field while it is "
         "decoded. More keep the decode fed from slow storage; the calls are "
@@ -4094,11 +4069,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "needs the clustering extra) and 'information' (the information a "
         "block of new features adds about genes). Default ['etest', "
         "'clustering', 'information']. Alpha.",
-    "ops_power_sim_workers":
-        "(int) - Simulated screens run at once, each in its own process "
-        "with ops_blas_threads threads. More finish a sweep sooner but use "
-        "more memory and cores; the tables are the same either way. "
-        "Default 1. Alpha.",
     "ops_deterministic_blas":
         "(bool) - Run the profile, atlas, flat-field and score phases with "
         "the BLAS and OpenMP libraries held at ops_blas_threads threads, so "
@@ -6037,10 +6007,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "extra seeds, the PHATE map grid, k 30, Louvain and the third input "
         "are dropped in that order and recorded as budget in the grid. "
         "Default 60. Alpha.",
-    "ops_cluster_search_workers":
-        "(int) - Processes the cluster search runs in parallel, each limited to"
-        " one BLAS thread. More workers finish sooner and use more memory. "
-        "Default 4. Alpha.",
     "ops_cluster_search_seed":
         "(int) - The seed every search seed derives from. The same seed repeats"
         " the same partitions, maps and choice; another seed shows how stable "
@@ -6086,6 +6052,12 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "ops_scoring_workers": ("n_workers", 4),
+    "ops_cluster_search_workers": ("n_workers", 4),
+    "ops_consensus_workers": ("n_workers", 1),
+    "ops_maxproj_workers": ("n_workers", 1),
+    "ops_etest_workers": ("n_workers", 0),
+    "ops_power_sim_workers": ("n_workers", 1),
     "cpg_painting_frame_shift": ("cpg_align_source", "periscope_logged"),
     "ops_escapers": ("ops_penetrance", False),
     "ops_ph_shared_cell_split_cellprob": ("ops_ph_shared_cell_split", False),
@@ -6541,12 +6513,51 @@ def _merge_frame_shift(fold):
                  f"one setting for both now.")
 
 
+def phase_workers(settings, phase) -> int:
+    """How many workers an analysis phase may start: ``n_workers`` (item 1273).
+
+    :param settings: the settings mapping.
+    :param phase: ``'scoring'``, ``'cluster_search'``, ``'consensus'``,
+        ``'maxproj'``, ``'etest'`` or ``'power_sim'``.
+    :returns: at least 1; what a file from before item 1273 gave the phase
+        while its ``n_workers`` is unchanged (0 there lets the E-test choose).
+    """
+    older = (merged_override(settings, "phase_workers", "n_workers") or {}).get(phase)
+    if older is not None:
+        return int(older)
+    return max(1, int(ops_setting(settings, "n_workers")))
+
+
+def _merge_phase_workers(fold):
+    """``n_workers`` is the worker count of every phase; six analysis phases had a count of their own."""
+    phases = ("scoring", "cluster_search", "consensus", "maxproj", "etest", "power_sim")
+    names = [f"ops_{phase}_workers" for phase in phases]
+    values = fold.take(*names)
+    if values is None:
+        return
+    if fold.old_run:
+        older = {phase: int(MERGED_OPS_SETTINGS[name][1] if _is_blank(value) else value)
+                 for phase, name, value in zip(phases, names, values)}
+    else:
+        older = {phase: int(fold.given[name]) for phase, name in zip(phases, names)
+                 if not _is_blank(fold.given.get(name))}
+    # 0, "unset", meant the default everywhere but in the E-test.
+    older = {phase: count if count > 0 or phase == "etest" else MERGED_OPS_SETTINGS[f"ops_{phase}_workers"][1]
+             for phase, count in older.items()}
+    if not older:
+        return
+    _keep_merged_override(fold.settings, "phase_workers", "n_workers", older)
+    for phase, name in zip(phases, names):
+        if fold.given.get(name) not in (None, "", MERGED_OPS_SETTINGS[name][1]):
+            fold.say(name, f"{fold.given[name]} is kept for this run; n_workers is the one setting for it now.")
+
+
 #: The merges, in the order they are applied.
 _OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
                _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter,
                _merge_reference_dir, _merge_cluster_target, _merge_penetrance,
                _merge_split_cellprob, _merge_sbs_pixels, _merge_single_choices,
-               _merge_frame_shift)
+               _merge_frame_shift, _merge_phase_workers)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):

@@ -172,7 +172,7 @@ def test_the_worker_count_does_not_change_the_outputs(tmp_path):
     gene, guide = _toy(n_genes=80, n_nt=40)
     views = _views(tmp_path / "v.json", PLANTED_VIEWS)
     for workers in (1, 3):
-        om.cluster_maxproj_phase(_settings(views, ops_maxproj_workers=workers, ops_maxproj_k=6), gene, guide,
+        om.cluster_maxproj_phase(_settings(views, n_workers=workers, ops_maxproj_k=6), gene, guide,
                                  str(tmp_path / f"w{workers}"))
     one, three = (_files(tmp_path / f"w{w}" / "results" / "ops_maxproj") for w in (1, 3))
     summary_one, summary_three = (json.loads(f.pop("maxproj_summary.json")) for f in (one, three))

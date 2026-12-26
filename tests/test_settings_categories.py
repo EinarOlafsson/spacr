@@ -728,7 +728,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_segment_overlap",
     "gpu_fields_in_flight",
     "ops_decode_read_threads",
-    "ops_etest_workers",
     "preload_threads",
     "ops_ph_measure_gpu_check",
     "ops_archive_root",
@@ -857,7 +856,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_scoring_inputs", "ops_scoring_genes", "ops_scoring_null_size",
     "ops_scoring_min_complex", "ops_scoring_references",
     "ops_scoring_cluster_jitter", "ops_scoring_cluster_seeds",
-    "ops_scoring_workers", "ops_scoring_figures",
+    "ops_scoring_figures",
     # Item 923: CORUM r, STRING AUPRC and the zero-TPM hit rule (2026-11-11).
     "ops_scoring_metrics", "ops_scoring_corum_file", "ops_scoring_string_file",
     "ops_scoring_string_thresholds", "ops_scoring_corum_coverage", "ops_scoring_pca_variance",
@@ -1029,7 +1028,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Item 968 (2026-11-17): the OPS power simulation.
     "ops_power_calibration_run", "ops_power_mode",
     "ops_power_grid", "ops_power_sim_seeds", "ops_power_effect_types",
-    "ops_power_scorers", "ops_power_sim_workers",
+    "ops_power_scorers",
     # Item 964 (2026-11-17): the feature-information screen phase.
     "ops_feature_screen_old",
     "ops_feature_screen_new",
@@ -1094,7 +1093,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_consensus_space",
     "ops_consensus_mode",
     "ops_consensus_pairs_search",
-    "ops_consensus_workers",
     "ops_consensus_cells",
     "ops_consensus_view_columns",
     # Item 1123 (2026-12-01): the cluster_search phase, alpha, default off.
@@ -1112,7 +1110,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_cluster_search_whiten_epsilon",
     "ops_cluster_search_max_genes",
     "ops_cluster_search_budget_minutes",
-    "ops_cluster_search_workers",
     "ops_cluster_search_seed",
     "ops_cluster_search_apply",
     "ops_maxproj_rows",
@@ -1132,7 +1129,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_maxproj_k",
     "ops_maxproj_consensus",
     "ops_maxproj_save_views",
-    "ops_maxproj_workers",
     "ops_cell_cycle",
     "ops_cell_cycle_model_family",
     "ops_cell_cycle_tabular",

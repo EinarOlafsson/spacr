@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .ops_settings import ops_setting
+from .ops_settings import ops_setting, phase_workers
 from .project_layout import reports_dir as _reports_dir
 
 SIMILARITY_GRID = np.linspace(-1.0, 1.0, 4001)
@@ -337,7 +337,7 @@ def _options(settings: Mapping[str, Any]) -> SimpleNamespace:
         k=None if settings.get("ops_maxproj_k") in (None, "") else int(settings["ops_maxproj_k"]),
         consensus=bool(get("ops_maxproj_consensus", False)),
         save_views=bool(get("ops_maxproj_save_views", True)),
-        workers=max(1, int(get("ops_maxproj_workers", 1))),
+        workers=phase_workers(settings, "maxproj"),
         n_boot=int(ops_setting(settings, "ops_consensus_bootstraps")),
         prefix=str(settings.get("ops_control_prefix") or "nontargeting"))
     if not options.views:
@@ -451,6 +451,11 @@ def maxproj_scores(rows: np.ndarray, names: Sequence[str], n_cells: np.ndarray,
     nb = bins * bins
     base = (rows, groups, guide_rows, cells, targeting, control, list(views_ix), variance,
             similarity)
+    if workers > 1:
+        from .resource_log import _guard_workers
+
+        workers = max(1, int(_guard_workers("ops_maxproj", workers, rows.nbytes + guide_rows.nbytes
+                                            + 4 * len(rows) * len(rows) * 8)))
     jobs = [(*base, seed + p, pb, nb) for p in range(calibration)]
     counts = _map(_view_job, jobs, workers)
     tables = [sum(c[v] for c in counts) for v in range(len(views_ix))]

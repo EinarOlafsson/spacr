@@ -240,3 +240,17 @@ def test_one_setting_names_the_painting_shift(tmp_path):
     assert painting_frame_mode(same) == "register"
     same["cpg_align_source"] = "periscope_logged"
     assert painting_frame_mode(same) == "periscope_logged"
+
+
+def test_n_workers_serves_the_analysis_phases(tmp_path):
+    """Six worker counts are one; an old file keeps the counts it ran with until n_workers is changed."""
+    from spacr.ops_settings import ops_defaults, phase_workers
+
+    old = _old(tmp_path, n_workers=8, ops_scoring_workers=2)
+    assert [phase_workers(old, p) for p in ("scoring", "cluster_search", "consensus", "etest")] == [2, 4, 1, 0]
+    old["n_workers"] = 3
+    assert phase_workers(old, "scoring") == 3
+    new = _new(tmp_path, n_workers=5)
+    assert {phase_workers(new, p) for p in ("scoring", "maxproj", "etest", "power_sim")} == {5}
+    alone = ops_defaults({"n_workers": 5, "ops_consensus_workers": 2})
+    assert phase_workers(alone, "consensus") == 2 and phase_workers(alone, "scoring") == 5

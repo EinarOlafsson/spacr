@@ -1196,6 +1196,12 @@ _APP_EXTRA_KEYS: Dict[str, frozenset] = {
 #: was split in two, or an empty string when there is no replacement.
 RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "ops_prefix_decoy_seed": "ops_decoy_seed",
+    "ops_scoring_workers": "n_workers",
+    "ops_cluster_search_workers": "n_workers",
+    "ops_consensus_workers": "n_workers",
+    "ops_maxproj_workers": "n_workers",
+    "ops_etest_workers": "n_workers",
+    "ops_power_sim_workers": "n_workers",
     "cpg_painting_frame_shift": "cpg_align_source",
     "ops_escapers": "ops_penetrance",
     "ops_ph_shared_cell_split_cellprob": "ops_ph_shared_cell_split",

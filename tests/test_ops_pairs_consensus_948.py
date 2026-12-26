@@ -92,7 +92,7 @@ def test_the_cells_table_is_required_and_checked(tmp_path):
 def test_the_settings_default_to_the_928_consensus():
     settings = ops_defaults({})
     assert settings["ops_consensus_mode"] == "profile" and settings["ops_consensus_pairs_search"] == "fast"
-    assert settings["ops_consensus_workers"] == 1 and settings["ops_consensus_cells"] is None
+    assert settings["ops_consensus_cells"] is None
     options = oc._consensus_options(settings, 100)
     assert options.mode == "profile"
     with pytest.raises(ValueError, match="ops_consensus_mode"):

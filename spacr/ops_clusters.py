@@ -60,7 +60,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 import pandas as pd
 
-from .ops_settings import ops_setting
+from .ops_settings import merged_override, ops_setting, phase_workers
 from .project_layout import reports_dir as _reports_dir
 
 #: The message when the clustering extra is missing.
@@ -812,16 +812,12 @@ def _resolutions(value: Any) -> List[float]:
 
 def _cluster_reference_dir(settings):
     """``ops_reference_dir``, or the separate cluster folder of a run from before item 1273."""
-    from .ops_settings import merged_override
-
     return (merged_override(settings, "cluster_reference_dir", "ops_reference_dir")
             or settings.get("ops_reference_dir"))
 
 
 def _benchmark_target(settings) -> int:
     """The cluster count of the cluster benchmark: ``ops_cluster_target_clusters``, or what an older run used."""
-    from .ops_settings import merged_override, ops_setting
-
     return int(merged_override(settings, "benchmark_target", "ops_cluster_target_clusters")
                or ops_setting(settings, "ops_cluster_target_clusters"))
 
@@ -4425,7 +4421,7 @@ def _consensus_options(settings: Mapping[str, Any], n_genes: int) -> SimpleNames
                           else settings["ops_consensus_match_count"]),
             "mode": _choice(settings, "ops_consensus_mode", "profile", _CONSENSUS_MODES),
             "pairs_search": _choice(settings, "ops_consensus_pairs_search", "fast", _PAIRS_SEARCHES),
-            "workers": max(1, int(settings.get("ops_consensus_workers") or 1)),
+            "workers": phase_workers(settings, "consensus"),
             "view_columns": int(settings.get("ops_consensus_view_columns") or 50),
             "resolution": _fixed_resolution_setting(settings.get("ops_consensus_resolution"))})
 
@@ -4584,7 +4580,7 @@ def cluster_consensus_phase(settings: Mapping[str, Any], genes: Optional[pd.Data
         instead: the profile, fused with interphase and mitosis views of
         the same guide draw built from ``ops_consensus_cells`` (its first
         ``ops_consensus_view_columns`` TVN columns), with the search
-        ``ops_consensus_pairs_search`` and ``ops_consensus_workers``
+        ``ops_consensus_pairs_search`` and ``n_workers``
         processes; every gene is assigned.
     :param genes: the profile phase's gene table, or None.
     :param guides: the profile phase's guide table, or None.

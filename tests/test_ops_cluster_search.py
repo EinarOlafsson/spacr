@@ -52,7 +52,7 @@ def _settings(tmp_path, folder):
               "ops_cluster_search_knn": [15],
               "ops_cluster_search_resolutions": {"leiden": [4.0], "leiden_cpm": [0.2]},
               "ops_cluster_search_consensus": 3, "ops_cluster_search_leaders": 2,
-              "ops_cluster_search_maps": ["umap"], "ops_cluster_search_workers": 1})
+              "ops_cluster_search_maps": ["umap"], "n_workers": 1})
     return s
 
 
