@@ -8,6 +8,16 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
 - **Scripts that read project files**: New projects have no `results/`, `merged/` or `fov.ome.zarr` at the project root. Read `reports/` and `images/fov.ome.zarr`, or set `output_layout` to `v1`.
+- **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart.
+- **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it.
+- **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off.
+- **Projects converted with `spacr migrate` in 1.6.0.1**: Run `spacr migrate` again, and keep `measurements.db` until then.
+- **Movies with gaps**: Run Motility again.
+- **Calcium summaries**: Run them again when they cover several plates or movies of different length.
+- **Scores of control cells**: Do not compare the scores in the results of the feature-based classifier with those of earlier versions when cross-validation is on.
+- **Image classifiers trained with 1.6.0.1 or earlier**: Check the class order when the classes were not in alphabetical order. Train the model again when spaCR prints that its class weights were in the wrong order.
+- **Held-out plates**: Train again when `holdout_plate` was used together with cross-validation, or with the image classifier.
+- **Classify without control names**: The positive class is now always the highest label value. Compare the direction of the scores before using them together with an older run.
 
 ### Changed behaviour
 
@@ -18,10 +28,11 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - **Fixed-size crops**: The window follows the OPS rule and can sit 1 pixel from where it was.
 - **Image import**: Tile positions are solved from all tile pairs at once, and overlaps are blended by distance to the tile edge.
 - **Damaged fields**: Make Masks and Measure leave a damaged field out, list it in the run report and continue.
-- **Object numbering**: Make Masks numbers objects in raster order. Masks with more than 65,535 objects are `uint32`.
+- **Object numbering**: Make Masks numbers objects in raster order.
 - **Organelle masks**: Spot, network and ring masks stretch intensities with the OPS percentiles, so they change.
 - **Integer measurements**: Counts are stored as integers, with NULL for a missing value.
 - **SBS pixels**: OPS runs also store the sequencing images in an OME-Zarr store, which needs more disk. Set `ops_sbs_store_pixels` to False to turn it off.
+- **Cross-validation in Classify**: One setting, `cross_validation_enabled`, turns it on. Older files that name `cross_validation` still work. In the combined Classify that older name had no effect before.
 
 ### New
 
@@ -31,10 +42,11 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - `gpu_fields_in_flight` in Make Masks runs several batches on the GPU at once. The default is `'auto'`; the masks do not change.
 - The documentation has a command-line reference page.
 - `compare_reported` writes a table of the plaque effect per figure.
+- `ops_seal_store` keeps the tables of a finished OPS run in one file. It is off by default. `spacr store unseal <project>` puts the tables back.
 
 ### Improved
 
-- Measure, `analyze_recruitment` and store sealing are faster or use less memory.
+- Measure and `analyze_recruitment` are faster.
 - Settings files are read by one reader, which keeps text settings as text.
 - Align & Stitch (legacy engine) takes strip shifts from the OPS phase correlation.
 - The menus and help texts of the nine languages follow the English text.
@@ -47,29 +59,121 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where the genotype confidence of a plate was fitted on the wells of the last run only.
 - Fixed a problem where cell-cycle classes depended on which wells were run together.
 - Fixed a problem where the false-call model of the decode QC was overwritten by the next well.
+- Fixed a problem where neighbouring cells shared one cell number (`object_key`) in wells from E12 on.
 - Fixed a problem where resumed crops were kept after their cells, ownership or links had changed.
 - Fixed a problem where a phenotype field was not measured again after it was segmented again.
 - Fixed a problem where an ownership table made with other settings was reused.
 - Fixed a problem where fields of cropped sites were placed by a logged shift that did not match the images.
 - Fixed a problem where a cell was taken from an unchecked field although a checked field held a copy.
 - Fixed a problem where moved wells lost their rescue records.
-- Fixed a problem where `spacr crops --rebuild` skipped cells without a stored image and reported success.
+- Fixed a problem where `spacr crops --rebuild` left out wells or cells and still reported success.
 - Fixed a problem where the plate rows of the cell-cycle checks were lost with pandas 3.
 
 #### Make Masks
 
 - Fixed a problem where damaged raw files stopped the whole run.
-- Fixed a problem where object numbers wrapped above 65,535 objects.
+- Fixed a problem where the setting `fields` was ignored and every field was segmented.
+- Fixed a problem where a mask type left from an earlier run removed fields from the results.
+- Fixed a problem where a field without a mask was left out without a message.
+- Fixed a problem where `organelle_mask_within_cells` had no effect.
+- Fixed a problem where a run with an unreadable raw image ended as complete.
+- Fixed a problem where a field that lacked an early channel was measured with the stains shifted.
+- Fixed a problem where a second run merged fewer channels than the first.
+- Fixed a problem where an interrupted run was finished with masks of other settings.
+- Fixed a problem where `consolidate` overwrote images that got the same name.
+- Fixed a problem where `custom_regex` without a slice kept only the first slice of a stack.
+- Fixed a problem where the mask editor overwrote a curation file it could not read.
 
 #### Measure
 
 - Fixed a problem where illumination correction lowered every pixel by the dark level.
-- Fixed a problem where the per-cell export stopped when a cell had several nuclei and `extra_nuclei` was `'keep_all'`.
+- Fixed a problem where resuming a project with `fov.ome.zarr` measured nothing.
+- Fixed a problem where a resumed run wrote rows twice or left fields without crops.
+- Fixed a problem where changed masks were not measured again on resume.
+- Fixed a problem where fields added before a resume were scaled differently from the rest of the plate.
+- Fixed a problem where a second run kept tables or crops of the first.
+- Fixed a problem where one pathogen that touched several cells lost the whole field.
+- Fixed a problem where success was reported although fields had failed.
+- Fixed a problem where viability, wound closure and the CellProfiler export found no fields in new projects.
+- Fixed a problem where keeping all nuclei of a cell refused every field.
+- Fixed a problem where the per-cell export stopped when a cell had several nuclei and `extra_nuclei` was `keep_all`.
+- Fixed a problem where tracking by nucleus wrote rescaled intensities into the merged files.
+- Fixed a problem where plates of the same name in different folders were mixed.
 
-#### Measurement store
+#### Timelapse
 
+- Fixed a problem where Trackastra, the default tracker, and Ultrack stopped with an error.
+- Fixed a problem where track numbers were used twice after an interruption.
+- Fixed a problem where speeds were too high for tracks with a gap.
+- Fixed a problem where Motility ignored `frame_interval_s` and `pixel_size_um`.
+- Fixed a problem where Motility reused stored measurements after the images or channels had changed.
+- Fixed a problem where objects under 50 pixels were removed from the first frame.
+- Fixed a problem where objects that Trackastra linked to nothing were erased.
+- Fixed a problem where frames named t9, t10 were left out or put in the wrong order.
+- Fixed a problem where one calcium threshold was used for movies of different length.
+- Fixed a problem where calcium summaries mixed wells of different plates.
+- Fixed a problem where one unreadable series or empty field stopped the fields after it.
+- Fixed a problem where an organelle mask was read as the pathogen mask.
+
+#### Classify
+
+- Fixed a problem where the class names were swapped when the classes were not in alphabetical order.
+- Fixed a problem where a held-out plate was used for training.
+- Fixed a problem where a test could run with a model of other classes.
+- Fixed a problem where the scores of control cells came from a model trained on those cells.
+- Fixed a problem where the similarity to the controls mixed two units.
+- Fixed a problem where controls stored as numbers were not found for the similarity.
+- Fixed a problem where features were selected with the help of the test data.
+- Fixed a problem where colours left out in training were used again in scoring and activation maps.
+- Fixed a problem where classes of several plates were combined by position instead of by name.
+- Fixed a problem where one of two crops with the same name was lost from a training set.
+- Fixed a problem where a second training set of the same day could overwrite the first.
+- Fixed a problem where the scores of a second folder replaced those of the first.
+- Fixed a problem where a new training run mixed its curves with those of an earlier run.
+- Fixed a problem where `remove_train` removed the training crops of two classes only.
+- Fixed a problem where a compound could be in the training and the test part.
+- Fixed a problem where embedding profiles took wells of another plate or run.
+- Fixed a problem where the positive class depended on the order of the rows when no controls were named.
+
+#### Annotate and Database Browser
+
+- Fixed a problem where a label could land on another crop when the page changed behind a question.
+- Fixed a problem where labels of a failed save were lost.
+- Fixed a problem where labels were lost when another set, column or project was opened.
+- Fixed a problem where auto-annotate labelled every crop when the measurement did not exist.
+- Fixed a problem where two windows could undo labels of the same crop set.
+- Fixed a problem where the last crop of a sorted or blinded crop set was missing.
+- Fixed a problem where a label replaced by another window gave no message.
+- Fixed a problem where rows with the same sort value were left out between pages of the Database Browser.
+- Fixed a problem where the labelled tables of the Database Browser were empty.
+- Fixed a problem where an edit was reported although no row had changed.
+- Fixed a problem where a search for 01 in a text column found 1.
+
+#### Plots and statistics
+
+- Fixed a problem where the overall P value was shown as that of the first pair.
+- Fixed a problem where an order that named only some groups gave a wrong test.
+- Fixed a problem where error bars were drawn on the wrong bars.
+- Fixed a problem where paired tests compared wrong pairs when a value was missing.
+- Fixed a problem where Tukey tests gave no result when a value was missing.
+- Fixed a problem where the interval of a paired comparison was that of the unpaired groups.
+- Fixed a problem where rows without a group were tested as a group.
+- Fixed a problem where hiding an outlier hid other points too.
+- Fixed a problem where guides with equal scores were ranked by their order in the file.
+- Fixed a problem where the intercept was listed as a hit.
+- Fixed a problem where the permutation test for genes listed guides.
+- Fixed a problem where the graph builder counted rows twice or did not draw them.
+- Fixed a problem where one name in `keep_groups` did not filter.
+- Fixed a problem where the chosen correction was not applied in the figure window.
+
+#### Projects and stores
+
+- Fixed a problem where `spacr migrate` left out tables and annotations.
+- Fixed a problem where a project could stop with "View ... already exists".
+- Fixed a problem where reading one project from several windows failed.
 - Fixed a problem where a new well with larger numbers than the stored ones stopped the write.
-- Fixed a problem where reading a sealed store unsealed it.
+- Fixed a problem where replication by size and class proportions stopped on new projects.
+- Fixed a problem where the AnnData export stopped on new projects.
 
 #### Application
 
@@ -91,6 +195,13 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Exported OPS label images may lack the rescued cells.
 - The calibrated OPS false discovery rate can be too low.
 - Many file dialogs do not list `spacr.duckdb`. Choose "All files" or type the path.
+- The test for complexes (`complex_cluster_bootstrap`) gives P values that are too small and intervals that are too narrow when complexes share genes. Use `per_query_cluster_test` on split clusters.
+- Decoy barcodes that are close to the guide scaffold can raise the reported OPS false-call rate.
+- btrack leaves objects without a track out of the masks. The run prints how many.
+- Object numbers above 65,535 in one field can repeat when Make Masks splits or merges objects.
+- A crop set keeps its labels in one column, whatever annotation column is set. A second annotator overwrites the labels of the first.
+- After an edit in the Database Browser the original table shows the measured value again. The edited value is in the table with the ending `_labeled`.
+- Crops of a movie that are read from the images carry the same key at every time point.
 
 ### Known limitations
 
