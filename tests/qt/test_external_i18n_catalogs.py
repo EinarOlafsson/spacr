@@ -19,6 +19,8 @@ API_EXACT_TEXT_ALLOWLIST = {
     "spacr.errors.RunLedger.status",
     "spacr.gene_facts.Segment.text",
     "spacr.hits.HitList.flag_counts",
+    # One code literal, the returned tuple, and nothing to translate (train 1679).
+    "spacr.io._store_field_series.read_frame",
     "spacr.macro.MacroStep.entry",
     "spacr.qt.iconset.themed_pixmap",
     "spacr.qt.screens.report.ReportScreen.output_format",
