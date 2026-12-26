@@ -393,10 +393,10 @@ def test_the_missing_six_have_values_their_readers_accept():
     # process_scores accepts False/0, True/1 or -1 and raises on anything else.
     assert defaults["invert_dependent_variable"] in (False, 0, True, 1, -1)
 
-    # graph_sequencing_stats does `for c in settings['analysis_excluded_wells']`, so None
-    # -- what the invasion assay defaults the same key name to -- would raise.
-    assert isinstance(defaults["analysis_excluded_wells"], list)
-    iter(defaults["analysis_excluded_wells"])
+    # Blank means the wells of filter_value and the control blocks.
+    from spacr.well_spec import _threshold_sweep_wells
+    assert defaults["analysis_excluded_wells"] is None
+    assert isinstance(_threshold_sweep_wells(defaults), list)
 
     # `y_lims` is retired, and its reader takes None -- which is
     # custom_volcano_plot's own "scale to the data", i.e. exactly the
@@ -414,17 +414,17 @@ def test_analysis_excluded_wells_names_the_same_wells_as_filter_value():
     fitted on wells the regression never sees.
     """
     defaults = _defaults()
-    assert defaults["analysis_excluded_wells"] == defaults["filter_value"]
-
-    chosen = _defaults()
-    chosen["filter_value"] = ["c11", "c12"]
     from spacr.settings import get_perform_regression_default_settings
-    assert get_perform_regression_default_settings(
-        {"filter_value": ["c11", "c12"]})["analysis_excluded_wells"] == ["c11", "c12"]
+    from spacr.well_spec import _threshold_sweep_wells
+    assert _threshold_sweep_wells(defaults) == defaults["filter_value"]
+
+    # A change of filter_value after the defaults were filled moves both.
+    defaults["filter_value"] = ["c11", "c12"]
+    assert _threshold_sweep_wells(defaults) == ["c11", "c12"]
     # A non-list filter_value (the str form clean_controls also accepts) must
     # still leave something iterable behind.
-    assert get_perform_regression_default_settings(
-        {"filter_value": "c1"})["analysis_excluded_wells"] == []
+    assert _threshold_sweep_wells(get_perform_regression_default_settings(
+        {"filter_value": "c1"})) == []
 
 
 def test_the_cell_count_simulation_resamples_the_response_itself():

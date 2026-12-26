@@ -605,7 +605,7 @@ def test_size_proxy_replication_gets_the_qc_defaults(monkeypatch):
     monkeypatch.setattr(sm, 'analyze_endodyogeny', fake_endodyogeny)
     with pytest.raises(RuntimeError):
         sm.analyze_replication({'src': '/nonexistent', 'replication_method': 'size_proxy'})
-    assert seen['well_qc'] is True and seen['object_qc'] is True and seen['outlier_points'] is True
+    assert seen['well_qc'] is True and seen['object_qc'] is True and seen['outlier_points_method'] == 'mad'
     with pytest.raises(RuntimeError):
         sm.analyze_replication({'src': '/nonexistent', 'replication_method': 'size_proxy', 'well_qc': False})
     assert seen['well_qc'] is False

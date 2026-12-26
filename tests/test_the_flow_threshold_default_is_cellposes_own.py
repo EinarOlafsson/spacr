@@ -53,7 +53,7 @@ def _flow_problems(problems):
     """The problems about a flow threshold, and nothing else."""
     return [p for p in problems
             if p.setting and (p.setting.endswith("_flow_threshold")
-                              or p.setting in ("FT", "flow_threshold"))]
+                              or p.setting in ("flow_threshold",))]
 
 
 def _cellpose_eval_default():
@@ -86,8 +86,8 @@ def test_every_flow_threshold_default_is_0_4():
     for key in MASK_KEYS:
         assert mask[key] == 0.4, f"Mask ships {key}={mask[key]}"
         assert timelapse[key] == 0.4, f"Timelapse ships {key}={timelapse[key]}"
-    assert get_default_test_cellpose_model_settings({})["FT"] == 0.4
-    assert get_default_apply_cellpose_model_settings({})["FT"] == 0.4
+    assert get_default_test_cellpose_model_settings({})["flow_threshold"] == 0.4
+    assert get_default_apply_cellpose_model_settings({})["flow_threshold"] == 0.4
 
 
 def test_0_4_is_what_cellpose_itself_defaults_to():
@@ -116,21 +116,21 @@ def test_the_submodule_default_is_neither_out_of_range_nor_the_wrong_type(
     settings = factory({})
 
     assert not _flow_problems(V._check_numeric_sanity(settings))
-    assert not [p for p in V._check_types(settings) if p.setting == "FT"]
+    assert not [p for p in V._check_types(settings) if p.setting == "flow_threshold"]
 
 
 def test_an_ft_read_back_from_a_csv_is_a_float_again():
     """A settings CSV round trip makes 0.4 the text '0.4'."""
-    restored = V.coerce_expected_types({"FT": "0.4"})
+    restored = V.coerce_expected_types({"flow_threshold": "0.4"})
 
-    assert restored["FT"] == 0.4 and isinstance(restored["FT"], float)
-    assert V.coerce_expected_types({"FT": "100"})["FT"] == 100.0
+    assert restored["flow_threshold"] == 0.4 and isinstance(restored["flow_threshold"], float)
+    assert V.coerce_expected_types({"flow_threshold": "100"})["flow_threshold"] == 100.0
 
 
 @pytest.mark.parametrize("value", [0, 0.4, 1.0, 3])
 def test_a_value_inside_0_to_3_is_not_reported(value):
     """1.0 is what spaCR shipped before 1.5.0.5; it is a choice, not an error."""
-    for key in MASK_KEYS + ("FT", "flow_threshold"):
+    for key in MASK_KEYS + ("flow_threshold",):
         assert not _flow_problems(V._check_numeric_sanity({key: value}))
 
 

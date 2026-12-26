@@ -123,7 +123,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Report &amp; QC (18 settings)</summary>
+<summary>Report &amp; QC (16 settings)</summary>
 
 #### Report & QC
 
@@ -141,10 +141,8 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`object_qc_mad`** *(optional)* — (float) - Recruitment and replication object_qc: robust standard deviations of the log values beyond which an object is dropped. Default 3.5. Default: `3.5`.
 - **`object_qc_measures`** *(optional)* — (list) - Recruitment and replication object_qc: measures checked per object, any of 'area' and 'intensity'. None uses both. Default None. Default: `None`.
 - **`qc_group`** *(optional)* — (str) - Recruitment and replication well_qc and object_qc: column whose groups are compared separately, so wells and objects are judged against those of the same condition and real differences between conditions are kept. 'condition' uses the condition without the replicate when the replicate is part of the condition name. A group with fewer than 8 wells (well_qc) or 30 objects (object_qc) on a plate is compared with the whole plate. None compares every well and object with its whole plate. Default 'condition'. Default: `'condition'`.
-- **`outlier_points`** *(optional)* — (bool) - Recruitment and replication panels: leave points beyond a robust fence of their group out of every bar panel and its test; they stay in the data CSV marked outlier = True and are counted per group in the statistics. Default True. Default: `True`.
-- **`outlier_points_method`** *(optional)* — (str) - Recruitment and replication panels: fence used by outlier_points, 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence. Default 'mad'. Default: `'mad'`.
-- **`representative_crops`** *(optional)* — (bool) - Recruitment and replication: write representative crops from the merged arrays: one crop per condition closest to the condition median of the main readout, and under every main graph a grid of the objects nearest each condition median, from the same data version as the graph. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. Default True. Default: `True`.
-- **`representative_crops_n`** *(optional)* — (int) - Recruitment and replication representative_crops: number of crops per condition in the grid under each graph. Default 5. Default: `5`.
+- **`outlier_points_method`** *(optional)* — (str) - Recruitment and replication panels: points beyond a robust fence of their group are left out of every bar panel and its test. They stay in the data CSV marked outlier = True and are counted per group in the statistics table. 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence; 'none' keeps every point. Default 'mad'. Default: `'mad'`.
+- **`representative_crops_n`** *(optional)* — (int) - Recruitment and replication: how many representative crops per condition are cut from the merged arrays and shown in a grid under every main graph, the objects nearest each condition median, from the same data version as the graph; one more crop per condition is closest to the median of the main readout. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. 0 writes none. Default 5. Default: `5`.
 
 </details>
 

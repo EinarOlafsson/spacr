@@ -1734,7 +1734,7 @@ def graph_sequencing_stats(settings):
         ``log_x`` and ``log_y``.
     :returns: the fraction threshold closest to the target unique count.
 
-    ``calibrate_fraction_threshold`` is not read by this function.
+    ``fraction_threshold='calibrate'`` is not read by this function.
 
     The two settings answer different questions. ``target_unique_count`` sets
     how many gRNAs a well should end up with and is answered from the counts;
@@ -1899,7 +1899,9 @@ def graph_sequencing_stats(settings):
     df = correct_metadata_column_names(df)
 
     filter_column = _resolve_column(df, settings.get('filter_column'))
-    for c in settings['analysis_excluded_wells']:
+    from .well_spec import _threshold_sweep_wells
+
+    for c in _threshold_sweep_wells(settings):
         df = df[df[filter_column] != c]
 
     dst = os.path.dirname(settings['count_data'][0])
@@ -1930,6 +1932,6 @@ def graph_sequencing_stats(settings):
           f"cut-off that leaves a well with about that many unique gRNAs, "
           f"measured from the counts alone. This is not the cut-off at which "
           f"imaging and sequencing agree -- that is a different question, put "
-          f"to the control wells by calibrate_fraction_threshold.")
+          f"to the control wells by fraction_threshold='calibrate'.")
 
     return closest_threshold

@@ -62,7 +62,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "experiment", "figuresize", "file_metadata", "file_type", "fill_in", "filter", "filter_by",
     "filter_column", "filter_value", "flow_threshold", "fps", "fraction_threshold",
     "from_scratch", "generate_training_dataset", "gradient_accumulation",
-    "gradient_accumulation_steps", "grayscale", "grna", "grna_csv", "grouping",
+    "gradient_accumulation_steps", "grna", "grna_csv", "grouping",
     "heatmap_feature", "highlight", "homogeneity", "homogeneity_distances", "image_nr",
     "image_size", "img_zoom", "infection_intensity_mode", "infection_intensity_n_bins",
     "infection_intensity_qc", "infection_intensity_qc_graphs",
@@ -136,7 +136,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "remove_border_cells", "remove_border_nuclei", "remove_border_organelles",
     "remove_border_pathogens", "remove_cluster_noise", "remove_highly_correlated",
     "remove_highly_correlated_features", "remove_image_canvas", "remove_low_variance_features",
-    "resample", "rescale", "resize", "resnet_features", "reuse_existing_measurements",
+    "resample", "rescale", "resize", "reuse_existing_measurements",
     "row_csv", "row_limit", "sample", "save", "save_arrays", "save_figure", "save_h5",
     "save_measurements", "save_png", "save_to_db", "schedule", "score_data", "score_threshold",
     "seconds_per_frame", "seg_qc", "seg_qc_border_fraction", "seg_qc_count_ratio",
@@ -483,8 +483,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "exclude_edge_objects", "max_vacuoles_per_cell", "control_color_by", "background_filters", "min_solidity", "merged_dir", "background_mask_channel", "confounder_filter",
     "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed",
     "report_tile_channels", "report_max_conditions_per_row", "report_layout",
-    "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points",
-    "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs",
+    "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group",
+    "outlier_points_method", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs",
     "max_area_quantile", "bin_labels", "field_qc_min_objects",
     # Measure: raw or stretched crop intensities (2026-11-07).
     "crop_intensity",
@@ -522,7 +522,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "image_qc_classifier_labels", "image_qc_classifier_threshold",
     # NEW SETTINGS, not a regrouping (item 564, 2026-09-28): the generative
     # counterfactuals, appended to the Activation Maps category.
-    "counterfactuals", "counterfactual_crops", "counterfactual_epochs",
+    "counterfactual_crops", "counterfactual_epochs",
     # item 564 (2026-10-03): the per-condition counterfactual target.
     "counterfactual_condition",
     # item 564 (2026-10-03): the chosen counterfactual target.
@@ -1304,13 +1304,12 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # and this is the switch that asks them to. Offered rather than
     # defaulted, because turning it on changes which gRNAs survive in
     # every well of the screen.
-    "calibrate_fraction_threshold",
     # WHAT THE INTERCEPT IS, and the number the fourth mode pins it at.
     # A fitted intercept is the response of a well with every predictor at
     # its reference level, which for a one-hot gene design is whichever
     # gene patsy dropped -- so the screen's usual question, "how far from
     # the controls", had no setting that asked it until these two.
-    "intercept", "intercept_value",
+    "intercept",
     # How many mismatches a barcode may carry and still be counted, and the
     # plate held out of a regression fit so a hit list can be checked
     # against a plate the model never saw.
@@ -1442,7 +1441,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "save_original_images",
     # Landed alongside the regroup: the fail-loud policy (spacr.errors) and
     # the on-demand crop source (spacr.crops).
-    "strict_errors", "max_failure_rate", "crop_source",
+    "strict_errors", "crop_source",
     # and general UMAP row exclusions, replacing lab-specific c1/c2/c3
     # controls in the settings UI.
     "exclude_rows",

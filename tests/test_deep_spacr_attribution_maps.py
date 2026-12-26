@@ -357,7 +357,7 @@ def test_generate_activation_map_builds_its_inputs_and_hands_them_on(
                                 ([tuple(c.shape) for c in crops], list(names_), out,
                                  input_contract)))
         D.generate_activation_map(_settings(tar_path, models["positive"],
-                                            counterfactuals=True, counterfactual_crops=3))
+                                            counterfactual_crops=3))
         assert handed == [([(2, 3, _SIZE, _SIZE), (1, 3, _SIZE, _SIZE)], names[:3],
                            str(root / "datasets" / "ds" / "saliency_image" / "counterfactuals"),
                            None)]
@@ -376,7 +376,7 @@ def test_generate_activation_map_builds_its_inputs_and_hands_them_on(
                             lambda path, device: (two_class, metadata))
         handed.clear()
         D.generate_activation_map(_settings(
-            tar_path, str(local), model_type="tiny_local", counterfactuals=True,
+            tar_path, str(local), model_type="tiny_local",
             counterfactual_crops=1, counterfactual_condition="CLASS"))
         (shapes, cf_names, out, contract), = handed
         assert (shapes, cf_names) == ([(1, 3, _SIZE, _SIZE)], names[:1])

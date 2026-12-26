@@ -159,7 +159,7 @@ def test_the_setting_defaults_to_a_fitted_intercept():
     filled = get_perform_regression_default_settings(
         {'src': '/tmp', 'count_data': '/tmp', 'score_data': '/tmp'})
     assert filled['intercept'] == 'fitted'
-    assert filled['intercept_value'] == 0.0
+    assert 'intercept_value' not in filled
 
 
 def test_the_panel_offers_exactly_the_modes_the_engine_accepts():
@@ -169,62 +169,34 @@ def test_the_panel_offers_exactly_the_modes_the_engine_accepts():
     kind, options, default = convert_settings_dict_for_gui(
         {'intercept': 'fitted'})['intercept']
     assert kind == 'combo'
-    assert tuple(options) == INTERCEPT_MODES
+    assert tuple(options) + ("value",) == INTERCEPT_MODES, "'value' is the number itself"
     assert default == 'fitted'
 
 
-def test_the_pinned_number_is_a_free_field():
-    """'value' means any number, so it cannot be a list of choices."""
-    from spacr.settings_spec import convert_settings_dict_for_gui
+def test_the_pinned_number_is_typed_into_the_same_field():
+    from spacr.qt.screens.settings_model import WORD_OR_VALUE_SETTINGS
 
-    kind, options, _default = convert_settings_dict_for_gui(
-        {'intercept_value': 0.0})['intercept_value']
-    assert kind == 'entry'
-    assert options is None
+    assert 'intercept' in WORD_OR_VALUE_SETTINGS
 
 
-def test_both_keys_are_typed_and_explained():
+def test_the_key_is_typed_and_explained():
     from spacr.settings import expected_types, tooltips
 
-    assert expected_types['intercept'] is str
-    assert expected_types['intercept_value'] is float
+    assert set(expected_types['intercept']) == {int, float, str}
     # The tooltip has to say what each mode DOES, or the dropdown is four
     # words with no way to choose between them.
     text = tooltips['intercept']
-    for mode in INTERCEPT_MODES:
+    for mode in INTERCEPT_MODES[:3]:
         assert f"'{mode}'" in text, f"{mode} is offered and never explained"
-    assert 'intercept_value' in text
-    assert 'intercept' in tooltips['intercept_value']
+    assert 'number' in text
 
 
-def test_both_keys_appear_in_the_model_panel():
+def test_the_key_appears_in_the_model_panel():
     """A declared setting with no category is editable nowhere."""
     from spacr.settings import categories
 
     model = categories['Regression: Model']
     assert 'intercept' in model
-    assert 'intercept_value' in model
-    # Read in order: what the intercept is, then the number it may be
-    # pinned to. Reversed, the panel offers the refinement first.
-    assert model.index('intercept') < model.index('intercept_value')
-
-
-@pytest.mark.parametrize('mode', ['fitted', 'zero', 'control'])
-def test_the_pinned_number_is_greyed_for_the_modes_that_ignore_it(mode):
-    from spacr.settings import get_setting_dependencies
-
-    rule = get_setting_dependencies()['intercept_value']
-    assert 'intercept' in rule['sources']
-    assert not rule['predicate']({'intercept': mode}, None)
-    # The reason names the mode actually in force, not the one that reads it.
-    assert repr(mode) in rule['reason']({'intercept': mode}, None)
-
-
-def test_the_pinned_number_is_live_when_the_intercept_is_pinned():
-    from spacr.settings import get_setting_dependencies
-
-    rule = get_setting_dependencies()['intercept_value']
-    assert rule['predicate']({'intercept': 'value'}, None)
 
 
 def test_the_dropdown_is_greyed_when_no_model_is_fitted():
@@ -243,9 +215,10 @@ def test_the_dropdown_is_greyed_when_no_model_is_fitted():
 
 
 @pytest.mark.parametrize("settings_keys, expected", [
-    pytest.param({"intercept": "zero", "intercept_value": 2.5}, ("zero", 2.5),
+    pytest.param({"intercept": "zero"}, ("zero", 0.0),
                  id="what-the-panel-set-reaches-the-fit"),
-    pytest.param({"intercept": None, "intercept_value": None}, ("fitted", 0.0),
+    pytest.param({"intercept": 2.5}, ("value", 2.5), id="a-number-pins-the-fit"),
+    pytest.param({"intercept": None}, ("fitted", 0.0),
                  id="blank-keys-mean-a-fitted-intercept"),
 ])
 def test_perform_regression_forwards_what_the_panel_set(

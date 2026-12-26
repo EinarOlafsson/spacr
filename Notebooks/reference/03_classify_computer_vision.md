@@ -210,7 +210,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Runtime &amp; Reliability (8 settings)</summary>
+<summary>Runtime &amp; Reliability (7 settings)</summary>
 
 #### Runtime & Reliability
 
@@ -221,7 +221,6 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`preload_threads`** *(optional)* — (int) - Threads that decode the images up front when pin_memory is on, at most one per image. Raise it on fast storage, lower it on a busy machine. The images are the same for any number. Default 32. Default: `32`.
 - **`verbose`** *(optional)* — (bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled. Default: `True`.
 - **`strict_errors`** *(optional)* — (bool or None) - Error-handling policy for recoverable steps. Off records failures in the run ledger and final summary while continuing with successful items. On raises immediately for setup or configuration errors such as unreadable paths, missing columns or inaccessible databases, preventing partial batch results from invalid inputs. Per-item failures such as one corrupt image remain recoverable under either policy. None defers to $SPACR_STRICT_ERRORS. Default None. Default: `None`.
-- **`max_failure_rate`** *(optional)* — (float or None) - Fraction of failed items above which the run aborts. For example, 0.2 aborts after more than 20% of items fail. The failure ledger is written to the artifact before the abort. None disables rate-based abortion; failures remain counted and reported, and incomplete artifacts are marked partial. Default None. Default: `None`.
 
 </details>
 

@@ -1,7 +1,7 @@
 """Two thresholds, two questions, one switch -- and the run names which is which.
 
 ``target_unique_count`` asks how many gRNAs a well should end up with and
-answers it from the counts. ``calibrate_fraction_threshold`` asks which
+answers it from the counts. ``fraction_threshold='calibrate'`` asks which
 cut-off makes imaging and sequencing agree and answers it from the control
 wells. Both numbers are worth having, so the run reports both; only one
 switch decides which is in force, and it is read where the score table is
@@ -64,7 +64,7 @@ def test_the_switch_does_not_change_what_the_counts_answer(tmp_path):
 
     without = SEQ.graph_sequencing_stats(_settings(csv))
     with_switch = SEQ.graph_sequencing_stats(
-        _settings(csv, calibrate_fraction_threshold=True,
+        _settings(csv, fraction_threshold='calibrate',
                   positive_control_wells="c2",
                   negative_control_wells="c3"))
 
@@ -87,7 +87,7 @@ def test_the_threshold_is_handed_back_with_the_question_it_answers(tmp_path,
 
     assert f"fraction_threshold={threshold}" in printed
     assert "target_unique_count=5" in printed
-    assert "calibrate_fraction_threshold" in printed
+    assert "fraction_threshold='calibrate'" in printed
     assert "imaging and sequencing agree" in printed
 
 
@@ -115,9 +115,9 @@ def test_the_counts_module_never_reads_the_calibration_switch():
     source = inspect.getsource(SEQ.graph_sequencing_stats)
     body = source.split('"""', 2)[2]
 
-    assert "settings.get('calibrate_fraction_threshold')" not in body
-    assert 'settings["calibrate_fraction_threshold"]' not in body
-    assert "calibrate_fraction_threshold" in source, (
+    assert "_fraction_threshold_choice" not in body
+    assert "settings['fraction_threshold']" not in body
+    assert "fraction_threshold='calibrate'" in source, (
         "the docstring has to say why it is not read here")
 
 
@@ -127,7 +127,7 @@ def test_the_regression_path_is_the_one_reader():
 
     readers = [name for name, obj in vars(ml).items()
                if inspect.isfunction(obj)
-               and "calibrate_fraction_threshold" in _safe_source(obj)]
+               and "_fraction_threshold_choice(\n" in _safe_source(obj)]
 
     assert readers == ["_perform_regression"], readers
 

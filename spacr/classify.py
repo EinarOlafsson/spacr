@@ -283,7 +283,7 @@ def classify(settings: Mapping[str, Any]) -> Any:
         estimator or CV crop source.
     """
     from .classify_classes import normalize_settings as normalize_classes
-    from .settings import _fold_renamed_settings
+    from .settings import _fold_merged_settings, _fold_renamed_settings
     from .training_basis import normalize_settings
 
     family = resolve_family(settings)
@@ -297,7 +297,7 @@ def classify(settings: Mapping[str, Any]) -> Any:
         pass
 
     resolved = dict(normalize_classes(normalize_settings(
-        _fold_renamed_settings(dict(settings)))))
+        _fold_merged_settings(_fold_renamed_settings(dict(settings))))))
 
     if family == "cv":
         from .crop_source import validate as validate_crops

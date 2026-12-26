@@ -1012,13 +1012,14 @@ def _translate_legacy_setting_keys(settings: dict) -> dict:
                 LOG.warning("the settings name both %s=%r and %s=%r; keeping %s=%r.",
                             key, value, name, out[name], name, out[name])
             out.setdefault(name, value)
-    from spacr.settings import (_fold_object_bounds, _fold_overview_original_on_open,
-                                _fold_toxoplasma)
+    from spacr.settings import (_fold_merged_settings, _fold_object_bounds,
+                                _fold_overview_original_on_open, _fold_toxoplasma)
 
     from .settings_model import _image_source_seeded_from_crop_source
 
     return _image_source_seeded_from_crop_source(
-        _fold_object_bounds(_fold_overview_original_on_open(_fold_toxoplasma(out))))
+        _fold_merged_settings(_fold_object_bounds(
+            _fold_overview_original_on_open(_fold_toxoplasma(out)))))
 
 
 def _surviving_name_of(key: str):
@@ -14332,6 +14333,8 @@ class AppScreen(QWidget):
                 index = widget.findText(str(val))
             if index >= 0:
                 widget.setCurrentIndex(index)
+            elif widget.property("wordOrValue") and val is not None:
+                widget.setEditText(str(val))
         elif hasattr(widget, "set_value"):
             widget.set_value(val)
         elif isinstance(widget, QLineEdit):

@@ -5933,27 +5933,21 @@ def generate_image_umap(settings=None, return_fig=False):
         embedding, labels, reducer = reduction_and_clustering(numeric_data, settings['n_neighbors'], settings['min_dist'], settings['metric'], settings['eps'], settings['min_samples'], settings['clustering'], settings['reduction_method'], settings['verbose'], n_jobs=settings['n_jobs'], mode=None, model=reducer, **reducer_runtime)
 
     else:
-        if settings['resnet_features']:
-            raise NotImplementedError(
-                "resnet_features is not implemented: spaCR cannot embed raw "
-                "PNG crops with ResNet features yet. Set resnet_features=False "
-                "to embed the measured feature table instead.")
-        else:
-            numeric_data = preprocess_data(
-                all_df, settings['filter_by'],
-                settings['remove_highly_correlated'], settings['log_data'],
-                settings['exclude'],
-                batch_covariate_column=settings.get(
-                    'batch_covariate_column'),
-                batch_combat_mean_only=bool(
-                    settings.get('batch_combat_mean_only', False)),
-                **correction_kwargs(
-                    settings,
-                    default_control_column=settings.get('col_to_compare'),
-                    default_control_values=settings.get('neg'),
-                ),
-            )
-            embedding, labels, reducer = reduction_and_clustering(numeric_data, settings['n_neighbors'], settings['min_dist'], settings['metric'], settings['eps'], settings['min_samples'], settings['clustering'], settings['reduction_method'], settings['verbose'], n_jobs=settings['n_jobs'], **reducer_runtime)
+        numeric_data = preprocess_data(
+            all_df, settings['filter_by'],
+            settings['remove_highly_correlated'], settings['log_data'],
+            settings['exclude'],
+            batch_covariate_column=settings.get(
+                'batch_covariate_column'),
+            batch_combat_mean_only=bool(
+                settings.get('batch_combat_mean_only', False)),
+            **correction_kwargs(
+                settings,
+                default_control_column=settings.get('col_to_compare'),
+                default_control_values=settings.get('neg'),
+            ),
+        )
+        embedding, labels, reducer = reduction_and_clustering(numeric_data, settings['n_neighbors'], settings['min_dist'], settings['metric'], settings['eps'], settings['min_samples'], settings['clustering'], settings['reduction_method'], settings['verbose'], n_jobs=settings['n_jobs'], **reducer_runtime)
     
     clusters_found = (
         len(labels) > 0 and np.any(np.asarray(labels) != -1)

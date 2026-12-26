@@ -39,7 +39,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 
 <details>
-<summary>Input Data (14 settings)</summary>
+<summary>Input Data (13 settings)</summary>
 
 #### Input Data
 
@@ -50,7 +50,6 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`exclude_rows`** *(optional)* — (dict or None) - General UMAP row exclusions. Choose one or more database columns, then check the values whose rows should be removed. Rules are combined with OR, so a row matching any selected column/value pair is excluded. Default None keeps every row. Default: `None`.
 - **`remove_highly_correlated`** *(optional)* — (bool or float) - Before dimensionality reduction, drop numeric features whose absolute Pearson correlation with an already-kept feature exceeds a cut-off. A float sets the cut-off, True uses 0.95 and False keeps every feature. Enable it so families of near-duplicate measurements (area, perimeter, convex_area) do not dominate the embedding. Default True. Default: `True`.
 - **`log_data`** *(optional)* — (bool) - Apply log(x + 1e-6) to every numeric feature, after the correlation filter and before standard scaling. Compresses heavy-tailed measurements such as intensity sums and areas so a handful of bright or huge objects stop dominating the embedding. Negative feature values become NaN and are then filled with the column mean. Default False. Default: `False`.
-- **`resnet_features`** *(optional)* — (bool) - Placeholder for embedding raw crops with ResNet features instead of the measured feature table. Not implemented: when it is True, generate_image_umap raises NotImplementedError before embedding. Leave it False. Default False. Default: `False`.
 - **`umap_source`** *(optional)* — (str) - What Image UMAP embeds. 'measurements' (default) embeds per-object rows of measurements.db as before; 'ops_profiles' draws an OPS gene map from gene (and guide) profiles: clusters from the full profiles, labels from gene-set enrichment and medoid-cell raw crops around a display-only UMAP layout. Alpha. Default: `'measurements'`.
 - **`ops_umap_profiles`** *(optional)* — (str) - Gene profile file for umap_source 'ops_profiles': an .npz with names and pcs, or a table with a gene column and numeric feature columns. Required for that source. Default None. Alpha. Default: `None`.
 - **`ops_umap_guide_profiles`** *(optional)* — (str) - Optional guide profile file (npz names/pcs, or a table with a guide column) drawn on the same map; see ops_umap_guides. Default None. Alpha. Default: `None`.

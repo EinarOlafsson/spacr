@@ -285,10 +285,6 @@ def resolve_default_settings(app_key: str) -> Dict[str, Any]:
 #: the layouts exist to keep empty. This is the mechanism that actually
 #: hides one.
 _APP_HIDDEN_KEYS: Dict[str, set] = {
-    "analyze_plaques": {"normalize", "channels", "invert", "resample", "rescale",
-                        "resize", "target_height", "target_width", "remove_background",
-                        "background", "Signal_to_noise", "fill_in", "batch_size",
-                        "grayscale", "percentiles", "model_name"},
     "train_cellpose": {"model_type", "from_scratch", "Signal_to_noise", "background",
                        "remove_background", "diameter", "resize", "width_height",
                        "target_size", "augment", "verbose"},
@@ -330,11 +326,13 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
         "class_folder_names",
     },
     "umap": {"gpu", "crop_source"},
+    "invasion": {"parasite_table"},
+    "replication": {"parasite_table"},
     "regression": {
         "regression_panel_manifest",
         "regression_qc", "guide_permutation_plot",
         "log_x", "log_y", "x_lim", "y_lims", "split_axis_lims",
-        "strict_errors", "max_failure_rate", "on_error",
+        "strict_errors", "on_error",
         "on_error_attempts", "on_error_backoff", "random_seed", "verbose",
         "analysis_excluded_wells",
         "cell_area_outlier_mads", "nucleus_area_outlier_mads",
@@ -988,11 +986,11 @@ _APP_COMBO_OPTIONS: Dict[str, Dict[str, List[Any]]] = {
     "recruitment": {
         "x_axis_style": ["auto", "matrix", "labels"],
         "report_layout": ["compact", "spacious"],
-        "outlier_points_method": ["mad", "iqr"],
+        "outlier_points_method": ["mad", "iqr", "none"],
     },
     "replication": {
         "x_axis_style": ["auto", "matrix", "labels"],
-        "outlier_points_method": ["mad", "iqr"],
+        "outlier_points_method": ["mad", "iqr", "none"],
     },
     "external_masks": {
         "layout": ["auto", "flat", "well", "plate_well"],
@@ -1206,7 +1204,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Input Data", (
             "src", "tables", "crop_source", "filter_by", "row_limit",
             "exclude", "exclude_rows", "remove_highly_correlated",
-            "log_data", "resnet_features", "umap_source", "ops_umap_profiles",
+            "log_data", "umap_source", "ops_umap_profiles",
             "ops_umap_guide_profiles", "ops_umap_cell_embedding",
             "ops_umap_partition", "ops_umap_reference_dir",
         )),
@@ -1381,7 +1379,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "keep_original_images", "save_original_images",
             "split_plates", "mask_image_format",
             "filter", "merge_pathogens",
-            "strict_errors", "max_failure_rate", "on_error",
+            "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "verbose", "n_jobs", "ram_guard",
             "batch_size", "pipeline_style", "diameter_estimate_n_fields",
             "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "gpu_fields_in_flight",
@@ -1509,7 +1507,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "anisotropy", "voxel_size_z_um", "voxel_size_xy_um",
         )),
         ("Runtime & Reliability", (
-            "resume", "strict_errors", "max_failure_rate", "on_error",
+            "resume", "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "dry_run",
             "verbose", "n_jobs", "ram_guard",
         )),
@@ -1648,7 +1646,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("Runtime & Reliability", (
             "preprocess", "masks", "test_mode", "test_images", "resume",
-            "strict_errors", "max_failure_rate", "on_error",
+            "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "dry_run", "verbose",
             "n_jobs", "ram_guard", "batch_size", "pipeline_style",
             "diameter_estimate_n_fields",
@@ -1720,7 +1718,6 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "mixed_control_wells", "exclude_grnas", "nontargeting_control_grnas",
             "filter_column", "filter_value",
             "min_cells_per_well", "min_observations_per_hit", "fraction_threshold",
-            "calibrate_fraction_threshold",
             "normalise_fraction",
             "target_unique_count", "tolerance", "outlier_detection",
         )),
@@ -1737,7 +1734,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Model & Inference", (
             "inference", "analysis_mode", "regression_type",
             "regression_backend", "level", "model_data_layout",
-            "intercept", "intercept_value",
+            "intercept",
             "model_plate_position", "random_row_column_effects",
             "multiple_testing_method", "fdr_alpha", "p_threshold_alpha",
             "p_threshold_kind", "threshold_method",
@@ -1778,7 +1775,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("Map Quantification", ("correlation", "manders_thresholds")),
         ("Counterfactuals", (
-            "counterfactuals", "counterfactual_crops", "counterfactual_epochs",
+            "counterfactual_crops", "counterfactual_epochs",
             "counterfactual_condition", "counterfactual_target",
             "counterfactual_generator", "counterfactual_strength",
             "counterfactual_structure_weight", "counterfactual_checkpoint",
@@ -1818,8 +1815,8 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "report_tile_size", "report_tile_seed", "report_tile_channels",
             "report_max_conditions_per_row", "well_qc", "well_qc_mad",
             "well_qc_measures", "object_qc", "object_qc_mad",
-            "object_qc_measures", "qc_group", "outlier_points",
-            "outlier_points_method", "representative_crops",
+            "object_qc_measures", "qc_group",
+            "outlier_points_method",
             "representative_crops_n",
         )),
         ("Plots & Diagnostics", (
@@ -1827,7 +1824,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
     ),
     "invasion": (
-        ("Assay Inputs", ("src", "parasite_table", "compartment")),
+        ("Assay Inputs", ("src", "compartment")),
         ("Channels & Intensity", (
             "outside_channel", "total_channel", "intensity_statistic",
             "background_correction", "min_total_intensity",
@@ -1852,7 +1849,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     "cellpose_masks": (
         ("Input & Channels", ("src", "channels")),
         ("Model", ("model_name", "custom_model", "diameter")),
-        ("Image Preprocessing", ("grayscale", "invert", "normalize", "percentiles")),
+        ("Image Preprocessing", ("invert", "normalize", "percentiles")),
         ("Detection Thresholds", (
             "CP_prob", "flow_threshold", "rescale", "resample", "fill_in",
         )),
@@ -1865,7 +1862,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     "cellpose_all": (
         ("Input & Channels", ("src", "channels")),
         ("Model", ("diameter",)),
-        ("Image Preprocessing", ("grayscale", "invert", "normalize", "percentiles")),
+        ("Image Preprocessing", ("invert", "normalize", "percentiles")),
         ("Detection Thresholds", ("CP_prob", "flow_threshold")),
         ("Image Geometry", ("resize", "target_height", "target_width")),
         ("Background & Denoising", (
@@ -1901,7 +1898,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Background & Denoising", (
             "remove_background", "background", "Signal_to_noise",
         )),
-        ("Output & Runtime", ("save", "batch_size", "verbose")),
+        ("Output & Runtime", ("save",)),
     ),
     "map_barcodes": (
         ("Sequencing Input", ("src", "sequencer", "mode", "single_direction")),
@@ -1994,8 +1991,8 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     ),
     "replication": (
         ('Replication Method', ('replication_method',)),
-        ("Assay Inputs", ("src", "parasite_table", "compartment")),
-        ('Size Proxy (Legacy)', ('tables', 'min_area_bin', 'max_area', 'max_bins',
+        ("Assay Inputs", ("src", "compartment")),
+        ('Size Proxy (Legacy)', ('tables', 'min_area_bin', 'max_bins',
                                  'um_per_px', 'pathogen_limit', 'nuclei_limit',
                                  'group_by_class', 'class_column')),
         ("Vacuole Assignment", (
@@ -2028,8 +2025,8 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Panel QC", (
             "report", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc",
             "object_qc_mad", "object_qc_measures", "qc_group",
-            "outlier_points", "outlier_points_method",
-            "representative_crops", "representative_crops_n",
+            "outlier_points_method",
+            "representative_crops_n",
         )),
         ("Assay Output", ("cmap", "save")),
         ("Runtime & Reliability", ("verbose",)),
@@ -2919,7 +2916,7 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
 
             "Runtime & Reliability": [
                 "random_seed", "n_jobs", "ram_guard", "pin_memory", "preload_threads", "verbose",
-                "strict_errors", "max_failure_rate"],
+                "strict_errors"],
 
             "GPU Memory α": [
                 "gpu_memory_fraction", "gpu_memory_margin_gb",
@@ -5362,6 +5359,12 @@ _UNIT_INTERVAL_PHRASES = (
 #: from the GUI at all.
 AUTO_OR_NUMBER_SETTINGS = ("alpha",)
 
+#: Settings that take one of a few words or a value typed by hand, in one
+#: control: the drop-down lists the words and its text can be edited.
+WORD_OR_VALUE_SETTINGS = frozenset({
+    "fraction_threshold", "intercept", "outlier_points_method",
+})
+
 POSITIVE_INTEGER_SETTINGS = frozenset({"guide_permutations"})
 
 #: What the minimum of such a spin box means, and what it shows.
@@ -5393,6 +5396,15 @@ def _set_auto_or_number(box, value) -> None:
 def _read_auto_or_number(box):
     """"auto" when the box is at its minimum, otherwise the float."""
     return AUTO_TEXT if box.value() <= box.minimum() else float(box.value())
+
+
+def _typed_word_or_value(text: str) -> Any:
+    """The value of text typed into a :data:`WORD_OR_VALUE_SETTINGS` control."""
+    text = str(text or "").strip()
+    try:
+        return float(text)
+    except ValueError:
+        return None if text.lower() in ("", "none") else text
 
 
 def _permits_float(key: str) -> bool:
@@ -12600,6 +12612,10 @@ class SettingsWidgets:
             w.setMinimumContentsLength(12)
             for shown, stored in plan["items"]:
                 w.addItem(shown, userData=stored)
+            if plan.get("editable"):
+                w.setEditable(True)
+                w.setInsertPolicy(QComboBox.NoInsert)
+                w.setProperty("wordOrValue", True)
             for i in range(w.count()):
                 if w.itemData(i) == value or w.itemText(i) == str(value):
                     w.setCurrentIndex(i)
@@ -12818,7 +12834,8 @@ class SettingsWidgets:
             if key == "image_source":
                 default = _image_source_the_panel_offers(default)
             return "plain", {"control": "combo", "items": items,
-                             "value": default}
+                             "value": default,
+                             "editable": key in WORD_OR_VALUE_SETTINGS}
         if kind == "entry":
             if key == NUMBER_OF_ORGANELLES:
                 return "plain", {"control": "text", "value": actual_default}
@@ -14835,6 +14852,10 @@ class SettingsWidgets:
             idx = w.currentIndex()
             if idx >= 0 and w.itemText(idx) == w.currentText():
                 return w.itemData(idx)
+            if w.property("wordOrValue"):
+                listed = w.findText(w.currentText().strip())
+                return (w.itemData(listed) if listed >= 0
+                        else _typed_word_or_value(w.currentText()))
             return w.currentText()
         if isinstance(
             w,

@@ -1616,6 +1616,41 @@ def _split_override(item: str) -> Tuple[str, str]:
     return key, value
 
 
+def _under_merged_names(settings: Mapping[str, Any],
+                        overrides: Sequence[str]) -> List[str]:
+    """``--set`` items with each merged setting under the name that stays.
+
+    An item that names a setting :func:`spacr.settings._fold_merged_settings`
+    reads is mapped on the settings of the run, so ``--set old=value`` does
+    what the old name did. The other items come back as they are.
+
+    :param settings: the settings the overrides are applied to; not changed.
+    :param overrides: the ``key=value`` strings.
+    :returns: the items to apply.
+    """
+    from .settings import _fold_merged_settings, _merged_setting_names
+
+    merged = _merged_setting_names()
+    named = dict(_split_override(item) for item in overrides)
+    old = [key for key in named if key in merged and key not in settings]
+    if not old:
+        return list(overrides)
+    unset = {name for key in old if merged[key][1] for name in merged[key][0]} - set(named)
+    after = {key: value for key, value in settings.items() if key not in unset}
+    after.update((key, coerce_value(key, text, None, {})) for key, text in named.items())
+    try:
+        _fold_merged_settings(after)
+    except (ValueError, NotImplementedError) as exc:
+        raise SettingsError(str(exc)) from exc
+    kept = [item for item in overrides if _split_override(item)[0] not in old]
+    for name in sorted({name for key in old for name in merged[key][0]}):
+        if name in after:
+            LOG.info("--set %s is applied as %s=%r, the name of this setting now.",
+                     ", ".join(old), name, after[name])
+            kept.append(f"{name}={after[name]}")
+    return kept
+
+
 def apply_overrides(settings: Dict[str, Any], overrides: Sequence[str],
                     module: Optional[Module] = None) -> Dict[str, Any]:
     """Apply ``--set key=value`` overrides on top of a settings dict.
@@ -1659,6 +1694,7 @@ def apply_overrides(settings: Dict[str, Any], overrides: Sequence[str],
     working = deepcopy(settings) if metadata is not None else settings
     changed = set()
     known = set(working) | set(expected_types)
+    overrides = _under_merged_names(working, overrides)
     for item in overrides:
         key, text = _split_override(item)
         if key == "model_metadata" or key.startswith("model_metadata."):
@@ -1743,7 +1779,8 @@ def _under_todays_names(settings: Dict[str, Any],
         moved, in which case nothing is logged. None logs, as before.
     :returns: the same mapping, for chaining.
     """
-    from .settings import (_fold_gradient_accumulation, _fold_object_bounds,
+    from .settings import (_fold_gradient_accumulation, _fold_merged_settings,
+                           _fold_object_bounds,
                            _fold_overview_original_on_open,
                            _fold_renamed_settings, _fold_toxoplasma)
     from .validate import _check_retired_keys
@@ -1776,7 +1813,8 @@ def _under_todays_names(settings: Dict[str, Any],
             _check_retired_keys(settings)}
     try:
         _fold_renamed_settings(settings)
-    except ValueError as exc:
+        _fold_merged_settings(settings)
+    except (ValueError, NotImplementedError) as exc:
         raise SettingsError(str(exc)) from exc
     _fold_toxoplasma(settings)
     _fold_gradient_accumulation(settings)

@@ -37,7 +37,7 @@ SETTING_HELPERS = [
     ("get_check_cellpose_models_default_settings", {"batch_size", "CP_prob"}),
     ("get_identify_masks_finetune_default_settings", {"src", "model_name"}),
     ("set_default_generate_barecode_mapping", {"src", "regex"}),
-    ("get_analyze_plaque_settings", {"src", "background"}),
+    ("get_analyze_plaque_settings", {"src", "flow_threshold"}),
 ]
 
 

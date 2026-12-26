@@ -109,7 +109,7 @@ def _umap_settings(src, **over):
         "black_background": False, "remove_image_canvas": False,
         "figuresize": 6, "dot_size": 10, "img_zoom": 0.5, "image_nr": 4,
         "save_figure": False, "analyze_clusters": False,
-        "resnet_features": False, "color_by": None,
+        "color_by": None,
         "verbose": False, "n_jobs": 1, "visualize": "cell",
         "min_cells_per_well": None,
     }

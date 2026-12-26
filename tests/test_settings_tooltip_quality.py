@@ -117,22 +117,6 @@ DEFAULT_VARIANT_EXPECTATIONS = {
         "Plaque Assay defaults to model scale at 0; the shared tooltip "
         "separately names mask-finetune's 30 and check_cellpose_models' 40.",
     ),
-    ("analyze_plaques", "background"): DefaultVariant(
-        "100", "200", ACCURATE_SHARED,
-        "The tooltip explicitly names 200 for plaque analysis.",
-    ),
-    ("analyze_plaques", "resize"): DefaultVariant(
-        "False", "True", ACCURATE_SHARED,
-        "The tooltip explicitly names the plaque-analysis resize override.",
-    ),
-    ("analyze_plaques", "target_height"): DefaultVariant(
-        "None", "1120", ACCURATE_SHARED,
-        "The tooltip explicitly names the plaque-analysis height.",
-    ),
-    ("analyze_plaques", "target_width"): DefaultVariant(
-        "None", "1120", ACCURATE_SHARED,
-        "The tooltip explicitly names the plaque-analysis width.",
-    ),
     ("classify_merged", "cmap"): DefaultVariant(
         "'inferno'", "'viridis'", ACCURATE_SHARED,
         "The classifier carries a plotting-specific viridis override.",
@@ -156,18 +140,6 @@ DEFAULT_VARIANT_EXPECTATIONS = {
     ("classify_merged", "plot"): DefaultVariant(
         "False", "True", REPAIRED_TOOLTIP,
         "The classifier produces diagnostics on its initial run.",
-    ),
-    ("analyze_plaques", "channels"): DefaultVariant(
-        "[0,1,2,3]", "[0, 0]", ACCURATE_SHARED,
-        "The shared tooltip describes spaCR's list of kept channels, whose "
-        "LENGTH fixes where masks land, and it is accurate for every module "
-        "that uses that list. The Plaque assay does not: it passes the "
-        "value straight to Cellpose, where the pair is cytoplasm channel "
-        "then nucleus channel and [0,0] means one grayscale image with no "
-        "nucleus channel. Same key, a different library's convention, and "
-        "saying so in the shared prose is a change to a translated string "
-        "-- deferred to the next catalog rebuild rather than shipped as "
-        "nine locales of English.",
     ),
     ("external_masks", "channels"): DefaultVariant(
         "[0,1,2,3]", "[]", REPAIRED_TOOLTIP,
@@ -249,10 +221,6 @@ DEFAULT_VARIANT_EXPECTATIONS = {
     # is the drift this entry recorded. `analysis_excluded_wells` states
     # Regression's own default and claims no other, so there is nothing left
     # to record: the variant is gone because the confusion behind it is.
-    ("regression", "fraction_threshold"): DefaultVariant(
-        "None", "0.02", REPAIRED_TOOLTIP,
-        "Regression uses a reproducible fixed fraction cutoff initially.",
-    ),
     ("regression", "guide_nuisance_columns"): DefaultVariant(
         "[]", "['rowID', 'columnID']", REPAIRED_TOOLTIP,
         "Regression removes row and column position before permutation.",
@@ -367,9 +335,6 @@ REPAIRED_TOOLTIP_FACTS = {
     # `analysis_excluded_wells` still carries the same sentence about
     # deriving from filter_value, it simply no longer has a "Default None."
     # from the other meaning to contradict.
-    ("regression", "fraction_threshold"): (
-        "Regression starts at the reproducible fixed cutoff 0.02",
-    ),
     ("regression", "guide_nuisance_columns"): (
         "Regression starts with ['rowID', 'columnID']",
         "before the within-plate permutation",
@@ -1673,7 +1638,7 @@ if app_key == "mask":
     for app, key in corrected_1252:
         assert resolve_default_settings(app)[key] == corrected_defaults[key]
     recognized_arrivals |= corrected_1252
-    assert comparisons - len(recognized_arrivals) == 1005
+    assert comparisons - len(recognized_arrivals) == 975  # 1005 before item 1273 merged and retired settings
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
     assert census_508['comparisons_before'] == 716
@@ -1721,7 +1686,8 @@ if app_key == "mask":
     # claim each per app that declares them (report in both apps).
     # - 1: item 987 removed keep_npz, one Mask claim of the census.
     # + 1: item 987b's mask_inference_precision / mask_eval_batch_size, one Mask claim.
-    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46
+    # - 30: item 1273 merged or retired settings (max_failure_rate, the Plaque Cellpose keys, ...).
+    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46 - 30
             + len(item_541) + len(item_548) + len(item_550)
             + len(item_535) + len(item_547) + len(item_536)
             + len(item_571) + len(item_538) + len(item_540)
@@ -1745,7 +1711,9 @@ if app_key == "mask":
     assert census['comparisons_after'] == census_508['comparisons_before']
     assert census['removed_pairs'] == []
     assert len(census['added_pairs']) == 43
-    assert {tuple(pair) for pair in census['added_pairs']} <= compared_pairs
+    # Item 1273 folded Replication's max_area into max_parasite_area.
+    assert ({tuple(pair) for pair in census['added_pairs']} - compared_pairs
+            == {("replication", "max_area")})
     assert ("regression", "Toxoplasma") not in compared_pairs
     for key in ("plaque_mode", "figure_detector", "figure_imgsz",
                 "figure_confidence", "figure_read_text",
@@ -1797,7 +1765,9 @@ if app_key == "mask":
     # 45 -> 46 on 2026-11-23, item 0aj: Measure's save_png now defaults to
     # False (crops stream from fov.ome.zarr) while External Masks keeps True
     # for its indexed-crop contract; the tooltip names that exception.
-    assert len(variants) == 46
+    # 46 -> 40, item 1273: Plaque lost five settings it did not read, and
+    # fraction_threshold documents the default Regression has.
+    assert len(variants) == 40
     assert variants == expected
     assert {
         classification: sum(
@@ -1813,14 +1783,14 @@ if app_key == "mask":
         # removed the setting and the neighbour both.
         # Plaque's explicit model-scale default adds one named exception.
         # 25 -> 26 on 2026-11-23, item 0aj: External Masks' save_png True.
-        ACCURATE_SHARED: 26,
+        ACCURATE_SHARED: 21,
         # 23 -> 22 on 2026-09-09, and it is the same one variant: the
         # `control_wells` split (357-Q6) took its repaired-tooltip entry
         # with it, because the tooltip it repaired documented two meanings
         # at once and there is now one tooltip per meaning.
         # 22 -> 21 on 2026-09-26, item 588: ("analyze_plaques", "fill_in")
         # went with its variant; see the 47 -> 46 note above.
-        REPAIRED_TOOLTIP: 20,
+        REPAIRED_TOOLTIP: 19,
         CONFIG_DEFECT: 0,
     }
     assert all(
@@ -1857,7 +1827,7 @@ def test_repaired_tooltips_state_each_module_value_and_behavior():
     # that moved only one of them would be a change nobody had understood.
     # 22 -> 21 on 2026-09-26, item 588: ("analyze_plaques", "fill_in"),
     # the same one entry as the variant count and the class count above.
-    assert len(REPAIRED_TOOLTIP_FACTS) == 20
+    assert len(REPAIRED_TOOLTIP_FACTS) == 19
     assert set(REPAIRED_TOOLTIP_FACTS) == repaired
 
     defaults_by_app = {}
@@ -1923,7 +1893,8 @@ def test_inapplicable_real_defaults_always_explain_which_setting_gated_them():
     # and External Masks, and every reason names both.
     # 132 -> 135 on 2026-12-13, item 1179: illumination_min_objects is gated
     # with the other nuclear-median settings in the same three modules.
-    assert len(witnessed) == 135
+    # 136 (item 1273): the two hit cuts of the parametric fits joined, intercept_value left.
+    assert len(witnessed) == 136
     # 35 -> 34 with it: `load_path_regex` was witnessed in exactly one app,
     # so the pair count and the distinct-key count fall by one together.
     # 34 -> 35 with it: bleach_correction is one new distinct key.
@@ -1932,7 +1903,8 @@ def test_inapplicable_real_defaults_always_explain_which_setting_gated_them():
     # 49 -> 57 with them: eight new distinct keys, one app.
     # 57 -> 72 with item 933: fifteen new distinct keys.
     # 72 -> 73 with item 1179: one new distinct key.
-    assert len({key for _app, key in witnessed}) == 73
+    # 73 -> 74 with item 1273: two new distinct keys, one gone.
+    assert len({key for _app, key in witnessed}) == 74
     assert not failures
 
 

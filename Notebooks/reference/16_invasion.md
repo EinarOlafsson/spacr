@@ -43,11 +43,10 @@ This linked reference contains the full generated setting descriptions. Return t
 
 
 <details>
-<summary>Assay Inputs (2 settings)</summary>
+<summary>Assay Inputs (1 settings)</summary>
 
 #### Assay Inputs
 
-- **`parasite_table`** *(optional)* — (str) - Table in measurements/measurements.db holding one row per segmented parasite. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Change it only if measure_crop wrote the parasite objects under a non-standard name. Default 'pathogen'. Default: `'pathogen'`.
 - **`compartment`** *(optional)* — (str) - Prefix used by per-object measurement columns, so 'pathogen' selects pathogen_area and pathogen_channel_1_percentile_95. It must match the object type contained in the table; otherwise the run stops and reports the unresolved area and intensity columns. Default 'pathogen'. Default: `'pathogen'`.
 
 </details>
@@ -98,7 +97,7 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Object Filtering
 
 - **`min_parasite_area`** *(optional)* — (int or float) - Smallest object area in pixels retained as a parasite. Smaller objects are treated as debris because their outside-stain statistic is estimated from too few pixels for stable thresholding. Increase it when pathogen masks are over-segmented into small fragments. Default 0, which applies no area filter. Default: `0`.
-- **`max_parasite_area`** *(optional)* — (float or None) - Largest object area in pixels kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. None keeps everything. Default None. Default: `None`.
+- **`max_parasite_area`** *(optional)* — (float or None) - Largest object area kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. In pixels; the size proxy of Replication compares it after um_per_px scaling, so there it is in square micrometres when a scale is set. None keeps everything. Default None. Default: `None`.
 
 </details>
 
@@ -135,6 +134,15 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Runtime & Reliability
 
 - **`verbose`** *(optional)* — (bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled. Default: `False`.
+
+</details>
+
+<details>
+<summary>Additional settings (1 settings)</summary>
+
+#### Additional settings
+
+- **`parasite_table`** *(optional)* — (str or None) - Table in measurements/measurements.db holding one row per segmented parasite, when it is not named after compartment. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Set it only if measure_crop wrote the parasite objects under a non-standard name. Default None, the table that compartment names. Default: `None`.
 
 </details>
 

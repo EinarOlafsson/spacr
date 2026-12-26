@@ -321,9 +321,9 @@ def test_identify_masks_finetune_loads_the_right_model_and_feeds_it_the_right_pi
         assert {k: v.tolist() for k, v in _masks(src / "masks").items()} == {
             "img_0.tif": _blob(16).tolist(), "img_1.tif": _blob(16).tolist()}
 
-    with subtests.test(msg="grayscale-notice-and-verbose-renders"):
+    with subtests.test(msg="verbose-renders"):
         _, _, out = run("gray", grayscale=True, verbose=True)
-        assert GRAYSCALE_NOTICE in out
+        assert GRAYSCALE_NOTICE not in out, "the setting is retired (item 1273)"
         assert ("Cellpose settings: Model: cpsam, channels: [0, 1, 2], "
                 "normalisation: percentiles [2, 98], diameter:30, "
                 "flow_threshold:0.4, cellprob_threshold:0.0") in out

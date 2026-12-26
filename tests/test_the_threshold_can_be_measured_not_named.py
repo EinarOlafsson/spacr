@@ -33,15 +33,16 @@ def _settings(**over):
 
 def test_it_is_off_until_the_user_asks():
     """It changes which gRNAs survive, so nothing should turn it on quietly."""
-    assert _settings()["calibrate_fraction_threshold"] is False
-    assert expected_types["calibrate_fraction_threshold"] is bool
+    assert _settings()["fraction_threshold"] == 0.02
+    assert ml._fraction_threshold_choice(0.02) == (False, 0.02)
+    assert str in expected_types["fraction_threshold"]
 
 
 def test_the_control_says_what_it_needs():
-    text = tooltips["calibrate_fraction_threshold"]
+    text = tooltips["fraction_threshold"]
     assert "control" in text
     assert "circular" in text, "the reason the wells must be NAMED is the point"
-    assert any("calibrate_fraction_threshold" in keys
+    assert any("fraction_threshold" in keys
                for keys in categories.values())
 
 
@@ -200,7 +201,7 @@ def test_the_real_sweep_reaches_the_run(monkeypatch, capsys):
     THIS IS THE CLAIM THE STAND-INS COULD NOT MAKE. Both tests above supplied
     a result dict of their own shape, so the reader and the sweep were free
     to disagree about the key holding the answer -- and they did. Every
-    screen that ticked `calibrate_fraction_threshold` was told the sweep
+    screen that asked for 'calibrate' was told the sweep
     preferred no cut-off, whatever it had measured, and quietly went on using
     the threshold from the settings.
 

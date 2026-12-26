@@ -191,7 +191,7 @@ def test_the_attribution_settings_arrive_and_the_host_never_had_them(
             "normalize_input", "object_type"} <= only_here
     # 564 (2026-09-28, alpha) put its three counterfactual settings here too.
     # 574 (93999a609, alpha) added its per-condition target.
-    assert {"counterfactuals", "counterfactual_crops",
+    assert {"counterfactual_crops",
             "counterfactual_epochs", "counterfactual_condition",
             "counterfactual_target", "counterfactual_generator"} <= only_here
     # 564 (2026-10-03, alpha): counterfactual_target, the chosen target.
@@ -230,7 +230,7 @@ def test_the_attribution_settings_arrive_and_the_host_never_had_them(
         assert sha256(help_text[key].encode()).hexdigest() == help_sha256
         assert key in categories["Activation Maps"]
         assert key in ALPHA_FEATURES[564]["settings"]
-    assert len(only_here - published.keys()) == 25
+    assert len(only_here - published.keys()) == 24
     assert page._btn_run is not None, "the page cannot run anything"
 
 

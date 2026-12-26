@@ -406,6 +406,22 @@ _UNIT_INTERVAL_SETTINGS = {
 }
 
 
+def _note_the_unread_hit_cut(settings):
+    """Say so when a test that cuts at ``fdr_alpha`` was given another hit cut.
+
+    ``p_threshold_alpha`` and ``p_threshold_kind`` cut the hits of the
+    parametric fits. The permutation test and the drug screen call hits on the
+    corrected P value at ``fdr_alpha``.
+    """
+    level = float(settings.get('fdr_alpha', 0.05))
+    cut = settings.get('p_threshold_alpha')
+    kind = str(settings.get('p_threshold_kind') or 'adjusted').strip().lower()
+    if (cut is not None and float(cut) != level) or kind == 'raw':
+        print(f"Hits are called at fdr_alpha={level:g}. p_threshold_alpha={cut} and "
+              f"p_threshold_kind={kind!r} cut the hits of the parametric fits only and are "
+              f"not read here.")
+
+
 def _reject_impossible_probabilities(settings):
     """Validate probability thresholds before the run writes output.
 
@@ -595,6 +611,31 @@ def _calibration_inputs(settings):
         "guide_column": str(settings.get('count_grna_column') or 'grna'),
         "count_column": str(settings.get('count_value_column') or 'count'),
     }
+
+
+def _fraction_threshold_choice(value):
+    """The ``fraction_threshold`` setting as ``(calibrate, threshold)``.
+
+    :param value: a number; None or blank for the sweep on the counts;
+        'calibrate' to measure it on the control wells, with the default 0.02
+        for a screen that cannot be calibrated; 'calibrate:0.005' or
+        'calibrate:none' to name another fallback.
+    :returns: whether to calibrate, and the number to use otherwise (None for
+        the sweep).
+    :raises ValueError: for any other text.
+    """
+    text = str('' if value is None else value).strip().lower()
+    calibrate = text == 'calibrate' or text.startswith('calibrate:')
+    if calibrate:
+        text = text.partition(':')[2].strip() or '0.02'
+    if text in ('', 'none'):
+        return calibrate, None
+    try:
+        return calibrate, float(text)
+    except ValueError:
+        raise ValueError(
+            f"fraction_threshold={value!r} is not a number between 0 and 1, "
+            f"'calibrate', or None for the sweep.") from None
 
 
 def _calibrated_fraction_threshold(settings):
@@ -1133,6 +1174,20 @@ def _level_term(level):
 #:            the term is suppressed, which pins the intercept at exactly
 #:            that value rather than estimating one near it.
 INTERCEPT_MODES = ("fitted", "zero", "control", "value")
+
+
+def _intercept_arguments(value):
+    """The ``intercept`` setting as the two arguments of :func:`regression`.
+
+    :param value: 'fitted', 'zero', 'control', or the number the intercept is
+        pinned at.
+    :returns: ``{'intercept': mode, 'intercept_value': number}``.
+    """
+    text = str('fitted' if value in (None, '') else value).strip()
+    try:
+        return {'intercept': 'value', 'intercept_value': float(text)}
+    except ValueError:
+        return {'intercept': text, 'intercept_value': 0.0}
 
 
 def centre_on_controls(df, dependent_variable, nc):
@@ -7592,6 +7647,7 @@ def _perform_drug_screen_regression(settings):
     wells, excluded = _drug_screen_wells(settings)
     unit = str(settings['concentration_unit']).strip()
     alpha = float(settings.get('fdr_alpha', 0.05))
+    _note_the_unread_hit_cut(settings)
     base, where = resolve_regression_src(
         settings.get('src'), os.path.dirname(os.path.abspath(str(settings['drug_data']))))
     if where != 'automatic':
@@ -8257,18 +8313,9 @@ def _perform_regression(settings):
     count_source = os.path.dirname(settings['count_data'][0])
     volcano_path = os.path.join(res_folder, 'volcano_plot.pdf')
 
-    if isinstance(settings['filter_value'], list):
-        filter_value = list(settings['filter_value'])
-    else:
-        filter_value = []
-    try:
-        from .well_spec import control_block_wells
+    from .well_spec import _regression_filtered_wells
 
-        for well in control_block_wells(settings):
-            if well not in filter_value:
-                filter_value.append(well)
-    except Exception:                                        # noqa: BLE001
-        LOG.debug("could not resolve the control blocks", exc_info=True)
+    filter_value = _regression_filtered_wells(settings)
     filter_column = settings['filter_column']
 
     score_data_df = clean_controls(score_data_df, settings['filter_value'], filter_column)
@@ -8329,7 +8376,9 @@ def _perform_regression(settings):
         print(f"Dependent variable after process_scores: {len(dependent_df)}")
         display(dependent_df)
     
-    if settings.get('calibrate_fraction_threshold'):
+    calibrate, settings['fraction_threshold'] = _fraction_threshold_choice(
+        settings['fraction_threshold'])
+    if calibrate:
         measured = _calibrated_fraction_threshold(settings)
         if measured is not None:
             settings['fraction_threshold'] = measured
@@ -8503,6 +8552,7 @@ def _perform_regression(settings):
         _stage(settings, "permuting the guides")
         output = _run_guide_permutation_analysis(
             merged_df, dependent_variable, res_folder, settings)
+        _note_the_unread_hit_cut(settings)
         _stage(settings, "the permutation has returned")
         if settings.get('verbose'):
             print(
@@ -8565,8 +8615,7 @@ def _perform_regression(settings):
         rra_permutations=settings.get('rra_permutations', 10000),
         qc=bool(settings.get('regression_qc', True)),
         legacy_volcano=bool(settings.get('legacy_volcano', False)),
-        intercept=str(settings.get('intercept') or 'fitted'),
-        intercept_value=float(settings.get('intercept_value') or 0.0),
+        **_intercept_arguments(settings.get('intercept')),
     )
     regression_type = next(iter(fits.values()))[2]
     fit_designs = {one: dict(one_coef.attrs.get('fit_design', {}))

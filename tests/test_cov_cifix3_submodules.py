@@ -132,7 +132,7 @@ def test_panel_crops_are_built_per_panel_and_a_failure_is_reported(tmp_path, mon
              "P02": {"group": "condition", "value": "missing_col", "order": ["b_x_p2"]}}
     names = {"P01": "first", "P02": "second"}
     out = sm._panel_crop_grids(df, specs, names, [{}, {}], str(tmp_path),
-                               {"representative_crops": True, "representative_crops_n": 2})
+                               {"representative_crops_n": 2})
     assert list(out) == ["P01"]
     assert len(calls) == 2
     assert os.path.isfile(os.path.join(calls[0] and str(tmp_path), calls[0], "data.csv"))

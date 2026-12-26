@@ -223,7 +223,7 @@ def test_the_classifier_layouts_split_evaluation_and_curate_every_setting(
             if app_key == "classify_merged":
                 assert {"cmap", "heatmap_feature", "grouping", "min_max"} <= results
             knobs = {"random_seed", "n_jobs", "pin_memory", "verbose",
-                     "strict_errors", "max_failure_rate"}
+                     "strict_errors"}
             assert knobs <= set(ordered["Runtime & Reliability"])
             assert not knobs & set(ordered.get("Additional Settings", ()))
             seen = [key for keys in ordered.values() for key in keys]

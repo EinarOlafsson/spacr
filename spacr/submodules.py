@@ -655,7 +655,7 @@ def test_cellpose_model(settings):
 
     :param settings: dict of test settings; see
         ``get_default_test_cellpose_model_settings`` for keys including
-        ``src``, ``model_path``, ``batch_size``, ``FT``, ``CP_probability``,
+        ``src``, ``model_path``, ``batch_size``, ``flow_threshold``, ``CP_prob``,
         and ``save``.
     :returns: None. Writes ``test_results.csv`` in ``<src>/results`` when ``save`` is set.
     """
@@ -773,8 +773,8 @@ def test_cellpose_model(settings):
         masks_pred, flows, _ = model.eval(x=list(images),
                                           normalize=False,
                                           diameter=30,
-                                          flow_threshold=settings['FT'],
-                                          cellprob_threshold=settings['CP_probability'],
+                                          flow_threshold=settings['flow_threshold'],
+                                          cellprob_threshold=settings['CP_prob'],
                                           rescale=None,
                                           resample=True,
                                           anisotropy=None,
@@ -875,7 +875,7 @@ def apply_cellpose_model(settings):
 
     :param settings: dict of inference settings; see
         ``get_default_apply_cellpose_model_settings`` for keys including
-        ``src``, ``model_path``, ``batch_size``, ``FT``, ``CP_probability``,
+        ``src``, ``model_path``, ``batch_size``, ``flow_threshold``, ``CP_prob``,
         ``circularize`` and ``save``.
     :returns: None. Writes result CSVs under ``<src>/results``.
     """
@@ -970,12 +970,12 @@ def apply_cellpose_model(settings):
         
         X = list(images)
         
-        print(settings['CP_probability'])
+        print(settings['CP_prob'])
         masks_pred, flows, _ = model.eval(x=list(images),
                                           normalize=False,
                                           diameter=30,
-                                          flow_threshold=settings['FT'],
-                                          cellprob_threshold=settings['CP_probability'],
+                                          flow_threshold=settings['flow_threshold'],
+                                          cellprob_threshold=settings['CP_prob'],
                                           rescale=None,
                                           resample=True,
                                           anisotropy=None,
@@ -1599,10 +1599,9 @@ def _well_density_columns_needed(settings):
 
 
 def _outlier_points_method(settings):
-    """The outlier-point method of the panels: None when outlier_points is off."""
-    if not settings.get('outlier_points'):
-        return None
-    return settings.get('outlier_points_method') or 'mad'
+    """The outlier-point method of the panels, or None for 'none'."""
+    method = str(settings.get('outlier_points_method', 'none') or 'mad')
+    return None if method.strip().lower() == 'none' else method
 
 
 def _qc_group_column(df, settings):
@@ -1945,9 +1944,9 @@ def _recruitment_tile_config(df, settings, channels=None):
 
 
 def _panel_crop_grids(df, specs, names, panels, panels_dir, settings):
-    """Representative crops next to every user panel (``representative_crops``)."""
+    """Representative crops next to every user panel (``representative_crops_n``)."""
     from .assay_report import build_tiles, panel_folder_name
-    if not settings.get('representative_crops'):
+    if not int(settings.get('representative_crops_n') or 0):
         return {}
     cfg = _recruitment_tile_config(df, settings)
     if cfg is None:
@@ -2050,7 +2049,8 @@ def _recruitment_report_impl(df_unfiltered, df, settings, results_dir, filter_lo
         intro=intro, name='recruitment_report', layout=settings.get('report_layout') or 'compact',
         db_path=os.path.join(settings['src'], 'measurements', 'measurements.db'),
         well_qc=well_qc,
-        crops=dict(n=int(settings['representative_crops_n'])) if settings.get('representative_crops') else None,
+        crops=(dict(n=int(settings['representative_crops_n']))
+               if int(settings.get('representative_crops_n') or 0) else None),
         parts=parts, x_axis_style=settings.get('x_axis_style') or 'auto',
         factor_order=settings.get('factor_order'),
         bracket_pairs=settings.get('bracket_pairs') or 'one_factor',
@@ -2478,7 +2478,8 @@ def _replication_report_impl(settings, unfiltered, filtered, group_column, bin_c
         title=f"spaCR replication report: {os.path.basename(os.path.normpath(src))}", intro=intro,
         name='replication_report', layout=settings.get('report_layout') or 'compact',
         db_path=os.path.join(src, 'measurements', 'measurements.db'), well_qc=well_qc,
-        crops=dict(n=int(settings.get('representative_crops_n', 5))) if settings.get('representative_crops') else None,
+        crops=(dict(n=int(settings['representative_crops_n']))
+               if int(settings.get('representative_crops_n') or 0) else None),
         parts=parts, x_axis_style=settings.get('x_axis_style') or 'auto',
         factor_order=settings.get('factor_order'), bracket_pairs=settings.get('bracket_pairs') or 'one_factor',
         filter_steps=_report_filter_steps(filter_log, frames['unfiltered'], group), extra_specs=extra,
@@ -3349,6 +3350,9 @@ def analyze_plaques(settings):
 
     settings = get_analyze_plaque_settings(settings)
     save_settings(settings, name='analyze_plaques', show=True)
+    if not settings.get('save', True):
+        print("save=False is read by colony counting only; the plaque tables, labels and "
+              "overlays are written.")
 
     if str(settings.get('plaque_mode', 'plaque')) == 'figure':
         return _analyze_plaque_figures(settings, model_path)
@@ -4875,7 +4879,7 @@ def _set_analyze_replication_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     settings.setdefault('src', 'path')
-    settings.setdefault('parasite_table', 'pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment', 'pathogen')
     settings.setdefault('vacuole_key', 'auto')
     settings.setdefault('vacuole_link_distance', None)
@@ -5597,6 +5601,9 @@ def analyze_replication(settings):
         :func:`analyze_endodyogeny` — the size-proxy version, for fused
         rosettes that cannot be resolved into single parasites.
     """
+    from .settings import _fold_merged_settings
+
+    settings = _fold_merged_settings(settings)
     method = settings.get('replication_method', 'direct_count')
     if method == 'deep_learning_coming_soon':
         raise NotImplementedError(
@@ -5612,9 +5619,10 @@ def analyze_replication(settings):
         from . import settings as _settings_module
         _proxy_defaults = {k: v for k, v in _settings_module.set_analyze_replication_defaults({}).items()
                            if k in ('well_qc', 'well_qc_mad', 'well_qc_measures', 'object_qc',
-                                    'object_qc_mad', 'object_qc_measures', 'outlier_points',
-                                    'outlier_points_method')}
+                                    'object_qc_mad', 'object_qc_measures', 'outlier_points_method')}
         settings = dict(_proxy_defaults, **settings)
+        limit = settings.get('max_parasite_area')
+        settings['max_area'] = _settings_module._NO_AREA_LIMIT if limit in (None, '') else limit
         output = analyze_endodyogeny(dict(settings))
         output['replication_method'] = method
         _src = settings['src'][0] if isinstance(settings['src'], list) else settings['src']
@@ -5666,7 +5674,7 @@ def analyze_replication(settings):
         settings['src'] = [settings['src']]
 
     compartment = settings['compartment']
-    parasite_table = settings['parasite_table']
+    parasite_table = settings['parasite_table'] or compartment
     buckets = _replication_bucket_order(settings['max_parasites_per_vacuole'])
 
     parasite_frames, cell_frames = [], []
@@ -5955,7 +5963,7 @@ def _set_analyze_invasion_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     settings.setdefault('src', 'path')
-    settings.setdefault('parasite_table', 'pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment', 'pathogen')
     settings.setdefault('outside_channel', 1)
     settings.setdefault('total_channel', 0)
@@ -7185,7 +7193,7 @@ def analyze_invasion(settings):
         settings['src'] = [settings['src']]
 
     compartment = settings['compartment']
-    parasite_table = settings['parasite_table']
+    parasite_table = settings['parasite_table'] or compartment
     group_column = settings['group_column']
 
     if settings['extracellular_class'] not in ('attached', 'exclude',

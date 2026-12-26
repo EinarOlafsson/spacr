@@ -1244,6 +1244,7 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('pipeline_style', 'v1')
     _set_psf_defaults(settings)
     settings.setdefault('psf_objective', 'auto')
@@ -1507,7 +1508,6 @@ def set_default_settings_preprocess_generate_masks(settings=None):
 
 
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     settings.setdefault('resume', False)
     from .illumination import illumination_settings
     for _key, _value in illumination_settings({}).items():
@@ -1906,6 +1906,7 @@ def set_default_umap_image_settings(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     from .ops_image_umap import OPS_UMAP_DEFAULTS, OPS_UMAP_LAYOUT_DEFAULTS
     if settings.get('umap_source') == 'ops_profiles':
         for key, value in OPS_UMAP_LAYOUT_DEFAULTS.items():
@@ -1976,7 +1977,6 @@ def set_default_umap_image_settings(settings=None):
     settings.setdefault('batch_min_samples', 3)
     settings.setdefault('batch_missing_control', 'error')
     settings.setdefault('analyze_clusters', False)
-    settings.setdefault('resnet_features', False)
     settings.setdefault('verbose',True)
     settings.setdefault('crop_source', 'ome-zarr')
     return settings
@@ -2082,6 +2082,7 @@ def get_measure_crop_settings(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     _set_psf_defaults(settings)
     settings.setdefault('psf_measurement_source', 'original')
     _set_unmix_defaults(settings)
@@ -2324,7 +2325,6 @@ def get_measure_crop_settings(settings=None):
         print(f'Test mode enabled with {test_imgs} images, plotting set to True')
 
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     settings.setdefault('resume', False)
     settings.setdefault('summarize_organelles_by', 'cell')
 
@@ -2352,6 +2352,7 @@ def set_default_classify(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('classifier_family', 'cv')
     settings.setdefault('cross_validation_enabled', False)
     set_default_analyze_screen(settings)
@@ -2369,6 +2370,7 @@ def set_default_analyze_screen(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     from .training_basis import resolve_basis
     if not settings.get('dataset_mode'):
@@ -2483,7 +2485,13 @@ RENAMED_SETTINGS = {
     "complevel": "comp_level",
     "cellpose_model": "ops_sbs_nucleus_model",
     "cross_validation": "cross_validation_enabled",
+    "FT": "flow_threshold",
+    "CP_probability": "CP_prob",
 }
+
+#: Renamed settings whose two names never stood in one file spaCR wrote: both
+#: at once, with different values, is a contradiction and is refused.
+_RENAMES_THAT_REFUSE_BOTH = ("FT", "CP_probability")
 
 #: What each SEMANTIC fold does with an old value, in the words the doctor
 #: uses when an old settings file names it.
@@ -2545,6 +2553,30 @@ SEMANTIC_FOLD_MEANINGS.update({
         f"{'area' if bound.endswith('area') else 'intensity_mean'} row "
         f"for {obj} in object_filters, and 0 means no bound")
     for key, (obj, bound) in RETIRED_OBJECT_BOUNDS.items()
+})
+
+#: On/off switches folded into the value beside them (item 1273):
+#: ``switch -> (the setting that stays, its value for off, its value when the
+#: switch is on and the setting is not named)``. :func:`_fold_merged_settings`
+#: applies them.
+MERGED_SWITCHES = {
+    'outlier_points': ('outlier_points_method', 'none', 'mad'),
+    'counterfactuals': ('counterfactual_crops', 0, 256),
+    'representative_crops': ('representative_crops_n', 0, 5),
+}
+
+SEMANTIC_FOLD_MEANINGS.update({
+    switch: f"false means {name} {off!r}, and true leaves {name} as it is"
+    for switch, (name, off, _on) in MERGED_SWITCHES.items()
+})
+
+SEMANTIC_FOLD_MEANINGS.update({
+    "calibrate_fraction_threshold": (
+        "true means fraction_threshold 'calibrate', and false leaves "
+        "fraction_threshold as it is"),
+    "intercept_value": (
+        "with intercept 'value' it is the number intercept takes now, and with "
+        "any other intercept it was not read"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
@@ -2745,12 +2777,12 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1271
+SETTINGS_SCHEMA_VERSION = 1273
 #: The settings version of item 1253 (rescued cells measured among the cells
 #: around them): the one place to change when the row below is renumbered;
 #: :data:`SETTINGS_SCHEMA_VERSION` is the highest version of all rows.
 RESCUE_CONTEXT_SCHEMA = 1253
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178, 1273})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -2899,6 +2931,14 @@ VALUE_MEANING_CHANGES = {
     979: {'profile_outside_rule': {'background': 'legacy'}},
     1004: {'ops_cross_field_owner_centroid': {'linked': 'linked_970'}},
     1156: {'ops_profile_recipe': {None: 'legacy_median', '': 'legacy_median'}},
+}
+
+#: Per version, ``{key: the value every run used}``: a setting that was stored
+#: and shown but read by nothing before that version. A file stamped below the
+#: version gets the value its run used, whatever it holds (item 1273).
+UNREAD_BEFORE = {
+    1273: {'ig_steps': 50, 'ig_baseline': 'zero',
+           'occlusion_window': 8, 'occlusion_stride': 4},
 }
 
 #: Per version, ``{preset: {key: value}}``: what a named preset gave before
@@ -3363,7 +3403,7 @@ def _keys_changed_between(version, current):
         ``VALUE_MEANING_CHANGES``).
     """
     keys = set()
-    for table in (DEFAULT_CHANGES, VALUE_MEANING_CHANGES):
+    for table in (DEFAULT_CHANGES, VALUE_MEANING_CHANGES, UNREAD_BEFORE):
         for changed, rows in table.items():
             if version < changed <= current:
                 keys.update(rows)
@@ -4257,6 +4297,35 @@ def _fold_older_defaults(settings, version, known=None):
     return applied
 
 
+def _fold_unread_values(settings, version, known=None):
+    """Give an older file the value its run used for a setting nothing read.
+
+    :param settings: the file's settings, edited in place.
+    :param version: the file's schema version; 0 for an unstamped file.
+    :param known: as :func:`_fold_older_defaults`.
+    :returns: ``key -> (value of the file, value the run used)``.
+    """
+    replaced = {}
+    for changed in sorted(UNREAD_BEFORE):
+        if changed <= int(version):
+            continue
+        for key, used in UNREAD_BEFORE[changed].items():
+            if key not in settings or (known is not None and key not in known):
+                continue
+            if settings[key] != used:
+                replaced[key] = (settings[key], used)
+                settings[key] = used
+    if replaced:
+        LOG.warning(
+            "These settings had no effect before settings version %d, so this "
+            "older file is run as it ran: %s. To use the values of the file, "
+            "add %s = %d to it.", max(UNREAD_BEFORE),
+            ", ".join(f"{key}={used!r} instead of {held!r}"
+                      for key, (held, used) in sorted(replaced.items())),
+            SETTINGS_VERSION_KEY, SETTINGS_SCHEMA_VERSION)
+    return replaced
+
+
 def _fold_changed_meanings(settings, version, known=None):
     """Read a value whose meaning changed after ``version`` as its replay value.
 
@@ -4267,6 +4336,7 @@ def _fold_changed_meanings(settings, version, known=None):
     :returns: ``key -> (old value, replay value, version)`` for every value
         replaced (``VALUE_MEANING_CHANGES``).
     """
+    _fold_unread_values(settings, version, known)
     replaced = {}
     for changed in sorted(VALUE_MEANING_CHANGES):
         if changed <= int(version):
@@ -4330,6 +4400,19 @@ def _fold_renamed_settings(settings):
     if not isinstance(settings, dict):
         return settings
     _refuse_two_decoy_seeds(settings)
+    for old in _RENAMES_THAT_REFUSE_BOTH:
+        new = RENAMED_SETTINGS[old]
+        held = [settings.get(name) for name in (old, new)]
+        if any(value in (None, '') for value in held):
+            continue
+        try:
+            held = [float(value) for value in held]
+        except (TypeError, ValueError):
+            held = [str(value) for value in held]
+        if held[0] != held[1]:
+            raise ValueError(
+                f"{new} is {settings[new]} and {old} is {settings[old]}. They are one "
+                f"setting; keep {new} and remove {old}.")
     moves = []
     for old in list(settings):
         if not isinstance(old, str):
@@ -4552,12 +4635,204 @@ def _fold_overview_original_on_open(settings):
     return settings
 
 
+def _fold_merged_switches(settings, quiet=False):
+    """Fold each on/off switch of :data:`MERGED_SWITCHES` into its value.
+
+    The switch decided whether the value was read at all, so off gives the
+    off value whatever the file holds beside it. An older file holds both
+    keys, and the value it does not use is only a default.
+    """
+    for switch, (name, off, on) in MERGED_SWITCHES.items():
+        if switch not in settings:
+            continue
+        given = settings.pop(switch)
+        held = settings.get(name)
+        if _legacy_switch_is_on(given):
+            settings.setdefault(name, on)
+        else:
+            settings[name] = off
+        if not quiet:
+            unused = ("" if held is None or held == settings[name]
+                      else f"; {name}={held!r} was not used and is dropped")
+            LOG.info("%s=%r is applied as %s=%r%s.", switch, given, name,
+                     settings[name], unused)
+
+
+def _fold_intercept_value(settings, quiet=False):
+    """``intercept='value'`` with its number becomes ``intercept=<number>``.
+
+    ``intercept_value`` was read for ``intercept='value'`` only, so beside any
+    other intercept it is dropped.
+    """
+    held = settings.get('intercept')
+    if isinstance(held, str) and held.strip().lower() == 'value':
+        pinned = True
+    elif 'intercept_value' not in settings:
+        return
+    else:
+        pinned = isinstance(held, (int, float)) and not isinstance(held, bool)
+    number = float(settings.pop('intercept_value', None) or 0.0)
+    if pinned:
+        settings['intercept'] = number
+        if not quiet:
+            LOG.info("intercept='value' with intercept_value=%g is applied as intercept=%g.",
+                     number, number)
+    elif number and not quiet:
+        LOG.info("intercept_value=%g is dropped: it is read only for intercept='value', and "
+                 "intercept is %r.", number, settings.get('intercept', 'fitted'))
+
+
+def _fold_calibrated_threshold(settings, quiet=False):
+    """``calibrate_fraction_threshold`` becomes ``fraction_threshold='calibrate'``.
+
+    The switch measured the threshold on the control wells and kept the value
+    of ``fraction_threshold`` for a screen that cannot be calibrated, so a
+    value other than the default stays in the text: ``'calibrate:0.005'``.
+    """
+    if 'calibrate_fraction_threshold' not in settings:
+        return
+    given = settings.pop('calibrate_fraction_threshold')
+    held = settings.get('fraction_threshold', 0.02)
+    if not _legacy_switch_is_on(given) or str(held).startswith('calibrate'):
+        return
+    held = 'none' if held in (None, '') else held
+    settings['fraction_threshold'] = (
+        'calibrate' if str(held) == '0.02' else f'calibrate:{held}')
+    if not quiet:
+        LOG.info("calibrate_fraction_threshold=%r is applied as fraction_threshold=%r.",
+                 given, settings['fraction_threshold'])
+
+
+def _fold_parasite_table(settings, quiet=False):
+    """A ``parasite_table`` that names the table of ``compartment`` is blank.
+
+    ``compartment`` names the table and its column prefix. A file that names
+    another table keeps it: a store can hold the objects under its own name.
+    """
+    named = settings.get('parasite_table')
+    if named and named == settings.get('compartment', 'pathogen'):
+        settings['parasite_table'] = None
+        if not quiet:
+            LOG.info("parasite_table=%r is the table compartment names, so compartment "
+                     "decides it now.", named)
+
+
+#: ``max_area`` at or above this was the off value of the replication size proxy.
+_NO_AREA_LIMIT = 1000000000
+
+
+def _fold_replication_area(settings, quiet=False):
+    """Replication's two area limits become ``max_parasite_area``.
+
+    ``max_area`` was read by the size proxy only and ``max_parasite_area`` by
+    the direct count only, so the one the method of the file read is kept.
+    The endodyogeny module keeps its own ``max_area``.
+    """
+    if 'max_area' not in settings or 'replication_method' not in settings:
+        return
+    given = settings.pop('max_area')
+    if str(settings['replication_method']).strip().lower() != 'size_proxy':
+        if not quiet and given not in (None, '') and float(given) < _NO_AREA_LIMIT:
+            LOG.info("max_area=%r is dropped: the direct count reads max_parasite_area=%r.",
+                     given, settings.get('max_parasite_area'))
+        return
+    held = settings.get('max_parasite_area')
+    settings['max_parasite_area'] = (
+        None if given in (None, '') or float(given) >= _NO_AREA_LIMIT else float(given))
+    if not quiet and (held is not None or settings['max_parasite_area'] is not None):
+        LOG.info("max_area=%r is applied as max_parasite_area=%r for the size proxy, which did "
+                 "not read max_parasite_area=%r.", given, settings['max_parasite_area'], held)
+
+
+def _fold_excluded_wells(settings, quiet=False):
+    """``analysis_excluded_wells`` that repeats ``filter_value`` is blank.
+
+    A regression file holds the list twice: ``filter_value`` for the fit and a
+    copy for the read-fraction sweep, which stayed behind when only
+    ``filter_value`` was changed. The sweep leaves out what the fit leaves out
+    now. A file whose two lists differ keeps both, as its run read them.
+    """
+    held = settings.get('analysis_excluded_wells')
+    if held is None or 'filter_value' not in settings:
+        return
+    from .well_spec import _regression_filtered_wells
+
+    if list(held) == _regression_filtered_wells(settings):
+        settings['analysis_excluded_wells'] = None
+    elif not quiet:
+        LOG.info("analysis_excluded_wells=%r differs from filter_value=%r, so the read-fraction "
+                 "sweep of this older file leaves out its own wells. Remove "
+                 "analysis_excluded_wells to use filter_value for both.",
+                 held, settings['filter_value'])
+
+
+#: Settings no code read, and what an old file that holds one is told
+#: (item 1273). Dropped with a log line; the run is what it was.
+DROPPED_SETTINGS = {
+    'max_failure_rate': "no run was ever stopped by it",
+    'shap_approximate': "the SHAP explainer never took it",
+    'grayscale': "Cellpose 4 takes no channel pair, so it only printed that it had no effect",
+    'resnet_features': "the UMAP embeds the measured features",
+}
+
+
+def _fold_dropped_settings(settings, quiet=False):
+    """Drop the settings nothing read (:data:`DROPPED_SETTINGS`)."""
+    for key, why in DROPPED_SETTINGS.items():
+        if key in settings:
+            if (key == 'resnet_features' and _legacy_switch_is_on(settings[key])
+                    and not _legacy_switch_is_on(settings.get('embedding_by_controls', False))):
+                raise NotImplementedError(
+                    "resnet_features=True asks for an embedding of the raw crops with "
+                    "ResNet features, which spaCR does not have. Remove resnet_features "
+                    "to embed the measured features.")
+            given = settings.pop(key)
+            if not quiet:
+                LOG.info("%s=%r is dropped: %s.", key, given, why)
+
+
+def _merged_setting_names():
+    """``old name -> (the settings it is mapped to, whether it decides them
+    alone)``, for ``--set``: a default of the module does not stand beside an
+    old name that decides alone."""
+    return {**{switch: ((name,), True) for switch, (name, _off, _on) in MERGED_SWITCHES.items()},
+            'intercept_value': (('intercept',), False),
+            'calibrate_fraction_threshold': (('fraction_threshold',), False)}
+
+
+def _fold_merged_settings(settings, quiet=False):
+    """Read the settings that item 1273 merged, before defaults fill in.
+
+    Each one was a second setting for something another setting decides. The
+    old name is read, mapped to what the run did with it, and named in the
+    log. Every way in calls this: a settings file, the form, ``--set`` and
+    the defaults function of a module.
+
+    :param settings: the settings mapping, edited in place.
+    :param quiet: say nothing.
+    :returns: the same mapping, for chaining.
+    :raises NotImplementedError: for a setting that asks for something spaCR
+        does not do (``resnet_features``).
+    """
+    if not isinstance(settings, dict):
+        return settings
+    _fold_merged_switches(settings, quiet)
+    _fold_intercept_value(settings, quiet)
+    _fold_calibrated_threshold(settings, quiet)
+    _fold_parasite_table(settings, quiet)
+    _fold_replication_area(settings, quiet)
+    _fold_excluded_wells(settings, quiet)
+    _fold_dropped_settings(settings, quiet)
+    return settings
+
+
 def set_default_train_test_model(settings):
     """Populate default settings for the train/test classifier training pipeline.
 
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.pop('custom_model', None)
     cores = _default_worker_count(reserve=2)
 
@@ -4608,7 +4883,6 @@ def set_default_train_test_model(settings):
     settings.setdefault('holdout_plate', None)
     _set_classifier_evaluation_defaults(settings)
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     settings.setdefault('crop_source', 'ome-zarr')
     return settings
 
@@ -4639,6 +4913,28 @@ def set_generate_training_dataset_defaults(settings):
     
     return settings
 
+#: The crop settings the Classify form shows for a streamed source, with their
+#: defaults. The network's crops come from :func:`spacr.io.open_crop_source`,
+#: which takes none of them; Annotate's set generator reads them (item 1273).
+_CROP_SETTINGS_CLASSIFY_DOES_NOT_READ = {
+    'stream_method': 'column', 'object_array': 'cell', 'channel_arrays': [0, 1, 2],
+    'bounding_box': True, 'crop_shape': 'bounding_box', 'file_type': 'cell_png',
+}
+
+
+def _name_the_unread_crop_settings(settings):
+    """Log the crop settings a user changed that a Classify run does not read."""
+    changed = [f"{key}={settings[key]!r}"
+               for key, default in _CROP_SETTINGS_CLASSIFY_DOES_NOT_READ.items()
+               if settings.get(key) not in (default, None, '')]
+    if changed:
+        LOG.warning(
+            "Classify does not read %s. The crops of the network are stored or cut by the "
+            "crop settings of Measure (png_size, use_bounding_box, dialate_pngs, "
+            "crop_mode). The value is kept in the settings file.", ", ".join(changed))
+    return changed
+
+
 def deep_spacr_defaults(settings):
     """Populate default settings for the end-to-end deep_spacr training pipeline.
 
@@ -4648,6 +4944,7 @@ def deep_spacr_defaults(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.pop('custom_model', None)
 
     if settings.get('extract_channels') and not settings.get(
@@ -4747,8 +5044,8 @@ def deep_spacr_defaults(settings):
     settings.setdefault('channel_arrays', [0, 1, 2])
     settings.setdefault('bounding_box', True)
     settings.setdefault('crop_shape', 'bounding_box')
+    _name_the_unread_crop_settings(settings)
     settings.setdefault('strict_errors',None)
-    settings.setdefault('max_failure_rate',None)
     settings.setdefault('class_balance','none')
     settings.setdefault('cross_validation_folds',0)
     settings.setdefault('cross_validation_enabled',False)
@@ -4763,6 +5060,7 @@ def get_train_test_model_settings(settings):
      :param settings: dict to fill in place.
      :returns: the settings dict with defaults applied.
      """
+     _fold_merged_settings(settings)
      settings.pop('custom_model', None)
      settings.setdefault('src', 'path')
      settings.setdefault('train', True)
@@ -4825,6 +5123,7 @@ def get_analyze_recruitment_default_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('target','protein')
     settings.setdefault('cell_types',['HeLa'])
@@ -4887,9 +5186,7 @@ def get_analyze_recruitment_default_settings(settings):
     settings.setdefault('object_qc_mad',3.5)
     settings.setdefault('object_qc_measures',None)
     settings.setdefault('qc_group','condition')
-    settings.setdefault('outlier_points',True)
     settings.setdefault('outlier_points_method','mad')
-    settings.setdefault('representative_crops',True)
     settings.setdefault('representative_crops_n',5)
     settings.setdefault('x_axis_style','auto')
     settings.setdefault('condition_factors',None)
@@ -4903,14 +5200,15 @@ def get_default_test_cellpose_model_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_renamed_settings(settings)
+    settings.setdefault('CP_prob', 0)
+    settings.setdefault('flow_threshold', 0.4)
     settings.setdefault('src','path')
     settings.setdefault('model_path','path')
     settings.setdefault('save',True)
     settings.setdefault('normalize',True)
     settings.setdefault('percentiles',(2,98))
     settings.setdefault('batch_size',50)
-    settings.setdefault('CP_probability',0)
-    settings.setdefault('FT',0.4)
     settings.setdefault('target_size',1000)
     return settings
 
@@ -4920,14 +5218,15 @@ def get_default_apply_cellpose_model_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_renamed_settings(settings)
+    settings.setdefault('CP_prob', 0)
+    settings.setdefault('flow_threshold', 0.4)
     settings.setdefault('src','path')
     settings.setdefault('model_path','path')
     settings.setdefault('save',True)
     settings.setdefault('normalize',True)
     settings.setdefault('percentiles',(2,98))
     settings.setdefault('batch_size',50)
-    settings.setdefault('CP_probability',0)
-    settings.setdefault('FT',0.4)
     settings.setdefault('circularize',False)
     settings.setdefault('target_size',1000)
     return settings
@@ -5265,6 +5564,7 @@ def get_perform_regression_default_settings(settings):
     """
     _fold_renamed_settings(settings)
     _inference_of_a_lone_analysis_mode(settings)
+    _fold_merged_settings(settings)
     inference_was_supplied = 'inference' in settings
 
     settings.setdefault('src', '')
@@ -5318,7 +5618,6 @@ def get_perform_regression_default_settings(settings):
             _value = _value.strip()
             settings[_key] = [_value] if _value else None
     settings.setdefault('fraction_threshold', 0.02)
-    settings.setdefault('calibrate_fraction_threshold', False)
     for _criterion, _caption in _outlier_criteria():
         settings.setdefault(f'{_criterion}_outlier_mads', None)
     if 'score_column' in settings:
@@ -5340,7 +5639,6 @@ def get_perform_regression_default_settings(settings):
     settings.setdefault('min_cells_per_well', 100)
     settings.setdefault('regression_type', 'mixed')
     settings.setdefault('intercept', 'fitted')
-    settings.setdefault('intercept_value', 0.0)
     settings['regression_backend'] = _resolve_regression_backend(
         settings.get('regression_backend'))
     settings.setdefault('level', 'both')
@@ -5384,18 +5682,7 @@ def get_perform_regression_default_settings(settings):
     settings.setdefault('independent_variable_layout', 'auto')
     settings.setdefault('wide_predictor_columns', [])
     settings.setdefault('model_data_layout', 'long')
-    _blocks: list = []
-    try:
-        from .well_spec import control_block_wells
-        _blocks = control_block_wells(settings)
-    except Exception:                                        # noqa: BLE001
-        _blocks = []
-    _filtered = (list(settings['filter_value'])
-                 if isinstance(settings['filter_value'], (list, tuple))
-                 else [])
-    settings.setdefault(
-        'analysis_excluded_wells',
-        _filtered + [w for w in _blocks if w not in _filtered])
+    settings.setdefault('analysis_excluded_wells', None)
     settings.setdefault('batch_correction', 'none')
     settings.setdefault('batch_column', 'plateID')
     settings.setdefault('batch_control_column', 'columnID')
@@ -5461,7 +5748,6 @@ def get_perform_regression_default_settings(settings):
         settings['transform'] = None
 
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     _reject_a_threshold_that_cannot_mean_what_it_says(settings)
     return settings
 
@@ -5471,6 +5757,7 @@ def get_check_cellpose_models_default_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', '')
     settings.setdefault('batch_size', 10)
     settings.setdefault('CP_prob', 0)
@@ -5482,7 +5769,6 @@ def get_check_cellpose_models_default_settings(settings):
     settings.setdefault('invert', False)
     settings.setdefault('plot', True)
     settings.setdefault('diameter', 40)
-    settings.setdefault('grayscale', True)
     settings.setdefault('remove_background', False)
     settings.setdefault('background', 100)
     settings.setdefault('Signal_to_noise', 5)
@@ -5498,6 +5784,7 @@ def get_identify_masks_finetune_default_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('model_name', 'cpsam')
     settings.setdefault('custom_model', None)
@@ -5519,7 +5806,6 @@ def get_identify_masks_finetune_default_settings(settings):
     settings.setdefault('target_width', None)
     settings.setdefault('rescale', False)
     settings.setdefault('resample', False)
-    settings.setdefault('grayscale', True)
     settings.setdefault('fill_in', True)
     return settings
 
@@ -6045,7 +6331,6 @@ expected_types = {
     "save_figure": bool,
     "color_by": (str, type(None)),
     "analyze_clusters": bool,
-    "resnet_features": bool,
     "test_nr": int,
     "radial_dist": bool,
     "bystander_measurements": bool,
@@ -6217,9 +6502,7 @@ expected_types = {
     "object_qc_mad": float,
     "object_qc_measures": (list, type(None)),
     "qc_group": (str, type(None)),
-    "outlier_points": bool,
     "outlier_points_method": str,
-    "representative_crops": bool,
     "representative_crops_n": int,
     "x_axis_style": str,
     "condition_factors": (dict, type(None)),
@@ -6346,8 +6629,7 @@ expected_types = {
     "lasso_selection_threshold": float,
     "regression_qc": bool,
     "transform": (str, type(None)),
-    "intercept": str,
-    "intercept_value": float,
+    "intercept": (int, float, str),
     "agg_type": str,
     "min_cells_per_well": int,
     "target_height": (int, type(None)),
@@ -6365,8 +6647,7 @@ expected_types = {
     "from_scratch": bool,
     "width_height": list,
     "resize": bool,
-    "fraction_threshold": float,
-    "calibrate_fraction_threshold": bool,
+    "fraction_threshold": (float, str, type(None)),
     "mix":str,
     "model_type_ml":str,
     "ml_eval_report": bool,
@@ -6433,7 +6714,6 @@ expected_types = {
     'attribution_steps':int,
     'attribution_baseline':str,
     'sanity_check':bool,
-    'counterfactuals':bool,
     'counterfactual_crops':int,
     'counterfactual_epochs':int,
     'counterfactual_condition':str,
@@ -6444,7 +6724,7 @@ expected_types = {
     'counterfactual_checkpoint':str,
     'counterfactual_checkpoint_sha256':str,
     'object_type':str,
-    "parasite_table": str,
+    "parasite_table": (str, type(None)),
     "compartment": str,
     "vacuole_key": str,
     'replication_method': str,
@@ -6667,7 +6947,6 @@ expected_types = {
     'early_stopping_patience':int,
     'class_balance':str,
     'strict_errors':(bool, type(None)),
-    'max_failure_rate':(float, type(None)),
     'queue_by_uncertainty':bool,
     'queue_measure':str,
     'queue_diversity':str,
@@ -6743,14 +7022,11 @@ expected_types = {
     'max_bins': (int, type(None)),
     'min_area_bin': int,
     'um_per_px': float,
-    'grayscale': bool,
     'invert': bool,
     'percentiles': (list, type(None)),
     'plateID': str,
     'random_test': bool,
     'target_size': int,
-    'CP_probability': int,
-    'FT': (int, float),
     'circularize': bool,
     'nr': int,
     'save_dtype': str,
@@ -7220,8 +7496,6 @@ tooltips = {
     "batch_size": "(int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
     "pipeline_style": "(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; fields go to fov.ome.zarr (NGFF 0.6, masks as label images), tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.",
     "batch_fields": "(int) - Streaming engine only (pipeline_style='streaming_experimental'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored by the standard 'v1' engine. Default 8.",
-    "CP_probability": "(int) - Cellpose cellprob_threshold used by the standalone apply/test-model submodules, where it carries this name instead of the per-object <object>_cellprob_threshold used by the Mask module. Only pixels whose predicted cell probability exceeds it join a mask, so raising it shrinks outlines and drops faint objects while lowering it grows them and recovers dim ones. Default 0.",
-    "FT": "(float) - Cellpose flow_threshold for the standalone apply/test-model submodules, the counterpart of the Mask module's per-object <object>_flow_threshold. Masks whose recomputed flows disagree with the network's prediction by more than this are discarded, so a low value strips ragged or implausible objects and also loses real ones. Typical range 0 to 3; above 3 practically every candidate is kept. Default 0.4, Cellpose's own default.",
     "circularize": "(bool) - Replace each detected mask with an equal-area circle centred on its centroid before measurement. This can reduce boundary variation for approximately circular objects with noisy segmentation outlines. Do not enable it when shape is an outcome, because circularization removes elongation and other morphological differences. Default False.",
     "class_column": "(str) - Column containing the per-object class label used by class-proportion analysis. Missing values are filled with 0 rather than dropping the corresponding rows; selecting an incorrect column can therefore assign class zero to every object without raising an error. The value is also appended to the condition when group_by_class is enabled. Default 'test'. Replication starts with the predictions column instead.",
     "class_metadata": "(list of lists) - One inner list per training class, holding the metadata values that select that class's objects, for example [['c1'],['c2']] for a two-class run keyed on column. Order fixes the class indices the model learns, so reordering the inner lists relabels the whole training set. Values that occur in no row make the generator select nothing and stop. Default [['c1'], ['c2']].",
@@ -7488,15 +7762,13 @@ tooltips = {
     "fill_in": '(bool) - Fill the holes inside each object of every mask Cellpose Masks (Apply) writes. Each object is filled on its own and keeps its id, so touching objects stay separate and a hole never takes pixels from a neighbour. Default True in Cellpose Masks.',
     "flow_threshold": "(float) - Cellpose flow_threshold: the maximum allowed error between the predicted flow field and the flows recomputed from each candidate mask; masks above it are discarded. Raise it to keep more objects, including irregularly shaped ones; lower it to reject poorly formed masks and reduce false positives. Default 0.4.",
     "fps": "(int) - Playback rate of the per-channel movies written to <src>/movies from timelapse .npy stacks, and only when timelapse is True. Raise it to skim long acquisitions, lower it to inspect individual frames. Affects the movies only - never tracking, segmentation or measurements. Default 2.",
-    "calibrate_fraction_threshold": "(bool) - Estimate fraction_threshold from control wells instead of using the configured value. The sweep recomputes per-well fractions across candidate cutoffs and selects the cutoff with greatest imaging-sequencing agreement. The plate design must identify pure control wells independently; selecting controls by the measured fraction would be circular. Default False.",
-    "fraction_threshold": "(float or None) - Minimum relative abundance, 0-1, that a gRNA must reach within a well's total read count to be retained. Increasing it removes low-abundance and bleed-through gRNAs and reduces the mean number of gRNAs per well; if set too high, every row is removed and the run raises an error. Use None to select automatically the cutoff that yields target_unique_count gRNAs per well. Default None. Regression starts at the reproducible fixed cutoff 0.02; enter None only when the automatic sweep is intended.",
+    "fraction_threshold": "(float, str or None) - Minimum relative abundance, 0-1, that a gRNA must reach within a well's total read count to be retained. Increasing it removes low-abundance and bleed-through gRNAs and reduces the mean number of gRNAs per well; if set too high, every row is removed and the run raises an error. 'calibrate' measures the cutoff on control wells instead: it tries candidate cutoffs and takes the one with the best agreement between imaging and sequencing. The plate design must name the pure control wells; choosing them by the measured fraction would be circular. A screen that cannot be calibrated uses 0.02, or the number given as 'calibrate:0.005'. None selects the cutoff that yields target_unique_count gRNAs per well. Default 0.02.",
     "normalise_fraction": "(bool) - Divide a gRNA's fraction by the sum of the fractions that remain in its well after fraction_threshold, before deciding how many cells it is given. On, a gRNA's share is measured against what survived the threshold; off, it is measured against every read the well produced, including those the threshold removed. The two differ whenever the threshold removes anything: normalising raises every surviving share, and by more the more was removed. Default True.",
     "from_scratch": "(bool) - Start from randomly initialised weights instead of fine-tuning the pretrained model. Keep this disabled unless the training set contains enough images to fit a model without pretrained weights; fine-tuning may require tens of images, whereas training from scratch commonly requires thousands. Default False.",
     "train_metrics_full_pass": "(bool) - How each epoch's training loss and accuracy are measured. Off, they are accumulated from the training batches as the model learns, in the same mode and precision, so no extra pass over the data is needed; the weights change during the epoch and dropout and augmentation are on. On, the whole training set is evaluated again after every epoch in evaluation mode and full precision, as earlier versions did, at the cost of one more pass. Validation metrics, best-checkpoint choice and early stopping do not depend on it. Default False.",
     "mixed_precision": "(bool) - Enable automatic mixed precision for supported accelerator operations during training. On a modern graphics card it can make training roughly twice as fast while using less memory, although the gain depends on the model and hardware. Floating-point differences can affect exact reproducibility, so compare runs only when they use the same precision mode. Unsupported hardware disables this mode with an explicit message. Default False.",
     "gradient_accumulation": "(bool) - Sum gradients over several batches before each optimizer step, producing an effective batch size of batch_size x gradient_accumulation_steps without additional GPU memory. Enable when batch_size must be reduced to fit available VRAM and the resulting training trajectory is unstable. Remaining gradients are applied at the end of each epoch. Default True.",
     "gradient_accumulation_steps": "(int) - How many batches are summed per optimizer step when gradient_accumulation is on; the loss is divided by this value so gradient magnitude stays comparable. Effective batch size = batch_size x this. Raise it (4-16) to emulate a larger batch on limited VRAM, at the cost of fewer weight updates per epoch. Ignored when gradient_accumulation is False. Default 4.",
-    "grayscale": "(bool) - Force the Cellpose channel pair to [0, 0] so the network treats the input as a single combined channel, overriding the [cytoplasm, nucleus] pair otherwise inferred from model_name (cyto -> [1,0], cyto2 -> [2,1], nucleus -> [0,0]). Leave it on for single-channel inputs; switch it off only when feeding a genuine two-channel stack. Default True.",
     "grouping": "(str) - How per-object values collapse to one number per well in the plate heatmap: 'mean' averages heatmap_feature over the objects in a well, 'sum' totals them, 'count' ignores the feature and colors wells by object count. Use 'count' to spot uneven seeding or dropout, 'mean' for phenotype strength. Default 'mean'; any other value raises ValueError.",
     "heatmap_feature": "(str) - Numeric column that is aggregated per well and color-mapped in the plate heatmap after ML scoring, e.g. 'predictions' for the classifier score or 'recruitment' for the pathogen/cytoplasm intensity ratio. Must be a numeric column of the scored dataframe or the run raises ValueError listing the valid names. Default 'predictions'.",
     "homogeneity": "(bool) - Compute grey-level co-occurrence-matrix homogeneity for every object in every channel, adding one homogeneity_distance_<d> column per entry in homogeneity_distances. Homogeneity is high for smooth, evenly filled objects and low for punctate or grainy ones, so keep it on for texture phenotypes; disabling it noticeably speeds up measurement. Default True.",
@@ -7753,7 +8025,6 @@ tooltips = {
     "random_row_column_effects": "(bool) - Fit plate, row and column as random effects instead of fixed ones: True overrides regression_type to 'mixed' and fits a MixedLM grouped by plateID with rowID and columnID variance components, dropping them from the fixed-effect formula. Use it when edge or row artefacts differ between plates; it is slower and may fail to converge. Default False.",
     "resample": "(bool) - Passed to Cellpose model.eval: run the mask-tracking dynamics at full image resolution instead of on the downsampled network grid. Enabling it gives smoother, better-fitting object outlines at the cost of time and memory, and helps most when objects differ a lot from the model's training diameter. Default False; the object pipeline sets True for cell/nucleus and False for pathogen.",
     "rescale": "(bool) - Let Cellpose rescale each image by 30/diameter before segmenting, so objects arrive at the size the model expects. Turn off only when the diameter is already correct for the model. Default False.",
-    "resnet_features": "(bool) - Placeholder for embedding raw crops with ResNet features instead of the measured feature table. Not implemented: when it is True, generate_image_umap raises NotImplementedError before embedding. Leave it False. Default False.",
     "row_limit": "(int) - Randomly subsample the joined measurement table down to this many objects (fixed seed 42) before dimensionality reduction, keeping UMAP and clustering tractable. Raise it for a more faithful map at higher memory and runtime cost, or set to None to use every row. Must not exceed the available row count. Default 1000.",
     "save_arrays": "(bool) - Also save each object as a raw .npy array - all channels, cropped to its bounding box, unnormalised - under a region_array/ folder. Enable for full bit depth or channels beyond png_dims in custom analysis; it uses far more disk than PNGs. Requires save_png to be True as well. Default False.",
     "save_figure": "(bool) - Write the embedding, plus the cluster grid when plot_cluster_grids is on, as vector PDFs to <src>/results/<METHOD>_embedding.pdf and <METHOD>_grid.pdf. Enable it to keep the figure for a paper or a record of the run; the plots are displayed on screen either way. Default False.",
@@ -7800,10 +8071,8 @@ tooltips = {
     "object_qc_mad": '(float) - Recruitment and replication object_qc: robust standard deviations of the log values beyond which an object is dropped. Default 3.5.',
     "object_qc_measures": "(list) - Recruitment and replication object_qc: measures checked per object, any of 'area' and 'intensity'. None uses both. Default None.",
     "qc_group": "(str) - Recruitment and replication well_qc and object_qc: column whose groups are compared separately, so wells and objects are judged against those of the same condition and real differences between conditions are kept. 'condition' uses the condition without the replicate when the replicate is part of the condition name. A group with fewer than 8 wells (well_qc) or 30 objects (object_qc) on a plate is compared with the whole plate. None compares every well and object with its whole plate. Default 'condition'.",
-    "outlier_points": '(bool) - Recruitment and replication panels: leave points beyond a robust fence of their group out of every bar panel and its test; they stay in the data CSV marked outlier = True and are counted per group in the statistics. Default True.',
-    "outlier_points_method": "(str) - Recruitment and replication panels: fence used by outlier_points, 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence. Default 'mad'.",
-    "representative_crops": '(bool) - Recruitment and replication: write representative crops from the merged arrays: one crop per condition closest to the condition median of the main readout, and under every main graph a grid of the objects nearest each condition median, from the same data version as the graph. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. Default True.',
-    "representative_crops_n": '(int) - Recruitment and replication representative_crops: number of crops per condition in the grid under each graph. Default 5.',
+    "outlier_points_method": "(str) - Recruitment and replication panels: points beyond a robust fence of their group are left out of every bar panel and its test. They stay in the data CSV marked outlier = True and are counted per group in the statistics table. 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence; 'none' keeps every point. Default 'mad'.",
+    "representative_crops_n": '(int) - Recruitment and replication: how many representative crops per condition are cut from the merged arrays and shown in a grid under every main graph, the objects nearest each condition median, from the same data version as the graph; one more crop per condition is closest to the median of the main readout. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. 0 writes none. Default 5.',
     "x_axis_style": "(str) - Recruitment and replication graphs: how conditions are named under the x axis. 'auto' writes plain labels of the one variable that differs between the conditions of a graph, and a +/- matrix (one row per factor, + under the conditions that carry it) when two or more variables differ; 'matrix' always uses the matrix, 'labels' the full condition names. Factors shared by every condition of a graph are named in the figure legend instead. Default 'auto'.",
     "condition_factors": "(dict) - Recruitment and replication graphs: split annotated values into the factors they carry, so the +/- matrix gets one row per factor, e.g. {'Me49WT': ['Me49', 'WT'], 'Me49dGRA8': ['Me49', 'dGRA8'], 'Me49GRA8comp': ['Me49', 'Comp']}. Factors at the same position form one variable (background, genotype). Values without an entry are a factor of their own. Default None.",
     "factor_order": "(list) - Recruitment and replication graphs: order of the +/- matrix rows, as factor or display names, e.g. ['HeLa WT', 'HeLa ALG2', 'RH', 'Me49', 'WT', 'dGRA8', 'Comp']. None groups the rows by variable in plate-map order. Default None.",
@@ -7827,8 +8096,7 @@ tooltips = {
     "treatments": "(list or None) - Names of the drug or treatment conditions in the experiment, e.g. ['dmso','lovastatin']. Each name is written into the treatment column and folded into the combined condition label used for grouping and plotting; positionally paired with treatment_plate_metadata (or treatment_loc), which lists the wells for each. Default ['cm','lovastatin']. Invasion and Replication start at None, so they add no treatment condition until names and matching well groups are supplied.",
     "top_features": "(int) - Feature cap in the ML screen analysis: how many rows the feature-importance and permutation-importance bar plots show, and how many top-ranked features the SHAP refit and its summary plot use. It is also the k of the SelectKBest pruning applied before the model is fitted, but only when prune_features is True - with prune_features at its default False the classifier trains on every feature and this is reporting/SHAP scope only. Raise for a fuller picture, lower for readable plots. Default 30.",
     "train": "(bool) - Run the training stage. Disable this setting to apply an existing model_path to a dataset without retraining, as when scoring a new plate with a previously trained model. Default True.",
-    "intercept": "(str) - Definition of the fitted intercept. 'fitted' estimates it from the data as the predicted response when every predictor is at its reference level; in a one-hot gene design, this reference is the gene omitted by patsy and may not have a useful biological interpretation. 'control' subtracts the negative controls' mean response before fitting and suppresses the intercept term, so every coefficient is a difference from the controls. 'zero' fits through the origin. 'value' fixes the intercept at intercept_value. Default 'fitted'.",
-    "intercept_value": "(float) - The number the intercept is pinned to when intercept is 'value'. The response is shifted by it and the term suppressed, so the fit is exactly y = intercept_value + terms. Read for no other intercept setting, and the panel greys it out for them. Default 0.0.",
+    "intercept": "(str or float) - Definition of the fitted intercept. 'fitted' estimates it from the data as the predicted response when every predictor is at its reference level; in a one-hot gene design, this reference is the gene omitted by patsy and may not have a useful biological interpretation. 'control' subtracts the negative controls' mean response before fitting and suppresses the intercept term, so every coefficient is a difference from the controls. 'zero' fits through the origin. A number fixes the intercept at that value: the response is shifted by it and the term suppressed. Default 'fitted'.",
     "transform": "(str or None) - Optional transform applied to the aggregated per-well response before fitting: 'log' (log1p), 'sqrt', 'square', 'beta' (logit for a proportional response, with endpoints moved away from 0 and 1 and reported in the summary), or None. Use a transform when the response is skewed and fails the normality check. The fit then reports coefficients for '<transform>_<dependent_variable>'. Default None. Regression starts at 'log', so its first fit applies log1p unless this is changed.",
     "val_split": "(float) - Fraction of src/train randomly held out as a validation set in each run (0.1 = 10 percent). The validation score controls checkpoint selection, early stopping and live training curves; at 0 there is no validation loader, so checkpointing uses training accuracy and may favour memorisation. Increase it on small datasets for a less variable estimate. When a grouping level is set, complete groups are held out, so the realised fraction is quantised and may differ substantially from the requested value; both values are reported. Default 0.1.",
     "verbose": "(bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled.",
@@ -8113,13 +8381,13 @@ tooltips = {
     'compartment': "(str) - Prefix used by per-object measurement columns, so 'pathogen' selects pathogen_area and pathogen_channel_1_percentile_95. It must match the object type contained in the table; otherwise the run stops and reports the unresolved area and intensity columns. Default 'pathogen'.",
     'control_quantile': "(float) - Quantile of the control wells' outside-stain distribution used as the threshold. A value of 0.99 classifies approximately one percent of genuinely unstained parasites as attached. Lowering it toward 0.95 reduces false invaded classifications while increasing false attached classifications; raising it has the opposite effect. Default 0.99.",
     'stain_baseline_wells': "(list or None) - These wells set the empirical negative distribution for the pre-permeabilisation stain and are excluded from efficiency calculations. Set a column ('c12'), row ('r1'), well ('r1_c12'), or complete plate key whose parasites received no stain; None uses the automatic per-field method. Default None.",
-    'analysis_excluded_wells': "(list or None) - Wells dropped before anything is fitted: the sequencing sweep removes them from the count table before it looks for the fraction threshold, and the regression never sees them. It must name the same wells as filter_value or the threshold is fitted on wells the fit has already dropped. Regression initializes it from filter_value plus any declared control blocks (the shipped default is ['c1', 'c2', 'c3']). Set a column ('c12'), row ('r1'), well ('r1_c12'), or complete plate key.",
+    'analysis_excluded_wells': "(list or None) - Wells the read-fraction sweep leaves out of the count table when they are not the ones the fit leaves out. None, the default, uses filter_value and the declared control blocks, so the threshold is chosen on the wells that are fitted. Only a settings file saved before version 1.6.0.3 names other wells here. Set a column ('c12'), row ('r1'), well ('r1_c12'), or complete plate key.",
     'extracellular_class': "(str) - Classification policy for parasites that overlap no host cell. 'attached' assigns them to the attached class independent of stain intensity because they cannot be intracellular; 'classify' uses the stain signal when host-cell segmentation is uncertain; 'exclude' removes them before summary calculations. n_no_host_cell reports their count under every policy. Default 'attached'.",
     'group_column': "(str) - Column whose values become the experimental conditions compared against each other; 'condition' is the combined host-cell / pathogen / treatment label built from the plate-metadata maps. Point it at 'pathogen' or 'treatment' to compare on one factor alone. Rows with no value here are dropped before anything is counted. Default 'condition'.",
     'inflation_warn': '(float) - Additional invasion efficiency, in proportion units, that increasing the threshold by threshold_sensitivity may add to a well before the well is flagged. Only the upward change is monitored because decreasing the threshold can only reclassify invaded parasites as attached and cannot create a positive invasion result. A value of 0.05 flags a well whose efficiency would increase by more than five percentage points. Default 0.05.',
     'intensity_statistic': "(str) - Per-object statistic of the pre-permeabilisation channel used for thresholding. Because the stain is localized to the parasite surface, the object mean divides rim signal by the full area and can classify a larger parasite as dimmer than a smaller parasite with equivalent surface staining. A percentile of rim-pixel intensity reduces this size-dependent bias. Default 'mean'. Invasion starts at 'auto': it chooses periphery_95 when present, otherwise percentile_95, and uses mean only as a warned last resort.",
     'level': "(str) - Result level. For regression, 'both' writes results_grna.csv and results_gene.csv and corrects each family separately; 'grna' reports guide effects, and 'gene' pools guides by gene. Nonparametric inference also honours this choice. Mixed models disable it because they estimate gene effects with guides nested inside genes. For proportion plots, the same key selects 'object', 'well', or 'plate' aggregation. Default 'both' for regression and 'object' for proportions.",
-    'max_parasite_area': '(float or None) - Largest object area in pixels kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. None keeps everything. Default None.',
+    'max_parasite_area': '(float or None) - Largest object area kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. In pixels; the size proxy of Replication compares it after um_per_px scaling, so there it is in square micrometres when a scale is set. None keeps everything. Default None.',
     'min_control_objects': "(int) - Minimum number of objects required from a plate's control wells before their quantile is used as a threshold. Below this value, the plate uses the automatic per-field method and records the fallback rather than estimating a 99th percentile from an insufficient sample. Default 10.",
     'min_objects_for_bimodality': '(int) - Objects required before the bimodality coefficient is computed at all; below it the coefficient is left NaN and the field or well is flagged. The statistic exceeds its cutoff on genuinely unimodal data about 45% of the time at ten objects and 15% at twenty, so computing it there would silence the check exactly where the classification is least trustworthy. Default 30, where that false-pass rate is 5%.',
     'min_objects_for_threshold': "(int) - Minimum number of objects required to derive a field-specific threshold. Below this count, the field uses its well threshold and then its plate threshold; automatic_source records the level used. Increasing the value improves statistical stability but reduces adaptation to local illumination variation. Default 10.",
@@ -8129,7 +8397,7 @@ tooltips = {
     'outside_channel': "(int) - Zero-indexed channel of the pre-permeabilisation antibody, which labels parasites remaining outside the host cell. Classification thresholds this channel, so an incorrect index changes the assay readout to the signal measured in another channel without raising an error. This is an image-channel index, not measure.py's <object>_channel_<n>_outside_* columns, which quantify the ring outside an object's mask. Default 1.",
     'outside_threshold': '(float or None) - Fixed threshold for the outside-stain statistic, applied to every field and overriding both the automatic method and control wells. Use only after independent calibration: a value above the true threshold misclassifies attached parasites as invaded and inflates invasion efficiency. Control wells, when supplied, remain the reference against which quality control evaluates the fixed value. None derives the threshold per field. Default None.',
     'outside_threshold_method': "(str) - Method used to derive the outside-stain threshold from each field when neither a fixed value nor control wells are supplied: 'otsu', 'triangle', 'li', 'yen', or 'mean'. These methods identify a partition but do not test whether the distribution is bimodal; that evaluation is performed separately. 'triangle' is appropriate for a strongly skewed distribution with a small stained minority, whereas 'otsu' is appropriate for a more balanced distribution. Default 'otsu'.",
-    'parasite_table': "(str) - Table in measurements/measurements.db holding one row per segmented parasite. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Change it only if measure_crop wrote the parasite objects under a non-standard name. Default 'pathogen'.",
+    'parasite_table': "(str or None) - Table in measurements/measurements.db holding one row per segmented parasite, when it is not named after compartment. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Set it only if measure_crop wrote the parasite objects under a non-standard name. Default None, the table that compartment names.",
     'vacuole_key': "(str) - Rule used to group individually segmented parasites into vacuoles. 'auto' prefers an explicit vacuole-ID column, otherwise spatially clusters centroids, then falls back to host cell or one parasite per vacuole with a warning. Set 'spatial', 'cell_id', 'object', or an explicit column name to make that biological assumption reproducible. Default 'auto'.",
     'replication_method': '(str) - Readout for spacr.submodules.analyze_replication. direct_count counts individually segmented parasites per assigned vacuole. size_proxy delegates to the existing area-derived endodyogeny analysis, which aggregates pathogen area per host cell and assumes one vacuole per host for a vacuole interpretation; it does not count parasites or measure volume. deep_learning_coming_soon is reserved for the forthcoming whole-vacuole classification model and cannot run yet. Default direct_count.',
     'vacuole_link_distance': "(float or None) - Maximum centroid-to-centroid distance in pixels for spatially linking parasites into the same vacuole. None derives the distance from median parasite diameter times vacuole_link_factor; set a calibrated value when magnification or segmentation scale varies between plates. Too large merges separate vacuoles and too small splits one rosette. Default None.",
@@ -8150,9 +8418,8 @@ tooltips = {
     'object_type': "(str) - Mask used to define an object when the pointing game scores an attribution map: 'cell', 'nucleus', 'pathogen' or 'cytoplasm'. The metric checks only whether the map's maximum-valued pixel lies inside that mask. It has low computational cost but does not evaluate the rest of the map, so a method can score 1.0 while assigning spurious attribution elsewhere. Default 'cell'.",
     'occlusion_stride': '(int) - How far the occlusion patch moves between evaluations. Equal to occlusion_window it tiles without overlap and is fastest; half of it doubles the passes and halves the blockiness. A stride larger than the window leaves unmeasured gaps that appear as an artificial grid in the map. Default 4.',
     'occlusion_window': "(int) - Side length in pixels of the patch moved across the image during occlusion analysis. Larger windows reduce runtime but spatial resolution and can miss features smaller than the window; smaller windows resolve finer structure with quadratically more forward passes. Occlusion provides a gradient-independent comparison for gradient-based attribution methods. Default 8.",
-    'counterfactuals': '(bool) - Also train a small class-conditional generator on the crops, guided by the loaded classifier, and morph held-out crops toward the other class in steps. Writes each crop\'s classifier score along its sequence, the flip rate, how far the edit moved the crop, a class-mean-shift baseline and a figure to counterfactuals/ next to the maps. The same classifier guides and scores the edits, so read the flip rate with the edit size. Default False.',
-    'counterfactual_crops': '(int) - How many crops, taken in dataset order, train and test the counterfactual generator; a quarter is held out for scoring. More crops give a steadier estimate and a slower run. Ignored unless counterfactuals is on. Default 256.',
-    'counterfactual_epochs': '(int) - Training passes of the counterfactual generator over its crops. Ignored unless counterfactuals is on. Default 30.',
+    'counterfactual_crops': "(int) - Above 0, also train a small class-conditional generator on this many crops, taken in dataset order and guided by the loaded classifier, and morph held-out crops toward the other class in steps; a quarter of the crops is held out for scoring. Writes each crop's classifier score along its sequence, the flip rate, how far the edit moved the crop, a class-mean-shift baseline and a figure to counterfactuals/ next to the maps. The same classifier guides and scores the edits, so read the flip rate with the edit size. More crops give a steadier estimate and a slower run; 256 is a good start. Default 0, no counterfactuals.",
+    'counterfactual_epochs': '(int) - Training passes of the counterfactual generator over its crops. Ignored while counterfactual_crops is 0. Default 30.',
     'counterfactual_condition': "(str) - What the counterfactuals morph between: 'class' uses the classifier's classes; 'plate', 'well', 'row' or 'column' uses that condition, read from each crop's file name, and pushes every edit toward the classifier's mean class probabilities for the target condition, so a control well's cells are drawn the way the classifier sees a treated well's. Needs at least two conditions among the crops. Ignored unless counterfactuals is on. Default 'class'.",
     'counterfactual_target': "(str) - Which class or condition every counterfactual morphs toward: a class index such as 1 when counterfactual_condition is 'class', otherwise a condition name as read from the crop file names, such as a well. Cells already in the target are left out. Empty morphs each cell to the next class or condition in sorted order. Ignored unless counterfactuals is on. Default ''.",
     'counterfactual_strength': '(float) - Fraction of the diffusion noise schedule used for inversion, from 0 to 1. Lower values retain more of the source but may change the phenotype less. Zero leaves the crop unchanged. Used only by the diffusion counterfactual generator. Default 0.95.',
@@ -8164,7 +8431,6 @@ tooltips = {
     'smoothgrad_samples': "(int) - Number of noise-perturbed image copies averaged into one attribution map. Using 8-50 samples reduces local gradient variability and improves between-image comparability. A value of 0, the default, evaluates the method once and minimizes computation during method selection. Applies to every method, including the CAM family, where maps are averaged explicitly rather than through Captum.",
     'smoothgrad_sigma': "(float) - Standard deviation of the noise added by SmoothGrad, expressed as a fraction of the image intensity range. Values that are too small produce nearly identical samples and little averaging effect; values that are too large move samples outside the training distribution, causing the average to characterize responses to noise rather than the experimental images. Values of 0.1-0.2 are typical. Ignored when smoothgrad_samples is 0. Default 0.15.",
     'strict_errors': "(bool or None) - Error-handling policy for recoverable steps. Off records failures in the run ledger and final summary while continuing with successful items. On raises immediately for setup or configuration errors such as unreadable paths, missing columns or inaccessible databases, preventing partial batch results from invalid inputs. Per-item failures such as one corrupt image remain recoverable under either policy. None defers to $SPACR_STRICT_ERRORS. Default None.",
-    'max_failure_rate': "(float or None) - Fraction of failed items above which the run aborts. For example, 0.2 aborts after more than 20% of items fail. The failure ledger is written to the artifact before the abort. None disables rate-based abortion; failures remain counted and reported, and incomplete artifacts are marked partial. Default None.",
     'queue_by_uncertainty': "(bool) - Order the Annotate grid by increasing classifier confidence rather than database order. Samples near the decision boundary generally provide more information for active learning than samples assigned 99% confidence. Requires model scores in png_list; when none are available, the grid uses page order and reports the fallback. Previously annotated crops are excluded. Default False.",
     'queue_measure': "(str) - Method used to score uncertainty for the annotation queue. 'entropy' incorporates all classes and is the preferred default for three or more classes; 'least_confidence' ranks samples by the highest class score; 'margin' ranks them by the difference between the two highest scores. With exactly two classes, margin and least_confidence produce identical rankings, including ties, and diverge only with three or more classes. These values are uncertainty scores rather than calibrated probabilities. Default 'entropy'.",
     'queue_diversity': "(str) - Metadata level across which the annotation queue is distributed. Ranking solely by uncertainty can concentrate the highest-ranked crops in one or two wells, repeatedly sampling the same source of ambiguity. Distribution across wells or plates increases experimental coverage at a modest cost in per-item uncertainty. Default 'well'.",
@@ -8357,7 +8623,7 @@ categories = {
 
     "Cellpose": ["channel_axis", "min_train_masks", "max_train_images",
         "nimg_per_epoch", "nimg_test_per_epoch", "scale_range",
-        "save_every", "save_each", "base_model", "custom_model", "fill_in", "from_scratch", "n_epochs", "width_height", "target_size", "resample", "rescale", "CP_prob", "flow_threshold", "percentiles", "invert", "diameter", "grayscale", "Signal_to_noise", "resize", "target_height", "target_width", "plaque_model", "minimum_object_size"],
+        "save_every", "save_each", "base_model", "custom_model", "fill_in", "from_scratch", "n_epochs", "width_height", "target_size", "resample", "rescale", "CP_prob", "flow_threshold", "percentiles", "invert", "diameter", "Signal_to_noise", "resize", "target_height", "target_width", "plaque_model", "minimum_object_size"],
 
 
     "Cell": ["cell_model_name", "cell_diameter", "cell_background", "cell_signal_to_noise", "cell_cellprob_threshold", "cell_flow_threshold", "remove_background_cell", "adjust_cells", "cell_remove_border_objects", "cell_perimeter_fraction"],
@@ -8415,7 +8681,7 @@ categories = {
 
     "Timelapse": timelapse_settings,
 
-    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_granularity_prefilter", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
+    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_granularity_prefilter", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points_method", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
 
     "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_min_objects", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
 
@@ -8455,7 +8721,7 @@ categories = {
 
     "Machine Learning Model and Features": ["model_type_ml", "n_estimators", "test_size", "reg_lambda", "reg_alpha", "prune_features", "top_features", "n_repeats", "ml_eval_report", "ml_eval_split", "ml_eval_controls", "ml_eval_shuffle_seed", "ml_eval_shuffle_repeats", "ml_model_type", "ml_label_column", "ml_eval_classes", "ml_eval_features", "ml_eval_features_table", "ml_eval_join_column", "ml_eval_random_folds", "annotate_sample_n", "annotate_sample_seed", "annotate_sample_strata"],
 
-    "Embedding & Clustering": ["reduction_method", "n_neighbors", "min_dist", "metric", "tsne_perplexity", "tsne_learning_rate", "tsne_early_exaggeration", "tsne_max_iter", "pca_whiten", "pca_svd_solver", "isomap_n_neighbors", "isomap_path_method", "spectral_affinity", "spectral_n_neighbors", "log_data", "embedding_by_controls", "col_to_compare", "resnet_features", "clustering", "eps", "min_samples", "remove_cluster_noise", "analyze_clusters", "umap_source", "ops_umap_profiles", "ops_umap_guide_profiles", "ops_umap_guides", "ops_umap_graph", "ops_umap_knn", "ops_umap_resolution", "ops_umap_leiden_seed", "ops_umap_partition", "ops_umap_hierarchy_method", "ops_umap_hierarchy_levels", "ops_umap_label_sources", "ops_umap_reference_dir", "ops_umap_enrichment_test", "ops_umap_label_q", "ops_umap_cell_embedding", "ops_umap_crop_level", "ops_umap_cells_per_cluster", "ops_umap_crop_px", "ops_umap_crop_channels", "ops_umap_display_percentiles", "ops_umap_display_range", "ops_umap_min_cell_px", "ops_umap_stability_seeds", "ops_umap_shuffle_seed", "ops_umap_dst"],
+    "Embedding & Clustering": ["reduction_method", "n_neighbors", "min_dist", "metric", "tsne_perplexity", "tsne_learning_rate", "tsne_early_exaggeration", "tsne_max_iter", "pca_whiten", "pca_svd_solver", "isomap_n_neighbors", "isomap_path_method", "spectral_affinity", "spectral_n_neighbors", "log_data", "embedding_by_controls", "col_to_compare", "clustering", "eps", "min_samples", "remove_cluster_noise", "analyze_clusters", "umap_source", "ops_umap_profiles", "ops_umap_guide_profiles", "ops_umap_guides", "ops_umap_graph", "ops_umap_knn", "ops_umap_resolution", "ops_umap_leiden_seed", "ops_umap_partition", "ops_umap_hierarchy_method", "ops_umap_hierarchy_levels", "ops_umap_label_sources", "ops_umap_reference_dir", "ops_umap_enrichment_test", "ops_umap_label_q", "ops_umap_cell_embedding", "ops_umap_crop_level", "ops_umap_cells_per_cluster", "ops_umap_crop_px", "ops_umap_crop_channels", "ops_umap_display_percentiles", "ops_umap_display_range", "ops_umap_min_cell_px", "ops_umap_stability_seeds", "ops_umap_shuffle_seed", "ops_umap_dst"],
 
     "Regression: Response": [
         "screen_type", "drug_data", "drug_table", "treatment_map",
@@ -8469,7 +8735,7 @@ categories = {
     ],
     "Regression: Model": [
         "inference", "analysis_mode", "regression_type", "regression_backend",
-        "intercept", "intercept_value",
+        "intercept",
         "model_plate_position", "random_row_column_effects", "cov_type",
     ],
     "Regression: Model Tuning": [
@@ -8493,13 +8759,12 @@ categories = {
     ],
     "Regression: Quality Filters": [
         "min_cells_per_well", "min_observations_per_hit", "fraction_threshold",
-        "calibrate_fraction_threshold",
         "normalise_fraction",
         "target_unique_count", "tolerance", "outlier_detection", "other",
     ],
     "Regression: Diagnostics": ["regression_qc"],
 
-    "Activation Maps": ["smoothgrad_samples", "smoothgrad_sigma", "occlusion_window", "occlusion_stride", "ig_steps", "ig_baseline", "attribution_steps", "attribution_baseline", "sanity_check", "object_type", "cam_type", "target_layer", "overlay", "correlation", "manders_thresholds", "normalize_input", "counterfactuals", "counterfactual_crops", "counterfactual_epochs", "counterfactual_condition", "counterfactual_target", "counterfactual_generator", "counterfactual_strength", "counterfactual_structure_weight", "counterfactual_checkpoint", "counterfactual_checkpoint_sha256"],
+    "Activation Maps": ["smoothgrad_samples", "smoothgrad_sigma", "occlusion_window", "occlusion_stride", "ig_steps", "ig_baseline", "attribution_steps", "attribution_baseline", "sanity_check", "object_type", "cam_type", "target_layer", "overlay", "correlation", "manders_thresholds", "normalize_input", "counterfactual_crops", "counterfactual_epochs", "counterfactual_condition", "counterfactual_target", "counterfactual_generator", "counterfactual_strength", "counterfactual_structure_weight", "counterfactual_checkpoint", "counterfactual_checkpoint_sha256"],
 
     "Sequencing": ["mode", "single_direction", "sequencer", "target_sequence", "regex", "offset_start", "window_length", "barcode_mismatches", "chunk_size", "fill_na", "save_h5", "comp_type", "comp_level"],
 
@@ -8528,7 +8793,7 @@ categories = {
         "qc_plot_max_panels",
     ],
 
-    "Advanced": ["resume", "strict_errors", "max_failure_rate", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "filter", "size_filter_inclusive", "merge_pathogens", "consolidate", ],
+    "Advanced": ["resume", "strict_errors", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "filter", "size_filter_inclusive", "merge_pathogens", "consolidate", ],
 
     "3D Settings (Beta)": [
         "z_stack", "z_segmentation_mode", "z_axis", "z_projection",
@@ -8994,7 +9259,7 @@ def get_setting_dependencies():
                 == 'guide_permutation')
 
     for key in ('regression_type', 'regression_backend', 'cov_type',
-                'intercept', 'intercept_value',
+                'intercept', 'p_threshold_alpha', 'p_threshold_kind',
                 'model_plate_position', 'random_row_column_effects'):
         setting_dependencies[key] = _combined(
             setting_dependencies.get(key),
@@ -9029,19 +9294,6 @@ def get_setting_dependencies():
             "that job -- applying both would fit logit(log(y)). To fit the "
             "transformed response instead, use regression_type='ols'. The "
             "value is kept and saved."),
-    )
-
-    setting_dependencies['intercept_value'] = _combined(
-        setting_dependencies.get('intercept_value'),
-        ('intercept',),
-        lambda settings, _context: str(
-            settings.get('intercept') or 'fitted').strip().lower() == 'value',
-        lambda settings, _context: (
-            f"intercept={str(settings.get('intercept') or 'fitted')!r} does "
-            "not read a pinned number: 'fitted' estimates the intercept, "
-            "'zero' fits through the origin and 'control' pins it at the "
-            "negative controls. Choose intercept='value' to use this field. "
-            "The value is kept and saved."),
     )
 
     setting_dependencies.setdefault('group_lasso_lambda', rule(
@@ -9668,6 +9920,7 @@ def get_default_generate_activation_map_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('dataset', 'path')
     settings.setdefault('model_type', 'maxvit')
     settings.setdefault('model_path', 'path')
@@ -9696,8 +9949,7 @@ def get_default_generate_activation_map_settings(settings):
     settings.setdefault('attribution_baseline', 'blur')
     settings.setdefault('sanity_check', True)
     settings.setdefault('object_type', 'cell')
-    settings.setdefault('counterfactuals', False)
-    settings.setdefault('counterfactual_crops', 256)
+    settings.setdefault('counterfactual_crops', 0)
     settings.setdefault('counterfactual_epochs', 30)
     settings.setdefault('counterfactual_condition', 'class')
     settings.setdefault('counterfactual_target', '')
@@ -9708,12 +9960,39 @@ def get_default_generate_activation_map_settings(settings):
     settings.setdefault('counterfactual_checkpoint_sha256', '')
     return settings
 
+#: The Cellpose settings Plaque stored and never read, with their defaults. The
+#: plaque model reads flow_threshold, CP_prob, diameter, minimum_object_size and
+#: the plaque_well_resize settings (item 1273).
+_UNREAD_PLAQUE_SETTINGS = {
+    'background': 200, 'Signal_to_noise': 10, 'batch_size': 50, 'verbose': True,
+    'resize': True, 'target_height': 1120, 'target_width': 1120, 'rescale': False,
+    'resample': False, 'fill_in': True, 'normalize': True, 'channels': [0, 0],
+    'percentiles': None, 'invert': False, 'remove_background': False,
+    'model_name': 'cpsam',
+}
+
+
+def _drop_unread_plaque_settings(settings):
+    """Drop them, and name the ones a file or a call had set."""
+    chosen = []
+    for key, default in _UNREAD_PLAQUE_SETTINGS.items():
+        if key in settings:
+            value = settings.pop(key)
+            if value != default:
+                chosen.append(f"{key}={value!r}")
+    if chosen:
+        LOG.warning("Plaque does not read %s, so they are dropped; the plaques are what they "
+                    "were.", ", ".join(chosen))
+
+
 def get_analyze_plaque_settings(settings):
     """Populate default settings for plaque analysis.
 
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
+    _drop_unread_plaque_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('masks', True)
     settings.setdefault('plaque_model', 'toxoplasma_plaque_v9')
@@ -9778,27 +10057,10 @@ def get_analyze_plaque_settings(settings):
     settings.setdefault('colony_threshold', 4.0)
     settings.setdefault('colony_min_area_px', None)
     settings.setdefault('colony_detector', None)
-    settings.setdefault('background', 200)
-    settings.setdefault('Signal_to_noise', 10)
     settings.setdefault('CP_prob', 0)
     settings.setdefault('diameter', 0)
-    settings.setdefault('batch_size', 50)
     settings.setdefault('flow_threshold', 0.4)
     settings.setdefault('save', True)
-    settings.setdefault('verbose', True)
-    settings.setdefault('resize', True)
-    settings.setdefault('target_height', 1120)
-    settings.setdefault('target_width', 1120)
-    settings.setdefault('rescale', False)
-    settings.setdefault('resample', False)
-    settings.setdefault('fill_in', True)
-    settings.setdefault('normalize', True)
-    settings.setdefault('channels', [0, 0])
-    settings.setdefault('percentiles', None)
-    settings.setdefault('invert', False)
-    settings.setdefault('grayscale', True)
-    settings.setdefault('remove_background', False)
-    settings.setdefault('model_name', 'cpsam')
     return settings
 
 def set_graph_importance_defaults(settings):
@@ -9826,6 +10088,7 @@ def set_interpret_vision_model_defaults(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src','path')
     settings.setdefault('scores','path')
     settings.setdefault('tables',['cell', 'nucleus', 'pathogen','cytoplasm'])
@@ -9839,7 +10102,6 @@ def set_interpret_vision_model_defaults(settings):
     settings.setdefault('shap_sample',True)
     settings.setdefault('n_jobs',-1)
     settings.setdefault('ram_guard', True)
-    settings.setdefault('shap_approximate',True)
     settings.setdefault('score_column','cv_predictions')
     return settings
 
@@ -9854,8 +10116,9 @@ def set_analyze_invasion_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('src','path')
-    settings.setdefault('parasite_table','pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment','pathogen')
     settings.setdefault('outside_channel',1)
     settings.setdefault('total_channel',0)
@@ -9900,12 +10163,13 @@ def set_analyze_replication_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     settings.setdefault('replication_method', 'direct_count')
+    _fold_merged_settings(settings)
     for key, value in set_analyze_endodyogeny_defaults({}).items():
-        if key in ('tables', 'min_area_bin', 'max_area', 'max_bins', 'um_per_px',
+        if key in ('tables', 'min_area_bin', 'max_bins', 'um_per_px',
                    'pathogen_limit', 'nuclei_limit', 'group_by_class', 'class_column'):
             settings.setdefault(key, value)
     settings.setdefault('src', 'path')
-    settings.setdefault('parasite_table', 'pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment', 'pathogen')
     settings.setdefault('vacuole_key', 'auto')
     settings.setdefault('vacuole_link_distance', None)
@@ -9936,10 +10200,8 @@ def set_analyze_replication_defaults(settings):
     settings.setdefault('object_qc_mad', 3.5)
     settings.setdefault('object_qc_measures', None)
     settings.setdefault('qc_group', 'condition')
-    settings.setdefault('outlier_points', True)
     settings.setdefault('outlier_points_method', 'mad')
     settings.setdefault('report', False)
-    settings.setdefault('representative_crops', True)
     settings.setdefault('representative_crops_n', 5)
     settings.setdefault('x_axis_style', 'auto')
     settings.setdefault('condition_factors', None)
@@ -11577,7 +11839,7 @@ ALPHA_FEATURES = {
         'choices': {'plaque_mode': ('figure_sizes',)},
     },
     564: {
-        'settings': ('counterfactuals', 'counterfactual_crops',
+        'settings': ('counterfactual_crops',
                      'counterfactual_epochs', 'counterfactual_condition',
                      'counterfactual_target', 'counterfactual_generator',
                      'counterfactual_strength', 'counterfactual_structure_weight',

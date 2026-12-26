@@ -91,7 +91,8 @@ def test_analysis_excluded_wells_fall_back_to_filter_value_when_the_block_spec_f
     result = settings_mod.get_perform_regression_default_settings({
         'filter_value': ['c1', 'c2'],
     })
-    assert result['analysis_excluded_wells'] == ['c1', 'c2']
+    assert result['analysis_excluded_wells'] is None
+    assert well_spec._threshold_sweep_wells(result) == ['c1', 'c2']
 
 
 # ---------------------------------------------------------------------------

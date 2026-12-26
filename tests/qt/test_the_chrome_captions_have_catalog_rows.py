@@ -407,11 +407,10 @@ def _a_translated_caption_keeps_the_tokens_that_are_not_prose_case(language):
     assert "Cellpose" in tr("Cellpose Workbench", language)
     assert "px²" in tr("Min area (px²)", language)
 
-    for key in ("intercept", "intercept_value"):
+    for key in ("intercept",):
         source = SETTING_TOOLTIPS[key]
         translated = setting_tooltip(key, source, language)
         assert translated and translated != source
-        assert "intercept_value" in translated
     assert "patsy" in setting_tooltip(
         "intercept", SETTING_TOOLTIPS["intercept"], language)
     assert "&nbsp;·&nbsp;" in tr(AnnotateScreen.LEGEND_FULL, language)
@@ -421,7 +420,7 @@ def test_a_translated_caption_keeps_the_tokens_that_are_not_prose(subtests):
     """Paths, product names and units are data, not words to translate.
 
     ``measurements/measurements.db`` is where the annotator looks for its
-    database and ``intercept_value`` is a setting key; a locale that
+    database and ``patsy`` is a package; a locale that
     translated either would be describing something that does not exist.
     """
     for label, case in locale_cases.cases(("language", LANGUAGES)):
@@ -435,7 +434,7 @@ def _the_picture_channel_settings_have_a_label_and_a_tooltip_case(language):
     from spacr.qt.i18n_catalogs.en import SETTING_LABELS, SETTING_TOOLTIPS
 
     for key in ("red_channel", "green_channel", "blue_channel",
-                "intercept", "intercept_value"):
+                "intercept"):
         label_source = SETTING_LABELS[key]
         label = setting_label(key, label_source, language)
         assert label, f"{language}/{key}: no label row"

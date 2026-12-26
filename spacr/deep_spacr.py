@@ -3906,6 +3906,22 @@ def _activation_progress_counts(batch_idx, batch_size, n_batches):
     return min((batch_idx + 1) * batch_size, total), total
 
 
+def _attribution_method_options(method, settings):
+    """The settings of one attribution method, as its keyword arguments.
+
+    :param method: a key of :data:`spacr.attribution.ATTRIBUTION_METHODS`.
+    :param settings: the activation-map settings.
+    :returns: ``ig_steps`` and ``ig_baseline`` for integrated gradients,
+        ``occlusion_window`` and ``occlusion_stride`` for occlusion, else ``{}``.
+    """
+    names = {
+        'integrated_gradients': {'ig_steps': 'n_steps', 'ig_baseline': 'baseline'},
+        'occlusion': {'occlusion_window': 'window', 'occlusion_stride': 'stride'},
+    }.get(method, {})
+    return {option: settings[key] for key, option in names.items()
+            if settings.get(key) not in (None, '')}
+
+
 def generate_activation_map(settings):
     """Generate saliency or Grad-CAM activation maps for every image in a tar dataset.
 
@@ -3918,8 +3934,8 @@ def generate_activation_map(settings):
         ``settings.get_default_generate_activation_map_settings`` for
         keys (``dataset``, ``model_path``, ``cam_type``, ``target_layer``,
         ``image_size``, ``batch_size``, ``channels``, ``normalize``,
-        ``save``, ``plot``, ``correlation``, ...). With ``counterfactuals``
-        on, up to ``counterfactual_crops`` of the crops also train a small
+        ``save``, ``plot``, ``correlation``, ...). With
+        ``counterfactual_crops`` above 0, up to that many crops also train a small
         class-conditional generator against the loaded model, and the
         held-out crops are morphed toward the other class with the
         classifier's score written at every step (see
@@ -4025,14 +4041,15 @@ def generate_activation_map(settings):
             target_layer=settings['target_layer'],
             model_type=settings.get('model_type'),
             smoothgrad_samples=settings['smoothgrad_samples'],
-            smoothgrad_sigma=settings['smoothgrad_sigma'])
+            smoothgrad_sigma=settings['smoothgrad_sigma'],
+            **_attribution_method_options(attribution_method, settings))
     elif settings['cam_type'] in ['gradcam', 'gradcam_pp']:
         cam_generator = GradCAMGenerator(model, target_layer=settings['target_layer'], cam_type=settings['cam_type'])
     else:
         cam_generator = SaliencyMapGenerator(model)
 
     time_ls = []
-    cf_limit = int(settings.get('counterfactual_crops') or 0) if settings.get('counterfactuals') else 0
+    cf_limit = int(settings.get('counterfactual_crops') or 0)
     cf_crops, cf_names = [], []
     for batch_idx, (inputs, filenames) in enumerate(data_loader):
         start = time.time()
