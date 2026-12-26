@@ -1,10 +1,11 @@
 Measure: preview checked images and verify mask planes
 ======================================================
 
-Open **Measure** with a run folder or its ``merged`` folder. If ``src`` points
-at one of the plate's output subfolders, such as ``measurements`` or
-``masks``, Measure reads that plate's ``merged`` folder and says so in the
-console. If there is no ``merged`` folder to read, Measure does not start and
+Open **Measure** with a project folder. Measure reads the fields and masks in
+``fov.ome.zarr``, or in the ``merged`` folder of an older project. If ``src``
+points at one of the output subfolders of the project, such as ``measurements``
+or ``masks``, Measure reads the fields of that project and says so in the
+console. If there are no fields to read, Measure does not start and
 its message names the missing folder and what to set instead. The **Live**
 view loads a field and shows crops from its configured object mask. Use
 **Crop settings…** to choose the object, mask planes, image channels, crop
@@ -33,8 +34,8 @@ checked fields. The field dropdown retains ordinary single-field navigation
 when only its current field is checked. With several fields checked, it
 changes the active source without replacing the checked selection.
 
-The field dropdown lists a bounded random sample of the folder's merged
-``.npy`` arrays rather than every field. Already checked
+The field dropdown lists a bounded random sample of the merged
+fields rather than every field. Already checked
 fields remain available when the sample changes. **Maximum preview crops**
 limits the combined grid, with slots divided among checked fields. Increase
 it if there are more checked fields than available slots. Additional fields
@@ -52,9 +53,16 @@ remains on.
 Save measured fields
 --------------------
 
-Measure's SQLite workers send their completed data to one database writer.
+The Measure workers send their completed data to one writer.
 Object rows, crop indices, rescaling provenance and confluency for a field
-commit together. The run records a saved field only after its commit.
+commit together. The run records a saved field only after its commit. The rows
+of each field are kept in ``measurements/_spool/`` during the run and written
+to the tables of the project, one part per well, at the end. A run that is
+started again without ``resume`` moves the earlier tables to an archive.
+
+The last lines of a run count the fields that failed, were left out for a
+damaged file or by the image-quality rule, or have no objects. A damaged field
+is also listed in ``manifest.json`` under ``left_out_fields``.
 
 **Preferences → Performance → Database write queue RAM** sets the amount of
 serialized queued data held in RAM. The default is 1 GiB and zero selects
@@ -68,8 +76,9 @@ retry, journal and optional-backend boundaries.
 Resolve a stored plane-layout conflict
 --------------------------------------
 
-A merged folder can include ``.spacr_plane_layout.json``, which records the
-image channels and mask planes written with its arrays. Measure checks
+``fov.ome.zarr`` records its image channels and mask planes. A ``merged``
+folder of an older project can include ``.spacr_plane_layout.json``, which
+records the same. Measure checks
 explicit mask-plane settings against this record before using them.
 ``uninfected=True`` keeps uninfected cells; it does not make an incorrect
 pathogen mask plane valid.
@@ -84,5 +93,5 @@ For Python calls, use the plane indices recorded for the selected merged
 folder. A conflicting explicit index raises
 :class:`spacr.crops.PlaneLayoutConflict`. Unspecified defaults can be
 resolved through :func:`spacr.crops.reconcile_merged_mask_dims`. Do not edit
-or remove the sidecar to bypass the check: that can make an intensity plane
+or remove this record to bypass the check: that can make an intensity plane
 look like an object mask.

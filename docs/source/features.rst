@@ -54,7 +54,7 @@ Measure
 ~~~~~~~
 
 Measure writes per-object morphology, intensity, texture, radial, spatial and
-colocalization features to ``measurements.db``. It can save classifier-ready
+colocalization features to the tables in ``measurements/``. It can save classifier-ready
 object crops, estimate illumination correction from a plate, restrict work to
 a region of interest and report segmentation quality before a run.
 
@@ -136,7 +136,8 @@ columns such as ``plateID``, ``rowID``, ``columnID``, ``fieldID``,
 header and its first 200 rows when the files change. A saved value that is not
 in the file is kept and flagged. ``pred`` is the probability a classifier
 writes: Classify saves it as ``<date>_<dataset>_<model>_result.csv`` next to
-the tar, and ML scoring saves it as ``results/<model>/<features>/results.csv``.
+the tar, and ML scoring saves it as ``reports/<model>/<features>/results.csv``
+(``results/<model>/...`` in the old layout).
 When ``pred`` is selected and a score file has no ``pred`` column, a note
 under the field says so, names those two outputs and lists the columns that
 can be used; spaCR does not pick a response for you. A missing response-column

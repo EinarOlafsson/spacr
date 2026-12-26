@@ -79,7 +79,8 @@ Journal mode and network storage
 spaCR enables WAL only where it is known to be safe. WAL lets readers proceed
 without blocking a committing writer, but SQLite's WAL index requires
 shared-memory coordination and is not safe on many NFS, SMB, NAS, or
-distributed filesystems. Before a Measure run,
+distributed filesystems. New projects have no ``measurements.db``. When Measure
+resumes an older project that has one,
 :func:`spacr.database_concurrency.enable_wal_where_safe` switches
 ``measurements/measurements.db`` to WAL only when its filesystem is positively
 identified as a local type on an allowlist (ext4, XFS, Btrfs, ZFS, APFS, tmpfs

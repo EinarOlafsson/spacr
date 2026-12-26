@@ -1,4 +1,4 @@
-"""Native tables of a measurement store: sealed at run end, unsealed before a write.
+"""Native tables of a measurement store: sealed on request, unsealed before a write.
 
 A store keeps each table as Parquet parts under ``tables/<table>/plate=<P>/well=<W>/``
 and a catalog, ``spacr.duckdb``, whose views read them. :func:`seal` copies

@@ -282,6 +282,23 @@ default after a higher-numbered item takes the next free number:
   centre, so registration error between copies could pick a farther field)
   and reproduce their owners. Numbers 966 to 969 belong to other items.
 
+- 1184 (item 1214, cells with several nuclei in Measure): ``extra_nuclei`` is
+  ``'drop_exclude'``. Measure writes one nucleus row for a cell, that of the
+  nucleus it overlaps most, and the count in ``n_nuclei`` of the cell table. The
+  other nuclei are not part of the cytoplasm. Files stamped before 1184 keep
+  ``'drop'``, one row for every nucleus.
+
+- 1183 (item 1222): ``ops_ph_segment_overlap`` is True. The masks are those of
+  the serial run. Files stamped before 1183 keep False.
+
+- 1173 (item 1214): ``ops_ph_extra_nuclei`` is ``'drop_exclude'``: the pixels of
+  the further nuclei of a cell are not part of its cytoplasm. Files stamped
+  before 1173 keep ``'drop'``.
+
+- 1172 (item 1214): ``ops_stitch_subpixel`` is True: the sequencing stitch
+  measures the shift of each tile pair to a fraction of a pixel. Files stamped
+  before 1172 keep False, whole pixels.
+
 - 1174 (item 1214, lane 5, declared damaged raw tiles):
   ``ops_raw_exclusions_file`` names a CSV or JSON list
   of raw tiles known to be damaged; their fields are left out and not
@@ -569,8 +586,10 @@ default after a higher-numbered item takes the next free number:
   too, with no setting of their own. Files stamped before 976 replay what
   they ran:
 
-  - Measure and External Masks, every version below 976 and unstamped:
-    ``spanning_merge = 'merge'``.
+  - Measure and External Masks, every version below 976:
+    ``spanning_merge = 'merge'``. Since 1.6.0.2 a file without a stamp takes
+    ``'best_parent'``, and a run with ``'merge'`` prints the number of joined
+    cells.
   - OPS, stamped below 959 or unstamped (the frozen A1 run, commit
     26bc722c15, schema 958): ``ops_ph_spanning_merge = 'best_parent'``,
     which reproduces that pairing exactly.

@@ -2,8 +2,8 @@ Recruitment: compartment ratios and channel identity
 ========================================================
 
 From **Home** → **Organism** → **Toxoplasma**, open **Recruitment** after segmentation
-and measurement. Supply the project containing
-``measurements/measurements.db`` and verify that its cell, nucleus, pathogen
+and measurement. Supply the measured project
+and verify that its cell, nucleus, pathogen
 and cytoplasm measurements refer to the intended objects and channels.
 See :ref:`Recruitment in the module map <workflow-module-recruitment>` and
 :func:`spacr.submodules.analyze_recruitment` for the surrounding workflow.
@@ -67,9 +67,9 @@ auxiliary column names identify a channel before combining runs.
 Saved results
 -------------
 
-The run writes ``results/cells.csv`` with the retained per-host-cell rows and
-``results/wells.csv`` with per-well means of those rows, alongside
-recruitment plots. Rows in ``cells.csv`` combine all pathogen objects assigned
+The run writes ``reports/cells.csv`` with the retained per-host-cell rows and
+``reports/wells.csv`` with per-well means of those rows, alongside
+recruitment plots. The folder is ``results/`` in the old layout. Rows in ``cells.csv`` combine all pathogen objects assigned
 to a host cell; they are not independent per-vacuole measurements. For
 measurements linked to individual vacuoles, use
 :doc:`Host–Pathogen Analysis <host_pathogen>`. Verify condition assignments,

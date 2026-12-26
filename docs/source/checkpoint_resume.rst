@@ -15,14 +15,17 @@ Supported workflows
 -------------------
 
 Mask
-   Masks are matched to fields by exact filename. An object role is skipped
-   only when every ``.npy`` field in ``stack/`` has a structurally complete
+   The fields and their masks are kept in ``images/fov.ome.zarr``, or as
+   ``.npy`` files in ``stack/`` and ``masks/`` in an ``'npy'`` run of the old
+   layout. Masks are matched to fields by exact name. An object role is skipped
+   only when every field has a structurally complete
    mask of the same name; a missing, empty, or truncated mask sends the role
    back through segmentation. An unrelated mask cannot stand in for a missing
-   field, and extra masks do not force complete fields to run again. Enable
+   field, and extra masks do not force complete fields to run again. The
+   settings of each role are kept in ``mask_role_settings.json``; after an
+   interruption, masks made with other settings are made again. Enable
    ``resume`` under **Workflow & Test Run** to also keep verified
-   ``merged/*.npy`` fields instead of rebuilding them. New mask arrays are
-   written with temporary-file plus atomic replace semantics. Cell adjustment
+   merged fields instead of rebuilding them. Cell adjustment
    first checks that the pathogen, cell, and nucleus folders hold the same
    field filenames with complete masks of matching dimensions; if they
    differ, it stops before changing any mask. With ``timelapse`` and
@@ -32,9 +35,13 @@ Mask
 
 Measure
    Enable ``resume`` under **Postprocessing → Runtime & Reliability**. A field is skipped only when every
-   Measure-owned table in ``measurements.db`` is complete. Partial field rows
-   are cleared in one transaction before remeasurement, while tables owned by
-   conversion, alignment, or other modules are never deleted.
+   Measure-owned table in ``measurements/`` is complete and, with saved crops,
+   its crops were committed. Partial field rows
+   are cleared before remeasurement, while tables owned by
+   conversion, alignment, or other modules are never deleted. A field whose
+   image or mask files changed since is measured again. Rows written before
+   1.6.0.2 have no record of their files, so such a change is not detected for
+   them.
 
 Format Converter
    Enable the **Resume** switch. The converter writes
@@ -61,7 +68,10 @@ Batch Runner
 Interrupted normalization archives
 ----------------------------------
 
-Mask also checks the normalized ``masks/*.npz`` archives before segmentation.
+An ordinary Mask run normalizes each batch in memory and writes no archives.
+Time-lapse, volumetric, illumination and PSF runs write normalized ``.npz``
+archives to ``masks/`` (``images/labels/masks/`` in the six-folder layout).
+Mask checks these archives before segmentation.
 It checks ZIP member extents, a readable numeric ``data.npy`` header, enough
 declared pixel bytes for the shape and dtype, and one filename per batch
 field. This structural check does not inflate every pixel array or perform

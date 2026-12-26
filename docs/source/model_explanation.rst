@@ -22,8 +22,8 @@ The module opens from the **Classify** masthead rather than from a tile of its
 own, next to **Classifier Evaluation**: both analyse an existing trained
 classifier and its saved predictions.
 
-Choose the exact ``measurements.db`` and an existing per-object CV prediction
-CSV. The module never reruns or silently substitutes the original classifier.
+Choose the measured project (or the ``measurements.db`` of an older project) and
+an existing per-object CV prediction CSV. The module never reruns or silently substitutes the original classifier.
 It joins predictions one-to-one to measured objects and excludes identifiers,
 prediction/class columns, scores, annotations, and user exclusions from the
 surrogate feature matrix.

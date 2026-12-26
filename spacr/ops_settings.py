@@ -5146,8 +5146,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_store_field_cache":
         "(bool) - Under the new decode rules, write each field's decode "
         "evidence -- every spot, its intensities, its two nearest nuclei "
-        "and the fallback pixels -- to <dst_root>/<well>/decode_cache as "
-        "one npz per site. The decode QC reads it. A field takes about 13 "
+        "and the fallback pixels -- to one Zarr store, cache/decode.zarr "
+        "(decode_cache.zarr in the v1 layout). The decode QC reads it. A "
+        "field takes about 13 "
         "MB. Default False.",
     "ops_decode_revote":
         "(bool) - Call a decoded well again from its stored field caches "

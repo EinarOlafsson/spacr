@@ -10782,7 +10782,7 @@ Read by ``run_embedding_profiles``.
 crop_image_format
 -----------------
 
-(str) - The format Measure writes object crops in. 'ome-zarr' keeps each object's bounding box plus crop_margin_px at full bit depth, with every channel, every object class's labels cut to the same box and the object's ID: in crop.ome.zarr when save_png is on, streamed from fov.ome.zarr when it is off. The crop index is the spacr store table crop_index (mirrored to measurements.db table ssCell_Crops for Annotate). Intensities are not stretched. 'png' writes the legacy PNG folders. Default 'ome-zarr'; older saved settings keep their recorded format. Alpha.
+(str) - The format Measure writes object crops in. 'ome-zarr' keeps each object's bounding box plus crop_margin_px at full bit depth, with every channel, every object class's labels cut to the same box and the object's ID: in crop.ome.zarr when save_png is on, streamed from fov.ome.zarr when it is off. The crop index is the spacr store table crop_index; Annotate reads it under the name ssCell_Crops. Intensities are not stretched. 'png' writes the legacy PNG folders. Default 'ome-zarr'; older saved settings keep their recorded format. Alpha.
 
 | ``_measure_crop_queued``
 |     ``_measure_crop_core``
@@ -95488,7 +95488,7 @@ Read by ``score_ops_profiles``, ``ops_defaults``.
 ops_seal_store
 --------------
 
-(bool) - Store the measurement tables of a finished run inside measurements/spacr.duckdb, one file, instead of as Parquet parts. A project that is sealed already is sealed again at the end of every run, also with this off; spacr store unseal ends that. Default False. Alpha.
+Store the measurement tables of a finished run inside measurements/spacr.duckdb, one file, instead of as Parquet parts. A project that is sealed already is sealed again at the end of every run, also with this off; spacr store unseal ends that. Default False. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -96292,7 +96292,7 @@ Read by ``_ops_storage``, ``ops_defaults``.
 ops_store_field_cache
 ---------------------
 
-Under the new decode rules, write each field's decode evidence -- every spot, its intensities, its two nearest nuclei and the fallback pixels -- to <dst_root>/<well>/decode_cache as one npz per site. The decode QC reads it. A field takes about 13 MB. Default False.
+Under the new decode rules, write each field's decode evidence -- every spot, its intensities, its two nearest nuclei and the fallback pixels -- to one Zarr store, cache/decode.zarr (decode_cache.zarr in the v1 layout). The decode QC reads it. A field takes about 13 MB. Default False.
 
 | :py:func:`~spacr.cpg_full.prefix_decode`
 |     :py:func:`~spacr.ops_prefix.run_prefix_decode` **-- reads it**
@@ -108681,7 +108681,7 @@ Read by ``generate_barecode_mapping``.
 save_measurements
 -----------------
 
-(bool) - Master switch for the measurement half of measure_crop: compute morphology and intensity features for every cell, nucleus, pathogen, organelle and cytoplasm object and write them to the plate's SQLite database. False produces only cropped PNGs or filtered masks -- segmentation and cropping still run, but no measurement tables are written. Default True.
+(bool) - Master switch for the measurement half of measure_crop: compute morphology and intensity features for every cell, nucleus, pathogen, organelle and cytoplasm object and write them to the tables in measurements/. False produces only cropped PNGs or filtered masks -- segmentation and cropping still run, but no measurement tables are written. Default True.
 
 | :py:func:`~spacr.foreign.run_import` **-- reads it**
 | ``_measure_crop_queued``
@@ -110844,7 +110844,7 @@ Read by ``_load_batch``, ``_report_resolved_parameters``, ``_serve_mask_jobs``.
 spanning_merge
 --------------
 
-(str) - How a nucleus that lies in several cells is resolved. 'best_parent': it goes to the cell it overlaps most; no cell is fused. 'merge': the old behaviour, kept to replay older runs: it fuses cells, even cells that hold their own nuclei, and erases the nucleus in the others at 90 percent. 'merge_safe' (alpha): never fuses cells with their own nucleus, merges only pieces without one, and counts the 90 percent over in-cell pixels. Settings files before schema 976 keep 'merge'. Default 'best_parent'.
+(str) - How a nucleus that lies in several cells is resolved. 'best_parent': it goes to the cell it overlaps most; no cell is fused. 'merge': the old behaviour, kept to replay older runs: it fuses cells, even cells that hold their own nuclei, and erases the nucleus in the others at 90 percent. 'merge_safe' (alpha): never fuses cells with their own nucleus, merges only pieces without one, and counts the 90 percent over in-cell pixels. Settings files stamped before schema 976 keep 'merge'; a file without a stamp takes 'best_parent'. Default 'best_parent'.
 
 | ``_measure_crop_queued``
 |     ``_measure_crop_core`` **-- reads it**

@@ -818,8 +818,9 @@ the field currently open. For a crash while processing a raw plate, check
 the batch module's console and saved ``settings/gen_mask_settings.csv``
 to identify the stage and settings used.
 
-In the V1 batch pipeline, raw-file preprocessing projects and writes one
-field at a time to ``stack/``. It retains filenames across the plate, not
+In the standard engine, raw-file preprocessing projects and writes one
+field at a time to ``images/fov.ome.zarr`` (to ``stack/`` in an ``'npy'`` run of
+the old layout). It retains filenames across the plate, not
 every field's pixel data. Z planes are combined incrementally. Completed
 field stacks are published atomically and can be reused when preprocessing
 resumes. This stage's pixel memory therefore follows the size and channels
@@ -827,7 +828,9 @@ of a field, rather than the number of fields in the plate.
 
 Normalization and segmentation still need working memory for a batch and
 the model. Completed segmentation input, mask and flow buffers are released
-before the next batch; reducing plate-wide retention does not make an
+before the next batch. ``gpu_fields_in_flight`` sets how many batches run on the
+GPU at once; ``'auto'``, the default, runs as many as fit in the free GPU memory,
+and the masks are the same for any value. Reducing plate-wide retention does not make an
 individual very large image or model cost-free. The V1 ``batch_size`` also
 sets the normalization pool, so changing it can change normalized values
 and subsequent masks. Retain it when reproducing a previous analysis.
@@ -835,8 +838,14 @@ and subsequent masks. Retain it when reproducing a previous analysis.
 If memory still rises unexpectedly, record whether the last console stage
 was preprocessing filenames, normalization or model evaluation, together
 with image dimensions, channel count and the saved settings. Existing
-``stack/`` files help distinguish a completed ingestion stage from a failure
-before the first field was written.
+fields in ``fov.ome.zarr`` or ``stack/`` help distinguish a completed ingestion
+stage from a failure before the first field was written.
+
+A field with a damaged or unreadable raw file is left out, listed in the run
+report and in ``manifest.json`` under ``left_out_fields``, and the run
+continues. There is no limit on the share of fields left out. With
+``metadata_type`` ``auto`` and a ``custom_regex`` the run stops at a damaged
+file instead.
 
 Calibrated spectral live preview (alpha)
 ----------------------------------------
