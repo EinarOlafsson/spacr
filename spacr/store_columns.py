@@ -46,7 +46,13 @@ _OWNER_PROVENANCE: Dict[str, str] = {
     "owner_status": "string", "rescue_source_field": "int32",
     "rescue_source_label": "uint32", "rescue_clipped_fraction": "float"}
 _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
-                                "rescue_unclipped": "bool"}
+                                "rescue_unclipped": "bool",
+                                "rescue_degenerate": "bool"}
+_RESCUE_SHAPE: Dict[str, str] = {"rescue_cell_pieces": "int32",
+                                 "rescue_nucleus_pieces": "int32",
+                                 "rescue_degenerate": "bool"}
+_COVERAGE: Dict[str, str] = {"secondary_coverage": "float",
+                             "secondary_partial": "int8"}
 
 #: Store table (or ``<prefix>_``) -> the columns a partial write may add,
 #: each with its Arrow type name (item 1192: a column all of whose values
@@ -74,18 +80,21 @@ _RESCUE_BIAS: Dict[str, str] = {"rescue_biased": "bool",
 #: ``flatfield_replaced`` (item 1179): the nucleus centre lies in a flat-field
 #: block that rests on too few objects and took the nearest supported value;
 #: and ``flatfield_map`` (item 1180): which flat-field maps the intensities
-#: were corrected with, only with ``ops_flatfield_final_map`` ``'all_masks'``.
+#: were corrected with, only with ``ops_flatfield_final_map`` ``'all_masks'``;
+#: and ``secondary_coverage`` and ``secondary_partial`` (item 1253, measured
+#: since item 1212): the share of the cell's pixels every moved channel
+#: covers, and 1 where that is below 1.
 #: ``phenotype``: the transform the merge solves for a field. The
 #: first well merged adds these columns while other wells are placed and not
 #: merged yet, as when all wells are placed before any is merged.
 ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "merge": {**_OWNER_PROVENANCE, "sbs_depth_px": "double"},
     "cell": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32",
-             "flatfield_replaced": "bool", "flatfield_map": "string"},
+             "flatfield_replaced": "bool", "flatfield_map": "string", **_COVERAGE},
     "nucleus": {**_OWNER_PROVENANCE, "field": "int32"},
     "cytoplasm": {**_OWNER_PROVENANCE, "field": "int32"},
     "cell_wide": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32",
-                  "flatfield_replaced": "bool", "flatfield_map": "string"},
+                  "flatfield_replaced": "bool", "flatfield_map": "string", **_COVERAGE},
     "objects": dict(_RESCUE_BIAS),
     "cells_": {**_OWNER_PROVENANCE, **_RESCUE_BIAS},
     "cell_cycle": dict(_OWNER_PROVENANCE),
@@ -129,7 +138,9 @@ ADDED_PATTERNS: Dict[str, Dict[str, str]] = {
 #: and ``nucleus_edge_distance_px`` (int32 field pixels to the field's
 #: nearest edge, null where the copy has no nucleus) to both the mask pass
 #: and the ownership table, and ``nucleus_near_field_edge`` (bool) to the
-#: ownership table, after the columns before them.
+#: ownership table, after the columns before them. Item 1253 adds the pieces
+#: of a rescued cell and its nucleus and ``rescue_degenerate``
+#: (:data:`spacr.ops_engine._PH_RESCUE_SHAPE`).
 #: ``ops_mitotic_scale`` (``ops_mitotic_scale_<well>.parquet``, item 1207,
 #: :func:`spacr.ops_engine._ph_write_mitotic_scale`): one well's frozen
 #: mitotic scale, every column declared, so an empty scale is typed too.
@@ -142,7 +153,8 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "rescue_failed": "string", "rescue_clipped_fraction": "double",
         "rescue_unclipped": "bool", "rescue_biased": "bool",
         "cell_edge_distance_px": "int32", "nucleus_edge_distance_px": "int32",
-        "nucleus_near_field_edge": "bool", "placed_at_well_median": "bool"},
+        "nucleus_near_field_edge": "bool", "placed_at_well_median": "bool",
+        **_RESCUE_SHAPE},
     "ops_cross_field_edges": {"distance": "double", "inter": "int64",
                               "score": "double"},
     "ops_maskpass": {
@@ -186,11 +198,13 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "rule": "string", "field_height": "int64", "field_width": "int64"},
     "ops_phenotype_cells": {"rescue_source_field": "double",
                             "rescue_source_label": "double",
-                            "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string"},
+                            "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string",
+                            **_COVERAGE},
     "ops_phenotype_rescued": {
         "owner_status": "string", "rescue_source_field": "int32",
         "rescue_source_label": "uint32", "rescue_clipped_fraction": "float",
-        "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string"},
+        "n_nuclei": "int32", "flatfield_replaced": "bool", "flatfield_map": "string",
+        **_COVERAGE, **_RESCUE_SHAPE},
     "ops_guides_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_genes_tvn": {"gene": "string", "profile_excluded_reason": "string"},
     "ops_profile": {"gene": "string", "kind": "string"},
@@ -246,7 +260,7 @@ ROOT_WRITERS: Dict[str, Tuple[str, ...]] = {
 #: Arrow type name -> pandas dtype that holds all-null values in that type
 #: (``string`` goes through :func:`_pandas_dtype`).
 _PANDAS = {"string": "string", "bool": "boolean", "int32": "Int32",
-           "uint32": "UInt32", "int64": "Int64", "float": "float32",
+           "int8": "Int8", "uint32": "UInt32", "int64": "Int64", "float": "float32",
            "double": "float64"}
 
 #: ``module:function`` -> the store tables it writes or registers. ``*``
@@ -459,6 +473,7 @@ def arrow_type(name: str):
     import pyarrow as pa
 
     types = {"string": pa.string(), "bool": pa.bool_(), "int32": pa.int32(),
+             "int8": pa.int8(),
              "uint32": pa.uint32(), "int64": pa.int64(),
              "float": pa.float32(), "double": pa.float64()}
     if name not in types:

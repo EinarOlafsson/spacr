@@ -12437,12 +12437,206 @@ def _ph_measure_table(task: Mapping[str, Any]):
     if task.get("coverage"):
         table = _ph_coverage_columns(table, cells, _ph_field_coverage(
             task.get("secondary"), task["channels"], stack.shape[:2]))
+    if task.get("context") and len(table):
+        table = _ph_context_columns(table, nuclei, cells, stack, task)
     if task.get("flat_folder"):
         table = _ph_flat_flag(table, task["flat_folder"], task["channels"], stack.shape[:2],
                               "nucleus_centroid_y", "nucleus_centroid_x")
         table = _ph_flat_name(table, task["flat_folder"])
     table.insert(0, "site", int(task["site"]))
     return table, unreadable, tuple(int(v) for v in stack.shape[:2])
+
+
+#: The profiling families whose values depend on the cells around the
+#: object (item 1253); every other family reads the object's own pixels.
+_PH_CONTEXT_FAMILIES = ("neighbours", "outside")
+
+#: How far around a rescued cell, in field pixels, the cells other fields
+#: hold are looked up (item 1253); the :data:`_PH_CONTEXT_NEAREST` nearest
+#: ones are taken whatever their distance. The nearest and second nearest
+#: distance and the count within 50 px need no more.
+_PH_CONTEXT_REACH_PX = 200.0
+_PH_CONTEXT_NEAREST = 8
+
+#: Added to the field coordinates while a cell of another field is moved, so
+#: the pixels left of and above the field are not clipped
+#: (:func:`_ph_transfer_window` clips at 0).
+_PH_CONTEXT_ORIGIN = 1 << 20
+
+
+def _ph_context_masks(nuclei: np.ndarray, cells: np.ndarray,
+                      context: Mapping[str, Any]) -> Tuple[np.ndarray, np.ndarray, int, int]:
+    """The cells of a field among every cell around them (item 1253).
+
+    :param nuclei: the measured nuclei, the field's own or its rescued ones (int32).
+    :param cells: the measured cells (int32).
+    :param context: :func:`_ph_rescue_context` or :func:`_ph_stored_context`
+        of the field: ``mask_path`` (the masks to lay the measured ones
+        into: the field's own, or its rescue masks with ``labels``, the only
+        labels of them taken), ``drop`` (labels that are no other cell),
+        ``transform`` and ``others`` (``path``, ``transform`` and ``cells``:
+        ``(label, row, column, own)`` of the copies in other fields, ``own``
+        the label the same cell has here, cut at the field edge, or 0).
+    :returns: ``(nuclei, cells, top, left)``: both masks on the field grown
+        by ``top`` rows and ``left`` columns (and as needed at the other two
+        sides) so every cell of ``others`` fits. The field's own cells and
+        the rescued cells keep their labels and pixels. A cell only another
+        field holds gets a new label on the pixels no cell holds; one that
+        lands on a cell of the field is that cell, unlinked, and is left
+        out. A cell the field's edge cuts is completed from ``own``.
+    """
+    saved = _ph_read_masks(context["mask_path"])
+    base_cells = saved["cells"].astype(np.int32)
+    base_nuclei = saved["nuclei"].astype(np.int32)
+    if context.get("labels") is not None:
+        gone = ~np.isin(base_cells, np.asarray(context["labels"], np.int64))
+        base_cells[gone] = 0
+        base_nuclei[gone] = 0
+        taken = base_cells > 0
+    else:
+        taken = np.zeros(base_cells.shape, bool)
+    drop = np.asarray(sorted(context.get("drop") or ()), np.int64)
+    dropped = taken | np.isin(cells, drop)
+    for base, extra in ((base_cells, cells), (base_nuclei, nuclei)):
+        base[np.isin(base, drop)] = 0
+        lay = (extra > 0) & ~dropped
+        base[lay] = extra[lay]
+    height, width = base_cells.shape
+    if not context.get("others"):
+        return base_nuclei, base_cells, 0, 0
+    here = context["transform"]
+    large = (1 << 30, 1 << 30)
+    shifted = (here[0], here[1], np.asarray(here[2], float) - _ph_to_well(
+        np.full((1, 2), float(_PH_CONTEXT_ORIGIN)), (here[0], here[1], np.zeros(2)))[0])
+    drawn = []
+    for other in context["others"]:
+        reader = _PhLabelWindows({0: other["path"]})
+        there = other["transform"]
+        try:
+            for label, row, column, own in other["cells"]:
+                mask, box = _ph_label_window(reader, 0, "cells", int(label), (row, column))
+                if not mask.any():
+                    continue
+                part = reader.window(0, "nuclei", box) if "nuclei" in reader.names(0) else None
+                core = np.zeros_like(mask) if part is None else (part == int(label)) & mask
+                moved = []
+                for source in (mask, core):
+                    found, hit, _inside = _ph_transfer_window(
+                        source, box[::2], there, shifted, large)
+                    if found is None:
+                        moved.append(None)
+                        continue
+                    y, x = np.nonzero(hit)
+                    moved.append((y + found[0] - _PH_CONTEXT_ORIGIN,
+                                  x + found[2] - _PH_CONTEXT_ORIGIN))
+                if moved[0] is None:
+                    continue
+                y, x = moved[0]
+                if not own:
+                    inside = (y >= 0) & (y < height) & (x >= 0) & (x < width)
+                    if float((base_cells[y[inside], x[inside]] > 0).sum()) > 0.5 * len(y):
+                        continue
+                drawn.append((int(own), moved[0], moved[1]))
+        finally:
+            reader.close()
+    spans = [np.concatenate([d[1][axis] for d in drawn] + [np.array([0, size - 1])])
+             for axis, size in ((0, height), (1, width))]
+    top, left = max(-int(spans[0].min()), 0), max(-int(spans[1].min()), 0)
+    shape = (top + max(int(spans[0].max()) + 1, height),
+             left + max(int(spans[1].max()) + 1, width))
+    out_cells = np.zeros(shape, np.int32)
+    out_nuclei = np.zeros(shape, np.int32)
+    out_cells[top:top + height, left:left + width] = base_cells
+    out_nuclei[top:top + height, left:left + width] = base_nuclei
+    fresh = int(max(base_cells.max(initial=0), base_nuclei.max(initial=0))) + 1
+    for own, (y, x), core in drawn:
+        if own:
+            keep = (y < 0) | (y >= height) | (x < 0) | (x >= width)
+            y, x, label = y[keep], x[keep], own
+        else:
+            label, fresh = fresh, fresh + 1
+        y, x = y + top, x + left
+        free = out_cells[y, x] == 0
+        out_cells[y[free], x[free]] = label
+        if core is not None:
+            y, x = core[0] + top, core[1] + left
+            free = (out_cells[y, x] == label) & (out_nuclei[y, x] == 0)
+            out_nuclei[y[free], x[free]] = label
+    return out_nuclei, out_cells, top, left
+
+
+def _ph_context_columns(table, nuclei: np.ndarray, cells: np.ndarray, stack: np.ndarray,
+                        task: Mapping[str, Any]):
+    """``table`` with the columns that depend on the surrounding cells measured among them (item 1253).
+
+    The masks of a rescue hold only the rescued cells of the field, so the
+    ``neighbours`` and ``outside`` families saw no other cell: the nearest
+    cell was the nearest RESCUED cell and the background ring held the
+    neighbours' signal. Both are measured again on :func:`_ph_context_masks`
+    by the same functions Measure calls; every other column keeps its value.
+    A ring stops at the field's edge, as for every cell of the field. The
+    ordinary cells of a finished field, measured before its rescue, are
+    corrected the same way (:func:`_ph_stored_context`);
+    :func:`_ph_context_affected` names the cells whose columns can change.
+
+    :param table: the measured cells of one field.
+    :param nuclei: the nuclei they were measured on.
+    :param cells: the cells they were measured on.
+    :param stack: the field's ``(H, W, C)`` intensities, as measured.
+    :param task: the ``ph_measure`` task with ``context``.
+    :returns: the table; the same rows, columns, order and dtypes.
+    """
+    from .measure import _spatial_measurements, profile_feature_families
+    from .ops_sample import _measure_phenotype_field
+
+    families = profile_feature_families(task.get("profile_features"))
+    if not set(families) & set(_PH_CONTEXT_FAMILIES):
+        return table
+    all_nuclei, all_cells, top, left = _ph_context_masks(nuclei, cells, task["context"])
+    table = table.copy()
+    labels = table["label"].astype(np.int64)
+
+    def put(rows) -> None:
+        """Write the columns ``table`` has, by label, in their dtypes."""
+        rows = rows.set_index(rows["label"].astype(np.int64)).drop(columns="label")
+        known = labels.isin(rows.index).to_numpy()
+        for name in rows.columns:
+            if name in table.columns:
+                values = table[name].copy()
+                values[known] = rows[name].reindex(labels[known]).to_numpy()
+                table[name] = values.astype(table[name].dtype)
+
+    if "neighbours" in families:
+        for prefix, mask in (("cell", all_cells), ("nucleus", all_nuclei)):
+            rows = _spatial_measurements(mask)
+            put(rows[rows["label"].isin(labels)].rename(
+                columns=lambda c, p=prefix: c if c == "label" else f"{p}_{c}"))
+    if "outside" in families:
+        import pandas as pd
+
+        height, width = cells.shape
+        field = (slice(top, top + height), slice(left, left + width))
+        field_cells, field_nuclei = all_cells[field], all_nuclei[field]
+        rings = []
+        for label in labels:
+            ys, xs = np.nonzero(cells == label)
+            if not ys.size:
+                continue
+            window = (slice(max(int(ys.min()) - 8, 0), int(ys.max()) + 9),
+                      slice(max(int(xs.min()) - 8, 0), int(xs.max()) + 9))
+            if np.array_equal(field_cells[window], cells[window]) and np.array_equal(
+                    field_nuclei[window], nuclei[window]):
+                continue
+            rows = _measure_phenotype_field(
+                field_nuclei[window], field_cells[window], stack[window], task["channels"],
+                texture=False, profile_features=["outside"],
+                outside_rule=task.get("outside_rule"))
+            rings.append(rows.loc[rows["label"].eq(label), ["label", *[
+                c for c in rows.columns if "_outside_" in str(c)
+                or str(c).endswith("_enclosed")]]])
+        if rings:
+            put(pd.concat(rings, ignore_index=True))
+    return table
 
 
 def _ph_measure_field(task: Mapping[str, Any]) -> Dict[str, Any]:
@@ -12453,7 +12647,8 @@ def _ph_measure_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         maps correct the field before it is measured
         (:func:`spacr.ops_flatfield.correct_field`), ``funk_features``,
         ``zernike``, ``profile_features``, ``cytoskeleton_channels`` for the
-        cell-only skeleton block, ``measure_gpu``, which measures intensity and
+        cell-only skeleton block, ``context`` (:func:`_ph_rescue_context` or
+        :func:`_ph_stored_context`), ``measure_gpu``, which measures intensity and
         texture on the card, and ``staged``, a staged copy of the field
         read in place of its raw files.
     :returns: ``site``, ``cells``, ``seconds``, ``unreadable``,
@@ -13554,6 +13749,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         }
     if field_shape is not None:
         _ph_transforms(db, plate, well, destination, tuple(field_shape))
+    if secondary:
+        recorded = field_store._store_channel_transforms(
+            destination, plate, well, secondary, sites=sites)
+        if recorded["fields"]:
+            report["channel_transforms"] = recorded
     report["unreadable"] = unreadable
     report["failed_fields"] = failed_fields
     report["fields_attempted"] = attempted
@@ -15870,7 +16070,8 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         target = _ph_output_table("cells", plate, tag)
         kept = cells[["well", "site", "label", "object_id", "mapped_guide",
                       "sgRNA", "gene", "mitotic",
-                      *[c for c in (*_PH_OWNER_PROVENANCE, "rescue_biased")
+                      *[c for c in (*_PH_OWNER_PROVENANCE, "rescue_biased",
+                                  "rescue_degenerate")
                         if c in cells.columns], "call_source"]].copy()
         kept.insert(0, "plate", plate)
         kept["mitotic"] = kept["mitotic"].astype(bool)
@@ -19323,9 +19524,9 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
     :param settings: the OPS settings; None is returned when the readers do
         not read the cross-field ownership table
         (:func:`_ph_uses_cross_field_table`).
-    :param unclipped: also return the boolean ``rescue_unclipped`` (False
-        where the table lacks it), which :func:`spacr.ops_tvn.rescue_biased`
-        reads (item 1181).
+    :param unclipped: also return the booleans ``rescue_unclipped``, which
+        :func:`spacr.ops_tvn.rescue_biased` reads (item 1181), and
+        ``rescue_degenerate`` (item 1253); False where the table lacks them.
     :returns: ``well``, ``site``, ``label`` and :data:`_PH_OWNER_PROVENANCE`
         (null where the table lacks a column) in the dtypes of
         :func:`_ph_owner_provenance_fields`, one row per copy; None when no
@@ -19344,7 +19545,7 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
         names = set(pq.ParquetFile(path).schema_arrow.names)
         frame = pd.read_parquet(path, columns=["site", "label", *[
             c for c in (*_PH_OWNER_PROVENANCE, *(
-                ("rescue_unclipped",) if unclipped else ()))
+                ("rescue_unclipped", "rescue_degenerate") if unclipped else ()))
             if c in names]])
         frame.insert(0, "well", well)
         parts.append(frame)
@@ -19368,10 +19569,9 @@ def _ph_owner_provenance(destination: str, wells: Sequence[str],
     out["rescue_clipped_fraction"] = pd.to_numeric(
         frame["rescue_clipped_fraction"] if "rescue_clipped_fraction" in frame
         else absent, errors="coerce").to_numpy(np.float32)
-    if unclipped:
-        out["rescue_unclipped"] = (
-            frame["rescue_unclipped"].fillna(False).astype(bool).to_numpy()
-            if "rescue_unclipped" in frame else np.zeros(len(frame), bool))
+    for name in ("rescue_unclipped", "rescue_degenerate") if unclipped else ():
+        out[name] = (frame[name].astype("boolean").fillna(False).to_numpy(bool)
+                     if name in frame else np.zeros(len(frame), bool))
     return out
 
 
@@ -19385,14 +19585,15 @@ def _ph_with_owner_provenance(cells, destination: str,
     is returned unchanged when there is no ownership table to read
     (:func:`_ph_owner_provenance`); a copy the table does not list gets
     nulls. With ``flag_bias`` (the aggregate phase, item 1181) the cells
-    also get ``rescue_unclipped`` and ``rescue_biased``
-    (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``).
+    also get ``rescue_unclipped``, ``rescue_biased``
+    (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``) and
+    ``rescue_degenerate`` (:data:`_PH_RESCUE_SHAPE`).
     """
     provenance = _ph_owner_provenance(destination, wells, settings,
                                       unclipped=flag_bias)
     if provenance is None or cells is None:
         return cells
-    extra = ("rescue_unclipped", "rescue_biased") if flag_bias else ()
+    extra = ("rescue_unclipped", "rescue_biased", "rescue_degenerate") if flag_bias else ()
     cells = cells.drop(columns=[c for c in (*_PH_OWNER_PROVENANCE, *extra)
                                 if c in cells.columns])
     keys = cells[["well", "site", "label"]].astype(
@@ -19409,6 +19610,8 @@ def _ph_with_owner_provenance(cells, destination: str,
         out["rescue_unclipped"] = found["rescue_unclipped"].fillna(
             False).astype(bool).to_numpy()
         out["rescue_biased"] = rescue_biased(found, settings)
+        out["rescue_degenerate"] = found["rescue_degenerate"].astype(
+            "boolean").fillna(False).to_numpy(bool)
     return out
 
 
@@ -19782,8 +19985,10 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
 #: because they are facts of the cell and not features, with their type: how
 #: many nuclei it holds (item 1214), whether its centre lies in a replaced
 #: flat-field block (item 1179) and which flat-field maps its intensities were
-#: corrected with, where a run has two sets (item 1180).
-_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string"}
+#: corrected with, where a run has two sets (item 1180), and the share of its
+#: pixels every moved channel covers with the flag below 1 (items 1212, 1253).
+_PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string",
+                  "secondary_coverage": "Float32", "secondary_partial": "Int8"}
 
 
 def _ph_compartment_column(name: Any, compartment: str) -> bool:
@@ -23031,7 +23236,37 @@ _PH_NUCLEUS_NEAR_EDGE_PX = 3
 #: Item 1209: the layout version of ``ops_cross_field_<well>.parquet``
 #: recorded in its ``ownership_stamp`` (:func:`_ph_cross_field_stamp`). A
 #: table without a stamp predates it.
-_PH_CROSS_FIELD_SCHEMA = 1209
+#: 1253: the rescued rows of ``ops_phenotype_rescued_<well>.parquet`` hold
+#: neighbour and ``outside`` columns measured among all cells around them
+#: (:func:`_ph_context_columns`; before, among the rescued cells only), and
+#: :data:`_PH_RESCUE_SHAPE` is written.
+_PH_CROSS_FIELD_SCHEMA = 1253
+
+#: Item 1253: what the pixels of a rescued cell look like, in the ownership
+#: table and the rescued-cell table: how many 8-connected pieces its cell and
+#: its nucleus are in, and ``rescue_degenerate``, True when either is in more
+#: than one piece or the nucleus has fewer pixels than
+#: ``ops_ph_cellless_grow_min_nucleus_px``. Shape features of such an object
+#: (Hu moments above all) are not those of a cell. Only a flag: no row is
+#: left out and no measured value changed. Null for a cell not rescued.
+_PH_RESCUE_SHAPE = ("rescue_cell_pieces", "rescue_nucleus_pieces", "rescue_degenerate")
+
+
+def _ph_rescue_shape(cell: np.ndarray, nucleus: np.ndarray, min_nucleus_px: float
+                     ) -> Dict[str, Any]:
+    """:data:`_PH_RESCUE_SHAPE` of one rescued cell.
+
+    :param cell: the cell's bool mask.
+    :param nucleus: the nucleus' bool mask, same shape.
+    :param min_nucleus_px: ``ops_ph_cellless_grow_min_nucleus_px``.
+    """
+    from scipy import ndimage
+
+    around = np.ones((3, 3), bool)
+    pieces = [int(ndimage.label(mask, around)[1]) for mask in (cell, nucleus)]
+    return {"rescue_cell_pieces": pieces[0], "rescue_nucleus_pieces": pieces[1],
+            "rescue_degenerate": bool(max(pieces) > 1 or pieces[1] == 0
+                                      or int(nucleus.sum()) < float(min_nucleus_px))}
 
 #: Item 1209: the ownership-table columns a later step of this code reads
 #: unconditionally (the aggregate, ph_tables, the crops and the overlap
@@ -23847,6 +24082,263 @@ class _PhLabelWindows:
         return self.tops[site]
 
 
+def _ph_label_window(reader: _PhLabelWindows, site: int, name: str, label: int, point,
+                     margin: int = 64):
+    """One object's mask and the window holding it whole.
+
+    :param reader: the label windows of the well.
+    :param site: the object's field.
+    :param name: the label image.
+    :param label: the object.
+    :param point: a ``(row, column)`` in or near it.
+    :param margin: the first half width; doubled until the object does not
+        touch the window's edge or the window is the whole field.
+    :returns: ``(mask, box)``, ``box`` ``(y0, y1, x0, x1)``.
+    """
+    height, width = reader.shape(site)
+    half = int(margin)
+    while True:
+        r, c = int(round(point[0])), int(round(point[1]))
+        box = (max(r - half, 0), min(r + half + 1, height),
+               max(c - half, 0), min(c + half + 1, width))
+        whole = box == (0, height, 0, width)
+        if box[0] < box[1] and box[2] < box[3]:
+            mask = reader.window(site, name, box) == label
+            edges = [box[0] > 0 and mask[0].any(),
+                     box[1] < height and mask[-1].any(),
+                     box[2] > 0 and mask[:, 0].any(),
+                     box[3] < width and mask[:, -1].any()]
+            if whole or (mask.any() and not any(edges)):
+                return mask, box
+        half *= 2
+
+
+def _ph_rescue_context(cells, target: int, components, centres, transforms, paths
+                       ) -> Dict[str, Any]:
+    """What surrounds the rescued cells of one field, for :func:`_ph_context_columns` (item 1253).
+
+    :param cells: the ownership table before the rescued copies are added:
+        ``site``, ``label``, ``component``, ``whole``, ``owner_status``,
+        ``owner_field``, ``is_owner``, ``well_y`` and ``well_x``.
+    :param target: the field the cells are rescued into.
+    :param components: the physical cells rescued into it.
+    :param centres: their ``(row, column)`` in the field, ``(n, 2)``.
+    :param transforms: ``site -> transform`` of the well.
+    :param paths: ``site -> mask path``.
+    :returns: ``mask_path`` and ``transform`` of the field; ``drop``, its
+        labels that are copies of the rescued cells or merged cells that own
+        nothing; ``others``, per other field the one copy of each physical
+        cell the field holds none of, or only one its edge cuts, within
+        :data:`_PH_CONTEXT_REACH_PX` of a rescued cell or among the
+        :data:`_PH_CONTEXT_NEAREST` nearest: the owner's copy, else a whole
+        one.
+    """
+    from scipy.spatial import cKDTree
+
+    own = cells["component"].isin([int(c) for c in components])
+    here = cells["site"].eq(target)
+    gone = cells["owner_status"].eq("merged") & cells["owner_field"].isna()
+    out = {"mask_path": paths.get(target), "transform": transforms[target],
+           "drop": sorted(int(v) for v in cells.loc[here & (own | gone), "label"]),
+           "others": []}
+    held = cells[here & ~own & ~gone]
+    whole = set(held.loc[held["whole"].astype(bool), "component"].astype(int))
+    cut = {int(r.component): int(r.label) for r in held.itertuples(index=False)
+           if int(r.component) not in whole}
+    rest = cells[~here & ~own & ~gone & ~cells["component"].isin(whole)
+                 & cells["site"].isin([s for s in transforms if paths.get(s)])]
+    rest = rest[rest["whole"].astype(bool)]
+    if rest.empty or not len(centres):
+        return out
+    rest = rest.assign(_owner=~rest["is_owner"].astype(bool)).sort_values(
+        ["component", "_owner", "site", "label"], kind="mergesort").drop_duplicates("component")
+    points = _ph_to_field(rest[["well_y", "well_x"]].to_numpy(float), transforms[target])
+    known = np.isfinite(points).all(axis=1)
+    rest, points = rest[known], points[known]
+    if rest.empty:
+        return out
+    tree = cKDTree(points)
+    count = min(_PH_CONTEXT_NEAREST, len(points))
+    keep = set(np.atleast_1d(tree.query(centres, k=count)[1]).ravel().tolist())
+    for found in tree.query_ball_point(centres, r=_PH_CONTEXT_REACH_PX):
+        keep.update(found)
+    rest = rest.iloc[sorted(keep)]
+    for site, rows in rest.groupby("site", sort=True):
+        site = int(site)
+        at = _ph_to_field(rows[["well_y", "well_x"]].to_numpy(float), transforms[site])
+        out["others"].append({
+            "path": paths[site], "transform": transforms[site],
+            "cells": [(int(label), float(y), float(x), cut.get(int(component), 0))
+                      for label, component, (y, x) in zip(
+                          rows["label"], rows["component"], at)]})
+    return out
+
+
+def _ph_stored_context(destination: str, well: str, site: int, stored, paths, *,
+                       rescued: bool, transforms=None) -> Optional[Dict[str, Any]]:
+    """The ``context`` of a ``ph_measure`` task of one field of a FINISHED well (item 1253).
+
+    With it :func:`_ph_measure_table` gives the ``neighbours`` and
+    ``outside`` columns measured among all cells around, so the seam rescue
+    and a re-measurement of a finished project share one implementation
+    (:func:`_ph_context_masks`).
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param site: the field.
+    :param stored: the well's ownership table
+        (``ops_cross_field_<well>.parquet``), rescued copies included.
+    :param paths: ``site -> mask path`` (:func:`_ph_mask_paths`).
+    :param rescued: True for the task of the field's rescued cells
+        (``mask_path`` :func:`_ph_rescue_path`): among the field's own cells
+        and those other fields hold, the values the rescue writes. False for
+        the field's ordinary cells (``mask_path`` its own masks): among each
+        other and its rescued cells. A copy of a rescued cell in the field
+        is no neighbour and keeps its own values.
+    :param transforms: ``site -> transform`` (:func:`_ph_stored_transforms`),
+        needed with ``rescued``.
+    :returns: the context, or None when the field has no rescued cell: its
+        columns are right as they are.
+    """
+    if "rescue_source_field" not in stored:
+        return None
+    status = stored["owner_status"].eq("rescued")
+    copy = status & stored["is_owner"].astype(bool)
+    mine = stored[copy & stored["site"].eq(site)]
+    if mine.empty:
+        return None
+    components = mine["component"].astype(int).tolist()
+    if not rescued:
+        gone = stored["owner_status"].eq("merged") & stored["owner_field"].isna()
+        return {"mask_path": _ph_rescue_path(destination, well, site),
+                "labels": sorted(int(v) for v in mine["label"]),
+                "drop": sorted(int(v) for v in stored.loc[
+                    stored["site"].eq(site) & ~copy
+                    & (stored["component"].isin(components) | gone), "label"])}
+    source = (status & stored["site"].eq(stored["rescue_source_field"])
+              & stored["label"].eq(stored["rescue_source_label"]))
+    owner = stored["is_owner"].astype(bool) | source.astype("boolean").fillna(False).astype(bool)
+    centres = _ph_to_field(mine[["well_y", "well_x"]].to_numpy(float), transforms[site])
+    if "whole" not in stored:
+        margin = int((stored.attrs.get("ownership_stamp") or {}).get("whole_margin_px") or 0)
+        stored = stored.assign(whole=_ph_whole_copies(
+            stored["touches_field_edge"], stored.get("cell_edge_distance_px"), margin, well=well))
+    return _ph_rescue_context(stored.assign(is_owner=owner)[~copy], site, components, centres,
+                              transforms, paths)
+
+
+def _ph_context_affected(nuclei: np.ndarray, cells: np.ndarray, context: Mapping[str, Any],
+                         *, outside_rule: str = "object", radius: float = 50.0
+                         ) -> Dict[str, List[int]]:
+    """Which ordinary cells of a field can change beside its rescued ones, per column (item 1253).
+
+    "Beside" is each feature's own reach, from the cells that appear (the
+    rescued ones) and those that go (copies of them in the field):
+    ``neighbors_within``: centroid within ``radius``;
+    ``nearest_neighbor_distance``: centroid closer than the nearest cell
+    before, or the nearest cell goes; ``second_neighbor_distance``: the same
+    for the second nearest; ``touching`` (``percent_touching`` and
+    ``touching_neighbors``): the objects, each grown by 1 px, share an edge;
+    ``outside`` (every ``*_outside_*`` and ``*_enclosed`` column): the 5 px
+    ring reaches a pixel that was background or stops being a cell, for the
+    compartments whose ring keeps only background.
+
+    :param nuclei: the field's own nuclei.
+    :param cells: the field's own cells.
+    :param context: :func:`_ph_stored_context` with ``rescued`` False.
+    :param outside_rule: ``ops_ph_profile_outside_rule``.
+    :param radius: the radius of the neighbour count.
+    :returns: ``<compartment>_<feature> -> labels``, sorted; the cytoplasm
+        has ``outside`` only, as it has no neighbour columns. Every other
+        ordinary cell of the field keeps the exact value of that column.
+    """
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    from skimage.segmentation import expand_labels
+
+    from .measure import _derive_cytoplasm, _label_centroids, _outside_excludes_foreground
+
+    all_nuclei, all_cells, _top, _left = _ph_context_masks(nuclei, cells, context)
+    out: Dict[str, List[int]] = {}
+    for part, before, after in (
+            ("cell", cells, all_cells), ("nucleus", nuclei, all_nuclei),
+            ("cytoplasm", _derive_cytoplasm(cells, [nuclei]),
+             _derive_cytoplasm(all_cells, [all_nuclei]))):
+        old, new = (_label_centroids(m).set_index("label")[["y", "x"]] for m in (before, after))
+        kept = old.index.intersection(new.index)
+        come = new.loc[new.index.difference(old.index)].to_numpy(float)
+        go = old.loc[old.index.difference(new.index)].to_numpy(float)
+        points = old.loc[kept].to_numpy(float)
+        reach = np.full((len(kept), 3), np.inf)
+        if len(old):
+            reach = cKDTree(old.to_numpy(float)).query(points, k=[1, 2, 3])[0]
+        added, removed = (cKDTree(p).query(points)[0] if len(p) else np.full(len(kept), np.inf)
+                          for p in (come, go))
+        nearest = np.minimum(added, removed)
+        hit = {"neighbors_within": nearest <= radius}
+        for name, column in (("nearest_neighbor_distance", 1), ("second_neighbor_distance", 2)):
+            hit[name] = ((added < reach[:, column]) | (removed <= reach[:, column])) \
+                & np.isfinite(nearest)
+        touching = set()
+        for mask, other in ((before, go), (after, come)):
+            names = (old.index.difference(new.index) if mask is before
+                     else new.index.difference(old.index))
+            if not len(other):
+                continue
+            grown = expand_labels(mask, 1)
+            edge = ndimage.binary_dilation(np.isin(grown, names))
+            touching |= set(np.unique(grown[edge]).tolist())
+        ring = set()
+        if _outside_excludes_foreground(part, outside_rule):
+            changed = (before > 0) != (after > 0)
+            where = ndimage.find_objects(before)
+            for label in kept:
+                window = tuple(slice(max(s.start - 6, 0), s.stop + 6)
+                               for s in where[int(label) - 1])
+                if changed[window].any() and (ndimage.binary_dilation(
+                        before[window] == label, iterations=5) & changed[window]).any():
+                    ring.add(int(label))
+        if part != "cytoplasm":
+            for name, flags in hit.items():
+                out[f"{part}_{name}"] = sorted(int(v) for v in kept[flags])
+            out[f"{part}_touching"] = sorted(int(v) for v in kept if int(v) in touching)
+        out[f"{part}_outside"] = sorted(ring)
+    return out
+
+
+def _ph_context_rows(destination: str, well: str, stored, paths, *,
+                     outside_rule: str = "object") -> Dict[str, Dict[str, set]]:
+    """Every row of a well a re-measurement among the rescued cells can change (item 1253).
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param stored: the well's ownership table.
+    :param paths: ``site -> mask path`` (:func:`_ph_mask_paths`).
+    :param outside_rule: ``ops_ph_profile_outside_rule``.
+    :returns: ``{"rescued": {feature: keys}, "ordinary": {feature: keys}}``,
+        the features of :func:`_ph_context_affected` and the keys
+        ``(site, label)``. ``rescued`` lists all rescued cells for every
+        feature.
+    """
+    features = [f"{part}_{name}" for part in ("cell", "nucleus") for name in (
+        "neighbors_within", "nearest_neighbor_distance", "second_neighbor_distance",
+        "touching", "outside")] + ["cytoplasm_outside"]
+    out = {kind: {name: set() for name in features} for kind in ("rescued", "ordinary")}
+    for site in sorted(int(s) for s in stored["site"].unique()):
+        context = _ph_stored_context(destination, well, site, stored, paths, rescued=False)
+        if context is None or not paths.get(site):
+            continue
+        for name in features:
+            out["rescued"][name] |= {(site, label) for label in context["labels"]}
+        saved = _ph_read_masks(paths[site])
+        found = _ph_context_affected(saved["nuclei"].astype(np.int32),
+                                     saved["cells"].astype(np.int32), context,
+                                     outside_rule=outside_rule)
+        for name, labels in found.items():
+            out["ordinary"][name] |= {(site, label) for label in labels}
+    return out
+
+
 def _ph_label_reader(destination: str, plate: str, well: str,
                      settings: Mapping[str, Any]) -> _PhLabelWindows:
     """The one label reader of a well's cellless check and seam rescue
@@ -24062,15 +24554,14 @@ def _ph_rescue_reads(settings: Mapping[str, Any], destination: str, plate: str, 
                      files: Mapping[int, Any]) -> Dict[int, Any]:
     """The read specs a rescued cell's target field is measured with (item 1212).
 
-    The fields whose transforms come from ``ops_phenotype_registration``
-    (:func:`_ph_flat_first`); a well read with the whole-pixel shifts of the
-    ``secondary_*`` columns gets none, and its rescued cells are measured as
-    before item 1212.
+    Those of the field's own cells (:func:`_ph_field_reads`), under every
+    rule of ``ops_ph_register_files``. Until item 1253 a well read with the
+    whole-pixel shift of the ``secondary_*`` columns (``'none'``) gave none,
+    so its rescued cells were measured on unshifted channels.
     """
     from .ports import run_db_path
 
-    reads = _ph_field_reads(run_db_path(destination), plate, well, settings, files)
-    return {site: spec for site, spec in reads.items() if _ph_flat_first(spec)}
+    return _ph_field_reads(run_db_path(destination), plate, well, settings, files)
 
 
 def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
@@ -24145,11 +24636,15 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     ``counts`` gains ``clipped_rescue`` and ``rescued_unclipped``.
     Item 1181: every copy also gets ``rescue_biased``
     (:func:`spacr.ops_tvn.rescue_biased`, ``ops_rescue_bias_threshold``),
+    and :data:`_PH_RESCUE_SHAPE` (item 1253; ``counts["rescue_degenerate"]``),
     written to the ownership table; ``counts["rescue_biased"]`` counts
     the flagged physical cells. The flag demotes nothing.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/rescue.ome.zarr``
-    (:func:`_ph_rescue_path`), the rescued cells' features to the small
+    (:func:`_ph_rescue_path`), the same masks as the labels ``cell_rescued``
+    and ``nucleus_rescued`` of the field in ``fov.ome.zarr``
+    (:func:`spacr.ops_field_store._publish_rescued_labels`, item 1253),
+    the rescued cells' features to the small
     ``ops_phenotype_rescued_<well>.parquet`` (:func:`_ph_rescued_path`, item
     1139h; the per-copy table is never read whole or rewritten) and their
     rows of ``ops_maskpass_<well>.parquet``, marked by
@@ -24208,6 +24703,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cells["rescue_clipped_fraction"] = np.nan
     cells["rescue_unclipped"] = False
     cells["rescue_biased"] = False
+    for column, kind in zip(_PH_RESCUE_SHAPE, ("Int32", "Int32", "boolean")):
+        cells[column] = pd.array([pd.NA] * len(cells), dtype=kind)
     missed = cells[cells["owner_status"].eq("nearest_missed")
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
@@ -24237,21 +24734,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     def source_window(site: int, label: int, point):
         """The source cell's mask and origin: a window grown until the cell
         does not touch its edge (or is the whole field)."""
-        height, width = reader.shape(site)
-        half = margin
-        while True:
-            r, c = int(round(point[0])), int(round(point[1]))
-            box = (max(r - half, 0), min(r + half + 1, height),
-                   max(c - half, 0), min(c + half + 1, width))
-            mask = reader.window(site, "cells", box) == label
-            edges = [box[0] > 0 and mask[0].any(),
-                     box[1] < height and mask[-1].any(),
-                     box[2] > 0 and mask[:, 0].any(),
-                     box[3] < width and mask[:, -1].any()]
-            whole = box == (0, height, 0, width)
-            if whole or (mask.any() and not any(edges)):
-                return mask, box
-            half *= 2
+        return _ph_label_window(reader, site, "cells", label, point, margin)
 
     def plan(component: int, target: int, source: int, label: int,
              well_y: float, well_x: float, reason, free=None) -> None:
@@ -24409,7 +24892,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     new_rows = []
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
     reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
-    options = None if dry_run else _ph_measure_options(settings)
+    options = None if dry_run else _ph_measure_options(
+        settings, warp=_ph_reads_warp(reads, settings))
     flat_folder = (_ph_flat_folder(settings, destination)
                    if not dry_run and _ph_flatfield_mode(settings) == "exact"
                    else None)
@@ -24430,9 +24914,11 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     clipped: Dict[int, float] = {}
     unclipped: set = set()
     max_clipped = _ph_rescue_max_clipped(settings)
+    min_nucleus_px = float(ops_setting(settings, "ops_ph_cellless_grow_min_nucleus_px") or 0)
     steps: list = []
     tasks: Dict[int, Dict[str, Any]] = {}
-    from .ops_field_store import label_store_writer, write_label_field
+    from .ops_field_store import (_publish_rescued_labels, label_store_writer,
+                                  write_label_field)
 
     rescue_folder = os.path.join(_well_dir(destination, str(well)), "phenotype_rescue")
     rescue_writer = None
@@ -24495,6 +24981,12 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                     cell_path=os.path.join(rescue_folder, f"site-{int(target)}.parquet"),
                     store_source=store,
                     flat_folder=flat_folder, secondary=reads.get(target))
+                if set(options["profile_features"] or ()) & set(_PH_CONTEXT_FAMILIES):
+                    tasks[target]["context"] = _ph_rescue_context(
+                        cells, target, [item[0] for item in chosen],
+                        np.array([np.argwhere(body).mean(axis=0) + (box[0], box[2])
+                                  for _c, _s, _l, _n, box, body, _k in chosen]),
+                        transforms, paths)
         if tasks:
             for target, table in _ph_measure_rescues(tasks, settings,
                                                      options, workers).items():
@@ -24525,6 +25017,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                              "label": new, "area": float(body.sum()),
                              "well_y": well_y, "well_x": well_x,
                              "source": source, "source_label": label,
+                             **_ph_rescue_shape(body, core, min_nucleus_px),
                              "cell_px": int(body.sum()),
                              "nucleus_px": int(core.sum()),
                              "cell_edge_distance_px": _ph_mask_edge_distance(
@@ -24581,6 +25074,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             by["source"]).astype(int).to_numpy()
         cells.loc[mine, "rescue_source_label"] = component.map(
             by["source_label"]).astype(int).to_numpy()
+        for column in _PH_RESCUE_SHAPE:
+            cells.loc[mine, column] = component.map(by[column]).to_numpy()
         cells["is_owner"] = ((cells["site"] == cells["owner_field"])
                              & (cells["label"] == cells["owner_label"]))
         if "owned_area_share" in cells:
@@ -24610,6 +25105,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cells["rescue_biased"] = rescue_biased(cells, settings)
     counts["rescue_biased"] = int(cells.loc[cells["rescue_biased"],
                                             "component"].nunique())
+    for column, kind in zip(_PH_RESCUE_SHAPE, ("Int32", "Int32", "boolean")):
+        cells[column] = cells[column].astype(kind)
+    counts["rescue_degenerate"] = int(cells.loc[
+        cells["rescue_degenerate"].fillna(False), "component"].nunique())
     still = cells[cells["owner_status"].eq("nearest_missed")].drop_duplicates(
         "component")
     counts["still_missed"] = int(len(still))
@@ -24621,6 +25120,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         written = _ph_write_rescued_rows(destination, plate, well, measured,
                                          new_rows, clipped)
         counts["rescued_rows_written"] = int(written["rows"])
+        published = _publish_rescued_labels(destination, plate, str(well))
+        counts["rescued_label_fields"] = int(published["written"] + published["unchanged"])
         counts["embedded_rescue_rows_dropped"] = int(
             written["embedded_rows_dropped"])
     return cells, counts
@@ -25170,8 +25671,8 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
     """Write the rescued cells beside the well's per-copy tables (item 1139h).
 
     The measured features go to the small rescued-cell table
-    (:func:`_ph_rescued_path`) with :data:`_PH_OWNER_PROVENANCE`, in the
-    per-copy table's column types; the per-copy table is read only for the
+    (:func:`_ph_rescued_path`) with :data:`_PH_OWNER_PROVENANCE` and
+    :data:`_PH_RESCUE_SHAPE`, in the per-copy table's column types; the per-copy table is read only for the
     source copies' ``n_nuclei`` (item 1214) and not rewritten (only an older one that holds rescue rows of its own is
     streamed again without them, :func:`_ph_drop_embedded_rescues`). The
     mask-pass rows go into ``ops_maskpass_<well>`` (one narrow row per
@@ -25222,10 +25723,15 @@ def _ph_write_rescued_rows(destination: str, plate: str, well: str,
         frame["rescue_clipped_fraction"] = [
             clipped.get(int(source[k].get("component", -1)), np.nan)
             for k in keys]
+        shape_fields = [pa.field("rescue_cell_pieces", pa.int32()),
+                        pa.field("rescue_nucleus_pieces", pa.int32()),
+                        pa.field("rescue_degenerate", pa.bool_())]
+        for name in _PH_RESCUE_SHAPE:
+            frame[name] = [source[k].get(name) for k in keys]
         fields = [main.field(n) for n in main.names
                   if not n.startswith("__index_level_")
-                  and n not in _PH_OWNER_PROVENANCE]
-        schema = pa.schema(fields + _ph_owner_provenance_fields())
+                  and n not in (*_PH_OWNER_PROVENANCE, *_PH_RESCUE_SHAPE)]
+        schema = pa.schema(fields + _ph_owner_provenance_fields() + shape_fields)
         frame = frame[[f.name for f in schema]].sort_values(
             ["site", "label"], kind="mergesort").reset_index(drop=True)
         for f in fields:

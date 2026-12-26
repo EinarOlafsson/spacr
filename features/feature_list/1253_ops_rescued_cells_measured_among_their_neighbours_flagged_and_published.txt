@@ -1,0 +1,48 @@
+1253: cells rescued at field seams are measured among their neighbours, flagged when fragmented, and published with the images
+
+Lifecycle: new
+Status: done on branch tr1653-seam-rescue, held for 1.6.0.3; not landed
+Owner: WS train 1653
+Related: 1139 (seam rescue), 1181 (rescue_biased), 1212 (registration of the phenotype files), 1138 (fov.ome.zarr), 1252 (feature formulas).
+
+Request (spacr master, 2026-12-25, external review M3, M7, L3): confirm each against known truth, fix, state every output that changes.
+
+M3. The masks of a rescue hold only the rescued cells of the field, so the neighbours and outside families saw no other
+cell. Now _ph_context_columns measures those two families again on the field's own masks with the rescued cells laid in,
+plus the cells only another field holds, taken once per physical cell (the owner's copy, else a whole one), and cells the
+field edge cuts are completed from their whole copy. Every other family reads the object's own pixels and is unchanged.
+Ordinary cells beside a rescued one, measured before the rescue, still lack it. Decision (master, 2026-12-25): they are
+corrected by the re-measure command of 1255. It uses _ph_stored_context, which gives the same context masks for a finished
+field; _ph_context_rows names every row and column that can change (contact, 50 px, nearest, second nearest, 5 px ring).
+
+Shift of rescued cells (changes a rule of item 1212). With ops_ph_register_files 'none' (settings stamped before 1165) and
+a second acquisition, item 1212 left rescued cells on unshifted channels ("measured as before item 1212"). They now get the
+whole-pixel shift of the field's own cells (_ph_rescue_reads). Settings with 'none' and no ops_ph_secondary_channels, as all
+PERISCOPE projects here have, give no transform under either version, so their output does not change; with the default
+'ncc' and registration rows the read specs are the ones used before.
+
+M7. rescue_cell_pieces, rescue_nucleus_pieces and rescue_degenerate (more than one piece, or a nucleus under
+ops_ph_cellless_grow_min_nucleus_px) in ops_cross_field_<well> and ops_phenotype_rescued_<well>; rescue_degenerate also in
+the aggregate's cells table. No row left out, no value changed. secondary_coverage and secondary_partial now reach the store.
+
+L3. fov.ome.zarr gets labels/cell_rescued and labels/nucleus_rescued for fields with rescued cells, and the shift of each
+moved channel as coordinate system acquisition_<channels> plus spacr.channel_transforms. New runs write both; a finished
+project gets them with spacr store publish-fields <run folder> [--dry-run].
+
+Traceability: settings version RESCUE_CONTEXT_SCHEMA (spacr/settings.py, one place; 1253 until the landing order is known,
+no default changes; docs/source/reproducibility_manifests.rst names it and a test compares the two) and ownership_stamp
+schema_version (_PH_CROSS_FIELD_SCHEMA, the table's own series) per well.
+
+Rescue masks that no table row lists, left in place. 30,975 on 10 PERISCOPE wells: 30,970 lie in fields the last ownership
+pass rescued nothing into. They come from an earlier pass of the same well; a later pass writes only the fields it
+rescues into and removes nothing. The other 5 are cells whose nucleus was covered completely, so they were not measured.
+Who reads the rescue store: the crops (fields listed in ops_phenotype_rescued_<well> only), repair-inf and the re-measure
+command (rescued rows only), publish-fields and the rescue itself (measured labels only). None of them reads a field
+without a table row, so the old masks reach no output. They are kept because deleting masks of a finished project is the
+maintainer's decision; a viewer opened directly on images/labels/rescue does show them.
+
+Tests: tests/test_rescued_neighbours_1253.py, test_rescue_degenerate_1253.py, test_field_metadata_1253.py and
+test_rescued_cells_follow_the_shift_1253.py. On the commit before the change 22 of 23 fail: nearest cell 70.3 px where 25.0
+is true and 0 neighbours within 50 px where 3 are; ring mean 269.7 where the background is 10.0; the moved channel 254.0 on
+a rescued cell of 500.0; no labels and no transforms in fov.ome.zarr; no shape columns. The other one checks that the
+remaining feature families do not depend on the surrounding cells, which holds before and after.

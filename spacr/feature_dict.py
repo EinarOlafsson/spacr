@@ -1772,6 +1772,23 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         "Cell table only, written when extra_nuclei is 'drop_exclude' or "
         "'merge'; 0 for a cell without a nucleus. Not used as a model feature.",
     ),
+    "secondary_coverage": PropertyInfo(
+        "meta",
+        "Fraction of the cell's pixels that every moved phenotype channel "
+        "covers with pixels of its own file, 0 to 1.",
+        "fraction",
+        "spacr.ops_engine._ph_coverage_columns",
+        "OPS cell table only, written when phenotype files are registered to "
+        "each other. Not used as a model feature.",
+    ),
+    "secondary_partial": PropertyInfo(
+        "meta",
+        "1 when secondary_coverage is below 1, else 0.",
+        None,
+        "spacr.ops_engine._ph_coverage_columns",
+        "OPS cell table only. The pixels a moved channel does not cover count "
+        "as 0 in its intensities. Not used as a model feature.",
+    ),
     "timeID": PropertyInfo(
         "meta",
         "Timepoint of a timelapse acquisition, as 't<n>'.",

@@ -681,10 +681,11 @@ class PlateWriter:
                 axes = [a["name"] for a in scale["axes"]] if "axes" in scale else [
                     a["name"] for a in scale["coordinateSystems"][0]["axes"]]
                 meta = registration_metadata(row, axes=axes, ngff_version="0.6")
-                scale["coordinateSystems"] = (scale["coordinateSystems"][:1]
+                kept, moves = _acquisition_systems(scale)
+                scale["coordinateSystems"] = (scale["coordinateSystems"][:1] + kept
                                               + json.loads(json.dumps(meta["coordinate_systems"])))
-                if meta["coordinate_transformations"]:
-                    scale["coordinateTransformations"] = json.loads(
+                if moves or meta["coordinate_transformations"]:
+                    scale["coordinateTransformations"] = moves + json.loads(
                         json.dumps(meta["coordinate_transformations"]))
                 else:
                     scale.pop("coordinateTransformations", None)
@@ -837,6 +838,140 @@ class PlateWriter:
                        "columnIndex": columns.index(c)}
                       for (r, c) in sorted(wells, key=lambda k: (k[0], int(k[1])))],
             "field_count": max((len(v) for v in wells.values()), default=0)}}})
+
+
+#: How the coordinate system of one acquisition's channels is named (item 1253).
+_ACQUISITION_SYSTEM = "acquisition_"
+
+
+def _acquisition_systems(scale: Mapping[str, Any], keep: bool = True
+                         ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The coordinate systems and transformations of a multiscale that name an acquisition (item 1253).
+
+    :param scale: the ``multiscales`` entry.
+    :param keep: True for those of :data:`_ACQUISITION_SYSTEM`, False for the others.
+    :returns: ``(systems, transformations)``.
+    """
+    def named(value: Any) -> bool:
+        """Whether an endpoint or system carries an acquisition name."""
+        return str((value or {}).get("name", "")).startswith(_ACQUISITION_SYSTEM)
+
+    return ([s for s in scale.get("coordinateSystems") or () if named(s) is keep],
+            [t for t in scale.get("coordinateTransformations") or ()
+             if named(t.get("input")) is keep])
+
+
+def _record_channel_transforms(group: Path, entry: Mapping[str, Any],
+                               transforms: Mapping[str, Mapping[str, Any]],
+                               dry_run: bool = False) -> bool:
+    """Record where each channel of a stored field lies relative to its labels (item 1253).
+
+    The planes of a field are stored as acquired; the channels of a second
+    acquisition were moved when the field was segmented and measured.
+    OME-Zarr has no transformation of single channels, so in a 0.6 store
+    each acquisition gets a coordinate system ``acquisition_<channels>``
+    with its transformation into ``physical`` (a ``translation``, or an
+    ``affine`` about the field centre), and ``spacr.channel_transforms`` of
+    the field names the system of each channel with the shift in pixels
+    (:func:`channel_transforms`). A 0.5 store has no named coordinate
+    systems and gets the second part only. Only the field's ``zarr.json`` is
+    written, and only when it changes.
+
+    :param group: the field group.
+    :param entry: its ledger entry (``source_channels``, ``stack_shape``).
+    :param transforms: channel name -> ``{"dy", "dx", "m", "order"}``
+        (:func:`spacr.ops_engine._ph_transform_record`); identity transforms
+        are left out, and an empty mapping removes an earlier record.
+    :param dry_run: write nothing.
+    :returns: whether the metadata changes.
+    """
+    from .ome_zarr import NGFF06_INTRINSIC_SYSTEM
+    from .ome_zarr_registration import _channel_transform
+
+    path = group / "zarr.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    before = json.dumps(document, sort_keys=True)
+    attributes = document.setdefault("attributes", {})
+    names = {str(c).upper(): str(c) for c in entry.get("source_channels") or ()}
+    together: Dict[Tuple[Any, ...], List[str]] = {}
+    for channel, transform in transforms.items():
+        m = [[float(v) for v in row] for row in transform.get("m") or ((1, 0), (0, 1))]
+        dy, dx = float(transform.get("dy") or 0), float(transform.get("dx") or 0)
+        if str(channel).upper() not in names or (
+                (dy, dx) == (0.0, 0.0) and m == [[1.0, 0.0], [0.0, 1.0]]):
+            continue
+        together.setdefault((dy, dx, *m[0], *m[1], int(transform.get("order") or 0)),
+                            []).append(names[str(channel).upper()])
+    record: Dict[str, Any] = {}
+    systems, moves = [], []
+    scale = ((attributes.get("ome") or {}).get("multiscales") or [{}])[0]
+    height, width = (int(v) for v in entry["stack_shape"][:2])
+    for (dy, dx, m11, m12, m21, m22, order), channels in together.items():
+        system = _ACQUISITION_SYSTEM + "-".join(channels)
+        for channel in channels:
+            record[channel] = {"coordinate_system": system, "dy": dy, "dx": dx,
+                               "m": [[m11, m12], [m21, m22]], "order": order,
+                               "unit": "pixel"}
+        if not scale.get("coordinateSystems"):
+            continue
+        axes = [dict(a) for a in scale["coordinateSystems"][0]["axes"]]
+        systems.append({"name": system, "axes": axes})
+        moves.append({"input": {"name": system}, "output": {"name": NGFF06_INTRINSIC_SYSTEM},
+                      **_channel_transform(record[channels[0]], (height, width),
+                                          [a["name"] for a in axes], _level_scale(scale))})
+    if scale.get("coordinateSystems"):
+        others, other_moves = _acquisition_systems(scale, keep=False)
+        scale["coordinateSystems"] = others[:1] + systems + others[1:]
+        if moves or other_moves:
+            scale["coordinateTransformations"] = moves + other_moves
+        else:
+            scale.pop("coordinateTransformations", None)
+    own = dict(attributes.get("spacr") or {})
+    own.pop("channel_transforms", None)
+    if record:
+        own["channel_transforms"] = record
+    if own:
+        attributes["spacr"] = own
+    else:
+        attributes.pop("spacr", None)
+    if json.dumps(document, sort_keys=True) == before:
+        return False
+    if not dry_run:
+        part = path.with_name(f".{path.name}.{os.getpid()}.part")
+        part.write_text(json.dumps(document, indent=2), encoding="utf-8")
+        os.replace(part, path)
+    return True
+
+
+def _level_scale(scale: Mapping[str, Any]) -> List[float]:
+    """The size of one full-resolution pixel along each axis of a 0.6 multiscale."""
+    ndim = len(scale["coordinateSystems"][0]["axes"])
+    steps = list(scale["datasets"][0].get("coordinateTransformations") or ())
+    while steps:
+        step = steps.pop(0)
+        if step.get("type") == "scale":
+            return [float(v) for v in step["scale"]]
+        steps = list(step.get("transformations") or ()) + steps
+    return [1.0] * ndim
+
+
+def channel_transforms(path: Any) -> Dict[str, Dict[str, Any]]:
+    """How the stored channels of a field were moved before it was measured (item 1253).
+
+    :param path: a field group of ``fov.ome.zarr``.
+    :returns: channel name -> ``{"coordinate_system", "dy", "dx", "m",
+        "order", "unit"}``. Field pixel ``i`` shows the stored plane at
+        ``m @ (i - c0) + c0 - (dy, dx)``, ``c0`` the centre index of the
+        field; with ``m`` the identity a stored pixel lies at itself plus
+        ``(dy, dx)``. Channels not named were not moved. Empty when nothing
+        is recorded.
+    """
+    try:
+        attributes = json.loads((Path(path) / "zarr.json").read_text(
+            encoding="utf-8")).get("attributes") or {}
+    except (OSError, ValueError):
+        return {}
+    return dict((attributes.get("spacr") or {}).get("channel_transforms") or {})
 
 
 def split_key(key: str) -> Tuple[str, str]:

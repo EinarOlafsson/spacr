@@ -302,7 +302,7 @@ def test_the_table_records_the_code_and_the_settings(tmp_path):
     _run(tmp_path, NORMAL)
     path = ops_engine._ph_cross_field_path(str(tmp_path), "A1")
     stamp = ops_engine._ph_read_cross_field_stamp(path)
-    assert stamp["schema_version"] == ops_engine._PH_CROSS_FIELD_SCHEMA == 1209
+    assert stamp["schema_version"] == ops_engine._PH_CROSS_FIELD_SCHEMA
     assert stamp["metric"] == "centroid" and stamp["rule"] == "nearest_centre"
     assert stamp["radius_px"] == 24.0 and stamp["cut_radius_px"] == 36.0
     assert stamp["owner_centroid"] == "nucleus_linked"
@@ -407,7 +407,7 @@ def test_a_current_table_passes_quietly_and_a_well_without_one_is_owned(
     found = ops_engine._ph_stale_cross_field(path, ops_engine._ph_cross_field_options(
         _settings()))
     assert found == {"missing_required": [], "missing_optional": [],
-                     "schema_version": 1209, "older": False,
+                     "schema_version": ops_engine._PH_CROSS_FIELD_SCHEMA, "older": False,
                      "settings_differ": {}}
     import os
     os.remove(path)

@@ -148,6 +148,22 @@ def build_parser() -> argparse.ArgumentParser:
                             "that would be rescued (from the stored masks only); write nothing")
     reown.add_argument("--json", action="store_true",
                        help="print one machine-readable JSON document")
+    publish = commands.add_parser(
+        "publish-fields",
+        help="add to the fov.ome.zarr of a finished OPS run what its tables were "
+             "measured on: the labels cell_rescued and nucleus_rescued of the cells "
+             "rescued at field seams, and the registration shift of each moved channel")
+    publish.add_argument("run_folder", help="the OPS run folder")
+    publish.add_argument("--well", action="append", default=None,
+                         help="only this well (repeatable); every stored well by default")
+    publish.add_argument("--settings", default=None,
+                         help="the run's OPS settings as a JSON file; the recorded ones by default")
+    publish.add_argument("--db", default=None,
+                         help="the run's OPS database; the project's own by default")
+    publish.add_argument("--dry-run", action="store_true",
+                         help="count the fields that would change; write nothing")
+    publish.add_argument("--json", action="store_true",
+                         help="print one machine-readable JSON document")
     repair = commands.add_parser(
         "repair-inf",
         help="measure again the cells a store holds as inf (a value too big "
@@ -395,6 +411,16 @@ def _run_other(args) -> int:
                                            db=args.db, settings=chosen,
                                            dry_run=args.dry_run,
                                            n_workers=args.workers)
+            elif command == "publish-fields":
+                from .ops_field_store import publish_field_metadata
+
+                chosen = None
+                if args.settings:
+                    with open(args.settings, encoding="utf-8") as handle:
+                        chosen = json.load(handle)
+                result = publish_field_metadata(args.run_folder, wells=args.well,
+                                                settings=chosen, db=args.db,
+                                                dry_run=args.dry_run)
             else:
                 path = os.path.join(store.locate(args.project), store.CATALOG)
                 if not os.path.isfile(path):
@@ -416,6 +442,14 @@ def _run_other(args) -> int:
         lines += [f"  {t}: {c['source']} -> {c['store']} rows"
                   for t, c in result["tables"].items()]
         return _emit(args, result, lines + [tr("OK: every row count matches.")])
+    if command == "publish-fields":
+        verb = "would be written" if result["dry_run"] else "written"
+        return _emit(args, result, [
+            f"{w['plate']}/{w['well']}: {w['rescued']['cells']} rescued cells in "
+            f"{w['rescued']['fields']} fields, labels {verb} in {w['rescued']['written']}, "
+            f"unchanged in {w['rescued']['unchanged']}, removed from {w['rescued']['removed']}; "
+            f"{w['channels']['moved']} of {w['channels']['fields']} fields have a moved channel, "
+            f"shift {verb} in {w['channels']['written']}" for w in result["wells"]])
     if command == "backfill-mitotic":
         verb = "would fill" if result["dry_run"] else "filled"
         lines = [f"{p['table']} {p['plate']}/{p['well']}: {verb} {p['filled']} of "
