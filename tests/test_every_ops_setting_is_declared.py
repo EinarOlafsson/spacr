@@ -237,6 +237,10 @@ def test_the_engine_reads_every_setting_the_panel_offers(declared):
     # which reads ops_ph_image_format there.
     from spacr import ops_field_store
     source += inspect.getsource(ops_field_store)
+    # 1259: run_ops asks project_layout whether the finished run seals its store, which reads ops_seal_store there.
+    from spacr import project_layout
+    assert "SEAL_SETTING" in inspect.getsource(project_layout)
+    source += f'"{project_layout.SEAL_SETTING}"'
     # 1053: run_ops checks the settings stamp with settings.check_settings_stamp,
     # which reads ops_replay_old_settings through REPLAY_OLD_SETTINGS_KEY.
     from spacr import settings as spacr_settings
