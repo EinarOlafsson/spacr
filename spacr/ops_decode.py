@@ -30,7 +30,7 @@ import logging
 import warnings
 from functools import lru_cache
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
-from .ops_settings import OPS_DEFAULTS, ops_setting
+from .ops_settings import OPS_DEFAULTS, merged_override, ops_setting
 
 import numpy as np
 
@@ -403,6 +403,8 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "pixel_quality": _number(settings, "ops_pixel_quality"),
         "pixel_ownership": _pixel_ownership(settings),
         "pixel_footprint": _pixel_footprint_setting(settings),
+        **({} if (cap := merged_override(settings, "pixel_cap", "ops_pixel_footprint")) is None
+           else {"pixel_cap": float(cap)}),
         "decoy_k": _number(settings, "ops_decoy_library_k", int),
         "decoy_seed": decoy_seed(settings),
         "fdr_scale": fdr_scale_resolution(settings, "barcode")["scale"],
@@ -754,7 +756,8 @@ def _pixel_footprint_setting(settings: Mapping[str, Any]) -> Optional[float]:
         default when the key is missing, and None when it is present but
         empty, the pixels then taking the read footprint, as settings files
         saved before schema 981 do.
-    :raises ValueError: for a negative or non-numeric footprint.
+    :raises ValueError: for a non-numeric footprint, a negative one or one
+        above the 15 px within which a decode keeps pixels at all.
     """
     if "ops_pixel_footprint" not in settings:
         return float(_DEFAULTS["ops_pixel_footprint"])
@@ -764,6 +767,9 @@ def _pixel_footprint_setting(settings: Mapping[str, Any]) -> Optional[float]:
     reach = _number(settings, "ops_pixel_footprint")
     if reach < 0:
         raise ValueError(f"ops_pixel_footprint must be 0 or more; got {reach}")
+    if reach > _PIXEL_REACH:
+        raise ValueError(f"ops_pixel_footprint must be at most {_PIXEL_REACH:g}, because pixels "
+                         f"farther from a nucleus are not kept; got {reach}")
     return reach
 
 
@@ -773,10 +779,13 @@ def _pixel_footprint(rule: Mapping[str, Any], footprint: float) -> float:
     :param rule: from :func:`decode_rule`, read for ``pixel_footprint``.
     :param footprint: the read footprint, used when the rule has none.
     :returns: ``pixel_footprint``, or ``footprint`` when it is None or
-        missing.
+        missing. ``ops_pixel_radius`` does not limit it (item 1273); a run
+        from before that, whose footprint follows ``ops_footprint``, holds
+        its limit as ``pixel_cap``.
     """
     value = rule.get("pixel_footprint")
-    return float(footprint) if value is None else float(value)
+    value = float(footprint) if value is None else float(value)
+    return min(value, float(rule.get("pixel_cap", value)))
 
 
 def _neighbour_reach_setting(settings: Mapping[str, Any]) -> Optional[float]:
@@ -1304,7 +1313,7 @@ def _pixel_owners(evidence: Mapping[str, Any], rule: Mapping[str, Any], footprin
         ``nearest_nucleus`` is the rule before item 1044: the nearest
         nucleus, owned by the field, within ``ops_pixel_radius``. The other
         modes take the read assignment (:func:`_object_owners`) at the
-        read footprint, capped at ``ops_pixel_radius``, and the read
+        pixel footprint and the read
         neighbour discount. They vote the pixels of every object, owned by
         this field or not, so an object's pixel vote and the bleed gate do
         not depend on which field owns its neighbours; the calls keep the
@@ -1319,7 +1328,6 @@ def _pixel_owners(evidence: Mapping[str, Any], rule: Mapping[str, Any], footprin
     gap = np.asarray(evidence["pix_gap"]).astype(float).reshape(-1, 2)
     ids = np.asarray(evidence["pix_id0"])
     _, _, own = ownership_of(gap, ids >= 0, rule, _pixel_footprint(rule, footprint))
-    own &= gap[:, 0] <= rule["pixel_radius"]
     discount = float((rule.get("read_weight") or {}).get("neighbour_discount", 1.0))
     weighting = ({"neighbours": rule.get("neighbours") or {}, "neighbour_discount": discount}
                  if discount != 1.0 else {})

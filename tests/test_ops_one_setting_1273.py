@@ -145,3 +145,25 @@ def test_ops_phases_alone_names_the_phases(tmp_path, monkeypatch, caplog):
     assert "False did not stop cluster_consensus" in caplog.text
     assert ops_defaults({"ops_power_sim": True})["ops_phases"] == ["power_sim"]
     assert _new(tmp_path, ops_phases=["cluster_sweep"])["ops_phases"] == ["cluster_sweep"]
+
+
+def test_the_pixel_radius_no_longer_cuts_the_pixel_footprint(tmp_path, caplog):
+    """ops_pixel_footprint is the reach; an old file keeps the reach the radius cut it to; the gate radius stays."""
+    import numpy as np
+
+    from spacr import ops_decode as od
+
+    evidence = {"pix_gap": np.array([[4.0, 9e9], [9.0, 9e9], [12.0, 9e9]]), "pix_id0": np.ones(3, int),
+                "pix_id1": np.full(3, -1), "pix_owned0": np.ones(3, bool)}
+
+    def voting(settings):
+        rule = od.decode_rule(od.resolve_settings(settings))
+        assert rule["pixel_radius"] == 10.0
+        return od._pixel_owners(evidence, rule, 3.0, "read_rule")[1].tolist()
+
+    assert voting(_new(tmp_path, ops_pixel_footprint=14)) == [0, 1, 2]
+    with caplog.at_level(logging.WARNING):
+        assert voting(_old(tmp_path, ops_pixel_footprint=14)) == [0, 1]
+    assert "ops_pixel_footprint: 14 had no full effect" in caplog.text
+    with pytest.raises(ValueError, match="at most 15"):
+        voting(_new(tmp_path, ops_pixel_footprint=16))

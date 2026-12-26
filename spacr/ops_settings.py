@@ -4876,8 +4876,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "percentile of the field's read score. Lower calls more pixels, "
         "slower and noisier. Default 97.",
     "ops_pixel_radius":
-        "(float) - How far beyond a nucleus boundary, in pixels, a fallback "
-        "pixel may lie and still vote for that nucleus. Default 10.",
+        "(float) - The wider reach, in pixels beyond a nucleus boundary, that "
+        "ops_pixel_ownership 'read_rule' checks a pixel call against: the "
+        "pixels within it must name the same guide. Under 'nearest_nucleus' "
+        "it is how far a fallback pixel may lie and still vote. How far one "
+        "may lie otherwise is ops_pixel_footprint. Default 10.",
     "ops_pixel_ownership":
         "(str) - Which nucleus a fallback pixel votes for. 'read_rule': the one"
         " a read there would go to, at ops_pixel_footprint with the read "
@@ -4891,7 +4894,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_pixel_footprint":
         "(float or None) - Under ops_pixel_ownership 'read_rule' or "
         "'read_reach', how far beyond a nucleus boundary, in pixels, a "
-        "fallback pixel may lie and still vote for it; reads keep "
+        "fallback pixel may lie and still vote for it, at most 15; reads keep "
         "ops_footprint. Empty uses ops_footprint, as settings files saved "
         "before schema 981 do. Not read under 'nearest_nucleus'. Default 5.",
     "ops_pixel_min_pixels":
@@ -6396,9 +6399,33 @@ def _merge_power_sim(fold):
                  f"it is left out.")
 
 
+def _merge_pixel_reach(fold):
+    """``ops_pixel_footprint`` is the reach of a fallback pixel; ``ops_pixel_radius`` used to cut it without a word.
+
+    ``ops_pixel_radius`` stays: it is the wider reach of the pixel bleed gate
+    and the reach under ``'nearest_nucleus'``.
+    """
+    s = fold.settings
+    if not fold.old_run or _word(s.get("ops_pixel_ownership")) == "nearest_nucleus":
+        return
+    radius = s.get("ops_pixel_radius")
+    radius = 10.0 if _is_blank(radius) else float(radius)
+    footprint = s.get("ops_pixel_footprint", OPS_DEFAULTS["ops_pixel_footprint"])
+    if _is_blank(footprint):
+        # The footprint follows ops_footprint, which a preset may still fill.
+        _keep_merged_override(s, "pixel_cap", "ops_pixel_footprint", radius)
+        return
+    reach = min(float(footprint), radius, 15.0)
+    if reach != float(footprint):
+        fold.say("ops_pixel_footprint", f"{footprint} had no full effect in this run, because "
+                 f"ops_pixel_radius was {radius:g}: a pixel voted up to {reach:g} px from a nucleus, "
+                 f"and ops_pixel_footprint is now {reach:g}.")
+        fold.set("ops_pixel_footprint", reach)
+
+
 #: The merges, in the order they are applied.
 _OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
-               _merge_power_sim)
+               _merge_power_sim, _merge_pixel_reach)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):

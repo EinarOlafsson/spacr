@@ -133,14 +133,14 @@ def _pixels(s: Mapping[str, Any]) -> Any:
     from spacr import ops_decode as od
 
     resolved = od.resolve_settings(s)
-    if hasattr(od, "_pixel_limit"):
-        return od._pixel_limit(resolved)
-    footprint = od._pixel_footprint_setting(resolved)
-    footprint = float(resolved["ops_footprint"] if footprint is None else footprint)
+    rule = od.decode_rule(resolved)
     radius = float(resolved["ops_pixel_radius"])
     if resolved.get("ops_pixel_ownership") == "nearest_nucleus":
-        footprint = radius
-    return min(radius, footprint, 15.0)
+        return {"reach": radius}
+    reach = od._pixel_footprint(rule, float(resolved["ops_footprint"]))
+    if not hasattr(od, "merged_override"):
+        reach = min(reach, radius, 15.0)
+    return {"reach": reach, "gate": radius}
 
 
 def _frame(s: Mapping[str, Any]) -> Any:
@@ -208,7 +208,7 @@ def _decode(s: Mapping[str, Any]) -> Any:
     from spacr import ops_decode as od
 
     rule = dict(od.decode_rule(od.resolve_settings(s)))
-    for key in ("pixel_radius", "pixel_footprint"):
+    for key in ("pixel_cap", "pixel_footprint"):
         rule.pop(key, None)
     return rule
 
