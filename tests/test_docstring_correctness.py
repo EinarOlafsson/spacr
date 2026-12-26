@@ -3999,7 +3999,8 @@ def _validated_cytoskeleton_1008c_callables(callables):
     assert found.keys() == entries.keys()
     for symbol, item in found.items():
         assert item.exposure == "autoapi"
-        assert item.parameters == item.accepted_documented_parameters == {"labels", "image", "channels", "channel_names"}
+        assert item.parameters == item.accepted_documented_parameters == {
+            "labels", "image", "channels", "channel_names", "feature_definitions"}
         assert item.required_parameters == {"labels", "image"}
         assert item.variant_count == 1 and item.docless_variant_count == 0
         assert item.docstring == entries[symbol]
