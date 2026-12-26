@@ -76,16 +76,6 @@ This linked reference contains the full generated setting descriptions. Return t
 
 </details>
 
-<details>
-<summary>Additional settings (2 settings)</summary>
-
-#### Additional settings
-
-- **`CP_probability`** *(optional)* — (int) - Cellpose cellprob_threshold used by the standalone apply/test-model submodules, where it carries this name instead of the per-object &lt;object&gt;_cellprob_threshold used by the Mask module. Only pixels whose predicted cell probability exceeds it join a mask, so raising it shrinks outlines and drops faint objects while lowering it grows them and recovers dim ones. Default 0. Default: `0`.
-- **`FT`** *(optional)* — (float) - Cellpose flow_threshold for the standalone apply/test-model submodules, the counterpart of the Mask module's per-object &lt;object&gt;_flow_threshold. Masks whose recomputed flows disagree with the network's prediction by more than this are discarded, so a low value strips ragged or implausible objects and also loses real ones. Typical range 0 to 3; above 3 practically every candidate is kept. Default 0.4, Cellpose's own default. Default: `0.4`.
-
-</details>
-
 </details>
 
 ## 4. Run

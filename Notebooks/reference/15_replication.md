@@ -52,23 +52,21 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Assay Inputs (2 settings)</summary>
+<summary>Assay Inputs (1 settings)</summary>
 
 #### Assay Inputs
 
-- **`parasite_table`** *(optional)* — (str) - Table in measurements/measurements.db holding one row per segmented parasite. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Change it only if measure_crop wrote the parasite objects under a non-standard name. Default 'pathogen'. Default: `'pathogen'`.
 - **`compartment`** *(optional)* — (str) - Prefix used by per-object measurement columns, so 'pathogen' selects pathogen_area and pathogen_channel_1_percentile_95. It must match the object type contained in the table; otherwise the run stops and reports the unresolved area and intensity columns. Default 'pathogen'. Default: `'pathogen'`.
 
 </details>
 
 <details>
-<summary>Size Proxy (Legacy) (9 settings)</summary>
+<summary>Size Proxy (Legacy) (8 settings)</summary>
 
 #### Size Proxy (Legacy)
 
 - **`tables`** *(optional)* — (list) - Measurement tables read from each plate's database and merged into one analysis frame. Supported tables are registered object roles, including organelles, and png_list. For tabular Classify, choose a nonempty list of distinct supported tables with at least one object-role table. Default ['cell', 'nucleus', 'pathogen', 'cytoplasm']. Default: `['cell', 'nucleus', 'pathogen', 'cytoplasm']`.
 - **`min_area_bin`** *(optional)* — (int) - Width of the smallest area bin in the endodyogeny histogram, and therefore the resolution at which small parasites are distinguished from one another. Expressed in the same unit as max_area, so it follows um_per_px when a scale is set. Too small a value produces sparse noisy bins; too large merges real division states. Default 500. Default: `500`.
-- **`max_area`** *(optional)* — (int) - Upper area cutoff applied before the endodyogeny bins are built; larger objects are excluded. The cutoff is applied after um_per_px scaling and therefore uses square micrometres when a scale is set or square pixels when it is None. The default is effectively unbounded. Default 1000000000. Default: `1000000000`.
 - **`max_bins`** *(optional)* — (int or None) - Maximum number of area bins in the endodyogeny histogram. None derives the bin count from the data range and min_area_bin; an integer truncates the range so that the largest objects are pooled into the final bin. Set an integer when plates with different size ranges must share one axis. Default None. Default: `None`.
 - **`um_per_px`** *(optional)* — (float or None) - Physical size of one pixel, used to convert the endodyogeny area column into square microns before binning. Set it and max_area, min_area_bin and every reported area are in microns; leave it None and they stay in pixels, which makes numbers from objectives of different magnification incomparable. Default 0.1. Default: `0.1`.
 - **`pathogen_limit`** *(optional)* — (int, bool, or None) - Maximum pathogens per cell. True or 1 = single pathogen only; None or False = no limit; int = custom limit. Default varies by module (1, 3, 10 or 1000 depending on the factory that fills it), so check the module's own settings rather than assuming one value. Default: `1`.
@@ -110,7 +108,7 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Object Filtering
 
 - **`min_parasite_area`** *(optional)* — (int or float) - Smallest object area in pixels retained as a parasite. Smaller objects are treated as debris because their outside-stain statistic is estimated from too few pixels for stable thresholding. Increase it when pathogen masks are over-segmented into small fragments. Default 0, which applies no area filter. Default: `0`.
-- **`max_parasite_area`** *(optional)* — (float or None) - Largest object area in pixels kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. None keeps everything. Default None. Default: `None`.
+- **`max_parasite_area`** *(optional)* — (float or None) - Largest object area kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. In pixels; the size proxy of Replication compares it after um_per_px scaling, so there it is in square micrometres when a scale is set. None keeps everything. Default None. Default: `None`.
 
 </details>
 
@@ -161,7 +159,7 @@ This linked reference contains the full generated setting descriptions. Return t
 </details>
 
 <details>
-<summary>Panel QC (12 settings)</summary>
+<summary>Panel QC (10 settings)</summary>
 
 #### Panel QC
 
@@ -173,10 +171,8 @@ This linked reference contains the full generated setting descriptions. Return t
 - **`object_qc_mad`** *(optional)* — (float) - Recruitment and replication object_qc: robust standard deviations of the log values beyond which an object is dropped. Default 3.5. Default: `3.5`.
 - **`object_qc_measures`** *(optional)* — (list) - Recruitment and replication object_qc: measures checked per object, any of 'area' and 'intensity'. None uses both. Default None. Default: `None`.
 - **`qc_group`** *(optional)* — (str) - Recruitment and replication well_qc and object_qc: column whose groups are compared separately, so wells and objects are judged against those of the same condition and real differences between conditions are kept. 'condition' uses the condition without the replicate when the replicate is part of the condition name. A group with fewer than 8 wells (well_qc) or 30 objects (object_qc) on a plate is compared with the whole plate. None compares every well and object with its whole plate. Default 'condition'. Default: `'condition'`.
-- **`outlier_points`** *(optional)* — (bool) - Recruitment and replication panels: leave points beyond a robust fence of their group out of every bar panel and its test; they stay in the data CSV marked outlier = True and are counted per group in the statistics. Default True. Default: `True`.
-- **`outlier_points_method`** *(optional)* — (str) - Recruitment and replication panels: fence used by outlier_points, 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence. Default 'mad'. Default: `'mad'`.
-- **`representative_crops`** *(optional)* — (bool) - Recruitment and replication: write representative crops from the merged arrays: one crop per condition closest to the condition median of the main readout, and under every main graph a grid of the objects nearest each condition median, from the same data version as the graph. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. Default True. Default: `True`.
-- **`representative_crops_n`** *(optional)* — (int) - Recruitment and replication representative_crops: number of crops per condition in the grid under each graph. Default 5. Default: `5`.
+- **`outlier_points_method`** *(optional)* — (str) - Recruitment and replication panels: points beyond a robust fence of their group are left out of every bar panel and its test. They stay in the data CSV marked outlier = True and are counted per group in the statistics table. 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence; 'none' keeps every point. Default 'mad'. Default: `'mad'`.
+- **`representative_crops_n`** *(optional)* — (int) - Recruitment and replication: how many representative crops per condition are cut from the merged arrays and shown in a grid under every main graph, the objects nearest each condition median, from the same data version as the graph; one more crop per condition is closest to the median of the main readout. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. 0 writes none. Default 5. Default: `5`.
 
 </details>
 
@@ -196,6 +192,15 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Runtime & Reliability
 
 - **`verbose`** *(optional)* — (bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled. Default: `False`.
+
+</details>
+
+<details>
+<summary>Additional settings (1 settings)</summary>
+
+#### Additional settings
+
+- **`parasite_table`** *(optional)* — (str or None) - Table in measurements/measurements.db holding one row per segmented parasite, when it is not named after compartment. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Set it only if measure_crop wrote the parasite objects under a non-standard name. Default None, the table that compartment names. Default: `None`.
 
 </details>
 
