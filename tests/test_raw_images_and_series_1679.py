@@ -391,6 +391,7 @@ def test_free_file_names_in_channel_folders_need_the_v1_layout(
     if layout == "v2":
         with pytest.raises(ValueError, match="output_layout v1"):
             _run(plate)
+        assert not segmented and not list(plate.rglob("*.npy"))
     else:
         _run(plate, output_layout=layout)
         assert sorted(merged_field_arrays(plate)) == ["img1.npy", "img2.npy"]

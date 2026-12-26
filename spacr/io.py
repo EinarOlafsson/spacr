@@ -2389,10 +2389,6 @@ def _merge_channels(src, plot=False):
     first_dir_path = os.path.join(src, chan_dirs[0])
     dir_files = _listdir_visible(first_dir_path)
 
-    if not os.path.exists(stack_dir):
-        os.makedirs(stack_dir, exist_ok=True)
-    print(f'Generated folder with merged arrays: {stack_dir}')
-
     wanted = {os.path.splitext(name)[0]: name for name in dir_files
               if os.path.isfile(os.path.join(first_dir_path, name))}
     existing = _stack_field_stems(stack_dir)
@@ -2415,6 +2411,14 @@ def _merge_channels(src, plot=False):
             print(f'Resuming: stack/ holds {len(existing & set(wanted))} of '
                   f'{len(wanted)} field(s); merging the other {len(pending)} '
                   f'from the channel folders.')
+    from .project_layout import Layout
+    if (pending and Layout.of(src).is_v2 and not _merged_store_plan(
+            sorted({os.path.splitext(name)[0] + '.npy' for name in pending}
+                   | {stem + '.npy' for stem in existing}), series=True)):
+        _refuse_npy_merge_in_v2(src)
+    if not os.path.exists(stack_dir):
+        os.makedirs(stack_dir, exist_ok=True)
+    print(f'Generated folder with merged arrays: {stack_dir}')
     if pending:
         time_ls = []
         files_to_process = len(pending)
