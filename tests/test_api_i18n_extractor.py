@@ -2606,6 +2606,8 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     never_arrivals = json.loads((Path(__file__).resolve().parent / "data/release_contracts"
         / "1014_never_api_arrivals_2026-11-22.json").read_text(encoding="utf-8"))
     never_arrivals = _current_never_api(never_arrivals)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    never_arrivals = _current_api_docs_2026_12_25(never_arrivals)
     assert set(never_arrivals) == {"spacr.ops_sbs.never_barcodes", "spacr.ops_decode.never_scale"}
     for symbol, body in never_arrivals.items():
         assert body == _validate_never_api_source(symbol, _never_api_contracts()[symbol])
@@ -2724,6 +2726,8 @@ def test_public_docstrings_matches_reviewed_visible_coverage():
     zoo_arrivals = {**zoo_arrivals, **power_sim_arrivals}
     store_arrivals = json.loads((Path(__file__).resolve().parent
         / "data/release_contracts" / "974_spacr_store_api_arrivals_2026-11-17.json").read_text(encoding="utf-8"))
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    store_arrivals = _current_api_docs_2026_12_25(store_arrivals)
     assert len(store_arrivals) == 16
     assert {key: docs[key] for key in store_arrivals} == store_arrivals
     assert not store_arrivals.keys() & zoo_arrivals.keys()
