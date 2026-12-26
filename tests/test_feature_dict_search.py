@@ -395,9 +395,7 @@ def test_every_example_column_round_trips_to_its_own_feature():
 def test_only_the_uncalled_features_have_no_example():
     """A feature with no example column is a feature nothing writes."""
     without = {doc.key for doc in feature_docs() if not doc.examples}
-    assert without == {"skeleton_length", "skeleton_branch_points"}
-    for key in without:
-        assert "not called" in (KNOWN_PROPERTIES[key].notes or "")
+    assert without == set()
 
 
 def test_every_measured_feature_has_a_scope():

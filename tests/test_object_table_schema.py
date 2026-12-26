@@ -36,6 +36,7 @@ def _frame(table, *, timelapse=False, parent_link=True, stamped=False):
             "n_z": [5, 5],
             "voxel_size_z_um": [1.5, 1.5],
             "voxel_size_xy_um": [0.25, 0.25],
+            "feature_definitions": [2, 2],
         })
     return pd.DataFrame(data)
 

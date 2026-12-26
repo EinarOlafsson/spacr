@@ -108,6 +108,7 @@ from .logging_util import _legacy_text_encoding
 settings = _settings_module
 from . import measurement_schema as _measurement_schema
 MEASUREMENT_STAMP_COLUMNS = _measurement_schema.MEASUREMENT_STAMP_COLUMNS
+_feature_definitions = _measurement_schema._resolve_feature_definitions
 from .errors import RunLedger, ConfigurationError, raise_if_strict
 from .runctx import run_context, _DeferredOverloadRetries, _is_overload_failure
 from ._gpu_governor import _guarded, _path_scope
@@ -470,6 +471,8 @@ def resolve_measurement_spacing(settings, ndim, n_z=1):
         'n_z': int(n_z),
         'voxel_size_z_um': None,
         'voxel_size_xy_um': None,
+        _measurement_schema.FEATURE_DEFINITIONS_COLUMN: _feature_definitions(
+            cfg.get('feature_definitions')),
     }
 
     if ndim == 2:
@@ -747,7 +750,8 @@ def _load_zernike_moments():
         ) from exc
     return zernike_moments
 
-def _analyze_cytoskeleton(array, mask, channel, *, object_support=True):
+def _analyze_cytoskeleton(array, mask, channel, *, object_support=True,
+                          definitions=None):
     """Extract per-object skeleton length and branch counts from a cytoskeleton channel.
 
     Skeleton pixels are restricted to the object mask after local thresholding.
@@ -760,21 +764,66 @@ def _analyze_cytoskeleton(array, mask, channel, *, object_support=True):
     :param channel: Channel index in ``array`` holding the cytoskeleton signal.
     :param object_support: Restrict skeleton pixels to the object mask after
         local thresholding. False reproduces measurements before schema 958.
+    :param definitions: the feature definitions, as :func:`_skeleton_rows`.
     :returns: DataFrame with ``object_label``, ``skeleton_length`` and
         ``skeleton_branch_points`` columns.
     """
     return pd.DataFrame(_skeleton_rows(array, mask, channel,
-                                       object_support=object_support))
+                                       object_support=object_support,
+                                       definitions=definitions))
 
 
-def _skeleton_rows(array, mask, channel, *, object_support=True):
+def _fibre_threshold(region_intensity, object_region, offset, block_size=35):
+    """The level a fibre pixel must exceed: the local mean of the object plus ``offset``.
+
+    The mean is Gaussian-weighted (sigma ``(block_size - 1) / 6``, as in
+    :func:`skimage.filters.threshold_local`) and taken over the object's pixels only:
+    the smoothed intensities divided by the smoothed mask, so the zeros
+    outside the object do not lower it along the edge.
+
+    :param region_intensity: the image with 0 outside the object.
+    :param object_region: the object's boolean mask.
+    :param offset: intensity a fibre must rise above its surroundings.
+    :param block_size: the odd width of the local window in pixels.
+    """
+    sigma = (block_size - 1) / 6.0
+    mean = gaussian_filter(region_intensity.astype(np.float64), sigma)
+    weight = gaussian_filter(object_region.astype(np.float64), sigma)
+    return mean / np.maximum(weight, np.finfo(float).tiny) + offset
+
+
+#: Shortest connected skeleton piece, in pixels, that counts as filament
+#: (feature definitions 2, item 1252). Single noisy pixels above the threshold
+#: skeletonise to pieces of a few pixels: with the pixels of a cell scrambled,
+#: pieces of 8 or more hold 0.1 to 1.5 px per cell.
+SKELETON_MIN_PIECE = 8
+
+
+def _without_specks(skeleton):
+    """``skeleton`` without its 8-connected pieces shorter than :data:`SKELETON_MIN_PIECE`."""
+    pieces, _count = ndimage_label(skeleton, structure=np.ones((3, 3)))
+    long_enough = np.bincount(pieces.ravel()) >= SKELETON_MIN_PIECE
+    long_enough[0] = False
+    return long_enough[pieces]
+
+
+def _skeleton_rows(array, mask, channel, *, object_support=True,
+                   definitions=None):
     """The rows of :func:`_analyze_cytoskeleton` as a list of dicts.
 
     :func:`measure_cytoskeleton` reads one object's row per call, so it takes
     the list rather than a frame built and indexed for every cell and
     channel. The parameters are :func:`_analyze_cytoskeleton`'s.
+
+    A fibre pixel is brighter than its local mean by more than the distance
+    from the object's median to its 90th percentile
+    (:func:`_fibre_threshold`), and short pieces of the skeleton are noise
+    (:func:`_without_specks`). With ``definitions`` 1 the distance was
+    subtracted instead, so nearly every pixel of the object passed, and every
+    piece counted.
     """
     image = array[..., channel]
+    above_mean = _feature_definitions(definitions) >= 2
 
     properties_list = []
 
@@ -790,12 +839,18 @@ def _skeleton_rows(array, mask, channel, *, object_support=True):
             if len(valid_pixels) > 1:
                 offset = np.percentile(valid_pixels, 90) - np.percentile(valid_pixels, 50)
                 block_size = 35
-                local_thresh = filters.threshold_local(region_intensity, block_size=block_size, offset=offset)
+                if above_mean:
+                    local_thresh = _fibre_threshold(
+                        region_intensity, object_region, offset, block_size)
+                else:
+                    local_thresh = filters.threshold_local(region_intensity, block_size=block_size, offset=offset)
                 cytoskeleton = region_intensity > local_thresh
                 if object_support:
                     cytoskeleton = (region_intensity > local_thresh) & object_region
 
                 skeleton = morphology.skeletonize(img_as_bool(cytoskeleton))
+                if above_mean:
+                    skeleton = _without_specks(skeleton)
 
                 skeleton_pixels = int(np.count_nonzero(skeleton))
                 skeleton_length = (np.float64(skeleton_pixels) if skeleton_pixels
@@ -822,8 +877,14 @@ def _skeleton_rows(array, mask, channel, *, object_support=True):
     return properties_list
 
 
-def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None):
-    """Measure skeleton length and branch points in each cell and selected channel.
+def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
+                         feature_definitions=None):
+    """Skeleton of the bright ridges in each cell and selected channel (alpha).
+
+    The skeleton marks bright ridges. In phalloidin images it misses most
+    stress fibres, and at 20X it does not resolve single microtubules, so
+    ``skeleton_length`` is not a filament length. No preset of
+    ``profile_features`` selects it; a list has to name ``cytoskeleton``.
 
     :param labels: Two-dimensional cell label mask; zero is background.
     :param image: Intensity image with channels last, or a single 2-D plane.
@@ -831,6 +892,11 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None):
         ``None`` selects every channel. Repeated selections are measured once.
     :param channel_names: One name per image channel, required when selecting
         channels by name. Name matching ignores case and surrounding spaces.
+    :param feature_definitions: 2, the default, takes the pixels brighter
+        than the local mean of the cell by more than its 90th percentile less
+        its median, and leaves out skeleton pieces shorter than 8 pixels. 1
+        subtracts that distance and keeps every piece, as before settings
+        schema 1254, which selects nearly every pixel of a cell.
     :returns: One row per positive cell label in ascending order, with
         ``label``, ``channel_<c>_skeleton_length`` and
         ``channel_<c>_skeleton_branch_points`` for each selected index.
@@ -895,7 +961,8 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None):
         window = _grow_window(box, 24, labels.shape)
         mask = labels[window] == label
         for channel in selected:
-            measured = _skeleton_rows(image[window], mask, channel)
+            measured = _skeleton_rows(image[window], mask, channel,
+                                      definitions=feature_definitions)
             if measured:
                 for statistic in ('skeleton_length', 'skeleton_branch_points'):
                     columns[f'channel_{channel}_{statistic}'][row] = measured[0][statistic]
@@ -3694,7 +3761,8 @@ def _intensity_measurements(
         ``cytoskeleton_channels`` and ``channel_names``),
         ``profile_optional_families`` (the slow
         families ``'profiling'`` adds, :func:`profile_optional_families`),
-        ``profile_granularity_subsample`` and the ``<object>_mask_dim`` toggles).
+        ``profile_granularity_subsample``, ``profile_granularity_prefilter``
+        and the ``<object>_mask_dim`` toggles).
     :param sizes: Legacy size bins. Defaults to ``[3, 6, 12, 24]``.
     :param periphery: When True, compute periphery-intensity stats for
         nucleus/pathogen/organelle.
@@ -3724,6 +3792,7 @@ def _intensity_measurements(
     distances = settings['homogeneity_distances']
 
     ndim = _ndim_of(cell_mask)
+    definitions = _feature_definitions(settings.get('feature_definitions'))
     spacing, _stamp = resolve_measurement_spacing(settings, ndim)
     device = _measurement_device(settings)
     if homogeneity and ndim == 3:
@@ -3758,29 +3827,32 @@ def _intensity_measurements(
                     and np.min(channel) >= 0):
                 mask_intensity_df = _guarded(
                     lambda: _torch_intensity_table(
-                        label, channel, channel_percentiles, device),
+                        label, channel, channel_percentiles, device,
+                        definitions),
                     lambda: _extended_regionprops_table(
                         label, channel, intensity_props, spacing=spacing,
-                        field_percentiles=channel_percentiles),
+                        field_percentiles=channel_percentiles,
+                        definitions=definitions),
                     site='measure_intensity', device=device,
                     settings=settings)
             else:
                 mask_intensity_df = _extended_regionprops_table(
                     label, channel, intensity_props, spacing=spacing,
-                    field_percentiles=channel_percentiles)
+                    field_percentiles=channel_percentiles,
+                    definitions=definitions)
 
             if homogeneity:
                 if on_gpu:
                     homogeneity_df = _guarded(
                         lambda: _torch_homogeneity(
-                            label, channel, distances, device),
+                            label, channel, distances, device, definitions),
                         lambda: _calculate_homogeneity(
-                            label, channel, distances),
+                            label, channel, distances, definitions),
                         site='measure_homogeneity', device=device,
                         settings=settings)
                 else:
                     homogeneity_df = _calculate_homogeneity(
-                        label, channel, distances)
+                        label, channel, distances, definitions)
                 mask_intensity_df = pd.concat([mask_intensity_df.reset_index(drop=True), homogeneity_df], axis=1)
 
             if periphery:
@@ -3892,7 +3964,8 @@ def _intensity_measurements(
     if 'cytoskeleton' in blocks and ndim == 2:
         skeleton = measure_cytoskeleton(
             cell_mask, channel_arrays, settings.get('cytoskeleton_channels'),
-            channel_names=settings.get('channel_names'))
+            channel_names=settings.get('channel_names'),
+            feature_definitions=definitions)
         skeleton = skeleton.rename(columns={
             column: f'cell_{column}' for column in skeleton.columns
             if column != 'label'})
@@ -3905,8 +3978,12 @@ def _intensity_measurements(
             dfs, ls, labels, channel_arrays, families,
             granularity_subsample=settings.get(
                 'profile_granularity_subsample', 1.0) or 1.0,
+            granularity_prefilter=settings.get(
+                'profile_granularity_prefilter'),
             outside_rule=_resolve_outside_rule(
-                settings.get('profile_outside_rule')))
+                settings.get('profile_outside_rule')),
+            definitions=definitions,
+            foci=_foci_options(settings) if 'foci' in families else None)
     elif families:
         print("3-D mask: skipping the profiling families "
               f"({', '.join(families)}); they are defined for 2-D fields.")
@@ -3923,6 +4000,7 @@ _PROFILE_FIELD_FAMILIES = {
     'texture_lbp': '_lbp_frames',
     'texture_gabor': '_gabor_frames',
     'granularity': '_granularity_frames',
+    'foci': '_foci_frames',
 }
 
 
@@ -3943,7 +4021,9 @@ def _whole_field_frames(masks, image, families, options, share=None):
 
 
 def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
-                        granularity_subsample=1.0, outside_rule='object'):
+                        granularity_subsample=1.0, outside_rule='object',
+                        definitions=None, granularity_prefilter='none',
+                        foci=None):
     """Append the profiling families of every non-empty mask to its frame list.
 
     :param dfs: one list of frames per role, as ``_intensity_measurements``
@@ -3955,10 +4035,18 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         morphology block writes it).
     :param granularity_subsample: ``subsample`` of
         :func:`measure_granularity` (``profile_granularity_subsample``).
+    :param granularity_prefilter: its ``prefilter``
+        (``profile_granularity_prefilter``).
+    :param foci: :func:`_foci_options` of the ``foci`` family, or None for
+        the defaults.
     :param outside_rule: ``profile_outside_rule``, the ring of the
         ``outside`` family (:func:`_outside_excludes_foreground`).
+    :param definitions: the feature definitions; from 2 on the cytoplasm
+        has no ``outside`` ring. Without the cell's own nucleus and
+        organelles, which definitions 1 counted as background, it holds the
+        pixels of the cell's ring (item 1252), which the cell table has.
 
-    The families that filter the whole field (LBP, Gabor, granularity) run
+    The families that filter the whole field (LBP, Gabor, granularity, foci) run
     once for all masks; the others run per mask through
     :func:`measure_profile_features`. With more than one thread
     (:func:`_field_threads`) the whole-field families, whose kernels release
@@ -3974,10 +4062,13 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
     if image.ndim == 2:
         image = image[..., None]
     per_object = [f for f in families if f not in _PROFILE_FIELD_FAMILIES]
+    ringless = ('cytoplasm',) if _feature_definitions(definitions) >= 2 else ()
     checked = [_profile_inputs(masks[m], None)[0] for m in present]
     blocks = {m: [pd.DataFrame({'label': np.unique(mask[mask > 0])})]
               for m, mask in zip(present, checked)}
-    options = {'granularity': {'subsample': granularity_subsample}}
+    options = {'granularity': {'subsample': granularity_subsample,
+                               'prefilter': granularity_prefilter},
+               'foci': {'options': foci}}
     field_families = [f for f in families if f in _PROFILE_FIELD_FAMILIES]
 
     budget = _field_threads()
@@ -3995,7 +4086,10 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
                   else contextlib.nullcontext()):
                 for m in present:
                     blocks[m].append(_measure_profile_features(
-                        masks[m], image, per_object, role=roles[m],
+                        masks[m], image,
+                        [f for f in per_object
+                         if f != 'outside' or roles[m] not in ringless],
+                        role=roles[m],
                         outside_rule=outside_rule).drop(columns='label'))
         field_frames = (pending.result() if background else
                         _whole_field_frames(checked, image, field_families,
@@ -4199,9 +4293,6 @@ def _field_reference_percentiles(image):
 #: a 1-D float array it has already cleared of NaN, where the wrapper does no
 #: more than hand the array on, at about half a millisecond a call; the
 #: arithmetic is the wrapped function's own, so the values are unchanged.
-#: The object's mode and Shannon entropy come from one :func:`numpy.unique`,
-#: the value counts ``scipy.stats.mode`` and ``skimage.measure.shannon_entropy``
-#: each take (the smallest most frequent value; entropy in bits).
 _SCIPY_SKEW = getattr(skew, '__wrapped__', skew)
 _SCIPY_KURTOSIS = getattr(kurtosis, '__wrapped__', kurtosis)
 
@@ -4217,7 +4308,7 @@ _SCIPY_ENTROPY = _scipy_entropy()
 
 
 def _extended_regionprops_table(labels, image, intensity_props, spacing=None,
-                                field_percentiles=None):
+                                field_percentiles=None, definitions=None):
     """Return a regionprops table extended with distributional intensity features (mean/std/skew/kurtosis/mode/CV/Gini/entropy/percentiles).
 
     Skew and kurtosis are computed in float64 whatever the image dtype. On a
@@ -4236,6 +4327,8 @@ def _extended_regionprops_table(labels, image, intensity_props, spacing=None,
         several masks against one channel and would otherwise recompute them
         per mask. Computed here when omitted, so the values are identical
         either way.
+    :param definitions: the feature definitions, as
+        :func:`_label_intensity_statistics`.
     """
 
     props = regionprops_table(labels, image, properties=intensity_props, spacing=spacing)
@@ -4249,7 +4342,7 @@ def _extended_regionprops_table(labels, image, intensity_props, spacing=None,
 
     rows = np.unique(np.asarray(labels)[np.asarray(labels) > 0])
     for column, values in _label_intensity_statistics(
-            labels, image, rows, field_p90, field_p10).items():
+            labels, image, rows, field_p90, field_p10, definitions).items():
         df[column] = values
     return df
 
@@ -4268,27 +4361,47 @@ def _percentile_dtypes(dtype):
             (spread / np.mean(probe)).dtype)
 
 
+#: Grey levels of the histogram behind ``entropy_intensity`` and
+#: ``mode_intensity`` (feature definitions 2, item 1252). Each object's
+#: levels have equal width between its own 1st and 99th percentile; pixels
+#: beyond them count in the end levels. Per object, so neither the exposure
+#: nor another object in the field changes them; percentiles, so a hot pixel
+#: does not stretch them; 8, because with more levels an image that holds
+#: few distinct values leaves levels empty that a flat-field-corrected copy
+#: of it fills.
+INTENSITY_HISTOGRAM_LEVELS = 8
+
+
 def _intensity_statistics_kernel(labels, image, boxes, rows, references,
-                                 out, raster, raster_starts):
+                                 out, raster, raster_starts, levels=0):
     """Every object's distributional intensity statistics, one object at a time, into ``out``.
 
     For row ``k`` the pixels of label ``rows[k]`` inside its box
     ``boxes[k]`` (``z, row, col`` start and stop) are gathered in float64,
     NaN left out, and sorted. Columns of ``out[k]``: 0 sum, 1 population
     SD, 2 median, 3 skewness and 4 excess kurtosis (NaN when flat or too
-    small, as ``scipy.stats``), 5 the smallest most frequent value, 6
+    small, as ``scipy.stats``), 5 the mode, 6
     range, 7-12 the 5th, 10th, 25th, 75th, 85th and 95th linear
     percentiles (NumPy's interpolation), 13 the Gini coefficient of the
     absolute values, 14 and 15 the shares above ``references[0]`` and
-    below ``references[1]``, 16 the Shannon entropy of the value counts in
-    bits, 19 the number of NaN pixels and 20 the number of other pixels. A
+    below ``references[1]``, 16 the Shannon entropy in bits, 19 the number of NaN pixels and 20 the number of other pixels. A
     row without pixels keeps the NaN it was given. Each row's non-NaN
     pixels are also copied, unsorted and in the image's dtype, to
     ``raster`` from ``raster_starts[k]`` in raster order, for
     :func:`_label_sums_as_numpy`. Compile with :func:`_compiled`.
 
+    The mode and the entropy are of the object's histogram of ``levels``
+    equal levels between its 1st and 99th percentile, the pixels beyond them
+    in the end levels: the entropy of the level counts and the centre of the
+    fullest level (the lowest of a tie). Where the two percentiles are equal
+    the mode is that value and the levels run from the minimum to the
+    maximum; a flat object has entropy 0. With ``levels`` 0 (feature
+    definitions 1) they are of the distinct pixel values: the smallest most
+    frequent value, and the entropy of the value counts.
+
     :param out: ``(rows, 21)`` float64, filled with NaN by the caller.
     :param raster: one slot per labelled pixel, in the image's dtype.
+    :param levels: :data:`INTENSITY_HISTOGRAM_LEVELS`, or 0.
     """
     points = (5.0, 10.0, 25.0, 75.0, 85.0, 95.0)
     cursor = 0
@@ -4354,15 +4467,58 @@ def _intensity_statistics_kernel(labels, image, boxes, rows, references,
         mode = values[0]
         entropy = 0.0
         start = 0
-        for k in range(1, n + 1):
-            if k == n or values[k] != values[start]:
-                length = k - start
-                if length > best:
-                    best = length
-                    mode = values[start]
-                share = length / n
-                entropy -= share * np.log(share)
-                start = k
+        if levels > 0:
+            edges = np.zeros(2)
+            for j in range(2):
+                position = (n - 1) * ((1.0, 99.0)[j] / 100.0)
+                below = np.floor(position)
+                gamma = position - below
+                low = values[int(below)]
+                high = values[min(int(below) + 1, n - 1)]
+                difference = high - low
+                if gamma >= 0.5:
+                    edges[j] = high - difference * (1 - gamma)
+                else:
+                    edges[j] = low + difference * gamma
+            low = edges[0]
+            high = edges[1]
+            mode = low
+            narrow = not high > low
+            if narrow:
+                low = values[0]
+                high = values[n - 1]
+            if high > low:
+                level = 0
+                fullest = 0
+                for k in range(n + 1):
+                    here = levels
+                    if k < n:
+                        scaled = np.floor((values[k] - low) / (high - low)
+                                          * levels)
+                        here = int(min(max(scaled, 0.0), levels - 1.0))
+                    if k == 0:
+                        level = here
+                    elif here != level:
+                        length = k - start
+                        if length > best:
+                            best = length
+                            fullest = level
+                        share = length / n
+                        entropy -= share * np.log(share)
+                        start = k
+                        level = here
+                if not narrow:
+                    mode = low + (fullest + 0.5) * (high - low) / levels
+        else:
+            for k in range(1, n + 1):
+                if k == n or values[k] != values[start]:
+                    length = k - start
+                    if length > best:
+                        best = length
+                        mode = values[start]
+                    share = length / n
+                    entropy -= share * np.log(share)
+                    start = k
         out[index, 5] = mode
         out[index, 6] = values[n - 1] - values[0]
         for j in range(6):
@@ -4439,7 +4595,8 @@ def _label_sums_as_numpy(raster, starts, counts, measured, sum_type,
     return integrated, spread, cv
 
 
-def _label_intensity_statistics(labels, image, rows, field_p90, field_p10):
+def _label_intensity_statistics(labels, image, rows, field_p90, field_p10,
+                                definitions=None):
     """The distributional intensity columns of :func:`_extended_regionprops_table`, for every label.
 
     One compiled pass per object over its bounding box
@@ -4447,14 +4604,17 @@ def _label_intensity_statistics(labels, image, rows, field_p90, field_p10):
     calls per object; the sum, SD and CV stay NumPy's own per-object calls
     (:func:`_label_sums_as_numpy`). The definitions are those calls'
     (``np.sum``, ``np.std``, ``np.median``, ``np.percentile`` linear, ``scipy.stats``
-    skew and kurtosis with their flat-object NaN, the smallest most
-    frequent value, entropy in bits), summed in float64; each column keeps
-    the dtype its per-object call returned (:func:`_percentile_dtypes`).
+    skew and kurtosis with their flat-object NaN), summed in float64; the
+    mode and the entropy in bits are of :data:`INTENSITY_HISTOGRAM_LEVELS`
+    grey levels per object, or, with ``definitions`` 1, of the distinct pixel
+    values. Each column keeps the dtype its per-object call returned (:func:`_percentile_dtypes`).
     The field references are compared in the image's own precision, as the
     per-object comparison did. NaN pixels are left out of every statistic
     but the percentiles, which are NaN for an object holding one.
 
     :param rows: the labels of the table's rows, ascending.
+    :param definitions: the feature definitions (:data:`spacr.measurement_schema.FEATURE_DEFINITION_CHANGES`);
+        None is the current ones.
     :returns: ``{column: values}`` in the table's column order.
     """
     labels = np.asarray(labels)
@@ -4480,7 +4640,9 @@ def _label_intensity_statistics(labels, image, rows, field_p90, field_p10):
     raster_starts = np.zeros(rows.size, dtype=np.int64)
     _compiled(_intensity_statistics_kernel)(
         np.ascontiguousarray(labels), np.ascontiguousarray(image), boxes,
-        rows, references, stats, raster, raster_starts)
+        rows, references, stats, raster, raster_starts,
+        INTENSITY_HISTOGRAM_LEVELS
+        if _feature_definitions(definitions) >= 2 else 0)
     measured = stats[:, 20] > 0
     percentiles = {p: _cast_rows(stats[:, 7 + j], pct_type, measured)
                    for j, p in enumerate((5, 10, 25, 75, 85, 95))}
@@ -4556,9 +4718,139 @@ def _homogeneity_kernel(image, offsets, out):
         out[k] = total / pairs if pairs else np.nan
 
 
-def _calculate_homogeneity(label, channel, distances=None):
+#: Grey levels of ``homogeneity_distance_<d>`` (feature definitions 2, item
+#: 1252), of equal width between the object's 1st and 99th percentile, as the
+#: histogram of :data:`INTENSITY_HISTOGRAM_LEVELS`; the count is that of the
+#: Haralick family (:data:`PROFILE_HARALICK_LEVELS`). With 256 levels the
+#: difference of two neighbouring pixels of a nucleus is mostly camera noise.
+HOMOGENEITY_LEVELS = 32
+
+
+def _homogeneity_offsets(largest):
+    """The ``(row, column)`` offsets of scikit-image's co-occurrence matrix, for every distance up to ``largest``.
+
+    :param largest: the largest distance in pixels.
+    :returns: an ``(largest + 1, 4, 2)`` int64 array: per distance the offset
+        at 0, 45, 90 and 135 degrees, ``round(sin(angle) * distance)`` rows
+        and ``round(cos(angle) * distance)`` columns.
+    """
+    angles = np.arange(4) * np.pi / 4
+    steps = np.arange(int(largest) + 1)[:, None]
+    return np.stack([np.rint(np.sin(angles) * steps),
+                     np.rint(np.cos(angles) * steps)], axis=-1).astype(np.int64)
+
+
+def _object_homogeneity_kernel(labels, image, boxes, present, levels,
+                               distances, offsets, out):
+    """GLCM homogeneity of every object's own pixels, mean of four directions, into ``out``.
+
+    Each object is quantised to ``levels`` equal levels between its 1st and
+    99th percentile (NumPy's linear percentile), the pixels beyond them in
+    the end levels. For each distance and direction the value is the mean of
+    ``1 / (1 + (a - b)^2)`` over the pairs of pixels that both belong to the
+    object, which is ``graycoprops(..., 'homogeneity')`` of a symmetric
+    matrix that leaves other pixels out; the directions that pair any pixels
+    are averaged. An object no direction pairs at a distance is read at the
+    largest shorter distance that pairs some, and one without any pair (a
+    single pixel) is 1. Compile with :func:`_compiled`.
+
+    :param distances: the distances, int64.
+    :param offsets: :func:`_homogeneity_offsets` of the largest distance.
+    :param out: ``(objects, distances)`` float64.
+    """
+    likeness = np.empty(levels)
+    for k in range(levels):
+        likeness[k] = 1.0 / (1.0 + np.float64(k * k))
+    gaps = np.zeros(levels, dtype=np.int64)
+    for index in range(present.size):
+        label = present[index]
+        r0, r1, c0, c1 = boxes[index, 0], boxes[index, 1], boxes[index, 2], boxes[index, 3]
+        h, w = r1 - r0, c1 - c0
+        n = 0
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                if labels[r, c] == label:
+                    n += 1
+        values = np.empty(n)
+        k = 0
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                if labels[r, c] == label:
+                    values[k] = np.float64(image[r, c])
+                    k += 1
+        edges = np.zeros(2)
+        for j in range(2):
+            position = (n - 1) * ((1.0, 99.0)[j] / 100.0)
+            below = np.floor(position)
+            gamma = position - below
+            rank = int(below)
+            values = np.partition(values, rank)
+            low = values[rank]
+            high = low
+            if rank + 1 < n:
+                high = values[rank + 1]
+                for k in range(rank + 2, n):
+                    high = min(high, values[k])
+            difference = high - low
+            if gamma >= 0.5:
+                edges[j] = high - difference * (1 - gamma)
+            else:
+                edges[j] = low + difference * gamma
+        low = edges[0]
+        high = edges[1]
+        if not high > low:
+            low = values.min()
+            high = values.max()
+        plane = np.full((h, w), -1, dtype=np.int64)
+        for r in range(h):
+            for c in range(w):
+                if labels[r0 + r, c0 + c] == label:
+                    level = 0.0
+                    if high > low:
+                        level = np.floor((np.float64(image[r0 + r, c0 + c]) - low)
+                                         / (high - low) * levels)
+                        level = min(max(level, 0.0), levels - 1.0)
+                    plane[r, c] = int(level)
+        for k in range(distances.size):
+            value = 1.0
+            for distance in range(distances[k], 0, -1):
+                total = 0.0
+                directions = 0
+                for d in range(4):
+                    dr = offsets[distance, d, 0]
+                    dc = offsets[distance, d, 1]
+                    gaps[:] = 0
+                    for r in range(h - dr):
+                        for c in range(max(0, -dc), min(w, w - dc)):
+                            a = plane[r, c]
+                            b = plane[r + dr, c + dc]
+                            if a >= 0 and b >= 0:
+                                gaps[abs(a - b)] += 1
+                    summed = 0.0
+                    pairs = 0
+                    for gap in range(levels):
+                        summed += gaps[gap] * likeness[gap]
+                        pairs += gaps[gap]
+                    if pairs:
+                        total += summed / pairs
+                        directions += 1
+                if directions:
+                    value = total / directions
+                    break
+            out[index, k] = value
+
+
+def _calculate_homogeneity(label, channel, distances=None, definitions=None):
         """Return per-region GLCM homogeneity across the requested co-occurrence distances.
 
+        :param label: 2-D label mask.
+        :param channel: the co-aligned intensity image.
+        :param distances: pair distances in pixels.
+        :param definitions: the feature definitions. From 2 on the pairs are
+            those of the object's own pixels in four directions
+            (:func:`_object_homogeneity_kernel`); 1 is the horizontal pairs
+            of the bounding box, other pixels of the box set to 0
+            (:func:`_homogeneity_kernel`).
         :raises ValueError: when ``label`` is not 2-D.
             ``skimage.feature.graycomatrix`` accepts a 2-D image only, and a
             grey-level co-occurrence matrix of a volume is a different
@@ -4575,6 +4867,19 @@ def _calculate_homogeneity(label, channel, distances=None):
                 "3-D run writes no homogeneity_distance_* columns.")
         if distances is None:
             distances = [2,4,8,16,32,64]
+        if _feature_definitions(definitions) >= 2:
+            labels = np.ascontiguousarray(label, dtype=np.int64)
+            present = np.unique(labels[labels > 0])
+            steps = np.asarray([max(0, int(d)) for d in distances], np.int64)
+            values = np.empty((present.size, steps.size))
+            if present.size and steps.size:
+                _compiled(_object_homogeneity_kernel)(
+                    labels, np.ascontiguousarray(channel),
+                    _object_boxes(labels, present), present,
+                    HOMOGENEITY_LEVELS, steps,
+                    _homogeneity_offsets(steps.max()), values)
+            return pd.DataFrame(values, columns=[
+                f'homogeneity_distance_{d}' for d in distances])
         kernel = _compiled(_homogeneity_kernel)
         homogeneity_values = []
         for region in regionprops(label):
@@ -4941,14 +5246,17 @@ def _torch_segment_percentile(segments, q):
     return torch.where(t >= 0.5, b - diff * (1 - t), lerp)
 
 
-def _torch_intensity_table(labels, image, field_percentiles, device):
+def _torch_intensity_table(labels, image, field_percentiles, device,
+                           definitions=None):
     """Vectorised equivalent of :func:`_extended_regionprops_table` for a 2-D mask.
 
     One sort of the object pixels by (label, intensity) gives every order
     statistic (min, max, median, percentiles, IQR, mode, Gini), and segment
     sums give the moments, so the whole table is a handful of array passes
     instead of one Python iteration per object. Covers the default intensity
-    properties on a finite, non-negative image; the caller checks that.
+    properties on a finite, non-negative image; the caller checks that. The
+    mode and the entropy follow ``definitions`` as in
+    :func:`_label_intensity_statistics`.
     """
     import torch
     image = np.asarray(image)
@@ -4981,8 +5289,20 @@ def _torch_intensity_table(labels, image, field_percentiles, device):
     c0 = _torch_segment_extreme(seg, segments['col'], n_obj, 'amin').to(torch.float64)
 
     position = torch.arange(val.shape[0], device=val.device)
+    levels = (INTENSITY_HISTOGRAM_LEVELS
+              if _feature_definitions(definitions) >= 2 else 0)
+    counted = val
+    if levels:
+        low_edge = _torch_segment_percentile(segments, 1)
+        high_edge = _torch_segment_percentile(segments, 99)
+        narrow = ~(high_edge > low_edge)
+        level_low = torch.where(narrow, vmin, low_edge)
+        span = torch.where(narrow, vmax, high_edge) - level_low
+        safe = torch.where(span > 0, span, torch.ones_like(span))
+        counted = torch.floor((val - level_low[seg]) / safe[seg] * levels)
+        counted = torch.clamp(counted, 0, levels - 1)
     new_run = torch.ones_like(val, dtype=torch.bool)
-    new_run[1:] = (val[1:] != val[:-1]) | (seg[1:] != seg[:-1])
+    new_run[1:] = (counted[1:] != counted[:-1]) | (seg[1:] != seg[:-1])
     run_id = torch.cumsum(new_run.to(torch.int64), 0) - 1
     run_start = position[new_run]
     run_seg = seg[run_start]
@@ -4992,7 +5312,10 @@ def _torch_intensity_table(labels, image, field_percentiles, device):
     candidate = torch.where(run_count == best[run_seg], run_index,
                             torch.full_like(run_index, run_count.shape[0]))
     first = _torch_segment_extreme(run_seg, candidate, n_obj, 'amin')
-    mode_v = val[run_start[first]]
+    mode_v = counted[run_start[first]]
+    if levels:
+        mode_v = torch.where(narrow, low_edge,
+                             level_low + (mode_v + 0.5) * span / levels)
     p = run_count.to(torch.float64) / n[run_seg]
     entropy = -_torch_segment_sum(run_seg, p * torch.log2(p), n_obj)
     entropy = torch.where(counts > 1, entropy, torch.zeros_like(entropy))
@@ -5066,8 +5389,96 @@ def _torch_quantise(values, imin, imax, float32):
     return torch.trunc(scaled).to(torch.float64)
 
 
-def _torch_homogeneity(labels, image, distances, device):
+def _torch_pair_homogeneity(owner, plane, offsets, n_obj):
+    """The homogeneity of every object over its pixel pairs at given offsets.
+
+    :param owner: the object number of each pixel, -1 outside the objects.
+    :param plane: the grey level of each pixel.
+    :param offsets: ``(directions, 2)`` row and column steps.
+    :param n_obj: the number of objects.
+    :returns: ``(value, paired)``: the mean over the directions in which an
+        object has pairs, and whether it has any.
+    """
+    import torch
+    height, width = plane.shape
+    total = torch.zeros(n_obj, dtype=torch.float64, device=plane.device)
+    directions = torch.zeros_like(total)
+    for dr, dc in offsets.tolist():
+        if dr >= height or abs(dc) >= width:
+            continue
+        here = (slice(0, height - dr), slice(max(0, -dc), min(width, width - dc)))
+        there = (slice(dr, height), slice(max(0, dc), min(width, width + dc)))
+        k = owner[here]
+        same = (k >= 0) & (k == owner[there])
+        k = k[same]
+        gap = plane[here][same] - plane[there][same]
+        pairs = torch.bincount(k, minlength=n_obj).to(torch.float64)
+        summed = _torch_segment_sum(k, 1.0 / (1.0 + gap * gap), n_obj)
+        any_pair = pairs > 0
+        total += torch.where(any_pair, summed / pairs.clamp(min=1), 0.0)
+        directions += any_pair
+    return total / directions.clamp(min=1), directions > 0
+
+
+def _torch_object_homogeneity(labels, image, distances, device):
+    """Vectorised equivalent of :func:`_object_homogeneity_kernel`.
+
+    The field is quantised once, each pixel by its own object's levels, and
+    every pair of pixels of one object is found by shifting the field against
+    itself; a distance that pairs no pixels of some object is read again one
+    pixel shorter for those objects.
+
+    :returns: an ``(objects, distances)`` float64 array, objects in label
+        order.
+    """
+    import torch
+    labels = np.asarray(labels)
+    segments = _torch_label_segments(labels, image, device)
+    seg, counts = segments['seg'], segments['counts']
+    n_obj = int(counts.shape[0])
+    ends = segments['starts'] + counts - 1
+    low = _torch_segment_percentile(segments, 1)
+    high = _torch_segment_percentile(segments, 99)
+    narrow = ~(high > low)
+    low = torch.where(narrow, segments['val'][segments['starts']], low)
+    span = torch.where(narrow, segments['val'][ends], high) - low
+    safe = torch.where(span > 0, span, torch.ones_like(span))
+    level = torch.clamp(torch.floor((segments['val'] - low[seg]) / safe[seg]
+                                    * HOMOGENEITY_LEVELS),
+                        0, HOMOGENEITY_LEVELS - 1)
+    owner = torch.full(labels.shape, -1, dtype=torch.int64, device=device)
+    plane = torch.zeros(labels.shape, dtype=torch.float64, device=device)
+    owner[segments['row'], segments['col']] = seg
+    plane[segments['row'], segments['col']] = level
+    steps = [max(0, int(d)) for d in distances]
+    offsets = _homogeneity_offsets(max(steps, default=0))
+    computed = {}
+
+    results = []
+    for step in steps:
+        value = torch.ones(n_obj, dtype=torch.float64, device=device)
+        open_ = torch.ones(n_obj, dtype=torch.bool, device=device)
+        for distance in range(step, 0, -1):
+            if not bool(open_.any()):
+                break
+            if distance not in computed:
+                computed[distance] = _torch_pair_homogeneity(
+                    owner, plane, offsets[distance], n_obj)
+            found, paired = computed[distance]
+            take = open_ & paired
+            value = torch.where(take, found, value)
+            open_ = open_ & ~paired
+        results.append(value)
+    if not results:
+        return np.empty((n_obj, 0))
+    return torch.stack(results, dim=1).detach().cpu().numpy()
+
+
+def _torch_homogeneity(labels, image, distances, device, definitions=None):
     """Vectorised equivalent of :func:`_calculate_homogeneity` for a 2-D mask.
+
+    From feature definitions 2 on this is
+    :func:`_torch_object_homogeneity`; the rest is definitions 1.
 
     The CPU path builds, per object, a 256-level horizontal co-occurrence
     matrix of the object's bounding box (object pixels rescaled to 0-255, every
@@ -5081,6 +5492,10 @@ def _torch_homogeneity(labels, image, distances, device):
     import torch
     if distances is None:
         distances = [2, 4, 8, 16, 32, 64]
+    if _feature_definitions(definitions) >= 2:
+        return pd.DataFrame(
+            _torch_object_homogeneity(labels, image, distances, device),
+            columns=[f'homogeneity_distance_{d}' for d in distances])
     image = np.asarray(image)
     labels = np.asarray(labels)
     float32 = image.dtype == np.float32
@@ -5453,7 +5868,9 @@ def _calculate_radial_distribution(cell_mask, object_mask, channel_arrays, num_b
 
     An object belongs to one cell: the one it overlaps most, ties to the
     lowest cell label (:func:`_map_child_to_parent`, the rule that also sets
-    ``cell_id``). An object that touches a second cell is measured in its own
+    ``cell_id``). The distance is to the object's outline from either side, so
+    bin 0 holds the pixels nearest the outline both inside and outside the
+    object, not the object's interior. An object that touches a second cell is measured in its own
     cell only, and an object outside every cell is left out.
 
     Args:
@@ -5742,6 +6159,12 @@ PROFILE_FEATURE_OPTIONAL = (
 #: ``'profiling'`` and ``'all'`` name none of them.
 MEASURE_BLOCK_FAMILIES = ('coloc_block', 'legacy_radial', 'cytoskeleton')
 
+#: Profiling families measured only when a ``profile_features`` list names
+#: them: ``'profiling'``, ``'all'`` and ``profile_optional_families`` add none
+#: of them, so a settings file that uses those keeps its columns.
+#: ``foci`` counts bright spots (:func:`measure_foci`, item 1252).
+PROFILE_FEATURE_NAMED = ('foci',)
+
 #: Haralick's 13 statistics in mahotas' order (Haralick et al. 1973).
 _HARALICK_NAMES = (
     'asm', 'contrast', 'correlation', 'variance', 'idm', 'sum_average',
@@ -5799,13 +6222,14 @@ def profile_feature_families(value, optional=None):
         ``'profiling'`` for :data:`PROFILE_FEATURE_DEFAULT`; ``'all'`` for
         every family in :data:`PROFILE_FEATURE_FAMILIES`; otherwise family
         names, as a list or a comma-separated string, which may include
-        ``'profiling'`` and the blocks of :data:`MEASURE_BLOCK_FAMILIES`.
+        ``'profiling'``, the families of :data:`PROFILE_FEATURE_NAMED` and
+        the blocks of :data:`MEASURE_BLOCK_FAMILIES`.
     :param optional: the ``profile_optional_families`` setting
         (:func:`profile_optional_families`): the slow families
         ``'profiling'`` also measures. Names and ``'all'`` are not changed
         by it, and without ``'profiling'`` it adds nothing.
-    :returns: the families in :data:`PROFILE_FEATURE_FAMILIES` order, then
-        the named blocks in :data:`MEASURE_BLOCK_FAMILIES` order
+    :returns: the families in :data:`PROFILE_FEATURE_FAMILIES` order, those
+        of :data:`PROFILE_FEATURE_NAMED`, then the named blocks in :data:`MEASURE_BLOCK_FAMILIES` order
         (:func:`measure_block_families`).
     :raises ValueError: for a name that is not a family or a block.
     """
@@ -5823,14 +6247,16 @@ def profile_feature_families(value, optional=None):
             wanted.update(extra)
         elif name == 'all':
             wanted.update(PROFILE_FEATURE_FAMILIES)
-        elif name in PROFILE_FEATURE_FAMILIES or name in MEASURE_BLOCK_FAMILIES:
+        elif name in (PROFILE_FEATURE_FAMILIES + PROFILE_FEATURE_NAMED
+                      + MEASURE_BLOCK_FAMILIES):
             wanted.add(name)
         else:
             raise ValueError(
                 f"profile_features: {name!r} is not a measurement family; "
                 f"use 'profiling', 'all' or names from "
-                f"{', '.join(PROFILE_FEATURE_FAMILIES + MEASURE_BLOCK_FAMILIES)}")
-    return tuple(name for name in PROFILE_FEATURE_FAMILIES + MEASURE_BLOCK_FAMILIES
+                f"{', '.join(PROFILE_FEATURE_FAMILIES + PROFILE_FEATURE_NAMED + MEASURE_BLOCK_FAMILIES)}")
+    return tuple(name for name in PROFILE_FEATURE_FAMILIES
+                 + PROFILE_FEATURE_NAMED + MEASURE_BLOCK_FAMILIES
                  if name in wanted)
 
 
@@ -7479,10 +7905,12 @@ def _rank_mutual_information(flat, rank_x, rank_y, count, size, bins,
 
 
 def _puncta(flat, rows, cols, above, size, shape):
-    """Connected above-background spots per label: ``(owner, row, col, n_per_label)``.
+    """Connected above-background regions per label: ``(owner, row, col, n_per_label)``.
 
-    Spots are 8-connected components of the above-background pixels, split
-    where they cross from one label to another; ``shape`` is the field's.
+    The regions are 8-connected components of the above-background pixels,
+    of any size and shape from one pixel up, split where they cross from one
+    label to another; ``shape`` is the field's. They are not foci: noise and
+    broad bright areas give regions too (:func:`measure_foci`).
     """
     from scipy import ndimage
 
@@ -7512,7 +7940,10 @@ def measure_colocalisation_extra(labels, image, bins=PROFILE_MI_BINS,
         family leaves them out and ``colocalisation_costes``
         (:func:`measure_costes`) adds them.
     :returns: ``label``; per channel ``channel_<i>_puncta_count`` (the
-        8-connected above-background spots in the object) and
+        number of 8-connected regions of above-background pixels in the
+        object, from one pixel up; it counts noise pixels and broad bright
+        areas and is not a count of foci, which :func:`measure_foci` gives)
+        and
         ``channel_<i>_puncta_area_fraction`` (the share of the object's
         pixels above background); and per pair ``i < j``,
         ``channel_<i>_channel_<j>_<stat>`` for
@@ -7586,6 +8017,217 @@ def measure_colocalisation_extra(labels, image, bins=PROFILE_MI_BINS,
                 share = np.bincount(owner, hit, size) / n_spots
             out[base + name] = np.where(n_spots > 0, share, 0.0)[present]
     return pd.DataFrame(out)
+
+
+#: The sizes of :func:`measure_foci` in pixels where a caller gives none.
+FOCI_PIXEL_DEFAULTS = {'foci_tophat_radius_px': 5, 'foci_sigma_px': 1.5}
+
+
+def _run_pixel_size(settings):
+    """The micrometres per pixel of a run's images, or None when unknown.
+
+    :param settings: read for ``pixel_size_um``, then ``voxel_size_xy_um``
+        (Measure), then the size recorded in the ``fov.ome.zarr`` of the run
+        folder (``dst_root``, OPS) or of the project (``src``, Measure).
+        A size that differs between y and x is unknown.
+    """
+    from .image_store import _pixel_size_map, _stored_pixel_size
+    from .ops_field_store import plate_store_path
+
+    for key in ('pixel_size_um', 'voxel_size_xy_um'):
+        size = _pixel_size_map(settings.get(key))
+        if size:
+            break
+    else:
+        size = {}
+        folder = settings.get('dst_root')
+        if not folder and isinstance(settings.get('src'), str):
+            folder = _layout_project(settings['src'])
+        if folder:
+            size = _stored_pixel_size(plate_store_path(str(folder)))
+    if not size or not np.isclose(size.get('y', 0), size.get('x', 0)):
+        return None
+    return float(size['x'])
+
+
+def _positive_setting(key, value, whole=False):
+    """``value`` as a positive number, or an error that names the setting.
+
+    :param key: the setting.
+    :param value: its value.
+    :param whole: the value must also be a whole number.
+    :raises ValueError: for any other value.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = np.nan
+    if not (np.isfinite(number) and number > 0) or (whole and number % 1):
+        raise ValueError(f"{key} must be a positive "
+                         f"{'whole number of pixels' if whole else 'number'}; "
+                         f"got {value!r}")
+    return number
+
+
+def _foci_options(settings=None):
+    """The foci settings in pixels, checked (item 1252).
+
+    :param settings: ``foci_tophat_radius_px`` and ``foci_sigma_px`` are used
+        when set; otherwise ``foci_tophat_radius_um`` and ``foci_sigma_um``
+        over the pixel size (:func:`_run_pixel_size`), the radius rounded to
+        whole pixels, at least 1. ``foci_threshold`` has no unit. A missing or
+        None value is the default of
+        :data:`spacr.ops_settings.FOCI_DEFAULTS`.
+    :returns: ``radius`` and ``sigma`` in pixels, ``threshold`` and ``text``,
+        the ``foci_parameters`` of the table.
+    :raises ValueError: for a value that is not a positive number, a radius
+        in pixels that is not whole, or a length in micrometres without a
+        known pixel size.
+    """
+    from .ops_settings import FOCI_DEFAULTS
+
+    settings = settings or {}
+
+    chosen, asked, used = {}, [], []
+    pixel = None
+    for name, letter in (('tophat_radius', 'r'), ('sigma', 's')):
+        whole = name == 'tophat_radius'
+        given = settings.get(f'foci_{name}_px')
+        if given is not None:
+            size = _positive_setting(f'foci_{name}_px', given, whole)
+            asked.append(f'{letter}{size:g}px')
+        else:
+            key = f'foci_{name}_um'
+            length = settings.get(key)
+            length = _positive_setting(key, FOCI_DEFAULTS[key] if length is None else length)
+            pixel = pixel or _run_pixel_size(settings)
+            if pixel is None:
+                raise ValueError(
+                    f"{key} is a length in micrometres and the pixel size of "
+                    f"the images is not known. Set pixel_size_um to the "
+                    f"micrometres per pixel, or give the size in pixels with "
+                    f"foci_{name}_px.")
+            size = round(length / pixel, 6)
+            if whole:
+                size = max(1, int(np.floor(size + 0.5)))
+            asked.append(f'{letter}{length:g}um')
+            used.append(f'{letter}{size:g}px')
+        chosen['radius' if whole else 'sigma'] = int(size) if whole else float(size)
+    chosen['threshold'] = _positive_setting('foci_threshold', (
+        FOCI_DEFAULTS['foci_threshold'] if settings.get('foci_threshold') is None
+        else settings['foci_threshold']))
+    chosen['text'] = ' '.join([*asked, f"t{chosen['threshold']:g}"]) + (
+        f" ({' '.join(used)})" if used else '')
+    return chosen
+
+
+def measure_foci(labels, image, *, tophat_radius_px=None, sigma_px=None,
+                 threshold=None):
+    """Bright spots of each channel in each object: their number, area share and contrast.
+
+    :param labels: 2-D label mask.
+    :param image: ``(H, W, C)`` (or ``(H, W)``) intensities.
+    :param tophat_radius_px: ``foci_tophat_radius_px``, the radius in pixels
+        of the disc of the white top-hat; None is 5.
+    :param sigma_px: ``foci_sigma_px``, the sigma in pixels of the Laplacian
+        of Gaussian; None is 1.5.
+    :param threshold: ``foci_threshold``, in robust standard deviations of
+        the object's own response; None is 6.
+    :returns: ``label`` and, per channel,
+
+        - ``channel_<i>_foci_count``: the number of foci;
+        - ``channel_<i>_foci_area_fraction``: the share of the object's
+          pixels whose response is above the threshold;
+        - ``channel_<i>_foci_contrast``: the mean height of the foci above
+          their surroundings in intensity units, 0 without foci.
+
+    A focus is a local maximum (3 x 3 pixels) of the negative Laplacian of
+    Gaussian of the channel's white top-hat, whose response exceeds the
+    object's median response by ``threshold`` times 1.4826 times its median
+    absolute deviation (1.2533 times the mean absolute deviation where that
+    is 0). The threshold follows the object's own noise, so the count does
+    not depend on exposure or offset. Radius and sigma are in pixels here:
+    another magnification needs other values. Measure and OPS take them in
+    micrometres (``foci_tophat_radius_um``, ``foci_sigma_um``).
+    """
+    labels, image, _present = _profile_inputs(labels, image)
+    given = {'foci_tophat_radius_px': tophat_radius_px,
+             'foci_sigma_px': sigma_px, 'foci_threshold': threshold}
+    return _foci_frames([labels], image, _foci_options({
+        **FOCI_PIXEL_DEFAULTS,
+        **{key: value for key, value in given.items() if value is not None}}))[0]
+
+
+def _foci_channel(c, *, image, index, footprint, sigma, threshold):
+    """One channel's foci columns for every mask of :func:`_foci_frames`.
+
+    :param footprint: the disc of the top-hat.
+    :param sigma: the sigma of the Laplacian of Gaussian in pixels.
+    :param threshold: robust standard deviations above the object's median.
+    :returns: per mask, ``[(column, values)]``.
+    """
+    from scipy import ndimage
+    from .thresholds import MAD_TO_SIGMA
+
+    plane = np.ascontiguousarray(image[..., c])
+    tophat = plane - cv2.morphologyEx(plane, cv2.MORPH_OPEN, footprint)
+    response = -sigma ** 2 * ndimage.gaussian_laplace(tophat, sigma)
+    peaks, _n = ndimage.label(
+        response == ndimage.maximum_filter(response, size=3),
+        structure=np.ones((3, 3), bool))
+    height, response, peaks = tophat.ravel(), response.ravel(), peaks.ravel()
+    columns = []
+    for flat, inside, size, present, count in index:
+        values = response[inside]
+        median = np.zeros(size)
+        spread = np.zeros(size)
+        if flat.size:
+            _order, ordered, starts, runs, found = _sorted_by_label(flat, values)
+            median[found] = _grouped_median(ordered, starts, runs)
+            away = np.abs(values - median[flat])
+            _order, ordered, starts, runs, found = _sorted_by_label(flat, away)
+            spread[found] = MAD_TO_SIGMA * _grouped_median(ordered, starts, runs)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                spread = np.where(spread > 0, spread, 1.2533 * np.bincount(
+                    flat, away, size) / count)
+        above = values > (median + threshold * spread)[flat]
+        focus = above & (peaks[inside] > 0)
+        owner, spot = flat[focus], peaks[inside][focus]
+        spots, first = np.unique(owner * (int(peaks.max()) + 1) + spot,
+                                 return_index=True)
+        owner = owner[first]
+        number = np.bincount(owner, None, size).astype(float)
+        summed = np.bincount(owner, height[inside][focus][first], size)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            contrast = np.where(number > 0, summed / number, 0.0)
+            share = np.bincount(flat, above.astype(float), size) / count
+        columns.append([(f'channel_{c}_foci_count', number[present]),
+                        (f'channel_{c}_foci_area_fraction', share[present]),
+                        (f'channel_{c}_foci_contrast', contrast[present])])
+    return columns
+
+
+def _foci_frames(masks, image, options=None):
+    """:func:`measure_foci` of several masks over one image, filtering once.
+
+    :param masks: 2-D label masks over ``image`` (validated by the caller).
+    :param image: ``(H, W, C)`` float intensities.
+    :param options: :func:`_foci_options`; None is
+        :data:`FOCI_PIXEL_DEFAULTS` and the default threshold.
+    :returns: one frame per mask, as :func:`measure_foci`.
+    """
+    from skimage.morphology import disk
+
+    options = options or _foci_options(FOCI_PIXEL_DEFAULTS)
+    index = _mask_index(masks)
+    outs = [{'label': present} for _f, _i, _s, present, _c in index]
+    filtered = partial(_foci_channel, image=image, index=index,
+                       footprint=disk(options['radius']),
+                       sigma=options['sigma'], threshold=options['threshold'])
+    for columns in _field_map(filtered, range(image.shape[-1])):
+        for m, pairs in enumerate(columns):
+            outs[m].update(pairs)
+    return [pd.DataFrame(out) for out in outs]
 
 
 def measure_costes(labels, image, steps=PROFILE_COSTES_STEPS):
@@ -7827,8 +8469,13 @@ def measure_neighbours(labels, radius=50):
     return frame
 
 
+#: The values of ``profile_granularity_prefilter``, the first the default.
+GRANULARITY_PREFILTERS = ('none', 'smooth')
+
+
 def measure_granularity(labels, image, spectrum_length=16,
-                        background_radius=10, subsample=1.0):
+                        background_radius=10, subsample=1.0,
+                        prefilter='none'):
     """CellProfiler's granularity spectrum of each channel in each object.
 
     :param labels: 2-D label mask.
@@ -7845,6 +8492,12 @@ def measure_granularity(labels, image, spectrum_length=16,
         subtraction and every reconstruction are scaled back to the full
         field before each object is averaged, so small objects keep their
         values. 1.0, the default, sieves at full resolution.
+    :param prefilter: how the field is subsampled. ``'none'``, the default,
+        reads single points by bilinear interpolation, as CellProfiler.
+        ``'smooth'`` averages the pixels between the points first (a
+        Gaussian of sigma ``(1 / subsample - 1) / 2`` pixels) and samples on
+        the pixel grid the results are scaled back on, so the spectrum
+        depends less on where the points fall. Not read at ``subsample`` 1.
     :returns: ``label`` and ``channel_<i>_granularity_<k>`` for ``k`` 1 ..
         ``spectrum_length``: the percentage of the object's
         background-subtracted intensity removed at step ``k``.
@@ -7858,7 +8511,7 @@ def measure_granularity(labels, image, spectrum_length=16,
     """
     labels, image, _present = _profile_inputs(labels, image)
     return _granularity_frames([labels], image, spectrum_length,
-                               background_radius, subsample)[0]
+                               background_radius, subsample, prefilter)[0]
 
 
 def _mask_index(masks):
@@ -8055,12 +8708,35 @@ def _reconstruct_by_dilation(seed, mask):
     return kernel(np.ascontiguousarray(seed), np.ascontiguousarray(mask))
 
 
+def _granularity_subsampled(plane, scale, prefilter):
+    """One channel scaled by ``scale`` before the sieve.
+
+    :param plane: the full-size plane.
+    :param scale: the subsampling factor, below 1.
+    :param prefilter: ``'none'``: :func:`scipy.ndimage.zoom`, single points of
+        a grid whose first and last points are the first and last pixels.
+        ``'smooth'``: :func:`skimage.transform.resize` with its anti-aliasing
+        Gaussian, on the half-pixel grid :func:`_resize_weights` scales back
+        on.
+    """
+    if prefilter == 'smooth':
+        from skimage.transform import resize
+
+        return resize(plane, tuple(int(round(n * scale)) for n in plane.shape),
+                      order=1, mode='edge', anti_aliasing=True,
+                      preserve_range=True)
+    from scipy import ndimage
+
+    return ndimage.zoom(plane, scale, order=1)
+
+
 def _granularity_channel(c, *, image, index, footprint, cross, scale, full,
-                         spectrum_length, weights=None):
+                         spectrum_length, weights=None, prefilter='none'):
     """One channel's granularity spectrum for every mask of :func:`_granularity_frames`.
 
     :param weights: per mask, the :func:`_granularity_weights` that take a
         subsampled plane's object means; None at full size.
+    :param prefilter: as :func:`_granularity_subsampled`.
     :returns: per mask, ``[(column, values)]`` in step order.
     """
     from scipy import ndimage
@@ -8068,7 +8744,7 @@ def _granularity_channel(c, *, image, index, footprint, cross, scale, full,
     columns = [[] for _ in index]
     plane = image[..., c]
     if scale < 1:
-        plane = ndimage.zoom(plane, scale, order=1)
+        plane = _granularity_subsampled(plane, scale, prefilter)
     background = ndimage.grey_opening(plane, footprint=footprint)
     pixels = np.clip(plane - background, 0, None)
     with np.errstate(invalid='ignore', divide='ignore'):
@@ -8222,8 +8898,23 @@ def _granularity_weights(masks, index, small, full):
     return out
 
 
+def _granularity_prefilter(value, setting='profile_granularity_prefilter'):
+    """The ``profile_granularity_prefilter`` value, lower case; None is ``'none'``.
+
+    :param value: the setting.
+    :param setting: its name, for the error message.
+    :raises ValueError: for a value outside :data:`GRANULARITY_PREFILTERS`.
+    """
+    chosen = str(value or GRANULARITY_PREFILTERS[0]).strip().lower()
+    if chosen not in GRANULARITY_PREFILTERS:
+        raise ValueError(f"{setting} must be one of "
+                         f"{list(GRANULARITY_PREFILTERS)}; got {value!r}")
+    return chosen
+
+
 def _granularity_frames(masks, image, spectrum_length=16,
-                        background_radius=10, subsample=1.0):
+                        background_radius=10, subsample=1.0,
+                        prefilter='none'):
     """:func:`measure_granularity` of several masks over one image, sieving once.
 
     :param masks: 2-D label masks over ``image`` (validated by the caller).
@@ -8253,7 +8944,7 @@ def _granularity_frames(masks, image, spectrum_length=16,
     sieve = partial(
         _granularity_channel, image=image, index=index, footprint=footprint,
         cross=cross, scale=scale, full=full, spectrum_length=spectrum_length,
-        weights=weights)
+        weights=weights, prefilter=_granularity_prefilter(prefilter))
     for columns in _field_map(sieve, range(image.shape[-1])):
         for m, pairs in enumerate(columns):
             outs[m].update(pairs)
@@ -8625,6 +9316,8 @@ def _measure_profile_features(labels, image, families='profiling',
             elif family == 'granularity':
                 frames.append(measure_granularity(
                     labels, image, subsample=granularity_subsample))
+            elif family == 'foci':
+                frames.append(measure_foci(labels, image))
     out = pd.DataFrame({'label': present})
     for frame in frames:
         out = pd.concat([out, frame.drop(columns='label').reset_index(drop=True)],
@@ -16931,8 +17624,13 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             _apply_extra_nuclei_rows(measured, further_nuclei, n_nuclei)
             role_order = list(morphology)
             field_stamp = units_stamp
+            if not volumetric and 'foci' in profile_feature_families(
+                    settings.get('profile_features'),
+                    settings.get('profile_optional_families')):
+                field_stamp = {**units_stamp, 'foci_parameters': _foci_options(
+                    settings)['text']}
             if settings.get('measure_gpu', False):
-                field_stamp = {**units_stamp,
+                field_stamp = {**field_stamp,
                                'compute_path': measured['compute_path']}
 
             enabled = {
@@ -18905,6 +19603,8 @@ def measure_crop(settings):
                     return
 
                 _measurement_channel_names(settings)
+                if 'foci' in profile_feature_families(settings.get('profile_features')):
+                    _foci_options(settings)
                 if (settings.get('zernike') is True
                         and not settings.get('measure_gpu', False)):
                     _load_zernike_moments()
@@ -18924,6 +19624,8 @@ def measure_crop(settings):
                     ensure_store(os.path.join(_measurements_dir,
                                               'measurements.db'), retire=False)
                 resume_plan = plan_measure_resume(settings)
+                if resume_plan is not None:
+                    _refuse_mixed_definitions_resume(settings)
 
                 _save_settings_to_db(settings)
 
@@ -19474,6 +20176,27 @@ def _archive_measure_store(settings):
         print('[measure] Preserved previous tables under archive/: '
               + ', '.join(sorted(archived)))
     return archived
+
+
+def _refuse_mixed_definitions_resume(settings):
+    """Refuse to resume a project whose rows have other feature definitions, before a field is measured.
+
+    :param settings: the Measure settings; ``feature_definitions`` is what
+        this run measures with.
+    :raises spacr.utils.MeasurementUnitsMismatch: when an object table holds
+        rows of other definitions (:func:`spacr.utils._assert_measurement_units_compatible`
+        would refuse every field for it).
+    """
+    from . import schema
+    from .ports import measurements_db_path
+    from .utils import _assert_feature_definitions_compatible
+
+    if not settings.get('save_measurements', True):
+        return
+    db_path = measurements_db_path(_layout_project(settings['src']))
+    wanted = _feature_definitions(settings.get('feature_definitions'))
+    for table in schema.CANONICAL_OBJECT_TABLES:
+        _assert_feature_definitions_compatible(db_path, table, wanted)
 
 
 def _compact_measure_store(db_path, settings, *, run_id=None):
@@ -22857,6 +23580,7 @@ def _volume_measure_frame(row, object_type):
         'voxel_size_z_um': spacing[0] if units == UNITS_UM else None,
         'voxel_size_xy_um': (spacing[1] if units == UNITS_UM
                              and np.isclose(spacing[1], spacing[2]) else None),
+        _measurement_schema.FEATURE_DEFINITIONS_COLUMN: _feature_definitions(),
         'measurement_source': 'make_masks_3d', 'measurement_image_key': image_key,
         'measurement_channel_sources': json.dumps(origins, ensure_ascii=False),
         'measurement_spacing_z': spacing[0], 'measurement_spacing_y': spacing[1],
@@ -23764,12 +24488,13 @@ def _image_region_label(finite):
     return np.asarray(finite, dtype=np.int32)
 
 
-def _image_distribution(values, finite):
+def _image_distribution(values, finite, definitions=None):
     """Measure's distributional intensity features with the image as one region.
 
     Runs :func:`_extended_regionprops_table` on a label that covers every
     finite pixel, so the numbers are exactly the per-object ones Measure
-    writes, computed for the whole image.
+    writes with the same feature ``definitions``, computed for the whole
+    image.
 
     :returns: ``distribution_<stat>`` for skewness, kurtosis, mode, range,
         IQR, CV, Gini, Shannon entropy, the fractions above the image's 90th
@@ -23778,7 +24503,8 @@ def _image_distribution(values, finite):
     data = values[finite]
     table = _extended_regionprops_table(
         _image_region_label(finite), values, ['label', 'mean_intensity'],
-        field_percentiles=(float(np.percentile(data, 90)), float(np.percentile(data, 10))))
+        field_percentiles=(float(np.percentile(data, 90)), float(np.percentile(data, 10))),
+        definitions=definitions)
     row = table.iloc[0]
     names = dict(skewness='skew_intensity', kurtosis='kurtosis_intensity', mode='mode_intensity',
                  range='range_intensity', iqr='iqr_intensity', cv='cv_intensity',
@@ -23972,19 +24698,22 @@ def _image_spectral_focus(values, crop=512, band=(0.05, 0.45), cutoff=0.25):
     return dict(focus_power_spectrum_slope=slope, focus_high_frequency_ratio=ratio)
 
 
-def _image_homogeneity(values, finite, distances=(2, 4, 8, 16, 32, 64)):
+def _image_homogeneity(values, finite, distances=(2, 4, 8, 16, 32, 64),
+                       definitions=None):
     """Measure's multi-distance GLCM homogeneity of the whole full-resolution image.
 
     :func:`_calculate_homogeneity` with the image as one region, so the values
-    match Measure's ``homogeneity_distance_<d>`` columns.
+    match Measure's ``homogeneity_distance_<d>`` columns of the same feature
+    ``definitions``.
 
     :returns: ``homogeneity_distance_<d>`` per distance in pixels.
     """
-    table = _calculate_homogeneity(_image_region_label(finite), values, list(distances))
+    table = _calculate_homogeneity(_image_region_label(finite), values,
+                                   list(distances), definitions)
     return {name: float(value) for name, value in table.iloc[0].items()}
 
 
-def _image_fibres(values, finite, *, object_support=True):
+def _image_fibres(values, finite, *, object_support=True, definitions=None):
     """Measure's cytoskeleton skeleton analysis of the whole image.
 
     :func:`_analyze_cytoskeleton` thresholds the image locally, skeletonises
@@ -23995,13 +24724,15 @@ def _image_fibres(values, finite, *, object_support=True):
     :param finite: Mask of the original finite image pixels.
     :param object_support: Restrict the skeleton to finite pixels; False
         preserves the whole-image counts from settings before schema 958.
+    :param definitions: the feature definitions, as :func:`_skeleton_rows`.
 
     :returns: ``fibres_skeleton_length``, ``fibres_skeleton_density``,
         ``fibres_branch_points`` and ``fibres_branch_density``.
     """
     shifted = np.where(finite, values - min(0.0, float(values[finite].min())), 0.0)
     table = _analyze_cytoskeleton(shifted[..., None], _image_region_label(finite), 0,
-                                   object_support=object_support)
+                                   object_support=object_support,
+                                   definitions=definitions)
     area = float(np.count_nonzero(finite))
     length = float(table['skeleton_length'].iloc[0]) if len(table) else 0.0
     branches = float(table['skeleton_branch_points'].iloc[0]) if len(table) else 0.0
@@ -24073,7 +24804,8 @@ _IMAGE_FEATURE_SETTING = {
 
 def _image_level_features(planes, masks=None, *, saturation_levels=None, min_object_area=9,
                           confluency=True, confluency_edge=1024, groups=None,
-                          cytoskeleton_object_support=True):
+                          cytoskeleton_object_support=True,
+                          feature_definitions=None):
     """Measure whole-image intensity, focus, texture, coverage and objects.
 
     Every value is computed on raw stored pixels; nonfinite pixels are
@@ -24114,6 +24846,8 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
         coverage, background and object columns, which keep their names.
     :param cytoskeleton_object_support: Restrict fibre skeletons to the finite
         pixel mask. False preserves the counts from settings before schema 958.
+    :param feature_definitions: the feature definitions of the entropy, mode,
+        homogeneity and fibre values; None is the current ones.
     :returns: flat ``dict`` of measurement names to numbers.
     :raises ValueError: for non-2-D planes or mismatched shapes.
     """
@@ -24174,7 +24908,7 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
         if 'texture' in groups:
             stats.update(_image_texture(values, finite, (percentiles[0], percentiles[6])))
         if 'distribution' in groups:
-            stats.update(_image_distribution(values, finite))
+            stats.update(_image_distribution(values, finite, feature_definitions))
         if 'radial' in groups:
             stats.update(_image_radial(values, finite))
         if 'granularity' in groups:
@@ -24182,10 +24916,12 @@ def _image_level_features(planes, masks=None, *, saturation_levels=None, min_obj
         if 'radial_texture' in groups:
             stats.update(_image_radial_texture(values, finite))
         if 'homogeneity' in groups:
-            stats.update(_image_homogeneity(values, finite))
+            stats.update(_image_homogeneity(values, finite,
+                                            definitions=feature_definitions))
         if 'fibres' in groups:
             stats.update(_image_fibres(values, finite,
-                                       object_support=cytoskeleton_object_support))
+                                       object_support=cytoskeleton_object_support,
+                                       definitions=feature_definitions))
         above = np.zeros(values.shape, dtype=bool)
         if thresholds:
             threshold = _image_otsu(values, finite)

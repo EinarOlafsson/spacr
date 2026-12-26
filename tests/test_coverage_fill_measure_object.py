@@ -180,11 +180,15 @@ def test_calculate_homogeneity_caps_an_offset_wider_than_the_region():
     m[2:8, 3:9] = 1
     ch = np.arange(m.size, dtype=np.uint8).reshape(m.shape)
 
-    df = M._calculate_homogeneity(m, ch, distances=[2, 5, 6, 32])
+    df = M._calculate_homogeneity(m, ch, [2, 5, 6, 32], 1)
 
     assert np.isfinite(df.loc[0, "homogeneity_distance_2"])
     assert df.loc[0, "homogeneity_distance_6"] == df.loc[0, "homogeneity_distance_5"]
     assert df.loc[0, "homogeneity_distance_32"] == df.loc[0, "homogeneity_distance_5"]
+    diagonal = M._calculate_homogeneity(m, ch, distances=[5, 7, 8, 32]).loc[0]
+    assert diagonal["homogeneity_distance_7"] != diagonal["homogeneity_distance_5"]
+    assert diagonal["homogeneity_distance_8"] == diagonal["homogeneity_distance_7"]
+    assert diagonal["homogeneity_distance_32"] == diagonal["homogeneity_distance_7"]
 
 
 def test_estimate_blur():

@@ -261,7 +261,8 @@ def test_ph_measure_adds_exact_nuclear_geometry_and_preserves_every_old_column(m
     monkeypatch.setattr(ops_engine, "_ph_read_field", field)
     monkeypatch.setattr(ops_engine, "_ph_read_masks", masks)
     task = {"site": 7, "files": {}, "channels": names, "mask_path": "unused", "texture": False}
-    old = ops_sample.measure_phenotype_field(nuclei, cells, image, names, texture=False)
+    old = ops_sample.measure_phenotype_field(nuclei, cells, image, names, texture=False,
+                                             feature_definitions=1)
     old.insert(0, "site", 7)
     actual, _unreadable, _shape = ops_engine._ph_measure_table(task)
     pd.testing.assert_frame_equal(actual[old.columns], old, check_exact=True)

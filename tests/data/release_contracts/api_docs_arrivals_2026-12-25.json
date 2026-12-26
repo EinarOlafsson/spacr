@@ -298,6 +298,8 @@
   "spacr.measure._grow_cells_for_cellless_nuclei._left": "Leave every cell-less nucleus without a cell, recording ``reason`` for each.",
   "spacr.measure._split_evidence.find": "Return the representative label of part ``i`` (union-find with path halving).\n\n:param i: Part label.\n:returns: The label that stands for every part merged with ``i``.",
   "spacr.measure._write_field_table_store.fields": "Each row as ``(name, merged array)``, read when the writer asks.",
+  "spacr.measure.measure_foci": "Bright spots of each channel in each object: their number, area share and contrast.\n\n:param labels: 2-D label mask.\n:param image: ``(H, W, C)`` (or ``(H, W)``) intensities.\n:param tophat_radius_px: ``foci_tophat_radius_px``, the radius in pixels\n    of the disc of the white top-hat; None is 5.\n:param sigma_px: ``foci_sigma_px``, the sigma in pixels of the Laplacian\n    of Gaussian; None is 1.5.\n:param threshold: ``foci_threshold``, in robust standard deviations of\n    the object's own response; None is 6.\n:returns: ``label`` and, per channel,\n\n    - ``channel_<i>_foci_count``: the number of foci;\n    - ``channel_<i>_foci_area_fraction``: the share of the object's\n      pixels whose response is above the threshold;\n    - ``channel_<i>_foci_contrast``: the mean height of the foci above\n      their surroundings in intensity units, 0 without foci.\n\nA focus is a local maximum (3 x 3 pixels) of the negative Laplacian of\nGaussian of the channel's white top-hat, whose response exceeds the\nobject's median response by ``threshold`` times 1.4826 times its median\nabsolute deviation (1.2533 times the mean absolute deviation where that\nis 0). The threshold follows the object's own noise, so the count does\nnot depend on exposure or offset. Radius and sigma are in pixels here:\nanother magnification needs other values. Measure and OPS take them in\nmicrometres (``foci_tophat_radius_um``, ``foci_sigma_um``).",
+  "spacr.measurement_schema.MixedFeatureDefinitionsError": "Rows measured with two feature definitions would be put in one table.\n\nThe columns named by :data:`FEATURE_DEFINITION_CHANGES` hold different\nquantities under one name in the two sets of rows.",
   "spacr.napari_bridge.store_field_specs": "The layers of one field of a spaCR ``fov.ome.zarr``, as :func:`layer_specs` gives them.\n\nOne image layer per channel and one labels layer per label image, the\nrescued cells of an OPS field (``cell_rescued``, ``nucleus_rescued``)\namong them. A channel of a second acquisition gets the ``affine`` that\nputs it where it was measured\n(:func:`spacr.image_store.channel_transforms`); its pixels are the\nstored ones. World units are pixels.\n\n:param path: the field group, ``<project>/images/fov.ome.zarr/<row>/<column>/<field>``.\n:returns: the image specs in channel order, then the labels specs by name.",
   "spacr.object.generate_cellpose_masks_sam.advance": "Run one archive to its next Cellpose call and hand that call to the flight.\n\n:param steps: the archive generator.\n:param box: ``None`` to start it, else a one-item list with the\n    result of its last call, which the generator empties.",
   "spacr.object.generate_cellpose_masks_sam.archive_steps": "Segment one archive, handing each Cellpose-SAM call out as a field in flight (item 1226).\n\nA generator: at each plain 2-D Cellpose-SAM call it yields\n``(images, keywords, bytes)`` and is sent back a one-item list holding\n``(masks, flows, tiles)``, so the call may run on a helper thread while\nearlier batches are filtered and saved here. The list is emptied on\nreceipt, so the driver holds no reference to a finished batch while\nthe next one is segmented. Every other route runs inline, as before.",
@@ -2179,6 +2181,14 @@
   "spacr.measure._write_field_table_store.fields": {
    "commit": "5b44ff5402",
    "item": "1"
+  },
+  "spacr.measure.measure_foci": {
+   "commit": "42f6eb00fe",
+   "item": "1252"
+  },
+  "spacr.measurement_schema.MixedFeatureDefinitionsError": {
+   "commit": "dbbe3d3be0",
+   "item": "1252"
   },
   "spacr.napari_bridge.store_field_specs": {
    "commit": "41b6539cd7",

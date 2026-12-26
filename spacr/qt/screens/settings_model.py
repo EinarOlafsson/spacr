@@ -293,8 +293,8 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
                        "remove_background", "diameter", "resize", "width_height",
                        "target_size", "augment", "verbose"},
     "mask": {"pathogen_model", "export_vvvv", "size_filter_inclusive"},
-    "measure": {"export_vvvv"},
-    "overview": {"cytoskeleton_object_support"},
+    "measure": {"export_vvvv", "feature_definitions"},
+    "overview": {"cytoskeleton_object_support", "feature_definitions"},
     "timelapse": {"timelapse", "size_filter_inclusive", "mask_parallel", "mask_gpu_indices",
                   "mask_workers_per_gpu", "gpu_fields_in_flight", "mask_inference_precision",
                   "gpu_deterministic",
@@ -348,6 +348,7 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
 _APP_HIDDEN_KEYS["ops"] = {
     "ops_power_cells", "ops_power_seeds", "ops_power_retrieval",
     "ops_power_gene_list", "ops_power_reference_rows",
+    "ops_ph_feature_definitions",
 }
 
 _APP_HIDDEN_CATEGORIES: Dict[str, set] = {
@@ -1446,7 +1447,10 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Features", (
             "save_measurements", "calculate_correlation",
             "profile_features", "cytoskeleton_channels", "profile_optional_families",
-            "profile_granularity_subsample", "profile_outside_rule",
+            "profile_granularity_subsample", "profile_granularity_prefilter",
+            "foci_tophat_radius_um", "foci_sigma_um",
+            "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold",
+            "profile_outside_rule",
             "nucleus_fragment_merge", "nucleus_fragment_max_gap_px",
             "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip",
             "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip",

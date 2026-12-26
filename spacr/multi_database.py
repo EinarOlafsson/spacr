@@ -831,6 +831,37 @@ def _qualified_plate(plate: Any, label: str) -> str:
             f"-{schema.escape_filename_component(str(plate))}")
 
 
+def _refuse_mixed_definitions(plan: MergePlan) -> None:
+    """Refuse a merge of rows measured with different feature definitions.
+
+    Checked on the stored tables before a row is read, so a merge that keeps
+    only common columns, and would drop the ``feature_definitions`` column
+    with an older source, is refused too.
+
+    :param plan: the merge plan.
+    :raises MergeRefused: naming the sources, their definitions and the
+        columns that hold different quantities under one name.
+    """
+    from .measurement_schema import (FOCI_PARAMETERS_COLUMN,
+                                     MixedFeatureDefinitionsError,
+                                     _require_one_feature_definition,
+                                     _require_one_foci_setting)
+    from .utils import _distinct_stamps, _stored_feature_definitions
+
+    held = {source.label: _stored_feature_definitions(source.path, source.table)
+            for source in plan.sources}
+    columns = {column for source in plan.sources for column in source.columns}
+    try:
+        _require_one_feature_definition(held, sorted(columns))
+        _require_one_foci_setting({
+            source.label: [row[0] for row in _distinct_stamps(
+                source.path, source.table, (FOCI_PARAMETERS_COLUMN,))]
+            for source in plan.sources
+            if FOCI_PARAMETERS_COLUMN in source.columns})
+    except MixedFeatureDefinitionsError as error:
+        raise MergeRefused(str(error)) from error
+
+
 def _stamped(frame: pd.DataFrame, source: SourceSummary, plan: MergePlan,
              keep: Optional[set], on_collision: str) -> pd.DataFrame:
     """The rows of one source, as a merged frame carries them.
@@ -943,6 +974,7 @@ def read_merged(paths: Sequence[str],
     if plan.colliding_plates and on_collision == "refuse":
         raise MergeRefused(_collision_message(plan))
 
+    _refuse_mixed_definitions(plan)
     keep = (set(plan.common_columns) | set(_ALWAYS_KEPT)
             if columns == "common" else None)
     dropped = plan.dropped_columns if columns == "common" else ()

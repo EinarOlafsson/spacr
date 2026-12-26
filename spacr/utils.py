@@ -136,6 +136,7 @@ except Exception:
 from typing import Optional, Any
 from .image_colors import read_image_rgb, write_image_rgb
 from .measurement_schema import MEASUREMENT_STAMP_COLUMNS
+from . import measurement_schema as _measurement_schema
 from .ops_objects import _root
 
 from multiprocessing import cpu_count, set_start_method, get_start_method
@@ -2430,20 +2431,32 @@ def _stamp_identity(stamp):
 def _existing_measurement_identity(db_path, table):
     """Return the ``(ndim, units)`` pairs already present in ``table``.
 
+    :param db_path: path to ``measurements.db``.
+    :param table: object table name.
+    :returns: see :func:`_existing_measurement_identity_once`.
+    :raises sqlite3.OperationalError: when every attempt finds it locked.
+    """
+    return _read_unlocked(_existing_measurement_identity_once, db_path, table)
+
+
+def _read_unlocked(read, db_path, table):
+    """``read(db_path, table)``, retried while the database is locked.
+
     Retried like the append it guards: with many workers writing one
     ``measurements.db`` (above all on a network share) a read can find the
     database locked, and failing the field there loses it for nothing.
 
+    :param read: a function of ``db_path`` and ``table``.
     :param db_path: path to ``measurements.db``.
     :param table: object table name.
-    :returns: see :func:`_existing_measurement_identity_once`.
+    :returns: what ``read`` returns.
     :raises sqlite3.OperationalError: when every attempt finds it locked.
     """
     delay = 0.2
     attempt = 1
     while True:
         try:
-            return _existing_measurement_identity_once(db_path, table)
+            return read(db_path, table)
         except sqlite3.OperationalError as e:
             if 'locked' not in str(e).lower() or attempt == DB_WRITE_ATTEMPTS:
                 raise
@@ -2452,38 +2465,52 @@ def _existing_measurement_identity(db_path, table):
             attempt += 1
 
 
-def _store_measurement_identity(db_path, table):
-    """The ``(ndim, units)`` pairs of a store project's registered ``table``.
+def _distinct_stamps(db_path, table, columns):
+    """The distinct values of some stamp columns of a table's rows.
 
-    :param db_path: the project's ``measurements.db`` path (absent).
+    :param db_path: the project's ``measurements.db`` path (absent for a
+        store project).
     :param table: object table name.
-    :returns: a set of pairs; empty when the store or table does not exist.
+    :param columns: stamp column names.
+    :returns: one tuple per distinct combination, None for NULL and for a
+        column the table lacks; empty without the table or without rows.
     """
+    if os.path.isfile(db_path):
+        from .database_concurrency import connect
+
+        conn = connect(db_path, readonly=True, timeout=DB_WRITE_TIMEOUT)
+        try:
+            have = {row[1] for row in conn.execute(
+                f'PRAGMA table_info("{table}")')}
+            if not have:
+                return []
+            chosen = [f'"{c}"' if c in have else 'NULL' for c in columns]
+            if not set(columns) & have:
+                row = conn.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone()
+                return [(None,) * len(columns)] if row else []
+            return [tuple(row) for row in conn.execute(
+                f'SELECT DISTINCT {", ".join(chosen)} FROM "{table}"')]
+        finally:
+            conn.close()
     from . import store
     from .measurement_store import project_of
 
     project = project_of(db_path)
     if not os.path.isfile(os.path.join(project, store.CATALOG)):
-        return set()
+        return []
     with store.open(project, verify='none') as opened:
         if table not in opened.tables():
-            return set()
+            return []
         have = set(opened._table_columns(table)['name'])
-        if not {'measurement_ndim', 'measurement_units'} <= have:
+        if not set(columns) & have:
             rows = opened.sql(f'SELECT 1 FROM "{table}" LIMIT 1',
                               as_='arrow').num_rows
-            return {_LEGACY_STAMP} if rows else set()
-        rows = opened.sql(
-            'SELECT DISTINCT measurement_ndim, measurement_units '
-            f'FROM "{table}"', as_='arrow').to_pylist()
-    found = set()
-    for row in rows:
-        ndim, units = row['measurement_ndim'], row['measurement_units']
-        if ndim is None or units is None:
-            found.add(_LEGACY_STAMP)
-        else:
-            found.add((int(ndim), str(units)))
-    return found
+            return [(None,) * len(columns)] if rows else []
+        chosen = ', '.join(f'"{c}" AS "{c}"' if c in have
+                           else f'NULL AS "{c}"' for c in columns)
+        rows = opened.sql(f'SELECT DISTINCT {chosen} FROM "{table}"',
+                          as_='arrow').to_pylist()
+    return [tuple(row[c] for c in columns) for row in rows]
 
 
 def _existing_measurement_identity_once(db_path, table):
@@ -2493,33 +2520,10 @@ def _existing_measurement_identity_once(db_path, table):
         yet. Rows written before the stamp existed, and rows whose stamp is
         NULL, count as :data:`_LEGACY_STAMP`.
     """
-    if not os.path.isfile(db_path):
-        return _store_measurement_identity(db_path, table)
-    from .database_concurrency import connect
-
-    conn = connect(db_path, readonly=True, timeout=DB_WRITE_TIMEOUT)
-    try:
-        exists = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-            (table,)).fetchone()
-        if not exists:
-            return set()
-        have = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
-        if not {'measurement_ndim', 'measurement_units'} <= have:
-            row = conn.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone()
-            return {_LEGACY_STAMP} if row else set()
-        rows = conn.execute(
-            'SELECT DISTINCT measurement_ndim, measurement_units '
-            f'FROM "{table}"').fetchall()
-    finally:
-        conn.close()
-    found = set()
-    for ndim, units in rows:
-        if ndim is None or units is None:
-            found.add(_LEGACY_STAMP)
-        else:
-            found.add((int(ndim), str(units)))
-    return found
+    return {_LEGACY_STAMP if ndim is None or units is None
+            else (int(ndim), str(units))
+            for ndim, units in _distinct_stamps(
+                db_path, table, ('measurement_ndim', 'measurement_units'))}
 
 
 def _assert_measurement_units_compatible(db_path, table, stamp):
@@ -2532,6 +2536,10 @@ def _assert_measurement_units_compatible(db_path, table, stamp):
     :raises MeasurementUnitsMismatch: when the table already holds rows in
         different units.
     """
+    _assert_feature_definitions_compatible(
+        db_path, table, _measurement_schema._resolve_feature_definitions(
+            (stamp or {}).get(_measurement_schema.FEATURE_DEFINITIONS_COLUMN)
+            or _measurement_schema.FIRST_FEATURE_DEFINITIONS))
     incoming = _stamp_identity(stamp)
     existing = _existing_measurement_identity(db_path, table)
     other = existing - {incoming}
@@ -2547,6 +2555,51 @@ def _assert_measurement_units_compatible(db_path, table, stamp):
         f"without the numbers becoming uncomparable in a way no reader could "
         f"detect. Measure the 3-D and 2-D fields into separate output folders, "
         f"or re-measure the whole plate one way.")
+
+
+def _stored_feature_definitions(db_path, table):
+    """The feature definitions of the rows already in ``table``.
+
+    :param db_path: the project's ``measurements.db`` path (absent for a
+        store project).
+    :param table: object table name.
+    :returns: a set of definitions numbers; empty without the table or
+        without rows. NULL, and a table without the column, is the first
+        definitions.
+    """
+    rows = _read_unlocked(
+        lambda path, name: _distinct_stamps(
+            path, name, (_measurement_schema.FEATURE_DEFINITIONS_COLUMN,)),
+        db_path, table)
+    return _measurement_schema._feature_definitions_held(
+        row[0] for row in rows)
+
+
+def _assert_feature_definitions_compatible(db_path, table, definitions):
+    """Refuse to append rows whose feature definitions differ from the table's.
+
+    :param db_path: path to measurements.db.
+    :param table: destination table.
+    :param definitions: the definitions number of the rows to append.
+    :raises MeasurementUnitsMismatch: when the table holds rows of other
+        definitions (:data:`spacr.measurement_schema.FEATURE_DEFINITION_CHANGES`).
+    """
+    other = _stored_feature_definitions(db_path, table) - {definitions}
+    if not other:
+        return
+    held = ', '.join(str(number) for number in sorted(other))
+    changed = ', '.join(sorted({
+        pattern for number, names
+        in _measurement_schema.FEATURE_DEFINITION_CHANGES.items()
+        if min(other | {definitions}) < number <= max(other | {definitions})
+        for pattern in names}))
+    raise MeasurementUnitsMismatch(
+        f"refusing to append rows with feature_definitions {definitions} to "
+        f"the '{table}' table of {db_path}, which holds rows with "
+        f"feature_definitions {held}. {changed} hold different quantities "
+        f"under one name in the two. Set feature_definitions to {held} to "
+        f"finish this project as it was started, or turn resume off to "
+        f"measure every field again.")
 
 
 class ImportedCopyNotReleased(ValueError):
@@ -2836,7 +2889,9 @@ def _merge_and_save_to_database(morph_df, intensity_df, table_type, source_folde
             direct caller's schema exactly as it was, and is treated as 2-D/px
             by the compatibility check.
             A ``compute_path`` key (``gpu``, ``cpu`` or ``mixed``, from a GPU
-            measurement run) is written as a ``compute_path`` column as well.
+            measurement run) is written as a ``compute_path`` column as well,
+            and a ``foci_parameters`` key, the settings of the foci columns,
+            as a ``foci_parameters`` column.
         :raises MeasurementUnitsMismatch: when ``table_type`` already holds
             rows measured in other units.
         :raises spacr.schema.ObjectTableSchemaError: when a cell, cytoplasm,
@@ -2881,8 +2936,9 @@ def _merge_and_save_to_database(morph_df, intensity_df, table_type, source_folde
         if stamp:
             for col in MEASUREMENT_STAMP_COLUMNS:
                 merged_df[col] = stamp.get(col)
-            if 'compute_path' in stamp:
-                merged_df['compute_path'] = stamp['compute_path']
+            for col in ('compute_path', 'foci_parameters'):
+                if col in stamp:
+                    merged_df[col] = stamp[col]
         if timelapse:
             merged_df[['plateID', 'rowID', 'columnID', 'fieldID', 'timeID', 'prcf']] = merged_df['file_name'].apply(lambda x: pd.Series(_map_wells(x, timelapse)))
         else:

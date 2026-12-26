@@ -626,7 +626,8 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         _PX_2D_ONLY,
         f"{_RP}(centroid_weighted) via spacr.measure._extended_regionprops_table",
         "The -0 / -1 suffix is scikit-image's separator for multi-value "
-        "properties: -0 is the row axis, -1 is the column axis. This numeric "
+        "properties: -0 is the row axis, -1 is the column axis. It is a "
+        "position in the field, not a property of the cell. This numeric "
         "spelling is 2-D only. In 3-D the same suffix would be the PLANE (z) "
         "and any reader taking it for y would be silently wrong, so "
         "spacr.measure._rename_3d_centroids renames the 3-D columns to "
@@ -639,7 +640,8 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         _PX_2D_ONLY,
         f"{_RP}(centroid_weighted) via spacr.measure._extended_regionprops_table",
         "The -0 / -1 suffix is scikit-image's separator for multi-value "
-        "properties: -0 is the row axis, -1 is the column axis. 2-D only; a "
+        "properties: -0 is the row axis, -1 is the column axis. It is a "
+        "position in the field, not a property of the cell. 2-D only; a "
         "3-D run writes centroid_weighted_z / _y / _x instead.",
     ),
     "centroid_weighted_local-0": PropertyInfo(
@@ -768,10 +770,14 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     ),
     "mode_intensity": PropertyInfo(
         "intensity",
-        "Most frequent pixel value inside the object (the smallest one when "
-        "several values tie).",
+        "Centre of the fullest of 8 grey levels between the object's 1st and "
+        "99th percentile (the lowest of a tie).",
         _INTENSITY,
-        "scipy.stats.mode in spacr.measure._extended_regionprops_table",
+        "the histogram of spacr.measure._intensity_statistics_kernel, in "
+        "spacr.measure._extended_regionprops_table",
+        "With feature_definitions 1 (and in rows without that column) it is "
+        "the smallest most frequent pixel value, which on corrected float "
+        "pixels, nearly all distinct, is often the minimum. "
         "WAS BROKEN, NOW FIXED: the old code did mode(...).mode[0], but from "
         "SciPy 1.11 onwards mode() returns a bare scalar for 1-D input, so the "
         "subscript raised and a bare except wrote NaN — this column is NaN for "
@@ -845,14 +851,20 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     ),
     "entropy_intensity": PropertyInfo(
         "intensity",
-        "Shannon entropy (base 2) of the object's intensity values — how "
-        "diverse the intensity histogram is.",
-        "bits",
-        "skimage.measure.shannon_entropy in "
+        "Shannon entropy (base 2) of the object's intensities in 8 grey "
+        "levels between its 1st and 99th percentile — how evenly the "
+        "intensities fill their range.",
+        "bits, 0 to 3",
+        "the histogram of spacr.measure._intensity_statistics_kernel, in "
         "spacr.measure._extended_regionprops_table",
-        "Computed on the flattened pixel vector, so it describes the "
-        "histogram, NOT spatial texture; pixel positions are irrelevant to it. "
-        "Returns 0.0 for objects of 1 pixel.",
+        "It describes the histogram, NOT spatial texture; pixel positions are "
+        "irrelevant to it, and exposure and offset do not change it. 0.0 for "
+        "a flat object. The value does not drift with the object's size, but "
+        "small objects are noisy: the random error is 0.47 of the standard "
+        "deviation between cells at 200 pixels and 0.30 at 500 pixels, so it "
+        "is usable from about 200 pixels. With feature_definitions 1 (and in rows without that "
+        "column) it is the entropy of the distinct pixel values, which on "
+        "corrected float pixels equals log2 of the object's area.",
     ),
     "shannon_entropy": PropertyInfo(
         "intensity",
@@ -885,22 +897,22 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     "homogeneity_distance_<d>": PropertyInfo(
         "texture",
         "Grey-level co-occurrence matrix homogeneity (inverse difference "
-        "moment) at a pixel offset of {d}. High for smooth, evenly filled "
+        "moment) of the object's own pixels {d} pixels apart, mean of four "
+        "directions. High for smooth, evenly filled "
         "objects; low for grainy or punctate ones.",
         _DIMLESS + ", in [0, 1]",
         "skimage.feature.graycomatrix + graycoprops(glcm, 'homogeneity') in "
         "spacr.measure._calculate_homogeneity",
-        "Only the 0 degree (horizontal) direction is used, so the value is "
-        "orientation sensitive. Each object's bounding-box patch is "
-        "contrast-stretched to 0-255 independently before the GLCM, so "
-        "absolute brightness is discarded and values are not comparable to raw "
-        "intensity. Pixels inside the bounding box but outside the object are "
-        "set to 0, which adds an artificial object/background edge. An "
-        "offset that does not fit the object is capped: the value is read at "
-        "min(d, bounding-box width - 1) pixels, so a nucleus narrower than d "
-        "gets a finite value at its widest horizontal offset instead of NaN, "
-        "and an object wide enough for d is unaffected. A one-pixel-wide "
-        "object has no horizontal pair and reads 1. Offsets come from the "
+        "The object's pixels are put in 32 grey levels between its 1st and "
+        "99th percentile, so absolute brightness is discarded; only pairs of "
+        "pixels that both belong to the object count, at 0, 45, 90 and 135 "
+        "degrees. A distance that pairs no pixels of the object is read at "
+        "the largest shorter distance that does; a single pixel reads 1. "
+        "With feature_definitions 1 (and in rows without that column) the "
+        "pairs are the horizontal ones of the whole bounding box with the "
+        "pixels outside the object set to 0, so the value rises with the "
+        "empty share of the box and changes when the cell is rotated. "
+        "Offsets come from the "
         "homogeneity_distances setting (default [8, 16, 32]). 2-D only: "
         "skimage.feature.graycomatrix takes a 2-D image, and a co-occurrence "
         "matrix of a volume is a different construction (13 direction pairs, "
@@ -1287,7 +1299,12 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "distance_transform_edt(sampling=spacing) thresholded at 5 xy pixels — "
         "minus the object, in spacr.measure._outside_intensity",
         "Emitted for cells, nuclei, pathogens and organelles. Cell rings exclude "
-        "every foreground cell label, measuring only local background. Other "
+        "every cell pixel, measuring only local background. The outside "
+        "profiling family wrote a cytoplasm ring with feature_definitions 1 "
+        "(and in rows without that column), which counts the cell's own "
+        "nucleus as background; later rows have none, because without the "
+        "nucleus it holds the pixels of the cell ring: read "
+        "cell_<channel>_outside_mean. Other "
         "object rings retain their historical surroundings, including signal "
         "from neighbouring objects. NaN when no eligible ring pixels remain. The "
         "ring width is 5 xy pixels in both 2-D and 3-D: iterated "
@@ -1332,8 +1349,11 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         _INTENSITY,
         "spacr.measure._calculate_radial_distribution + "
         "spacr.measure._create_dataframe",
-        "bin_0 is the shell nearest the object's boundary and bin_5 the "
-        "farthest, both inside the parent cell. (This is worth stating "
+        "bin_0 is the shell nearest the object's outline and bin_5 the "
+        "farthest, both inside the parent cell. The distance is to the "
+        "outline from either side, so bin_0 holds pixels inside AND outside "
+        "the object, and the interior of a large object lies in later bins "
+        "together with pixels as far outside it. (This is worth stating "
         "because it USED NOT TO BE: the distance map was multiplied by the "
         "parent-cell mask, which zeroed every pixel outside the cell and "
         "swept the whole field's background into bin_0. The cell is now "
@@ -1351,8 +1371,8 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     "distance_to_nucleus": PropertyInfo(
         "morphology",
         "Distance from this channel's intensity-weighted centre of mass "
-        "within the cell to the nearest nucleus pixel. Small values mean the "
-        "channel's signal piles up on or near the nucleus.",
+        "within the cell to the nearest nucleus pixel; 0 when that centre "
+        "lies inside a nucleus, which is so for most cells.",
         _PX,
         "scipy.ndimage.center_of_mass on a Gaussian-blurred channel, then "
         "scipy.ndimage.distance_transform_edt(sampling=spacing) of the nucleus "
@@ -1521,27 +1541,76 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     ),
     "skeleton_length": PropertyInfo(
         "morphology",
-        "Total pixel count of the morphological skeleton of the thresholded "
-        "cytoskeleton signal inside the object — a proxy for filament length.",
+        "Pixel count of the skeleton of this channel's bright ridges inside "
+        "the cell (alpha). Not a filament length.",
         "px (pixels; an unspaced skeleton pixel count)",
         "skimage.morphology.skeletonize + regionprops area sum in "
         "spacr.measure._analyze_cytoskeleton",
-        "_analyze_cytoskeleton is defined in measure.py but is not called by "
-        "measure_crop in this version, so this column is not produced by a "
-        "standard run. Thresholding is local (block size 35) with a "
-        "per-object adaptive offset. It takes no spacing, so unlike the other "
+        "Written for the cell when profile_features names cytoskeleton; no "
+        "preset does. It misses most stress fibres in phalloidin images and "
+        "does not resolve single microtubules at 20X. "
+        "A filament pixel is brighter than the local mean of the cell (35 px "
+        "window) by more than the cell's 90th percentile less its median. "
+        "Skeleton pieces shorter than 8 px are left out as noise. "
+        "With feature_definitions 1 (and in rows without that column) the "
+        "distance was subtracted, so nearly every pixel of the cell counted "
+        "as filament. It takes no spacing, so unlike the other "
         "length columns this one stays a raw pixel count whatever "
         "measurement_units says.",
     ),
     "skeleton_branch_points": PropertyInfo(
         "morphology",
         "Number of skeleton pixels with 3 or more skeleton neighbours — a "
-        "count of filament branch points.",
+        "count of branch points of the bright ridges (alpha).",
         "count",
         "8-neighbour convolution of the skeleton in "
         "spacr.measure._analyze_cytoskeleton",
-        "_analyze_cytoskeleton is not called by measure_crop in this version, "
-        "so this column is not produced by a standard run.",
+        "Written with skeleton_length; feature_definitions changes it too.",
+    ),
+    "puncta_count": PropertyInfo(
+        "intensity",
+        "Number of connected regions of this channel's pixels above the "
+        "object's background, median + 3 * 1.4826 * MAD, from one pixel up.",
+        "count",
+        "spacr.measure.measure_colocalisation_extra",
+        "Not a count of foci: single noise pixels and broad bright areas are "
+        "regions too, so a cell without any spot has tens of them. "
+        "foci_count counts bright spots.",
+    ),
+    "puncta_area_fraction": PropertyInfo(
+        "intensity",
+        "Share of the object's pixels in which this channel is above the "
+        "object's background, median + 3 * 1.4826 * MAD.",
+        _DIMLESS + ", in [0, 1]",
+        "spacr.measure.measure_colocalisation_extra",
+        "The area of the regions puncta_count counts, over the object's area.",
+    ),
+    "foci_count": PropertyInfo(
+        "intensity",
+        "Number of bright spots of this channel in the object.",
+        "count",
+        "spacr.measure.measure_foci",
+        "Local maxima of the negative Laplacian of Gaussian (foci_sigma_um, "
+        "default 0.31875) of the white top-hat (disc of "
+        "foci_tophat_radius_um, default 1.0625) that exceed the object's "
+        "median response by foci_threshold (default 6) * 1.4826 * MAD. The "
+        "lengths are turned into pixels with the pixel size of the run, or "
+        "given in pixels with foci_sigma_px and foci_tophat_radius_px. The "
+        "values used are in the row's foci_parameters.",
+    ),
+    "foci_area_fraction": PropertyInfo(
+        "intensity",
+        "Share of the object's pixels whose spot response is above the "
+        "threshold of foci_count.",
+        _DIMLESS + ", in [0, 1]",
+        "spacr.measure.measure_foci",
+    ),
+    "foci_contrast": PropertyInfo(
+        "intensity",
+        "Mean height of the object's foci above their surroundings (white "
+        "top-hat at the spot centres); 0 without foci.",
+        _INTENSITY,
+        "spacr.measure.measure_foci",
     ),
     "before_filtration": PropertyInfo(
         "meta",
@@ -2047,6 +2116,30 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         "applying it would turn every *_area from px^2 into um^2 under an "
         "unchanged name. NULL/absent means 'px'.",
     ),
+    "feature_definitions": PropertyInfo(
+        "meta",
+        "Which definitions of the measured features this row was computed "
+        "with: 1 for those of spaCR before settings schema 1254, 2 for the "
+        "corrected entropy, mode, skeleton and homogeneity, without a "
+        "cytoplasm outside ring.",
+        None,
+        "the feature_definitions setting via "
+        "spacr.measure.resolve_measurement_spacing",
+        "NULL or absent means 1. Rows with different values hold different "
+        "quantities under those names; spaCR refuses to append, merge or "
+        "aggregate them together.",
+    ),
+    "foci_parameters": PropertyInfo(
+        "meta",
+        "The settings the foci columns of this row were measured with: r "
+        "top-hat radius, s sigma, t foci_threshold, such as 'r5px s1.5px "
+        "t6', or 'r1.0625um s0.31875um t6 (r5px s1.5px)' for sizes in "
+        "micrometres, the pixels used in brackets.",
+        None,
+        "spacr.measure._foci_options",
+        "Written when profile_features names foci. Rows with different values "
+        "are not merged or aggregated together.",
+    ),
     "n_z": PropertyInfo(
         "meta",
         "Number of z planes behind this measurement; 1 for a 2-D field.",
@@ -2391,9 +2484,17 @@ _set_scope(
                 "morphology frame, and PROPS_2D_ONLY removes it in 3-D."))
 _set_scope(
     ("skeleton_length", "skeleton_branch_points"),
-    _scope((), CHANNEL_SINGLE,
-           when="NEVER by a standard run — _analyze_cytoskeleton is defined "
-                "in measure.py but nothing calls it."))
+    _scope(_CELL_ONLY, CHANNEL_SINGLE,
+           when="profile_features names cytoskeleton; 2-D runs only."))
+_set_scope(
+    ("puncta_count", "puncta_area_fraction"),
+    _scope(_ALL_OBJECTS, CHANNEL_SINGLE,
+           when="profile_features includes colocalisation_extra; 2-D runs "
+                "only."))
+_set_scope(
+    ("foci_count", "foci_area_fraction", "foci_contrast"),
+    _scope(_ALL_OBJECTS, CHANNEL_SINGLE,
+           when="profile_features names foci; 2-D runs only."))
 _set_scope(
     ("before_filtration", "after_filtration", "timelapse"),
     _scope(_ALL_OBJECTS, CHANNEL_NONE, module="spacr.object",

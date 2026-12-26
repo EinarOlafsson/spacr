@@ -91,7 +91,8 @@ def _ops(tmp_path, **settings):
             'mask_path': str(root / 'masks.npz'), 'files': None,
             'channels': NAMES, 'texture': False,
             'profile_features': families,
-            **ops_engine._ph_outside_rule_option(settings)}
+            **ops_engine._ph_outside_rule_option(settings),
+            **ops_engine._ph_feature_definitions_option(settings)}
     table, unreadable, _shape = ops_engine._ph_measure_table(task)
     assert not unreadable
     return table.set_index('label').sort_index()
@@ -127,7 +128,14 @@ def test_measure_and_ops_measure_the_same_outside_region(
             assert np.array_equal(got, want, equal_nan=True), (
                 rule, role, column, np.nanmax(np.abs(got - want)))
             compared += 1
+    assert not _outside_columns(measured['cytoplasm'], 'cytoplasm')
+    assert not _outside_columns(ops, 'cytoplasm')
     if measure_families:
+        measured = _measure(tmp_path / 'first', profile_features=measure_families,
+                            profile_outside_rule=rule, feature_definitions=1)
+        ops = _ops(tmp_path / 'first', ops_ph_profile_features=['outside'],
+                   ops_ph_profile_outside_rule=rule,
+                   ops_ph_feature_definitions=1)
         columns = _outside_columns(measured['cytoplasm'], 'cytoplasm')
         assert columns
         for column in columns:

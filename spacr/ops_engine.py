@@ -12487,6 +12487,10 @@ def _ph_measure_table(task: Mapping[str, Any]):
         granularity_subsample=float(task.get("granularity_subsample") or 1.0),
         cytoskeleton_channels=task.get("cytoskeleton_channels"),
         outside_rule=task.get("outside_rule"),
+        feature_definitions=int(task.get("feature_definitions") or 1),
+        granularity_prefilter=task.get("granularity_prefilter"),
+        foci={k: v for k, v in (task.get("foci") or {}).items()
+              if k != "foci_parameters"},
         **({"leave_out": _ph_further_nuclei(nuclei, cells)}
            if task.get("fold_further") else {}))
     for column, source in (("nucleus_centroid_y", "centroid_row"),
@@ -12516,6 +12520,10 @@ def _ph_measure_table(task: Mapping[str, Any]):
         table = _ph_flat_flag(table, task["flat_folder"], task["channels"], stack.shape[:2],
                               "nucleus_centroid_y", "nucleus_centroid_x")
         table = _ph_flat_name(table, task["flat_folder"])
+    if task.get("foci"):
+        table["foci_parameters"] = str(task["foci"]["foci_parameters"])
+    if task.get("feature_definitions"):
+        table["feature_definitions"] = np.int32(task["feature_definitions"])
     table.insert(0, "site", int(task["site"]))
     return table, unreadable, tuple(int(v) for v in stack.shape[:2])
 
@@ -12703,7 +12711,8 @@ def _ph_context_columns(table, nuclei: np.ndarray, cells: np.ndarray, stack: np.
             rows = _measure_phenotype_field(
                 field_nuclei[window], field_cells[window], stack[window], task["channels"],
                 texture=False, profile_features=["outside"],
-                outside_rule=task.get("outside_rule"))
+                outside_rule=task.get("outside_rule"),
+                feature_definitions=int(task.get("feature_definitions") or 1))
             rings.append(rows.loc[rows["label"].eq(label), ["label", *[
                 c for c in rows.columns if "_outside_" in str(c)
                 or str(c).endswith("_enclosed")]]])
@@ -12813,6 +12822,134 @@ def _ph_outside_rule_option(settings: Mapping[str, Any]) -> Dict[str, str]:
     return {"outside_rule": _resolve_outside_rule(
         settings.get("ops_ph_profile_outside_rule"),
         setting="ops_ph_profile_outside_rule", replay=False)}
+
+
+def _ph_granularity_prefilter_option(settings: Mapping[str, Any]
+                                     ) -> Dict[str, str]:
+    """``{"granularity_prefilter": ...}`` when a subsampled granularity smooths first, else ``{}``.
+
+    :param settings: read for ``ops_ph_granularity_prefilter`` and, through
+        :func:`_ph_granularity_subsample`, whether and how the granularity is
+        subsampled.
+    :returns: the option the per-field parts record; nothing for the point
+        sampling, so the options of those runs are unchanged.
+    """
+    from .measure import GRANULARITY_PREFILTERS, _granularity_prefilter
+
+    chosen = _granularity_prefilter(
+        settings.get("ops_ph_granularity_prefilter"),
+        "ops_ph_granularity_prefilter")
+    subsample = _ph_granularity_subsample(settings)
+    if chosen == GRANULARITY_PREFILTERS[0] or subsample is None or subsample >= 1:
+        return {}
+    return {"granularity_prefilter": chosen}
+
+
+def _ph_foci_option(settings: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """``{"foci": {foci settings}}`` when the ``foci`` family is measured, else ``{}``.
+
+    :param settings: read for ``ops_ph_profile_features``, the settings of
+        :data:`spacr.ops_settings.FOCI_DEFAULTS` and the pixel size
+        (:func:`spacr.measure._foci_options`).
+    :returns: the option the per-field parts record, so a well never mixes
+        foci counted with two sets of values.
+    """
+    from .measure import _foci_options
+
+    if "foci" not in (_ph_profile_features(settings) or []):
+        return {}
+    chosen = _foci_options(settings)
+    return {"foci": {"foci_tophat_radius_px": chosen["radius"],
+                     "foci_sigma_px": chosen["sigma"],
+                     "foci_threshold": chosen["threshold"],
+                     "foci_parameters": chosen["text"]}}
+
+
+def _ph_feature_definitions_option(settings: Mapping[str, Any]
+                                   ) -> Dict[str, int]:
+    """``{"feature_definitions": n}``, or ``{}`` for the first definitions.
+
+    :param settings: read for ``ops_ph_feature_definitions``
+        (:func:`spacr.measurement_schema._resolve_feature_definitions`).
+    :returns: the option the per-field parts record, so a well never mixes
+        fields measured with two definitions. The first definitions add
+        nothing: the options and the cell tables of a replayed run are those
+        it had (item 1252).
+    """
+    from .measurement_schema import (FIRST_FEATURE_DEFINITIONS,
+                                     _resolve_feature_definitions)
+
+    number = _resolve_feature_definitions(
+        settings.get("ops_ph_feature_definitions"),
+        setting="ops_ph_feature_definitions")
+    return ({} if number == FIRST_FEATURE_DEFINITIONS
+            else {"feature_definitions": number})
+
+
+def _ph_cells_definitions(sources) -> Dict[str, set]:
+    """The feature definitions of each phenotype cell table (item 1252).
+
+    :param sources: ``(path, column names)`` per table.
+    :returns: ``{path: definitions numbers}``; a table without the
+        ``feature_definitions`` column holds the first definitions.
+    """
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                     _feature_definitions_held)
+
+    return {path: _feature_definitions_held(
+        pc.unique(pq.read_table(path, columns=[FEATURE_DEFINITIONS_COLUMN])
+                  .column(0)).to_pylist()
+        if FEATURE_DEFINITIONS_COLUMN in names else [None])
+        for path, names in sources}
+
+
+def _ph_with_cells_definitions(settings: Mapping[str, Any], destination: str,
+                               well: str) -> Dict[str, Any]:
+    """``settings`` with the feature definitions the well's cells already have (item 1252).
+
+    A rescued cell joins the measured cells of its well, so it is measured
+    with their definitions whatever a later run's settings say.
+
+    :param settings: the OPS settings.
+    :param destination: the run folder.
+    :param well: the well.
+    :returns: a copy; unchanged when the well has no cell table.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when its
+        cell tables hold two definitions.
+    """
+    import pyarrow.parquet as pq
+
+    from .measurement_schema import _require_one_feature_definition
+
+    held = _require_one_feature_definition(_ph_cells_definitions([
+        (path, pq.ParquetFile(path).schema_arrow.names)
+        for path in _ph_cell_parts(destination, well)[:1]]))
+    return {**settings, **({} if held is None else
+                           {"ops_ph_feature_definitions": held})}
+
+
+def _ph_check_model_definitions(model, definitions, path: str = "") -> None:
+    """Refuse a mitotic classifier trained on other feature definitions than the cells have (item 1252).
+
+    :param model: the classifier bundle, or None. A bundle that records no
+        ``feature_definitions`` was trained on the first definitions.
+    :param definitions: the definitions numbers of the cells.
+    :param path: the classifier's file, for the message.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when a
+        column the classifier reads differs between the two.
+    """
+    from .measurement_schema import (FIRST_FEATURE_DEFINITIONS,
+                                     _require_one_feature_definition)
+
+    if model is None:
+        return
+    _require_one_feature_definition(
+        {f"ops_mitotic_model {path}".strip():
+         {int(model.get("feature_definitions") or FIRST_FEATURE_DEFINITIONS)},
+         "the cell tables": set(definitions)}, model["features"])
 
 
 def _ph_granularity_subsample(settings: Mapping[str, Any]
@@ -13057,8 +13194,9 @@ def _ph_measure_options(settings: Mapping[str, Any],
     :returns: ``flatfield`` (None; the phase fills in the maps' md5),
         ``funk_features``, ``zernike``, ``profile_features``,
         ``cytoskeleton_channels``, ``granularity_subsample``,
-        ``measure_gpu``, ``outside_rule`` when measured, ``secondary`` and,
-        with ``warp``, ``warp``.
+        ``measure_gpu``, ``outside_rule`` when measured,
+        ``granularity_prefilter`` when it smooths, ``foci`` when measured,
+        ``feature_definitions`` when not the first, ``secondary`` and, with ``warp``, ``warp``.
     """
     return {
         "flatfield": None,
@@ -13070,6 +13208,9 @@ def _ph_measure_options(settings: Mapping[str, Any],
         "granularity_subsample": _ph_granularity_subsample(settings),
         "measure_gpu": bool(settings.get("ops_ph_measure_gpu", False)),
         **_ph_outside_rule_option(settings),
+        **_ph_granularity_prefilter_option(settings),
+        **_ph_foci_option(settings),
+        **_ph_feature_definitions_option(settings),
         "secondary": _ph_secondary(settings) if secondary else None,
         **({"warp": dict(warp)} if warp else {})}
 
@@ -13116,6 +13257,9 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "cytoskeleton_channels": options["cytoskeleton_channels"],
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
+            "feature_definitions": options.get("feature_definitions"),
+            "granularity_prefilter": options.get("granularity_prefilter"),
+            "foci": options.get("foci"),
             "measure_gpu": options["measure_gpu"],
             "secondary": secondary,
             "objects": objects,
@@ -13815,6 +13959,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "cytoskeleton_channels": options["cytoskeleton_channels"],
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
+            **{key: options[key] for key in (
+                "granularity_prefilter", "foci", "feature_definitions")
+               if key in options},
             "measure_gpu": options["measure_gpu"],
             "extra_nuclei": extra_nuclei,
             "masks_extra_nuclei": dict(paired_with),
@@ -15882,6 +16029,18 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     channels = [c.lower() for c in _ph_channels(settings)]
     dna_column, mitotic_inputs, mitotic_model = _ph_mitotic_inputs(
         columns, settings)
+    from .measurement_schema import (_require_one_feature_definition,
+                                     _require_one_foci_setting)
+
+    definitions = _ph_cells_definitions([(p, n) for p, n, _r in sources])
+    _require_one_feature_definition(definitions, features)
+    _require_one_foci_setting({
+        path: pq.read_table(path, columns=["foci_parameters"])
+        .column(0).unique().to_pylist()
+        for path, names, _r in sources if "foci_parameters" in names})
+    _ph_check_model_definitions(
+        mitotic_model, set().union(*definitions.values()),
+        str(settings.get("ops_mitotic_model") or ""))
     cells = _ph_read_columns(sources, ["well", "site", "label",
                                        *mitotic_inputs])
     cells["_row"] = np.arange(len(cells))
@@ -20057,11 +20216,20 @@ def _ph_table_frames(plate: str, well: str, cells, links, genotype,
 #: Per-copy columns of the cell store table that carry no compartment prefix
 #: because they are facts of the cell and not features, with their type: how
 #: many nuclei it holds (item 1214), whether its centre lies in a replaced
-#: flat-field block (item 1179) and which flat-field maps its intensities were
-#: corrected with, where a run has two sets (item 1180), and the share of its
-#: pixels every moved channel covers with the flag below 1 (items 1212, 1253).
+#: flat-field block (item 1179), which flat-field maps its intensities were
+#: corrected with, where a run has two sets (item 1180), the share of its
+#: pixels every moved channel covers with the flag below 1 (items 1212, 1253),
+#: and which feature definitions it was measured with, when not the first, and
+#: the settings of its foci columns, when it has them (item 1252).
 _PH_CELL_FACTS = {"n_nuclei": "Int32", "flatfield_replaced": "boolean", "flatfield_map": "string",
-                  "secondary_coverage": "Float32", "secondary_partial": "Int8"}
+                  "secondary_coverage": "Float32", "secondary_partial": "Int8",
+                  "feature_definitions": "Int32", "foci_parameters": "string"}
+
+
+#: The :data:`_PH_CELL_FACTS` that say how a row was measured. A store table
+#: without the cell compartment (``nucleus``, ``cytoplasm``) gets them too, so
+#: each table names the definitions of its own features (item 1252).
+_PH_ROW_STAMPS = ("feature_definitions", "foci_parameters")
 
 
 def _ph_compartment_column(name: Any, compartment: str) -> bool:
@@ -20429,6 +20597,10 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
         paths = [cell_path] if isinstance(cell_path, str) else list(cell_path)
         names = pq.ParquetFile(paths[0]).schema_arrow.names
         dna_column, inputs, model = _ph_mitotic_inputs(names, settings)
+        _ph_check_model_definitions(
+            model, set().union(*_ph_cells_definitions(
+                [(path, names) for path in paths]).values()),
+            str(settings.get("ops_mitotic_model") or ""))
         flat_offsets: Dict[str, float] = {}
         gain_columns: List[str] = []
         if _ph_flatfield_mode(settings) == "analytic":
@@ -21003,13 +21175,15 @@ def _ph_stream_well(plate: str, well: str, destination: str,
             source_schema.field(c) for c in source_schema.names
             if _ph_compartment_column(c, compartment)]
     parent = pa.field("parent_cell_key", pa.int64())
+    stamps = [source_schema.field(c) for c in _PH_ROW_STAMPS
+              if c in source_schema.names]
     opened = {}
     key_columns = [f.name for f in key_fields]
     channels = _ph_channels(settings)
     try:
         for table, compartments in layouts.items():
             linked = "cell" not in compartments
-            fields = (key_fields + ([parent] if linked else [])
+            fields = (key_fields + ([parent, *stamps] if linked else [])
                       + provenance_fields
                       + [f for c in compartments for f in by_compartment[c]])
             opened[table] = store.writer(
@@ -21068,6 +21242,9 @@ def _ph_stream_well(plate: str, well: str, destination: str,
                 if "cell" not in compartments:
                     columns.append(arrow_keys.column("object_key"))
                     column_names.append("parent_cell_key")
+                    for stamp in stamps:
+                        columns.append(arrow_features["cell"].column(stamp.name))
+                        column_names.append(stamp.name)
                 columns += list(arrow_provenance.columns)
                 column_names += list(arrow_provenance.column_names)
                 for compartment in compartments:
@@ -24966,7 +25143,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
     reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
     options = None if dry_run else _ph_measure_options(
-        settings, warp=_ph_reads_warp(reads, settings))
+        _ph_with_cells_definitions(settings, destination, well),
+        warp=_ph_reads_warp(reads, settings))
     flat_folder = (_ph_flat_folder(settings, destination)
                    if not dry_run and _ph_flatfield_mode(settings) == "exact"
                    else None)

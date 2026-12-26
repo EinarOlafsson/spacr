@@ -39,6 +39,7 @@ def _read(frames, requested, columns=None):
             "n_z": 1,
             "voxel_size_z_um": None,
             "voxel_size_xy_um": None,
+            "feature_definitions": 2,
         },
         {
             "measurement_ndim": 3,
@@ -46,6 +47,7 @@ def _read(frames, requested, columns=None):
             "n_z": 5,
             "voxel_size_z_um": 1.5,
             "voxel_size_xy_um": 0.25,
+            "feature_definitions": 2,
         },
     ],
     ids=["2d", "3d"],
@@ -91,6 +93,7 @@ def test_read_and_merge_data_coalesces_missing_left_stamp_values(monkeypatch):
         "n_z": 5,
         "voxel_size_z_um": 1.5,
         "voxel_size_xy_um": 0.25,
+        "feature_definitions": 2,
     }
     partial = {
         "measurement_ndim": 3,
@@ -98,6 +101,7 @@ def test_read_and_merge_data_coalesces_missing_left_stamp_values(monkeypatch):
         "n_z": None,
         "voxel_size_z_um": None,
         "voxel_size_xy_um": None,
+        "feature_definitions": 2,
     }
     frames = {
         "cell": _object_frame("cell", partial),
@@ -130,6 +134,7 @@ def test_read_and_merge_data_rejects_conflicting_acquisition_metadata(
         "n_z": 5,
         "voxel_size_z_um": 1.5,
         "voxel_size_xy_um": 0.25,
+        "feature_definitions": 2,
     }
     cytoplasm_stamp = {
         **cell_stamp,
@@ -172,6 +177,7 @@ def test_read_and_merge_data_requires_explicit_conflict_reconciliation(
         "n_z": 5,
         "voxel_size_z_um": 1.5,
         "voxel_size_xy_um": 0.25,
+        "feature_definitions": 2,
     }
     frames = {
         "cell": _object_frame(

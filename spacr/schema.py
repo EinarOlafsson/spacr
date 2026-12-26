@@ -3021,17 +3021,18 @@ def validate_object_table_frame(
             f'{TIME_KEY!r}.')
     is_timelapse = has_time if timelapse is None else timelapse
 
-    from .measurement_schema import MEASUREMENT_STAMP_COLUMNS
+    from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                     MEASUREMENT_STAMP_COLUMNS)
 
     stamp_columns = [
         column for column in MEASUREMENT_STAMP_COLUMNS
         if column in out.columns
     ]
-    if stamp_columns and len(stamp_columns) != len(MEASUREMENT_STAMP_COLUMNS):
-        absent = [
-            column for column in MEASUREMENT_STAMP_COLUMNS
-            if column not in out.columns
-        ]
+    absent = [
+        column for column in MEASUREMENT_STAMP_COLUMNS
+        if column not in out.columns and column != FEATURE_DEFINITIONS_COLUMN
+    ]
+    if stamp_columns and absent:
         raise ObjectTableSchemaError(
             f'{table} has a partial measurement provenance stamp: present '
             f'{stamp_columns}, missing {absent}. Write all stamp columns or '
@@ -3083,6 +3084,8 @@ def validate_object_table_frame(
             _validate_positive_integer(column, nullable=True)
     if stamp_columns:
         _validate_positive_integer('measurement_ndim')
+        if FEATURE_DEFINITIONS_COLUMN in out.columns:
+            _validate_positive_integer(FEATURE_DEFINITIONS_COLUMN, nullable=True)
         _validate_positive_integer('n_z')
         invalid_ndim = ~out['measurement_ndim'].isin((2, 3))
         if invalid_ndim.any():

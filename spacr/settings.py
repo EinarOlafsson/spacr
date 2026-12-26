@@ -39,6 +39,7 @@ FEATURE_SELECTION_MORPHOLOGY = 'morphology'
 
 
 from . import graph_types as _graph_types
+from .measurement_schema import CURRENT_FEATURE_DEFINITIONS
 
 def canonical_feature_selection(value):
     """Return ``channel_of_interest`` in the one form spaCR stores.
@@ -962,6 +963,7 @@ _OVERVIEW_MEASUREMENT_DEFAULTS = {
     'overview_measure_homogeneity': False,
     'overview_measure_fibres': False,
     'cytoskeleton_object_support': True,
+    'feature_definitions': CURRENT_FEATURE_DEFINITIONS,
     'overview_measure_embeddings': False,
     'overview_embedding_backbone': 'resnet18',
     'overview_embedding_size': 224,
@@ -997,6 +999,7 @@ _OVERVIEW_MEASUREMENT_TYPES = {
     'overview_measure_homogeneity': bool,
     'overview_measure_fibres': bool,
     'cytoskeleton_object_support': bool,
+    'feature_definitions': int,
     'overview_measure_embeddings': bool,
     'overview_embedding_backbone': str,
     'overview_embedding_size': int,
@@ -1010,6 +1013,7 @@ _OVERVIEW_MEASUREMENT_TYPES = {
 }
 
 _OVERVIEW_MEASUREMENT_TOOLTIPS = {
+    'feature_definitions': "(int) - Definitions of the measured features. 2: entropy and mode intensity from 8 grey levels between the 1st and 99th percentile of the object; skeleton of the pixels above the local mean; homogeneity of object pixels in four directions; no cytoplasm outside ring, whose pixels are those of the cell ring. 1: the definitions before settings schema 1254. The value is written to every measured row, and rows with different values are not merged. Settings files saved before schema 1254 keep 1. Default 2.",
     'cytoskeleton_object_support': '(bool) - Restrict cytoskeleton skeleton pixels to the object mask. Settings saved before schema 958 retain False to reproduce earlier counts. Default True.',
     'overview_measure_intensity': '(bool) - Per-channel raw intensity of each whole image: minimum, maximum, mean, median, sum, spread, skewness and the 1st to 99th percentiles, and saturation: the fraction of pixels at the saturation level (the dtype maximum for integer images) and at the dtype minimum, which flags clipped and underexposed images. Cheap. Default True.',
     'overview_measure_focus': '(bool) - Sharpness scores per channel: Laplacian variance, Brenner and Tenengrad gradients, normalized variance, and the power-spectrum slope and high-frequency share of a full-resolution central crop. They fall when an image is out of focus. Cheap. Default True.',
@@ -2137,8 +2141,8 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('feature_qc_drop', False)
     settings.setdefault('per_cell_export', False)
     settings.setdefault('per_cell_nucleus', 'largest')
-    from .ops_settings import EMBEDDER_DEFAULTS
-    for _key, _value in EMBEDDER_DEFAULTS.items():
+    from .ops_settings import EMBEDDER_DEFAULTS, FOCI_DEFAULTS
+    for _key, _value in {**EMBEDDER_DEFAULTS, **FOCI_DEFAULTS}.items():
         settings.setdefault(_key, _value)
     settings.setdefault('profiling', False)
     settings.setdefault('profiling_metadata', '')
@@ -2229,7 +2233,9 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('cytoskeleton_channels', None)
     settings.setdefault('profile_optional_families', None)
     settings.setdefault('profile_granularity_subsample', 1.0)
+    settings.setdefault('profile_granularity_prefilter', 'none')
     settings.setdefault('profile_outside_rule', 'object')
+    settings.setdefault('feature_definitions', CURRENT_FEATURE_DEFINITIONS)
     settings.setdefault('nucleus_fragment_merge', 'off')
     settings.setdefault('nucleus_fragment_max_gap_px', 2.0)
     settings.setdefault('nucleus_fragment_min_solidity', 0.94)
@@ -2739,7 +2745,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1253
+SETTINGS_SCHEMA_VERSION = 1254
 #: The settings version of item 1253 (rescued cells measured among the cells
 #: around them): the one place to change when the row below is renumbered;
 #: :data:`SETTINGS_SCHEMA_VERSION` is the highest version of all rows.
@@ -2871,6 +2877,7 @@ DEFAULT_CHANGES = {
     1183: {'ops_ph_segment_overlap': False},
     1184: {'extra_nuclei': 'drop'},
     RESCUE_CONTEXT_SCHEMA: {},
+    1254: {'feature_definitions': 1, 'ops_ph_feature_definitions': 1},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3653,6 +3660,14 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1254 is item 1252: ``feature_definitions`` (Measure, Overview)
+    and ``ops_ph_feature_definitions`` are now 2. The entropy, mode,
+    skeleton and homogeneity columns hold corrected values under their names
+    (:data:`spacr.measurement_schema.FEATURE_DEFINITION_CHANGES`), and the
+    cytoplasm has no outside ring columns
+    (:data:`spacr.measurement_schema.FEATURE_DEFINITION_REMOVED`). Files
+    stamped before keep 1, the values they had.
 
     Version ``RESCUE_CONTEXT_SCHEMA`` is item 1253 and changes no default. The neighbour and
     ``outside`` columns of a cell rescued at a field seam are measured among
@@ -6093,7 +6108,9 @@ expected_types = {
     "cytoskeleton_channels": (str, list, type(None)),
     "profile_optional_families": (bool, str, list, type(None)),
     "profile_granularity_subsample": (float, int),
+    "profile_granularity_prefilter": str,
     "profile_outside_rule": str,
+    "feature_definitions": int,
     "nucleus_fragment_merge": str,
     "nucleus_fragment_max_gap_px": (float, int),
     "nucleus_fragment_min_solidity": (float, int),
@@ -7442,8 +7459,8 @@ tooltips = {
     "grouping": "(str) - How per-object values collapse to one number per well in the plate heatmap: 'mean' averages heatmap_feature over the objects in a well, 'sum' totals them, 'count' ignores the feature and colors wells by object count. Use 'count' to spot uneven seeding or dropout, 'mean' for phenotype strength. Default 'mean'; any other value raises ValueError.",
     "heatmap_feature": "(str) - Numeric column that is aggregated per well and color-mapped in the plate heatmap after ML scoring, e.g. 'predictions' for the classifier score or 'recruitment' for the pathogen/cytoplasm intensity ratio. Must be a numeric column of the scored dataframe or the run raises ValueError listing the valid names. Default 'predictions'.",
     "homogeneity": "(bool) - Compute grey-level co-occurrence-matrix homogeneity for every object in every channel, adding one homogeneity_distance_<d> column per entry in homogeneity_distances. Homogeneity is high for smooth, evenly filled objects and low for punctate or grainy ones, so keep it on for texture phenotypes; disabling it noticeably speeds up measurement. Default True.",
-    "profile_features": "(str, list or None) - Add per-object measurements to 2-D masks. 'profiling' selects the fast profiling families; profile_optional_families adds slow Gabor, colocalisation and granularity families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists or comma-separated names also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins) and cytoskeleton (cell-only skeleton measurements using cytoskeleton_channels). Empty adds nothing. Default None.",
-    "cytoskeleton_channels": "(str, list or None) - Channels for the cell-only cytoskeleton block in profile_features. Use image channel indices or names from channel_names. None measures every image channel when cytoskeleton is selected; otherwise this setting has no effect. Default None.",
+    "profile_features": "(str, list or None) - Add per-object measurements to 2-D masks. 'profiling' selects the fast profiling families; profile_optional_families adds slow Gabor, colocalisation and granularity families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists or comma-separated names also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (alpha; bright ridges of the cell in cytoskeleton_channels, not a filament length) and foci (number, area share and contrast of bright spots per channel). Empty adds nothing. Default None.",
+    "cytoskeleton_channels": "(str, list or None) - Channels for the cell-only cytoskeleton block in profile_features, which no preset selects. The block marks bright ridges: it misses most stress fibres and does not resolve single microtubules at 20X, so skeleton_length is not a filament length. Use image channel indices or names from channel_names. None measures every image channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
     "profile_optional_families": "(bool, str, list or None) - The slow families that 'profiling' in profile_features also measures: texture_gabor, colocalisation, colocalisation_extra, colocalisation_costes and granularity. Together they cost several times the rest of 'profiling' (granularity alone about 58,900 CPU seconds per 100,000 cells). True or 'all' adds all five, which reproduces Brieflow's full set; names pick them one by one. Family names and 'all' in profile_features are not changed by it. Settings files saved before this setting keep texture_gabor, colocalisation and colocalisation_extra. Default None.",
     "profile_outside_rule": "(str) - Which pixels the ring of the outside profiling family keeps. 'object': the cell and cytoplasm rings keep only background, the nucleus, pathogen and organelle rings keep their neighbours too, as the outside ring block of Measure, so a nucleus_..._outside_ column means the same in Measure and OPS. 'background': every ring keeps only pixels outside every object of its own mask, as before settings schema 965. Default 'object'.",
     "nucleus_fragment_merge": "(str) - 'rule' merges the nucleus pieces inside one cell that look like one nucleus cut in two, so the nucleus features describe the whole nucleus. Pieces merge pair by pair, the most solid passing pair first, each re-tested against the merged nucleus; nothing joins by a chain. Pieces that fail are both kept and the cell is flagged binucleate. A merged nucleus keeps its lowest piece label. 'off' pairs as before. Default 'off'. Alpha.",
@@ -7460,6 +7477,8 @@ tooltips = {
     "merge_small_nuclei_px": "(float) - Larger merges bigger pieces: a nucleus smaller than this many pixels is merged into the touching nucleus of the same cell (the one it shares the longest border with), so a cut-off fragment is measured with its nucleus instead of as a nucleus of its own. A piece that touches no nucleus of its cell is kept. The same merge runs in OPS and the large-site preset. 300 recovers most fragments seen at full resolution. Default 0 (off). Alpha.",
     "shared_cell_split": "(str) - 'watershed' splits a cell holding two or more nuclei of at least shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.",
     "shared_cell_split_min_nucleus_px": "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",
+    "feature_definitions": "(int) - Definitions of the measured features. 2: entropy and mode intensity from 8 grey levels between the 1st and 99th percentile of the object; skeleton of the pixels above the local mean; homogeneity of object pixels in four directions; no cytoplasm outside ring, whose pixels are those of the cell ring. 1: the definitions before settings schema 1254. The value is written to every measured row, and rows with different values are not merged. Settings files saved before schema 1254 keep 1. Default 2.",
+    "profile_granularity_prefilter": "(str) - Subsampling of the field for the granularity profiling family. 'none' reads single points, as CellProfiler. 'smooth' averages the pixels between the points first (Gaussian, sigma 1.5 pixels at a subsample of 0.25); a field shifted by 2 pixels then ranks the cells more alike at scales 1 to 8. Values of the two are not comparable. Only read when profile_granularity_subsample is below 1. Default 'none'.",
     "profile_granularity_subsample": "(float) - Sieve each field scaled by this factor for the granularity profiling family, as CellProfiler's image sample size. 0.25, CellProfiler's default, is about 16 times faster than 1.0, which sieves every pixel. Only read when granularity is among profile_features. Default 1.0.",
     "funk_object_features": "(bool) - Add the object features of Funk et al. 2022 (optical pooled screens) to every 2-D object: the mass displacement of every channel (the distance from the object's centroid to its intensity-weighted centroid), Pearson's r of every channel pair over the object's pixels (correlation_<a>_<b>), and the form factor (4 pi area / perimeter squared). The OPS setting ops_ph_funk_features gives the same values from the same functions. Mass displacement and form factor are not repeated when profile_features already writes them. Default False.",
     "zernike": "(bool or None) - Zernike moments of each object's shape (zernike_0 to zernike_24), which need the mahotas package (spacr[zernike]). None computes them when mahotas is installed and skips them otherwise, so the same settings file can give different columns on two computers. True always computes them and stops the run when mahotas is missing; False never computes them. The OPS setting ops_ph_zernike is the same switch. Default None.",
@@ -8355,7 +8374,7 @@ categories = {
 
     "Timelapse": timelapse_settings,
 
-    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
+    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_granularity_prefilter", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
 
     "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_min_objects", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
 
@@ -10718,6 +10737,7 @@ ALPHA_FEATURES = {
                      'ops_flatfield_fields', 'ops_flatfield_field_list',
                      'ops_ph_funk_features', 'ops_ph_zernike',
                      'ops_ph_profile_features', 'ops_ph_granularity_subsample',
+                     'ops_ph_granularity_prefilter',
                      'ops_drop_failed_fields', 'ops_drop_nonfinite_rows',
                      'ops_profile_normalisation', 'ops_tvn_mode',
                      'ops_tvn_pca_sample', 'ops_tvn_seed', 'ops_tvn_components',

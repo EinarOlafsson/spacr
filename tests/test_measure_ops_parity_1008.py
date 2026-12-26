@@ -159,15 +159,18 @@ def test_ops_switches_the_blocks_as_measure_does_and_keeps_colocalisation_as_bef
 
 @pytest.mark.parametrize("key", sorted(BASE))
 def test_default_outputs_are_those_of_the_base(tmp_path, key):
+    """The first feature definitions still give the base's tables (item 1252)."""
     nuclei, cells, image, names = _ops_field()
     if key == "ops_default":
-        frame = ops_sample.measure_phenotype_field(nuclei, cells, image, names)
+        frame = ops_sample.measure_phenotype_field(nuclei, cells, image, names,
+                                                   feature_definitions=1)
     elif key == "ops_profiling":
         frame = ops_sample.measure_phenotype_field(nuclei, cells, image, names,
-                                                   profile_features="profiling")
+                                                   profile_features="profiling",
+                                                   feature_definitions=1)
     else:
-        tables = _object_tables(_measured(tmp_path, "default"))
-        frame = tables[key.split("_", 1)[1]].drop(columns=["path_name"])
+        tables = _object_tables(_measured(tmp_path, "default", feature_definitions=1))
+        frame = tables[key.split("_", 1)[1]].drop(columns=["path_name", "feature_definitions"])
         if key == "measure_cell":  # n_nuclei is new with schema 1184 (item 1214b)
             frame = frame.drop(columns=["n_nuclei"])
     assert _fingerprint(frame, DIGITS.get(key, 9)) == BASE[key]
@@ -345,11 +348,11 @@ def test_cytoskeleton_api_revision_rejects_unrecorded_source_drift(tmp_path, mon
     entries = json.loads((root / "tests/data/release_contracts" /
                           "ops_phenotype_path_api_arrivals_2026-11-05.json").read_text())
     if change == "name":
-        source = source.replace("                            cytoskeleton_channels=None):",
-                                "                            skeleton_channels=None):")
+        source = source.replace("                            cytoskeleton_channels=None,\n",
+                                "                            skeleton_channels=None,\n", 1)
     elif change == "default":
-        source = source.replace("                            cytoskeleton_channels=None):",
-                                "                            cytoskeleton_channels=False):")
+        source = source.replace("                            cytoskeleton_channels=None,\n",
+                                "                            cytoskeleton_channels=False,\n", 1)
     elif change == "type":
         source = source.replace("granularity_subsample: float = 1.0,",
                                 "granularity_subsample: float = 1,")

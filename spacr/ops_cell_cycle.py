@@ -280,6 +280,32 @@ def _shuffled_f1(tabular: str, seed: int, x, y, groups, weight, scored, permutat
     return np.array(macro), {k: np.array(v) for k, v in per_class.items()}
 
 
+def _definitions_of(cells: pd.DataFrame, features: Sequence[str]) -> int:
+    """The feature definitions of the rows a model is trained on, written in its card (item 1252).
+
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when the
+        rows hold two and a model feature differs between them.
+    """
+    from .measurement_schema import (FIRST_FEATURE_DEFINITIONS, _frame_feature_definitions,
+                                     _require_one_feature_definition)
+
+    return (_require_one_feature_definition(
+        {"the training cells": _frame_feature_definitions(cells)}, features)
+        or FIRST_FEATURE_DEFINITIONS)
+
+
+def _definitions_warning(bundle: Mapping[str, Any], cells: pd.DataFrame) -> Optional[str]:
+    """The warning when ``bundle`` was trained on other feature definitions than ``cells`` have, or None.
+
+    A card that records none was trained on the first definitions (item 1252).
+    """
+    from .measurement_schema import _frame_feature_definitions, _model_definitions_warning
+
+    return _model_definitions_warning(
+        "The cell-cycle model", (bundle.get("card") or {}).get("feature_definitions"),
+        _frame_feature_definitions(cells), bundle["features"])
+
+
 def train_cell_cycle_model(cells: pd.DataFrame, labels: Sequence[str], *, input_mode: str = "DNA",
                            dna: str = "dapi", mt: Optional[str] = None, tabular: str = "hgb",
                            seed: int = 0, groups: Optional[Sequence[Any]] = None,
@@ -350,6 +376,7 @@ def train_cell_cycle_model(cells: pd.DataFrame, labels: Sequence[str], *, input_
                                               if len(shuffled) else None),
                    "plate_held_out": held_out,
                    "permutations": int(permutations)},
+            "feature_definitions": _definitions_of(cells, features),
             "seed": int(seed), "spacr_version": _version()}
     model = _fit(tabular, seed, x, y)
     training = pd.DataFrame(x, columns=list(features))
@@ -492,6 +519,7 @@ def stage_bundle(path: str) -> Dict[str, Any]:
                 and f.startswith(("cell_", "nucleus_"))), "dapi")
     card = {"format": CHECKPOINT_FORMAT, "family": "tabular", "tabular": "hgb",
             "input": "DNA", "classes": list(CLASSES), "parents": PARENTS,
+            "feature_definitions": int(held.get("feature_definitions") or 1),
             "features": features, "dna": dna, "mt": None, "normalisation": normalisation,
             "imported_from": {"path": str(path), "sha256": digest,
                               "format": str(held["format"]), "classes": classes,
@@ -592,6 +620,10 @@ def fine_tune(base: Mapping[str, Any], cells: pd.DataFrame, labels: Sequence[str
                       reference_cells=_training_reference(cells, reference_cells))
     y_plate = _encode(labels)
     training = base.get("training")
+    if training is not None and _definitions_warning(base, cells):
+        import warnings
+
+        warnings.warn(_definitions_warning(base, cells), UserWarning, stacklevel=2)
     x_base = training[features].to_numpy() if training is not None else np.empty((0, len(features)))
     y_base = _encode(training["stage"]) if training is not None else np.empty(0, int)
     x_pool = (pooled[features].to_numpy() if pooled is not None and len(pooled)
@@ -604,7 +636,8 @@ def fine_tune(base: Mapping[str, Any], cells: pd.DataFrame, labels: Sequence[str
                              np.full(len(y_pool) + len(y_plate), SCREEN_WEIGHT)])
     model = _fit(tabular, seed, x, y, weight)
     card = dict(base["card"], fine_tuned=True, screen_labels=int(len(y_pool) + len(y_plate)),
-                screen_weight=SCREEN_WEIGHT, seed=int(seed), tabular=tabular)
+                screen_weight=SCREEN_WEIGHT, seed=int(seed), tabular=tabular,
+                feature_definitions=_definitions_of(cells, features))
     card.pop("checkpoint_id", None)
     rows = pd.DataFrame(x, columns=features)
     rows["stage"] = [CLASSES[i] for i in y]
@@ -630,6 +663,8 @@ def _labelled_rows(cells: pd.DataFrame, labels: pd.Series, features: Sequence[st
         rows[key] = cells[key].to_numpy()
     rows["plate"] = str(plate)
     rows["stage"] = np.asarray(labels)
+    if "feature_definitions" in cells.columns:
+        rows["feature_definitions"] = cells["feature_definitions"].to_numpy()
     return rows
 
 
@@ -638,7 +673,9 @@ def _screen_pool(path: str, plate: str, rows: pd.DataFrame, features: Sequence[s
     """The screen's labelled rows of every other plate, with this plate's replaced in the pool.
 
     The pool file sits beside the labels file, so every plate of a screen (each its own run)
-    adds to the same one; rows of another feature set are dropped.
+    adds to the same one; rows of another feature set are dropped, and so are rows
+    measured with other feature definitions when a feature differs between the two
+    (item 1252).
 
     :returns: the other plates' rows, in plate order.
     """
@@ -650,7 +687,17 @@ def _screen_pool(path: str, plate: str, rows: pd.DataFrame, features: Sequence[s
         pool = pd.DataFrame(columns=[*KEY, *features, "stage"])
     pool["plate"] = pool["plate"].astype(str)
     others = pool[pool["plate"] != str(plate)]
-    write_table(pd.concat([others, rows[[*KEY, *features, "stage"]]], ignore_index=True)
+    from .measurement_schema import _changed_between_definitions, _frame_feature_definitions
+
+    stamp = "feature_definitions"
+    mine = _frame_feature_definitions(rows)
+    if len(others) and _changed_between_definitions(
+            features, mine | _frame_feature_definitions(others)):
+        held = (others[stamp].fillna(1) if stamp in others
+                else pd.Series(1, index=others.index))
+        others = others[held.isin(mine)]
+    kept = [*KEY, *features, "stage", *([stamp] if stamp in rows else [])]
+    write_table(pd.concat([others, rows[kept]], ignore_index=True)
                 .sort_values(KEY, kind="stable"), path, canonicalise=False)
     return others.sort_values(KEY, kind="stable").reset_index(drop=True)
 
@@ -674,6 +721,11 @@ def predict_stages(bundle: Mapping[str, Any], cells: pd.DataFrame) -> pd.DataFra
     if not recorded.startswith("robust z per well"):
         raise ValueError(tr("the model was trained with the normalisation {found}; only the "
                             "robust z per well is applied", found=repr(recorded)))
+    differs = _definitions_warning(bundle, cells)
+    if differs:
+        import warnings
+
+        warnings.warn(differs, UserWarning, stacklevel=2)
     p = _probabilities(bundle["model"], _matrix(cells, bundle["features"]))
     out = pd.DataFrame(p, index=cells.index, columns=[f"p_{c}" for c in CLASSES])
     out["model_stage"] = [CLASSES[i] for i in np.argmax(p, axis=1)]
@@ -1582,8 +1634,8 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
         labels file, or is None.
     :raises ValueError: for a bad setting, missing cell tables or no model to start from.
     """
-    from .ops_engine import (_ph_cell_parts, _ph_cells_path, _ph_read_cell_parts,
-                             _replace_well_rows, _rows_for_wells)
+    from .ops_engine import (_ph_cell_parts, _ph_cells_definitions, _ph_cells_path,
+                             _ph_read_cell_parts, _replace_well_rows, _rows_for_wells)
     from .qt.i18n import tr
 
     options = _options(settings)
@@ -1610,6 +1662,17 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
         raise ValueError(tr("no phenotype cell table for wells {wells}", wells=list(wells)))
     cells = pd.concat(frames, ignore_index=True)
     cells["plate"] = str(plate)
+    from .measurement_schema import _require_one_feature_definition
+    from .tabular import table_columns
+
+    definitions = _require_one_feature_definition(_ph_cells_definitions([
+        (path, table_columns(path, canonicalise=False)) for well in wells
+        for path in _ph_cell_parts(destination, well)]),
+        base["features"] if base is not None else None)
+    if definitions is not None and definitions > 1:
+        cells["feature_definitions"] = definitions
+    if base is not None and _definitions_warning(base, cells):
+        notes.append(_definitions_warning(base, cells))
     dna = str(options["dna"] or "dapi").lower()
     integrated = f"nucleus_{dna}_integrated_intensity"
     if integrated not in cells.columns:

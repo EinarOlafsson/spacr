@@ -397,7 +397,8 @@ def test_every_ops_measurement_setting_maps_to_a_measure_setting():
         'ops_ph_measure_gpu', 'ops_ph_measure_gpu_check', 'ops_ph_channels',
         'ops_ph_profile_features', 'ops_ph_granularity_subsample',
         'ops_ph_profile_optional_families', 'ops_ph_cytoskeleton_channels',
-        'ops_ph_profile_outside_rule'}
+        'ops_ph_profile_outside_rule', 'ops_ph_granularity_prefilter',
+        'ops_ph_feature_definitions'}
     assert set(OPS_TO_MEASURE_KEYS) <= set(OPS_DEFAULTS)
     assert set(OPS_TO_MEASURE_KEYS.values()) <= set(measure)
     assert 934 not in ALPHA_FEATURES
@@ -525,16 +526,18 @@ def test_cytoskeleton_channel_selection_reaches_the_measurement_worker(monkeypat
     monkeypatch.setattr(ops_engine, "_ph_read_field", lambda *args, **kwargs: image)
     monkeypatch.setattr(ops_engine, "_ph_read_masks", lambda *args: {"nuclei": nuclei, "cells": cells})
     task = {"site": 7, "files": {}, "channels": names, "mask_path": "unused", "texture": False,
-            "profile_features": ["cytoskeleton"], "cytoskeleton_channels": selection}
+            "profile_features": ["cytoskeleton"], "cytoskeleton_channels": selection,
+            "feature_definitions": 2}
     table, unreadable, shape = ops_engine._ph_measure_table(task)
     expected = ops_sample.measure_phenotype_field(
         nuclei, cells, image, names, texture=False, profile_features=["cytoskeleton"],
-        cytoskeleton_channels=selection)
+        cytoskeleton_channels=selection, feature_definitions=2)
     expected["nucleus_centroid_y"] = expected["centroid_row"]
     expected["nucleus_centroid_x"] = expected["centroid_col"]
     if "nucleus_area" not in expected:
         expected["nucleus_area"] = np.bincount(nuclei.ravel())[expected["label"].to_numpy()]
     expected.insert(0, "site", 7)
+    expected["feature_definitions"] = np.int32(2)
     pd.testing.assert_frame_equal(table, expected, check_exact=True)
     assert unreadable == [] and shape == image.shape[:2]
     wanted = 6 if selection is None else 2

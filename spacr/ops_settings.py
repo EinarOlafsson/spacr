@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
+from .measurement_schema import CURRENT_FEATURE_DEFINITIONS
 from .ops_flatfield import FLAT_MIN_OBJECTS
 
 #: The default of every setting :func:`spacr.ops_engine.run_ops` reads, and
@@ -201,7 +202,15 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_cytoskeleton_channels": None,
     "ops_ph_profile_optional_families": None,
     "ops_ph_granularity_subsample": 1.0,
+    "ops_ph_granularity_prefilter": "none",
     "ops_ph_profile_outside_rule": "object",
+    "ops_ph_feature_definitions": CURRENT_FEATURE_DEFINITIONS,
+    "pixel_size_um": None,
+    "foci_tophat_radius_um": 1.0625,
+    "foci_sigma_um": 0.31875,
+    "foci_tophat_radius_px": None,
+    "foci_sigma_px": None,
+    "foci_threshold": 6.0,
     "ops_ph_nucleus_fragment_merge": "off",
     "ops_ph_nucleus_fragment_max_gap_px": 2.0,
     "ops_ph_nucleus_fragment_min_solidity": 0.94,
@@ -786,7 +795,9 @@ OPS_TO_MEASURE_KEYS: Dict[str, str] = {
     "ops_ph_cytoskeleton_channels": "cytoskeleton_channels",
     "ops_ph_profile_optional_families": "profile_optional_families",
     "ops_ph_granularity_subsample": "profile_granularity_subsample",
+    "ops_ph_granularity_prefilter": "profile_granularity_prefilter",
     "ops_ph_profile_outside_rule": "profile_outside_rule",
+    "ops_ph_feature_definitions": "feature_definitions",
 }
 
 #: The ``ops_ph_profile_features`` list of the final Funk runs (item 1008):
@@ -798,6 +809,9 @@ OPS_TO_MEASURE_KEYS: Dict[str, str] = {
 #: ``ops_ph_zernike`` on, so a family that adds no information to the
 #: clustering of known pairs and complexes is dropped by deleting its name.
 #: No code path reads it; it is the list for the documentation and the tests.
+#: A new run leaves ``cytoskeleton`` out: with feature definitions 2 it is an
+#: alpha block that marks bright ridges and is not a filament length (item
+#: 1252; the ridge filter of item 1264 replaces it).
 FINAL_RUN_FAMILIES_1008: Tuple[str, ...] = (
     "edge_intensity", "intensity_moments", "radial_distribution",
     "shape_extended", "texture_haralick", "texture_pftas", "texture_lbp",
@@ -982,7 +996,15 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_cytoskeleton_channels": (str, list, type(None)),
     "ops_ph_profile_optional_families": (bool, str, list, type(None)),
     "ops_ph_granularity_subsample": (float, int),
+    "ops_ph_granularity_prefilter": str,
     "ops_ph_profile_outside_rule": str,
+    "ops_ph_feature_definitions": int,
+    "pixel_size_um": (float, int, type(None)),
+    "foci_tophat_radius_um": (float, int),
+    "foci_sigma_um": (float, int),
+    "foci_tophat_radius_px": (int, type(None)),
+    "foci_sigma_px": (float, int, type(None)),
+    "foci_threshold": (float, int),
     "ops_ph_nucleus_fragment_merge": str,
     "ops_ph_nucleus_fragment_max_gap_px": (float, int),
     "ops_ph_nucleus_fragment_min_solidity": (float, int),
@@ -1583,6 +1605,16 @@ EMBEDDER_DEFAULTS: Dict[str, object] = {
         "embedder_channels", "embedder_stains", "embedder_precision",
         "embedder_batch_size", "embedder_device")}
 
+#: The settings of the ``foci`` profiling family that OPS and Measure share
+#: (item 1252), with their defaults: :func:`spacr.measure._foci_options`. The
+#: sizes are lengths in micrometres, turned into pixels with ``pixel_size_um``;
+#: a size given in pixels wins. The default lengths are 5 and 1.5 pixels of
+#: 0.2125 um.
+FOCI_DEFAULTS: Dict[str, object] = {
+    key: OPS_DEFAULTS[key] for key in (
+        "foci_tophat_radius_um", "foci_sigma_um", "foci_tophat_radius_px",
+        "foci_sigma_px", "foci_threshold")}
+
 OPS_CATEGORIES: Dict[str, List[str]] = {
     "GPU Memory α": ["mask_eval_batch_cap", "mask_batch_seed", "gpu_vram_budget_gb",
                      "ops_gpu_vram_cap_gb"],
@@ -1808,7 +1840,11 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Feature families": [
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
         "ops_ph_profile_features", "ops_ph_profile_optional_families",
-        "ops_ph_profile_outside_rule", "ops_feature_screen_old",
+        "ops_ph_profile_outside_rule", "ops_ph_feature_definitions",
+        "ops_ph_granularity_prefilter",
+        "foci_tophat_radius_um", "foci_sigma_um",
+        "foci_tophat_radius_px", "foci_sigma_px", "foci_threshold",
+        "ops_feature_screen_old",
         "ops_feature_screen_new", "ops_feature_screen_cells",
         "ops_feature_screen_id_columns", "ops_feature_screen_label",
         "ops_feature_screen_guide", "ops_feature_screen_families",
@@ -2733,9 +2769,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Measure does with mahotas. They describe the shape of each object "
         "and slow measurement. Needs spacr[zernike]. Default False. Alpha.",
     "ops_ph_profile_features":
-        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins) and cytoskeleton (cell-only skeleton measurements using ops_ph_cytoskeleton_channels). Empty measures exactly as before. Default None. Alpha.",
+        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (bright ridges of the cell in ops_ph_cytoskeleton_channels, not a filament length) and foci (number, area share and contrast of bright spots per channel). Empty measures exactly as before. Default None. Alpha.",
     "ops_ph_cytoskeleton_channels":
-        "(str, list or None) - Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
+        "(str, list or None) - Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features, which no preset selects. The block marks bright ridges: it misses most stress fibres and does not resolve single microtubules at 20X, so skeleton_length is not a filament length. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
     "ops_ph_profile_optional_families":
         "(bool, str, list or None) - The slow families that 'profiling' in "
         "ops_ph_profile_features also measures, as Measure's "
@@ -2753,6 +2789,49 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "CellProfiler's default, is about 16 times faster than 1.0, which "
         "sieves every pixel. Only read when granularity is measured. "
         "Default 1.0. Alpha.",
+    "foci_tophat_radius_um":
+        "(float) - Radius, in micrometres, of the disc of the white top-hat "
+        "that the foci family of profile_features and ops_ph_profile_features "
+        "applies first. Structures wider than the disc are removed. "
+        "pixel_size_um turns it into whole pixels, at least 1. "
+        "foci_tophat_radius_px, when set, is used instead. Read by Measure "
+        "and OPS. Default 1.0625, which is 5 pixels of 0.2125 um. Alpha.",
+    "foci_sigma_um":
+        "(float) - Sigma, in micrometres, of the Laplacian of Gaussian of the "
+        "foci family. Spots of about this sigma respond most; spots closer "
+        "than about three sigma count as one. pixel_size_um turns it into "
+        "pixels. foci_sigma_px, when set, is used instead. Read by Measure "
+        "and OPS. Default 0.31875, which is 1.5 pixels of 0.2125 um. Alpha.",
+    "foci_tophat_radius_px":
+        "(int or None) - foci_tophat_radius_um in pixels, for images without "
+        "a known pixel size. A set value is used instead of the length in "
+        "micrometres and must be set again for another magnification. "
+        "Default None. Alpha.",
+    "foci_sigma_px":
+        "(float or None) - foci_sigma_um in pixels, for images without a "
+        "known pixel size. A set value is used instead of the length in "
+        "micrometres and must be set again for another magnification. "
+        "Default None. Alpha.",
+    "foci_threshold":
+        "(float) - Robust standard deviations (1.4826 times the median "
+        "absolute deviation) by which a focus must exceed the median response "
+        "of its own object. Higher values count fewer foci. The value has no "
+        "unit, but the response depends on the top-hat radius and the "
+        "sigma, so it must be checked again when they change or the "
+        "magnification differs. Read by Measure and OPS. Default 6. Alpha.",
+    "ops_ph_granularity_prefilter":
+        "(str) - Subsampling of the field for the granularity family, as "
+        "Measure's profile_granularity_prefilter. 'none' reads single "
+        "points, as CellProfiler. 'smooth' averages the pixels between the "
+        "points first. Only read when ops_ph_granularity_subsample is below "
+        "1. Default 'none'. Alpha.",
+    "ops_ph_feature_definitions":
+        "(int) - Definitions of the phenotype features, as Measure's "
+        "feature_definitions. 2: corrected entropy, mode, skeleton and "
+        "homogeneity, no cytoplasm outside ring. 1: the definitions before "
+        "settings schema 1254. The value is written to every cell row; "
+        "wells with different values are not aggregated together. Settings "
+        "files saved before schema 1254 keep 1. Default 2. Alpha.",
     "ops_ph_profile_outside_rule":
         "(str) - Which pixels the ring of the outside profiling family "
         "keeps. 'object': the cell and cytoplasm rings keep only "

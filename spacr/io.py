@@ -7675,6 +7675,26 @@ def _separate_equal_plates(frames, field_keys, number, source, plate=None):
     return renamed
 
 
+def _columns_with_definitions(columns, not_asked_for, table, names):
+    """The columns a caller reads, with the feature definitions column beside them.
+
+    :param columns: ``(table, names) -> names to read``, or None for all.
+    :param not_asked_for: a set that receives ``table`` when the column was
+        added here.
+    :param table: the table.
+    :param names: the names of its columns.
+    :returns: the names to read, or None for all.
+    """
+    from .measurement_schema import FEATURE_DEFINITIONS_COLUMN
+
+    chosen = columns(table, names)
+    if (chosen is not None and FEATURE_DEFINITIONS_COLUMN in names
+            and FEATURE_DEFINITIONS_COLUMN not in chosen):
+        chosen = [*chosen, FEATURE_DEFINITIONS_COLUMN]
+        not_asked_for.add(table)
+    return chosen
+
+
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
         change_plate=False, acquisition_conflict="raise",
@@ -7702,6 +7722,10 @@ def _read_and_merge_data(
         columns an analysis uses (item 821); None reads every column.
     :raises AcquisitionMetadataConflictError: when two non-null acquisition
         stamps differ under the default policy.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when the
+        rows were measured with different feature definitions and a column
+        they hold differs between them. Every ``acquisition_conflict``
+        policy refuses this: no value of the two could be preferred.
     :raises ValueError: when ``acquisition_conflict`` is not a known policy.
     :returns: merged feature frame and the ungrouped object-table frames.
     """
@@ -7833,12 +7857,33 @@ def _read_and_merge_data(
             numeric = _merge_grouped(numeric, grouped_stamp)
         return numeric, non_numeric
 
+    from functools import partial
+    from .schema import CANONICAL_OBJECT_TABLES
+    from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                     _frame_feature_definitions,
+                                     _require_one_feature_definition,
+                                     _require_one_foci_setting)
+
     data_dict = {table: [] for table in tables}
     field_keys = set()
     plate_names = []
+    definitions = {}
+    foci_settings = {}
+    measured_columns = set()
+    not_asked_for = set()
 
     for idx, loc in enumerate(locs):
-        db_dfs, _ = _read_with_crops(loc, tables, columns=columns)
+        db_dfs, _ = _read_with_crops(
+            loc, tables, columns=None if columns is None else partial(
+                _columns_with_definitions, columns, not_asked_for))
+        for table, df in zip(tables, db_dfs):
+            if table in CANONICAL_OBJECT_TABLES:
+                definitions[f'{table} of {loc}'] = _frame_feature_definitions(df)
+                measured_columns.update(df.columns)
+                if 'foci_parameters' in df.columns:
+                    foci_settings[f'{table} of {loc}'] = df['foci_parameters'].unique()
+            if table in not_asked_for:
+                df.drop(columns=FEATURE_DEFINITIONS_COLUMN, inplace=True)
 
         if change_plate or len(locs) > 1:
             plate_names.append(_separate_equal_plates(
@@ -7847,6 +7892,9 @@ def _read_and_merge_data(
 
         for table, df in zip(tables, db_dfs):
             data_dict[table].append(df)
+
+    _require_one_feature_definition(definitions, sorted(measured_columns))
+    _require_one_foci_setting(foci_settings)
 
     for table, dfs in data_dict.items():
         if dfs:

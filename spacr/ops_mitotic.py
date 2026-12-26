@@ -527,6 +527,14 @@ def train_mitotic_classifier(cells: pd.DataFrame, labels: Sequence[bool],
     features = list(features) if features is not None else mitotic_features(cells.columns)
     if not features:
         raise ValueError("no features to learn from; pass features explicitly")
+    from .measurement_schema import (_frame_feature_definitions,
+                                     _require_one_feature_definition)
+
+    definitions = _require_one_feature_definition(
+        {"cells": _frame_feature_definitions(cells),
+         "reference_cells": (set() if reference_cells is None else
+                             _frame_feature_definitions(reference_cells))},
+        features)
     if normalise_by is not None and normalise_by not in cells:
         raise ValueError(f"normalise_by column {normalise_by!r} is not in the cell table")
     population = cells if reference_cells is None else reference_cells
@@ -584,6 +592,7 @@ def train_mitotic_classifier(cells: pd.DataFrame, labels: Sequence[bool],
     summary["balanced_classes"] = balanced
     fitted = _fit(_model(model, seed, balanced), x, y, weight)
     return {"format": MODEL_FORMAT, "model": fitted, "features": features,
+            "feature_definitions": definitions,
             "normalization_reference": reference,
             "normalise_by": normalise_by, "threshold": float(threshold), "folds": folds,
             "summary": summary, "out_of_fold": probability}
@@ -704,6 +713,8 @@ def save_mitotic_classifier(bundle: Mapping[str, Any], path: str) -> str:
 
     keep = {k: bundle[k] for k in ("format", "model", "features", "normalise_by",
                                    "threshold", "summary")}
+    if bundle.get("feature_definitions"):
+        keep["feature_definitions"] = int(bundle["feature_definitions"])
     if "normalization_reference" in bundle:
         keep["normalization_reference"] = bundle["normalization_reference"]
     keep["folds"] = bundle["folds"].to_dict("records")

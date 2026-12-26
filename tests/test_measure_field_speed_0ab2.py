@@ -127,7 +127,8 @@ def test_the_compiled_intensity_statistics_match_the_per_object_calls(dtype, see
     p90, p10 = M._field_reference_percentiles(plane)
     want = _reference_statistics(labels, plane, p90, p10)
     rows = np.unique(labels[labels > 0])
-    got = M._label_intensity_statistics(labels, plane, rows, p90, p10)
+    got = M._label_intensity_statistics(labels, plane, rows, p90, p10,
+                                        definitions=1)
     assert list(got) == list(want.columns)
     for column, values in got.items():
         assert values.dtype == want[column].to_numpy().dtype, column
@@ -141,7 +142,7 @@ def test_the_compiled_intensity_statistics_measure_3d_objects():
     p90, p10 = M._field_reference_percentiles(planes)
     want = _reference_statistics(stack, planes, p90, p10)
     got = M._label_intensity_statistics(stack, planes, np.unique(stack[stack > 0]),
-                                        p90, p10)
+                                        p90, p10, definitions=1)
     for column, values in got.items():
         _close(values, want[column].to_numpy())
 

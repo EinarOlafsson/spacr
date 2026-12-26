@@ -1,0 +1,74 @@
+MEASURE FEATURE DEFECTS: ENTROPY, SKELETON, CYTOPLASM RING, HOMOGENEITY, GRANULARITY, FOCI
+==========================================================================================
+
+Lifecycle: new
+Status: IMPLEMENTED ON A BRANCH (train 1652), not landed; 9 translations pending.
+Requested: maintainer, 2026-12-25, after an external review of the measurement features.
+Related: 1253 (train 1653: findings M3, M7, rescued cells), 1008 (cytoskeleton), 941.
+
+WHAT WAS WRONG (each confirmed against scikit-image, SciPy or NumPy)
+  M1 entropy_intensity was the entropy of the distinct pixel values: log2(area)
+     on corrected float pixels (r 0.98 to 1.00), mode_intensity the smallest value.
+  M2 the skeleton threshold subtracted p90 - median from the local mean instead of
+     adding it: 99.9 to 100 % of a cell counted as filament.
+  M4 cytoplasm_*_outside_*: the cell's own nucleus is 0 in the cytoplasm mask and
+     counted as background.
+  M5 homogeneity_distance_*: horizontal pairs of the whole bounding box with zeros
+     outside the object; it followed 1 - extent (rho 0.5 to 0.97) and changed with rotation.
+  M6 granularity at subsample 0.25 reads single points, as CellProfiler, and scales
+     back on another grid (up to 1.5 px): unstable under a 2 px shift.
+  M8 puncta_count counts any connected region above median + 3 MAD.
+
+WHAT IT IS NOW
+  Settings feature_definitions (Measure, Overview) and ops_ph_feature_definitions
+  (OPS), default 2; 1 replays every value of before. Schema row 1185: files stamped
+  before keep 1. FEATURE_DEFINITION_CHANGES in spacr/measurement_schema.py lists the
+  columns each number changed.
+  - entropy and mode: 8 equal grey levels between the object's 1st and 99th percentile.
+  - skeleton: brighter than the local mean of the cell's own pixels by p90 - median.
+    Skeleton pieces under 8 px are left out as noise. Alpha and in no preset: it marks bright
+    ridges, misses most stress fibres and is not a filament length; item 1264 replaces it.
+  - cytoplasm outside ring: not written any more (cytoplasm_*_outside_*, cytoplasm_enclosed).
+    Without the nucleus it holds the pixels of the cell ring (identical in 99.2 % of 9,173 cells,
+    a subset of it in the rest, where the nucleus reaches the cell outline): read cell_*_outside_*.
+  - homogeneity: pairs of the object's own pixels, mean of 0, 45, 90, 135 degrees,
+    32 levels between the 1st and 99th percentile.
+  - profile_granularity_prefilter / ops_ph_granularity_prefilter 'smooth' (default
+    'none'): Gaussian before subsampling, on the grid the result is scaled back on.
+  - family foci (named only, in no preset): foci_count, foci_area_fraction, foci_contrast.
+    Settings shared by Measure and OPS, not tuned on data: foci_tophat_radius_um 1.0625,
+    foci_sigma_um 0.31875 (5 and 1.5 pixels of 0.2125 um), foci_threshold 6. The pixel size is
+    pixel_size_um, voxel_size_xy_um or the one the image store records; a length
+    without one is an error. foci_tophat_radius_px and foci_sigma_px, when set, are used instead. The row column foci_parameters names the values used;
+    rows of different values are not put together. tools/measure_foci_of_objects.py measures a
+    given list of cells with given values, for the comparison with counts by eye.
+  Every Measure row holds feature_definitions; an OPS cell row holds it when it is
+  not 1. Appending, resuming, merging projects, merging object tables, per-well
+  summaries, the OPS aggregate and a mitotic classifier trained on the other
+  definitions refuse rows of two definitions when a column they share differs.
+
+WHY 8 LEVELS PER OBJECT (scratch /media/carruthers/mnt3/claude/1652, 681 nuclei, 751 cells, 5 channels)
+  Range per field: a bright piece of debris moves the values by 4.5 to 6.9 SD and
+  they follow the mean intensity (rho 0.7 to 0.8). Range per data type: a gain of 2
+  moves them by 0.6 to 2.2 SD. Object minimum to maximum: one hot pixel moves them by
+  5 to 6.5 SD. Object 1st to 99th percentile: 0 for gain and offset, 0.06 or less for a
+  hot pixel. With 8 levels counts, corrected pixels and an image of 18 grey levels per
+  object rank the objects alike (rho 1.00 and 0.87 to 0.93); with 32 levels 0.33 to 0.38.
+
+RELEASE NOTES
+  - Measure and OPS: entropy_intensity, mode_intensity, skeleton_length,
+    skeleton_branch_points and homogeneity_distance_* hold
+    corrected values (schema 1185); cytoplasm_*_outside_* and cytoplasm_enclosed are not written. feature_definitions 1 (ops_ph_feature_definitions
+    in OPS) gives the earlier values; settings files saved before do so. Rows of the
+    two are not merged. A classifier trained on these columns must be retrained.
+  - New: the foci family and the granularity prefilter.
+
+OPS OUTPUT
+  New OPS runs change in these columns and get the column feature_definitions. Runs
+  replayed from settings stamped below 1185 (Funk, PERISCOPE) keep every value and no
+  new column. The default mitotic rule (dna_area) reads none of the changed columns;
+  the optional term texture reads nucleus homogeneity, so its threshold must be set again.
+
+TESTS
+  tests/test_measure_feature_definitions_1252.py,
+  tests/test_measure_definitions_provenance_1252.py

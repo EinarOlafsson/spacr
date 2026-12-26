@@ -1976,6 +1976,21 @@ def label_rounds(db_path: str,
         con.close()
 
 
+def _round_definitions(db_path) -> int:
+    """The feature definitions of the project a round is trained on, saved with its model.
+
+    :param db_path: the project's ``measurements.db`` path.
+    :returns: the definitions number of its object rows
+        (:data:`spacr.measurement_schema.FEATURE_DEFINITION_CHANGES`).
+    """
+    from .measurement_schema import FIRST_FEATURE_DEFINITIONS
+    from .utils import _stored_feature_definitions
+
+    held = {number for table in schema.CANONICAL_OBJECT_TABLES
+            for number in _stored_feature_definitions(str(db_path), table)}
+    return max(held, default=FIRST_FEATURE_DEFINITIONS)
+
+
 def next_round(db_path: str, annotation_column: str = "annotate") -> int:
     """The round number the next batch of labels belongs to.
 
@@ -3833,7 +3848,9 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
         try:
             import joblib
             joblib.dump({"model": model, "classes": class_values,
-                         "features": list(matrix.columns)}, model_path)
+                         "features": list(matrix.columns),
+                         "feature_definitions": _round_definitions(db_path)},
+                        model_path)
         except Exception as exc:
             notes.append(f"Could not save the round model ({exc}).")
             model_path = ""

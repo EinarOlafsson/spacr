@@ -359,6 +359,14 @@ default after a higher-numbered item takes the next free number:
   other cells of the field are; before, its moved channels were read
   unshifted. ``schema_version`` 1253 in the ``ownership_stamp`` of
   ``ops_cross_field_<well>.parquet`` marks a well measured this way.
+- 1254 (item 1252, corrected feature definitions): ``feature_definitions``
+  (Measure and Overview) and ``ops_ph_feature_definitions`` (OPS) are 2. The
+  entropy, mode intensity and homogeneity columns hold corrected values under
+  the same names, and the cytoplasm has no outside ring columns. The skeleton
+  columns are measured only when ``profile_features`` names ``cytoskeleton``.
+  Files stamped before replay 1 and give the values they had. Rows measured
+  with 2 carry ``feature_definitions``; rows of two definitions are not
+  merged.
 - 1182 (item 1180): ``ops_flatfield_final_map`` ``'all_masks'`` fits the maps
   that correct the intensities on the masks of the whole plate. The plate is
   segmented once, with the maps of a sample of fields. ``flat_info.json``
