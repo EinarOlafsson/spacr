@@ -330,6 +330,8 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
         "class_folder_names",
     },
     "umap": {"gpu", "crop_source"},
+    "invasion": {"parasite_table"},
+    "replication": {"parasite_table"},
     "regression": {
         "regression_panel_manifest",
         "regression_qc", "guide_permutation_plot",
@@ -1822,7 +1824,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
     ),
     "invasion": (
-        ("Assay Inputs", ("src", "parasite_table", "compartment")),
+        ("Assay Inputs", ("src", "compartment")),
         ("Channels & Intensity", (
             "outside_channel", "total_channel", "intensity_statistic",
             "background_correction", "min_total_intensity",
@@ -1989,7 +1991,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     ),
     "replication": (
         ('Replication Method', ('replication_method',)),
-        ("Assay Inputs", ("src", "parasite_table", "compartment")),
+        ("Assay Inputs", ("src", "compartment")),
         ('Size Proxy (Legacy)', ('tables', 'min_area_bin', 'max_area', 'max_bins',
                                  'um_per_px', 'pathogen_limit', 'nuclei_limit',
                                  'group_by_class', 'class_column')),

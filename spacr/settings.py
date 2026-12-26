@@ -4650,6 +4650,20 @@ def _fold_calibrated_threshold(settings, quiet=False):
                  given, settings['fraction_threshold'])
 
 
+def _fold_parasite_table(settings, quiet=False):
+    """A ``parasite_table`` that names the table of ``compartment`` is blank.
+
+    ``compartment`` names the table and its column prefix. A file that names
+    another table keeps it: a store can hold the objects under its own name.
+    """
+    named = settings.get('parasite_table')
+    if named and named == settings.get('compartment', 'pathogen'):
+        settings['parasite_table'] = None
+        if not quiet:
+            LOG.info("parasite_table=%r is the table compartment names, so compartment "
+                     "decides it now.", named)
+
+
 def _merged_setting_names():
     """``old name -> (the settings it is mapped to, whether it decides them
     alone)``, for ``--set``: a default of the module does not stand beside an
@@ -4677,6 +4691,7 @@ def _fold_merged_settings(settings, quiet=False):
     _fold_merged_switches(settings, quiet)
     _fold_intercept_value(settings, quiet)
     _fold_calibrated_threshold(settings, quiet)
+    _fold_parasite_table(settings, quiet)
     return settings
 
 
@@ -6538,7 +6553,7 @@ expected_types = {
     'counterfactual_checkpoint':str,
     'counterfactual_checkpoint_sha256':str,
     'object_type':str,
-    "parasite_table": str,
+    "parasite_table": (str, type(None)),
     "compartment": str,
     "vacuole_key": str,
     'replication_method': str,
@@ -8213,7 +8228,7 @@ tooltips = {
     'outside_channel': "(int) - Zero-indexed channel of the pre-permeabilisation antibody, which labels parasites remaining outside the host cell. Classification thresholds this channel, so an incorrect index changes the assay readout to the signal measured in another channel without raising an error. This is an image-channel index, not measure.py's <object>_channel_<n>_outside_* columns, which quantify the ring outside an object's mask. Default 1.",
     'outside_threshold': '(float or None) - Fixed threshold for the outside-stain statistic, applied to every field and overriding both the automatic method and control wells. Use only after independent calibration: a value above the true threshold misclassifies attached parasites as invaded and inflates invasion efficiency. Control wells, when supplied, remain the reference against which quality control evaluates the fixed value. None derives the threshold per field. Default None.',
     'outside_threshold_method': "(str) - Method used to derive the outside-stain threshold from each field when neither a fixed value nor control wells are supplied: 'otsu', 'triangle', 'li', 'yen', or 'mean'. These methods identify a partition but do not test whether the distribution is bimodal; that evaluation is performed separately. 'triangle' is appropriate for a strongly skewed distribution with a small stained minority, whereas 'otsu' is appropriate for a more balanced distribution. Default 'otsu'.",
-    'parasite_table': "(str) - Table in measurements/measurements.db holding one row per segmented parasite. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Change it only if measure_crop wrote the parasite objects under a non-standard name. Default 'pathogen'.",
+    'parasite_table': "(str or None) - Table in measurements/measurements.db holding one row per segmented parasite, when it is not named after compartment. It is read directly rather than through the usual merge, because that merge collapses pathogen rows onto their host cell and would sum several parasites' stain intensities into a single row. Set it only if measure_crop wrote the parasite objects under a non-standard name. Default None, the table that compartment names.",
     'vacuole_key': "(str) - Rule used to group individually segmented parasites into vacuoles. 'auto' prefers an explicit vacuole-ID column, otherwise spatially clusters centroids, then falls back to host cell or one parasite per vacuole with a warning. Set 'spatial', 'cell_id', 'object', or an explicit column name to make that biological assumption reproducible. Default 'auto'.",
     'replication_method': '(str) - Readout for spacr.submodules.analyze_replication. direct_count counts individually segmented parasites per assigned vacuole. size_proxy delegates to the existing area-derived endodyogeny analysis, which aggregates pathogen area per host cell and assumes one vacuole per host for a vacuole interpretation; it does not count parasites or measure volume. deep_learning_coming_soon is reserved for the forthcoming whole-vacuole classification model and cannot run yet. Default direct_count.',
     'vacuole_link_distance': "(float or None) - Maximum centroid-to-centroid distance in pixels for spatially linking parasites into the same vacuole. None derives the distance from median parasite diameter times vacuole_link_factor; set a calibrated value when magnification or segmentation scale varies between plates. Too large merges separate vacuoles and too small splits one rosette. Default None.",
@@ -9923,8 +9938,9 @@ def set_analyze_invasion_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('src','path')
-    settings.setdefault('parasite_table','pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment','pathogen')
     settings.setdefault('outside_channel',1)
     settings.setdefault('total_channel',0)
@@ -9975,7 +9991,7 @@ def set_analyze_replication_defaults(settings):
                    'pathogen_limit', 'nuclei_limit', 'group_by_class', 'class_column'):
             settings.setdefault(key, value)
     settings.setdefault('src', 'path')
-    settings.setdefault('parasite_table', 'pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment', 'pathogen')
     settings.setdefault('vacuole_key', 'auto')
     settings.setdefault('vacuole_link_distance', None)

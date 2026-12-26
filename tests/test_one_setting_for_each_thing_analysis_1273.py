@@ -233,3 +233,24 @@ def test_the_cellpose_test_and_apply_steps_use_the_shared_names(caplog):
         for old_name, new_name in (("FT", "flow_threshold"), ("CP_probability", "CP_prob")):
             with pytest.raises(ValueError, match=f"keep {new_name} and remove {old_name}"):
                 defaults({old_name: 0.7, new_name: 0.2})
+
+
+@pytest.mark.parametrize("module", ["invasion", "replication"])
+def test_the_compartment_names_the_parasite_table(module, tmp_path, caplog):
+    from spacr.qt.screens.settings_model import _APP_HIDDEN_KEYS
+
+    assert "parasite_table" in _APP_HIDDEN_KEYS[module]
+
+    def resolved(values):
+        out = _resolve(tmp_path, module, values)
+        return out["parasite_table"], out["compartment"]
+
+    assert resolved({}) == (None, "pathogen")
+    with caplog.at_level(logging.INFO, logger=S.LOG.name):
+        assert resolved({"parasite_table": "pathogen", "compartment": "pathogen"}) == (None, "pathogen")
+    assert "compartment decides it now" in caplog.text
+    assert resolved({"parasite_table": "pathogen"}) == (None, "pathogen")
+    assert resolved({"compartment": "vacuole"}) == (None, "vacuole")
+    # Two names are kept: the run stops, as it did, unless the table has the columns.
+    assert resolved({"parasite_table": "toxo", "compartment": "pathogen"}) == ("toxo", "pathogen")
+    assert _form({"parasite_table": "vacuole", "compartment": "vacuole"})["parasite_table"] is None

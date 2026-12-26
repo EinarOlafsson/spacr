@@ -4876,7 +4876,7 @@ def _set_analyze_replication_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     settings.setdefault('src', 'path')
-    settings.setdefault('parasite_table', 'pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment', 'pathogen')
     settings.setdefault('vacuole_key', 'auto')
     settings.setdefault('vacuole_link_distance', None)
@@ -5520,8 +5520,8 @@ def analyze_replication(settings):
 
         - ``src`` — plate directory (or list of them) holding
           ``measurements/measurements.db``.
-        - ``parasite_table`` / ``compartment`` — table and column prefix
-          holding one row per segmented parasite. Default ``'pathogen'``.
+        - ``compartment`` — table and column prefix holding one row per
+          segmented parasite. Default ``'pathogen'``.
         - ``vacuole_key`` — how parasite rows are grouped into vacuoles
           (``'auto'``, ``'spatial'``, ``'cell_id'``, ``'object'``, or a column
           name).
@@ -5669,7 +5669,7 @@ def analyze_replication(settings):
         settings['src'] = [settings['src']]
 
     compartment = settings['compartment']
-    parasite_table = settings['parasite_table']
+    parasite_table = settings['parasite_table'] or compartment
     buckets = _replication_bucket_order(settings['max_parasites_per_vacuole'])
 
     parasite_frames, cell_frames = [], []
@@ -5958,7 +5958,7 @@ def _set_analyze_invasion_defaults(settings):
     :returns: the settings dict with defaults applied.
     """
     settings.setdefault('src', 'path')
-    settings.setdefault('parasite_table', 'pathogen')
+    settings.setdefault('parasite_table', None)
     settings.setdefault('compartment', 'pathogen')
     settings.setdefault('outside_channel', 1)
     settings.setdefault('total_channel', 0)
@@ -7122,8 +7122,8 @@ def analyze_invasion(settings):
 
         - ``src`` — plate directory (or list) holding
           ``measurements/measurements.db``.
-        - ``parasite_table`` / ``compartment`` — table and column prefix with
-          one row per segmented parasite. Default ``'pathogen'``.
+        - ``compartment`` — table and column prefix with one row per
+          segmented parasite. Default ``'pathogen'``.
         - ``outside_channel`` / ``total_channel`` — the pre- and
           post-permeabilisation stain channels.
         - ``intensity_statistic`` — which per-object statistic of the outside
@@ -7188,7 +7188,7 @@ def analyze_invasion(settings):
         settings['src'] = [settings['src']]
 
     compartment = settings['compartment']
-    parasite_table = settings['parasite_table']
+    parasite_table = settings['parasite_table'] or compartment
     group_column = settings['group_column']
 
     if settings['extracellular_class'] not in ('attached', 'exclude',
