@@ -2575,6 +2575,8 @@ SEMANTIC_FOLD_MEANINGS.update({
         "every OPS table goes to the spaCR store, whatever it says"),
     "ops_decode_qc_split": (
         "whole fields are held out, whatever it says"),
+    "cpg_painting_frame_shift": (
+        "a value that differs from cpg_align_source is kept for the images of the file that names it, and masks in the painting frame need none"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
@@ -11412,8 +11414,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_layout', 'cpg_root', 'cpg_wells', 'cpg_sites',
                      'cpg_phenotype_channels', 'cpg_sbs_cycles', 'cpg_sbs_bases',
                      'cpg_sbs_dapi', 'cpg_sbs_resample', 'cpg_missing', 'cpg_md5',
-                     'cpg_align_source', 'cpg_align_table', 'ops_prefix_masks_frame',
-                     'cpg_painting_frame_shift'),
+                     'cpg_align_source', 'cpg_align_table', 'ops_prefix_masks_frame'),
     },
     920: {
         'settings': ('ops_library_mode', 'ops_library_sequence_col',

@@ -226,3 +226,17 @@ def test_a_switch_beside_a_mode_is_a_value_of_the_mode(tmp_path):
         ops_defaults({"ops_sbs_store_pixels": "store", "ops_sbs_keep_raw": True})
     gone = _old(tmp_path, ops_storage="current", ops_decode_qc_split="field")
     assert not {"ops_storage", "ops_decode_qc_split"} & set(gone)
+
+
+def test_one_setting_names_the_painting_shift(tmp_path):
+    """cpg_align_source serves masks and images; an old file that set two sources keeps both."""
+    from spacr.cpg_measure import painting_frame_mode
+
+    assert painting_frame_mode(_new(tmp_path, cpg_align_source="register")) == "register"
+    assert painting_frame_mode(_old(tmp_path, cpg_align_source="register")) == "periscope_logged"
+    assert painting_frame_mode(_old(tmp_path, cpg_painting_frame_shift="register")) == "register"
+    assert painting_frame_mode(_new(tmp_path, ops_prefix_masks_frame="painting")) == "none"
+    same = _old(tmp_path, cpg_painting_frame_shift="register", cpg_align_source="register")
+    assert painting_frame_mode(same) == "register"
+    same["cpg_align_source"] = "periscope_logged"
+    assert painting_frame_mode(same) == "periscope_logged"

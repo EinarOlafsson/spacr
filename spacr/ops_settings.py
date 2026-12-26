@@ -672,7 +672,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "cpg_md5": False,
     "cpg_align_source": "periscope_logged",
     "cpg_align_table": None,
-    "cpg_painting_frame_shift": "periscope_logged",
     "ops_library_mode": "barcode",
     "ops_library_sequence_col": "sgRNA",
     "ops_library_gene_col": "gene_symbol",
@@ -1428,7 +1427,6 @@ OPS_TYPES: Dict[str, object] = {
     "cpg_sbs_resample": str,
     "cpg_align_source": str,
     "cpg_align_table": (str, type(None)),
-    "cpg_painting_frame_shift": str,
     "cpg_missing": str,
     "cpg_md5": bool,
     "ops_library_mode": str,
@@ -1560,7 +1558,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "cpg_root", "cpg_wells", "cpg_sites", "cpg_phenotype_channels",
         "cpg_sbs_cycles", "cpg_sbs_bases", "cpg_sbs_dapi", "cpg_sbs_resample",
         "cpg_missing", "cpg_md5", "cpg_align_source", "cpg_align_table",
-        "cpg_painting_frame_shift",
     ],
     "OPS performance": [
         "ops_gpu", "n_workers", "ops_deterministic_blas", "ops_blas_threads",
@@ -5624,12 +5621,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "that a run read the same bytes. Reading every file takes time on a "
         "network drive. Default False. Alpha.",
     "cpg_align_source":
-        "(str) - Where a site's painting-to-sequencing shift comes from when "
-        "ops_prefix_masks_frame is 'painting'. PERISCOPE publishes its painting "
+        "(str) - Where a site's painting-to-sequencing shift comes from. "
+        "PERISCOPE publishes its painting "
         "crops in their own frame and moves them onto Cycle01_DAPI at analysis "
         "time. 'periscope_logged' reads that shift from the site's PERISCOPE "
-        "Image.csv (Align_Yshift/Xshift_DAPI_Painting); 'register' measures it by "
-        "phase correlation of CorrDNA against Cycle01_DAPI. A site without a "
+        "Image.csv (Align_Yshift/Xshift_DAPI_Painting) or cpg_align_table; "
+        "'register' measures it by "
+        "phase correlation of CorrDNA against Cycle01_DAPI. It moves masks "
+        "drawn in the painting frame, and for masks in the sequencing frame "
+        "(ops_prefix_masks_frame 'sbs') the images cpg_measure measures. A "
+        "site without a "
         "record or an accepted registration is refused, never given a zero "
         "shift. Default 'periscope_logged'. Alpha.",
     "cpg_align_table":
@@ -5637,17 +5638,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "{plate}, {well}, {well_number} and {site} fields. Empty finds it from "
         "cpg_root in the cpg0021 layout (workspace/analysis/<batch>/"
         "<plate>-Well<N>-<site>/Image.csv). Default None. Alpha.",
-    "cpg_painting_frame_shift":
-        "(str) - How painting images are moved into the mask frame before "
-        "cpg_measure measures them. 'periscope_logged' uses the shift "
-        "PERISCOPE recorded per site (Image.csv or cpg_align_table); "
-        "'register' measures it from the images; 'none' applies no shift and "
-        "suits only masks drawn on the painting images "
-        "(ops_prefix_masks_frame 'painting'), so sequencing-frame masks with "
-        "'none', and sites with no recorded shift, are refused. Shifts are "
-        "written to painting_frame_shift_<plate>_<well>.csv; cells touching "
-        "the zero-filled band are flagged in painting_shift_border. Default "
-        "'periscope_logged'. Alpha.",
     "ops_library_mode":
         "(str) - What the library holds. 'barcode' is a separate barcode "
         "per guide, matched by the tile decode. 'spacer_prefix' reads the "
@@ -6096,6 +6086,7 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "cpg_painting_frame_shift": ("cpg_align_source", "periscope_logged"),
     "ops_escapers": ("ops_penetrance", False),
     "ops_ph_shared_cell_split_cellprob": ("ops_ph_shared_cell_split", False),
     "ops_sbs_keep_raw": ("ops_sbs_store_pixels", True),
@@ -6527,11 +6518,35 @@ def _merge_single_choices(fold):
             raise ValueError(f"{name} is no longer a setting: {allowed[1]!r} is its only value; got {values[0]!r}")
 
 
+def _merge_frame_shift(fold):
+    """``cpg_align_source`` says where the painting-to-sequencing shift comes from, for masks and for images.
+
+    Whether anything is moved follows from ``ops_prefix_masks_frame``.
+    """
+    name = "cpg_painting_frame_shift"
+    values = fold.take(name)
+    if values is None:
+        return
+    s = fold.settings
+    shift = _word(values[0]) or "none"
+    if shift not in ("periscope_logged", "register", "none"):
+        raise ValueError(f"{name} must be one of ['periscope_logged', 'register', 'none']; got {values[0]!r}")
+    source = _word(s.get("cpg_align_source", OPS_DEFAULTS["cpg_align_source"])) or "periscope_logged"
+    if (_word(s.get("ops_prefix_masks_frame")) or "sbs") == "painting":
+        if shift != "none" and name in fold.given:
+            fold.say(name, f"{shift!r} is left out: masks in the painting frame need no shift of the images.")
+    elif shift != source:
+        _keep_merged_override(s, "painting_frame_shift", "cpg_align_source", shift)
+        fold.say(name, f"{shift!r} is kept for the images of this run beside cpg_align_source {source!r}, the "
+                 f"one setting for both now.")
+
+
 #: The merges, in the order they are applied.
 _OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
                _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter,
                _merge_reference_dir, _merge_cluster_target, _merge_penetrance,
-               _merge_split_cellprob, _merge_sbs_pixels, _merge_single_choices)
+               _merge_split_cellprob, _merge_sbs_pixels, _merge_single_choices,
+               _merge_frame_shift)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):
