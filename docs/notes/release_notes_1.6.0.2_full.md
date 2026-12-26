@@ -120,6 +120,12 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where moved wells lost their rescue records.
 - Fixed a problem where `spacr crops --rebuild` left out wells or cells and still reported success. The command now ends with an error and names them.
 - Fixed a problem where the plate rows of the cell-cycle checks were lost with pandas 3.
+- Fixed a problem where the cell-cycle phase deleted the rows of a well that had been moved, when another well was run.
+- Fixed a problem where the decode cache was deleted after each run in the new layout, so checks over the whole plate could not use wells that were run one at a time.
+- Fixed a problem where stopping a run while it stored the sequencing images lost the sequencing masks of that field.
+- Fixed a problem where `spacr crops` reported success although some cells got no crop.
+- Fixed a problem where running only some sites of a cropped-site plate placed them at wrong positions in the well.
+- Fixed a problem where the plate tables left out a finished well without a cell table and did not say so.
 
 #### Make Masks
 
