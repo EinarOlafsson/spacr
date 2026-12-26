@@ -11355,7 +11355,7 @@ ALPHA_FEATURES = {
         'widgets': ('AnnotateClassify',),
     },
     974: {
-        'settings': ('ops_store_row_copy'),
+        'settings': ('ops_store_row_copy',),
     },
     992: {
         'settings': ('ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', ),
