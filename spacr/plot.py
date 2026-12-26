@@ -6934,6 +6934,19 @@ def _style_standalone_grouped(figure, axis, df, grouped_data, *, grouping_column
     figure._spacr_caption=caption
 
 
+def _rows_in_order(df, grouping_column, order):
+    """The rows whose group ``order`` names, with a printed count of the rest."""
+    if not order:
+        return df
+    named = df[grouping_column].isin(list(order))
+    if named.any() and not named.all():
+        print(f"{int((~named).sum())} of {len(df)} rows belong to a "
+              f"{grouping_column!r} group that the order does not name; they "
+              f"are neither drawn nor tested.")
+        df = df[named].copy()
+    return df
+
+
 def create_grouped_plot(df, grouping_column, data_column, graph_type='jitter_box', summary_func='mean', order=None, colors=None, output_dir='./output', save=False, y_lim=None, error_bar_type='std'):
     """Plot grouped observations and run assumption-aware comparisons.
 
@@ -6999,6 +7012,7 @@ def create_grouped_plot(df, grouping_column, data_column, graph_type='jitter_box
         os.makedirs(output_dir, exist_ok=True)
 
     if order:
+        df = _rows_in_order(df, grouping_column, order)
         df[grouping_column] = pd.Categorical(df[grouping_column], categories=order, ordered=True)
     else:
         df[grouping_column] = pd.Categorical(df[grouping_column], categories=sorted(df[grouping_column].unique()), ordered=True)
@@ -7068,7 +7082,8 @@ def create_grouped_plot(df, grouping_column, data_column, graph_type='jitter_box
     test_name = ', '.join(dict.fromkeys(chosen_names)) or 'not testable'
 
     if is_normal and len(unique_groups) > 2:
-        tukey_result = pairwise_tukeyhsd(df[data_column], df[grouping_column], alpha=0.05)
+        measured = df[np.isfinite(df[data_column].astype(float))]
+        tukey_result = pairwise_tukeyhsd(measured[data_column], measured[grouping_column], alpha=0.05)
         for comparison, p_value in zip(tukey_result._results_table.data[1:], tukey_result.pvalues):
             test_results.append({
                 'Comparison': f'{comparison[0]} vs {comparison[1]}',
@@ -7611,6 +7626,7 @@ class spacrGraph:
             ``'well'`` or ``'plate'``.
         """
         df = self.df.dropna(subset=[self.grouping_column] + self.data_column).copy()
+        df = _rows_in_order(df, self.grouping_column, self.order)
 
         if self.representation == 'object':
             group_cols = None
@@ -7659,7 +7675,7 @@ class spacrGraph:
         """Remove outliers from the plot but keep them in the data."""
         filtered_df = self.df.copy()
         unique_groups = filtered_df[self.grouping_column].unique()
-        drop_index = pd.Index([])
+        hidden = np.zeros(len(filtered_df), dtype=bool)
         for group in unique_groups:
             group_mask = filtered_df[self.grouping_column] == group
             for col in self.data_column:
@@ -7670,8 +7686,8 @@ class spacrGraph:
                 lower_bound = q1 - 1.5 * iqr
                 upper_bound = q3 + 1.5 * iqr
                 outliers = group_mask & ((filtered_df[col] < lower_bound) | (filtered_df[col] > upper_bound))
-                drop_index = drop_index.union(filtered_df.index[outliers])
-        return filtered_df.drop(drop_index)
+                hidden |= outliers.to_numpy()
+        return filtered_df[~hidden]
 
     def _grouped_values(self, column, unique_groups):
         """``{group: finite values}`` for one measurement column.
@@ -7685,6 +7701,29 @@ class spacrGraph:
         return {group: _clean(self.df.loc[
             self.df[self.grouping_column] == group, column])
             for group in unique_groups}
+
+    def _matched_pairs(self, column, unique_groups):
+        """Two groups' values matched by plate or well, or ``None``.
+
+        ``None`` when no plate or well occurs in both groups, so that the
+        rows carry no pairing of their own.
+        """
+        key = {'plate': 'plateID', 'well': 'prc'}.get(self.representation)
+        if key is None or key == self.grouping_column:
+            return None
+        sides = [self.df.loc[self.df[self.grouping_column] == group,
+                             [key, column]].set_index(key)[column]
+                 for group in unique_groups]
+        both = pd.concat(sides, axis=1, join='inner', keys=range(len(sides)))
+        both = both[np.isfinite(both.to_numpy(dtype=float)).all(axis=1)]
+        if both.empty:
+            return None
+        lost = sum(len(side) for side in sides) - both.size
+        if lost:
+            print(f"paired test on {column}: {lost} value(s) have no partner "
+                  f"with the same {key} and are left out.")
+        return {group: both[index].to_numpy(dtype=float)
+                for index, group in enumerate(unique_groups)}
 
     def perform_normality_tests(self):
         """Evaluate normality for each requested column and group.
@@ -7817,7 +7856,7 @@ class spacrGraph:
         from .sp_stats import _ENGINE_TEST_NAMES
 
         labels = [str(group) for group in unique_groups]
-        comparison_label = ' vs '.join(labels[:2]) or 'no groups'
+        comparison_label = ' vs '.join(labels) or 'no groups'
 
         test_results = []
         for column in self.data_column:
@@ -7826,6 +7865,8 @@ class spacrGraph:
             refusal = None
 
             if self.paired and len(arrays) == 2:
+                groups = self._matched_pairs(column, unique_groups) or groups
+                arrays = list(groups.values())
                 first, second = arrays
                 if first.size != second.size:
                     refusal = (f'paired groups of {first.size} and '
@@ -8317,11 +8358,12 @@ class spacrGraph:
                 bar.set_x(bar.get_x() - target_width / 2)
             
         bars = [bar for bar in ax.patches if isinstance(bar, plt.Rectangle)]
-        summary_by_label = summary_df.set_index(x_axis_column) if len(self.data_column) > 1 else None
-        for bar, (_, row) in zip(bars, summary_df.iterrows()):
+        summary_by_label = summary_df.set_index(x_axis_column)
+        for bar in bars:
+            if not bar.get_width():
+                continue
             x_bar = bar.get_x() + bar.get_width() / 2
-            if summary_by_label is not None:
-                row = summary_by_label.loc[plot_order[int(round(x_bar))]]
+            row = summary_by_label.loc[plot_order[int(round(x_bar))]]
             err = self._error_half_width(row)
             if err is None:
                 continue
@@ -8688,7 +8730,7 @@ def plot_data_from_db(settings):
         or grouping column is missing.
     :raises ValueError: if ``src`` is neither a string nor a list.
     """
-    from .io import _read_db, _read_and_merge_data
+    from .io import _read_db, _read_and_merge_data, _separate_equal_plates
     from .utils import annotate_conditions, save_settings
     from .settings import set_default_plot_data_from_db
 
@@ -8721,6 +8763,7 @@ def plot_data_from_db(settings):
     save_settings(settings, name=f"{settings['graph_name']}_plot_settings_db", show=True)
 
     dfs = []
+    field_keys = set()
     for i, src in enumerate(srcs):
         db_loc = os.path.join(src, 'measurements', settings['database'][i])
         print(f"Database: {db_loc}")
@@ -8733,7 +8776,8 @@ def plot_data_from_db(settings):
                                     verbose=settings['verbose'],
                                     nuclei_limit=settings['nuclei_limit'],
                                     pathogen_limit=settings['pathogen_limit'])
-            
+
+        _separate_equal_plates([df1], field_keys, i + 1, src)
         dft = annotate_conditions(df1, 
                                 cells=settings['cell_types'], 
                                 cell_loc=settings['cell_plate_metadata'], 
@@ -8893,7 +8937,7 @@ def plot_data_from_csv(settings):
     if 'keep_groups' in settings.keys():
         if isinstance(settings['keep_groups'], str):
             settings['keep_groups'] = [settings['keep_groups']]
-        elif isinstance(settings['keep_groups'], list):
+        if isinstance(settings['keep_groups'], list):
             df = filter_rows_by_column_values(df, settings['grouping_column'], settings['keep_groups'])
             
     if settings['remove_outliers']:
@@ -9400,6 +9444,7 @@ def proportion_mixed_model(df, group_column, bin_column, unit_column):
             "statistic": float("nan"), "p_value": float("nan"),
         }])
 
+    df = df.dropna(subset=[group_column, unit_column, bin_column])
     bins = list(dict.fromkeys(df[bin_column].dropna().tolist()))
     groups = list(dict.fromkeys(df[group_column].dropna().tolist()))
     rows = []

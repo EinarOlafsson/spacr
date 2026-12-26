@@ -427,7 +427,7 @@ def _case_plot_data_from_csv_prc_split_failure_is_caught(tmp_path, rng, capsys):
 
 
 def _case_plot_data_from_csv_keep_groups_string_is_normalised(tmp_path, rng):
-    """A string keep_groups is promoted to a list in-place and does NOT filter."""
+    """A string keep_groups is promoted to a list in-place and filters to that group."""
     from spacr.plot import plot_data_from_csv
 
     csv = tmp_path / "data.csv"
@@ -438,7 +438,7 @@ def _case_plot_data_from_csv_keep_groups_string_is_normalised(tmp_path, rng):
 
     out_dir = tmp_path / "results" / "CsvStr"
     saved = pd.read_csv(out_dir / f"{_csv_stem(settings)}_data.csv")
-    # both groups survived - the string branch only normalises
+    # a bare name keeps that one group, as a one-name list does
     return settings["keep_groups"], sorted(set(saved["group"]))
 
 
@@ -743,7 +743,7 @@ _ALL_OBJECTS = len(ROWS) * len(COLUMNS) * N_FIELDS
     _P(_case_plot_data_from_csv_prc_split_failure_is_caught,
        (True, {"plate1"}), id="csv-prc-split-failure-caught"),
     _P(_case_plot_data_from_csv_keep_groups_string_is_normalised,
-       (["ctrl"], ["ctrl", "treat"]), id="csv-keep-groups-string-normalised"),
+       (["ctrl"], ["ctrl"]), id="csv-keep-groups-string-normalised"),
     _P(_case_plot_data_from_csv_remove_outliers_and_verbose,
        (True, True, True), id="csv-remove-outliers-and-verbose"),
 ])

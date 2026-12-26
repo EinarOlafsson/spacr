@@ -2208,7 +2208,8 @@ def _replication_filters(frame, settings, area_column, edge_cut, db_tables, unit
     ``edge_cut`` boolean mask) and ``max_area_quantile`` (drop objects above
     that quantile of ``area_column``, i.e. fused clumps).
 
-    :param db_tables: list of ``(measurements.db path, table, plate override)``.
+    :param db_tables: list of ``(measurements.db path, table, plate override)``;
+        the override is one name or ``{old name: new name}``.
     :returns: ``(frame, log, field_flags)``; ``log`` is a :class:`_FilterLog`.
     """
     log = _FilterLog(frame, unit=unit, first_step=first_step)
@@ -2219,11 +2220,16 @@ def _replication_filters(frame, settings, area_column, edge_cut, db_tables, unit
         for step, before, after, note in steps:
             log.add(step, before, after, note)
     if settings.get('field_qc'):
+        from urllib.parse import unquote
+
         from .recruitment_confounders import field_density, flag_crowded_fields, apply_field_qc
         parts = []
         for db, table, plate in db_tables:
             f = field_density(db, cell_table=table, pathogen_table=None)
-            if plate is not None:
+            if isinstance(plate, dict):
+                f['plateID'] = f['plateID'].replace(
+                    {unquote(unquote(old)): new for old, new in plate.items()})
+            elif plate is not None:
                 f['plateID'] = plate
             parts.append(f)
         fields = pd.concat(parts, ignore_index=True)
@@ -4595,6 +4601,7 @@ def analyze_endodyogeny(settings):
         pathogen_limit=settings['pathogen_limit'],
         change_plate=settings['change_plate']
     )
+    plate_names = df.attrs.pop('plate_names', None) or [None] * len(locs)
 
     area_column = f"{settings['compartment']}_area"
     min_area_bin = settings['min_area_bin']
@@ -4635,8 +4642,8 @@ def analyze_endodyogeny(settings):
 
     if _replication_filters_active(settings):
         compartment = settings['compartment']
-        db_tables = [(loc, compartment, f'plate{i + 1}' if settings['change_plate'] else None)
-                     for i, loc in enumerate(locs)]
+        db_tables = [(loc, compartment, names or None)
+                     for loc, names in zip(locs, plate_names)]
         df, filter_log, field_flags = _replication_filters(
             df, settings, area_column, lambda f: _edge_cut_mask(f, compartment), db_tables,
             unit='objects', first_step='spaCR output (after area and condition filters)')

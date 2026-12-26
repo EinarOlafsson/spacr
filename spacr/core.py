@@ -6275,7 +6275,7 @@ def generate_screen_graphs(settings):
     """
     
     from .plot import spacrGraph
-    from .io import _read_and_merge_data
+    from .io import _read_and_merge_data, _separate_equal_plates
     from.utils import annotate_conditions
 
     if isinstance(settings['src'], str):
@@ -6286,12 +6286,14 @@ def generate_screen_graphs(settings):
     all_df = pd.DataFrame()
     figs = []
     results = []
+    field_keys = set()
 
-    for src in srcs:
+    for number, src in enumerate(srcs, start=1):
         db_loc = [os.path.join(src, 'measurements', 'measurements.db')]
         
         df, _ = _read_and_merge_data(db_loc, settings['tables'], verbose=True, nuclei_limit=settings['nuclei_limit'], pathogen_limit=settings['pathogen_limit'])
         
+        _separate_equal_plates([df], field_keys, number, src)
         df = annotate_conditions(df, cells=settings['cells'], cell_loc=None, pathogens=settings['controls'], pathogen_loc=settings['controls_loc'], treatments=None, treatment_loc=None)
         
         df['recruitment'] = _finite_ratio(

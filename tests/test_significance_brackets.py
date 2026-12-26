@@ -84,13 +84,14 @@ def test_a_bracket_spans_the_two_groups_its_comparison_names():
     assert at == {"a": 0.0, "m": 1.0, "z": 2.0}
 
     # In table order, so a mapping that merely permutes the groups cannot
-    # match: the first comparison names z and a, whose positions are 2 and 0,
-    # while their positions in `unique()` are 0 and 1.
+    # match: the first pair names a and m, whose positions are 0 and 1,
+    # while their positions in `unique()` are 1 and 2. The omnibus row names
+    # all three groups and gets no bracket.
     named = [(first, second) for first, second, _p in graph._comparison_pairs()]
-    assert named[0] == ("z", "a")
+    assert named == [("a", "m"), ("a", "z"), ("m", "z")]
     assert _brackets(ax) == [(at[first], at[second])
                              for first, second in named]
-    assert _brackets(ax)[0] == (2.0, 0.0)
+    assert _brackets(ax)[0] == (0.0, 1.0)
 
 
 def test_a_normality_row_is_not_read_as_a_comparison():

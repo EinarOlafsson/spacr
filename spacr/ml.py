@@ -6491,12 +6491,13 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
             f"analysis_unit='well' (with an agg_type such as 'mean'), or "
             f"choose analysis_mode='regression', which can model objects.")
 
+    nuisance = _usable_nuisance_columns(data, settings)
     results = analyse_long_guide_table(
         data,
         outcomes,
         min_wells=thresholds,
         block_column=str(settings.get('guide_permutation_block', 'plateID')),
-        nuisance_columns=_usable_nuisance_columns(data, settings),
+        nuisance_columns=nuisance,
         n_permutations=int(settings.get('guide_permutations', 200000)),
         random_state=int(settings.get('guide_permutation_seed', 0)),
         multiple_testing=str(settings.get('multiple_testing_method', 'fdr_bh')),
@@ -6578,7 +6579,7 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
         fractions, well_outcomes, _metadata = prepare_long_guide_data(
             data, outcomes,
             block_column=str(settings.get('guide_permutation_block', 'plateID')),
-            nuisance_columns=list(settings.get('guide_nuisance_columns') or []))
+            nuisance_columns=nuisance)
         for response in outcomes:
             family = results.loc[
                 (results['outcome'] == response)
@@ -6628,8 +6629,7 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
                 min_wells=thresholds,
                 block_column=str(settings.get('guide_permutation_block',
                                               'plateID')),
-                nuisance_columns=list(settings.get('guide_nuisance_columns')
-                                      or []),
+                nuisance_columns=nuisance,
                 n_permutations=int(settings.get('guide_permutations', 200000)),
                 random_state=int(settings.get('guide_permutation_seed', 0)),
                 multiple_testing=str(settings.get('multiple_testing_method',
@@ -6654,6 +6654,20 @@ def _run_guide_permutation_analysis(data, outcome, destination, settings):
                 controls=settings.get('nontargeting_control_grnas'))
             gene_primary = gene_results.loc[
                 gene_results['minimum_wells_threshold'] == primary].copy()
+            if wanted_level == 'gene':
+                gene_cut, gene_rule = coefficient_threshold(
+                    gene_primary.loc[gene_primary['condition'].isin(
+                        ('nc', 'control')), 'coefficient'],
+                    method=settings.get('threshold_method', 'std'),
+                    multiplier=settings.get('threshold_multiplier', 3.0),
+                    centre=None)
+                print(f"Effect-size cut (gene): {gene_rule}")
+                called = gene_primary['significant'].astype(bool)
+                if gene_cut is not None:
+                    called &= (gene_primary['coefficient'].abs()
+                               >= float(gene_cut))
+                significant = gene_primary.loc[called].copy()
+                effect_threshold, effect_rule = gene_cut, gene_rule
             print(f"Gene pass: {len(gene_primary)} genes tested as sets in "
                   f"the primary >={primary}-well family, corrected as their "
                   f"OWN BH family beside the {len(primary_table)} guides.")
@@ -7043,7 +7057,8 @@ def _call_level_hits(coef_df, level, settings, regression_type,
               + (", NOT corrected for multiple testing."
                  if cut_kind == 'raw' else "."))
 
-    significant = coef_df.loc[coef_df[cut_column] < cut_alpha].copy()
+    significant = coef_df.loc[
+        tested & (coef_df[cut_column] < cut_alpha)].copy()
     coef_df['effect_size_threshold'] = (
         np.nan if not reg_threshold else abs(float(reg_threshold)))
     coef_df['effect_size_rule'] = effect_rule

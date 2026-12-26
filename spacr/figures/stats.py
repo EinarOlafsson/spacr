@@ -184,7 +184,8 @@ class Comparison:
         if np.isfinite(self.effect_size):
             text += f"; {self.effect_name} = {self.effect_size:.3g}"
         if self.ci is not None:
-            text += f" [{self.ci[0]:.3g}, {self.ci[1]:.3g}]"
+            text += (f"; difference in means 95% CI "
+                     f"[{self.ci[0]:.3g}, {self.ci[1]:.3g}]")
         return text + f". {CONVENTION}."
 
 
@@ -197,6 +198,18 @@ def _clean(values) -> np.ndarray:
     """
     array = np.asarray(values, dtype="float64")
     return array[np.isfinite(array)]
+
+
+def _clean_pairs(groups) -> Optional[list]:
+    """The groups without the positions where any of them is missing.
+
+    ``None`` when the groups differ in length, so positions name no pair.
+    """
+    arrays = [np.asarray(values, dtype="float64") for values in groups]
+    if len({array.size for array in arrays}) != 1:
+        return None
+    whole = np.isfinite(np.vstack(arrays)).all(axis=0)
+    return [array[whole] for array in arrays]
 
 
 def check_normality(groups: Sequence[np.ndarray]) -> Assumption:
@@ -345,7 +358,11 @@ def compare(groups: Mapping[str, Sequence], *, unit: str = "observation",
     if len(labels) < 2:
         raise ValueError(
             f"a comparison needs at least two groups, got {len(labels)}")
-    arrays = [_clean(groups[label]) for label in labels]
+    matched = _clean_pairs(groups.values()) if paired else None
+    if paired and len(labels) == 2 and matched is None:
+        raise ValueError("a paired test needs the same number of values in "
+                         "both groups, in the same order")
+    arrays = matched or [_clean(groups[label]) for label in labels]
     too_small = [label for label, values in zip(labels, arrays)
                  if values.size < MIN_N_FOR_TEST]
     if too_small:
@@ -381,7 +398,8 @@ def compare(groups: Mapping[str, Sequence], *, unit: str = "observation",
 
     if len(arrays) == 2:
         effect, effect_name = _hedges_g(arrays[0], arrays[1])
-        ci = _difference_ci(arrays[0], arrays[1], equal=equal)
+        ci = _difference_ci(arrays[0], arrays[1], equal=equal, paired=chosen
+                            in ("paired t", "Wilcoxon signed-rank"))
     elif chosen == "Kruskal-Wallis":
         effect, effect_name = _epsilon_squared(arrays, statistic)
         ci = None
@@ -456,21 +474,23 @@ def _welch_anova(arrays: Sequence[np.ndarray]) -> tuple:
 
 
 def _difference_ci(a: np.ndarray, b: np.ndarray, *, equal: bool,
-                   level: float = 0.95):
-    """95% interval for the difference in means."""
+                   level: float = 0.95, paired: bool = False):
+    """95% interval for the difference in means, of the pairs when paired."""
     from scipy import stats
 
     na, nb = a.size, b.size
     diff = float(np.mean(a) - np.mean(b))
     va, vb = np.var(a, ddof=1), np.var(b, ddof=1)
-    if equal:
+    if paired:
+        se = np.std(a - b, ddof=1) / np.sqrt(na)
+    elif equal:
         pooled = ((na - 1) * va + (nb - 1) * vb) / (na + nb - 2)
         se = np.sqrt(pooled * (1 / na + 1 / nb))
     else:
         se = np.sqrt(va / na + vb / nb)
     if not np.isfinite(se) or se == 0:
         return None
-    df = (na + nb - 2) if equal else (
+    df = na - 1 if paired else (na + nb - 2) if equal else (
         (va / na + vb / nb) ** 2
         / ((va / na) ** 2 / (na - 1) + (vb / nb) ** 2 / (nb - 1)))
     margin = float(stats.t.ppf(0.5 + level / 2, df) * se)
@@ -632,7 +652,7 @@ def _group_statistics(frame, x, y, *, order, force, paired, pair,
     import pandas as pd
     from scipy import stats
 
-    data = frame.copy()
+    data = frame.dropna(subset=[x]).copy()
     data[x] = data[x].astype(str)
     labels = [str(v) for v in (order or pd.unique(data[x].dropna()))]
     labels = [label for label in labels if (data[x] == label).any()]
@@ -644,8 +664,10 @@ def _group_statistics(frame, x, y, *, order, force, paired, pair,
         wide = wide.dropna()
         arrays = [wide[label].to_numpy(dtype=float) for label in labels]
     else:
-        arrays = [_clean(data.loc[data[x] == label, y]) for label in labels]
-        if paired and len({a.size for a in arrays}) != 1:
+        arrays = [data.loc[data[x] == label, y] for label in labels]
+        matched = _clean_pairs(arrays) if paired and arrays else None
+        arrays = matched or [_clean(values) for values in arrays]
+        if paired and matched is None:
             paired = False
             note = ("paired was asked for, but the groups differ in size and "
                     "no pairing column was given, so the groups are treated "
@@ -925,7 +947,8 @@ def _contingency_statistics(frame, x, y, *, force, correction,
         table = frame.pivot_table(index=x, columns=y, values=count,
                                   aggfunc="sum", fill_value=0)
     else:
-        table = pd.crosstab(frame[x].astype(str), frame[y].astype(str))
+        known = frame.dropna(subset=[x, y])
+        table = pd.crosstab(known[x].astype(str), known[y].astype(str))
     if table.shape[0] < 2 or table.shape[1] < 2:
         return [_row("contingency", "none", groups=f"{x} x {y}",
                      reason="the table needs at least two rows and two "

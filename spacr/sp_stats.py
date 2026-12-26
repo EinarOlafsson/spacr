@@ -330,7 +330,8 @@ def perform_posthoc_tests(df, grouping_column, data_column, is_normal):
         p_adjust_method = choose_p_adjust_method(num_groups, num_data_points)
 
         if is_normal:
-            tukey_result = pairwise_tukeyhsd(df[data_column], df[grouping_column], alpha=0.05)
+            measured = df[np.isfinite(df[data_column].astype(float))]
+            tukey_result = pairwise_tukeyhsd(measured[data_column], measured[grouping_column], alpha=0.05)
             for comparison, p_value in zip(tukey_result._results_table.data[1:], tukey_result.pvalues):
                 posthoc_results.append({
                     'Comparison': f"{comparison[0]} vs {comparison[1]}",

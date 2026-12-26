@@ -587,7 +587,7 @@ class FigureSettingsDialog(QDialog):
                 test=test.currentData(), alpha=float(alpha.value()),
                 correction=correction.currentData() or "fdr_bh",
                 unit=unit.text().strip() or "observation")
-            lines = []
+            lines, results = [], []
             labels = list(groups)
             for index, left in enumerate(labels):
                 for right in labels[index + 1:]:
@@ -599,7 +599,13 @@ class FigureSettingsDialog(QDialog):
                     except ValueError as refusal:
                         lines.append(f"{left} vs {right}: {refusal}")
                         continue
-                    lines.append(f"{left} vs {right} — {result.sentence()}")
+                    results.append(result)
+                    lines.append((f"{left} vs {right}", result))
+            chosen = self._stats_state["correction"]
+            stats_module.table(
+                results, correction=chosen if chosen != "none" else "")
+            lines = [line if isinstance(line, str) else
+                     f"{line[0]} — {line[1].sentence()}" for line in lines]
             verdict.setText("\n".join(lines) or "nothing to compare")
 
         for control in (test, correction):

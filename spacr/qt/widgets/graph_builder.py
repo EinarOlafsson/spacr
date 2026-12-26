@@ -1171,7 +1171,7 @@ class GraphCanvas(LinkedView, QWidget):
         """
         levels = list(self._scales.colour_levels or ())
         index = {level: i for i, level in enumerate(levels)}
-        text = values.astype(str)
+        text = values.astype(str).mask(values.isna(), MISSING_LEVEL)
         colours = np.array(
             [self._series_colour(index.get(v, len(levels))) for v in text],
             dtype=object)
@@ -1436,13 +1436,18 @@ class GraphCanvas(LinkedView, QWidget):
         if spec.colour and scales.colour_levels:
             colours, levels = self._level_colours(rows[spec.colour])
             bottom = None
-            for i, level in enumerate(levels):
-                pick = finite & (colours == self._series_colour(i))
+            named = levels[:len(categorical_colours())]
+            if (finite & (colours == OTHER_COLOUR)).any():
+                named = named + [OTHER_LABEL]
+            for i, level in enumerate(named):
+                colour = (self._series_colour(i) if i < len(levels)
+                          else OTHER_COLOUR)
+                pick = finite & (colours == colour)
                 counts, ex = np.histogram(values[pick], bins=edges)
                 centres = (ex[:-1] + ex[1:]) / 2.0
                 width = np.diff(ex) * 0.92
                 ax.bar(centres, counts, width=width, bottom=bottom,
-                       color=self._series_colour(i), linewidth=0.0,
+                       color=colour, linewidth=0.0,
                        label=level)
                 bottom = counts if bottom is None else bottom + counts
         else:
