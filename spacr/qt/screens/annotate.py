@@ -1219,7 +1219,8 @@ class _SimilarityWorker(QThread):
             try:
                 fields = {row[1] for row in db.execute(f'PRAGMA table_info({table})').fetchall()}
                 value = column if self._annotation_column in fields else 'NULL'
-                labels = dict(db.execute(f'SELECT png_path, {value} FROM {table}').fetchall())
+                identity = _annotation_identity(self._png_table)
+                labels = dict(db.execute(f'SELECT {identity}, {value} FROM {table}').fetchall())
             finally:
                 db.close()
             if os.path.abspath(path) == os.path.abspath(self._db_path):
@@ -1485,8 +1486,8 @@ class _SuggestWorker(QThread):
             features = round_kwargs.get("features")
             with _connect_read_only(self._db_path) as db:
                 crops = _read_query(
-                    db, f'SELECT png_path, "{self._column}" FROM '
-                    f'"{self._png_table}"', report=None)
+                    db, f'SELECT {_annotation_identity(self._png_table)} AS png_path, '
+                    f'"{self._column}" FROM "{self._png_table}"', report=None)
             x, labels, names = _suggest_training_set(
                 self._column, crops, features, rejections=rejections,
                 image_type=round_kwargs.get("image_type"))

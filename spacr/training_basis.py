@@ -242,6 +242,58 @@ def labeled_crop_rows(database: str, object_type: str = "cell"):
     return frame.loc[frame["object_type"].astype(str) == str(object_type)].copy()
 
 
+def _crops_with_identity(database: str, object_type: str = "cell"):
+    """:func:`labeled_crop_rows` with the well keys, and the genotype of an OPS cell.
+
+    The crop index names a crop by ``plate``, ``well`` and ``field``; the
+    class rules name wells by ``plateID``, ``rowID``, ``columnID`` and
+    ``fieldID``, which are added where the index lacks them. In an OPS
+    project every crop also gets the ``gene`` and ``sgRNA`` of its cell, joined
+    on the text key ``prcfo``, so a gene or a guide can be a class. The cells
+    without a genotype and the cells without a crop are counted.
+
+    :param database: as for :func:`labeled_crop_rows`.
+    :param object_type: the crop class whose rows are returned.
+    :returns: a DataFrame, or None when the project has no ``ssCell_Crops``.
+    """
+    from . import schema, store
+    from .measurement_store import (_is_ops_project, _report_genotypes,
+                                    store_folder)
+
+    frame = labeled_crop_rows(database, object_type)
+    if frame is None:
+        return None
+    if {"plate", "well", "field"} <= set(frame.columns):
+        wells = {}
+        for well in frame["well"].astype(str).unique():
+            try:
+                wells[well] = schema.parse_well(well, strict=True)
+            except ValueError:
+                wells[well] = (None, None)
+        named = frame["well"].astype(str).map(wells)
+        added = {"plateID": frame["plate"].astype(str), "rowID": named.str[0],
+                 "columnID": named.str[1],
+                 "fieldID": [None if value != value or value is None
+                             else schema.field_id(int(value)) for value in frame["field"]]}
+        for name, values in added.items():
+            if name not in frame.columns:
+                frame[name] = values
+    if not _is_ops_project(database) or "prcfo" not in frame.columns:
+        return frame
+    with store.open(store_folder(str(database)), verify="none") as opened:
+        cells = opened.sql('SELECT prcfo, gene, "sgRNA" FROM cell')
+    without = len(cells) - int(cells["prcfo"].isin(set(frame["prcfo"])).sum())
+    if without:
+        print(f"OPS project: {without} of {len(cells)} cells have no crop and "
+              f"take no part in an analysis of the images.")
+    index = frame.index
+    frame = frame.drop(columns=[c for c in ("gene", "sgRNA") if c in frame.columns]
+                       ).merge(cells, on="prcfo", how="left", validate="many_to_one")
+    frame.index = index
+    _report_genotypes(frame, "crops")
+    return frame
+
+
 def crop_annotations(database: str, column: str, object_type: str = "cell"):
     """The annotation labels of one project's OME-Zarr crop index, keyed by ``prcfo``.
 

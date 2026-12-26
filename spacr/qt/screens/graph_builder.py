@@ -170,7 +170,8 @@ def _store_frame(path: str, table: str, limit: Optional[int] = None) -> pd.DataF
     type (a column declared without a type, or holding mixed values, reads
     exactly as it always has); any other project is read through
     :meth:`spacr.store.Store.sql` on a twin of the shared store, so this is
-    safe on a worker thread.
+    safe on a worker thread. An OPS object table gets ``plateID``, ``prc``,
+    ``prcf`` and ``cell_id`` as well, which Measure's tables carry.
 
     :param path: anything :func:`spacr.store.locate` accepts.
     :param table: the table to read.
@@ -179,6 +180,7 @@ def _store_frame(path: str, table: str, limit: Optional[int] = None) -> pd.DataF
     :raises FileNotFoundError: when nothing at ``path`` opens.
     """
     from ... import store, tabular
+    from ...measurement_store import _ops_shape
     opened = store.shared(path)
     query = 'SELECT * FROM "' + str(table).replace('"', '""') + '"'
     if limit is not None:
@@ -189,7 +191,7 @@ def _store_frame(path: str, table: str, limit: Optional[int] = None) -> pd.DataF
                                        report=None)
     twin = store.fork(opened)
     try:
-        return twin.sql(query)
+        return _ops_shape(twin.sql(query), keep_store_keys=True)
     finally:
         twin.close()
 

@@ -5554,6 +5554,63 @@ def _watch_folder_and_analyse(settings, analyse=None):
 UMAP_SOURCE_COLUMN = "source_database"
 
 
+def _umap_rows_to_read(db_paths, settings):
+    """The cells of OPS projects an embedding of ``row_limit`` cells needs.
+
+    ``row_limit`` is a random choice among the cells the exclusions leave. An
+    OPS project can hold ten million cells, so the choice is made on the key
+    columns and only the chosen cells are read.
+
+    :param db_paths: the measurement databases of the run.
+    :param settings: the embedding settings.
+    :returns: ``{database: SQL condition}``; empty when every row is read,
+        which is so for every other project.
+    """
+    from . import store
+    from .measurement_store import _is_ops_project, project_of
+    from .row_exclusions import exclude_matching_rows, normalize_row_exclusions
+    from .utils import map_condition
+
+    if settings.get('row_limit') is None or not all(
+            _is_ops_project(path) for path in db_paths):
+        return {}
+    named = list(normalize_row_exclusions(settings.get('exclude_rows')) or {})
+    keys = []
+    for number, path in enumerate(db_paths):
+        with store.open(project_of(path), verify='none') as opened:
+            held = set(opened.columns('cell')['name'])
+            stored = [{'plateID': 'plate'}.get(name, name) for name in named]
+            if not set(stored) <= held:
+                return {}
+            wanted = dict.fromkeys(['object_key', 'plate', 'columnID', *stored])
+            listed = ', '.join('"' + name.replace('"', '""') + '"' for name in wanted)
+            keys.append(opened.sql(f'SELECT {listed} FROM cell').assign(_source=number))
+    frame = pd.concat(keys, ignore_index=True)
+    frame['plateID'] = frame['plate']
+    frame, _notes = exclude_matching_rows(frame, settings.get('exclude_rows'))
+    left_out = settings.get('exclude_conditions')
+    if left_out:
+        left_out = [left_out] if isinstance(left_out, str) else list(left_out)
+        condition = frame['columnID'].map({
+            value: map_condition(value, neg=settings['neg'], pos=settings['pos'],
+                                 mix=settings['mix'])
+            for value in frame['columnID'].unique()})
+        frame = frame[~condition.isin(left_out)]
+    if len(frame) <= int(settings['row_limit']):
+        return {}
+    frame = frame.sample(n=int(settings['row_limit']), random_state=42)
+    rows = {}
+    for number, path in enumerate(db_paths):
+        mine = frame[frame['_source'] == number]
+        parts = []
+        for plate, cells in mine.groupby(mine['plate'].astype(str)):
+            text = plate.replace("'", "''")
+            listed = ', '.join(str(int(key)) for key in cells['object_key'])
+            parts.append(f"(CAST(plate AS VARCHAR) = '{text}' AND object_key IN ({listed}))")
+        rows[path] = ' OR '.join(parts) or 'false'
+    return rows
+
+
 def _umap_source_label(src):
     """A short, readable name for one source root.
 
@@ -5778,6 +5835,7 @@ def generate_image_umap(settings=None, return_fig=False):
             pass
     from .io import open_crop_source, crop_refs_for_rows, CROP_REF_COLUMN
     crop_object = 'cell'
+    chosen_rows = _umap_rows_to_read(db_paths, settings)
 
     for i,db_path in enumerate(db_paths):
         source = open_crop_source(settings, settings['src'][i],
@@ -5787,7 +5845,8 @@ def generate_image_umap(settings=None, return_fig=False):
         _validate_umap_source_db(db_path, tables,
                                  require_png_list=not on_demand)
         df = _read_and_join_tables(db_path, table_names=tables,
-                                   require_crops=False)
+                                   require_crops=False,
+                                   where=chosen_rows.get(db_path))
         df['_spacr_umap_db_path'] = db_path
         df[UMAP_SOURCE_COLUMN] = _umap_source_label(settings['src'][i])
         df['_spacr_umap_db_png_path'] = (
@@ -5932,6 +5991,8 @@ def generate_image_umap(settings=None, return_fig=False):
             "Embedding, cluster labels, and source rows lost alignment: "
             f"{point_count} points but {len(cluster_labels)} labels.")
 
+    if settings['color_by'] in ('gene', 'sgRNA') and all_df[settings['color_by']].isna().any():
+        all_df[settings['color_by']] = all_df[settings['color_by']].fillna('no genotype')
     plot_labels = (
         all_df[settings['color_by']].reset_index(drop=True)
         if settings['color_by'] else cluster_labels
@@ -6113,8 +6174,10 @@ def reducer_hyperparameter_search(settings=None, reduction_params=None, dbscan_p
     
     tables = settings['tables']
     all_df = pd.DataFrame()
+    chosen_rows = _umap_rows_to_read(db_paths, settings)
     for db_path in db_paths:
-        df = _read_and_join_tables(db_path, table_names=tables)
+        df = _read_and_join_tables(db_path, table_names=tables,
+                                   where=chosen_rows.get(db_path))
         all_df = pd.concat([all_df, df], axis=0)
 
     from .row_exclusions import exclude_matching_rows
@@ -6283,6 +6346,8 @@ def generate_screen_graphs(settings):
     else:
         srcs = settings['src']
 
+    from .measurement_store import _require_parasites
+    _require_parasites(srcs, 'Recruitment')
     all_df = pd.DataFrame()
     figs = []
     results = []

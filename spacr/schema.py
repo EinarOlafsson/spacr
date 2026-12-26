@@ -2125,6 +2125,15 @@ def _is_identifier_role(text: str) -> bool:
     return any(text == f'{obj}_{obj}' for obj in OBJECT_TYPES)
 
 
+#: The columns the OPS engine writes on every cell beside its measurements:
+#: the genotype, the mitotic call and how the cell came to be owned. Several
+#: are numbers, and none is a feature.
+_OPS_FACT_COLUMNS = frozenset({
+    'gene', 'sgRNA', 'genotype_rule', 'call_source', 'mitotic', 'owned',
+    'owner_status', 'rescue_source_field', 'rescue_source_label',
+    'rescue_clipped_fraction', 'flatfield_replaced', 'flatfield_map'})
+
+
 def is_provenance_column(name: Any) -> bool:
     """Return whether ``name`` is identity, annotation, or run provenance.
 
@@ -2135,6 +2144,8 @@ def is_provenance_column(name: Any) -> bool:
 
     text = str(name)
     if text.startswith('original_') or canonical_column_name(text) in META_COLUMNS:
+        return True
+    if text in _OPS_FACT_COLUMNS:
         return True
     if any(
             text in contract.identifier_columns

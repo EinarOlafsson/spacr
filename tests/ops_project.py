@@ -1,6 +1,6 @@
 """A small OPS project, written by the OPS engine itself, for the tests of the analysis modules.
 
-Three wells of four fields with four cells each: every field holds two
+Four wells of four fields with four cells each: every field holds two
 non-targeting cells (guides AAAA and CCCC), one GENE1 cell (GGGG) and one
 GENE2 cell (TTTT), GENE1 and GENE2 brighter in GFP. One cell of the last
 field of every well has no sequencing read, so it has no genotype.
@@ -38,7 +38,7 @@ def _tiles(folder, well, number, sites):
                              plane.astype(np.uint16))
 
 
-def write_ops_project(root, monkeypatch, wells=("A1", "A2", "B1"), sites=SITES, **settings):
+def write_ops_project(root, monkeypatch, wells=("A1", "A2", "B1", "B2"), sites=SITES, **settings):
     """Run the phenotype phases of the OPS engine over synthetic wells.
 
     :param root: an empty folder.

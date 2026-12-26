@@ -2689,6 +2689,8 @@ def analyze_recruitment(settings):
     sns.color_palette("mako", as_cmap=True)
     print(f"channel:{settings['channel_of_interest']} = {settings['target']}")
     
+    from .measurement_store import _require_parasites
+    _require_parasites(settings['src'], 'Recruitment')
     df, _ = _read_and_merge_data(locs=[os.path.join(settings['src'], 'measurements', 'measurements.db')], 
                                  tables=['cell', 'nucleus', 'pathogen','cytoplasm'], 
                                  verbose=True, 
@@ -4589,6 +4591,8 @@ def analyze_endodyogeny(settings):
         settings['src'] = [settings['src']]
 
     locs = [os.path.join(s, 'measurements', 'measurements.db') for s in settings['src']]
+    from .measurement_store import _require_parasites
+    _require_parasites(settings['src'], 'Replication')
 
     if 'png_list' not in settings['tables']:
         settings['tables'] = settings['tables'] + ['png_list']
@@ -5665,6 +5669,8 @@ def analyze_replication(settings):
     if not isinstance(settings['src'], list):
         settings['src'] = [settings['src']]
 
+    from .measurement_store import _require_parasites
+    _require_parasites(settings['src'], 'Replication')
     compartment = settings['compartment']
     parasite_table = settings['parasite_table']
     buckets = _replication_bucket_order(settings['max_parasites_per_vacuole'])
@@ -7184,6 +7190,8 @@ def analyze_invasion(settings):
     if not isinstance(settings['src'], list):
         settings['src'] = [settings['src']]
 
+    from .measurement_store import _require_parasites
+    _require_parasites(settings['src'], 'Invasion')
     compartment = settings['compartment']
     parasite_table = settings['parasite_table']
     group_column = settings['group_column']
@@ -7539,6 +7547,8 @@ def analyze_class_proportion(settings):
         for col in df.columns:
             print(col)
     
+    if settings['group_column'] in ('gene', 'sgRNA') and settings['group_column'] in df.columns:
+        df[settings['group_column']] = df[settings['group_column']].fillna('no genotype')
     _missing = int(df[settings['class_column']].isna().sum())
     if _missing:
         print(f"{_missing} of {len(df)} objects have no value in "

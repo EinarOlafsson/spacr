@@ -1072,6 +1072,254 @@ def discard_spool(db_path: Any) -> None:
         pass
 
 
+#: The columns that name a cell in an OPS object table (``ph_tables``), which
+#: has no ``plateID``: its plate is the store's ``plate`` partition.
+_OPS_KEYS = frozenset({'prcfo', 'rowID', 'columnID', 'fieldID', 'object_label',
+                       'gene', 'sgRNA', 'owned'})
+
+#: The object tables of an OPS project, one row per cell in each.
+_OPS_TABLES = ('cell', 'nucleus', 'cytoplasm')
+
+
+def _is_ops_table(columns: Iterable[Any]) -> bool:
+    """Whether the columns are those of an object table the OPS engine wrote."""
+    held = {str(c) for c in columns}
+    return _OPS_KEYS <= held and 'plateID' not in held
+
+
+def _is_ops_project(db_path: Any) -> bool:
+    """Whether a project's ``cell`` table was written by the OPS engine.
+
+    Reads column names only.
+
+    :param db_path: as for :func:`project_of`; anything that is not a store
+        project gives False.
+    """
+    from . import store
+
+    try:
+        if _file(db_path) is not None or not store_native(db_path):
+            return False
+        with store.open(project_of(db_path), verify='none') as opened:
+            return ('cell' in opened.tables() and _is_ops_table(
+                opened.columns('cell')['name']))
+    except (TypeError, store.StoreError):
+        return False
+
+
+def _require_parasites(sources: Any, analysis: str) -> None:
+    """Refuse an analysis of parasites on an OPS project without a pathogen table.
+
+    :param sources: one project or database, or a list of them.
+    :param analysis: the name of the analysis, as the user sees it.
+    :raises ValueError: naming the project and what to use instead.
+    """
+    from .qt.i18n import tr
+
+    if isinstance(sources, (str, os.PathLike)):
+        sources = [sources]
+    for source in sources or ():
+        path = os.fspath(source)
+        if not path.endswith('.db'):
+            path = os.path.join(path, 'measurements', LEGACY_NAME)
+        if _is_ops_project(path) and 'pathogen' not in tables(path):
+            raise ValueError(tr(
+                '{analysis} measures parasites, and {source} is an OPS project '
+                'without a pathogen table. To compare genes or guides, use '
+                'Classify, Image UMAP or the OPS profiles.',
+                analysis=analysis, source=source))
+
+
+def _ops_shape(frame, *, keep_store_keys: bool = False):
+    """An OPS object table with the identity columns every analysis joins on.
+
+    The OPS engine keys a cell by ``plate``, ``well``, ``field`` and the
+    integer ``object_key``; Measure's tables carry ``plateID``, ``prc``,
+    ``prcf`` and, on the nucleus table, the ``cell_id`` of the parent cell.
+    An OPS nucleus or cytoplasm row describes one cell and carries that
+    cell's label, so ``cell_id`` is ``object_label``. The integer keys are
+    left out, not converted: a later mean or join would turn them into
+    floats. An empty ``timeID`` goes too, as in a run without time points.
+
+    :param frame: a table read from the store; one that is not an OPS table
+        is returned unchanged.
+    :param keep_store_keys: keep the store's own key columns beside the added
+        ones, for a screen that shows the table.
+    """
+    if not _is_ops_table(frame.columns):
+        return frame
+    import pandas as pd
+
+    child = 'parent_cell_key' in frame.columns
+    drop = [c for c in ('plate', 'well', 'field', 'object_key', 'cell_key',
+                        'parent_cell_key') if c in frame.columns]
+    if 'timeID' in frame.columns and frame['timeID'].isna().all():
+        drop.append('timeID')
+    codes, fields = pd.MultiIndex.from_frame(
+        frame[[c for c in ('plate', 'rowID', 'columnID', 'fieldID')
+               if c in frame.columns]]).factorize()
+    first = pd.Series(codes).drop_duplicates().index
+    names = [str(v).rsplit('_o', 1)[0] for v in frame['prcfo'].iloc[first]]
+    wells = [name.rsplit('_', 1)[0] for name in names]
+    plates = (frame['plate'].astype(str).iloc[first].tolist()
+              if 'plate' in frame.columns
+              else [well.rsplit('_', 2)[0] for well in wells])
+    out = frame.copy(deep=False) if keep_store_keys else frame.drop(columns=drop)
+    for position, (name, values) in enumerate((
+            ('plateID', plates), ('prc', wells), ('prcf', names)), start=1):
+        out.insert(position, name, pd.Series(values, dtype=object).take(
+            codes).to_numpy())
+    if child:
+        out.insert(out.columns.get_loc('object_label') + 1, 'cell_id',
+                   out['object_label'].astype('int64'))
+    return out
+
+
+def _ops_select(columns: Sequence[str], timed: bool) -> str:
+    """The SQL column list that gives an OPS object table :func:`_ops_shape`.
+
+    :param columns: the stored column names.
+    :param timed: whether the table's ``timeID`` holds a value.
+    """
+    hidden = {'plate', 'well', 'field', 'object_key', 'cell_key',
+              'parent_cell_key', 'crop_store', 'crop_index', 'prcfo'}
+    if not timed:
+        hidden.add('timeID')
+    field = "regexp_replace(prcfo, '_o[0-9]+$', '')"
+    listed = ['prcfo', 'CAST(plate AS VARCHAR) AS "plateID"',
+              f"regexp_replace({field}, '_[^_]*$', '') AS prc",
+              f'{field} AS prcf']
+    for name in columns:
+        if name in hidden:
+            continue
+        listed.append('"' + name.replace('"', '""') + '"')
+        if name == 'object_label' and 'parent_cell_key' in columns:
+            listed.append('CAST(object_label AS BIGINT) AS cell_id')
+    return 'SELECT ' + ', '.join(listed)
+
+
+def _once_per_cell(frames: Mapping[str, Any]) -> Dict[str, Any]:
+    """OPS tables that are joined to ``cell``, without the columns that repeat it.
+
+    Every OPS object table carries the guide, the gene and the other facts of
+    its cell. The cell table's copy is kept.
+
+    :param frames: ``{table: frame}`` as :func:`read` gives them.
+    :returns: the same mapping, with new frames for the OPS child tables.
+    """
+    from .schema import _OPS_FACT_COLUMNS
+
+    cell = frames.get('cell')
+    if cell is None or not {'gene', 'sgRNA', 'owned'} <= set(cell.columns):
+        return dict(frames)
+    repeated = _OPS_FACT_COLUMNS | {'object_id'}
+    return {name: frame if name == 'cell' or name not in _OPS_TABLES
+            else frame.drop(columns=[c for c in frame.columns if c in repeated])
+            for name, frame in frames.items()}
+
+
+def _held_tables(db_path: Any, names: Sequence[str]) -> List[str]:
+    """The requested tables an OPS project can give, naming the others.
+
+    An OPS run measures cell, nucleus and cytoplasm. The analyses ask for
+    ``pathogen`` by default, which is an error in a project that should have
+    one; here it is reported and left out.
+
+    :param db_path: the project.
+    :param names: the requested tables.
+    :returns: ``names`` unchanged for any other project.
+    """
+    names = list(names)
+    missing = [n for n in names if n not in _OPS_TABLES + ('png_list',)]
+    if not missing or not _is_ops_project(db_path):
+        return names
+    held = set(tables(db_path))
+    missing = [n for n in missing if n not in held]
+    kept = [n for n in names if n not in missing]
+    if missing and any(n in _OPS_TABLES for n in kept):
+        print(f"OPS project: it has no {', '.join(missing)} table; the "
+              f"analysis uses {', '.join(kept)}.")
+        return kept
+    return names
+
+
+def _rows_that_fit(db_path: Any, names: Sequence[str], columns=None) -> Optional[int]:
+    """How many cells of an OPS project fit in the free memory, or None when all do.
+
+    A screen of ten million cells and three thousand features is hundreds of
+    gigabytes. The estimate takes half of the free memory and eight bytes a
+    value, four times over: the tables, their join, the scaled matrix and the
+    copy of the model.
+
+    :param db_path: the project.
+    :param names: the object tables to be read.
+    :param columns: as for :func:`read`, with the table first.
+    """
+    from . import store
+    from .resource_log import _ram_guard_enabled, _ram_snapshot
+
+    memory = _ram_snapshot() if _ram_guard_enabled() else None
+    if memory is None:
+        return None
+    with store.open(project_of(db_path), verify='none') as opened:
+        width = 0
+        for name in names:
+            if name in opened.tables():
+                stored = list(opened.columns(name)['name'])
+                width += len(stored if columns is None else columns(name, stored))
+        rows = opened.count('cell')
+    fits = int(memory[0] * 0.5 / (max(width, 1) * 8 * 4))
+    return None if rows <= fits else max(fits, 1)
+
+
+def _sampled_rows(db_path: Any, limit: int, first: str = 'false') -> str:
+    """The SQL condition that keeps about ``limit`` cells of an OPS project.
+
+    The choice depends on the cell's ``prcfo`` alone, so every object table
+    of the project keeps the same cells and a second run keeps them again.
+
+    :param db_path: the project.
+    :param limit: the number of cells.
+    :param first: a condition on the cell table's key columns; the cells that
+        meet it are taken before the others.
+    """
+    from . import store
+
+    with store.open(project_of(db_path), verify='none') as opened:
+        total = opened.count('cell')
+        wanted = opened.count('cell', first)
+    share = min(1.0, limit / wanted) if wanted else 0.0
+    rest = max(limit - wanted, 0) / max(total - wanted, 1)
+    parts = 1_000_000
+    print(f"OPS project: {total} cells do not fit in the free memory. "
+          f"{int(round(wanted * share))} of the {wanted} cells the analysis "
+          f"needs and a random {int(round((total - wanted) * rest))} of the "
+          f"others are read; the cells left out get no result.")
+    named = f'coalesce(({first}), false)'
+    return (f'(({named} AND hash(prcfo) % {parts} < {int(share * parts)}) OR '
+            f'(NOT {named} AND hash(prcfo) % {parts} < {int(rest * parts)}))')
+
+
+def _report_genotypes(frame, what: str = 'cells') -> int:
+    """Print how many cells of an OPS project have no gene or guide.
+
+    :param frame: rows with a ``gene`` and a ``sgRNA`` column; any other
+        frame is ignored.
+    :param what: what a row shows.
+    :returns: the number of rows without a genotype.
+    """
+    if not {'gene', 'sgRNA'} <= set(frame.columns) or not len(frame):
+        return 0
+    def named(column):
+        return frame[column].notna() & frame[column].astype(str).str.strip().ne('')
+    without = int((~(named('gene') & named('sgRNA'))).sum())
+    if without:
+        print(f"OPS project: {without} of {len(frame)} {what} have no genotype "
+              f"(no gene or guide was called). They are kept, but belong to no "
+              f"gene or guide class.")
+    return without
+
+
 def read(db_path: Any, table: str, *, where=None, features=None,
          columns=None):
     """One project table as a DataFrame, through the store's reader.
@@ -1127,6 +1375,7 @@ def legacy_shape(frame, table=None):
 
     if table in POINTER_TABLES:
         return frame
+    frame = _ops_shape(frame)
     drop = [c for c in ('object_key',) if c in frame.columns]
     drop += _partition_only(frame)
     for column in ('crop_store', 'crop_index'):
@@ -1388,6 +1637,12 @@ class _Session:
             source = labeled.get(name, source)
             columns = [r[0] for r in self.db.execute(
                 f'DESCRIBE SELECT * FROM {source}').fetchall()]
+            if name not in self.editable and _is_ops_table(columns):
+                timed = 'timeID' in columns and self.db.execute(
+                    f'SELECT count("timeID") FROM {source}').fetchone()[0] > 0
+                self.db.execute(f'CREATE VIEW {quoted} AS '
+                                f'{_ops_select(columns, timed)} FROM {source}')
+                continue
             hidden = ['object_key']
             if name not in self.editable and 'plate' in columns:
                 sample = self.db.execute(

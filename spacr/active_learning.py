@@ -87,6 +87,7 @@ lazily and is the only entry point that needs it.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from collections import OrderedDict
 from typing import (Any, Callable, Dict, Iterable, List, Mapping, Optional,
@@ -1828,6 +1829,9 @@ def _write_target(db_path: str) -> str:
     if not db_path or not str(db_path).strip():
         raise ValueError("No database path given.")
     path = os.path.abspath(os.path.expanduser(str(db_path).strip()))
+    from .measurement_store import store_folder
+
+    path = store_folder(path) or path
     if not (os.path.isfile(path)
             or os.path.isfile(os.path.join(path, store.CATALOG))):
         raise FileNotFoundError(f"No such database: {path}")
@@ -2416,6 +2420,74 @@ def holdout_report(y_true: Any, probs: Any,
     }
 
 
+#: The key of an OPS crop, which is its cell's ``prcfo`` and names no object
+#: class: every OPS crop shows a cell.
+_OPS_CROP_KEY = re.compile(r"_r\d+_c\d+_f\d+_o\d+$")
+
+
+def _held_crop_table(db_path: str, table: str, key: str) -> Tuple[str, str]:
+    """The crop table and key column to read, in a project without ``png_list``.
+
+    A project whose crops are OME-Zarr lists them in ``ssCell_Crops``, keyed
+    by ``object_id``, and has no ``png_list``.
+
+    :param db_path: the measurements database.
+    :param table: the requested crop table.
+    :param key: its key column.
+    """
+    from .measurement_store import store_folder, tables as _stored_tables
+    from .predictions import CROP_TABLE
+
+    if table != PNG_TABLE or store_folder(str(db_path)) is None:
+        return table, key
+    held = _stored_tables(db_path)
+    if PNG_TABLE in held or CROP_TABLE not in held:
+        return table, key
+    return CROP_TABLE, "object_id"
+
+
+def _ops_rows_to_read(db_path: str, tables: Sequence[str],
+                      keep: Optional[Iterable[Any]] = None) -> Optional[str]:
+    """The cells of an OPS project whose features fit in memory, as a SQL condition.
+
+    :param db_path: the measurements database.
+    :param tables: the object tables to be read.
+    :param keep: the ``prcfo`` of cells that must be among them.
+    :returns: None when every cell is read, as for every other project.
+    """
+    from .measurement_store import (_is_ops_project, _rows_that_fit,
+                                    _sampled_rows)
+
+    if not _is_ops_project(db_path):
+        return None
+    limit = _rows_that_fit(db_path, tables)
+    if limit is None:
+        return None
+    listed = ", ".join("'" + str(k).replace("'", "''") + "'" for k in keep or ())
+    return _sampled_rows(db_path, limit,
+                         f"prcfo IN ({listed})" if listed else "false")
+
+
+def _crop_wells(crops: pd.DataFrame) -> pd.DataFrame:
+    """``crops`` with ``plateID``, ``rowID``, ``columnID`` and ``fieldID``.
+
+    A crop index names its crops by ``plate``, ``well`` and ``field``.
+    """
+    if not {"plate", "well", "field"} <= set(crops.columns):
+        return crops
+    wells = {}
+    for well in crops["well"].astype(str).unique():
+        try:
+            wells[well] = schema.parse_well(well, strict=True)
+        except ValueError:
+            return crops.drop(columns=["plate", "well", "field"])
+    named = crops["well"].astype(str).map(wells)
+    return crops.assign(
+        plateID=crops["plate"].astype(str), rowID=named.str[0],
+        columnID=named.str[1], fieldID=crops["field"].astype(str),
+    ).drop(columns=["plate", "well", "field"])
+
+
 def _image_type_mask(paths: Sequence[Any],
                     image_type: Optional[str]) -> np.ndarray:
     """Which of ``paths`` the Annotate screen's image filter keeps.
@@ -2435,6 +2507,7 @@ def _image_type_mask(paths: Sequence[Any],
     :raises ValueError: on an expression the grid could not read either.
     """
     values = ["" if p is None else str(p) for p in paths]
+    values = [f"{v}_cell_png" if _OPS_CROP_KEY.search(v) else v for v in values]
     if not image_type or not str(image_type).strip():
         return np.ones(len(values), dtype=bool)
     from .qt.annotate_engine import parse_image_type
@@ -2719,7 +2792,8 @@ def round_features(db_path: str, table: str = PNG_TABLE,
                    nuclei_limit: Optional[int] = 10,
                    pathogen_limit: Optional[int] = 10, *,
                    channels: Optional[Sequence[str]] = None,
-                   families: Optional[Sequence[str]] = None) -> pd.DataFrame:
+                   families: Optional[Sequence[str]] = None,
+                   keep: Optional[Iterable[Any]] = None) -> pd.DataFrame:
     """The measurement features for every crop, indexed by ``png_path``.
 
     The feature matrix an in-screen retrain fits on. Measurement features
@@ -2750,6 +2824,8 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     :param families: keep only these feature families, as named in
         :data:`spacr.feature_dict.FEATURE_FAMILIES` (``intensity``,
         ``morphology``, ``texture`` and so on); ``None`` keeps every family.
+    :param keep: crop keys that must be in the matrix when an OPS project is
+        too large to be read whole and some of its cells are read.
     :returns: numeric features indexed by ``png_path``.
     :raises ValueError: when none of the object tables can be read, when
         the channel and family selection leaves no feature column, or when
@@ -2758,6 +2834,7 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     """
     from .io import _read_db
 
+    table, key = _held_crop_table(db_path, table, key)
     con = _connect(db_path)
     try:
         columns = _table_columns(con, table, db_path)
@@ -2790,6 +2867,8 @@ def round_features(db_path: str, table: str = PNG_TABLE,
             f"{', '.join(requested)}, so there are no features to fit on. Run "
             f"Measure first, or pass features= explicitly.")
 
+    where = _ops_rows_to_read(db_path, wanted, None if keep is None else crops.loc[
+        crops[key].isin(set(keep)), "prcfo"])
     limits = {"nucleus": nuclei_limit, "pathogen": pathogen_limit}
     parts: List[pd.DataFrame] = []
     required = np.zeros(len(crops), dtype=bool)
@@ -2801,7 +2880,7 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     object_type = keys["object_type"].to_numpy()
     own_key = keys["own_key"].to_numpy()
     parent_key = keys["parent_key"].to_numpy()
-    for name, frame in zip(wanted, _read_db(str(db_path), wanted)):
+    for name, frame in zip(wanted, _read_db(str(db_path), wanted, where=where)):
         features, parents = _object_table_features(frame, name, channels,
                                                    families)
         n_objects += len(features)
@@ -3232,6 +3311,7 @@ def _stored_embeddings(db_path: str, table: str = PNG_TABLE,
     stored = _stored_embedding_frame(db_path)
     if stored is None or stored.empty:
         return None
+    table, key = _held_crop_table(db_path, table, key)
     con = _connect(db_path)
     try:
         if "prcfo" not in _table_columns(con, table, db_path):
@@ -3650,6 +3730,8 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
                 f"labels to retrain on yet.")
         meta = [c for c in ("plateID", "rowID", "columnID", "fieldID")
                 if c in columns]
+        if not meta:
+            meta = [c for c in ("plate", "well", "field") if c in columns]
         select = list(dict.fromkeys([key, annotation_column] + meta))
         rows = con.execute(
             f"SELECT {', '.join(_quote_ident(c) for c in select)} "
@@ -3657,7 +3739,7 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
     finally:
         con.close()
 
-    crops = pd.DataFrame(rows, columns=select)
+    crops = _crop_wells(pd.DataFrame(rows, columns=select))
     n_crops = len(crops)
     if image_type:
         crops = crops[_image_type_mask(crops[key], image_type)]
@@ -3670,7 +3752,9 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
     crops = crops.loc[~crops.index.duplicated(keep="first")]
 
     if features is None:
-        features = round_features(db_path, table=table, key=key)
+        features = round_features(
+            db_path, table=table, key=key,
+            keep=list(crops.index[crops[annotation_column].notna()]))
     features = features.select_dtypes(include=[np.number])
     features = features.loc[~features.index.duplicated(keep="first")]
     shared = crops.index.intersection(features.index)

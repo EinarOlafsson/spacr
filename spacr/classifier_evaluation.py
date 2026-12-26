@@ -52,6 +52,8 @@ _SPLIT_COLUMNS: Dict[str, Tuple[str, ...]] = {
     "field": ("plateID", "rowID", "columnID", "fieldID"),
     "well": ("plateID", "rowID", "columnID"),
     "plate": ("plateID",),
+    "gene": ("gene",),
+    "sgRNA": ("sgRNA",),
 }
 
 
@@ -105,12 +107,14 @@ def normalize_split_level(group_by: Any) -> str:
 
     :param group_by: requested split level: ``cell``, ``field``, ``well`` or
         ``plate`` (exact, lower-case). ``None``, ``False``, ``'none'`` and
-        ``'off'`` map to ``cell``; anything else raises :class:`ValueError`.
+        ``'off'`` map to ``cell``. ``gene`` and ``sgRNA``, columns of an OPS
+        project, keep a gene or a guide on one side; anything else raises
+        :class:`ValueError`.
     """
     if group_by in (None, False, "none", "off"):
         return "cell"
     level = str(group_by)
-    if level not in SPLIT_LEVELS:
+    if level not in _SPLIT_COLUMNS:
         choices = ", ".join(SPLIT_LEVELS)
         raise ValueError(
             f"Unknown group_by/cv_group_by split level {group_by!r}; use one of "
@@ -359,6 +363,44 @@ def _crop_well_keys(paths: Sequence[Any], table: str) -> List[str]:
     return keys
 
 
+def _genotypes_of_crops(paths: Sequence[Any], column: str,
+                        table: str) -> Optional[np.ndarray]:
+    """The gene or guide of every crop of a generated dataset, or None.
+
+    A dataset made from an OPS project records both in ``crop_index.csv``;
+    in a pooled screen they belong to the cell, not to the well.
+
+    :param paths: the dataset's crop names.
+    :param column: ``gene`` or ``sgRNA``.
+    :param table: what the crops are, for error messages.
+    :returns: the values, or None when no index beside the crops has them.
+    :raises ValueError: when a crop has no value.
+    """
+    from .tabular import read_table
+
+    found: Dict[str, Any] = {}
+    for folder in dict.fromkeys(os.path.dirname(str(path)) for path in paths):
+        for root in (folder, os.path.dirname(folder),
+                     os.path.dirname(os.path.dirname(folder))):
+            index = os.path.join(root, "crop_index.csv")
+            if root and os.path.isfile(index):
+                frame = read_table(index, canonicalise=False, report=None)
+                if column in frame.columns:
+                    found.update(zip(frame["crop_name"].astype(str), frame[column]))
+                break
+    if not found:
+        return None
+    values = [found.get(os.path.basename(str(path))) for path in paths]
+    missing = sum(value is None or value != value or not str(value).strip()
+                  for value in values)
+    if missing:
+        raise ValueError(
+            f"{missing} of {len(values)} {table} crops have no {column}, so "
+            f"they cannot be kept together by {column}. Define the classes by "
+            f"gene or guide, which leaves out cells without a genotype.")
+    return np.asarray([str(value) for value in values], dtype=object)
+
+
 def _crop_metadata_values(paths: Sequence[Any], column: str,
                           metadata_path: Any = None, *,
                           table: str = "crops") -> np.ndarray:
@@ -377,6 +419,10 @@ def _crop_metadata_values(paths: Sequence[Any], column: str,
     :raises ValueError: when a crop's value cannot be found.
     """
     name = str(column).strip()
+    if name in ("gene", "sgRNA") and not metadata_path:
+        values = _genotypes_of_crops(paths, name, table)
+        if values is not None:
+            return values
     if name in _CROP_IDENTITY_LEVELS:
         _level, values = split_group_values(group_by=name, paths=paths,
                                             table=table)
