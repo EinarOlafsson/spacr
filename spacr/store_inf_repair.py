@@ -2045,7 +2045,7 @@ def _touched_since(column: str, held: int, kind: str) -> bool:
 def _held_definitions(parts: "_Parts") -> Dict[str, int]:
     """``plate/well -> definitions`` its rows were measured with; a row that names none has the first.
 
-    An OPS well keeps the number on its ``cell`` rows only.
+    A table without the column says nothing when another of its well has it.
 
     :raises spacr.store.StoreError: when a well holds rows of two definitions.
     """
@@ -3926,17 +3926,20 @@ def _with_definitions(job, values, names: Sequence[str], rows: int, table: Optio
     :param names: the columns the table holds.
     :param rows: its rows.
     :param table: the store table; None for a run table of an OPS project.
-        The number goes to every table of Measure and to the OPS cell rows.
+        The number goes to every table of Measure and to the OPS tables that
+        declare it (:data:`spacr.store_columns.ADDED_COLUMNS`).
     :returns: ``values`` with the columns no longer written as nulls and
         ``feature_definitions``; as given without a change of definitions.
     """
     import pyarrow as pa
 
+    from .store_columns import ADDED_COLUMNS
+
     if not job["step"]:
         return values
     out = {c: values.column(c) for c in values.column_names}
     out.update({c: pa.nulls(rows, pa.float64()) for c in names if c in set(job["nulled"])})
-    if job["kind"] == "classic" or table in (None, "cell", "cell_wide"):
+    if job["kind"] == "classic" or table is None or _DEFINITIONS in ADDED_COLUMNS.get(table, ()):
         out[_DEFINITIONS] = pa.array(np.full(rows, float(job["definitions"])))
     return pa.table(out)
 

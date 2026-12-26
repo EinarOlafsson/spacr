@@ -88,7 +88,11 @@ def _same(before, after, changed=()):
 
 
 def _changed_entropy(monkeypatch, removed=()):
-    """Test-only definitions 2: the entropy is the measured one plus 1, and ``removed`` is not written."""
+    """Test-only definitions 2: the entropy is that of definitions 1 plus 1, and ``removed`` is not written.
+
+    The stored projects are measured with definitions 1, and every other
+    column is measured with them too, so only the test's change is seen.
+    """
     field, cells = measure._measure_field_objects, ops_engine._ph_measure_table
 
     def new(frame):
@@ -101,14 +105,14 @@ def _changed_entropy(monkeypatch, removed=()):
 
     def objects(masks, arrays, settings, **options):
         """Measure's field with the definitions its settings name."""
-        out = field(masks, arrays, settings, **options)
+        out = field(masks, arrays, {**settings, "feature_definitions": 1}, **options)
         if settings.get("feature_definitions") == 2:
             out["intensity"] = {k: new(f) for k, f in out["intensity"].items()}
         return out
 
     def table(task):
         """The OPS field with the definitions its task names."""
-        found, *rest = cells(task)
+        found, *rest = cells({k: v for k, v in task.items() if k != "feature_definitions"})
         return (new(found) if task.get("feature_definitions") == 2 else found, *rest)
 
     monkeypatch.setattr(measure, "_measure_field_objects", objects)
@@ -119,6 +123,17 @@ def _changed_entropy(monkeypatch, removed=()):
                         {2: dict.fromkeys(removed, "")}, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def first_definitions(monkeypatch):
+    """No definition has changed until :func:`_changed_entropy` says so.
+
+    The real corrected definitions are recomputed in
+    ``test_rescue_definitions_recompute_1670.py``.
+    """
+    monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_CHANGES", {})
+    monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_REMOVED", {})
+
+
 @pytest.fixture
 def ops(tmp_path, models):
     """A finished, sealed OPS well of two acquisitions."""
@@ -127,7 +142,7 @@ def ops(tmp_path, models):
     run.mkdir()
     db = str(run / "measurements.db")
     run_v2._placed(db)
-    extra = dict(shifted.EXTRA, ops_ph_texture=True,
+    extra = dict(shifted.EXTRA, ops_ph_texture=True, ops_ph_feature_definitions=1,
                  ops_ph_profile_features=["neighbours", "outside"])
     run_v2._run(tmp_path, ("ph_segment", "ph_measure"), **extra)
     run_v2._sequencing(db, tmp_path, pd.read_parquet(
@@ -176,8 +191,8 @@ def test_a_changed_family_replaces_its_columns_only_and_can_be_put_back(ops, mon
         assert np.allclose(after["cell"][column], before["cell"][column] + 1.0, atol=1e-3)
     changed = _files(ops)
     assert _same(files, changed, ("_entropy_intensity",)) == differ
-    assert set(after["cell"]["feature_definitions"]) == {2}
-    assert "feature_definitions" not in after["nucleus"]
+    for table in ("cell", "nucleus", "cytoplasm"):
+        assert set(after[table]["feature_definitions"]) == {2}, table
     marker = os.path.join(ops, "A1", "phenotype_cells", "part_options.json")
     with open(marker, encoding="utf-8") as handle:
         assert json.load(handle)["feature_definitions"] == 2
@@ -199,7 +214,7 @@ def test_a_changed_family_replaces_its_columns_only_and_can_be_put_back(ops, mon
     with open(marker, encoding="utf-8") as handle:
         assert "feature_definitions" not in json.load(handle)
     assert not [v for v in sir._run_settings(os.path.join(ops, "measurements")).values()
-                if v.get("ops_ph_feature_definitions")]
+                if v.get("ops_ph_feature_definitions") == 2]
 
 
 def test_definitions_that_changed_together_are_replaced_together(ops, monkeypatch):
@@ -429,7 +444,7 @@ def rescued(tmp_path, monkeypatch):
                              rng.integers(50, 900, (seam.SIDE, seam.SIDE)).astype(np.uint16))
     plain = seam._settings
     monkeypatch.setattr(seam, "_settings", lambda **extra: plain(
-        phenotype_source=str(tiles), ops_ph_register_files="none",
+        phenotype_source=str(tiles), ops_ph_register_files="none", ops_ph_feature_definitions=1,
         ops_ph_profile_features=["neighbours", "outside"], **extra))
     run = tmp_path / "run"
     run.mkdir()
@@ -511,6 +526,7 @@ def classic(tmp_path):
         "experiment": "exp", "n_jobs": 1, "test_mode": False, "cytoplasm": True,
         "cell_min_size": 0, "nucleus_min_size": 0, "pathogen_min_size": 0,
         "organelle_min_area": 0, "number_of_organelles": 1, "homogeneity": True,
+        "feature_definitions": 1,
         "profile_features": ["cytoskeleton", "granularity", "neighbours"]})
     measure_crop(dict(settings))
     from spacr.measurement_store import forget_sessions
