@@ -5563,7 +5563,8 @@ def _umap_rows_to_read(db_paths, settings):
 
     :param db_paths: the measurement databases of the run.
     :param settings: the embedding settings.
-    :returns: ``{database: SQL condition}``; empty when every row is read,
+    :returns: ``{database: {'where': SQL condition}}``, the extra arguments of
+        :func:`spacr.io._read_and_join_tables`; empty when every row is read,
         which is so for every other project.
     """
     from . import store
@@ -5607,7 +5608,7 @@ def _umap_rows_to_read(db_paths, settings):
             text = plate.replace("'", "''")
             listed = ', '.join(str(int(key)) for key in cells['object_key'])
             parts.append(f"(CAST(plate AS VARCHAR) = '{text}' AND object_key IN ({listed}))")
-        rows[path] = ' OR '.join(parts) or 'false'
+        rows[path] = {'where': ' OR '.join(parts) or 'false'}
     return rows
 
 
@@ -5846,7 +5847,7 @@ def generate_image_umap(settings=None, return_fig=False):
                                  require_png_list=not on_demand)
         df = _read_and_join_tables(db_path, table_names=tables,
                                    require_crops=False,
-                                   where=chosen_rows.get(db_path))
+                                   **chosen_rows.get(db_path, {}))
         df['_spacr_umap_db_path'] = db_path
         df[UMAP_SOURCE_COLUMN] = _umap_source_label(settings['src'][i])
         df['_spacr_umap_db_png_path'] = (
@@ -6177,7 +6178,7 @@ def reducer_hyperparameter_search(settings=None, reduction_params=None, dbscan_p
     chosen_rows = _umap_rows_to_read(db_paths, settings)
     for db_path in db_paths:
         df = _read_and_join_tables(db_path, table_names=tables,
-                                   where=chosen_rows.get(db_path))
+                                   **chosen_rows.get(db_path, {}))
         all_df = pd.concat([all_df, df], axis=0)
 
     from .row_exclusions import exclude_matching_rows

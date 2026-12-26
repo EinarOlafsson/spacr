@@ -7623,15 +7623,16 @@ def _read_with_crops(db_loc, tables, columns=None, where=None):
     """
     from .measurement_store import store_folder, tables as store_tables
 
+    rows = {} if where is None else {'where': where}
     if ('png_list' in tables and isinstance(db_loc, (str, os.PathLike))
             and store_folder(db_loc) is not None
             and 'png_list' not in store_tables(db_loc)):
         frames = dict(zip((rest := [t for t in tables if t != 'png_list']),
-                          _read_db(db_loc, rest, columns=columns, where=where)))
+                          _read_db(db_loc, rest, columns=columns, **rows)))
         crops = _crop_label_rows(db_loc)
         if crops is not None:
             return [crops if t == 'png_list' else frames[t] for t in tables], True
-    return _read_db(db_loc, tables, columns=columns, where=where), False
+    return _read_db(db_loc, tables, columns=columns, **rows), False
 
 
 def _separate_equal_plates(frames, field_keys, number, source, plate=None):
@@ -7863,7 +7864,7 @@ def _read_and_merge_data(
 
     for idx, loc in enumerate(locs):
         db_dfs, _ = _read_with_crops(
-            loc, tables, columns=columns, where=None if where is None else where(loc))
+            loc, tables, columns=columns, **({} if where is None else {'where': where(loc)}))
         db_dfs = list(_once_per_cell(dict(zip(tables, db_dfs))).values())
         if 'cell' in tables and 'owned' in (cell := db_dfs[list(tables).index('cell')]).columns:
             _report_genotypes(cell)

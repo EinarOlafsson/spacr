@@ -131,9 +131,9 @@ def test_large_object_keys_are_chosen_exactly(tmp_path, monkeypatch):
     keys = _stored(project, "cell")["object_key"]
     assert (keys > 2 ** 53).all()
     rows = _umap_rows_to_read([_db(project)], {"row_limit": 5})
-    joined = _read_and_join_tables(_db(project), TABLES, where=rows[_db(project)])
+    joined = _read_and_join_tables(_db(project), TABLES, **rows[_db(project)])
     assert len(joined) == 5 and joined["nucleus_area"].notna().all()
-    assert all(str(key) in rows[_db(project)] for key in keys[joined["prcfo"]])
+    assert all(str(key) in rows[_db(project)]["where"] for key in keys[joined["prcfo"]])
 
 
 # ------------------------------------------------------------- Image UMAP

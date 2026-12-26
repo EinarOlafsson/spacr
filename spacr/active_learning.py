@@ -2890,7 +2890,8 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     object_type = keys["object_type"].to_numpy()
     own_key = keys["own_key"].to_numpy()
     parent_key = keys["parent_key"].to_numpy()
-    for name, frame in zip(wanted, _read_db(str(db_path), wanted, where=where)):
+    chosen = {} if where is None else {"where": where}
+    for name, frame in zip(wanted, _read_db(str(db_path), wanted, **chosen)):
         features, parents = _object_table_features(frame, name, channels,
                                                    families)
         n_objects += len(features)
