@@ -47,6 +47,16 @@ def test_an_old_file_gives_the_values_its_run_used(name):
         assert {key: found["prefix_rule"][key] for key in expected["prefix"]} == expected["prefix"]
 
 
+def test_the_settings_of_a_production_funk_plate_give_the_values_its_run_used(tmp_path):
+    """All 715 settings of a Funk plate A run (``preset_resolution/plate_record.json``, settings version 1177)."""
+    settings = json.loads((DATA.parent / "preset_resolution" / "plate_record.json").read_text(
+        encoding="utf-8"))["settings"]
+    expected = json.loads((DATA / "expected.json").read_text(encoding="utf-8"))["funk_plate_a_1177.json"]
+    found = guard.effective(_file(tmp_path, **{**settings, "spacr_settings_version": 1177}))
+    assert {key: found[key] for key in expected["effective"]} == expected["effective"]
+    assert found["barcode_rule"]["decoy_k"] == expected["barcode_decoy_k"]
+
+
 def test_a_resolved_old_file_is_stable(tmp_path):
     """What a run records and reads again resolves to the same settings."""
     from spacr.ops_settings import ops_defaults
