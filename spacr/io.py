@@ -1937,7 +1937,7 @@ def _report_misplaced_channels(misplaced, sorted_channels):
         absent = [str(channel) for channel in sorted_channels if channel not in present]
         ledger.record_failure(stem, stage='missing_channel', exc=(
             f'no image of channel {", ".join(absent)}, so the field gets no stack and '
-            f'no masks; its images stay where they are'))
+            f'no masks'))
     ledger.finalize()
 
 
@@ -2054,7 +2054,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
         field_keys[stem_of[key]].append(key)
     sorted_channels = _plate_channels(
         stack_path, {key[3] for key in image_paths_by_key})
-    channels_seen.update(set(sorted_channels) - {key[3] for key in image_paths_by_key})
+    channels_seen.update(_plate_channels(stack_path, ()))
     writer = None
     if (store_fields and not _listdir_npy(stack_path)
             and (plate := _merged_store_plan([stem + '.npy' for stem in sorted(wanted)],
