@@ -1702,7 +1702,8 @@ if app_key == "mask":
     # claim each per app that declares them (report in both apps).
     # - 1: item 987 removed keep_npz, one Mask claim of the census.
     # + 1: item 987b's mask_inference_precision / mask_eval_batch_size, one Mask claim.
-    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46
+    # - 30: item 1273 merged or retired settings (max_failure_rate, the Plaque Cellpose keys, ...).
+    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46 - 30
             + len(item_541) + len(item_548) + len(item_550)
             + len(item_535) + len(item_547) + len(item_536)
             + len(item_571) + len(item_538) + len(item_540)
@@ -1914,7 +1915,8 @@ def test_inapplicable_real_defaults_always_explain_which_setting_gated_them():
     # 49 -> 57 with them: eight new distinct keys, one app.
     # 57 -> 72 with item 933: fifteen new distinct keys.
     # 72 -> 73 with item 1179: one new distinct key.
-    assert len({key for _app, key in witnessed}) == 73
+    # 73 -> 74 with item 1273: two new distinct keys, one gone.
+    assert len({key for _app, key in witnessed}) == 74
     assert not failures
 
 
