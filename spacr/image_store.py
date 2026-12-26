@@ -3391,7 +3391,111 @@ def _write_stack_series(writer: PlateWriter, names: Sequence[str], frames: Seque
         record["frames"] = [os.path.basename(str(n)) for n in names]
     else:
         record["name"] = os.path.basename(str(names[0]))
-    return writer.write_field(well, field, image, None, record=record, axes=axes)
+    with _earlier_series_kept(writer, well, field, series):
+        return writer.write_field(well, field, image, None, record=record, axes=axes)
+
+
+def _field_frames(writer: PlateWriter, stem: str, without: Iterable[str]
+                  ) -> Iterator[Tuple[str, List[str], List[List[np.ndarray]], List[str]]]:
+    """The frames already stored for the field of ``stem``, as they were acquired.
+
+    A series is one array, so a new frame is added by writing every frame
+    again; with ``keep_original_images`` off the store holds the only copy
+    of the earlier ones.
+
+    :param writer: from :func:`_stack_writer`.
+    :param stem: any frame's field stem.
+    :param without: the frame stems the caller has read from raw images.
+    :returns: ``(frame stem, channel ids, planes, problems)`` per frame, with
+        one list of z planes per channel. ``problems`` names what does not
+        match the recorded checksums; then there are no planes.
+    """
+    _plate, well, field = split_field_name(stem + ".npy")
+    key = field_key(well, field)
+    skip = set(without)
+    for name, entry in sorted(_image_entries(writer.path).items()):
+        frame = os.path.splitext(name)[0]
+        if entry.get("key") != key or frame in skip:
+            continue
+        channels = [str(c) for c in entry.get("source_channels") or ()]
+        if entry.get("image_planes") != STACK_PLANES or not channels:
+            yield frame, [], [], [f"{name}: the store does not hold every acquired channel"]
+            continue
+        try:
+            image = read_frame_channels(writer.path / key, entry, z_projection=None)
+            problems = _field_checksum_problems(name, entry, _as_planes(image))
+        except Exception as exc:
+            problems = [f"{name}: {type(exc).__name__}: {exc}"]
+        if problems:
+            yield frame, [], [], problems
+            continue
+        yield frame, channels, [list(c) if c.ndim == 3 else [c] for c in image], []
+
+
+def _previous_series(target: Path) -> Path:
+    """Where a stored series waits while :func:`_write_stack_series` replaces it."""
+    return target.parent / f".{target.name}.previous"
+
+
+@contextlib.contextmanager
+def _earlier_series_kept(writer: PlateWriter, well: str, field: Any, series: bool) -> Iterator[None]:
+    """Keep the stored field until its longer series is committed, and put it back otherwise.
+
+    :param writer: the store's writer.
+    :param well: the well name.
+    :param field: the field number.
+    :param series: False for a single frame, which is written as before.
+    """
+    target = writer.path / field_key(well, field)
+    aside = _previous_series(target)
+    if not series or not target.is_dir():
+        yield
+        return
+    if aside.exists():
+        shutil.rmtree(aside)
+    os.replace(target, aside)
+    try:
+        yield
+    finally:
+        _settle_replaced_series(writer.path, aside)
+
+
+def _settle_replaced_series(store: Path, aside: Path) -> None:
+    """Remove a replaced series when its successor is committed, else put it back.
+
+    A longer series has another array shape than the one it replaces, so the
+    field is committed when its array has the shape its ledger entry records.
+
+    :param store: the project's ``fov.ome.zarr``.
+    :param aside: the replaced field, from :func:`_previous_series`.
+    """
+    target = aside.parent / aside.name[1:-len(".previous")]
+    key = target.relative_to(store).as_posix()
+    entry = next((e for e in _parse_ledger(str(store / _LEDGER)).values() if e["key"] == key), {})
+    planes = entry.get("stack_shape") or [0, 0, 0]
+    wanted = entry.get("image_shape") or [planes[2], planes[0], planes[1]]
+    try:
+        committed = list(_open_field_array(target / "0").shape) == [int(v) for v in wanted]
+    except Exception:
+        committed = False
+    if committed:
+        shutil.rmtree(aside)
+        return
+    if target.exists():
+        shutil.rmtree(target)
+    os.replace(aside, target)
+
+
+def _restore_replaced_series(project: Any) -> None:
+    """Put back each stored series whose replacement was cut short by a kill or a power loss.
+
+    :param project: the project folder.
+    """
+    store = _merged_store_path(project)
+    if not (store / _LEDGER).is_file():
+        return
+    for aside in sorted(store.glob("*/*/.*.previous")):
+        _settle_replaced_series(store, aside)
 
 
 def _write_merged_frame(writer: PlateWriter, name: str, stack: np.ndarray,

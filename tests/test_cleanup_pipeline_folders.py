@@ -2,6 +2,7 @@
 post-processing cleanup, and its guards against destroying un-merged data."""
 from __future__ import annotations
 
+import json
 import os
 import numpy as np
 
@@ -23,15 +24,49 @@ def _mk(root, merged_files, stack_files, with_masks=True, with_orig=True):
         open(os.path.join(od, "raw.tif"), "w").close()
 
 
+def _raws_of(root, wells):
+    """Recorded Mask settings, and one raw image in orig/ per well."""
+    os.makedirs(os.path.join(root, "settings"))
+    with open(os.path.join(root, "settings", "gen_mask_settings.json"), "w") as handle:
+        json.dump({"metadata_type": "cellvoyager", "custom_regex": None}, handle)
+    os.makedirs(os.path.join(root, "orig"))
+    for well in wells:
+        name = f"plate1_{well}_T0001F001L01A01Z01C01.tif"
+        open(os.path.join(root, "orig", name), "w").close()
+
+
 def test_default_keeps_only_merged(tmp_path):
     from spacr.utils import cleanup_pipeline_folders
     root = str(tmp_path)
-    _mk(root, ["a.npy", "b.npy"], ["a.npy", "b.npy"])
+    names = ["plate1_A01_1_1.npy", "plate1_B01_1_1.npy"]
+    _mk(root, names, names, with_orig=False)
+    _raws_of(root, ["A01", "B01"])
     cleanup_pipeline_folders(root, verbose=False)
     assert os.path.isdir(os.path.join(root, "merged"))
     assert not os.path.exists(os.path.join(root, "stack"))
     assert not os.path.exists(os.path.join(root, "masks"))
     assert not os.path.exists(os.path.join(root, "orig"))
+
+
+def test_orig_is_kept_for_a_field_that_never_had_a_stack(tmp_path, capsys):
+    """A damaged field is in neither stack/ nor merged/; orig/ holds its only copy."""
+    from spacr.utils import cleanup_pipeline_folders
+    root = str(tmp_path)
+    _mk(root, ["plate1_A01_1_1.npy"], ["plate1_A01_1_1.npy"], with_orig=False)
+    _raws_of(root, ["A01", "B01"])
+    cleanup_pipeline_folders(root, verbose=False)
+    assert len(os.listdir(os.path.join(root, "orig"))) == 2
+    assert "no complete merged/ output: plate1_B01_1_1.npy" in capsys.readouterr().out
+
+
+def test_raw_images_of_no_known_field_are_kept(tmp_path, capsys):
+    from spacr.utils import cleanup_pipeline_folders
+    root = str(tmp_path)
+    _mk(root, ["a.npy"], ["a.npy"])
+    deleted = cleanup_pipeline_folders(root, verbose=False)
+    assert os.path.join(root, "orig") not in deleted
+    assert os.path.isfile(os.path.join(root, "orig", "raw.tif"))
+    assert "it is not known whether they were merged: raw.tif" in capsys.readouterr().out
 
 
 def test_keep_flags_preserve_folders(tmp_path):

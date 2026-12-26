@@ -103,6 +103,9 @@ def _finish_like_cleanup(src, keep_original):
     """Leave ``src`` as a finished run's cleanup does: merged/ built, the rest gone."""
     from spacr.utils import cleanup_pipeline_folders
 
+    (Path(src) / "settings").mkdir(exist_ok=True)
+    (Path(src) / "settings" / "gen_mask_settings.json").write_text(
+        '{"metadata_type": "cellvoyager", "custom_regex": null}')
     merged = Path(src) / "merged"
     merged.mkdir()
     for name in _stack_names(Path(src) / "stack"):

@@ -11225,11 +11225,14 @@ def cleanup_pipeline_folders(src, keep_intermediate=False, keep_original=False,
     stack_files = set()
     if os.path.isdir(stack):
         stack_files = {f for f in _listdir_visible(stack) if f.endswith('.npy')}
+    delete_channel_folders = not keep_original
     if merged == store:
         keep_original = True
     unmerged = []
+    raw_files, unread = {}, []
     if not keep_original and os.path.isdir(orig) and stack_files:
-        unmerged = _unmerged_fields(merged, stack_files, merged_files)
+        raw_files, unread = _raw_files_by_field(src, orig)
+        unmerged = _unmerged_fields(merged, stack_files | set(raw_files), merged_files)
 
     if not keep_intermediate:
         if stack_files and not stack_files.issubset(merged_files):
@@ -11248,11 +11251,10 @@ def cleanup_pipeline_folders(src, keep_intermediate=False, keep_original=False,
                 if os.path.isdir(folder):
                     shutil.rmtree(folder, ignore_errors=True)
                     deleted.append(folder)
-            for d in _listdir_visible(src):
-                p = os.path.join(src, d)
-                if os.path.isdir(p) and d.isdigit():
-                    shutil.rmtree(p, ignore_errors=True)
-                    deleted.append(p)
+            for p in _finished_channel_folders(src, merged, merged_files,
+                                               delete_channel_folders):
+                shutil.rmtree(p, ignore_errors=True)
+                deleted.append(p)
 
     if not keep_original and os.path.isdir(orig) and (
             not stack_files or unmerged):
@@ -11265,23 +11267,113 @@ def cleanup_pipeline_folders(src, keep_intermediate=False, keep_original=False,
             more = len(unmerged) - 20
             if more > 0:
                 shown += f" and {more} more"
+            unreadable = len(set(unmerged) & merged_files)
+            print(f"cleanup: {len(unmerged) - unreadable} field(s) were not merged and "
+                  f"{unreadable} cannot be read back from merged/. Raw images are "
+                  "deleted only once every field they belong to is merged, so none "
+                  "was deleted")
             print(f"cleanup: keeping {orig} -- {len(unmerged)} "
                   f"field(s) have no complete merged/ output: {shown}")
     elif not keep_original and os.path.isdir(orig):
-        raw_files = [f for f in _listdir_visible(orig)
-                     if os.path.isfile(os.path.join(orig, f))]
+        paths = sorted(path for paths in raw_files.values() for path in paths)
         if verbose:
-            print(f"cleanup: keep_original_images is off, so the {len(raw_files)} "
+            print(f"cleanup: keep_original_images is off, so the {len(paths)} "
                   f"raw image(s) in {orig} are being deleted; merged/ holds the "
                   "projected pixel data only. Set keep_original_images to True "
                   "to keep them.")
-        shutil.rmtree(orig, ignore_errors=True)
-        deleted.append(orig)
+        for path in paths:
+            try:
+                os.remove(path)
+            except OSError as exc:
+                print(f"cleanup: could not delete {path}: {exc}")
+        if unread:
+            print(f"cleanup: keeping {len(unread)} file(s) in {orig} -- no field of "
+                  "the recorded Mask settings could be read from their names, so it "
+                  "is not known whether they were merged: "
+                  f"{', '.join(unread[:20])}"
+                  + (f" and {len(unread) - 20} more" if len(unread) > 20 else ''))
+        if not _listdir_visible(orig):
+            shutil.rmtree(orig, ignore_errors=True)
+            deleted.append(orig)
 
     if verbose and deleted:
         print(f"cleanup: removed {', '.join(os.path.basename(d) for d in deleted)} "
               "(kept merged/)")
     return deleted
+
+
+def _raw_files_by_field(src, orig):
+    """The raw images in ``orig/``, by the field each belongs to.
+
+    The names are read with the pattern of the Mask settings the project
+    recorded, by the function Mask stacking uses
+    (:func:`spacr.image_store._original_files`).
+
+    :param src: the project folder; ``<plate>/test`` in test mode, whose
+        settings are recorded in ``<plate>``.
+    :param orig: its ``orig/`` folder.
+    :returns: ``({field file name: [paths]}, [names in orig/ of no known field])``.
+    """
+    from pathlib import Path
+
+    from .image_store import _mask_settings_of, _original_files
+    from .io import _listdir_visible
+
+    project = Path(src)
+    settings, plate = _mask_settings_of(project), None
+    if not settings and project.name == 'test':
+        settings, plate = _mask_settings_of(project.parent), project.parent.name
+    settings = {key: None if value in ('None', '') else value
+                for key, value in settings.items()}
+    try:
+        fields, _channels, _notes = _original_files(project, settings, plate)
+    except Exception as exc:
+        print(f"cleanup: the names of the raw images could not be read "
+              f"({type(exc).__name__}: {exc})")
+        fields = {}
+    folder = os.path.abspath(orig)
+    held = {name: sorted(path for paths in channels.values() for path in paths
+                         if os.path.dirname(os.path.abspath(path)) == folder)
+            for name, channels in fields.items()}
+    placed = {os.path.basename(path) for paths in held.values() for path in paths}
+    return ({name: paths for name, paths in held.items() if paths},
+            sorted(set(_listdir_visible(orig)) - placed))
+
+
+def _finished_channel_folders(src, merged, merged_files, delete_originals):
+    """The numbered channel folders (``1/``, ``2/``) that may be removed.
+
+    Images sorted into such folders are the raw images of the project,
+    unless ``orig/`` holds the raw images they were copied from. A folder
+    is removed only when the field of every file in it is merged and reads
+    back, and one that holds raw images only when ``delete_originals``.
+
+    :param src: the project folder.
+    :param merged: ``merged/`` or the project's fov.ome.zarr.
+    :param merged_files: the field file names in it.
+    :param delete_originals: ``keep_original_images`` is off.
+    :returns: the folder paths; the folders that stay are named in the log.
+    """
+    from .io import _listdir_visible, _raw_image_names
+
+    folders = [d for d in sorted(_listdir_visible(src))
+               if d.isdigit() and os.path.isdir(os.path.join(src, d))]
+    held = {d: {os.path.splitext(name)[0] + '.npy'
+                for name in _listdir_visible(os.path.join(src, d))} for d in folders}
+    if not any(held.values()):
+        return [os.path.join(src, d) for d in folders]
+    if not delete_originals and not _raw_image_names(_layout_dir(src, 'orig')):
+        print(f"cleanup: keeping {', '.join(d + '/' for d in folders)} -- they hold the "
+              "raw images, and keep_original_images is on")
+        return []
+    left = _unmerged_fields(merged, set().union(*held.values()), merged_files)
+    if left:
+        print(f"cleanup: keeping {', '.join(d + '/' for d in folders)} -- "
+              f"{len(left)} field(s) in them have no complete merged/ output: "
+              f"{', '.join(left[:20])}"
+              + (f" and {len(left) - 20} more" if len(left) > 20 else ''))
+        return []
+    return [os.path.join(src, d) for d in folders]
 
 
 def _unmerged_fields(merged, stack_files, merged_files):
@@ -11295,17 +11387,17 @@ def _unmerged_fields(merged, stack_files, merged_files):
     """
     import os
     bad = []
-    from .image_store import _is_merged_store
+    from .image_store import _is_merged_store, _read_field
 
-    if _is_merged_store(merged):
-        return sorted(name for name in stack_files if name not in merged_files)
+    in_store = _is_merged_store(merged)
     for name in sorted(stack_files):
         if name not in merged_files:
             bad.append(name)
             continue
         try:
-            array = np.load(os.path.join(merged, name), mmap_mode='r',
-                            allow_pickle=False)
+            array = (_read_field(os.path.join(merged, name)) if in_store else
+                     np.load(os.path.join(merged, name), mmap_mode='r',
+                             allow_pickle=False))
             complete = array.size > 0
             del array
         except Exception:
@@ -11351,10 +11443,13 @@ def delete_intermedeate_files(settings):
         print(f"{path_orig} does not exist.")
         return
 
-    merged_len = len(os.listdir(merged_stack)) if os.path.isdir(merged_stack) else 0
-    stack_len = len(os.listdir(path_stack)) if os.path.isdir(path_stack) else 0
-    if stack_len == 0 or merged_len < stack_len:
+    merged_names = set(os.listdir(merged_stack)) if os.path.isdir(merged_stack) else set()
+    stack_names = set(os.listdir(path_stack)) if os.path.isdir(path_stack) else set()
+    if not stack_names or _unmerged_fields(merged_stack, stack_names, merged_names):
         return
+    finished = _finished_channel_folders(settings['src'], merged_stack, merged_names, False)
+    paths = [path for path in paths
+             if not os.path.basename(path).isdigit() or path in finished]
 
     for path in paths:
         if os.path.exists(path):
