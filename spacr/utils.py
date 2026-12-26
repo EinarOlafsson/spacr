@@ -11343,10 +11343,10 @@ def _raw_files_by_field(src, orig):
 def _finished_channel_folders(src, merged, merged_files, delete_originals):
     """The numbered channel folders (``1/``, ``2/``) that may be removed.
 
-    Images sorted into such folders are the raw images of the project,
-    unless ``orig/`` holds the raw images they were copied from. A folder
-    is removed only when the field of every file in it is merged and reads
-    back, and one that holds raw images only when ``delete_originals``.
+    Images sorted into such folders are the raw images of the project, so
+    they are removed only when ``delete_originals`` and the field of every
+    file in them is merged and reads back. Beside raw images in ``orig/`` a
+    folder with a number for a name is not one of the run, and it stays.
 
     :param src: the project folder.
     :param merged: ``merged/`` or the project's fov.ome.zarr.
@@ -11360,13 +11360,15 @@ def _finished_channel_folders(src, merged, merged_files, delete_originals):
                if d.isdigit() and os.path.isdir(os.path.join(src, d))]
     held = {d: {os.path.splitext(name)[0] + '.npy'
                 for name in _listdir_visible(os.path.join(src, d))} for d in folders}
-    if not any(held.values()):
-        return [os.path.join(src, d) for d in folders]
-    if not delete_originals and not _raw_image_names(_layout_dir(src, 'orig')):
-        print(f"cleanup: keeping {', '.join(d + '/' for d in folders)} -- they hold the "
-              "raw images, and keep_original_images is on")
+    folders = [d for d in folders if held[d]]
+    if not folders:
         return []
-    left = _unmerged_fields(merged, set().union(*held.values()), merged_files)
+    if not delete_originals or _raw_image_names(_layout_dir(src, 'orig')):
+        why = ("keep_original_images is on" if not delete_originals
+               else "the raw images of this run are in orig/")
+        print(f"cleanup: keeping {', '.join(d + '/' for d in folders)} -- {why}")
+        return []
+    left = _unmerged_fields(merged, set().union(*(held[d] for d in folders)), merged_files)
     if left:
         print(f"cleanup: keeping {', '.join(d + '/' for d in folders)} -- "
               f"{len(left)} field(s) in them have no complete merged/ output: "

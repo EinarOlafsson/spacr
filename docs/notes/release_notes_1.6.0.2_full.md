@@ -4,6 +4,12 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 
 ### Required actions
 
+- **Raw images in folders named only with digits**: From 1.4.9.7 to 1.6.0.1, Make Masks deleted every folder directly inside the source folder whose name is only digits (for example `1`, `01` or `20240611`), with everything in it, at the end of a completed run, also with `keep_original_images` on. From 1.4.9.7 to 1.5.1.4 that setting was off by default, so a default run also deleted `orig/` with the raw images. The pixels of merged fields are still in `merged/` or `fov.ome.zarr`; original files, single z slices of projected images, fields that were not merged and other files are not. Update before running Make Masks again, and check older projects for missing folders.
+  - The deletion was the last step of a completed run, also with `preprocess` off, and with `masks` off when merged fields existed. A run that stopped earlier deleted nothing. Runs with `keep_intermediate` on deleted nothing.
+  - The run printed `cleanup: removed ... (kept merged/)` with the folder names.
+  - Folders named `1`, `2`, `3` or `01`, `02`, `03` are read as one folder per channel, so they can hold the only raw images. Channels not listed in `channels` are not in the merged fields.
+  - Symbolic links with such names, and the files behind them, were not deleted.
+  - Now such a folder is removed only when `keep_original_images` is off, `orig/` holds no raw images, and every file in the folder belongs to a merged field that can be read back.
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
 - **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
 - **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart. Where less than 90 % of a nucleus lay in one cell, Measure joined the cells it touched. The joined cell keeps the lowest cell number and the others are missing. How many cells are affected depends on the treatment. Earlier versions were not checked. A run with `spanning_merge` `merge` now says so at the start and prints the number of joined cells. A settings file without a version stamp takes `best_parent`; it took `merge` before.
@@ -144,7 +150,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the mask editor overwrote a curation file it could not read. The file is kept as `<name>.unread`.
 - Fixed a problem where Cellpose fine-tuning wrote masks of the target size when `resize` was off and both target sizes were set.
 - Fixed a problem where the raw images of a field that was left out were deleted at the end of a run with `keep_original_images` off.
-- Fixed a problem where raw images sorted into numbered channel folders were deleted at the end of a run although `keep_original_images` was on.
+- Fixed a problem where every folder with only digits in its name was deleted at the end of a run, although `keep_original_images` was on.
 - Fixed a problem where a repeated run with `keep_original_images` off did not add new or repaired fields, or stored a field that lacked a channel as complete.
 - Fixed a problem where one field without its last channel stopped the whole run.
 
