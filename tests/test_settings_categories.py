@@ -1292,7 +1292,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # and this is the switch that asks them to. Offered rather than
     # defaulted, because turning it on changes which gRNAs survive in
     # every well of the screen.
-    "calibrate_fraction_threshold",
     # WHAT THE INTERCEPT IS, and the number the fourth mode pins it at.
     # A fitted intercept is the response of a well with every predictor at
     # its reference level, which for a one-hot gene design is whichever

@@ -597,6 +597,31 @@ def _calibration_inputs(settings):
     }
 
 
+def _fraction_threshold_choice(value):
+    """The ``fraction_threshold`` setting as ``(calibrate, threshold)``.
+
+    :param value: a number; None or blank for the sweep on the counts;
+        'calibrate' to measure it on the control wells, with the default 0.02
+        for a screen that cannot be calibrated; 'calibrate:0.005' or
+        'calibrate:none' to name another fallback.
+    :returns: whether to calibrate, and the number to use otherwise (None for
+        the sweep).
+    :raises ValueError: for any other text.
+    """
+    text = str('' if value is None else value).strip().lower()
+    calibrate = text == 'calibrate' or text.startswith('calibrate:')
+    if calibrate:
+        text = text.partition(':')[2].strip() or '0.02'
+    if text in ('', 'none'):
+        return calibrate, None
+    try:
+        return calibrate, float(text)
+    except ValueError:
+        raise ValueError(
+            f"fraction_threshold={value!r} is not a number between 0 and 1, "
+            f"'calibrate', or None for the sweep.") from None
+
+
 def _calibrated_fraction_threshold(settings):
     """The cut-off the control wells imply, or ``None`` if they cannot say.
 
@@ -8341,7 +8366,9 @@ def _perform_regression(settings):
         print(f"Dependent variable after process_scores: {len(dependent_df)}")
         display(dependent_df)
     
-    if settings.get('calibrate_fraction_threshold'):
+    calibrate, settings['fraction_threshold'] = _fraction_threshold_choice(
+        settings['fraction_threshold'])
+    if calibrate:
         measured = _calibrated_fraction_threshold(settings)
         if measured is not None:
             settings['fraction_threshold'] = measured

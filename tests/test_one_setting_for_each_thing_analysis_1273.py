@@ -183,3 +183,35 @@ def test_the_form_takes_a_word_or_a_value_in_one_control(qtbot):
     held = build(dict(plan, value=2.5))
     qtbot.addWidget(held)
     assert read(held) == 2.5
+
+
+def test_the_calibration_is_a_value_of_the_threshold(tmp_path, caplog):
+    _gone("calibrate_fraction_threshold")
+    from spacr.ml import _fraction_threshold_choice
+
+    old, new = "calibrate_fraction_threshold", "fraction_threshold"
+
+    def resolved(values, overrides=()):
+        return _resolve(tmp_path, "regression", values, overrides)[new]
+
+    with caplog.at_level(logging.INFO, logger=S.LOG.name):
+        assert resolved({old: True}) == "calibrate"
+    assert "is applied as fraction_threshold='calibrate'" in caplog.text
+    assert resolved({old: True, new: 0.02}) == "calibrate"
+    assert resolved({old: True, new: 0.005}) == "calibrate:0.005"
+    assert resolved({old: True, new: ""}) == "calibrate:none"
+    assert resolved({old: False, new: 0.005}) == 0.005
+    assert resolved({old: False}) == 0.02
+    assert resolved({new: "calibrate"}) == "calibrate"
+    assert resolved({new: ""}) is None
+    assert resolved({}, ["fraction_threshold=calibrate"]) == "calibrate"
+    assert resolved({}, ["calibrate_fraction_threshold=True"]) == "calibrate"
+    assert _form({old: "True", new: "0.005"}) == {new: "calibrate:0.005"}
+
+    assert _fraction_threshold_choice("calibrate") == (True, 0.02)
+    assert _fraction_threshold_choice("calibrate:0.005") == (True, 0.005)
+    assert _fraction_threshold_choice("calibrate:none") == (True, None)
+    assert _fraction_threshold_choice(None) == _fraction_threshold_choice("") == (False, None)
+    assert _fraction_threshold_choice("0.01") == (False, 0.01)
+    with pytest.raises(ValueError, match="fraction_threshold='often'"):
+        _fraction_threshold_choice("often")

@@ -1716,7 +1716,6 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "mixed_control_wells", "exclude_grnas", "nontargeting_control_grnas",
             "filter_column", "filter_value",
             "min_cells_per_well", "min_observations_per_hit", "fraction_threshold",
-            "calibrate_fraction_threshold",
             "normalise_fraction",
             "target_unique_count", "tolerance", "outlier_detection",
         )),
@@ -5361,7 +5360,7 @@ AUTO_OR_NUMBER_SETTINGS = ("alpha",)
 #: Settings that take one of a few words or a value typed by hand, in one
 #: control: the drop-down lists the words and its text can be edited.
 WORD_OR_VALUE_SETTINGS = frozenset({
-    "intercept", "outlier_points_method",
+    "fraction_threshold", "intercept", "outlier_points_method",
 })
 
 POSITIVE_INTEGER_SETTINGS = frozenset({"guide_permutations"})

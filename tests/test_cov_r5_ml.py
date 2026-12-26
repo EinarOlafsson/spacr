@@ -1107,7 +1107,7 @@ def case_a_measured_threshold_replaces_the_one_the_settings_carried(
                         lambda settings: 0.0123)
 
     output = ml.perform_regression(parametric_settings(
-        screen, calibrate_fraction_threshold=True))
+        screen, fraction_threshold='calibrate'))
     _seen.append(bool(
         output['settings']['fraction_threshold'] == pytest.approx(0.0123)))
     _seen.append(bool(
@@ -1119,7 +1119,7 @@ def case_a_measured_threshold_replaces_the_one_the_settings_carried(
     monkeypatch.setattr(ml, '_calibrated_fraction_threshold',
                         lambda settings: None)
     output = ml.perform_regression(parametric_settings(
-        screen, calibrate_fraction_threshold=True, fraction_threshold=0.005))
+        screen, fraction_threshold='calibrate:0.005'))
     _seen.append(bool(
         output['settings']['fraction_threshold'] == pytest.approx(0.005)))
     _seen.append((("absent", 'fraction_threshold') if 'fraction_threshold' not in (ml._AUTOMATIC_SETTINGS) else ("present", 'fraction_threshold')))

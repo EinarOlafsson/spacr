@@ -2557,6 +2557,9 @@ SEMANTIC_FOLD_MEANINGS.update({
 })
 
 SEMANTIC_FOLD_MEANINGS.update({
+    "calibrate_fraction_threshold": (
+        "true means fraction_threshold 'calibrate', and false leaves "
+        "fraction_threshold as it is"),
     "intercept_value": (
         "with intercept 'value' it is the number intercept takes now, and with "
         "any other intercept it was not read"),
@@ -4613,12 +4616,34 @@ def _fold_intercept_value(settings, quiet=False):
                  "intercept is %r.", number, settings.get('intercept', 'fitted'))
 
 
+def _fold_calibrated_threshold(settings, quiet=False):
+    """``calibrate_fraction_threshold`` becomes ``fraction_threshold='calibrate'``.
+
+    The switch measured the threshold on the control wells and kept the value
+    of ``fraction_threshold`` for a screen that cannot be calibrated, so a
+    value other than the default stays in the text: ``'calibrate:0.005'``.
+    """
+    if 'calibrate_fraction_threshold' not in settings:
+        return
+    given = settings.pop('calibrate_fraction_threshold')
+    held = settings.get('fraction_threshold', 0.02)
+    if not _legacy_switch_is_on(given) or str(held).startswith('calibrate'):
+        return
+    held = 'none' if held in (None, '') else held
+    settings['fraction_threshold'] = (
+        'calibrate' if str(held) == '0.02' else f'calibrate:{held}')
+    if not quiet:
+        LOG.info("calibrate_fraction_threshold=%r is applied as fraction_threshold=%r.",
+                 given, settings['fraction_threshold'])
+
+
 def _merged_setting_names():
     """``old name -> (the settings it is mapped to, whether it decides them
     alone)``, for ``--set``: a default of the module does not stand beside an
     old name that decides alone."""
     return {**{switch: ((name,), True) for switch, (name, _off, _on) in MERGED_SWITCHES.items()},
-            'intercept_value': (('intercept',), False)}
+            'intercept_value': (('intercept',), False),
+            'calibrate_fraction_threshold': (('fraction_threshold',), False)}
 
 
 def _fold_merged_settings(settings, quiet=False):
@@ -4638,6 +4663,7 @@ def _fold_merged_settings(settings, quiet=False):
         return settings
     _fold_merged_switches(settings, quiet)
     _fold_intercept_value(settings, quiet)
+    _fold_calibrated_threshold(settings, quiet)
     return settings
 
 
@@ -5384,7 +5410,6 @@ def get_perform_regression_default_settings(settings):
             _value = _value.strip()
             settings[_key] = [_value] if _value else None
     settings.setdefault('fraction_threshold', 0.02)
-    settings.setdefault('calibrate_fraction_threshold', False)
     for _criterion, _caption in _outlier_criteria():
         settings.setdefault(f'{_criterion}_outlier_mads', None)
     if 'score_column' in settings:
@@ -6425,8 +6450,7 @@ expected_types = {
     "from_scratch": bool,
     "width_height": list,
     "resize": bool,
-    "fraction_threshold": float,
-    "calibrate_fraction_threshold": bool,
+    "fraction_threshold": (float, str, type(None)),
     "mix":str,
     "model_type_ml":str,
     "ml_eval_report": bool,
@@ -7547,8 +7571,7 @@ tooltips = {
     "fill_in": '(bool) - Fill the holes inside each object of every mask Cellpose Masks (Apply) writes. Each object is filled on its own and keeps its id, so touching objects stay separate and a hole never takes pixels from a neighbour. Default True in Cellpose Masks.',
     "flow_threshold": "(float) - Cellpose flow_threshold: the maximum allowed error between the predicted flow field and the flows recomputed from each candidate mask; masks above it are discarded. Raise it to keep more objects, including irregularly shaped ones; lower it to reject poorly formed masks and reduce false positives. Default 0.4.",
     "fps": "(int) - Playback rate of the per-channel movies written to <src>/movies from timelapse .npy stacks, and only when timelapse is True. Raise it to skim long acquisitions, lower it to inspect individual frames. Affects the movies only - never tracking, segmentation or measurements. Default 2.",
-    "calibrate_fraction_threshold": "(bool) - Estimate fraction_threshold from control wells instead of using the configured value. The sweep recomputes per-well fractions across candidate cutoffs and selects the cutoff with greatest imaging-sequencing agreement. The plate design must identify pure control wells independently; selecting controls by the measured fraction would be circular. Default False.",
-    "fraction_threshold": "(float or None) - Minimum relative abundance, 0-1, that a gRNA must reach within a well's total read count to be retained. Increasing it removes low-abundance and bleed-through gRNAs and reduces the mean number of gRNAs per well; if set too high, every row is removed and the run raises an error. Use None to select automatically the cutoff that yields target_unique_count gRNAs per well. Default None. Regression starts at the reproducible fixed cutoff 0.02; enter None only when the automatic sweep is intended.",
+    "fraction_threshold": "(float, str or None) - Minimum relative abundance, 0-1, that a gRNA must reach within a well's total read count to be retained. Increasing it removes low-abundance and bleed-through gRNAs and reduces the mean number of gRNAs per well; if set too high, every row is removed and the run raises an error. 'calibrate' measures the cutoff on control wells instead: it tries candidate cutoffs and takes the one with the best agreement between imaging and sequencing. The plate design must name the pure control wells; choosing them by the measured fraction would be circular. A screen that cannot be calibrated uses 0.02, or the number given as 'calibrate:0.005'. None selects the cutoff that yields target_unique_count gRNAs per well. Default 0.02.",
     "normalise_fraction": "(bool) - Divide a gRNA's fraction by the sum of the fractions that remain in its well after fraction_threshold, before deciding how many cells it is given. On, a gRNA's share is measured against what survived the threshold; off, it is measured against every read the well produced, including those the threshold removed. The two differ whenever the threshold removes anything: normalising raises every surviving share, and by more the more was removed. Default True.",
     "from_scratch": "(bool) - Start from randomly initialised weights instead of fine-tuning the pretrained model. Keep this disabled unless the training set contains enough images to fit a model without pretrained weights; fine-tuning may require tens of images, whereas training from scratch commonly requires thousands. Default False.",
     "train_metrics_full_pass": "(bool) - How each epoch's training loss and accuracy are measured. Off, they are accumulated from the training batches as the model learns, in the same mode and precision, so no extra pass over the data is needed; the weights change during the epoch and dropout and augmentation are on. On, the whole training set is evaluated again after every epoch in evaluation mode and full precision, as earlier versions did, at the cost of one more pass. Validation metrics, best-checkpoint choice and early stopping do not depend on it. Default False.",
@@ -8546,7 +8569,6 @@ categories = {
     ],
     "Regression: Quality Filters": [
         "min_cells_per_well", "min_observations_per_hit", "fraction_threshold",
-        "calibrate_fraction_threshold",
         "normalise_fraction",
         "target_unique_count", "tolerance", "outlier_detection", "other",
     ],
