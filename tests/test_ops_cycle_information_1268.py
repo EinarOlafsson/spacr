@@ -37,11 +37,11 @@ def _reads(guides, seed, *, repeat=None, error=0.02, n=4000):
 
 
 def test_a_cycle_that_repeats_the_one_before_is_named_and_does_not_lower_the_others(guides):
-    good = D.cycle_information(*_reads(guides, 1), guides)
+    good = D._cycle_information(*_reads(guides, 1), guides)
     share = good["right"] / good["judged"]
     assert (share > 0.95).all() and (good["same"][1:] / good["paired"][1:] < 0.35).all()
     assert np.nanmax(good["similarity"]) < 0.3 and np.isnan(good["similarity"][0]).all()
-    bad = D.cycle_information(*_reads(guides, 1, repeat=11), guides)
+    bad = D._cycle_information(*_reads(guides, 1, repeat=11), guides)
     share = bad["right"] / bad["judged"]
     assert share[11] < 0.35 and (share[:11] > 0.95).all()
     assert bad["same"][11] / bad["paired"][11] > 0.9 and (bad["similarity"][11] > 0.9).all()
@@ -50,9 +50,9 @@ def test_a_cycle_that_repeats_the_one_before_is_named_and_does_not_lower_the_oth
 def test_the_well_report_warns_and_proposes_the_setting(tmp_path, guides):
     def well(name, **how):
         said = []
-        fields = {site: D.cycle_information(*_reads(guides, 10 * site + 1, **how), guides)
+        fields = {site: D._cycle_information(*_reads(guides, 10 * site + 1, **how), guides)
                   for site in (3, 4)}
-        out = D.write_cycle_report(str(tmp_path), "P1", name, fields, stem=f"P1_{name}",
+        out = D._write_cycle_report(str(tmp_path), "P1", name, fields, stem=f"P1_{name}",
                                    channels=BASES, masks=True, log=said.append)
         assert said == out["warnings"]
         return out
@@ -72,7 +72,7 @@ def test_the_well_report_warns_and_proposes_the_setting(tmp_path, guides):
 
 def test_a_cycle_that_was_not_measured_is_not_judged(guides):
     reads, _ = _reads(guides, 2)
-    found = D.cycle_information([read[:4] + "N" + read[5:] for read in reads], None, guides)
+    found = D._cycle_information([read[:4] + "N" + read[5:] for read in reads], None, guides)
     assert found["judged"][4] == 0 and (np.delete(found["right"] / np.maximum(found["judged"], 1), 4) > 0.95).all()
 
 

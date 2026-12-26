@@ -277,7 +277,7 @@ def _segment_library(sequences: Sequence[str], seg: Mapping[str, Any]):
 def _libraries(constructs: pd.DataFrame, segments: Sequence[Mapping[str, Any]], *,
                decoy_k: int, decoy_seed: int, decoy_rule=None) -> Dict[str, Any]:
     """Every segment's whitelist (the map segments with decoys) and its key-to-construct index."""
-    from .ops_prefix import prefix_decoy_library
+    from .ops_prefix import _ruled_prefix_decoy_library
 
     libs, index = {}, {}
     for seg in segments:
@@ -286,7 +286,7 @@ def _libraries(constructs: pd.DataFrame, segments: Sequence[Mapping[str, Any]], 
         name = seg["segment"]
         lib = _segment_library(constructs[name].tolist(), seg)
         if seg["role"] == "map" and decoy_k > 0:
-            lib = prefix_decoy_library(lib, decoy_k, decoy_seed, decoy_rule)
+            lib = _ruled_prefix_decoy_library(lib, decoy_k, decoy_seed, decoy_rule)
         libs[name] = lib
         table: Dict[str, set] = {}
         for key, construct in zip(constructs[name], constructs["construct"]):

@@ -26,20 +26,20 @@ def _guides(n, length, seed=0):
 
 
 def test_the_rule_reads_the_sequence_only():
-    rule = S.DecoyRule()
-    assert S.barcodes_left_out(
+    rule = S._DecoyRule()
+    assert S._barcodes_left_out(
         [NEAR, "GTTTTAGAGCTA", "ACCGGTTTTAGA", "GTCTCAGCGCTA", "ACAAAAAGTGCA", "ACAAAACGTGCA"], rule) == [
         NEAR, "GTTTTAGAGCTA", "ACCGGTTTTAGA", "ACAAAAAGTGCA"]
-    assert S.barcodes_left_out([NEAR], S.NO_DECOY_RULE) == []
-    custom = S.DecoyRule(("GGCATTACGCATTACG",), "", 0)
-    assert S.barcodes_left_out([NEAR, "GGCATTACGCAT"], custom) == ["GGCATTACGCAT"]
+    assert S._barcodes_left_out([NEAR], S.NO_DECOY_RULE) == []
+    custom = S._DecoyRule(("GGCATTACGCATTACG",), "", 0)
+    assert S._barcodes_left_out([NEAR, "GGCATTACGCAT"], custom) == ["GGCATTACGCAT"]
 
 
 def test_a_masked_cycle_is_left_out_of_the_scaffold_too():
     positions = (1, 2, 3, 5, 6, 7, 8, 9, 10, 11)
     masked = "GTTTAGAGCT"
-    assert S.barcodes_left_out([masked], S.DecoyRule(max_run=0), positions) == [masked]
-    assert S.barcodes_left_out(["GTTAGCGCTT"], S.DecoyRule(max_run=0), positions) == []
+    assert S._barcodes_left_out([masked], S._DecoyRule(max_run=0), positions) == [masked]
+    assert S._barcodes_left_out(["GTTAGCGCTT"], S._DecoyRule(max_run=0), positions) == []
 
 
 @pytest.mark.parametrize("asked,built,used,guides,mode,k", [
@@ -47,20 +47,20 @@ def test_a_masked_cycle_is_left_out_of_the_scaffold_too():
     (4, 400, 300, 100, "asked", 3.0), (4, 60, 60, 100, "built", 0.6),
     (4, 60, 60, 100, "asked", 4), (4, 60, 45, 100, "asked", 3.0)])
 def test_k_counts_the_decoys_used(asked, built, used, guides, mode, k):
-    assert S.decoys_per_guide(asked, built, used, guides, mode) == k
+    assert S._decoys_per_guide(asked, built, used, guides, mode) == k
 
 
 def test_both_decodes_leave_the_same_decoys_out_and_an_old_file_keeps_them(tmp_path):
     guides = _guides(400, 10)
     old = S.decoy_library(guides, 4, 1)
-    left_out = S.barcodes_left_out(old, S.DecoyRule())
+    left_out = S._barcodes_left_out(old, S._DecoyRule())
     assert left_out
     kept = [entry for entry in old if entry not in set(left_out)]
 
     def barcode(settings):
         rule, _, decoys, _ = D._cached_rule(D._replay_settings(settings), guides, read_threshold=50.0,
                                             single_read_quality=0.0, pixel_quality=0.1)
-        return decoys, D.decoy_multiplicity(rule)
+        return decoys, D._decoy_multiplicity(rule)
 
     library = tmp_path / "library.csv"
     library_table([(guide + "ACGTACGTAC", f"G{i}") for i, guide in enumerate(guides)]).to_csv(
@@ -85,8 +85,8 @@ def test_both_decodes_leave_the_same_decoys_out_and_an_old_file_keeps_them(tmp_p
 def test_the_never_controls_follow_the_rule():
     guides = tuple(_guides(300, 10, 1))
     plain = S.never_barcodes(guides, distance=2)["barcodes"]
-    ruled = S._ruled_never_barcodes(guides, 2, 4, 1, S.DecoyRule())
-    dropped = S.barcodes_left_out(plain, S.DecoyRule())
+    ruled = S._ruled_never_barcodes(guides, 2, 4, 1, S._DecoyRule())
+    dropped = S._barcodes_left_out(plain, S._DecoyRule())
     assert dropped and ruled["left_out"] == len(dropped)
     assert set(ruled["barcodes"]) == set(plain) - set(dropped)
     assert ruled["m_d"].sum() == S._barcode_distance_profiles(
@@ -96,15 +96,15 @@ def test_the_never_controls_follow_the_rule():
 def test_the_report_gives_the_rate_with_and_without_the_decoy_near_the_scaffold():
     decoys = [NEAR] + [f"{a}{b}CTGACTGAC" + "G" for a in "ACGT" for b in "ACGT"][:15]
     calls = {NEAR: 30, decoys[1]: 40, decoys[2]: 30}
-    found = D.decoy_call_report(calls, real=10_000, k=4, scale=1.0, decoys=decoys, rule=S.NO_DECOY_RULE)
+    found = D._decoy_call_report(calls, real=10_000, k=4, scale=1.0, decoys=decoys, rule=S.NO_DECOY_RULE)
     assert found["most_frequent"] == decoys[1] and found["one_decoy_dominates"]
     assert found["left_out_decoys"] == 1 and found["left_out_share_pct"] == 30.0
     assert found["fdr_per_100"] == 0.25
     assert found["fdr_per_100_without"] == round(100 * 70 / (4 * 15 / 16) / 10_000, 3)
-    raised = D.decoy_call_report(calls, real=10_000, k=4, scale=2.0, decoys=decoys,
+    raised = D._decoy_call_report(calls, real=10_000, k=4, scale=2.0, decoys=decoys,
                                  rule=S.NO_DECOY_RULE, calibrated=True)
     assert raised["fdr_per_100_without"] == raised["fdr_per_100"] == 0.5
-    spread = D.decoy_call_report({name: 1 for name in decoys[1:]}, real=100, k=4, scale=1.0,
+    spread = D._decoy_call_report({name: 1 for name in decoys[1:]}, real=100, k=4, scale=1.0,
                                  decoys=decoys, rule=S.NO_DECOY_RULE)
     assert not spread["one_decoy_dominates"]
 
@@ -117,8 +117,8 @@ def test_a_finished_prefix_run_gives_both_rates_without_a_decode(tmp_path, monke
     settings = {**OLD, "ops_library_mode": "spacer_prefix", "ops_library": str(library),
                 "ops_prefix_length": 12, "ops_sbs_cycles": 12}
     old = S.decoy_library(guides, 4, 1)
-    near = S.barcodes_left_out(old, S.DecoyRule())[0]
-    other = next(entry for entry in old if entry not in S.barcodes_left_out(old, S.DecoyRule()))
+    near = S._barcodes_left_out(old, S._DecoyRule())[0]
+    other = next(entry for entry in old if entry not in S._barcodes_left_out(old, S._DecoyRule()))
     folder = tmp_path / "run" / "ops_prefix"
     folder.mkdir(parents=True)
     pd.DataFrame({"prefix": [near] * 6 + [other] * 4 + [guides[0]] * 90,

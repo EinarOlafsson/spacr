@@ -1067,7 +1067,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
         saved scale from dst_root without calibrating the preview crop.
     :returns: the task keys every field shares, ``rule`` and the decoys.
     """
-    from .ops_decode import decode_rule, resolve_settings, rule_decoys, _reported_fdr_scale
+    from .ops_decode import decode_rule, resolve_settings, _rule_decoys, _reported_fdr_scale
     from .ops_engine import (_CHANNEL_REGISTRATION, _CHANNEL_REGISTRATIONS,
                              _CROSSTALK, _CROSSTALK_METHODS, _FOOTPRINT,
                              _SINGLE_READ_QUALITY, _THRESHOLD_READS,
@@ -1111,7 +1111,7 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
                 os.path.join(str(settings["dst_root"]), "measurements.db"), well,
                 rule_a["fdr_scale"], str(ops_setting(settings, "ops_decode_fdr_calibration")))
         if rule_a["decoy_k"] > 0:
-            decoys = rule_decoys(rule_a, library)
+            decoys = _rule_decoys(rule_a, library)
         if read_mode != "log":
             rule_a["read_mode"] = read_mode
     else:

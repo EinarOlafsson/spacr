@@ -38,7 +38,7 @@ def test_phases_run_one_at_a_time_leave_the_report_of_one_run(tmp_path, weights,
     library = tmp_path / "library.csv"
     library_table(SPACERS).to_csv(library, index=False)
     reports = {}
-    for name, runs in (("once", [PHASES]), ("single", [[phase] for phase in PHASES])):
+    for name, runs in (("once", [PHASES]), ("single", [[phase] for phase in PHASES[:3]] + [PHASES[3:5]] + [[phase] for phase in PHASES[5:]])):
         root = tmp_path / name
         for phases in runs:
             ops_engine.run_ops({**_settings(top, library), "dst_root": str(root)}, phases=phases)

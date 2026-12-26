@@ -845,7 +845,7 @@ GUIDE_SCAFFOLDS = tuple(OPS_DEFAULTS["ops_guide_scaffolds"])
 GUIDE_UPSTREAM = str(OPS_DEFAULTS["ops_guide_upstream"])
 
 
-class DecoyRule(NamedTuple):
+class _DecoyRule(NamedTuple):
     """Which decoys and never-barcode controls are not used, and what k counts (item 1267).
 
     A barcode is left out when it is, or is one substitution from, a stretch of
@@ -876,7 +876,7 @@ class DecoyRule(NamedTuple):
 _CONSTANT_MIN_LENGTH = 8
 
 #: The rule of a run made before item 1267: no decoy is left out, k is the number asked for.
-NO_DECOY_RULE = DecoyRule((), "", 0, "asked")
+NO_DECOY_RULE = _DecoyRule((), "", 0, "asked")
 
 
 @lru_cache(maxsize=16)
@@ -901,9 +901,9 @@ def _constant_barcodes(scaffolds: Tuple[str, ...], upstream: str,
     return frozenset(out)
 
 
-def barcodes_left_out(barcodes: Sequence[str], rule: DecoyRule,
+def _barcodes_left_out(barcodes: Sequence[str], rule: _DecoyRule,
                       positions: Optional[Sequence[int]] = None) -> List[str]:
-    """The barcodes a :class:`DecoyRule` leaves out, in the order given (item 1267).
+    """The barcodes a :class:`_DecoyRule` leaves out, in the order given (item 1267).
 
     The rule reads the sequence only, never a call count: leaving a decoy out
     because it was called often would make the false-call rate too low.
@@ -930,14 +930,14 @@ def barcodes_left_out(barcodes: Sequence[str], rule: DecoyRule,
     return out
 
 
-def decoys_per_guide(asked: int, built: int, used: int, guides: int, multiplicity: str):
+def _decoys_per_guide(asked: int, built: int, used: int, guides: int, multiplicity: str):
     """The decoy multiplicity k of the false-call rate (items 1267 and 1268).
 
     :param asked: decoys asked for per guide.
     :param built: decoys that could be built.
-    :param used: decoys left after the :class:`DecoyRule`.
+    :param used: decoys left after the :class:`_DecoyRule`.
     :param guides: guides, or prefixes, they were built for.
-    :param multiplicity: ``'built'`` or ``'asked'`` (:class:`DecoyRule`).
+    :param multiplicity: ``'built'`` or ``'asked'`` (:class:`_DecoyRule`).
     :returns: ``used / guides`` under ``'built'`` and ``asked * used / built``
         under ``'asked'``; ``asked`` itself when every decoy asked for was
         built and used.
@@ -949,7 +949,7 @@ def decoys_per_guide(asked: int, built: int, used: int, guides: int, multiplicit
     return used / guides if multiplicity == "built" else asked * used / built
 
 
-def matched_decoys(library: Sequence[str], k: int, seed: int, rule: DecoyRule,
+def _matched_decoys(library: Sequence[str], k: int, seed: int, rule: _DecoyRule,
                    positions: Optional[Sequence[int]] = None):
     """The decoys a decode matches, the ones left out and the multiplicity k (item 1267).
 
@@ -957,20 +957,20 @@ def matched_decoys(library: Sequence[str], k: int, seed: int, rule: DecoyRule,
     :param k: decoys asked for per guide.
     :param seed: the seed of :func:`decoy_library`, which draws them.
     :param rule: which decoys are left out and what k counts.
-    :param positions: see :func:`barcodes_left_out`.
+    :param positions: see :func:`_barcodes_left_out`.
     :returns: ``(decoys, left_out, multiplicity)``; the decoys keep the order
         of :func:`decoy_library`, so under :data:`NO_DECOY_RULE` they are its
         result and the multiplicity is ``k``.
     :raises ValueError: when the rule leaves out every decoy built.
     """
     built = decoy_library(library, k=k, seed=seed)
-    left_out = barcodes_left_out(built, rule, positions)
+    left_out = _barcodes_left_out(built, rule, positions)
     dropped = set(left_out)
     used = [entry for entry in built if entry not in dropped] if dropped else built
     if built and not used:
         raise ValueError("ops_decoy_max_run and ops_guide_scaffolds leave out every decoy "
                          f"({len(built)} built); raise ops_decoy_max_run or shorten the scaffolds")
-    return used, left_out, decoys_per_guide(
+    return used, left_out, _decoys_per_guide(
         k, len(built), len(used), len({str(entry) for entry in library}), rule.multiplicity)
 
 
@@ -1147,21 +1147,21 @@ def never_barcodes(library, *, distance, k=4, seed=1, exclude=()):
 
 @lru_cache(maxsize=8)
 def _ruled_never_barcodes(guides: Tuple[str, ...], distance: int, k: int, seed: int,
-                          rule: DecoyRule = NO_DECOY_RULE,
+                          rule: _DecoyRule = NO_DECOY_RULE,
                           positions: Optional[Tuple[int, ...]] = None) -> Dict[str, Any]:
-    """:func:`never_barcodes` without the controls a :class:`DecoyRule` leaves out (item 1267).
+    """:func:`never_barcodes` without the controls a :class:`_DecoyRule` leaves out (item 1267).
 
     :param guides: the guide barcodes.
     :param distance: nearest-guide distance, 1 or 2.
     :param k: maximum controls per guide.
     :param seed: the generator seed.
     :param rule: the rule; its barcodes are dropped after the draw.
-    :param positions: see :func:`barcodes_left_out`.
+    :param positions: see :func:`_barcodes_left_out`.
     :returns: the dict of :func:`never_barcodes`, its ``m_d`` counted again,
         with ``left_out``, the number dropped.
     """
     found = never_barcodes(guides, distance=distance, k=k, seed=seed)
-    left_out = set(barcodes_left_out(found['barcodes'], rule, positions))
+    left_out = set(_barcodes_left_out(found['barcodes'], rule, positions))
     if left_out:
         kept = tuple(entry for entry in found['barcodes'] if entry not in left_out)
         found.update(barcodes=kept,

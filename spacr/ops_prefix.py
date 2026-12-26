@@ -38,8 +38,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from .ops_settings import OPS_DEFAULTS, ops_setting
-from .ops_sbs import (NO_DECOY_RULE, DecoyRule, barcodes_left_out, decoys_per_guide,
-                      matched_decoys)
+from .ops_sbs import (NO_DECOY_RULE, _DecoyRule, _barcodes_left_out, _decoys_per_guide,
+                      _matched_decoys)
 
 import numpy as np
 import pandas as pd
@@ -358,8 +358,8 @@ def shuffled_library(library: PrefixLibrary, seed: int = 0) -> PrefixLibrary:
 DECOY_GENE = "DECOY"
 
 
-def prefix_decoy_library(library: PrefixLibrary, k: int = 4, seed: int = 1,
-                         rule: Optional[DecoyRule] = None) -> PrefixLibrary:
+def prefix_decoy_library(library: PrefixLibrary, k: int = 4,
+                         seed: int = 1) -> PrefixLibrary:
     """The whitelist with decoy prefixes added, for a decoy FDR (item 942).
 
     The decoys are :func:`spacr.ops_sbs.decoy_library` of every key of the
@@ -373,14 +373,35 @@ def prefix_decoy_library(library: PrefixLibrary, k: int = 4, seed: int = 1,
     :param library: from :func:`spacer_prefix_library`.
     :param k: decoys per prefix (``ops_prefix_decoy_k``).
     :param seed: the decoys' seed (``ops_prefix_decoy_seed``).
-    :param rule: the :class:`spacr.ops_sbs.DecoyRule` of the run (item 1267);
+    :returns: a :class:`PrefixLibrary` holding the keys and the decoys; its
+        summary adds ``decoys``, ``decoy_k`` and ``decoy_seed``.
+    """
+    return _ruled_prefix_decoy_library(library, k, seed)
+
+
+def _ruled_prefix_decoy_library(library: PrefixLibrary, k: int = 4, seed: int = 1,
+                         rule: Optional[_DecoyRule] = None) -> PrefixLibrary:
+    """The whitelist with decoy prefixes added, for a decoy FDR (item 942).
+
+    The decoys are :func:`spacr.ops_sbs.decoy_library` of every key of the
+    whitelist, collision keys included, so each decoy lies at least two
+    edits from every prefix. They join the whitelist as callable keys of
+    gene :data:`DECOY_GENE` (level ``'decoy'``), so a read is matched against
+    guides and decoys together and a read as close to a decoy as to a guide
+    is ambiguous. Decoys have no one-base extension, so a Levenshtein indel
+    never lands on one.
+
+    :param library: from :func:`spacer_prefix_library`.
+    :param k: decoys per prefix (``ops_prefix_decoy_k``).
+    :param seed: the decoys' seed (``ops_prefix_decoy_seed``).
+    :param rule: the :class:`spacr.ops_sbs._DecoyRule` of the run (item 1267);
         None leaves no decoy out.
     :returns: a :class:`PrefixLibrary` holding the keys and the decoys; its
         summary adds ``decoys``, ``decoy_k`` and ``decoy_seed`` and, with a
         rule, ``decoys_left_out`` and ``decoy_multiplicity``, the k of the
         false-call rate.
     """
-    decoys, left_out, multiplicity = matched_decoys(
+    decoys, left_out, multiplicity = _matched_decoys(
         library.keys, int(k), int(seed), rule or NO_DECOY_RULE, library.positions)
     out = _with_prefix_decoys(library, decoys)
     out.summary = {**library.summary, "decoys": len(decoys),
@@ -416,8 +437,8 @@ def _with_prefix_decoys(library: PrefixLibrary, decoys) -> PrefixLibrary:
 NEARMISS_GENE = "DECOY_NEARMISS"
 
 
-def prefix_nearmiss_decoys(library: PrefixLibrary, k: int = 4, seed: int = 1,
-                           rule: Optional[DecoyRule] = None) -> PrefixLibrary:
+def prefix_nearmiss_decoys(library: PrefixLibrary, k: int = 4,
+                           seed: int = 1) -> PrefixLibrary:
     """The whitelist with near-miss decoys added, one edit from a prefix (item 949).
 
     The far decoys of :func:`prefix_decoy_library` lie two or more edits
@@ -438,7 +459,37 @@ def prefix_nearmiss_decoys(library: PrefixLibrary, k: int = 4, seed: int = 1,
         :func:`prefix_decoy_library`.
     :param k: near-miss decoys per prefix (``ops_prefix_nearmiss_decoy_k``).
     :param seed: the generator's seed (``ops_prefix_decoy_seed``).
-    :param rule: the :class:`spacr.ops_sbs.DecoyRule` of the run (item 1267);
+    :returns: a :class:`PrefixLibrary` holding the keys and the near-miss
+        decoys; its summary adds ``nearmiss_decoys``, ``nearmiss_k`` and
+        ``nearmiss_seed``.
+    :raises ValueError: for ``k`` below 1.
+    """
+    return _ruled_prefix_nearmiss_decoys(library, k, seed)
+
+
+def _ruled_prefix_nearmiss_decoys(library: PrefixLibrary, k: int = 4, seed: int = 1,
+                           rule: Optional[_DecoyRule] = None) -> PrefixLibrary:
+    """The whitelist with near-miss decoys added, one edit from a prefix (item 949).
+
+    The far decoys of :func:`prefix_decoy_library` lie two or more edits
+    from every prefix, so they never catch a read error that lands one edit
+    from a guide. A near-miss decoy is one such neighbour: for each library
+    prefix (decoys excluded), in key order, one generator
+    (``numpy.random.default_rng(seed)``) draws a cycle and a different base;
+    the result is kept when it is one edit from that prefix and from no other
+    key (prefix, far decoy or near-miss decoy already kept), until ``k`` are
+    kept or ``8 * k`` draws are spent. Near-miss decoys join the whitelist
+    as callable keys of gene :data:`NEARMISS_GENE` (level ``'nearmiss'``),
+    so a read that matches one, exactly or as its single closest key, is a
+    near-miss decoy call. Exact-only matching loses no real read to them;
+    with one mismatch a read one edit from both a prefix and a near-miss
+    decoy is ambiguous. They have no one-base extension.
+
+    :param library: from :func:`spacer_prefix_library` or
+        :func:`prefix_decoy_library`.
+    :param k: near-miss decoys per prefix (``ops_prefix_nearmiss_decoy_k``).
+    :param seed: the generator's seed (``ops_prefix_decoy_seed``).
+    :param rule: the :class:`spacr.ops_sbs._DecoyRule` of the run (item 1267);
         None leaves no decoy out.
     :returns: a :class:`PrefixLibrary` holding the keys and the near-miss
         decoys; its summary adds ``nearmiss_decoys``, ``nearmiss_k`` and
@@ -484,7 +535,7 @@ def prefix_nearmiss_decoys(library: PrefixLibrary, k: int = 4, seed: int = 1,
             kept += 1
     chosen = rule or NO_DECOY_RULE
     built = len(nearmiss)
-    left_out = set(barcodes_left_out(nearmiss, chosen, library.positions))
+    left_out = set(_barcodes_left_out(nearmiss, chosen, library.positions))
     nearmiss = [key for key in nearmiss if key not in left_out]
     taken -= left_out
     callable_keys = dict(library.callable_keys)
@@ -499,7 +550,7 @@ def prefix_nearmiss_decoys(library: PrefixLibrary, k: int = 4, seed: int = 1,
                          collisions=library.collisions, extended=library.extended,
                          summary={**library.summary, "nearmiss_decoys": len(nearmiss),
                                   "nearmiss_k": int(k), "nearmiss_seed": int(seed),
-                                  **({"nearmiss_multiplicity": decoys_per_guide(
+                                  **({"nearmiss_multiplicity": _decoys_per_guide(
                                       int(k), built, len(nearmiss), len(sources),
                                       chosen.multiplicity)} if chosen != NO_DECOY_RULE else {})})
 
@@ -518,13 +569,14 @@ def _with_decoys(library: PrefixLibrary, chosen: Mapping[str, Any]) -> PrefixLib
     if chosen["ops_prefix_decoy_k"] < 1:
         return library
     rule, seed = _chosen_decoy_rule(chosen), chosen["ops_prefix_decoy_seed"]
-    out = prefix_decoy_library(library, chosen["ops_prefix_decoy_k"], seed, rule)
+    out = _ruled_prefix_decoy_library(library, chosen["ops_prefix_decoy_k"], seed, rule)
     if chosen.get("ops_prefix_nearmiss_decoy_k", 0) > 0:
-        out = prefix_nearmiss_decoys(out, chosen["ops_prefix_nearmiss_decoy_k"], seed, rule)
+        out = _ruled_prefix_nearmiss_decoys(
+            out, chosen["ops_prefix_nearmiss_decoy_k"], seed, rule)
     return out
 
 
-def _chosen_decoy_rule(chosen: Mapping[str, Any]) -> DecoyRule:
+def _chosen_decoy_rule(chosen: Mapping[str, Any]) -> _DecoyRule:
     """The decoy rule in :func:`prefix_settings`; the empty rule when the run has none."""
     return chosen.get("ops_decoy_rule") or NO_DECOY_RULE
 
@@ -2522,9 +2574,7 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         ``ops_never_barcode_k``, ``ops_never_barcode_seed`` and
         ``ops_never_barcode_sets``. Never calibration without decoys keeps
         the entered scale and reports the fallback.
-    :returns: the normalised values under the same keys, and
-        ``ops_decoy_rule``, the :func:`spacr.ops_decode.decoy_rule` of the
-        run, when it has decoys and leaves some out or counts those built.
+    :returns: the normalised values under the same keys.
     :raises ValueError: without a library, for an unknown choice, for
         tuning or a shuffle calibration without decoys, for a negative
         decoy count, minority-read floor or small-well site count, or for a
@@ -2534,7 +2584,7 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """
     from .settings import decoy_seed
 
-    from .ops_decode import FDR_CALIBRATIONS, _never_settings, decoy_rule
+    from .ops_decode import FDR_CALIBRATIONS, _never_settings, _decoy_rule
 
     library = settings.get("ops_library")
     if not library:
@@ -2607,7 +2657,7 @@ def prefix_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         'ops_never_barcode_k': settings.get('ops_never_barcode_k', OPS_DEFAULTS['ops_never_barcode_k']),
         'ops_never_barcode_seed': settings.get('ops_never_barcode_seed', OPS_DEFAULTS['ops_never_barcode_seed']),
         'ops_never_barcode_sets': settings.get('ops_never_barcode_sets', OPS_DEFAULTS['ops_never_barcode_sets'])}))
-    left_out = decoy_rule(settings)
+    left_out = _decoy_rule(settings)
     if out["ops_prefix_decoy_k"] > 0 and left_out != NO_DECOY_RULE:
         out["ops_decoy_rule"] = left_out
     if out["ops_prefix_threshold_tuning"] not in PREFIX_TUNING_MODES:
@@ -3497,7 +3547,7 @@ def _call_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
         and stores its field cache.
     :returns: ``reads``, ``cells``, ``row`` (its ``site_summary.csv`` row), ``frame``,
         ``cells_n``, ``multiplicity`` (:func:`_guide_multiplicity`, or None) and
-        ``cycle_information`` (:func:`spacr.ops_decode.cycle_information`).
+        ``cycle_information`` (:func:`spacr.ops_decode._cycle_information`).
     """
     chosen, plan, method, insitu = run["chosen"], run["plan"], run["method"], run["insitu"]
     plate, well, well_id, site = (task[key] for key in ("plate", "well", "well_id", "site"))
@@ -3562,11 +3612,11 @@ def _call_site(run: Dict[str, Any], task: Mapping[str, Any]) -> Dict[str, Any]:
     multiplicity = (_guide_multiplicity(reads, pairs, chosen["ops_multi_guide_min_reads"],
                                         ["plate", "well", "site", "cell"])
                     if plan["multi"] else None)
-    from .ops_decode import cycle_information
+    from .ops_decode import _cycle_information
 
     return {"reads": reads, "cells": cells, "row": row, "frame": frame, "cells_n": cells_n,
             "multiplicity": multiplicity,
-            "cycle_information": cycle_information(reads["read"].tolist(), spots.get("values"),
+            "cycle_information": _cycle_information(reads["read"].tolist(), spots.get("values"),
                                                    run["spacers"])}
 
 
@@ -3690,7 +3740,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
     """
     from . import __version__
     from .cpg_cropped import cpg_site_index
-    from .ops_decode import _warn_one_decoy, write_cycle_report, fdr, fdr_report, tune_thresholds, _tuning_options, \
+    from .ops_decode import _report_multiplicity, _warn_one_decoy, _write_cycle_report, fdr, fdr_report, tune_thresholds, _tuning_options, \
         write_tuning_curve, calibrate_fdr_scale, SHUFFLE_SEEDS, _write_calibration_report
     from .tabular import write_table
 
@@ -3950,7 +4000,7 @@ def run_prefix_decode(settings: Mapping[str, Any],
                     f"{len(cells)} cells")
                 site_reads[site] = reads
                 site_cells[site] = cells
-            checked = write_cycle_report(folder, plate, well_id, site_cycles,
+            checked = _write_cycle_report(folder, plate, well_id, site_cycles,
                                          stem=f"{plate}_{well_id}",
                                          channels=list(pinned["cpg_sbs_bases"]), masks=True, log=say)
             if checked is not None:
@@ -3984,8 +4034,9 @@ def run_prefix_decode(settings: Mapping[str, Any],
                 well_fdr[f"{plate}_{well_id}"] = fdr_report(
                     stats, plate=plate, well=well_id, k=counted_k, scale=scale,
                     calibration=choice["calibration"] if calibration else None,
-                    derivation=chosen["ops_fdr_scale_derivation"],
-                    asked_k=decoy_k if "ops_decoy_rule" in chosen else None)
+                    derivation=chosen["ops_fdr_scale_derivation"])
+                if "ops_decoy_rule" in chosen:
+                    _report_multiplicity(well_fdr[f"{plate}_{well_id}"], decoy_k, counted_k)
                 if item_949:
                     well_fdr[f"{plate}_{well_id}"].update(_well_report_949(
                         here, decoy_k=counted_k, scale=scale, nearmiss_k=counted_nearmiss,
@@ -4367,9 +4418,9 @@ def _shuffle_frame(reads: pd.DataFrame, shuffled_lib: PrefixLibrary, memo: Dict[
     return pd.concat([reads[kept].reset_index(drop=True), matched], axis=1)
 
 
-def _prefix_decoy_calls(cells: pd.DataFrame, matching: PrefixLibrary, *, rule: DecoyRule, k,
+def _prefix_decoy_calls(cells: pd.DataFrame, matching: PrefixLibrary, *, rule: _DecoyRule, k,
                         scale: float, real: int, calibrated: bool) -> Dict[str, Any]:
-    """:func:`spacr.ops_decode.decoy_call_report` of the called cells of one well (item 1267).
+    """:func:`spacr.ops_decode._decoy_call_report` of the called cells of one well (item 1267).
 
     :param cells: the well's cell table, with ``prefix``, ``gene``, ``decoy`` and
         ``quality``.
@@ -4381,14 +4432,14 @@ def _prefix_decoy_calls(cells: pd.DataFrame, matching: PrefixLibrary, *, rule: D
     :param calibrated: whether the scale was measured against these calls.
     :returns: the report.
     """
-    from .ops_decode import decoy_call_report
+    from .ops_decode import _decoy_call_report
 
     decoys = [key for key, value in matching.callable_keys.items() if value[1] == DECOY_GENE]
     hit = cells[cells["quality"].isin(("perfect", "great")) & cells["decoy"].astype(bool)] \
         if len(cells) else cells
     calls = {str(name): int(n) for name, n in hit["prefix"].value_counts().items()
              if matching.callable_keys.get(name, ("", ""))[1] == DECOY_GENE} if len(hit) else {}
-    return decoy_call_report(calls, real=real, k=k, scale=scale, decoys=decoys, rule=rule,
+    return _decoy_call_report(calls, real=real, k=k, scale=scale, decoys=decoys, rule=rule,
                              positions=matching.positions, calibrated=calibrated)
 
 
@@ -4585,7 +4636,7 @@ def _sweep_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         quantile outside (0, 1), fewer than one bootstrap replicate or no
         decoys.
     """
-    from .ops_decode import decoy_rule
+    from .ops_decode import _decoy_rule
     from .settings import decoy_seed
 
     value = {key: (settings.get(key) if settings.get(key) not in (None, "", [])
@@ -4603,7 +4654,7 @@ def _sweep_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "ops_fdr_sweep_shuffle_seeds": _sweep_list(value["ops_fdr_sweep_shuffle_seeds"], int),
         "ops_prefix_decoy_k": int(ops_setting(settings, "ops_prefix_decoy_k")),
         "ops_prefix_decoy_seed": decoy_seed(settings, prefix=True),
-        "ops_decoy_rule": decoy_rule(settings),
+        "ops_decoy_rule": _decoy_rule(settings),
         "ops_prefix_metric": str(settings.get("ops_prefix_metric") or "hamming"),
     }
     if not all(out[key] for key in ("ops_fdr_sweep_targets", "ops_fdr_sweep_max_distance",
