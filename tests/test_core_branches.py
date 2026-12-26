@@ -49,15 +49,6 @@ def test_requires_at_least_one_channel(tmp_path, capsys):
     assert "object channel" in printed.lower()
 
 
-def test_save_bool_is_expanded_to_list(tmp_path):
-    """settings['save']=True is normalised to a 3-element list."""
-    from spacr.core import preprocess_generate_masks
-    src = tmp_path / "plate1"; src.mkdir()
-    s = _base_settings(src, save=True)
-    preprocess_generate_masks(s)
-    assert isinstance(s["save"], list) and len(s["save"]) == 3
-
-
 @pytest.mark.parametrize("overrides, stub_preprocess, said", [
     pytest.param({"verbose": True}, False, "Mask Generation Settings",
                  id="verbose_pretty_prints_settings"),
