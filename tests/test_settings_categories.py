@@ -751,7 +751,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_well_statistics",
     # Cluster benchmarks and consensus clustering (item 855, 2026-11-07).
     "ops_cluster_benchmark", "ops_benchmark_corum", "ops_benchmark_kegg",
-    "ops_benchmark_string", "ops_reference_clusters", "ops_cluster_target",
+    "ops_benchmark_string", "ops_reference_clusters",
     "ops_cluster_resolutions", "ops_cluster_seed", "ops_consensus_runs",
     # A trained mitotic classifier (item 856, 2026-11-07).
     "ops_mitotic_model",
@@ -884,7 +884,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_cluster_seeds",
     "ops_cluster_target_clusters",
     "ops_cluster_shuffles",
-    "ops_cluster_reference_dir",
     "ops_cluster_gene_list",
     "ops_cluster_published",
     # Item 941 (2026-11-13): the slow profiling families that 'profiling'

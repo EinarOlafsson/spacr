@@ -228,7 +228,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_benchmark_kegg": None,
     "ops_benchmark_string": None,
     "ops_reference_clusters": None,
-    "ops_cluster_target": 251,
     "ops_cluster_resolutions": "5,10,12,15,16,17,18,20,22",
     "ops_cluster_seed": 42,
     "ops_consensus_runs": 0,
@@ -575,7 +574,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_seeds": [42, 1, 2],
     "ops_cluster_target_clusters": 227,
     "ops_cluster_shuffles": 1,
-    "ops_cluster_reference_dir": None,
     "ops_cluster_gene_list": None,
     "ops_cluster_published": None,
     "ops_cluster_published_controls": True,
@@ -996,7 +994,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_benchmark_kegg": (str, type(None)),
     "ops_benchmark_string": (str, type(None)),
     "ops_reference_clusters": (str, type(None)),
-    "ops_cluster_target": int,
     "ops_cluster_resolutions": str,
     "ops_cluster_seed": int,
     "ops_consensus_runs": int,
@@ -1340,7 +1337,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_seeds": (list, str),
     "ops_cluster_target_clusters": int,
     "ops_cluster_shuffles": int,
-    "ops_cluster_reference_dir": (str, list, type(None)),
     "ops_cluster_gene_list": (str, type(None)),
     "ops_cluster_published": (list, str, type(None)),
     "ops_cluster_published_controls": bool,
@@ -1943,14 +1939,14 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Cluster benchmark": [
         "ops_cluster_benchmark", "ops_benchmark_corum", "ops_benchmark_kegg",
         "ops_benchmark_string", "ops_reference_clusters",
-        "ops_cluster_target", "ops_cluster_resolutions", "ops_cluster_seed",
+        "ops_cluster_resolutions", "ops_cluster_seed",
         "ops_consensus_runs",
     ],
     "Resolution sweep": [
         "ops_cluster_rows", "ops_cluster_graph", "ops_cluster_knn",
         "ops_cluster_sweep_resolutions", "ops_cluster_seeds",
         "ops_cluster_target_clusters", "ops_cluster_shuffles",
-        "ops_cluster_reference_dir", "ops_cluster_gene_list",
+        "ops_cluster_gene_list",
         "ops_cluster_published", "ops_cluster_published_controls",
         "ops_cluster_sweep_controls_background",
     ],
@@ -3356,7 +3352,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Cluster the gene profiles and score the clusters, as "
         "Funk et al. 2022 and Brieflow do: PHATE on the leading components, "
         "then Leiden at the resolution whose cluster count is closest to "
-        "ops_cluster_target. Each clustering is scored by the share of "
+        "ops_cluster_target_clusters. Each clustering is scored by the share of "
         "clusters enriched for a CORUM complex or a KEGG pathway, by STRING "
         "precision and recall, and against shuffled-component and k-means "
         "controls. TVN profiles are used when they are made. Needs the "
@@ -3381,16 +3377,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(or gene_symbol) column and a cluster (or interphase_cluster) "
         "column. It is scored by the same code and gives the adjusted Rand "
         "index. Default None. Alpha.",
-    "ops_cluster_target":
-        "(int) - The cluster count the Leiden resolution is chosen for. "
-        "The share of clusters enriched depends on cluster size, so compare "
-        "clusterings at the same count. Default 251, Brieflow's count. "
-        "Alpha.",
     "ops_cluster_resolutions":
         "(str) - The Leiden resolutions tried, as '5,10,12'. A higher "
         "resolution splits the genes into more, smaller clusters; the one "
-        "whose cluster count is closest to ops_cluster_target is reported "
-        "first. Default '5,10,12,15,16,17,18,20,22'. Alpha.",
+        "whose cluster count is closest to ops_cluster_target_clusters "
+        "is reported first. Default '5,10,12,15,16,17,18,20,22'. Alpha.",
     "ops_cluster_seed":
         "(int) - The PHATE and Leiden seed. With the same seed and library "
         "versions the clusters are the same on every run. Default 42. "
@@ -3693,18 +3684,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "summary gives the mean, minimum and maximum over them. Default [42, "
         "1, 2]. Alpha.",
     "ops_cluster_target_clusters":
-        "(int) - The cluster count the sweep summary flags: the resolution "
-        "whose mean cluster count is nearest it, so a comparison is made at a "
-        "matched number of clusters. Default 227 (Brieflow's interphase "
+        "(int) - The cluster count at which clusterings are compared: the "
+        "sweep summary flags the resolution whose mean count is nearest it, "
+        "and ops_cluster_benchmark chooses its Leiden resolution for it. The "
+        "share of clusters enriched depends on cluster size, so compare at "
+        "the same count. Default 227 (Brieflow's interphase "
         "clusters). Alpha.",
     "ops_cluster_shuffles":
         "(int) - Shuffled-label controls per partition in the cluster_sweep "
         "phase: the scored genes' cluster labels permuted with cluster sizes "
         "kept. Default 1. Alpha.",
-    "ops_cluster_reference_dir":
-        "(str or None) - The folder holding Brieflow's CORUM, KEGG and STRING "
-        "benchmark tables that the cluster_sweep phase scores against; empty "
-        "uses ops_reference_dir. Default None. Alpha.",
     "ops_cluster_gene_list":
         "(str or None) - A table with a gene column: the genes the "
         "cluster_sweep phase scores, so arms are compared on the same genes. "
@@ -6058,7 +6047,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_cluster_search_references":
         "(list) - The known-biology references the sets are scored on, by "
         "the names of ops_reference (CORUM, KEGG, STRING>=0.7, ...), read "
-        "from ops_cluster_reference_dir. Half of each is used to choose, the "
+        "from ops_reference_dir. Half of each is used to choose, the "
         "other half is only reported. Default ['CORUM', 'STRING>=0.7', "
         "'KEGG']. Alpha.",
     "ops_cluster_search_compartments":
@@ -6146,6 +6135,8 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "ops_cluster_reference_dir": ("ops_reference_dir", None),
+    "ops_cluster_target": ("ops_cluster_target_clusters", 251),
     "cellpose_diameter": ("ops_sbs_cellpose_diameter", None),
     "ops_consensus_enabled": ("ops_phases", True),
     "ops_cluster_search_enabled": ("ops_phases", False),
@@ -6437,9 +6428,48 @@ def _merge_sbs_diameter(fold):
              f"for it now" + (f"; it won over the {kept} there." if now and float(now) != float(old) else "."))
 
 
+def _merge_reference_dir(fold):
+    """``ops_reference_dir`` holds the references of every score; ``ops_cluster_reference_dir`` won for clusters."""
+    values = fold.take("ops_cluster_reference_dir")
+    if values is None or not values[0]:
+        return
+    old, kept = values[0], fold.settings.get("ops_reference_dir")
+    if not kept:
+        fold.set("ops_reference_dir", old)
+        fold.say("ops_cluster_reference_dir", "is applied as ops_reference_dir, the one setting for it now; "
+                 "the scoring phase, the E-test and the image map read it too.")
+    elif kept != old and fold.old_run:
+        _keep_merged_override(fold.settings, "cluster_reference_dir", "ops_reference_dir", old)
+        fold.say("ops_cluster_reference_dir", f"{old} is kept for the clusters of this run beside "
+                 f"ops_reference_dir {kept}; to use one folder, set ops_reference_dir again (it takes a "
+                 f"list of folders).")
+    elif kept != old:
+        raise ValueError(f"ops_reference_dir is {kept!r} and ops_cluster_reference_dir is {old!r}. They are "
+                         f"one setting; keep ops_reference_dir, which also takes a list of folders, and "
+                         f"remove ops_cluster_reference_dir.")
+
+
+def _merge_cluster_target(fold):
+    """``ops_cluster_target_clusters`` is the cluster count clusterings are compared at, also in the benchmark."""
+    values = fold.take("ops_cluster_target")
+    if values is None:
+        return
+    s = fold.settings
+    old = int(values[0] or 251)
+    kept = int(s.get("ops_cluster_target_clusters") or OPS_DEFAULTS["ops_cluster_target_clusters"])
+    if old == kept or not (fold.old_run or "ops_cluster_target" in fold.given):
+        return
+    if not s.get("ops_cluster_benchmark"):
+        return
+    _keep_merged_override(s, "benchmark_target", "ops_cluster_target_clusters", old)
+    fold.say("ops_cluster_target", f"{old} is kept for the cluster benchmark of this run; the sweep uses "
+             f"ops_cluster_target_clusters {kept}, the one setting for both now.")
+
+
 #: The merges, in the order they are applied.
 _OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
-               _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter)
+               _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter,
+               _merge_reference_dir, _merge_cluster_target)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):

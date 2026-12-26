@@ -2561,6 +2561,10 @@ SEMANTIC_FOLD_MEANINGS.update({
         "true means 'power_sim' when no phase is named"),
     "cellpose_diameter": (
         "a diameter above 0 is used in its place"),
+    "ops_cluster_reference_dir": (
+        "it is used where ops_reference_dir is empty, and for the clusters alone where that names another folder"),
+    "ops_cluster_target": (
+        "it stays the cluster count of the cluster benchmark of the file that names it"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
@@ -10751,7 +10755,7 @@ ALPHA_FEATURES = {
                      'ops_tvn_whiten_epsilon', 'ops_well_statistics',
                      'ops_cluster_benchmark', 'ops_benchmark_corum',
                      'ops_benchmark_kegg', 'ops_benchmark_string',
-                     'ops_reference_clusters', 'ops_cluster_target',
+                     'ops_reference_clusters',
                      'ops_cluster_resolutions', 'ops_cluster_seed',
                      'ops_consensus_runs', 'ops_mitotic_model',
                      'ops_mitotic_dna_z', 'ops_cell_rule', 'ops_crosstalk',
@@ -11278,7 +11282,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_report_read_stage', 'ops_report_overlap_zones', 'ops_report_edge_bin_px', 'ops_report_external_cells', 'ops_report_external_max_px',),
     },
     916: {
-        'settings': ('ops_cluster_rows', 'ops_cluster_graph', 'ops_cluster_knn', 'ops_cluster_sweep_resolutions', 'ops_cluster_seeds', 'ops_cluster_target_clusters', 'ops_cluster_shuffles', 'ops_cluster_reference_dir', 'ops_cluster_gene_list', 'ops_cluster_published',),
+        'settings': ('ops_cluster_rows', 'ops_cluster_graph', 'ops_cluster_knn', 'ops_cluster_sweep_resolutions', 'ops_cluster_seeds', 'ops_cluster_target_clusters', 'ops_cluster_shuffles', 'ops_cluster_gene_list', 'ops_cluster_published',),
     },
     933: {
         'settings': ('illumination_nuclear_channel', 'illumination_nuclei', 'illumination_dark_per_plate', 'illumination_block_px', 'illumination_fit', 'illumination_sigma_px', 'illumination_ridge', 'illumination_floor', 'illumination_centre_cells', 'illumination_lookup', 'illumination_map_grid', 'illumination_centre_offset', 'illumination_min_objects', 'illumination_holdout_n', 'illumination_seed', 'illumination_validate',),

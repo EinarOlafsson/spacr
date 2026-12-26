@@ -47,7 +47,7 @@ def _references(folder, fx):
 
 
 def _settings(tmp_path, folder):
-    s = OS.ops_defaults({"dst_root": str(tmp_path / "dst"), "ops_cluster_reference_dir": str(folder)})
+    s = OS.ops_defaults({"dst_root": str(tmp_path / "dst"), "ops_reference_dir": str(folder)})
     s.update({"ops_cluster_search_inputs": ["whitened"], "ops_cluster_search_methods": ["leiden", "leiden_cpm"],
               "ops_cluster_search_knn": [15],
               "ops_cluster_search_resolutions": {"leiden": [4.0], "leiden_cpm": [0.2]},

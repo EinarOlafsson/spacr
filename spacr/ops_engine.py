@@ -36,7 +36,7 @@ from .checkpoint import _atomic_json
 from .raw_integrity import guarded_read
 from .gpu_determinism import gpu_deterministic_on
 from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
-from .ops_settings import OPS_DEFAULTS, ops_defaults, ops_setting
+from .ops_settings import MERGED_RECORD_KEY, OPS_DEFAULTS, ops_defaults, ops_setting
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
 from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
@@ -15979,7 +15979,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         from .ops_clusters import _aggregate_benchmark
         benchmark_settings = {key: settings.get(key) for key in (
             "ops_benchmark_corum", "ops_benchmark_kegg", "ops_benchmark_string",
-            "ops_reference_clusters", "ops_cluster_target",
+            "ops_reference_clusters", "ops_cluster_target_clusters", MERGED_RECORD_KEY,
             "ops_cluster_resolutions", "ops_cluster_seed",
             "ops_consensus_runs")}
         if tvn_report is not None:

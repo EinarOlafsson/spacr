@@ -810,6 +810,22 @@ def _resolutions(value: Any) -> List[float]:
     return out
 
 
+def _cluster_reference_dir(settings):
+    """``ops_reference_dir``, or the separate cluster folder of a run from before item 1273."""
+    from .ops_settings import merged_override
+
+    return (merged_override(settings, "cluster_reference_dir", "ops_reference_dir")
+            or settings.get("ops_reference_dir"))
+
+
+def _benchmark_target(settings) -> int:
+    """The cluster count of the cluster benchmark: ``ops_cluster_target_clusters``, or what an older run used."""
+    from .ops_settings import merged_override, ops_setting
+
+    return int(merged_override(settings, "benchmark_target", "ops_cluster_target_clusters")
+               or ops_setting(settings, "ops_cluster_target_clusters"))
+
+
 def _aggregate_benchmark(guides: pd.DataFrame, genes: pd.DataFrame, columns: Sequence[str],
                          settings: Mapping[str, Any], destination: str, stem: str,
                          control_prefix: str = "nontargeting") -> Dict[str, Any]:
@@ -820,7 +836,7 @@ def _aggregate_benchmark(guides: pd.DataFrame, genes: pd.DataFrame, columns: Seq
     :param columns: its profile columns.
     :param settings: read for ``ops_benchmark_corum``,
         ``ops_benchmark_kegg``, ``ops_benchmark_string``,
-        ``ops_reference_clusters``, ``ops_cluster_target``,
+        ``ops_reference_clusters``, ``ops_cluster_target_clusters``,
         ``ops_cluster_resolutions``, ``ops_cluster_seed`` and
         ``ops_consensus_runs``.
     :param destination: the output folder.
@@ -849,7 +865,7 @@ def _aggregate_benchmark(guides: pd.DataFrame, genes: pd.DataFrame, columns: Seq
         table, columns, corum=read_benchmark(paths["corum"]), kegg=read_benchmark(paths["kegg"]),
         string=read_benchmark(paths["string"]),
         resolutions=_resolutions(settings.get("ops_cluster_resolutions")),
-        target=int(settings.get("ops_cluster_target") or 251),
+        target=_benchmark_target(settings),
         seed=int(42 if settings.get("ops_cluster_seed") is None else settings["ops_cluster_seed"]),
         reference=ref, control_prefix=control_prefix)
     if ref is not None:
@@ -1989,8 +2005,7 @@ def cluster_sweep_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFram
         both), ``ops_cluster_knn``, ``ops_cluster_sweep_resolutions``
         (``{graph: grid}``; :data:`SWEEP_RESOLUTIONS` for a graph not
         named), ``ops_cluster_seeds``, ``ops_cluster_target_clusters``,
-        ``ops_cluster_shuffles``, ``ops_cluster_reference_dir`` (falling
-        back to ``ops_reference_dir``), ``ops_cluster_gene_list`` (a table
+        ``ops_cluster_shuffles``, ``ops_reference_dir``, ``ops_cluster_gene_list`` (a table
         with a ``gene`` column; every targeting row when empty),
         ``ops_profile_min_cells``, ``ops_control_prefix``,
         ``ops_cluster_published`` (published clusterings scored as
@@ -2024,9 +2039,9 @@ def cluster_sweep_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFram
     unknown = [g for g in graphs if g not in SWEEP_RESOLUTIONS]
     if unknown:
         raise ValueError(f"ops_cluster_graph must name phate and/or knn; got {unknown}")
-    reference_dir = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
+    reference_dir = _cluster_reference_dir(settings)
     if not reference_dir:
-        raise ValueError("cluster_sweep needs ops_cluster_reference_dir (or ops_reference_dir), the folder "
+        raise ValueError("cluster_sweep needs ops_reference_dir, the folder "
                          "holding Brieflow's CORUM, KEGG and STRING benchmark tables")
     source = settings.get("ops_cluster_rows")
     if source:
@@ -4784,8 +4799,7 @@ def cluster_bench_test_phase(settings: Mapping[str, Any], genes: Optional[pd.Dat
     still fails its cross-validated check is marked not calibrated.
 
     :param settings: read for the inputs of :func:`cluster_consensus_phase`
-        and its ``ops_consensus_*`` settings, ``ops_cluster_reference_dir``
-        (falling back to ``ops_reference_dir``), ``ops_bench_replicates``
+        and its ``ops_consensus_*`` settings, ``ops_reference_dir``, ``ops_bench_replicates``
         (R; a value other than 20 needs a gate in this run or a matching
         ``ops_bench_gate_record``), ``ops_bench_replicate_seed``,
         ``ops_bench_cluster_seed``, ``ops_bench_gate_copies``,
@@ -4813,9 +4827,9 @@ def cluster_bench_test_phase(settings: Mapping[str, Any], genes: Optional[pd.Dat
     options = _bench_options(settings)
     data = _guide_inputs(settings, genes, guides)
     consensus = _consensus_options(settings, int(data["mask"].sum()))
-    reference_dir = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
+    reference_dir = _cluster_reference_dir(settings)
     if not reference_dir:
-        raise ValueError("cluster_bench_test needs ops_cluster_reference_dir (or ops_reference_dir), the folder "
+        raise ValueError("cluster_bench_test needs ops_reference_dir, the folder "
                          "holding Brieflow's CORUM, KEGG and STRING benchmark tables")
     mask, k = data["mask"], consensus.k
     reference = calibrated_reference(data["order"][mask], sweep_references(reference_dir), options.half)

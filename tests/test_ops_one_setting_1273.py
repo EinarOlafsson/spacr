@@ -182,3 +182,21 @@ def test_one_diameter_for_the_sequencing_nuclei(tmp_path):
     assert _sbs_diameter(_new(tmp_path, ops_sbs_cellpose_diameter=9)) == {"diameter": 9.0}
     with pytest.raises(ValueError, match="They are one setting"):
         ops_defaults(dict(both))
+
+
+def test_one_reference_folder_and_one_cluster_count(tmp_path):
+    """ops_reference_dir and ops_cluster_target_clusters serve every phase; an old run keeps its second value."""
+    from spacr.ops_clusters import _benchmark_target, _cluster_reference_dir
+    from spacr.ops_settings import ops_defaults
+
+    assert _old(tmp_path, ops_cluster_reference_dir="refs")["ops_reference_dir"] == "refs"
+    both = _old(tmp_path, ops_cluster_reference_dir="refs", ops_reference_dir="other")
+    assert (_cluster_reference_dir(both), both["ops_reference_dir"]) == ("refs", "other")
+    both["ops_reference_dir"] = "edited"
+    assert _cluster_reference_dir(both) == "edited"
+    with pytest.raises(ValueError, match="They are one setting"):
+        ops_defaults({"ops_cluster_reference_dir": "refs", "ops_reference_dir": "other"})
+    assert _benchmark_target(_old(tmp_path, ops_cluster_benchmark=True)) == 251
+    assert _benchmark_target(_old(tmp_path, ops_cluster_benchmark=True, ops_cluster_target=60)) == 60
+    assert _benchmark_target(_new(tmp_path, ops_cluster_benchmark=True, ops_cluster_target_clusters=80)) == 80
+    assert _new(tmp_path)["ops_cluster_target_clusters"] == 227

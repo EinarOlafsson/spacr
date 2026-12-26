@@ -301,7 +301,7 @@ def _phase_settings(tmp_path, **extra):
     ref_names = names[block >= 0]
     return {"dst_root": str(tmp_path / "run"), "ops_cluster_rows": str(tmp_path / "rows.parquet"),
             "ops_consensus_guides": str(tmp_path / "guides.parquet"),
-            "ops_cluster_reference_dir": str(_references(tmp_path / "ref", ref_names, block[block >= 0])),
+            "ops_reference_dir": str(_references(tmp_path / "ref", ref_names, block[block >= 0])),
             "ops_consensus_bootstraps": 3, "ops_consensus_k": 4, **extra}
 
 
