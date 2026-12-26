@@ -66,9 +66,13 @@ def test_the_cell_cycle_rows_of_a_moved_well_stay(tmp_path, record):
         assert any("A1" in note for note in report["notes"])
 
 
-@pytest.mark.parametrize("extra", [{"ops_decode_qc_depth_curve": True}, {"ops_store_field_cache": True}],
+@pytest.mark.parametrize("extra", [{"ops_decode_qc_depth_curve": True, "ops_decode_runner_up": True},
+                                   {"ops_store_field_cache": True}],
                          ids=["qc-panel", "store-cache"])
-def test_a_v2_run_keeps_the_decode_cache(well, extra):  # noqa: F811
+def test_a_v2_run_keeps_the_decode_cache(well, monkeypatch, extra):  # noqa: F811
+    from spacr import ops_decode_qc_panels
+
+    monkeypatch.setattr(ops_decode_qc_panels, "run_qc_panels", lambda *a, **k: {})
     settings, db = well
     _decode(settings, db, output_layout="v2", **extra)
     cache = os.path.join(settings["dst_root"], "cache", "decode.zarr")

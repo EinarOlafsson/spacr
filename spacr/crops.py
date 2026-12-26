@@ -4973,6 +4973,13 @@ def _selection_digest(chosen: Mapping[int, Mapping[int, Tuple[str, Any]]]) -> st
     return hashlib.sha256(json.dumps(rows).encode("utf-8")).hexdigest()
 
 
+def _counted_crops(fields: Iterable[Mapping[str, Any]], counts: Dict[int, int]):
+    """The field results as they come; ``counts`` gets the number of crops of each field."""
+    for result in fields:
+        counts[int(result["site"])] = len(result.get("lines") or result["members"])
+        yield result
+
+
 def _uncut_cells(entry: Mapping[str, Any]) -> int:
     """The chosen cells of a well's cut that got no crop, from its report or done record.
 
@@ -5452,14 +5459,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                        else pool.map(oe._ph_crop_field, tasks))
         shard, pending, crops, unreadable = 0, [], 0, []
         cut_labels: Dict[int, int] = {}
-
-        def counted(fields, cut_labels=cut_labels):
-            """The field results as they come, counting the crops of each field."""
-            for result in fields:
-                cut_labels[int(result["site"])] = len(result.get("lines") or result["members"])
-                yield result
-
-        results = counted(results)
+        results = _counted_crops(results, cut_labels)
         try:
             if crop_format == "ome-zarr":
                 crops, shard, unreadable = oe._ph_write_crop_pool(
