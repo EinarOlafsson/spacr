@@ -440,17 +440,19 @@ def low_rate_outliers(rates, taking, *, spreads: float = 5.0,
     :param rates: ``(N,)`` one rate per field, NaN where unknown.
     :param taking: ``(N,)`` bool: the fields compared; the others are never
         flagged and do not enter the median.
-    :param spreads: how many robust standard deviations (1.4826 times the
-        median absolute deviation) below the median a rate must lie.
+    :param spreads: how many robust standard deviations
+        (:func:`spacr.sp_stats.mad`) below the median a rate must lie.
     :param least: the smallest distance below the median that is flagged.
     :returns: ``(N,)`` bool.
     """
+    from .sp_stats import mad
+
     values = np.asarray(rates, float)
     used = np.asarray(taking, bool) & np.isfinite(values)
     if not used.any():
         return np.zeros(len(values), bool)
     middle = float(np.median(values[used]))
-    spread = 1.4826 * float(np.median(np.abs(values[used] - middle)))
+    spread = float(mad(values[used]))
     limit = middle - max(float(spreads) * spread, float(least))
     return used & (np.where(used, values, np.inf) < limit)
 
