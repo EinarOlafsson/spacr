@@ -61328,7 +61328,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_guide_scaffolds
 -------------------
 
-(list) - The constant sequences that follow the spacer in the guide construct, as DNA read from the first base after the spacer. A decoy barcode, near-miss decoy or never-barcode control is not used when it is one substitution or less from any stretch of ops_guide_upstream joined to one of these sequences: reads that miss the spacer are called as such a decoy, and the reported false-call rate is then too high. An empty list compares with ops_guide_upstream only. Default: the original SpCas9 scaffold and two scaffolds with the longer hairpin (GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema 1267 replay an empty list. Item 1267.
+(list) - The constant sequences that follow the spacer in the guide construct, as DNA read from the first base after the spacer. A decoy barcode, near-miss decoy or never-barcode control is not used when it is one substitution or less from any stretch of ops_guide_upstream joined to one of these sequences: reads that miss the spacer are called as such a decoy, and the reported false-call rate is then too high. Barcodes under 8 bases are not compared. An empty list compares with ops_guide_upstream only. Default: the original SpCas9 scaffold and two scaffolds with the longer hairpin (GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema 1267 replay an empty list. Item 1267.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
