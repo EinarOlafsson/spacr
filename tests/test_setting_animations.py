@@ -62,7 +62,7 @@ def test_registry_has_complete_unique_exact_key_mapping():
     # bright halves of the intensity-percentile band, at four roles.
     # 418 replaces eight merge/split animations (20 keys) with eight
     # absolute mean-bound animations (8 keys): 86 animations, 106 keys.
-    assert len(by_setting) == 96
+    assert len(by_setting) == 94
     assert len({animation.slug for animation in animations}) == 78
     assert animation_for_setting("merge_edge_pathogen_cells").slug == (
         "merge_edge_pathogen_cells"
@@ -79,7 +79,7 @@ def test_every_asset_is_square_animated_and_matches_manifest_hash():
     # `normalization_percentiles` spec when it was retired (357-Q4).
     # Nothing read it, so an animation offered under its name illustrated
     # a control the run does not have.
-    assert summary["setting_keys"] == 96
+    assert summary["setting_keys"] == 94
     assert summary["bytes"] > 0
 
     for animation in setting_animations():

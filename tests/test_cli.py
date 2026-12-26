@@ -496,7 +496,7 @@ def test_cluster_mask_dry_run_accepts_spreadsheet_boolean_settings(tmp_path, cap
         tifffile.imwrite(source / f'plate1_A01_T0001F001L01A01Z01C{channel:02d}.tif',
                          np.zeros((16, 16), dtype=np.uint16))
     flags = {key: value for key, value in defaults.items() if type(value) is bool}
-    assert {'preprocess', 'masks', 'save', 'normalize', 'ram_guard'} <= flags.keys()
+    assert {'preprocess', 'masks', 'resume', 'normalize', 'ram_guard'} <= flags.keys()
     rows = [('src', str(source)), ('cell_channel', 0)] + [
         (key, str(value).upper()) for key, value in flags.items()]
     path = _write_csv(tmp_path / 'cluster_mask_settings.csv', rows)
