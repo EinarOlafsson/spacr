@@ -90638,7 +90638,7 @@ Read by ``_read_weighting``, ``ops_defaults``.
 ops_read_edge_margin
 --------------------
 
-(str) - The width of the field border in which no read is called, where a registered channel can hold empty pixels. 'largest_shift' and 'plane_shift' use one width on all four sides, 5 px plus a shift: the largest single cycle or channel shift, or also the largest sum of the two, the distance a channel moved. 'valid_pixels' gives each side its own width: a read is called where every cycle and channel has pixels, less the 6 px that the spot filters reach. ops_decode_revote keeps the border of the stored field caches. Default 'largest_shift'. Items 1249 and 1271.
+(str) - The width of the field border in which no read is called, where a registered channel can hold empty pixels. 'valid_pixels' gives each side its own width: a read is called where every cycle and channel has pixels, less the 6 px that the spot filters reach. 'largest_shift' uses one width on all four sides, 5 px plus the largest single cycle or channel shift. On 124 fields of two Funk et al. 2022 wells, 'valid_pixels' called about 0.1 % more nuclei at the same decoy rate. ops_decode_revote keeps the border of the stored field caches. Default 'valid_pixels'; settings files saved before schema 1271 keep 'largest_shift'. Item 1271.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
