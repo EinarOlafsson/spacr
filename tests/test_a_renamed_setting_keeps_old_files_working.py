@@ -96,6 +96,9 @@ FACTORIES = {
     "ops_decoy_seed": "spacr.ops_settings.ops_defaults",
     # 2026-12-26: one setting switches cross-validation in Classify.
     "cross_validation_enabled": "set_default_analyze_screen",
+    # Item 1273: one name for each Cellpose threshold.
+    "flow_threshold": "get_default_test_cellpose_model_settings",
+    "CP_prob": "get_default_test_cellpose_model_settings",
 }
 
 
@@ -165,10 +168,13 @@ def test_the_new_name_wins_when_both_are_present():
     """An explicit new spelling is the later decision of the two.
 
     Two decoy seeds are refused instead (item 1214,
-    ``test_decoy_seed_1214.py``): until 1178 each name was one decode's.
+    ``test_decoy_seed_1214.py``): until 1178 each name was one decode's. So
+    are the two names of a Cellpose threshold (item 1273).
     """
+    from spacr.settings import _RENAMES_THAT_REFUSE_BOTH
+
     for old, new in RENAMED_SETTINGS.items():
-        if old == "ops_prefix_decoy_seed":
+        if old == "ops_prefix_decoy_seed" or old in _RENAMES_THAT_REFUSE_BOTH:
             continue
         for name in _targets(new):
             settings = {old: "old", name: "new"}

@@ -42,9 +42,11 @@ CP_prob
 |     ``_segment_plaque_folder``
 |         ``segment_plaque_image`` **-- reads it**
 | :py:func:`~spacr.submodules.apply_cellpose_model` **-- reads it**
+|     :py:func:`~spacr.settings.get_default_apply_cellpose_model_settings` **-- reads it**
 | :py:func:`~spacr.submodules.test_cellpose_model` **-- reads it**
+|     :py:func:`~spacr.settings.get_default_test_cellpose_model_settings` **-- reads it**
 
-Read by ``segment_plaque_image``, ``get_analyze_plaque_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``apply_cellpose_model``, ``test_cellpose_model``.
+Read by ``segment_plaque_image``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_test_cellpose_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``apply_cellpose_model``, ``test_cellpose_model``.
 
 .. _setting-flow-Signal_to_noise:
 
@@ -19425,9 +19427,11 @@ flow_threshold
 |     ``_segment_plaque_folder``
 |         ``segment_plaque_image`` **-- reads it**
 | :py:func:`~spacr.submodules.apply_cellpose_model` **-- reads it**
+|     :py:func:`~spacr.settings.get_default_apply_cellpose_model_settings` **-- reads it**
 | :py:func:`~spacr.submodules.test_cellpose_model` **-- reads it**
+|     :py:func:`~spacr.settings.get_default_test_cellpose_model_settings` **-- reads it**
 
-Read by ``_run_partitioned_v2``, ``segment_plaque_image``, ``segment_frame``, ``get_analyze_plaque_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``apply_cellpose_model``, ``test_cellpose_model``.
+Read by ``_run_partitioned_v2``, ``segment_plaque_image``, ``segment_frame``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_test_cellpose_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``apply_cellpose_model``, ``test_cellpose_model``.
 
 .. _setting-flow-focal_alpha:
 

@@ -4357,8 +4357,14 @@ def _fold_renamed_settings(settings):
     _refuse_two_decoy_seeds(settings)
     for old in _RENAMES_THAT_REFUSE_BOTH:
         new = RENAMED_SETTINGS[old]
-        if (settings.get(old) not in (None, '') and settings.get(new) not in (None, '')
-                and float(settings[old]) != float(settings[new])):
+        held = [settings.get(name) for name in (old, new)]
+        if any(value in (None, '') for value in held):
+            continue
+        try:
+            held = [float(value) for value in held]
+        except (TypeError, ValueError):
+            held = [str(value) for value in held]
+        if held[0] != held[1]:
             raise ValueError(
                 f"{new} is {settings[new]} and {old} is {settings[old]}. They are one "
                 f"setting; keep {new} and remove {old}.")
