@@ -1915,11 +1915,38 @@ def _record_overrides(resolved: Dict[str, Any], overrides: Sequence[str]) -> Non
     """
     from .settings import _add_explicit_keys, _reads_a_preset, surviving_setting_name
 
+    _inference_of_an_overridden_mode(resolved, overrides)
     if _reads_a_preset(resolved):
         named = {str(item).partition("=")[0].strip() for item in overrides}
         given = {name for key in named for name in (key, *surviving_setting_name(key))}
         _add_explicit_keys(resolved, [key for key in given
                                      if resolved.get(key) not in (None, "")])
+
+
+def _inference_of_an_overridden_mode(resolved: Dict[str, Any],
+                                     overrides: Sequence[str]) -> None:
+    """Let ``--set analysis_mode=...`` without ``inference`` choose the test.
+
+    ``inference`` overwrites ``analysis_mode``, so without this the override
+    was dropped without a message.
+
+    :param resolved: the settings after the overrides, edited in place.
+    :param overrides: the ``key=value`` strings.
+    """
+    named = {str(item).partition("=")[0].strip() for item in overrides}
+    if ("inference" not in resolved or "analysis_mode" not in named
+            or "inference" in named):
+        return
+    chosen = {"regression": "parametric", "guide_permutation": "nonparametric"}.get(
+        str(resolved.get("analysis_mode") or "").strip().lower())
+    from .settings import INFERENCE_MODES
+
+    before = str(resolved["inference"] or "").strip().lower()
+    if chosen is None or INFERENCE_MODES.get(before) == INFERENCE_MODES[chosen]:
+        return
+    resolved["inference"] = chosen
+    LOG.warning("--set analysis_mode=%s runs as inference=%r. Versions before 1.6.0.2 "
+                "ignored it and ran inference=%r.", resolved["analysis_mode"], chosen, before)
 
 
 def _in_its_own_era(settings: Dict[str, Any], known: Any,
@@ -1944,6 +1971,10 @@ def _in_its_own_era(settings: Dict[str, Any], known: Any,
     version = _settings_file_version(settings)
     _under_todays_names(settings, moved)
     _fold_older_defaults(settings, version, known=known)
+    if 'inference' in known:
+        from .settings import _inference_of_a_lone_analysis_mode
+
+        _inference_of_a_lone_analysis_mode(settings)
     from .settings_replay import _volume_replay_format, _watch_replay_format
 
     _watch_replay_format(settings, version)

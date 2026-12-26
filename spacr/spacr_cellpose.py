@@ -280,8 +280,9 @@ def identify_masks_finetune(settings):
             if settings['fill_in']:
                 mask = fill_holes_in_mask(mask).astype(mask.dtype)
 
-            if settings['resize']:
-                dims = orig_dims[file_index]
+            dims = orig_dims[file_index]
+            resized = tuple(mask.shape[:2]) != tuple(dims)
+            if resized:
                 mask = resizescikit(mask, dims, order=0, preserve_range=True, anti_aliasing=False).astype(mask.dtype)
 
             stop = time.time()
@@ -292,7 +293,7 @@ def identify_masks_finetune(settings):
             print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="generate cellpose masks")
             
             if settings['verbose']:
-                if settings['resize']:
+                if resized:
                     stack = resizescikit(stack, dims, preserve_range=True, anti_aliasing=False).astype(stack.dtype)
                 print_mask_and_flows(stack, mask, flows)
             if settings['save']:
@@ -385,8 +386,9 @@ def generate_masks_from_imgs(src, model, model_name, batch_size, diameter, cellp
             else:
                 raise ValueError("Unexpected number of return values from model.eval()")
 
-            if resize:
-                dims = orig_dims[file_index]
+            dims = orig_dims[file_index]
+            resized = tuple(mask.shape[:2]) != tuple(dims)
+            if resized:
                 mask = resizescikit(mask, dims, order=0, preserve_range=True, anti_aliasing=False).astype(mask.dtype)
 
             stop = time.time()
@@ -398,7 +400,7 @@ def generate_masks_from_imgs(src, model, model_name, batch_size, diameter, cellp
             print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="Generating masks")
 
             if plot:
-                if resize:
+                if resized:
                     stack = resizescikit(stack, dims, preserve_range=True, anti_aliasing=False).astype(stack.dtype)
                 print_mask_and_flows(stack, mask, flows)
             if save:

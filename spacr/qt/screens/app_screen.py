@@ -13632,6 +13632,10 @@ class AppScreen(QWidget):
         except Exception:                                   # noqa: BLE001
             known = set()
         _fold_older_defaults(loaded, version, known=known)
+        if 'inference' in known:
+            from ...settings import _inference_of_a_lone_analysis_mode
+
+            _inference_of_a_lone_analysis_mode(loaded)
         return loaded
 
     def _on_export_settings(self):

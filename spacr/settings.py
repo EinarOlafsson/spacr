@@ -5178,6 +5178,28 @@ def _reject_a_threshold_that_cannot_mean_what_it_says(settings):
 LEGACY_GROUP_LASSO_LAMBDA = 0.05
 
 
+def _inference_of_a_lone_analysis_mode(settings):
+    """Set ``inference`` for settings that name only ``analysis_mode='regression'``.
+
+    ``inference`` overwrites ``analysis_mode`` and its default is the
+    permutation test, so naming the regression alone ran the other test. Every
+    file spaCR writes holds both keys; only a hand-written file or call can
+    hold one.
+
+    :param settings: the settings as given, before defaults; edited in place.
+    :returns: True when ``inference`` was set.
+    """
+    if ('inference' in settings
+            or str(settings.get('analysis_mode') or '').strip().lower() != 'regression'):
+        return False
+    settings['inference'] = 'parametric'
+    LOG.warning(
+        "analysis_mode='regression' is set without inference, so this run fits the "
+        "regression (inference='parametric'). Versions before 1.6.0.2 ran the "
+        "permutation test in this case; set inference='nonparametric' for that.")
+    return True
+
+
 def get_perform_regression_default_settings(settings):
     """Populate default settings for gRNA/score regression analysis.
 
@@ -5197,6 +5219,7 @@ def get_perform_regression_default_settings(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _inference_of_a_lone_analysis_mode(settings)
     inference_was_supplied = 'inference' in settings
 
     settings.setdefault('src', '')
@@ -7240,7 +7263,7 @@ tooltips = {
     "delete_intermediate": "(bool) - Legacy force-cleanup switch. True overrides keep_intermediate and keep_original_images, removing stack/, masks/, the numeric per-channel folders, and the orig/ raw backup after merged/ is built. Cleanup is already the default; enable this setting only when cleanup must override those retention settings. Deletion is skipped unless every field of view reached merged/. Default False.",
     "save": '(bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module.',
     "reduction_method": "(str) - Dimensionality reduction run before clustering and plotting: 'umap' preserves more global structure and can be fitted on controls then applied to all data, 'tsne' emphasises local neighbourhoods and cannot reuse a fitted model. With 'tsne', min_dist is ignored and n_neighbors is used as perplexity. Anything else raises ValueError. Default 'umap'.",
-    "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test).",
+    "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test). Classify does not read it and uses test_split (0.1 unless changed) instead.",
     "merge_pathogens": "(bool) - Legacy option that merged two touching pathogen labels into one when their shared boundary exceeded 66% of the smaller object's perimeter, so a single PV split by Cellpose counted once. The current Cellpose-SAM path ignores it - use pathogen_perimeter_fraction instead. Default True.",
     "resize": "(bool or float) - Resize every image to target_height x target_width before running Cellpose, then scale the returned mask back to the original dimensions with nearest-neighbour interpolation so measurements remain in original pixels. Enable this setting to match oversized fields to the model's training scale or reduce GPU memory use. Requires target_height and target_width. Default False (True for plaque analysis).",
     "embedding_by_controls": "(bool) - Fit the reducer only on control wells - rows whose col_to_compare value equals pos or neg - and then project every object into that space. Use it when the axes should be defined by the control phenotypes so treatments are read relative to them; False fits on all objects. Default False.",
