@@ -6993,6 +6993,8 @@ def _call_level_hits(coef_df, level, settings, regression_type,
             f"_call_level_hits needs perform_regression's "
             f"bootstrap_selection_frequencies passed as `bootstrap`.")
 
+    from .hits import tested_family
+
     if regression_type in NO_P_VALUE_TYPES:
         n_boot = settings.get('lasso_n_boot', 200)
         sel_threshold = settings.get('lasso_selection_threshold', 0.6)
@@ -7018,6 +7020,7 @@ def _call_level_hits(coef_df, level, settings, regression_type,
         significant = coef_df[
             (coef_df['coefficient'] != 0)
             & (coef_df['selection_frequency'] >= sel_threshold)
+            & tested_family(coef_df['feature'])
         ].copy()
         significant = significant.sort_values(
             by='coefficient', key=lambda c: c.abs(), ascending=False,
@@ -7033,7 +7036,6 @@ def _call_level_hits(coef_df, level, settings, regression_type,
     cut_alpha = float(settings.get('p_threshold_alpha', alpha) or alpha)
     cut_kind = str(settings.get('p_threshold_kind', 'adjusted')).strip().lower()
     cut_column = 'p_value' if cut_kind == 'raw' else 'q_value'
-    from .hits import tested_family
 
     tested = pd.Series(tested_family(coef_df['feature']),
                        index=coef_df.index)
@@ -9557,7 +9559,8 @@ def generate_ml_scores(settings):
         :func:`perform_regression` — mixed-effects regression on
         per-well ML scores.
     """
-    from .io import _read_and_merge_data, _read_db
+    from .io import (_read_and_merge_data, _read_db, _rename_plates,
+                     _separate_equal_plates)
     from .plot import plot_plates
     from .utils import (get_ml_results_paths, calculate_shortest_distance,
                         save_settings, _measurement_store_for)
@@ -9596,6 +9599,9 @@ def generate_ml_scores(settings):
     
     df = pd.DataFrame()
     measurement_stores = []
+    field_keys = set()
+    plate_names = []
+    object_names = []
     for idx, src in enumerate(srcs):
         
         if idx == 0:
@@ -9613,6 +9619,9 @@ def generate_ml_scores(settings):
                                     settings['verbose'],
                                     nuclei_limit=settings['nuclei_limit'],
                                     pathogen_limit=settings['pathogen_limit'])
+        stored_names = dft.index
+        plate_names.append(_separate_equal_plates([dft], field_keys, idx + 1, src))
+        object_names.append((dft.index, stored_names))
         df = pd.concat([df, dft])
 
     _flowview_metric("objects", len(df))
@@ -9650,14 +9659,16 @@ def generate_ml_scores(settings):
         from .training_basis import crop_annotations
         object_tables = [name for name in tables if name != 'png_list']
         png_frames = []
-        for store in measurement_stores:
+        for number, (store, renamed) in enumerate(
+                zip(measurement_stores, plate_names), start=1):
             crops = crop_annotations(store, _label_column,
                                      object_tables[0] if object_tables else 'cell')
-            if crops is not None:
-                png_frames.append(crops)
-                continue
-            migrate_prediction_columns(store)
-            png_frames.append(_read_db(store, tables=['png_list'])[0])
+            if crops is None:
+                migrate_prediction_columns(store)
+                crops = _read_db(store, tables=['png_list'])[0]
+            if renamed:
+                _rename_plates(crops, renamed, f'{number}')
+            png_frames.append(crops)
         png_list_df = pd.concat(png_frames, ignore_index=True, sort=False)
         if not {'prcfo', _label_column}.issubset(png_list_df.columns):
             raise ValueError(
@@ -9806,9 +9817,9 @@ def generate_ml_scores(settings):
     settings['match_column'] = 'prcfo'
     matched_objects = 0
     unmatched_objects = 0
-    for store in measurement_stores:
+    for store, (run_names, stored_names) in zip(measurement_stores, object_names):
         report = merge_ml_predictions(
-            df,
+            _scores_of_source(df, run_names, stored_names) if any(plate_names) else df,
             store,
             table=settings['table_name'],
         )
@@ -9823,6 +9834,26 @@ def generate_ml_scores(settings):
         _evaluate_after_training(settings, output, _label_column)
 
     return [output, plate_heatmap]
+
+
+def _scores_of_source(scored, run_names, stored_names):
+    """The scored objects of one source, under the names its project stores.
+
+    Plates of one name in several sources carry another name during the run
+    (:func:`spacr.io._separate_equal_plates`), so the scores of a renamed
+    plate match no stored object, or an object of the other plate.
+
+    :param scored: the scored objects of every source, indexed by ``prcfo``.
+    :param run_names: the ``prcfo`` values of the source during the run.
+    :param stored_names: the same objects as the project names them.
+    :returns: the rows of the source, with ``prcfo`` as stored and without
+        the plate, well and field columns of the run.
+    """
+    own = scored[scored.index.isin(run_names)]
+    stored = own.index.map(dict(zip(run_names, stored_names)))
+    own = own.drop(columns=['plateID', 'prc', 'prcf'], errors='ignore')
+    own.index = pd.Index(stored, name='prcfo')
+    return own.assign(prcfo=own.index.to_numpy())
 
 
 def _evaluate_after_training(settings, output, label_column):

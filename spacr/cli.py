@@ -1071,6 +1071,30 @@ def _parse_csv_value(value: Any) -> Any:
     return value
 
 
+#: How a settings table spells an empty value. pandas reads the same words as
+#: missing, which is how spaCR 1.6.0.1 read them.
+_CSV_MISSING_WORDS = frozenset({
+    "None", "NA", "N/A", "n/a", "#N/A", "<NA>", "NULL", "null"})
+
+
+def _missing_word_setting(key: str, text: str) -> Optional[str]:
+    """The value of setting ``key`` whose cell holds a word for "no value".
+
+    :param key: the setting name.
+    :param text: the stripped cell, one of :data:`_CSV_MISSING_WORDS`.
+    :returns: the choice of the setting spelled that way in any case, such
+        as ``'none'`` for ``class_balance``; otherwise None, "not set".
+    """
+    from .settings_spec import convert_settings_dict_for_gui
+
+    _kind, options, _default = convert_settings_dict_for_gui({key: "none"})[key]
+    for option in options or ():
+        choice = option[0] if isinstance(option, tuple) else option
+        if isinstance(choice, str) and choice.lower() == text.lower():
+            return choice
+    return None
+
+
 def _parse_csv_setting(key: str, value: Any) -> Any:
     """Turn one CSV cell back into the value of setting ``key``.
 
@@ -1078,12 +1102,17 @@ def _parse_csv_setting(key: str, value: Any) -> Any:
     value looks like a number, such as ``ome_zarr_ngff_version`` ``0.6`` or
     a control gene id ``239740``, would come back as a number. A setting
     declared as text only in :data:`spacr.settings.expected_types` keeps the
-    cell text, so a settings CSV reads back as it was written.
+    cell text, so a settings CSV reads back as it was written. A word for
+    "no value", such as ``None`` or ``NA``, is None unless it is one of the
+    choices of the setting (:func:`_missing_word_setting`), and so is ``nan``
+    in a text setting.
 
     :param key: the setting name.
     :param value: raw cell text.
     :returns: the parsed value.
     """
+    if isinstance(value, str) and value.strip() in _CSV_MISSING_WORDS:
+        return _missing_word_setting(key, value.strip())
     parsed = _parse_csv_value(value)
     if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
         return parsed
@@ -1092,7 +1121,7 @@ def _parse_csv_setting(key: str, value: Any) -> Any:
     declared = expected_types.get(key)
     types = declared if isinstance(declared, tuple) else (declared,)
     if str in types and not any(t in types for t in (int, float)):
-        return value
+        return None if parsed != parsed else value
     return parsed
 
 

@@ -7598,10 +7598,13 @@ class AnnotateScreen(QWidget):
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
                 self, tr("Choose another plate database"),
-                self._starting_folder(), tr("SQLite databases (*.db)"))
+                self._starting_folder(), tr("SQLite databases (*.db)").replace(
+                    "(*.db", "(spacr.duckdb *.db"))
         if not path:
             return False
         path = os.path.abspath(str(path))
+        if os.path.basename(path) == "spacr.duckdb":
+            path = os.path.join(os.path.dirname(path), "measurements.db")
         if (os.path.basename(path) != "measurements.db" or
                 os.path.basename(os.path.dirname(path)) != "measurements"):
             self._status_label.setText(tr(
