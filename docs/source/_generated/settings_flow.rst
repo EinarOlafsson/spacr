@@ -9107,7 +9107,7 @@ Read by ``_run_counterfactuals``, ``generate_activation_map``, ``get_default_gen
 counterfactual_crops
 --------------------
 
-(int) - Above 0, also train a small class-conditional generator on this many crops, taken in dataset order and guided by the loaded classifier, and morph held-out crops toward the other class in steps; a quarter of the crops is held out for scoring. Writes each crop's classifier score along its sequence, the flip rate, how far the edit moved the crop, a class-mean-shift baseline and a figure to counterfactuals/ next to the maps. The same classifier guides and scores the edits, so read the flip rate with the edit size. More crops give a steadier estimate and a slower run; 256 is a good start. Default 0, no counterfactuals.
+(int) - Above 0, also train a small generator on this many crops, in dataset order and guided by the loaded classifier, and morph held-out crops (a quarter) toward the other class in steps. Writes each crop's score along its sequence, the flip rate, how far the edit moved the crop, a class-mean-shift baseline and a figure to counterfactuals/ next to the maps. The same classifier guides and scores the edits, so read the flip rate with the edit size. More crops give a steadier estimate and a slower run; 256 is a good start. Default 0, no counterfactuals.
 
 | :py:func:`~spacr.deep_spacr.generate_activation_map` **-- reads it**
 |     :py:func:`~spacr.settings.get_default_generate_activation_map_settings` **-- reads it**
@@ -21016,7 +21016,7 @@ Read by ``generate_score_heatmap``.
 fraction_threshold
 ------------------
 
-(float, str or None) - Minimum relative abundance, 0-1, that a gRNA must reach within a well's total read count to be retained. Increasing it removes low-abundance and bleed-through gRNAs and reduces the mean number of gRNAs per well; if set too high, every row is removed and the run raises an error. 'calibrate' measures the cutoff on control wells instead: it tries candidate cutoffs and takes the one with the best agreement between imaging and sequencing. The plate design must name the pure control wells; choosing them by the measured fraction would be circular. A screen that cannot be calibrated uses 0.02, or the number given as 'calibrate:0.005'. None selects the cutoff that yields target_unique_count gRNAs per well. Default 0.02.
+(float, str or None) - Lowest share, 0-1, a gRNA must hold of its well's reads to be kept. Higher removes rare and bleed-through gRNAs; too high removes every row and the run stops. 'calibrate' measures the cutoff on the control wells: of several cutoffs it takes the one where imaging and sequencing agree best. The plate design must name the pure control wells. A screen that cannot be calibrated uses 0.02, or the number given as 'calibrate:0.005'. None selects the cutoff that yields target_unique_count gRNAs per well. Default 0.02.
 
 | ``_finalize_role``
 |     ``_settings_after_role``

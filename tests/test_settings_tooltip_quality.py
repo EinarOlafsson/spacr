@@ -1625,7 +1625,7 @@ if app_key == "mask":
     for app, key in corrected_1252:
         assert resolve_default_settings(app)[key] == corrected_defaults[key]
     recognized_arrivals |= corrected_1252
-    assert comparisons - len(recognized_arrivals) == 969  # 1005 before item 1273 merged and retired settings
+    assert comparisons - len(recognized_arrivals) == 968  # 1005 before item 1273 merged and retired settings
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
     assert census_508['comparisons_before'] == 716
@@ -1673,8 +1673,8 @@ if app_key == "mask":
     # claim each per app that declares them (report in both apps).
     # - 1: item 987 removed keep_npz, one Mask claim of the census.
     # + 1: item 987b's mask_inference_precision / mask_eval_batch_size, one Mask claim.
-    # - 36: item 1273 merged or retired settings (max_failure_rate, the Plaque Cellpose keys, ...).
-    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46 - 36
+    # - 37: item 1273 merged or retired settings (max_failure_rate, the Plaque Cellpose keys, ...).
+    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46 - 37
             + len(item_541) + len(item_548) + len(item_550)
             + len(item_535) + len(item_547) + len(item_536)
             + len(item_571) + len(item_538) + len(item_540)

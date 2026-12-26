@@ -2480,21 +2480,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "any differs. The expected and found versions are kept in each "
         "well's provenance. Empty checks nothing. Default None.",
     "ops_phases":
-        "(str, list or None) - Which phases a run without its own phase "
-        "list runs, in the order spaCR runs them, as 'stitch,phenotype,"
-        "objects,sbs_cells,decode,ph_segment,ph_measure,ph_masks,merge,aggregate'. "
-        "With it, spacr-run ops runs the phenotype, merge and aggregate "
-        "phases from the settings file alone, so the file reproduces the "
-        "run. The steps after the image phases are named here too: "
-        "'profile', 'evaluate', 'etest', 'cluster_sweep' (with the "
-        "guide-bootstrap consensus clustering, which scored 5 to 10 points "
-        "higher co-clustering excess than the sweep alone and takes about as "
-        "long again), 'cluster_sweep_only' (without it), "
-        "'cluster_consensus', 'cluster_search', 'cluster_maxproj', "
-        "'voyager3' and 'power_sim' (simulated screens instead of image "
-        "phases). A phase spaCR does not know is refused before anything runs. "
-        "Empty runs stitch, phenotype, objects and decode, as before. "
-        "Default None. Alpha.",
+        "(str, list or None) - The phases a run without its own phase list "
+        "runs, in spaCR's order: stitch, phenotype, objects, sbs_cells, "
+        "decode, ph_segment, ph_measure, ph_masks, merge, aggregate, and "
+        "after them 'profile', 'evaluate', 'etest', 'cluster_sweep' (with the"
+        " guide-bootstrap consensus clustering), 'cluster_sweep_only' "
+        "(without it), 'cluster_consensus', 'cluster_search', "
+        "'cluster_maxproj' and 'voyager3'. 'power_sim' alone simulates "
+        "screens instead. An unknown phase is refused before anything runs. "
+        "Empty runs stitch, phenotype, objects and decode. Default None. "
+        "Alpha.",
     "ops_objects_resume":
         "(bool) - Keep each segmented window of the objects phase on disk "
         "as it finishes, so a run that stops part way through a well picks "
@@ -2903,7 +2898,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_cellless_grow_min_nucleus_px":
         "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.",
     "ops_ph_shared_cell_split":
-        "(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. 'evidence_cellprob' also asks the cell model: a cut stays only where its cell probability dips at least 1 logit below the cell's median along the cut; a field paired again from stored masks has no such map and uses the nucleus stain alone. Other cells are not changed. Default 'off'. Alpha.",
+        "(str) - 'watershed' splits a cell with two or more nuclei of at "
+        "least ops_ph_shared_cell_split_min_nucleus_px pixels, so each gets "
+        "its own cell. 'evidence' keeps a cut only between distinct nuclei: a"
+        " nucleus-stain valley between them, centroids at least the field "
+        "median nuclear diameter apart, and a cut crossing no nucleus; "
+        "otherwise the cell stays whole and is listed as "
+        "binucleate_or_lobed_kept. 'evidence_cellprob' also needs the cell "
+        "model's probability to dip at least 1 logit along the cut; a field "
+        "paired from stored masks uses the stain alone. Default 'off'. Alpha.",
     "ops_ph_shared_cell_split_min_nucleus_px":
         "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is not 'off'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
@@ -4393,21 +4396,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Also the threshold of one-stain file pairs under "
         "ops_ph_register_files 'ncc'. Alpha.",
     "ops_ph_register_files":
-        "(str) - How the phenotype files of a field are put on each other. "
-        "'ncc' registers every file to the file "
-        "holding ops_ph_register_target: each other file by its source "
-        "channel, one transform per file, kept per field when the NCC "
-        "passes, else the per-well model's. Results are in the table "
-        "ops_phenotype_registration; a well that fails the registration QC "
-        "stops the run. 'none' stacks the files as "
-        "acquired. The other three move only the second acquisition "
-        "(ops_ph_secondary_channels), by one whole-pixel shift per field: "
-        "'shift_ncc' keeps a shift whose correlation reaches "
-        "ops_ph_secondary_min_ncc and gives the other fields the shift of a "
-        "per-well model; 'shift_running_median' replaces a shift more than "
-        "12 px from the median of the well's earlier fields by that median; "
-        "'shift_running_median_no_fallback' keeps every measured shift. "
-        "Default 'ncc'. Item 1212. Alpha.",
+        "(str) - How the phenotype files of a field are aligned. 'ncc' "
+        "registers every file to the one holding ops_ph_register_target, per "
+        "field when the NCC passes, else by a per-well model; a well that "
+        "fails the registration QC stops. 'none' stacks the files as "
+        "acquired. The others move only ops_ph_secondary_channels by one "
+        "whole-pixel shift per field: 'shift_ncc' keeps shifts that reach "
+        "ops_ph_secondary_min_ncc, else a per-well model; "
+        "'shift_running_median' replaces shifts over 12 px from the median of"
+        " earlier fields; 'shift_running_median_no_fallback' keeps all. "
+        "Default 'ncc'. Alpha.",
     "ops_ph_register_target":
         "(str) - The channel whose file every other phenotype file is "
         "registered to under ops_ph_register_files 'ncc'. Exactly one file "
@@ -5783,17 +5781,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "network drive. Default False. Alpha.",
     "cpg_align_source":
         "(str) - Where a site's painting-to-sequencing shift comes from. "
-        "PERISCOPE publishes its painting "
-        "crops in their own frame and moves them onto Cycle01_DAPI at analysis "
-        "time. 'periscope_logged' reads that shift from the site's PERISCOPE "
-        "Image.csv (Align_Yshift/Xshift_DAPI_Painting) or cpg_align_table; "
-        "'register' measures it by "
-        "phase correlation of CorrDNA against Cycle01_DAPI. It moves masks "
-        "drawn in the painting frame, and for masks in the sequencing frame "
-        "(ops_prefix_masks_frame 'sbs') the images cpg_measure measures. A "
-        "site without a "
-        "record or an accepted registration is refused, never given a zero "
-        "shift. Default 'periscope_logged'. Alpha.",
+        "'periscope_logged' reads it from the site's PERISCOPE Image.csv "
+        "(Align_Yshift/Xshift_DAPI_Painting) or cpg_align_table; 'register' "
+        "measures it by phase correlation of CorrDNA against Cycle01_DAPI. It"
+        " moves masks drawn in the painting frame, and for masks in the "
+        "sequencing frame (ops_prefix_masks_frame 'sbs') the images "
+        "cpg_measure measures. A site without a record or an accepted "
+        "registration is refused, never given a zero shift. Default "
+        "'periscope_logged'. Alpha.",
     "cpg_align_table":
         "(str or None) - The PERISCOPE Image.csv of each site, as a path with "
         "{plate}, {well}, {well_number} and {site} fields. Empty finds it from "
