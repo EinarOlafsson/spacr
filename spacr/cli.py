@@ -1611,7 +1611,7 @@ def _under_merged_names(settings: Mapping[str, Any],
     after.update((key, coerce_value(key, text, None, {})) for key, text in named.items())
     try:
         _fold_merged_settings(after)
-    except ValueError as exc:
+    except (ValueError, NotImplementedError) as exc:
         raise SettingsError(str(exc)) from exc
     kept = [item for item in overrides if _split_override(item)[0] not in old]
     for name in sorted({name for key in old for name in merged[key][0]}):
@@ -1785,7 +1785,7 @@ def _under_todays_names(settings: Dict[str, Any],
     try:
         _fold_renamed_settings(settings)
         _fold_merged_settings(settings)
-    except ValueError as exc:
+    except (ValueError, NotImplementedError) as exc:
         raise SettingsError(str(exc)) from exc
     _fold_toxoplasma(settings)
     _fold_gradient_accumulation(settings)

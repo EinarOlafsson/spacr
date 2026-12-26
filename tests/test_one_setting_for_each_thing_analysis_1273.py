@@ -362,3 +362,62 @@ def test_the_hit_cut_the_permutation_test_does_not_read_is_named(capsys):
     for key in ("p_threshold_alpha", "p_threshold_kind"):
         assert not rules[key]["predicate"]({"inference": "nonparametric"}, {})
         assert rules[key]["predicate"]({"inference": "parametric"}, {})
+
+
+def test_classify_names_the_crop_settings_it_does_not_read(caplog):
+    """Six settings of the streamed source reach no crop of a Classify run."""
+    from spacr.io import CROP_SHAPE_KEYS
+
+    unread = S._CROP_SETTINGS_CLASSIFY_DOES_NOT_READ
+    assert not set(unread) & set(CROP_SHAPE_KEYS), "one of them is read now: take it off the list"
+    with caplog.at_level(logging.WARNING, logger=S.LOG.name):
+        S.deep_spacr_defaults({})
+        S.deep_spacr_defaults(dict(unread))
+        assert "Classify does not read" not in caplog.text
+        S.deep_spacr_defaults({"stream_method": "array", "crop_shape": "object"})
+    assert "Classify does not read stream_method='array', crop_shape='object'" in caplog.text
+
+
+#: What each analysis file of the repository ran with at 1.6.0.2, in today's settings.
+REPOSITORY_FILES = {
+    "5_saliency_channel_settings": ("activation", {
+        "counterfactual_crops": 0, "ig_steps": 50, "ig_baseline": "zero",
+        "occlusion_window": 8, "occlusion_stride": 4}),
+    "6_Regression_settings": ("regression", {
+        "analysis_excluded_wells": None, "filter_value": ["c1", "c2", "c3"],
+        "fraction_threshold": None, "intercept": "fitted",
+        "fdr_alpha": 0.05, "p_threshold_alpha": 0.05}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REPOSITORY_FILES))
+def test_the_repository_files_run_as_they_ran(name):
+    module, ran = REPOSITORY_FILES[name]
+    run = dict(cli.resolve_settings(cli.MODULES[module], str(ROOT / "spaCR_settings" / f"{name}.csv")))
+    assert {key: run[key] for key in ran} == ran
+    assert not (set(S.MERGED_SWITCHES) | set(S.DROPPED_SETTINGS)) & set(run)
+    if module == "regression":
+        from spacr.well_spec import _threshold_sweep_wells
+
+        assert _threshold_sweep_wells(run) == ["c1", "c2", "c3"]
+
+
+def test_plaque_carries_no_setting_it_does_not_read(tmp_path, caplog):
+    unread = S._UNREAD_PLAQUE_SETTINGS
+    plain = S.get_analyze_plaque_settings({})
+    assert not set(unread) & set(plain)
+    with caplog.at_level(logging.WARNING, logger=S.LOG.name):
+        assert S.get_analyze_plaque_settings(dict(unread)) == plain
+        assert "Plaque does not read" not in caplog.text, "an old file holds the defaults"
+        run = S.get_analyze_plaque_settings(
+            _resolve(tmp_path, "analyze_plaques", {**unread, "normalize": False, "flow_threshold": 0.7}))
+    assert "Plaque does not read normalize=False, so they are dropped" in caplog.text
+    assert not set(unread) & set(run) and run["flow_threshold"] == 0.7
+
+    # What segments a plaque image reads none of them.
+    import inspect
+
+    from spacr import plaque
+
+    source = inspect.getsource(plaque.segment_plaque_image)
+    assert not [key for key in unread if f'"{key}"' in source or f"'{key}'" in source]

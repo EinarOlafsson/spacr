@@ -84,11 +84,12 @@ def test_changed_main_form_fields_update_preview_without_resetting_local_tuning(
 
 
 def test_plaque_form_omits_legacy_settings_its_current_engine_does_not_consume(screen):
-    from spacr.qt.screens.settings_model import _APP_HIDDEN_KEYS
+    from spacr.settings import _UNREAD_PLAQUE_SETTINGS
 
     unused = {'normalize', 'channels', 'invert', 'resample', 'rescale', 'resize',
               'background', 'remove_background', 'Signal_to_noise', 'fill_in', 'batch_size'}
-    assert unused <= _APP_HIDDEN_KEYS['analyze_plaques']
+    assert unused <= set(_UNREAD_PLAQUE_SETTINGS)
+    assert not unused & set(screen._settings_model.collect())
     assert not unused.intersection(screen._settings_model._widgets)
     assert screen._live_preview._diameter.value() == 0
 

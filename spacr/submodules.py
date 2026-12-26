@@ -3350,6 +3350,9 @@ def analyze_plaques(settings):
 
     settings = get_analyze_plaque_settings(settings)
     save_settings(settings, name='analyze_plaques', show=True)
+    if not settings.get('save', True):
+        print("save=False is read by colony counting only; the plaque tables, labels and "
+              "overlays are written.")
 
     if str(settings.get('plaque_mode', 'plaque')) == 'figure':
         return _analyze_plaque_figures(settings, model_path)
@@ -5520,8 +5523,8 @@ def analyze_replication(settings):
 
         - ``src`` — plate directory (or list of them) holding
           ``measurements/measurements.db``.
-        - ``compartment`` — table and column prefix holding one row per
-          segmented parasite. Default ``'pathogen'``.
+        - ``parasite_table`` / ``compartment`` — table and column prefix
+          holding one row per segmented parasite. Default ``'pathogen'``.
         - ``vacuole_key`` — how parasite rows are grouped into vacuoles
           (``'auto'``, ``'spatial'``, ``'cell_id'``, ``'object'``, or a column
           name).
@@ -7124,8 +7127,8 @@ def analyze_invasion(settings):
 
         - ``src`` — plate directory (or list) holding
           ``measurements/measurements.db``.
-        - ``compartment`` — table and column prefix with one row per
-          segmented parasite. Default ``'pathogen'``.
+        - ``parasite_table`` / ``compartment`` — table and column prefix with
+          one row per segmented parasite. Default ``'pathogen'``.
         - ``outside_channel`` / ``total_channel`` — the pre- and
           post-permeabilisation stain channels.
         - ``intensity_statistic`` — which per-object statistic of the outside

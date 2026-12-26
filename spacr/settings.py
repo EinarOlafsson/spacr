@@ -4731,7 +4731,7 @@ def _fold_dropped_settings(settings, quiet=False):
         if key in settings:
             if (key == 'resnet_features' and _legacy_switch_is_on(settings[key])
                     and not _legacy_switch_is_on(settings.get('embedding_by_controls', False))):
-                raise ValueError(
+                raise NotImplementedError(
                     "resnet_features=True asks for an embedding of the raw crops with "
                     "ResNet features, which spaCR does not have. Remove resnet_features "
                     "to embed the measured features.")
@@ -4760,8 +4760,8 @@ def _fold_merged_settings(settings, quiet=False):
     :param settings: the settings mapping, edited in place.
     :param quiet: say nothing.
     :returns: the same mapping, for chaining.
-    :raises ValueError: for a setting that asked for something spaCR does not
-        do (``resnet_features``).
+    :raises NotImplementedError: for a setting that asks for something spaCR
+        does not do (``resnet_features``).
     """
     if not isinstance(settings, dict):
         return settings
@@ -4861,6 +4861,28 @@ def set_generate_training_dataset_defaults(settings):
     settings.setdefault('random_seed',42)
     
     return settings
+
+#: The crop settings the Classify form shows for a streamed source, with their
+#: defaults. The network's crops come from :func:`spacr.io.open_crop_source`,
+#: which takes none of them; Annotate's set generator reads them (item 1273).
+_CROP_SETTINGS_CLASSIFY_DOES_NOT_READ = {
+    'stream_method': 'column', 'object_array': 'cell', 'channel_arrays': [0, 1, 2],
+    'bounding_box': True, 'crop_shape': 'bounding_box', 'file_type': 'cell_png',
+}
+
+
+def _name_the_unread_crop_settings(settings):
+    """Log the crop settings a user changed that a Classify run does not read."""
+    changed = [f"{key}={settings[key]!r}"
+               for key, default in _CROP_SETTINGS_CLASSIFY_DOES_NOT_READ.items()
+               if settings.get(key) not in (default, None, '')]
+    if changed:
+        LOG.warning(
+            "Classify does not read %s. The crops of the network are stored or cut by the "
+            "crop settings of Measure (png_size, use_bounding_box, dialate_pngs, "
+            "crop_mode). The value is kept in the settings file.", ", ".join(changed))
+    return changed
+
 
 def deep_spacr_defaults(settings):
     """Populate default settings for the end-to-end deep_spacr training pipeline.
@@ -4971,6 +4993,7 @@ def deep_spacr_defaults(settings):
     settings.setdefault('channel_arrays', [0, 1, 2])
     settings.setdefault('bounding_box', True)
     settings.setdefault('crop_shape', 'bounding_box')
+    _name_the_unread_crop_settings(settings)
     settings.setdefault('strict_errors',None)
     settings.setdefault('class_balance','none')
     settings.setdefault('cross_validation_folds',0)
@@ -9855,6 +9878,31 @@ def get_default_generate_activation_map_settings(settings):
     settings.setdefault('counterfactual_checkpoint_sha256', '')
     return settings
 
+#: The Cellpose settings Plaque stored and never read, with their defaults. The
+#: plaque model reads flow_threshold, CP_prob, diameter, minimum_object_size and
+#: the plaque_well_resize settings (item 1273).
+_UNREAD_PLAQUE_SETTINGS = {
+    'background': 200, 'Signal_to_noise': 10, 'batch_size': 50, 'verbose': True,
+    'resize': True, 'target_height': 1120, 'target_width': 1120, 'rescale': False,
+    'resample': False, 'fill_in': True, 'normalize': True, 'channels': [0, 0],
+    'percentiles': None, 'invert': False, 'remove_background': False,
+    'model_name': 'cpsam',
+}
+
+
+def _drop_unread_plaque_settings(settings):
+    """Drop them, and name the ones a file or a call had set."""
+    chosen = []
+    for key, default in _UNREAD_PLAQUE_SETTINGS.items():
+        if key in settings:
+            value = settings.pop(key)
+            if value != default:
+                chosen.append(f"{key}={value!r}")
+    if chosen:
+        LOG.warning("Plaque does not read %s, so they are dropped; the plaques are what they "
+                    "were.", ", ".join(chosen))
+
+
 def get_analyze_plaque_settings(settings):
     """Populate default settings for plaque analysis.
 
@@ -9862,6 +9910,7 @@ def get_analyze_plaque_settings(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_merged_settings(settings)
+    _drop_unread_plaque_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('masks', True)
     settings.setdefault('plaque_model', 'toxoplasma_plaque_v9')
@@ -9926,26 +9975,10 @@ def get_analyze_plaque_settings(settings):
     settings.setdefault('colony_threshold', 4.0)
     settings.setdefault('colony_min_area_px', None)
     settings.setdefault('colony_detector', None)
-    settings.setdefault('background', 200)
-    settings.setdefault('Signal_to_noise', 10)
     settings.setdefault('CP_prob', 0)
     settings.setdefault('diameter', 0)
-    settings.setdefault('batch_size', 50)
     settings.setdefault('flow_threshold', 0.4)
     settings.setdefault('save', True)
-    settings.setdefault('verbose', True)
-    settings.setdefault('resize', True)
-    settings.setdefault('target_height', 1120)
-    settings.setdefault('target_width', 1120)
-    settings.setdefault('rescale', False)
-    settings.setdefault('resample', False)
-    settings.setdefault('fill_in', True)
-    settings.setdefault('normalize', True)
-    settings.setdefault('channels', [0, 0])
-    settings.setdefault('percentiles', None)
-    settings.setdefault('invert', False)
-    settings.setdefault('remove_background', False)
-    settings.setdefault('model_name', 'cpsam')
     return settings
 
 def set_graph_importance_defaults(settings):

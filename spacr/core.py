@@ -5694,6 +5694,8 @@ def generate_image_umap(settings=None, return_fig=False):
         objects.
     :raises ValueError: when a source has no usable ``measurements.db`` — see
         :func:`_validate_umap_source_db` for exactly what is required.
+    :raises NotImplementedError: when ``resnet_features`` is set; embedding
+        raw crops with ResNet features is not implemented.
     """
  
     if settings is None:

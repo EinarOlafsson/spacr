@@ -285,10 +285,6 @@ def resolve_default_settings(app_key: str) -> Dict[str, Any]:
 #: the layouts exist to keep empty. This is the mechanism that actually
 #: hides one.
 _APP_HIDDEN_KEYS: Dict[str, set] = {
-    "analyze_plaques": {"normalize", "channels", "invert", "resample", "rescale",
-                        "resize", "target_height", "target_width", "remove_background",
-                        "background", "Signal_to_noise", "fill_in", "batch_size",
-                        "percentiles", "model_name"},
     "train_cellpose": {"model_type", "from_scratch", "Signal_to_noise", "background",
                        "remove_background", "diameter", "resize", "width_height",
                        "target_size", "augment", "verbose"},
@@ -1898,7 +1894,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Background & Denoising", (
             "remove_background", "background", "Signal_to_noise",
         )),
-        ("Output & Runtime", ("save", "batch_size", "verbose")),
+        ("Output & Runtime", ("save",)),
     ),
     "map_barcodes": (
         ("Sequencing Input", ("src", "sequencer", "mode", "single_direction")),
