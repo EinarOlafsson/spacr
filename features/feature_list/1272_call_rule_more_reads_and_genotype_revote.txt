@@ -1,0 +1,40 @@
+================================================================================
+1272: A SECOND GENOTYPE CALL RULE, THE TWO-GENE FLAG AND A GENOTYPE REVOTE
+================================================================================
+
+Lifecycle: new
+Status:    DONE 2026-12-26; default unchanged.
+
+SETTING
+  - ops_call_rule 'top_share' (default): the rule before this item,
+    ops_min_fraction and ops_min_top_share of the quality-weighted votes.
+  - ops_call_rule 'more_reads': the guide with the most weighted votes (after
+    the neighbour discount) has more reads than the second guide by votes.
+    Equal reads or equal votes give no call, and the pixel fallback does not
+    call such a nucleus. The quality floor of a one-read guide stays.
+  - Settings files without the key keep 'top_share'; no schema change.
+
+TWO-GENE FLAG
+  - ops_barcodes gets two_genes (1 or 0). A nucleus is flagged when its exact
+    library reads and its call name two or more genes of ops_design. Without a
+    design table each guide counts as a gene.
+  - two_gene_nuclei_<well>.parquet lists every such nucleus, called or not.
+  - The decode report counts single-gene and two-gene calls apart
+    (single_gene).
+
+COMMAND
+  spacr ops revote-genotypes <run folder> --plate P --wells A1,A2
+      --rule more_reads [--apply] [--settings FILE] [--json]
+  - A dry run unless --apply.
+  - Votes with ops_decode_revote from the stored field caches. The recorded
+    rule must first reproduce the stored calls, ops_barcodes and the store
+    genotype of every named well; one difference refuses the command.
+  - Replaces the call files, ops_barcodes, and sgRNA, gene, call_source and
+    genotype_rule of cell, nucleus, cytoplasm and cell_wide with their key
+    tables. Every other column is checked equal before the parts register.
+  - Backup in genotype_backup_<UTC time>/<well>; the rule goes into
+    ops_run_record.json and the well report.
+  - mitotic, guide and gene profiles, and crops are not made again.
+
+TESTS
+  tests/test_genotype_call_rule_and_revote_1272.py

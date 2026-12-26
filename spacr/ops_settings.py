@@ -78,6 +78,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_min_reads": None,
     "ops_min_fraction": 0.6,
     "ops_min_top_share": 0.9,
+    "ops_call_rule": "top_share",
     "ops_single_read_quality": 0.06,
     "ops_ph_channels": "DAPI,GFP,A594,AF750",
     "ops_ph_image_format": "ome-zarr",
@@ -864,6 +865,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_min_reads": (int, type(None)),
     "ops_min_fraction": (float, int),
     "ops_min_top_share": (float, int),
+    "ops_call_rule": str,
     "ops_single_read_quality": (float, int),
     "ops_ph_channels": str,
     "ops_ph_image_format": str,
@@ -1645,7 +1647,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Read assignment": [
         "ops_footprint", "ops_cell_rule", "ops_read_mismatches",
-        "ops_min_reads", "ops_min_fraction", "ops_min_top_share",
+        "ops_min_reads", "ops_min_fraction", "ops_min_top_share", "ops_call_rule",
         "ops_single_read_quality",
         "ops_decode_runner_up", "ops_runner_up_margin",
         "ops_decode_impute_missing_cycles", "ops_assign_by_cell_territory",
@@ -2318,6 +2320,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "it leaves nuclei with mixed reads uncalled, which raised agreement "
         "with an independent second read of the same nucleus. 0 is off. "
         "Default 0.9; settings files saved before schema 966 keep 0.",
+    "ops_call_rule":
+        "(str) - How the reads of a nucleus become a genotype call under the "
+        "decode rules. 'top_share': the guide with the most weighted votes "
+        "holds at least ops_min_fraction and ops_min_top_share of them. "
+        "'more_reads': the guide with the most weighted votes has more reads "
+        "than the second guide; equal numbers of reads give no call, and "
+        "ops_min_fraction and ops_min_top_share are not read. Default "
+        "'top_share'.",
     "ops_single_read_quality":
         "(float) - Under the 'mapped' rule, the base-call quality a nucleus "
         "needs when ONE library-matched read is all it has: that read's "
