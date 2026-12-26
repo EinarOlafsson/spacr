@@ -833,7 +833,8 @@ def _verify_catalog(args):
 def build_ops_parser() -> argparse.ArgumentParser:
     """Build the ``spacr ops`` argument parser (item 1143d).
 
-    :returns: the parser, with the ``refill-fields`` and ``complete-run`` subcommands.
+    :returns: the parser, with the ``refill-fields``, ``complete-run`` and
+        ``revote-genotypes`` subcommands.
     """
     parser = argparse.ArgumentParser(
         prog="spacr ops", description="Commands on a finished OPS run folder.")
@@ -875,7 +876,46 @@ def build_ops_parser() -> argparse.ArgumentParser:
                                "found equal")
     complete.add_argument("--json", action="store_true",
                           help="print one machine-readable JSON document")
+    from .ops_decode import CALL_RULES
+    from .qt.i18n import tr
+
+    revote = commands.add_parser(
+        "revote-genotypes",
+        help=tr("call the genotypes of finished wells again from their stored field caches "
+                "under another call rule and replace the genotype only; a dry run unless "
+                "--apply"))
+    revote.add_argument("run_folder", help=tr("the OPS run folder (dst_root)"))
+    revote.add_argument("--plate", required=True, help=tr("the plate the run recorded"))
+    revote.add_argument("--wells", required=True,
+                        help=tr("the wells, comma separated, e.g. A1,A2"))
+    revote.add_argument("--rule", required=True, choices=CALL_RULES,
+                        help=tr("the call rule to vote under (ops_call_rule)"))
+    how = revote.add_mutually_exclusive_group()
+    how.add_argument("--dry-run", action="store_true", default=True,
+                     help=tr("compare and count only; the default"))
+    how.add_argument("--apply", action="store_true",
+                     help=tr("back up and replace the genotype"))
+    revote.add_argument("--settings", default=None,
+                        help=tr("the run's settings as a JSON file, instead of the recorded ones"))
+    revote.add_argument("--json", action="store_true",
+                        help=tr("print one machine-readable JSON document"))
     return parser
+
+
+def _ops_result(args) -> dict:
+    """The result of the ``spacr ops`` subcommand of ``args``."""
+    from .ops_run_infra import refill_fields, revote_genotypes
+
+    if args.command == "complete-run":
+        return _complete_run(args)
+    if args.command == "revote-genotypes":
+        return revote_genotypes(args.run_folder, plate=args.plate, wells=args.wells.split(","),
+                                rule=args.rule, apply=args.apply, settings_path=args.settings)
+    return refill_fields(
+        args.run_folder, args.well, fields=args.fields, sbs_fields=args.sbs_fields,
+        from_missing=args.from_missing, dry_run=args.dry_run,
+        allow_code_mismatch=args.allow_code_mismatch,
+        settings_path=args.settings, code_stamp=args.code_stamp)
 
 
 def _complete_run(args) -> dict:
@@ -914,25 +954,22 @@ def _refill_lines(result) -> list:
 
 
 def ops_main(argv=None) -> int:
-    """Run ``spacr ops``: ``refill-fields`` (item 1143d) or ``complete-run`` (item 1221).
+    """Run ``spacr ops``: ``refill-fields`` (item 1143d), ``complete-run`` (item 1221) or ``revote-genotypes`` (item 1272).
 
-    See :func:`spacr.ops_run_infra.refill_fields` and
-    :func:`spacr.cpg_full.complete_cpg_run`.
+    See :func:`spacr.ops_run_infra.refill_fields`,
+    :func:`spacr.cpg_full.complete_cpg_run` and
+    :func:`spacr.ops_run_infra.revote_genotypes`.
 
     :param argv: the arguments after ``ops``; None reads the process arguments.
     :returns: 0 on success, 1 when the command failed.
     :raises SystemExit: status 2 for invalid arguments.
     """
     args = build_ops_parser().parse_args(argv)
-    from .ops_run_infra import refill_fields
+    from .ops_run_infra import revote_lines
 
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            result = _complete_run(args) if args.command == "complete-run" else refill_fields(
-                args.run_folder, args.well, fields=args.fields,
-                sbs_fields=args.sbs_fields, from_missing=args.from_missing,
-                dry_run=args.dry_run, allow_code_mismatch=args.allow_code_mismatch,
-                settings_path=args.settings, code_stamp=args.code_stamp)
+            result = _ops_result(args)
     except Exception as exc:
         if args.json:
             print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
@@ -943,7 +980,8 @@ def ops_main(argv=None) -> int:
         print(json.dumps({"ok": True, **result}, indent=1, sort_keys=True, default=str))
     else:
         lines = ([f"{name}: {value}" for name, value in result.items()]
-                 if args.command == "complete-run" else _refill_lines(result))
+                 if args.command == "complete-run" else revote_lines(result)
+                 if args.command == "revote-genotypes" else _refill_lines(result))
         for line in lines:
             print(line)
     return 0

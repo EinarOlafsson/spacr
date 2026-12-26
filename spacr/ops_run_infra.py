@@ -27,6 +27,9 @@ that are not phases themselves:
 * :func:`refill_fields` runs some fields of a finished well again with the
   settings and code the run recorded, ``spacr ops refill-fields`` (item 1143d,
   see its docstring).
+* :func:`revote_genotypes` calls the genotypes of finished wells again from
+  their stored field caches and replaces the genotype only, ``spacr ops
+  revote-genotypes`` (item 1272).
 
 Every function is deterministic for the same inputs except the timings the
 stress report records, which depend on the machine.
@@ -1650,3 +1653,442 @@ def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
         report.setdefault("refills", []).append(entry)
         report.update(engine._missing_field_count(destination, result["well"]))
         engine._write_well_report(report_path, report, merge=False)
+
+
+#: The store tables whose rows carry the genotype of a cell (item 1272).
+GENOTYPE_TABLES = ("cell", "nucleus", "cytoplasm", "cell_wide")
+
+#: The columns of :data:`GENOTYPE_TABLES` a genotype revote replaces.
+GENOTYPE_COLUMNS = ("sgRNA", "gene", "call_source", "genotype_rule")
+
+#: The lock file that keeps two genotype revotes of one store apart.
+_REVOTE_LOCK = ".spacr-genotype-revote.lock"
+
+
+class GenotypeRevoteError(ValueError):
+    """A genotype revote refused; the run is as it was."""
+
+
+def _refuse_revote(text: str, **values) -> None:
+    """Raise :class:`GenotypeRevoteError` with ``text`` in the interface language."""
+    from .qt.i18n import tr
+
+    raise GenotypeRevoteError(tr(text, **values))
+
+
+def _values_before_their_setting(settings: Dict[str, Any]) -> None:
+    """Give a recorded run the behaviour it had for the settings that came later.
+
+    A run record holds every setting of its day and no version stamp, so an
+    OPS setting it lacks did not exist. Where the setting arrived with a new
+    behaviour, :data:`spacr.settings.DEFAULT_CHANGES` holds the earlier one.
+
+    :param settings: the recorded settings, edited in place.
+    """
+    from .ops_settings import OPS_DEFAULTS
+    from .settings import DEFAULT_CHANGES
+
+    for version in sorted(DEFAULT_CHANGES):
+        for key, value in DEFAULT_CHANGES[version].items():
+            if key in OPS_DEFAULTS:
+                settings.setdefault(key, value)
+
+
+def _revote_settings(destination: str, plate: str, well: str, settings_path):
+    """The settings and library a finished well was decoded with (item 1272).
+
+    :param destination: the run folder.
+    :param plate: the plate asked for; the recorded one must equal it.
+    :param well: the well.
+    :param settings_path: a JSON settings file, used instead of the record.
+    :returns: ``(settings, library)``, with the call rule of the well's
+        report, which an earlier revote may have changed. Thresholds the
+        decode chose itself (``ops_decode_threshold_mode`` 'auto',
+        'dataset') are the chosen ones, entered as 'manual'.
+    :raises GenotypeRevoteError: for another plate, a decode of some fields
+        or without decode rules, or a genotype from ``ops_genotype_table``.
+    """
+    from . import ops_engine as engine
+    from .ops_decode import CALL_RULES
+    from .ops_settings import OPS_DEFAULTS, ops_defaults
+    from .settings import (SETTINGS_VERSION_KEY, _fold_renamed_settings, _keys_with_a_value,
+                           _replay_stamped_settings, record_explicit_keys)
+
+    runs = [] if settings_path else [
+        run for run in (engine.read_run_record(destination) or {}).get("runs") or []
+        if "decode" in (run.get("phases") or ())
+        and (not run.get("wells") or well in {str(w).upper() for w in run["wells"]})]
+    entry = runs[-1] if runs else reconstruct_run_entry(
+        destination, well, settings_path=settings_path)[0]
+    given = _fold_renamed_settings(dict(entry["settings"]))
+    if given.get(SETTINGS_VERSION_KEY) is None:
+        _values_before_their_setting(given)
+    _replay_stamped_settings(given, known=OPS_DEFAULTS)
+    settings = ops_defaults(record_explicit_keys(given, _keys_with_a_value(given)))
+    settings["dst_root"] = destination
+    recorded = str(settings.get("plate") or os.path.basename(
+        os.path.normpath(str(settings.get("genotype_source") or ""))))
+    if recorded != str(plate):
+        _refuse_revote("{well}: the run recorded plate {recorded}, not {plate}",
+                       well=well, recorded=repr(recorded), plate=repr(str(plate)))
+    if settings.get("ops_genotype_table"):
+        _refuse_revote("{well}: the genotype comes from ops_genotype_table {path}, not from "
+                       "the decode", well=well, path=settings["ops_genotype_table"])
+    decoded = (engine._revote_report_json(destination, well).get("decode") or {})
+    if decoded.get("ops_sites") or settings.get("ops_sites"):
+        _refuse_revote("{well}: only the fields of ops_sites were decoded; revote-genotypes "
+                       "needs a whole well", well=well)
+    used = decoded.get("decode_rules")
+    if not used:
+        _refuse_revote("{well}: the well report holds no decode rules; revote-genotypes needs a "
+                       "decode under ops_decode_preset 'rule_a_s2'", well=well)
+    settings["ops_call_rule"] = used.get("call_rule", CALL_RULES[0])
+    if str(engine.ops_setting(settings, "ops_decode_threshold_mode")).strip().lower() != "manual":
+        excluded = (((decoded.get("thresholds") or {}).get("pixel_fallback") or {})
+                    .get("excluded"))
+        settings.update({
+            "ops_decode_threshold_mode": "manual", "ops_decode_fdr_calibration": "none",
+            "ops_read_threshold": used["threshold"],
+            "ops_single_read_quality": used["single_read_quality"],
+            "ops_pixel_quality": used["pixel_quality"], "ops_fdr_scale": used["fdr_scale"],
+            "ops_read_mode": used.get("read_mode", "log"),
+            "ops_decode_pixel_fallback": bool(used["pixels"]) and not excluded})
+    return settings, entry.get("library") or settings.get("ops_library")
+
+
+def _same_rows(stored, made, key: str) -> Optional[str]:
+    """What differs between two tables on the columns the stored one holds; None for nothing.
+
+    ``two_genes`` is not compared: it is derived, and earlier versions do not store it.
+    """
+    import pandas as pd
+
+    columns = [c for c in stored.columns if c != "two_genes" and c != "genotype_confidence"]
+    absent = [c for c in columns if c not in made.columns]
+    if absent:
+        return f"columns {', '.join(absent)}"
+    if len(stored) != len(made):
+        return f"{len(stored)} stored rows, {len(made)} voted rows"
+    first = stored[columns].sort_values(key, kind="stable").reset_index(drop=True)
+    second = made[columns].sort_values(key, kind="stable").reset_index(drop=True)
+    for column in columns:
+        a, b = first[column], second[column]
+        if pd.api.types.is_numeric_dtype(a) or pd.api.types.is_bool_dtype(a):
+            kind = np.result_type(a.dtype) if a.dtype.kind == "f" else float
+            x, y = a.to_numpy(kind), pd.to_numeric(b).to_numpy(float).astype(kind)
+            differs = ~((x == y) | (np.isnan(x) & np.isnan(y)))
+        else:
+            x, y = (v.astype(object).where(v.notna(), "").astype(str).to_numpy() for v in (a, b))
+            differs = x != y
+        if differs.any():
+            return f"column {column} in {int(differs.sum())} of {len(first)} rows"
+    return None
+
+
+def _genotypes_by_nucleus(db: str, plate: str, well: str, settings, barcodes):
+    """``object_id -> sgRNA, gene, call_source`` of a well's calls, as ph_tables maps them."""
+    from . import ops_engine as engine
+
+    called, design, _ambiguous = engine._ph_called_guides(db, plate, [well], settings, barcodes)
+    joined = called.merge(design.rename(columns={"prefix": "mapped_guide"}),
+                          on="mapped_guide", how="inner", validate="many_to_one")
+    return joined.set_index("object_id")[["sgRNA", "gene", "call_source"]]
+
+
+def _genotype_columns(object_ids, genotypes, rule: str) -> Dict[str, list]:
+    """The :data:`GENOTYPE_COLUMNS` of store rows, from the nucleus each row is linked to."""
+    import pandas as pd
+
+    ids = pd.to_numeric(pd.Series(np.asarray(object_ids, dtype=object)), errors="coerce")
+    found = genotypes.reindex(ids.fillna(-1).astype(np.int64).to_numpy())
+    out = {name: [None if pd.isna(v) else str(v) for v in found[name]]
+           for name in ("sgRNA", "gene", "call_source")}
+    out["genotype_rule"] = [rule] * len(ids)
+    return out
+
+
+def _stored_genotypes(project: str, plate: str, well: str) -> Dict[str, Any]:
+    """Each stored genotype table's key and genotype columns of one well, read-only."""
+    from . import store
+
+    if not os.path.isfile(os.path.join(project, store.CATALOG)):
+        return {}
+    out = {}
+    with store.open(project) as opened:
+        held = {str(f["table_name"]) for f in opened._files
+                if str(f["plate"]) == plate and str(f["well"]) == well}
+        for table in GENOTYPE_TABLES:
+            if table in held:
+                out[table] = opened.sql(
+                    "SELECT fieldID, object_label, object_id, "
+                    + ", ".join(f'"{c}"' for c in GENOTYPE_COLUMNS)
+                    + f' FROM "{table}" WHERE plate = ? AND well = ?', [plate, well])
+    return out
+
+
+def _revote_plan(destination: str, db: str, plate: str, well: str, rule: str,
+                 settings, library) -> Dict[str, Any]:
+    """Vote a well under its recorded rule and compare with everything stored (item 1272).
+
+    :returns: ``stored``: the well's genotype rows per store table, and
+        ``barcodes``: its ``ops_barcodes`` rows.
+    :raises GenotypeRevoteError: when a stored call, barcode row or store
+        genotype differs from the vote.
+    """
+    import pandas as pd
+
+    from . import ops_engine as engine
+    from .ops_decode import EVIDENCE_COLUMNS, results_folder
+    from .ops_store import _store_project
+
+    held = engine._revote_held(destination, db, plate, well, settings, library)
+    decoded = held["decoded"]
+    del held
+    voted, _mixed, _level = engine._decoded_barcodes(plate, well, decoded, settings)
+    calls = pd.DataFrame([{"well": well, "site": int(r["site"]), **row} for r in decoded
+                          for row in r["rule_a"].get("evidence", ())],
+                         columns=["well", "site", *EVIDENCE_COLUMNS])
+    fields = len(decoded)
+    del decoded
+    barcodes = engine._well_rows(db, "ops_barcodes", plate, well)
+    path = os.path.join(results_folder(db), f"calls_{well}.parquet")
+    if barcodes is None or not os.path.isfile(path):
+        _refuse_revote("{well}: ops_barcodes or {path} is not there; the well has no stored "
+                       "calls to compare with", well=well, path=path)
+    differs = _same_rows(barcodes, voted, "object_id")
+    where = "ops_barcodes"
+    if differs is None:
+        differs, where = _same_rows(pd.read_parquet(path), calls, "object_id"), path
+    stored = {}
+    if differs is None:
+        stored = _stored_genotypes(_store_project(db), plate, well)
+        if stored:
+            genotypes = _genotypes_by_nucleus(db, plate, well, settings, voted)
+            for table, frame in stored.items():
+                made = _genotype_columns(frame["object_id"], genotypes, "")
+                for column in ("sgRNA", "gene", "call_source"):
+                    was = [None if pd.isna(v) else str(v) for v in frame[column]]
+                    count = sum(a != b for a, b in zip(was, made[column]))
+                    if count:
+                        differs = f"column {column} in {count} of {len(frame)} rows"
+                        where = f"table {table}"
+                        break
+                if differs:
+                    break
+    if differs:
+        _refuse_revote("{well}: the recorded rule '{rule}' does not reproduce the stored "
+                       "genotypes: {where}: {what}; nothing was written", well=well,
+                       rule=rule, where=where, what=differs)
+    return {"barcodes": barcodes, "stored": stored, "fields": fields}
+
+
+def _revote_changes(before, after) -> Dict[str, int]:
+    """Called nuclei before and after, and how many were gained, lost or renamed."""
+    old = before.set_index("object_id")["mapped_guide"].astype(str)
+    new = after.set_index("object_id")["mapped_guide"].astype(str)
+    shared = old.index.intersection(new.index)
+    return {"rows_before": int(len(old)), "rows_after": int(len(new)),
+            "gained": int(len(new.index.difference(old.index))),
+            "lost": int(len(old.index.difference(new.index))),
+            "renamed": int((old.loc[shared] != new.loc[shared]).sum()),
+            "two_genes": int(after["two_genes"].sum())}
+
+
+def _revote_files(destination: str, db: str, plate: str, well: str) -> List[str]:
+    """The files a genotype revote of a well rewrites."""
+    from . import ops_engine as engine
+    from .ops_decode import results_folder
+
+    folder = results_folder(db)
+    return [*(os.path.join(folder, name) for name in (
+        f"calls_{well}.parquet", f"two_gene_nuclei_{well}.parquet", f"field_stats_{well}.csv",
+        f"decode_fdr_{well}.json", f"decode_fdr_{plate}.json")),
+        _paths(destination, well)["report"],
+        _run_file(destination, engine.RUN_RECORD)]
+
+
+def _revote_backup(destination: str, db: str, plate: str, well: str, plan, stamp: str):
+    """Copy the genotype of a well to ``genotype_backup_<stamp>/<well>`` in the run folder.
+
+    The files of :func:`_revote_files`, the ``ops_barcodes`` rows and the
+    genotype columns of every store table with their cell keys.
+
+    :returns: ``(folder, saved)``, ``saved`` as :func:`_restore` takes it.
+    """
+    folder = os.path.join(destination, f"genotype_backup_{stamp}", well)
+    os.makedirs(folder)
+    saved: Dict[str, Optional[str]] = {}
+    for path in _revote_files(destination, db, plate, well):
+        saved[path] = None
+        if os.path.isfile(path):
+            saved[path] = os.path.join(folder, os.path.basename(path))
+            shutil.copy2(path, saved[path])
+    plan["barcodes"].to_parquet(os.path.join(folder, "ops_barcodes.parquet"), index=False)
+    for table, frame in plan["stored"].items():
+        frame.to_parquet(os.path.join(folder, f"{table}_genotype.parquet"), index=False)
+    return folder, saved
+
+
+def _revote_write(destination: str, db: str, plate: str, well: str, settings, library,
+                  held, plan, stamp: str) -> Dict[str, Any]:
+    """Replace the genotype of one well; a failure puts everything back (item 1272)."""
+    from . import ops_engine as engine
+    from . import store
+    from .ops_store import _store_project
+
+    folder, saved = _revote_backup(destination, db, plate, well, plan, stamp)
+    earlier = engine._revote_report_json(destination, well)
+    out: Dict[str, Any] = {"backup": folder}
+    try:
+        report = held["store"]()
+        for key in ("sbs_cells", "thresholds", "dataset_thresholds"):
+            if key in (earlier.get("decode") or {}):
+                report.setdefault(key, earlier["decode"][key])
+        engine._write_run_record(destination, settings, ["decode"], [well], library)
+        engine._write_well_report(_paths(destination, well)["report"], {
+            **earlier, "decode": report,
+            "genotype_revotes": [*(earlier.get("genotype_revotes") or ()), {
+                "time": stamp, "call_rule": settings["ops_call_rule"],
+                "code_stamp": engine.code_stamp(), "backup": folder}]}, merge=False)
+        if plan["stored"]:
+            barcodes = engine._well_rows(db, "ops_barcodes", plate, well)
+            genotypes = _genotypes_by_nucleus(db, plate, well, settings, barcodes)
+            rule = engine._ph_genotype_rule(settings)
+            out["tables"] = store.replace_key_columns(
+                _store_project(db), GENOTYPE_COLUMNS,
+                lambda part, keys: _genotype_columns(keys["object_id"], genotypes, rule),
+                tables=list(plan["stored"]), plate=plate, wells=[well])["parts"]
+    except BaseException:
+        _restore(saved, db, plate, well, {"ops_barcodes": plan["barcodes"]}, ())
+        raise
+    return out
+
+
+def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule: str,
+                     apply: bool = False, settings_path=None) -> Dict[str, Any]:
+    """Call the genotypes of finished wells again and replace the genotype only (item 1272).
+
+    Each well is voted from its stored field caches by the decode itself
+    (``ops_decode_revote``, :func:`spacr.ops_engine._revote_held`). First
+    every well is voted under the rule its run recorded and compared with
+    the stored calls, ``ops_barcodes`` rows and store genotypes; one
+    difference refuses the whole command. Then each well is voted under
+    ``rule``. With ``apply`` these are replaced: ``calls_<well>.parquet``
+    and the decode reports beside it, the well's ``ops_barcodes`` rows, and
+    ``sgRNA``, ``gene``, ``call_source`` and ``genotype_rule`` of the
+    ``cell``, ``nucleus``, ``cytoplasm`` and ``cell_wide`` tables and their
+    key tables. Images, masks, measurements, links and ``mitotic`` stay.
+    Tables pooled from the genotype (guide and gene profiles, crops) are not
+    made again. The rule goes into ``ops_run_record.json`` and the well
+    report, and the earlier genotype into
+    ``genotype_backup_<UTC time>/<well>``.
+
+    :param run_folder: the OPS run folder (``dst_root``).
+    :param plate: the plate; it must be the one the run recorded.
+    :param wells: the wells, named one by one.
+    :param rule: ``ops_call_rule`` to vote under
+        (:data:`spacr.ops_decode.CALL_RULES`).
+    :param apply: write; without it nothing is written.
+    :param settings_path: the run's settings as a JSON file, for a run
+        folder without ``ops_run_record.json`` or with moved inputs.
+    :returns: ``{"run_folder", "plate", "rule", "applied", "wells": {well:
+        {...}}}``: per well the recorded rule, ``identical`` True, the called
+        nuclei before and after, gained, lost and renamed, the store rows
+        per table, and after a write ``backup`` and ``tables``.
+    :raises GenotypeRevoteError: when a guard or the comparison refuses.
+    :raises spacr.store.StoreError: when another process holds the store lock.
+    """
+    from . import ops_engine as engine
+    from . import store
+    from .ops_decode import call_rule_setting
+    from .ops_store import _store_project
+    from .ports import run_db_path
+
+    destination = os.path.abspath(str(run_folder))
+    plate = str(plate or "")
+    chosen = list(dict.fromkeys(str(w).strip().upper() for w in wells if str(w).strip()))
+    if not plate or not chosen:
+        _refuse_revote("revote-genotypes needs the plate and the wells by name")
+    rule = call_rule_setting({"ops_call_rule": rule})
+    db = run_db_path(destination)
+    project = _store_project(db)
+    if not os.path.isfile(os.path.join(project, store.CATALOG)):
+        _refuse_revote("{path} holds no spaCR store", path=project)
+    if os.path.exists(os.path.join(project, store._LOCK)):
+        with store._register_lock(project, store._LOCK_WAIT):
+            pass
+    out: Dict[str, Any] = {"run_folder": destination, "plate": plate, "rule": rule,
+                           "applied": False, "wells": {}}
+
+    def run() -> None:
+        """Compare every well, then vote and, with ``apply``, write each."""
+        plans, inputs = {}, {}
+        for well in chosen:
+            settings, library = inputs[well] = _revote_settings(destination, plate, well,
+                                                                settings_path)
+            plans[well] = _revote_plan(destination, db, plate, well,
+                                       settings["ops_call_rule"], settings, library)
+        for well in chosen:
+            settings, library = inputs[well]
+            plan = plans.pop(well)
+            wanted = {**settings, "ops_call_rule": rule}
+            held = engine._revote_held(destination, db, plate, well, wanted, library)
+            voted, mixed, level = engine._decoded_barcodes(plate, well, held["decoded"], wanted)
+            entry = {"recorded_rule": settings["ops_call_rule"], "identical": True,
+                     "fields": plan["fields"], "nuclei_two_genes": len(mixed),
+                     "gene_level": level, **_revote_changes(plan["barcodes"], voted),
+                     "dropped_columns": sorted(set(plan["barcodes"].columns)
+                                               - set(voted.columns)),
+                     "store_rows": {t: int(len(f)) for t, f in plan["stored"].items()}}
+            out["wells"][well] = entry
+            if apply:
+                entry.update(_revote_write(destination, db, plate, well, wanted, library,
+                                           held, plan, stamp))
+
+    if not apply:
+        run()
+        return out
+    from .store_seal import seal, sealed_tables
+
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    with store._register_lock(project, 0.0, name=_REVOTE_LOCK):
+        conn = store._connect(os.path.join(project, store.CATALOG), read_only=True)
+        try:
+            sealed = list(sealed_tables(conn))
+        finally:
+            conn.close()
+        try:
+            engine._unseal_store(project)
+            run()
+        finally:
+            if sealed:
+                seal(project, sealed)
+    out["applied"] = True
+    return out
+
+
+def revote_lines(result: Mapping[str, Any]) -> List[str]:
+    """The text report of :func:`revote_genotypes`, in the interface language."""
+    from .qt.i18n import tr
+
+    lines = []
+    for well, e in result["wells"].items():
+        lines.append(tr("{well}: rule '{old}' reproduces the stored genotypes; rule '{new}': "
+                        "{before} called nuclei before, {after} after ({gained} gained, {lost} "
+                        "lost, {renamed} renamed); {two} called nuclei with reads of two or "
+                        "more genes", well=well, old=e["recorded_rule"], new=result["rule"],
+                        before=e["rows_before"], after=e["rows_after"], gained=e["gained"],
+                        lost=e["lost"], renamed=e["renamed"], two=e["two_genes"]))
+        if e["dropped_columns"]:
+            lines.append(tr("  ops_barcodes columns that the vote does not make and a write "
+                            "leaves out: {names}", names=", ".join(e["dropped_columns"])))
+        for part in e.get("tables") or ():
+            lines.append(tr("  {table}: {before} rows before, {after} after; gene changed in "
+                            "{n}", table=part["table"], before=part["rows_before"],
+                            after=part["rows_after"], n=part["changed"]["gene"]))
+        if e.get("backup"):
+            lines.append(tr("  backup: {path}", path=e["backup"]))
+    lines.append(tr("genotypes replaced; guide and gene profiles, crops and mitotic calls are "
+                    "not made again") if result["applied"]
+                 else tr("dry run: nothing was written (--apply writes)"))
+    return lines

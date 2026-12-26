@@ -3826,6 +3826,171 @@ def _refuse_nulled(project: str, replaced, staged, allow_nulled=()
     return grew
 
 
+def _column_parts(project, tables: Sequence[str], wells: Sequence[str],
+                  plate: Optional[str]) -> tuple:
+    """The registered parts whose columns are rewritten in place, and what their rewrite needs.
+
+    :param project: the store project folder; a sealed one is unsealed.
+    :param tables: the tables.
+    :param wells: only the parts of these wells; every well when empty.
+    :param plate: only the parts of this plate; every plate when None.
+    :returns: ``(project, parts, others, layout)``: the ``spacr_files`` rows
+        of the parts, ``(table, plate, well) -> path`` of their key and row
+        copies, and ``table -> (sort_by, key_columns)``.
+    :raises StoreError: when the folder holds no catalog.
+    """
+    project = os.path.abspath(os.fspath(project))
+    catalog = os.path.join(project, CATALOG)
+    if not os.path.isfile(catalog):
+        raise StoreError(f"{project} holds no {CATALOG}")
+    _unsealed(project)
+    conn = _connect(catalog, read_only=True)
+    try:
+        names = [str(t) for t in tables]
+        marks = ", ".join("?" for _ in names) or "NULL"
+        files = conn.execute(
+            "SELECT path, table_name, plate, well, run_id, kind, promoted, "
+            "dtype_map_version FROM spacr_files WHERE table_name IN "
+            f"({marks}) OR table_name IN ({marks}) OR table_name IN ({marks}) "
+            "ORDER BY table_name, plate, well, path",
+            names + [_keys_name(t) for t in names]
+            + [_rows_name(t) for t in names]).fetchall()
+        layout = {row[0]: (json.loads(row[1] or "[]"), json.loads(row[2] or "[]"))
+                  for row in conn.execute(
+                      "SELECT name, sort_by, key_columns FROM spacr_tables"
+                  ).fetchall()}
+    finally:
+        conn.close()
+    parts = [f for f in files if f[1] in names and f[5] == "parquet"
+             and (not wells or str(f[3]) in {str(w) for w in wells})
+             and (plate is None or str(f[2]) == str(plate))]
+    others = {(f[1], f[2], f[3]): f[0] for f in files if f[1] not in names}
+    return project, parts, others, layout
+
+
+def _rewrite_part(project: str, part, columns: Mapping[str, Any], old, others,
+                  layout, written: List[tuple]) -> None:
+    """Write one registered part again with ``columns`` replaced; everything else is checked equal.
+
+    The new part and its key table are pending until :func:`register`. A
+    failure before the part is finished removes it.
+
+    :param project: the store project folder.
+    :param part: its row from :func:`_column_parts`.
+    :param columns: column -> the new Arrow array, of the stored type.
+    :param old: the part as an Arrow table.
+    :param others: from :func:`_column_parts`.
+    :param layout: from :func:`_column_parts`.
+    :param written: gets ``(manifest path, manifest)`` of the pending part.
+    :raises StoreError: when anything but ``columns`` would change.
+    """
+    pa = _require("pyarrow")
+    _path, table, plate, well, run_id, _kind, promoted, version = part
+    new = old
+    for column, values in columns.items():
+        new = new.set_column(old.schema.get_field_index(column),
+                             old.schema.field(column), values)
+    derived = _derived_after_partition(old.column_names)
+    if derived:
+        new = new.drop_columns(derived)
+    schema = pa.schema([f for f in old.schema
+                        if f.name not in _PARTITION
+                        and f.name not in derived])
+    sort_by, key_columns = layout.get(table, ([], []))
+    part_writer = WellWriter(
+        project, table, plate=plate, well=well, schema=schema,
+        key_columns=key_columns, sort_by=sort_by, run_id=run_id,
+        row_copy=(_rows_name(table), plate, well) in others,
+        derives_columns=derived)
+    try:
+        part_writer.promoted = json.loads(promoted) if promoted else []
+        part_writer.dtype_map_version = version
+        part_writer.append(new)
+        manifest = part_writer.finish()
+    except BaseException:
+        part_writer.abort()
+        raise
+    written.append((os.path.join(project, _PENDING,
+                                 f"{part_writer.uid}.json"), manifest))
+    _check_filled(project, columns, old, manifest,
+                  others.get((_keys_name(table), plate, well)))
+
+
+def replace_key_columns(project, columns: Sequence[str], values_of, *,
+                        tables: Sequence[str], plate: str,
+                        wells: Sequence[str]) -> Dict[str, Any]:
+    """Replace key columns of the registered parts of some wells; nothing else changes (item 1272).
+
+    Each part is written again as :func:`fill_key_column` writes it: rows,
+    order, types and every other column are checked against the old part and
+    its key table, and all new parts are registered in one transaction. A
+    failure leaves the store as it was. A part whose values are already the
+    new ones is left alone.
+
+    :param project: the store project folder.
+    :param columns: the key columns to replace.
+    :param values_of: ``(part, keys) -> {column: values}``, ``part`` and
+        ``keys`` as for :func:`fill_key_column`; None is null.
+    :param tables: the tables.
+    :param plate: the plate.
+    :param wells: the wells.
+    :returns: ``{"parts": [...], "registered"}``; each part has ``table``,
+        ``plate``, ``well``, ``rows_before``, ``rows_after`` and ``changed``
+        (column -> rows whose value changed).
+    :raises StoreError: without wells, for a part with crops or without one
+        of the columns, or a part that would change beyond ``columns``.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    if not wells or not plate:
+        raise StoreError(_message("key columns are replaced for named wells of one plate"))
+    project, parts, others, layout = _column_parts(project, tables, wells, plate)
+    report: Dict[str, Any] = {"parts": [], "registered": None}
+    written: List[tuple] = []
+    try:
+        for part in parts:
+            path, table, held_plate, well, run_id = part[:5]
+            old = pq.read_table(os.path.join(project, path))
+            where = f"{table} {held_plate}/{well}"
+            missing = [c for c in columns if c not in old.column_names]
+            if missing:
+                raise StoreError(_message("{part}: the part holds no column {names}",
+                                          part=where, names=", ".join(missing)))
+            if any(c in old.column_names for c in _POINTER):
+                raise StoreError(_message("{part}: the part holds crops; its key "
+                                          "columns are not rewritten", part=where))
+            narrow = [f.name for f in old.schema if not pa.types.is_floating(f.type)]
+            values = values_of({"table": table, "plate": held_plate, "well": well,
+                                "run_id": run_id, "path": path},
+                               old.select(narrow).to_pandas())
+            new, changed = {}, {}
+            for column in columns:
+                before = old.column(column).to_pylist()
+                after = list(values[column])
+                if len(after) != old.num_rows:
+                    raise StoreError(_message("{part}: {n} values for {rows} rows", part=where,
+                                              n=len(after), rows=old.num_rows))
+                changed[column] = sum(a != b for a, b in zip(before, after))
+                new[column] = pa.array(after, type=old.schema.field(column).type)
+            if any(changed.values()):
+                _rewrite_part(project, part, new, old, others, layout, written)
+            report["parts"].append({
+                "table": table, "plate": held_plate, "well": well,
+                "rows_before": int(old.num_rows),
+                "rows_after": int(written[-1][1]["files"][0]["rows"] if any(changed.values())
+                                  else old.num_rows),
+                "changed": changed})
+        if written:
+            report["registered"] = _register_parts(
+                project, [manifest for _path, manifest in written])
+    except BaseException:
+        if written and report["registered"] is None:
+            with _register_lock(project):
+                _rollback_pending(project, written, "replacing key columns failed")
+        raise
+    return report
+
+
 def fill_key_column(project, column: str, values_of, *,
                     tables: Sequence[str], dry_run: bool = False,
                     wells: Sequence[str] = (),
@@ -3878,38 +4043,13 @@ def fill_key_column(project, column: str, values_of, *,
     pa = _require("pyarrow")
     pc = _require("pyarrow.compute")
     pq = _require("pyarrow.parquet")
-    project = os.path.abspath(os.fspath(project))
-    catalog = os.path.join(project, CATALOG)
-    if not os.path.isfile(catalog):
-        raise StoreError(f"{project} holds no {CATALOG}")
-    _unsealed(project)
-    conn = _connect(catalog, read_only=True)
-    try:
-        names = [str(t) for t in tables]
-        marks = ", ".join("?" for _ in names) or "NULL"
-        files = conn.execute(
-            "SELECT path, table_name, plate, well, run_id, kind, promoted, "
-            "dtype_map_version FROM spacr_files WHERE table_name IN "
-            f"({marks}) OR table_name IN ({marks}) OR table_name IN ({marks}) "
-            "ORDER BY table_name, plate, well, path",
-            names + [_keys_name(t) for t in names]
-            + [_rows_name(t) for t in names]).fetchall()
-        layout = {row[0]: (json.loads(row[1] or "[]"), json.loads(row[2] or "[]"))
-                  for row in conn.execute(
-                      "SELECT name, sort_by, key_columns FROM spacr_tables"
-                  ).fetchall()}
-    finally:
-        conn.close()
-    parts = [f for f in files if f[1] in names and f[5] == "parquet"
-             and (not wells or str(f[3]) in {str(w) for w in wells})
-             and (plate is None or str(f[2]) == str(plate))]
-    others = {(f[1], f[2], f[3]): f[0] for f in files if f[1] not in names}
+    project, parts, others, layout = _column_parts(project, tables, wells, plate)
     report: Dict[str, Any] = {"parts": [], "filled": 0, "still_null": 0,
                               "disagree": 0, "registered": None}
     written: List[tuple] = []
-    open_writer = None
     try:
-        for path, table, plate, well, run_id, _kind, promoted, version in parts:
+        for part in parts:
+            path, table, plate, well, run_id = part[:5]
             full = os.path.join(project, path)
             old = pq.read_table(full)
             if column not in old.column_names:
@@ -3958,34 +4098,11 @@ def fill_key_column(project, column: str, values_of, *,
             else:
                 filled = merged
             new_column = pa.array(filled, type=field.type, mask=gaps)
-            new = old.set_column(old.schema.get_field_index(column), field,
-                                 new_column)
-            derived = _derived_after_partition(old.column_names)
-            if derived:
-                new = new.drop_columns(derived)
-            schema = pa.schema([f for f in old.schema
-                                if f.name not in _PARTITION
-                                and f.name not in derived])
-            sort_by, key_columns = layout.get(table, ([], []))
-            open_writer = WellWriter(
-                project, table, plate=plate, well=well, schema=schema,
-                key_columns=key_columns, sort_by=sort_by, run_id=run_id,
-                row_copy=(_rows_name(table), plate, well) in others,
-                derives_columns=derived)
-            open_writer.promoted = json.loads(promoted) if promoted else []
-            open_writer.dtype_map_version = version
-            open_writer.append(new)
-            manifest = open_writer.finish()
-            written.append((os.path.join(project, _PENDING,
-                                         f"{open_writer.uid}.json"), manifest))
-            open_writer = None
-            _check_filled(project, column, old, manifest,
-                          others.get((_keys_name(table), plate, well)))
+            _rewrite_part(project, part, {column: new_column}, old, others,
+                          layout, written)
         if not dry_run and written:
             report["registered"] = register(project)
     except BaseException:
-        if open_writer is not None:
-            open_writer.abort()
         if written and report["registered"] is None:
             with _register_lock(project):
                 _rollback_pending(project, written, f"filling {column} failed")
@@ -4020,13 +4137,13 @@ def _derived_after_partition(names: Sequence[str]) -> List[str]:
 _WRITER_DERIVED = ("field", "object_key")
 
 
-def _check_filled(project: str, column: str, old, manifest,
+def _check_filled(project: str, columns, old, manifest,
                   old_keys: Optional[str]) -> None:
-    """Raise unless a refilled part and its key table equal the old ones beyond ``column``."""
+    """Raise unless a rewritten part and its key table equal the old ones beyond ``columns``."""
     pq = _require("pyarrow.parquet")
     entries = manifest["files"]
     new = pq.read_table(os.path.join(project, entries[0]["path"]))
-    _same_beyond(old, new, {column}, f"{manifest['table']} part")
+    _same_beyond(old, new, set(columns), f"{manifest['table']} part")
     if old_keys is not None:
         keys = next((e for e in entries
                      if e.get("table") == _keys_name(manifest["table"])), None)
@@ -4034,7 +4151,7 @@ def _check_filled(project: str, column: str, old, manifest,
             raise StoreError(f"{manifest['table']}: no key table was written")
         _same_beyond(pq.read_table(os.path.join(project, old_keys)),
                      pq.read_table(os.path.join(project, keys["path"])),
-                     {column, "_part"}, f"{manifest['table']} key table")
+                     {*columns, "_part"}, f"{manifest['table']} key table")
 
 
 def _same_beyond(old, new, skip, what: str) -> None:

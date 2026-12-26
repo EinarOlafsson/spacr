@@ -87,6 +87,8 @@ _COVERAGE: Dict[str, str] = {"secondary_coverage": "float",
 #: and ``feature_definitions`` (item 1252): which definitions the features were
 #: measured with (:mod:`spacr.measurement_schema`), null for the first;
 #: and ``foci_parameters``: the settings of the foci columns, null without them.
+#: ``barcodes``: ``two_genes`` (item 1272), 1 for a nucleus whose reads and
+#: call name two or more genes, null in a well decoded before.
 #: ``phenotype``: the transform the merge solves for a field. The
 #: first well merged adds these columns while other wells are placed and not
 #: merged yet, as when all wells are placed before any is merged.
@@ -113,6 +115,7 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
         "align_ty", "align_tx", "align_tile_groups")},
         "align_model": "string", "align_device": "string",
         "align_tile_transforms": "string"},
+    "barcodes": {"two_genes": "int8"},
     "field_exclusions": {"phase": "string", "site": "int64", "path": "string",
                          "kind": "string", "reason": "string", "source": "string"},
 }

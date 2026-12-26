@@ -780,6 +780,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # The top-guide share a call needs and the neighbour reach (schema 966).
     "ops_min_top_share",
     "ops_read_neighbour_reach",
+    # The rule that turns a nucleus's reads into a call (item 1272).
+    "ops_call_rule",
     # The spanning-children switch of the nucleus and cell ownership (schema 968).
     "ops_ph_spanning_merge",
     "spanning_merge",

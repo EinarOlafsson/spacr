@@ -430,6 +430,9 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "cache_floor": _number(settings, "ops_read_cache_floor"),
         "features": _flag(settings, "ops_decode_qc"),
     }
+    call_rule = call_rule_setting(settings)
+    if call_rule != CALL_RULES[0]:
+        rule["call_rule"] = call_rule
     if not rule["cache_floor"] >= 0:
         from .qt.i18n import tr
 
@@ -457,6 +460,8 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
     rule["fdr_scale_derivation"] = fdr_scale_resolution(settings, "barcode", rule["decoy_k"])
     rule["active"] = bool(rule["decoy_k"] > 0 or any(
         _flag(settings, key) for key in _RULE_SWITCHES))
+    if "call_rule" in rule and not rule["active"]:
+        raise ValueError(_call_rule_needs_rules(call_rule))
     assignment = read_assignment_setting(settings)
     if assignment == "cell_mask":
         rule["read_assignment"] = "cell_mask"
@@ -747,6 +752,40 @@ def read_assignment_setting(settings: Mapping[str, Any]) -> str:
         raise ValueError(f"ops_read_assignment must be one of {list(READ_ASSIGNMENTS)}; "
                          f"got {value!r}")
     return value
+
+
+#: How the read votes of a nucleus become a call (``ops_call_rule``, item
+#: 1272), the first being the default: ``top_share`` calls the top guide when
+#: it holds ``ops_min_fraction`` and ``ops_min_top_share`` of the weighted
+#: votes; ``more_reads`` calls the top guide when it has more reads than the
+#: second guide, whatever its share (:func:`_more_reads_kept`).
+CALL_RULES = ("top_share", "more_reads")
+
+
+def call_rule_setting(settings: Mapping[str, Any]) -> str:
+    """``ops_call_rule`` (item 1272), checked.
+
+    :param settings: the settings.
+    :returns: one of :data:`CALL_RULES`; missing or empty gives ``top_share``.
+    :raises ValueError: for another value.
+    """
+    value = settings.get("ops_call_rule")
+    value = str(CALL_RULES[0] if value in (None, "") else value).strip().lower()
+    if value not in CALL_RULES:
+        from .qt.i18n import tr
+
+        raise ValueError(tr("ops_call_rule must be one of {rules}; got {value}",
+                            rules=", ".join(CALL_RULES), value=repr(value)))
+    return value
+
+
+def _call_rule_needs_rules(name: str) -> str:
+    """The refusal of a call rule outside the decode rules' read vote (item 1272)."""
+    from .qt.i18n import tr
+
+    return tr("ops_call_rule '{rule}' acts in the read vote of the decode rules; it needs "
+              "ops_decode_preset 'rule_a_s2', ops_cell_rule 'mapped' and a guide library",
+              rule=name)
 
 
 def _pixel_ownership(settings: Mapping[str, Any]) -> str:
@@ -1801,8 +1840,11 @@ def _nucleus_first_calls(evidence: Mapping[str, np.ndarray], rule: Mapping[str, 
     reads_per = votes["reads_per"].copy()
     for owner in cell_calls:
         reads_per[owner] = cell_votes["reads_per"].get(owner, 0)
+    exact_guides = ({"exact_guides": {**votes["exact_guides"], **{
+        owner: cell_votes["exact_guides"].get(owner, ()) for owner in cell_calls}}}
+        if "exact_guides" in votes else {})
     out = _assemble_calls({**primary, **cell_calls}, pixel,
-                          {**votes, "reads_per": reads_per}, decoys)
+                          {**votes, "reads_per": reads_per, **exact_guides}, decoys)
     cell_real = cell_decoy = 0
     for owner, call in out["calls"].items():
         if owner in cell_calls:
@@ -1934,7 +1976,10 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
         voted for, top first; empty with the gate off), ``pixel_gate`` (the
         rule's ``pixel_read_gate``, kept on when another pass votes the
         pixels), ``short_share`` (the objects whose read call the rule's
-        ``min_top_share`` refused, :func:`_top_share_kept`), ``split``
+        ``min_top_share`` or its ``call_rule`` 'more_reads' refused,
+        :func:`_top_share_kept`, :func:`_more_reads_kept`), with
+        ``evidence_rows`` ``exact_guides`` (object -> the barcodes of its
+        exact reads), ``split``
         (:func:`_split_reads`) and the read counts of the well report.
         A rule with ``nucleus_first_stage`` (item 1052,
         :func:`_nucleus_first_calls`) also gets ``read_tops``, ``sisters``
@@ -1963,19 +2008,22 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
     bleed = (bool(rule["pixels"]) or bool(rule.get("pixels_given"))) \
         and ownership == "read_rule"
     stage = bool(rule.get("nucleus_first_stage"))
+    more = rule.get("call_rule") == "more_reads"
     tally = tallies if tallies is not None else (
-        {} if gate or share > 0 or bleed or stage else None)
+        {} if gate or share > 0 or bleed or stage or more else None)
     weighting = _vote_weighting(rule, gap[rows, 0])
     primary = vote_mapped_reads(
         objects, [codes[i] for i in rows], quality[rows], data[rows],
         margin[rows], matcher, max_distance=distance,
         runner_up_margin=(rule["runner_up_margin"] if rule["runner_up"] else None),
         quality_weighted=bool(rule["quality_weighted"]),
-        weight_floor=float(rule["weight_floor"]), min_fraction=min_fraction,
+        weight_floor=float(rule["weight_floor"]),
+        min_fraction=0.0 if more else min_fraction,
         single_read_quality=single_read_quality,
         impute_missing=bool(rule["impute"]),
         strength=strength[selected][rows], evidence=tally, **weighting)
-    primary, short_share = _top_share_kept(primary, tally, share)
+    primary, short_share = (_more_reads_kept(primary, tally) if more
+                            else _top_share_kept(primary, tally, share))
     named = _read_guides(tally) if gate else {}
     pixel: Dict[float, Dict[int, dict]] = {q: {} for q in pixel_qualities}
     kept: Dict[str, Any] = {}
@@ -2019,6 +2067,9 @@ def _field_votes(evidence: Mapping[str, np.ndarray], rule: Mapping[str, Any],
             extra["read_tops"] = _read_tops(tally, first, codes, near & ~owned_first
                                             & (bool(rule["territory"]) | ~ambiguous)
                                             & (first >= 0), matcher)
+    if tallies is not None:
+        extra["exact_guides"] = {owner: tuple(sorted(reads))
+                                 for owner, reads in tallies["exact"].items() if reads}
     if ring is not None:
         extra["ring"] = {"reads": int(ring["ring"].sum()),
                          "admitted": int(ring["admitted"].sum()), "refused": ring["refused"]}
@@ -2156,6 +2207,8 @@ def revote_axis_key(rule: Mapping[str, Any], name: str) -> Tuple[Optional[str], 
     if name == "Q":
         return ("read_quality_floor" if prefix else "single_read_quality"), ""
     if name == "T":
+        if rule.get("call_rule") == "more_reads":
+            return None, "ops_call_rule 'more_reads' reads no top share"
         return "min_top_share", ""
     if name == "M":
         if prefix:
@@ -2336,6 +2389,38 @@ def _top_share_kept(primary: Mapping[int, dict], tally: Optional[Mapping[str, An
     return {owner: hit for owner, hit in primary.items() if owner not in short}, short
 
 
+def _more_reads_kept(primary: Mapping[int, dict], tally: Mapping[str, Any]
+                     ) -> Tuple[Mapping[int, dict], frozenset]:
+    """The read calls whose top guide has more reads than the second guide (item 1272).
+
+    ``ops_call_rule`` 'more_reads'. The guides of a nucleus are ordered by
+    their weighted votes, after the neighbour discount, as under the top
+    share; the reads compared are the exact and one-mismatch reads behind
+    each guide, unweighted. Equal votes or equal reads are no call. A
+    refused nucleus stays uncalled: the pixel fallback does not call it
+    either (:func:`_fallback_pixels`).
+
+    :param primary: object -> read call (:func:`spacr.ops_sbs.vote_mapped_reads`),
+        voted without a least fraction.
+    :param tally: the vote evidence, read for ``votes``, ``exact`` and
+        ``corrected``.
+    :returns: ``(kept calls, refused objects)``.
+    """
+    refused = set()
+    for owner, votes in tally.get("votes", {}).items():
+        if len(votes) < 2:
+            continue
+        ranked = sorted(votes.items(), key=lambda kv: -kv[1])
+        (top, first), second = ranked[0], ranked[1][1]
+        exact, corrected = tally["exact"][owner], tally["corrected"][owner]
+        reads = {guide: exact.get(guide, 0) + corrected.get(guide, 0)
+                 for guide, vote in ranked if guide == top or vote == second}
+        if first == second or reads[top] <= max(n for g, n in reads.items() if g != top):
+            refused.add(owner)
+    return ({owner: hit for owner, hit in primary.items() if owner not in refused},
+            frozenset(refused))
+
+
 def _split_reads(objects: np.ndarray, codes: Sequence[str], matcher) -> Dict[int, tuple]:
     """The independent reads a field holds of nuclei another field owns.
 
@@ -2388,7 +2473,8 @@ def _fallback_pixels(pixel: Mapping[int, dict], votes: Mapping[str, Any],
     :param refused: filled with object -> reason for the votes the pixel
         bleed gate refused (:func:`_bleed_refusals`), when given.
     :returns: the kept votes; an object whose read call
-        ``ops_min_top_share`` refused (``short_share``) is never kept. Under
+        ``ops_min_top_share`` or ``ops_call_rule`` refused (``short_share``)
+        is never kept. Under
         ``ops_pixel_ownership`` 'read_rule' (``bleed_gate``) the pixel bleed
         gate then refuses the votes a neighbour's amplicons made.
     """
@@ -2450,7 +2536,9 @@ def _assemble_calls(primary: Mapping[int, dict], pixel: Mapping[int, dict],
         ``assigned_pixel_real`` and ``assigned_pixel_decoy`` count the
         pixel-fallback calls within ``assigned_real`` and ``assigned_decoy``;
         ``split`` holds the reads in this field of nuclei other fields own
-        (:func:`_split_reads`).
+        (:func:`_split_reads`); with ``exact_guides`` in the votes,
+        ``mixed_guides`` holds object -> library guides for the owned nuclei
+        whose exact reads and call name two or more (item 1272).
     """
     owned = votes["owned"]
     reads_per = votes["reads_per"]
@@ -2479,7 +2567,17 @@ def _assemble_calls(primary: Mapping[int, dict], pixel: Mapping[int, dict],
             pixel_decoy += int(hit["decoy"])
             pixel_real += int(not hit["decoy"])
         kept_calls[owner] = hit
-    return {"calls": kept_calls, "nuclei": len(owned), "assigned_real": real,
+    mixed = {}
+    if "exact_guides" in votes:
+        for owner, guides in votes["exact_guides"].items():
+            if owner in owned:
+                found = {guide for guide in guides if guide not in decoys}
+                if owner in kept_calls and not kept_calls[owner]["decoy"]:
+                    found.add(kept_calls[owner]["guide"])
+                if len(found) > 1:
+                    mixed[owner] = tuple(sorted(found))
+    return {**({"mixed_guides": mixed} if "exact_guides" in votes else {}),
+            "calls": kept_calls, "nuclei": len(owned), "assigned_real": real,
             "assigned_decoy": decoy, "assigned_pixel_real": pixel_real,
             "assigned_pixel_decoy": pixel_decoy, "reads": votes["reads"],
             "reads_owned": votes["reads_owned"], "reads_near": votes["reads_near"],
@@ -6807,6 +6905,51 @@ def _write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mappin
 #: (:func:`_assemble_calls`): ``read`` for a call the reads made, ``pixel``
 #: for a pixel-fallback call, so a strict analysis can drop the latter.
 CALL_SOURCES = {"primary": "read", "pixel_fallback": "pixel"}
+
+
+def two_gene_rows(well: str, decoded: Sequence[Mapping[str, Any]],
+                  gene_of: Mapping[str, str]) -> List[Dict[str, Any]]:
+    """The nuclei of a well whose reads and call name two or more genes (item 1272).
+
+    The guides are those of the exact library reads the nucleus owns and of
+    its call (``mixed_guides`` of :func:`_assemble_calls`); the test is
+    :func:`is_single_gene`. A nucleus without a call is listed too.
+
+    :param well: the well.
+    :param decoded: the decoded fields, each with ``site`` and ``rule_a``.
+    :param gene_of: guide -> gene; a guide without an entry counts as a gene
+        of its own.
+    :returns: one row per nucleus with ``well``, ``site``, ``object_id``,
+        ``genes`` (joined by ``|``) and ``mapped_guide`` (empty without a
+        call), in object order.
+    """
+    rows = []
+    for result in decoded:
+        calls = result["rule_a"]["calls"]
+        for owner, guides in (result["rule_a"].get("mixed_guides") or {}).items():
+            genes = sorted({str(gene_of.get(guide, guide)) for guide in guides})
+            if not is_single_gene("|".join(genes), genes[0]):
+                hit = calls.get(owner)
+                rows.append({"well": well, "site": int(result["site"]),
+                             "object_id": int(owner), "genes": "|".join(genes),
+                             "mapped_guide": ("" if hit is None or hit["decoy"]
+                                              else hit["guide"])})
+    return sorted(rows, key=lambda row: row["object_id"])
+
+
+def write_two_gene_nuclei(db: str, well: str, rows: Sequence[Mapping[str, Any]]) -> str:
+    """Write :func:`two_gene_rows` to ``two_gene_nuclei_<well>.parquet`` beside the calls.
+
+    :param db: the measurements database.
+    :param well: the well.
+    :param rows: from :func:`two_gene_rows`.
+    :returns: the path.
+    """
+    import pandas as pd
+
+    frame = pd.DataFrame(list(rows), columns=["well", "site", "object_id", "genes",
+                                              "mapped_guide"])
+    return _write(frame, os.path.join(results_folder(db), f"two_gene_nuclei_{well}.parquet"))
 
 
 def barcode_rows(plate: str, well: str, decoded: Sequence[Mapping[str, Any]]

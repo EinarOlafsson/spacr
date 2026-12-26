@@ -440,6 +440,7 @@ def _golden(evidence_sets):
                     evidence, rule, LIBRARY, matcher, decoys, threshold=50.0, footprint=3.0,
                     max_distance=0, min_fraction=0.6, single_read_quality=0.0,
                     crosstalk="none", evidence_rows=True)
+                out.pop("mixed_guides")
                 digest.update(repr(sorted(rule.items(), key=str)).encode())
                 digest.update(repr({k: out[k] for k in sorted(out)}).encode())
     return digest.hexdigest()
@@ -449,6 +450,7 @@ def _golden(evidence_sets):
 #: (815d8e4b5b) made ops_fdr_scale default to 'auto' and added the fdr_scale_derivation
 #: record to the rule; the digest pins the pre-1129 scale 1.268 and leaves that record out.
 #: Item 1214 added the decoy seed to the rule, the 1 every decode used before; it is left out too.
+#: Item 1272 lists the nuclei with two guides beside the calls (mixed_guides); it is left out.
 GOLDEN = "f7be7f4e93e94a7d2410f86933ec135dbb6ab9b9cd5ad3b141e4d295ee1e0f39"
 
 

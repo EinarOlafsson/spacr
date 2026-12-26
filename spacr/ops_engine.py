@@ -6910,6 +6910,47 @@ def _rule_a_flag(settings: Mapping[str, Any], key: str) -> bool:
     return _flag(settings, key)
 
 
+#: The ``ops_barcodes`` columns of a rule (a) decode. ``two_genes`` is 1 for
+#: a nucleus whose reads and call name two or more genes
+#: (:func:`spacr.ops_decode.two_gene_rows`, item 1272), else 0; such a
+#: nucleus is not a single-gene cell.
+_BARCODE_COLUMNS = ("plate", "well", "object_id", "barcode", "quality", "n_reads",
+                    "n_agreeing", "fraction", "n_cycles", "mapped_guide",
+                    "call_source", "two_genes")
+
+
+def _decoded_barcodes(plate: str, well: str, decoded, settings: Mapping[str, Any]):
+    """The ``ops_barcodes`` rows of called fields, with their two-gene nuclei (item 1272).
+
+    :param plate: the plate.
+    :param well: the well.
+    :param decoded: the decoded fields.
+    :param settings: read for ``ops_design``, which maps guides to genes.
+    :returns: ``(frame, rows, level)``: the frame of :data:`_BARCODE_COLUMNS`,
+        the rows of :func:`spacr.ops_decode.two_gene_rows`, and ``'gene'``,
+        or ``'guide'`` when no design table is there and every guide counts
+        as a gene of its own.
+    """
+    import pandas as pd
+
+    from .ops_decode import barcode_rows, two_gene_rows
+
+    path = settings.get("ops_design")
+    gene_of: Dict[str, str] = {}
+    named = next((guides[0] for r in decoded
+                  for guides in (r["rule_a"].get("mixed_guides") or {}).values()), None)
+    level = "gene" if path and os.path.isfile(str(path)) else "guide"
+    if level == "gene" and named:
+        design, _ambiguous = _ph_design(str(path), len(named))
+        gene_of = dict(zip(design["prefix"], design["gene"]))
+    mixed = two_gene_rows(well, decoded, gene_of)
+    frame = pd.DataFrame(barcode_rows(plate, well, decoded),
+                         columns=list(_BARCODE_COLUMNS[:-1]))
+    frame["two_genes"] = frame["object_id"].isin(
+        [row["object_id"] for row in mixed]).astype(np.int8)
+    return frame, mixed, level
+
+
 def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                           decoded, skipped_sites, placements, owner_site,
                           cycles, channels, store_reads, detector, crosstalk,
@@ -6938,18 +6979,14 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
     :param decoys: the decoys the fields were matched against.
     :returns: the decode report, with the FDR report under ``fdr``.
     """
-    import pandas as pd
-
-    from .ops_decode import barcode_rows, write_well_calls, _write_well_reports
+    from .ops_decode import write_two_gene_nuclei, write_well_calls, _write_well_reports
     from .qt.i18n import tr
 
-    columns = ["plate", "well", "object_id", "barcode", "quality", "n_reads",
-               "n_agreeing", "fraction", "n_cycles", "mapped_guide",
-               "call_source"]
-    frame = pd.DataFrame(barcode_rows(plate, well, decoded), columns=columns)
+    frame, mixed, level = _decoded_barcodes(plate, well, decoded, settings)
     _replace_well_rows(db, "ops_barcodes", frame, plate, well)
     fdr = _write_well_reports(db, plate, well, decoded, rule_a, skipped_sites, decoys)
     calls_path = write_well_calls(db, well, decoded)
+    mixed_path = write_two_gene_nuclei(db, well, mixed)
     spots = sum(r["spots"] for r in decoded)
     inside = sum(r["attributed"] + r["ambiguous"] for r in decoded)
     containment = inside / spots if spots else 0.0
@@ -6979,6 +7016,11 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
         "objects_assigned_decoy": int(fdr["assigned_decoy"]),
         "assigned_by_source": dict(sources),
         "ops_barcodes_rows": int(len(frame)), "ops_reads_rows": None,
+        "single_gene": {
+            "level": level, "nuclei_two_genes": len(mixed),
+            "called_two_genes": int(frame["two_genes"].sum()),
+            "called_single_gene": int((frame["two_genes"] == 0).sum()),
+            "two_gene_nuclei": mixed_path},
         "cell_rule": "mapped", "decode_rules": {
             k: v for k, v in rule_a.items()
             if k not in ("active", "threshold_choice")},
@@ -7006,6 +7048,10 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                 "an object, below the {gate} % gate", well=well,
                 share=f"{100 * containment:.1f}",
                 gate=f"{100 * _MIN_CONTAINMENT:.0f}"))
+    _say(tr("{well} decode: {single} assigned objects with reads of one gene, {two} with "
+            "reads of two or more genes", well=well,
+            single=report["single_gene"]["called_single_gene"],
+            two=report["single_gene"]["called_two_genes"]))
     split = fdr["split_read_concordance"]["min_reads_1"]
     if split["pct"] is not None:
         _say(tr("{well} decode: split-read concordance {pct} % of {nuclei} nuclei "
@@ -7243,7 +7289,8 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
 def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             settings: Mapping[str, Any], gpu: bool,
             library: Sequence[str], cells_only: bool = False,
-            cells_stored: bool = False) -> Dict[str, Any]:
+            cells_stored: bool = False,
+            held: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Decode every field of the well and store ``ops_barcodes``.
 
     A stored ``barcode`` is what was read, not the guide it matched: the
@@ -7278,6 +7325,11 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     :param library: the guide barcodes, possibly empty.
     :param cells_stored: the sbs_cells phase ran just before in this run, so its
         stored cells are used without reading the well report.
+    :param held: for a revote whose calls are compared before they are
+        stored (item 1272, :func:`_revote_held`): the dict that takes
+        ``decoded``, the called fields, and ``store``, a function without
+        arguments that stores them and returns the decode report. Nothing is
+        written until ``store`` is called, and the result is empty.
     :param cells_only: make and store the SBS cells and stop (the sbs_cells
         phase, item 1055): the same fields, alignment and cell code as a
         decode, none of the calling. Without it, a decode reuses the cells
@@ -7305,7 +7357,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     from .ops_sbs import assign_reads_to_objects, correct_to_library
     from .ops_store import objects_ready
 
-    from .ops_decode import (decode_rule, resolve_settings, threshold_settings,
+    from .ops_decode import (CALL_RULES, _call_rule_needs_rules, call_rule_setting,
+                             decode_rule, resolve_settings, threshold_settings,
                              unplaced_sites)
     from .ops_sbs import _read_mode_setting
 
@@ -7447,6 +7500,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                      f"the '{rule}' rule instead")
             rule_a = None
             cache_folder = None
+        if rule_a is None and call_rule_setting(settings) != CALL_RULES[0]:
+            raise ValueError(_call_rule_needs_rules(call_rule_setting(settings)))
     sbs_options = _sbs_cell_options(settings)
     if rule_a is not None and (rule_a.get("ring") or {}).get("require_cell_label") \
             and sbs_options is None:
@@ -7596,15 +7651,22 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         if spill is not None:
             spill.cleanup()
     if rule_a is not None:
-        report = _decode_rule_a_report(
-            db, plate, well, settings, rule_a, tasks, results, decoded,
-            skipped_sites, placements, owner_site, cycles, channels,
-            store_reads, detector, crosstalk, channel_mode, workers, started, decoys)
-        if sbs_report is not None:
-            report["sbs_cells"] = sbs_report
-        if revote:
-            report["revote"] = _revote_report(settings, cache_folder, tasks)
-        return report
+        def store_calls() -> Dict[str, Any]:
+            """Store the calls of the well and return its decode report."""
+            report = _decode_rule_a_report(
+                db, plate, well, settings, rule_a, tasks, results, decoded,
+                skipped_sites, placements, owner_site, cycles, channels,
+                store_reads, detector, crosstalk, channel_mode, workers, started, decoys)
+            if sbs_report is not None:
+                report["sbs_cells"] = sbs_report
+            if revote:
+                report["revote"] = _revote_report(settings, cache_folder, tasks)
+            return report
+
+        if held is not None:
+            held.update(decoded=decoded, store=store_calls)
+            return {}
+        return store_calls()
     all_ids = np.concatenate([r["ids"] for r in decoded]) if decoded else np.zeros(0, np.int64)
     all_calls = [code for r in decoded for code in r["calls"]]
     all_quality = (np.concatenate([r["quality"] for r in decoded])
@@ -15505,13 +15567,14 @@ class _NoGuideCalls(ValueError):
 
 
 def _ph_calls(db: str, plate: str, wells: Sequence[str],
-              settings: Mapping[str, Any]):
+              settings: Mapping[str, Any], barcodes=None):
     """The sequencing nuclei with a called guide, or None without a decode.
 
     :param db: the measurements database.
     :param plate: the plate name.
     :param wells: the wells.
     :param settings: read for ``ops_genotype_table``.
+    :param barcodes: ``ops_barcodes`` rows to use in place of the stored ones.
     :returns: ``well, object_id, mapped_guide, call_source``, from
         ``ops_genotype_table`` when set, else the non-empty ``ops_barcodes``
         calls; None when the wells have no ``ops_barcodes`` rows.
@@ -15519,7 +15582,8 @@ def _ph_calls(db: str, plate: str, wells: Sequence[str],
     genotype_path = settings.get("ops_genotype_table") or None
     if genotype_path:
         return _ph_genotype_table(str(genotype_path), plate, wells)
-    barcodes = _rows_for_wells(db, "ops_barcodes", plate, wells)
+    if barcodes is None:
+        barcodes = _rows_for_wells(db, "ops_barcodes", plate, wells)
     if barcodes is None:
         return None
     if "call_source" not in barcodes.columns:
@@ -15532,13 +15596,14 @@ def _ph_calls(db: str, plate: str, wells: Sequence[str],
 
 
 def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
-                      settings: Mapping[str, Any]):
+                      settings: Mapping[str, Any], barcodes=None):
     """The guide called for each sequencing nucleus, and the design it maps to.
 
     :param db: the measurements database.
     :param plate: the plate name.
     :param wells: the wells.
     :param settings: read for ``ops_genotype_table`` and ``ops_design``.
+    :param barcodes: the ``ops_barcodes`` rows to use; None reads the stored ones.
     :returns: ``(called, design, ambiguous)``: ``well, object_id,
         mapped_guide, call_source`` per called nucleus (from
         ``ops_genotype_table`` when set, else the non-empty ``ops_barcodes``
@@ -15552,7 +15617,7 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
     """
     from .qt.i18n import tr
 
-    called = _ph_calls(db, plate, wells, settings)
+    called = _ph_calls(db, plate, wells, settings, barcodes)
     if called is None:
         raise _NoGuideCalls(tr(
             "aggregate needs ops_merge and ops_barcodes; run the merge "
@@ -20456,7 +20521,11 @@ def _ph_genotype_rule(settings: Mapping[str, Any]) -> str:
     path = settings.get("ops_genotype_table")
     if path:
         return f"ops_genotype_table:{os.path.basename(str(path))}"
-    return f"ops_barcodes:{settings.get('ops_cell_rule') or 'mapped'}"
+    from .ops_decode import CALL_RULES, call_rule_setting
+
+    rule = call_rule_setting(settings)
+    return (f"ops_barcodes:{settings.get('ops_cell_rule') or 'mapped'}"
+            + ("" if rule == CALL_RULES[0] else f":{rule}"))
 
 
 def _ph_prcfo(plate: str, row: str, column: str, site: int, label: int) -> str:
@@ -29961,6 +30030,29 @@ def _revote_report_json(destination: str, well: str) -> Dict[str, Any]:
             "well {well}: {path} does not hold a well report; ops_decode_revote "
             "reads the cycles of the earlier decode from it", well=well, path=path))
     return found
+
+
+def _revote_held(destination: str, db: str, plate: str, well: str,
+                 settings: Mapping[str, Any], library) -> Dict[str, Any]:
+    """The revoted calls of one finished well, not stored (item 1272).
+
+    The decode of a run with ``ops_decode_revote`` on
+    (:func:`_revote_cache_index`, :func:`_decode`), held before its writes.
+
+    :param destination: the run folder.
+    :param db: the run's OPS database.
+    :param plate: the plate.
+    :param well: the well.
+    :param settings: the settings to vote under.
+    :param library: the guide library, a path or the barcodes.
+    :returns: ``decoded`` and ``store`` (:func:`_decode`).
+    """
+    chosen = {**dict(settings), "ops_decode_revote": True}
+    cycle_files = _revote_cache_index(destination, [well])[well]
+    held: Dict[str, Any] = {}
+    _decode(db, plate, well, cycle_files, _revote_reference(destination, well, cycle_files),
+            chosen, False, _load_library(library), held=held)
+    return held
 
 
 def _revote_cycles(destination: str, well: str) -> List[int]:
