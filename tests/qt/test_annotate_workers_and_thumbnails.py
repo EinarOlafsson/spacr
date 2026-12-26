@@ -401,14 +401,15 @@ def test_the_page_total_comes_from_the_queue_the_filter_or_the_whole_table(
         m.setattr(al, "build_queue",
                   lambda *a, **k: calls.append((a, k)) or "the-queue")
         m.setattr(al, "queue_rows",
-                  lambda q: [("a.png", None), ("b.png", 1)] if q == "the-queue"
+                  lambda q, key=None: [("a.png", None), ("b.png", 1)] if q == "the-queue"
                   else [])
         m.setattr(al, "format_queue_summary", lambda q: f"2 by entropy ({q})")
         assert annotate_mod._compute_total(s, filter_active=True) == {
             "filtered_rows": [("a.png", None), ("b.png", 1)], "total": 2,
             "queue_summary": "2 by entropy (the-queue)", "note": ""}
         assert calls == [((s.db_path, "annotate"),
-                          {"measure": "margin", "diversity": "none",
+                          {"table": "png_list", "key": "png_path",
+                           "measure": "margin", "diversity": "none",
                            "limit": None, "image_type": "cell", "seed": 0})]
 
     for exc in (ValueError("no scores yet"), FileNotFoundError("no scores yet")):
