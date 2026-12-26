@@ -2389,10 +2389,6 @@ def _merge_channels(src, plot=False):
     first_dir_path = os.path.join(src, chan_dirs[0])
     dir_files = _listdir_visible(first_dir_path)
 
-    if not os.path.exists(stack_dir):
-        os.makedirs(stack_dir, exist_ok=True)
-    print(f'Generated folder with merged arrays: {stack_dir}')
-
     wanted = {os.path.splitext(name)[0]: name for name in dir_files
               if os.path.isfile(os.path.join(first_dir_path, name))}
     existing = _stack_field_stems(stack_dir)
@@ -2415,6 +2411,14 @@ def _merge_channels(src, plot=False):
             print(f'Resuming: stack/ holds {len(existing & set(wanted))} of '
                   f'{len(wanted)} field(s); merging the other {len(pending)} '
                   f'from the channel folders.')
+    from .project_layout import Layout
+    if (pending and Layout.of(src).is_v2 and not _merged_store_plan(
+            sorted({os.path.splitext(name)[0] + '.npy' for name in pending}
+                   | {stem + '.npy' for stem in existing}), series=True)):
+        _refuse_npy_merge_in_v2(src)
+    if not os.path.exists(stack_dir):
+        os.makedirs(stack_dir, exist_ok=True)
+    print(f'Generated folder with merged arrays: {stack_dir}')
     if pending:
         time_ls = []
         files_to_process = len(pending)
@@ -6968,11 +6972,11 @@ def _load_and_concatenate_arrays(
     reference_ndim = (len(_stack_header(os.path.join(reference_folder, first_npy))[0])
                       if first_npy is not None else 3)
     from .project_layout import Layout
-    npy_volumes = (not stacks_in_store and reference_ndim == 4 and Layout.of(src).is_v2)
+    npy_series = (not stacks_in_store and reference_ndim in (3, 4) and Layout.of(src).is_v2)
     to_store = (str(image_format or 'npy').strip().lower() == 'ome-zarr'
-                and _merged_store_plan(reference_files, series=stacks_in_store or npy_volumes))
+                and _merged_store_plan(reference_files, series=stacks_in_store or npy_series))
     if to_store and reference_ndim not in (
-            (3, 4) if stacks_in_store or npy_volumes else (3,)):
+            (3, 4) if stacks_in_store or npy_series else (3,)):
         from .qt.i18n import tr
         print(tr('fov.ome.zarr not written: the fields have time or depth axes, '
                  'which the plate store has no place for yet; the fields are '
@@ -6986,7 +6990,7 @@ def _load_and_concatenate_arrays(
     time_ls = []
     layout_written = False
     field_frames, held_frames = {}, {}
-    if to_store and npy_volumes:
+    if to_store and npy_series:
         from .image_store import split_field_name
         for name in reference_files:
             if name.endswith('.npy'):
@@ -7060,6 +7064,10 @@ def _load_and_concatenate_arrays(
         committed = {os.path.splitext(name)[0]
                      for name in _store_entries(store_writer.path)}
         already_done = set(candidates) & committed
+        for frames in field_frames.values():
+            stems = {os.path.splitext(name)[0] for name in frames}
+            if not stems <= already_done:
+                already_done -= stems
         print(format_resume(plan_resume(candidates, already_done, enabled=True,
                                         src=str(store_writer.path))))
     elif resume:
