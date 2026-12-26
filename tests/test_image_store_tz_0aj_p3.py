@@ -167,6 +167,37 @@ def test_a_time_lapse_field_is_one_field_with_a_t_axis_read_frame_by_frame(tmp_p
     assert verify_store(project)["mismatches"] == []
 
 
+def test_the_plot_of_a_time_lapse_run_reads_the_store_where_no_merged_folder_exists(tmp_path, monkeypatch):
+    """Mask with plot on looked for merged/*.npy and stopped after the masks were made."""
+    import spacr.core as core
+    import spacr.plot as plot
+    from spacr.image_store import _merged_writer, _read_stack, _write_merged_field
+
+    project = tmp_path / "plate1"
+    _write_plate(project, frames=3, fields=(1,))
+    _ingest(project, timelapse=True)
+    layout = {"version": 1, "intensity_channels": [0, 1], "mask_plane_order": ["cell"],
+              "mask_dims": {"cell": 2}}
+    writer = _merged_writer(project, "plate1", layout)
+    merged = []
+    for t in (1, 2, 3):
+        name = f"plate1_E01_1_{t}.npy"
+        stack = _read_stack(project / "stack" / name)
+        merged.append(np.concatenate([stack, np.full((*stack.shape[:2], 1), t, np.uint16)], -1))
+        _write_merged_field(writer, name, merged[-1], layout, image_dtype=np.uint16)
+    assert not (project / "merged").exists()
+    drawn = []
+    monkeypatch.setattr(plot, "_plot_array_channels", lambda frame, **look: drawn.append(frame))
+    settings = {"figuresize": 10, "cmap": "inferno", "normalize": True, "examples_to_plot": 2}
+    core._plot_merged_arrays(core._merged_source(project), settings, plot.plot_arrays)
+    assert len(drawn) == 2 and all(any(np.array_equal(d, m) for m in merged) for d in drawn)
+    # a project with merged/ still goes through plot_arrays
+    seen = []
+    (tmp_path / "old" / "merged").mkdir(parents=True)
+    core._plot_merged_arrays(str(tmp_path / "old" / "merged"), settings, lambda **kw: seen.append(kw["nr"]))
+    assert seen == [2]
+
+
 def test_a_two_d_project_records_no_axes_and_keeps_its_layout(tmp_path):
     from spacr.image_store import _read_stack
 
