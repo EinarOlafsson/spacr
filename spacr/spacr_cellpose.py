@@ -205,10 +205,6 @@ def identify_masks_finetune(settings):
                                  factory=cp_models.CellposeModel)
     print(f"Loaded model: {getattr(model, 'pretrained_model', pretrained)}")
 
-    if settings['grayscale']:
-        print("grayscale=True has no effect under Cellpose 4: the channel "
-              "pair (eval channels=) is deprecated and ignored.")
-
     channels, percentiles, own_normalisation = _apply_input_settings(
         settings['channels'], settings['percentiles'])
     model_normalises = bool(settings['normalize']) and not own_normalisation
@@ -429,6 +425,6 @@ def check_cellpose_models(settings):
         model = cp_models.CellposeModel(pretrained_model=model_name,
                                         **apply_precision(cellpose_kwargs(), settings))
         print(f'Using {model_name}')
-        generate_masks_from_imgs(src, model, model_name, settings['batch_size'], settings['diameter'], settings['CP_prob'], settings['flow_threshold'], settings['grayscale'], settings['save'], settings['normalize'], settings['channels'], settings['percentiles'], settings['invert'], settings['plot'], settings['resize'], settings['target_height'], settings['target_width'], settings['remove_background'], settings['background'], settings['Signal_to_noise'], settings['verbose'])
+        generate_masks_from_imgs(src, model, model_name, settings['batch_size'], settings['diameter'], settings['CP_prob'], settings['flow_threshold'], False, settings['save'], settings['normalize'], settings['channels'], settings['percentiles'], settings['invert'], settings['plot'], settings['resize'], settings['target_height'], settings['target_width'], settings['remove_background'], settings['background'], settings['Signal_to_noise'], settings['verbose'])
 
     return

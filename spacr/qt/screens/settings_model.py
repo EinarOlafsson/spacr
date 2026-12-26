@@ -288,7 +288,7 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
     "analyze_plaques": {"normalize", "channels", "invert", "resample", "rescale",
                         "resize", "target_height", "target_width", "remove_background",
                         "background", "Signal_to_noise", "fill_in", "batch_size",
-                        "grayscale", "percentiles", "model_name"},
+                        "percentiles", "model_name"},
     "train_cellpose": {"model_type", "from_scratch", "Signal_to_noise", "background",
                        "remove_background", "diameter", "resize", "width_height",
                        "target_size", "augment", "verbose"},
@@ -1849,7 +1849,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     "cellpose_masks": (
         ("Input & Channels", ("src", "channels")),
         ("Model", ("model_name", "custom_model", "diameter")),
-        ("Image Preprocessing", ("grayscale", "invert", "normalize", "percentiles")),
+        ("Image Preprocessing", ("invert", "normalize", "percentiles")),
         ("Detection Thresholds", (
             "CP_prob", "flow_threshold", "rescale", "resample", "fill_in",
         )),
@@ -1862,7 +1862,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     "cellpose_all": (
         ("Input & Channels", ("src", "channels")),
         ("Model", ("diameter",)),
-        ("Image Preprocessing", ("grayscale", "invert", "normalize", "percentiles")),
+        ("Image Preprocessing", ("invert", "normalize", "percentiles")),
         ("Detection Thresholds", ("CP_prob", "flow_threshold")),
         ("Image Geometry", ("resize", "target_height", "target_width")),
         ("Background & Denoising", (

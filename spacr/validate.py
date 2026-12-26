@@ -1261,6 +1261,7 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "cellpose_model": "ops_sbs_nucleus_model",
     "ops_tables_parquet_threshold": "",
     "outlier_points": "outlier_points_method",
+    "grayscale": '',
     "shap_approximate": '',
     "resnet_features": '',
     "max_failure_rate": '',

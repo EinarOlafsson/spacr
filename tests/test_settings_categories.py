@@ -62,7 +62,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "experiment", "figuresize", "file_metadata", "file_type", "fill_in", "filter", "filter_by",
     "filter_column", "filter_value", "flow_threshold", "fps", "fraction_threshold",
     "from_scratch", "generate_training_dataset", "gradient_accumulation",
-    "gradient_accumulation_steps", "grayscale", "grna", "grna_csv", "grouping",
+    "gradient_accumulation_steps", "grna", "grna_csv", "grouping",
     "heatmap_feature", "highlight", "homogeneity", "homogeneity_distances", "image_nr",
     "image_size", "img_zoom", "infection_intensity_mode", "infection_intensity_n_bins",
     "infection_intensity_qc", "infection_intensity_qc_graphs",

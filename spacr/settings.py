@@ -4720,6 +4720,7 @@ def _fold_excluded_wells(settings, quiet=False):
 DROPPED_SETTINGS = {
     'max_failure_rate': "no run was ever stopped by it",
     'shap_approximate': "the SHAP explainer never took it",
+    'grayscale': "Cellpose 4 takes no channel pair, so it only printed that it had no effect",
     'resnet_features': "the UMAP embeds the measured features",
 }
 
@@ -5667,7 +5668,6 @@ def get_check_cellpose_models_default_settings(settings):
     settings.setdefault('invert', False)
     settings.setdefault('plot', True)
     settings.setdefault('diameter', 40)
-    settings.setdefault('grayscale', True)
     settings.setdefault('remove_background', False)
     settings.setdefault('background', 100)
     settings.setdefault('Signal_to_noise', 5)
@@ -5705,7 +5705,6 @@ def get_identify_masks_finetune_default_settings(settings):
     settings.setdefault('target_width', None)
     settings.setdefault('rescale', False)
     settings.setdefault('resample', False)
-    settings.setdefault('grayscale', True)
     settings.setdefault('fill_in', True)
     return settings
 
@@ -6920,7 +6919,6 @@ expected_types = {
     'max_bins': (int, type(None)),
     'min_area_bin': int,
     'um_per_px': float,
-    'grayscale': bool,
     'invert': bool,
     'percentiles': (list, type(None)),
     'plateID': str,
@@ -7668,7 +7666,6 @@ tooltips = {
     "mixed_precision": "(bool) - Enable automatic mixed precision for supported accelerator operations during training. On a modern graphics card it can make training roughly twice as fast while using less memory, although the gain depends on the model and hardware. Floating-point differences can affect exact reproducibility, so compare runs only when they use the same precision mode. Unsupported hardware disables this mode with an explicit message. Default False.",
     "gradient_accumulation": "(bool) - Sum gradients over several batches before each optimizer step, producing an effective batch size of batch_size x gradient_accumulation_steps without additional GPU memory. Enable when batch_size must be reduced to fit available VRAM and the resulting training trajectory is unstable. Remaining gradients are applied at the end of each epoch. Default True.",
     "gradient_accumulation_steps": "(int) - How many batches are summed per optimizer step when gradient_accumulation is on; the loss is divided by this value so gradient magnitude stays comparable. Effective batch size = batch_size x this. Raise it (4-16) to emulate a larger batch on limited VRAM, at the cost of fewer weight updates per epoch. Ignored when gradient_accumulation is False. Default 4.",
-    "grayscale": "(bool) - Force the Cellpose channel pair to [0, 0] so the network treats the input as a single combined channel, overriding the [cytoplasm, nucleus] pair otherwise inferred from model_name (cyto -> [1,0], cyto2 -> [2,1], nucleus -> [0,0]). Leave it on for single-channel inputs; switch it off only when feeding a genuine two-channel stack. Default True.",
     "grouping": "(str) - How per-object values collapse to one number per well in the plate heatmap: 'mean' averages heatmap_feature over the objects in a well, 'sum' totals them, 'count' ignores the feature and colors wells by object count. Use 'count' to spot uneven seeding or dropout, 'mean' for phenotype strength. Default 'mean'; any other value raises ValueError.",
     "heatmap_feature": "(str) - Numeric column that is aggregated per well and color-mapped in the plate heatmap after ML scoring, e.g. 'predictions' for the classifier score or 'recruitment' for the pathogen/cytoplasm intensity ratio. Must be a numeric column of the scored dataframe or the run raises ValueError listing the valid names. Default 'predictions'.",
     "homogeneity": "(bool) - Compute grey-level co-occurrence-matrix homogeneity for every object in every channel, adding one homogeneity_distance_<d> column per entry in homogeneity_distances. Homogeneity is high for smooth, evenly filled objects and low for punctate or grainy ones, so keep it on for texture phenotypes; disabling it noticeably speeds up measurement. Default True.",
@@ -8521,7 +8518,7 @@ categories = {
 
     "Cellpose": ["channel_axis", "min_train_masks", "max_train_images",
         "nimg_per_epoch", "nimg_test_per_epoch", "scale_range",
-        "save_every", "save_each", "base_model", "custom_model", "fill_in", "from_scratch", "n_epochs", "width_height", "target_size", "resample", "rescale", "CP_prob", "flow_threshold", "percentiles", "invert", "diameter", "grayscale", "Signal_to_noise", "resize", "target_height", "target_width", "plaque_model", "minimum_object_size"],
+        "save_every", "save_each", "base_model", "custom_model", "fill_in", "from_scratch", "n_epochs", "width_height", "target_size", "resample", "rescale", "CP_prob", "flow_threshold", "percentiles", "invert", "diameter", "Signal_to_noise", "resize", "target_height", "target_width", "plaque_model", "minimum_object_size"],
 
 
     "Cell": ["cell_model_name", "cell_diameter", "cell_background", "cell_signal_to_noise", "cell_cellprob_threshold", "cell_flow_threshold", "remove_background_cell", "adjust_cells", "cell_remove_border_objects", "cell_perimeter_fraction"],
@@ -9947,7 +9944,6 @@ def get_analyze_plaque_settings(settings):
     settings.setdefault('channels', [0, 0])
     settings.setdefault('percentiles', None)
     settings.setdefault('invert', False)
-    settings.setdefault('grayscale', True)
     settings.setdefault('remove_background', False)
     settings.setdefault('model_name', 'cpsam')
     return settings

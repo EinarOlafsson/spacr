@@ -296,7 +296,8 @@ def test_replication_has_one_largest_area(tmp_path, caplog, monkeypatch):
 
 
 DROPPED = {"max_failure_rate": ("mask", "measure", "classify", "regression"),
-           "shap_approximate": ("explain_cv",)}
+           "shap_approximate": ("explain_cv",),
+           "grayscale": ("cellpose_masks", "analyze_plaques")}
 
 
 @pytest.mark.parametrize("name", sorted(DROPPED))
