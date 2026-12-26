@@ -1186,7 +1186,9 @@ def test_a_finished_mask_run_registers_its_outputs(tmp_path, monkeypatch):
     recorded = registry.by_project()
     # the declared output paths are the ones the run really wrote, including
     # settings/gen_mask_settings.csv
+    # (masks/ exists here because the run records the settings of each mask role in it; cleanup is stubbed)
     assert {a.kind for a in recorded} == {ports.MERGED_ARRAYS,
+                                          ports.MASKS,
                                           ports.OBJECT_COUNTS,
                                           ports.SETTINGS_CSV,
                                           "resource-log"}

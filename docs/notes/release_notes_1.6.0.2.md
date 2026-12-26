@@ -12,6 +12,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off.
 - **Projects converted with `spacr migrate` in 1.6.0.1**: Run `spacr migrate` again, and keep `measurements.db` until then.
+- **Movies segmented again in 1.6.0.0 or 1.6.0.1 after a frame was added or repaired**: The stored series can hold only that frame. Run Make Masks on the raw images again.
 - **Movies with gaps**: Run Motility again.
 - **Calcium summaries**: Run them again when they cover several plates or movies of different length.
 - **Scores of control cells**: Do not compare the scores in the results of the feature-based classifier with those of earlier versions when cross-validation is on.
@@ -90,6 +91,10 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where `custom_regex` without a slice kept only the first slice of a stack.
 - Fixed a problem where the mask editor overwrote a curation file it could not read.
 - Fixed a problem where Cellpose fine-tuning wrote masks of the target size when `resize` was off and both target sizes were set.
+- Fixed a problem where the raw images of a field that was left out were deleted at the end of a run with `keep_original_images` off.
+- Fixed a problem where raw images sorted into numbered channel folders were deleted at the end of a run although `keep_original_images` was on.
+- Fixed a problem where a repeated run with `keep_original_images` off did not add new or repaired fields, or stored a field that lacked a channel as complete.
+- Fixed a problem where one field without its last channel stopped the whole run.
 
 #### Measure
 
@@ -106,6 +111,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where the per-cell export stopped when a cell had several nuclei and `extra_nuclei` was `keep_all`.
 - Fixed a problem where tracking by nucleus wrote rescaled intensities into the merged files.
 - Fixed a problem where plates of the same name in different folders were mixed.
+- Fixed a problem where a cell joined through a shared pathogen kept several nucleus rows and a summed nucleus area.
 
 #### Timelapse
 
@@ -121,6 +127,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where calcium summaries mixed wells of different plates.
 - Fixed a problem where one unreadable series or empty field stopped the fields after it.
 - Fixed a problem where an organelle mask was read as the pathogen mask.
+- Fixed a problem where a repaired or added frame replaced the frames of the series that were already stored.
 
 #### Classify
 

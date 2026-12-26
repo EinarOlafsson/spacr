@@ -7164,7 +7164,8 @@ cmap
 
 | ``_plot_first_batch`` **-- reads it**
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
-|     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_plot_merged_arrays`` **-- reads it**
 |         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
 |             ``_preprocess_volume_tiffs``
 |                 :py:func:`~spacr.io.concatenate_and_normalize`
@@ -7193,7 +7194,7 @@ cmap
 |     :py:func:`~spacr.submodules.generate_score_heatmap` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 
-Read by ``_plot_first_batch``, ``preprocess_generate_masks``, ``_concatenate_and_normalize_impl``, ``preprocess_img_data``, ``generate_ml_scores``, ``plot_merged``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``generate_score_heatmap``, ``generate_score_heatmap``.
+Read by ``_plot_first_batch``, ``_plot_merged_arrays``, ``_concatenate_and_normalize_impl``, ``preprocess_img_data``, ``generate_ml_scores``, ``plot_merged``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``generate_score_heatmap``, ``generate_score_heatmap``.
 
 .. _setting-flow-col_to_compare:
 
@@ -13300,6 +13301,7 @@ delete_intermediate
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
 |         ``_settle_run_originals``
 |             ``_keep_originals`` **-- reads it**
+|         ``_keep_originals`` **-- reads it**
 |         :py:func:`~spacr.io.preprocess_img_data`
 |             ``_settle_ingested_originals``
 |                 ``_keep_originals`` **-- reads it**
@@ -17358,11 +17360,12 @@ examples_to_plot
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|         ``_plot_merged_arrays`` **-- reads it**
 |         :py:func:`~spacr.object.generate_organelle_masks_sam` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 
-Read by ``preprocess_generate_masks``, ``generate_organelle_masks_sam``.
+Read by ``_plot_merged_arrays``, ``preprocess_generate_masks``, ``generate_organelle_masks_sam``.
 
 .. _setting-flow-exclude:
 
@@ -18395,7 +18398,8 @@ figuresize
 | ``_plot_first_batch`` **-- reads it**
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
-|     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_plot_merged_arrays`` **-- reads it**
 |         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
 |             ``_preprocess_volume_tiffs``
 |                 :py:func:`~spacr.io.concatenate_and_normalize`
@@ -18413,7 +18417,7 @@ figuresize
 |     ``display(...)  [UNRESOLVED]``
 | :py:func:`~spacr.submodules.analyze_recruitment` **-- reads it**
 
-Read by ``_plot_first_batch``, ``generate_image_umap``, ``preprocess_generate_masks``, ``_concatenate_and_normalize_impl``, ``preprocess_img_data``, ``plot_merged``, ``analyze_recruitment``.
+Read by ``_plot_first_batch``, ``_plot_merged_arrays``, ``generate_image_umap``, ``_concatenate_and_normalize_impl``, ``preprocess_img_data``, ``plot_merged``, ``analyze_recruitment``.
 
 .. _setting-flow-file_metadata:
 
@@ -24845,16 +24849,17 @@ keep_original_images
 (bool) - What happens to the original images once their pixels are in fov.ome.zarr. On (the default): after a field is committed and every channel plane is verified identical to its original, its originals are moved into orig/ in the project folder. Off: they are deleted after that check, which cannot be undone; each stored z slice is checked against its own file, and a field whose channels had different z slices is stored projected, so its originals go to orig/. A run cut short never loses an image. With 'npy' or 'tiff' runs, orig/ is deleted at the end only when off. Default True.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
-|     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_settle_run_originals``
 |             ``_keep_originals`` **-- reads it**
+|         ``_keep_originals`` **-- reads it**
 |         :py:func:`~spacr.io.preprocess_img_data`
 |             ``_settle_ingested_originals``
 |                 ``_keep_originals`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 
-Read by ``preprocess_generate_masks``, ``_keep_originals``.
+Read by ``_keep_originals``.
 
 .. _setting-flow-knn:
 
@@ -31565,7 +31570,8 @@ normalize
 |         ``isinstance(...)  [UNRESOLVED]``
 |         ``len(...)  [UNRESOLVED]``
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
-|     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
+|     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_plot_merged_arrays`` **-- reads it**
 |         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.validate_settings`
@@ -31662,7 +31668,7 @@ normalize
 | :py:func:`~spacr.submodules.train_cellpose` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 
-Read by ``_stardist_volume_batch``, ``preprocess_generate_masks``, ``_resolve_crop_intensity``, ``crop_spec_from_settings``, ``_cross_validate_model``, ``_fit_one``, ``_legacy_contract``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``_crop_shape_overrides``, ``preprocess_img_data``, ``_measure_crop_core``, ``measure_crop``, ``segment_with_cellpose``, ``plot_merged``, ``_crop_choice_warnings``, ``_segment_multi``, ``apply_settings``, ``apply_settings``, ``__init__``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``__init__``, ``train_cellpose``, ``_check_app_specific``.
+Read by ``_stardist_volume_batch``, ``_plot_merged_arrays``, ``_resolve_crop_intensity``, ``crop_spec_from_settings``, ``_cross_validate_model``, ``_fit_one``, ``_legacy_contract``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``_crop_shape_overrides``, ``preprocess_img_data``, ``_measure_crop_core``, ``measure_crop``, ``segment_with_cellpose``, ``plot_merged``, ``_crop_choice_warnings``, ``_segment_multi``, ``apply_settings``, ``apply_settings``, ``__init__``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``__init__``, ``train_cellpose``, ``_check_app_specific``.
 
 .. _setting-flow-normalize_by:
 
@@ -108723,22 +108729,25 @@ Read by ``run_import``, ``_archive_measure_store``, ``_fields_without_objects``,
 save_original_images
 --------------------
 
-(bool) - The older switch for the original images. Off acts as keep_original_images off: with fov.ome.zarr each original is deleted only after its field is committed and verified there; with 'npy' or 'tiff' runs the raw images are deleted once they are in stack/, as before, which is not reversible. Use keep_original_images instead. Default True.
+(bool) - The older switch for the original images. Off acts as keep_original_images off: with fov.ome.zarr each original is deleted only after its field is committed and verified there; with 'npy' or 'tiff' runs the raw images are deleted at the end of the run, once every field is merged, which is not reversible. Use keep_original_images instead. Default True.
 
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
 |         ``_settle_run_originals``
 |             ``_keep_originals`` **-- reads it**
-|         :py:func:`~spacr.io.preprocess_img_data` **-- reads it**
+|         ``_keep_originals`` **-- reads it**
+|         :py:func:`~spacr.io.preprocess_img_data`
+|             ``_ingest_sets_originals_aside`` **-- reads it**
 |             ``_resume_normalized_archives``
-|                 ``_rebuild_stacks_from_raw`` **-- reads it**
+|                 ``_rebuild_stacks_from_raw``
+|                     ``_ingest_sets_originals_aside`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
 |             ``_settle_ingested_originals``
 |                 ``_keep_originals`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 
-Read by ``_keep_originals``, ``_rebuild_stacks_from_raw``, ``preprocess_img_data``.
+Read by ``_ingest_sets_originals_aside``, ``_keep_originals``.
 
 .. _setting-flow-save_path:
 

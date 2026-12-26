@@ -42,3 +42,22 @@ Reported, not changed (see the train report): labels above 65,535 wrap in merge_
 
 Tests: tests/test_make_masks_review_1244.py; tests/test_object_organelle_masks.py now puts the cell
 masks where Make Masks writes them.
+
+Second review (2026-12-26, train 1679), fixed:
+- Raw images: orig/ was deleted (keep_original_images off, npy) when every stack/ field was merged, although
+  a damaged field or one without a channel has no stack. orig/ now stays whole until every field its files
+  belong to is merged and reads back; the log names the fields. The whole folder stays because a repeated run
+  needs the other fields to know which channels the plate has. Files whose name gives no field always stay.
+- save_original_images off in an npy Mask run deleted the raw images after stacking; they now go to orig/ and
+  follow the same cleanup. A direct preprocess_img_data call is unchanged.
+- Numbered channel folders (1/, 2/) were deleted at the end of a default run, also when they held the only raw
+  images. They follow keep_original_images and the same field check.
+- With keep_original_images off a repeated run took the channels of the plate from the raw images left, so a
+  field without one channel was then stored as complete. The channels recorded in fov.ome.zarr count too.
+- A field without its last channel is left out and reported, as one without its first channel is.
+- Time lapse: a repaired or added frame replaced the stored series. The earlier frames are read from
+  fov.ome.zarr (checked against their checksums) and the series is written, segmented and tracked whole. The
+  old series is kept beside the new one until that is committed. Stored frames that cannot be read back, or an
+  npy project whose earlier raw images are gone, stop with a message before anything of the series is written.
+
+Tests: tests/test_raw_images_and_series_1679.py.
