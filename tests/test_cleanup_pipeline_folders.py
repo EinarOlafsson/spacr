@@ -157,3 +157,28 @@ def test_more_than_twenty_unmerged_fields_are_counted_not_all_listed(tmp_path,
     assert out.rstrip().endswith("and 5 more")
     listed = out.split("output: ", 1)[1].split(" and ", 1)[0].split(", ")
     assert len(listed) == 20
+
+
+def test_a_folder_named_with_a_number_stays_beside_raw_images_in_orig(tmp_path, capsys):
+    """Every folder whose name is only digits was deleted at the end of a run up to 1.6.0.1, also 20240611/."""
+    import numpy as np
+
+    from spacr.utils import _finished_channel_folders
+
+    merged = tmp_path / "merged"
+    merged.mkdir()
+    np.save(merged / "plate1_A01_1.npy", np.ones((4, 4, 2), np.uint16))
+    (tmp_path / "orig").mkdir()
+    (tmp_path / "orig" / "plate1_A01_1_1.tif").write_bytes(b"raw")
+    for folder, name in (("20240611", "notes.txt"), ("7", "plate1_A01_1.tif")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / name).write_bytes(b"mine")
+    held = {"plate1_A01_1.npy"}
+    for delete_originals in (False, True):
+        assert _finished_channel_folders(str(tmp_path), str(merged), held, delete_originals) == []
+    assert "7/, 20240611/" in capsys.readouterr().out.replace("20240611/, 7/", "7/, 20240611/")
+    # without orig/ such a folder holds the raw images: removed only on request, and only when all are merged
+    (tmp_path / "orig" / "plate1_A01_1_1.tif").unlink()
+    (tmp_path / "20240611" / "notes.txt").unlink()
+    assert _finished_channel_folders(str(tmp_path), str(merged), held, False) == []
+    assert _finished_channel_folders(str(tmp_path), str(merged), held, True) == [str(tmp_path / "7")]
