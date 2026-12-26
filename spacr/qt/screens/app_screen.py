@@ -1008,6 +1008,9 @@ def _translate_legacy_setting_keys(settings: dict) -> dict:
         value = out.pop(key)
         for name in ((replacement,) if isinstance(replacement, str)
                      else tuple(replacement)):
+            if name in out and out[name] != value:
+                LOG.warning("the settings name both %s=%r and %s=%r; keeping %s=%r.",
+                            key, value, name, out[name], name, out[name])
             out.setdefault(name, value)
     from spacr.settings import (_fold_object_bounds, _fold_overview_original_on_open,
                                 _fold_toxoplasma)

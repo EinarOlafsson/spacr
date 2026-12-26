@@ -682,9 +682,10 @@ def test_new_cv_settings_are_typed_and_documented():
         assert level in tooltips["cv_group_by"]
 
 
-def test_the_regression_cross_validation_toggle_is_untouched():
-    """The pre-existing bool setting keeps its name, type and meaning."""
+def test_one_setting_switches_cross_validation():
+    """cross_validation was folded into cross_validation_enabled."""
     from spacr.settings import expected_types
 
-    assert expected_types["cross_validation"] is bool
+    assert "cross_validation" not in expected_types
+    assert expected_types["cross_validation_enabled"] is bool
     assert expected_types["cross_validation_folds"] is int

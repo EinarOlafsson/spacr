@@ -52,7 +52,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "channel_dims", "channel_of_interest", "channels", "chunk_size", "class_balance",
     "class_metadata", "classes", "clustering", "cmap", "col_to_compare", "color_by",
     "column_csv", "comp_level", "comp_type", "compartments", "compression", "consolidate",
-    "controls", "correlation", "count_data", "cov_type", "crop_mode", "cross_validation",
+    "controls", "correlation", "count_data", "cov_type", "crop_mode", "cross_validation_enabled",
     "cross_validation_folds", "custom_measurement", "custom_model", "custom_model_path",
     "custom_regex", "cv_group_by", "cytoplasm", "cytoplasm_min_size", "dataset",
     "dataset_mode", "db_table_name", "delete_intermediate", "denoise", "dependent_variable",

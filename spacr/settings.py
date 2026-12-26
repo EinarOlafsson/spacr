@@ -2345,7 +2345,9 @@ def set_default_classify(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_renamed_settings(settings)
     settings.setdefault('classifier_family', 'cv')
+    settings.setdefault('cross_validation_enabled', False)
     set_default_analyze_screen(settings)
     deep_spacr_defaults(settings)
 
@@ -2415,7 +2417,7 @@ def set_default_analyze_screen(settings):
     settings.setdefault('n_jobs',-1)
     settings.setdefault('ram_guard', True)
     settings.setdefault('prune_features',False)
-    settings.setdefault('cross_validation',True)
+    settings.setdefault('cross_validation_enabled',True)
     settings.setdefault('verbose',True)
     return settings
 
@@ -2474,6 +2476,7 @@ RENAMED_SETTINGS = {
     "zscore_thresh": "track_outlier_zscore",
     "complevel": "comp_level",
     "cellpose_model": "ops_sbs_nucleus_model",
+    "cross_validation": "cross_validation_enabled",
 }
 
 #: What each SEMANTIC fold does with an old value, in the words the doctor
@@ -6448,7 +6451,6 @@ expected_types = {
     "reg_alpha":(int,float),
     "reg_lambda":(int,float),
     "prune_features":bool,
-    "cross_validation":bool,
     "offset_start":int,
     "chunk_size":int,
     "single_direction":str,
@@ -8097,9 +8099,8 @@ tooltips = {
     'queue_limit': "(int) - Maximum number of crops in the annotation queue. 0 queues the complete unlabelled pool. When the limit is smaller than the number of wells, queue_diversity selects approximately one crop from each represented well rather than the globally highest-uncertainty crops. Default 0.",
     'annotation_counts': "(bool) - Treat the Annotate column as counts rather than classes. The + and - keys change the focused crop's count, # types any number, and counts of 10 and more are stored as entered instead of being read as model suggestions. Suggest is off while it is on. Default False.",
     'class_balance': "(str) - Correction for imbalance among training classes. 'none' preserves sampling and reports class counts, their ratio and a recommendation. 'weighted_sampler' samples classes approximately equally using 1/n. 'sqrt_weighted_sampler' uses 1/sqrt(n), reducing the risk that repeated sampling of a very small class causes memorization. 'weighted_loss' preserves sampling and weights the loss. Use one of the latter three when the reported ratio exceeds approximately 3:1. Default 'none'.",
-    'cross_validation': "(bool) - Score the feature-based classifier (Classify, 'ml' family) with class-stratified cross-validation instead of a single train/test split: up to 5 folds, whole cv_group_by groups per fold; the metrics are averaged over the folds. Skipped when holdout_plate is set. Each fold's optimal probability threshold is computed and printed when verbose is on; predictions are not re-thresholded. Gives a less variable accuracy estimate on small control sets, at roughly 5x the training time. Default True.",
-    'cross_validation_folds': "(int) - Number of k-fold splits used to train the vision classifier instead of one val_split holdout. 0 (the default) or 1 uses one random split; 2 or more trains a separate model per fold, evaluates each model on its held-out fold, and reports the mean, fold-to-fold standard deviation, and range. These statistics quantify sensitivity to the data partition. Runtime is approximately proportional to k. Distinct from 'cross_validation', which controls the feature-based (ml) classifier.",
-    'cross_validation_enabled': "(bool) - Enable k-fold validation for Classify. If cross_validation_folds is 0 or 1, enabling this uses 5 folds. Use cv_group_by='plate' to hold out whole plates, or 'well'/'field' for within-plate validation without leaking related crops between training and validation. Default False.",
+    'cross_validation_folds': "(int) - Number of k-fold splits used to train the vision classifier instead of one val_split holdout. 0 (the default) or 1 uses one random split; 2 or more trains a separate model per fold, evaluates each model on its held-out fold, and reports the mean, fold-to-fold standard deviation, and range. These statistics quantify sensitivity to the data partition. Runtime is approximately proportional to k.",
+    'cross_validation_enabled': "(bool) - Enable k-fold validation for Classify. If cross_validation_folds is 0 or 1, enabling this uses 5 folds; the feature-based classifier always uses up to 5. Use cv_group_by='plate' to hold out whole plates, or 'well'/'field' for within-plate validation without leaking related crops between training and validation. Default False, or True in the separate feature-based module.",
     'cv_group_by': "(str) - Train/test independence: 'cell', 'field', 'well' (default), or 'plate'. Cell can place sibling crops from one well on both sides; field narrows but does not close that leak; well matches the usual experimental assignment unit; plate holds out a complete batch. Whole groups make the requested fraction approximate, so runs report held-out groups and cells. Legacy 'none'/'off' alias 'cell'. Crop identities come from spaCR's plate_well_field_object.png names; unverifiable grouped designs are refused rather than silently randomized.",
     'classifier_evaluation': "(bool) - Build the Classifier Evaluation workbench bundle from out-of-fold predictions after Classify (CV): sample-level predictions, confusion matrices, reliability curves, calibrated probabilities, per-plate metrics, leakage reports and a manifest. It requires cross_validation_folds >= 2; a single train/validation split cannot produce unbiased out-of-fold diagnostics. Default True. API: spacr.classifier_evaluation.evaluate_predictions.",
     'cv_group_column': '(str) - Leave-one-group-out cross-validation by a metadata column, for example compound: with cross-validation on, every distinct value of the column is held out once, so there is one fold per value and cross_validation_folds is not used. plate, well and field are read from the crop names; any other column is looked up by well in well_metadata_path. cv_group_by still names the identity that may never cross a fold, so keep it at well or field unless every plate holds one group. Cannot be combined with nested_cv_inner_folds. Blank keeps the stratified folds. Default blank.',
@@ -8380,7 +8381,7 @@ categories = {
     "Leakage Audit": ["evaluation_fail_on_leakage", "leakage_audit_train_test",
                       "leakage_hash_content", "leakage_require_identity"],
 
-    "Machine Learning Model and Features": ["model_type_ml", "n_estimators", "test_size", "cross_validation", "reg_lambda", "reg_alpha", "prune_features", "top_features", "n_repeats", "ml_eval_report", "ml_eval_split", "ml_eval_controls", "ml_eval_shuffle_seed", "ml_eval_shuffle_repeats", "ml_model_type", "ml_label_column", "ml_eval_classes", "ml_eval_features", "ml_eval_features_table", "ml_eval_join_column", "ml_eval_random_folds", "annotate_sample_n", "annotate_sample_seed", "annotate_sample_strata"],
+    "Machine Learning Model and Features": ["model_type_ml", "n_estimators", "test_size", "reg_lambda", "reg_alpha", "prune_features", "top_features", "n_repeats", "ml_eval_report", "ml_eval_split", "ml_eval_controls", "ml_eval_shuffle_seed", "ml_eval_shuffle_repeats", "ml_model_type", "ml_label_column", "ml_eval_classes", "ml_eval_features", "ml_eval_features_table", "ml_eval_join_column", "ml_eval_random_folds", "annotate_sample_n", "annotate_sample_seed", "annotate_sample_strata"],
 
     "Embedding & Clustering": ["reduction_method", "n_neighbors", "min_dist", "metric", "tsne_perplexity", "tsne_learning_rate", "tsne_early_exaggeration", "tsne_max_iter", "pca_whiten", "pca_svd_solver", "isomap_n_neighbors", "isomap_path_method", "spectral_affinity", "spectral_n_neighbors", "log_data", "embedding_by_controls", "col_to_compare", "resnet_features", "clustering", "eps", "min_samples", "remove_cluster_noise", "analyze_clusters", "umap_source", "ops_umap_profiles", "ops_umap_guide_profiles", "ops_umap_guides", "ops_umap_graph", "ops_umap_knn", "ops_umap_resolution", "ops_umap_leiden_seed", "ops_umap_partition", "ops_umap_hierarchy_method", "ops_umap_hierarchy_levels", "ops_umap_label_sources", "ops_umap_reference_dir", "ops_umap_enrichment_test", "ops_umap_label_q", "ops_umap_cell_embedding", "ops_umap_crop_level", "ops_umap_cells_per_cluster", "ops_umap_crop_px", "ops_umap_crop_channels", "ops_umap_display_percentiles", "ops_umap_display_range", "ops_umap_min_cell_px", "ops_umap_stability_seeds", "ops_umap_shuffle_seed", "ops_umap_dst"],
 

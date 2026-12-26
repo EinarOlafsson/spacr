@@ -787,7 +787,7 @@ from tests.observed_case import keep, observe  # noqa: E402
     pytest.param(case_generate_ml_scores_writes_every_artifact_and_updates_png_list, [True, 10, True, True, True, True, True, 'predictions', True, True, True, True, True, 'png_list', True, True, True, True, 1, True, True], id="generate_ml_scores_writes_every_artifact_and_updates_png_list"),
     pytest.param(case_generate_ml_scores_refuses_to_invent_a_second_annotation_class, ['ValueError', 'only one observed class', '12 labelled object rows', 'Annotate objects in a second class', 'will not assign them a training label', 'columnID', 'c2', 'c1'], id="generate_ml_scores_refuses_to_invent_a_second_annotation_class"),
     pytest.param(case_generate_ml_scores_names_an_annotation_column_with_no_labels, ['ValueError', "annotation_column='test'", True, ("absent", 'n_samples=0')], id="generate_ml_scores_names_an_annotation_column_with_no_labels"),
-    pytest.param(case_generate_ml_scores_annotation_column_autoselects_controls, ['0.0', '1.0', ("absent", 'not_used'), True], id="generate_ml_scores_annotation_column_autoselects_controls"),
+    pytest.param(case_generate_ml_scores_annotation_column_autoselects_controls, ['1.0', '0.0', ("absent", 'not_used'), True], id="generate_ml_scores_annotation_column_autoselects_controls"),
     pytest.param(case_generate_ml_scores_annotation_column_missing_raises, ['ValueError'], id="generate_ml_scores_annotation_column_missing_raises"),
     pytest.param(case_generate_ml_scores_unknown_heatmap_feature_raises, ['ValueError'], id="generate_ml_scores_unknown_heatmap_feature_raises"),
     pytest.param(case_generate_ml_scores_survives_missing_pathogen_channel_column, ['predictions'], id="generate_ml_scores_survives_missing_pathogen_channel_column"),
