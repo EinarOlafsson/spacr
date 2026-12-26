@@ -1,0 +1,9 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_pixel_ownership": "nearest_nucleus",
+ "ops_pixel_radius": 7.0,
+ "cellpose_diameter": 14.0,
+ "ops_sbs_cellpose_diameter": 9.0
+}

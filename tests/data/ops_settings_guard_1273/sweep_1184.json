@@ -1,0 +1,16 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_phases": [
+  "profile",
+  "cluster_sweep"
+ ],
+ "ops_maxproj_enabled": true,
+ "ops_voyager3_enabled": true,
+ "ops_cluster_reference_dir": "refs",
+ "ops_cluster_benchmark": true,
+ "ops_cluster_target": 251,
+ "ops_scoring_workers": 2,
+ "n_workers": 8
+}

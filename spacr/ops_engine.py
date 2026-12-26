@@ -483,6 +483,8 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     passed to :func:`run_ops` and :func:`code_stamp`. The last 50 runs are
     kept; a field refill reads the latest that ran its phases.
     """
+    from .settings import SETTINGS_SCHEMA_VERSION
+
     path = _run_file(destination, RUN_RECORD)
     record = read_run_record(destination) or {}
     runs = list(record.get("runs") or [])
@@ -492,6 +494,7 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     runs.append({"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "phases": list(phases),
                  "wells": None if wells is None else [str(w) for w in wells],
                  "settings": plain,
+                 "settings_version": SETTINGS_SCHEMA_VERSION,
                  "library": None if library is None else (
                      str(library) if isinstance(library, (str, os.PathLike)) else library),
                  "code_stamp": code_stamp()})
@@ -501,12 +504,23 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
 
 
 def read_run_record(destination: str) -> Optional[Dict[str, Any]]:
-    """The run record of a run folder, or None when it has none (item 1143d)."""
+    """The run record of a run folder, or None when it has none (item 1143d).
+
+    The settings of a run from before item 1273 are given under today's
+    names, with ``settings_version`` added to that run.
+    """
     path = _run_file(destination, RUN_RECORD)
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
+        record = json.load(handle)
+    from .ops_settings import OPS_MERGE_VERSION, _fold_merged_ops_settings
+
+    for run in record.get("runs") or []:
+        if isinstance(run.get("settings"), dict) and run.get("settings_version") is None:
+            _fold_merged_ops_settings(run["settings"], OPS_MERGE_VERSION - 1, quiet=True)
+            run["settings_version"] = OPS_MERGE_VERSION
+    return record
 
 
 def _say(message: str) -> None:

@@ -1,0 +1,74 @@
+"""Item 1273: in OPS one setting decides one thing; the retired names are read as their run did."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import logging
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "tests" / "data" / "ops_settings_guard_1273"
+_spec = importlib.util.spec_from_file_location("ops_settings_guard", ROOT / "tools" / "ops_settings_guard.py")
+guard = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(guard)
+
+FILES = sorted(p.name for p in DATA.glob("*.json") if p.name != "expected.json")
+
+
+def _file(tmp_path, **settings):
+    """The settings the engine holds for a file with these keys."""
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    return guard.resolve(str(path))
+
+
+def _old(tmp_path, **settings):
+    """As :func:`_file`, stamped with the last version before the merges."""
+    return _file(tmp_path, spacr_settings_version=1184, **settings)
+
+
+def _new(tmp_path, **settings):
+    """As :func:`_file`, stamped with the version of today."""
+    from spacr.settings import SETTINGS_SCHEMA_VERSION
+
+    return _file(tmp_path, spacr_settings_version=SETTINGS_SCHEMA_VERSION, **settings)
+
+
+@pytest.mark.parametrize("name", FILES)
+def test_an_old_file_gives_the_values_its_run_used(name):
+    """``expected.json`` was written by the code before the merges (tools/ops_settings_guard.py)."""
+    expected = json.loads((DATA / "expected.json").read_text(encoding="utf-8"))[name]
+    found = guard.effective(guard.resolve(str(DATA / name)))
+    assert {key: found[key] for key in expected["effective"]} == expected["effective"]
+    assert found["barcode_rule"]["decoy_k"] == expected["barcode_decoy_k"]
+    if expected["prefix"]:
+        assert {key: found["prefix_rule"][key] for key in expected["prefix"]} == expected["prefix"]
+
+
+def test_a_resolved_old_file_is_stable(tmp_path):
+    """What a run records and reads again resolves to the same settings."""
+    from spacr.ops_settings import ops_defaults
+
+    for name in FILES:
+        once = guard.resolve(str(DATA / name))
+        assert ops_defaults(json.loads(json.dumps(once, default=str))) == json.loads(json.dumps(once, default=str))
+        again = tmp_path / name
+        from spacr.settings import _stamp_settings_version
+
+        again.write_text(json.dumps(_stamp_settings_version(once), default=str), encoding="utf-8")
+        assert guard.effective(guard.resolve(str(again))) == guard.effective(once), name
+
+
+def test_crop_size_is_not_hidden_by_the_margin(tmp_path, caplog):
+    """A size works on its own; an old file keeps the boxes its run cut and says so; both together are refused."""
+    from spacr.crops import _crop_extent
+
+    assert _crop_extent(_new(tmp_path, ops_crop_size=128)) == (128, None)
+    assert _crop_extent(_new(tmp_path, crop_margin_px=16)) == (None, 16)
+    with caplog.at_level(logging.WARNING):
+        assert _crop_extent(_old(tmp_path, ops_crop_size=128, crop_margin_px=16)) == (None, 16)
+    assert "ops_crop_size: 128 had no effect" in caplog.text
+    with pytest.raises(ValueError, match="crop_margin_px is 16"):
+        _crop_extent(_new(tmp_path, ops_crop_size=128, crop_margin_px=16))

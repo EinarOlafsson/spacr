@@ -1,0 +1,11 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_penetrance": true,
+ "ops_ph_shared_cell_split": "off",
+ "ops_ph_shared_cell_split_cellprob": true,
+ "ops_sbs_store_pixels": false,
+ "ops_sbs_keep_raw": false,
+ "ops_profile_cell_cycle_method": "measure_fc"
+}

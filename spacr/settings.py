@@ -2739,8 +2739,8 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1184
-SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178})
+SETTINGS_SCHEMA_VERSION = 1273
+SETTINGS_FORMAT_VERSIONS = frozenset({950, 951, 979, 1154, 1155, 1178, 1273})
 DEFAULT_CHANGES = {
     931: {'ops_compose_blend': 'average'},
     932: {'ops_registration_precision': 'float64',
@@ -2938,7 +2938,8 @@ UNREAD_DECOY_SEED_KEY = '_meta_unread_decoy_seed'
 _DECOY_SEED_NAMES = frozenset({'ops_decoy_seed', 'ops_prefix_decoy_seed'})
 #: The record-only keys a form, a job or a run record carries with
 #: :data:`EXPLICIT_KEYS_KEY` so a replayed file keeps replaying.
-REPLAY_RECORD_KEYS = (PRESET_VERSION_KEY, LEGACY_PRESET_DEFAULTS_KEY, UNREAD_DECOY_SEED_KEY)
+REPLAY_RECORD_KEYS = (PRESET_VERSION_KEY, LEGACY_PRESET_DEFAULTS_KEY, UNREAD_DECOY_SEED_KEY,
+                      '_meta_merged_ops')
 
 
 def _explicit_record(settings):
@@ -4128,6 +4129,13 @@ def _fold_older_defaults(settings, version, known=None):
     new S6b check still reports on them. Measure's own cell-cycle step and the
     OPS cell-cycle phase share the one fit, so both change under the setting.
 
+    Version 1273 is item 1273: one setting for each thing in OPS. No default
+    changed for its own sake; the settings that decided the same thing are
+    one (``ops_settings.MERGED_OPS_SETTINGS``), and
+    ``ops_settings._fold_merged_ops_settings`` reads the old names of a file
+    stamped before as its run did. 1273 is provisional: other branches held for the
+    same release take numbers too.
+
     :param settings: the file's settings under today's names, edited in
         place.
     :param version: the file's schema version from
@@ -4143,6 +4151,11 @@ def _fold_older_defaults(settings, version, known=None):
         default is inserted, preserving the requested source mode.
     """
     applied = {}
+    ops = any(str(key).startswith('ops_') for key in settings) if known is None else 'ops_phases' in known
+    if ops:
+        from .ops_settings import MERGED_OPS_SETTINGS
+
+        known = None if known is None else set(known) | set(MERGED_OPS_SETTINGS)
     if int(version) < DECOY_SEED_VERSION:
         _keep_unread_decoy_seed(settings)
     if known is None or _reads_a_preset(known):
@@ -4186,6 +4199,10 @@ def _fold_older_defaults(settings, version, known=None):
     for key, (old, _changed) in applied.items():
         settings[key] = old
     _fold_changed_meanings(settings, version, known)
+    if ops:
+        from .ops_settings import _fold_merged_ops_settings
+
+        _fold_merged_ops_settings(settings, version)
     if applied:
         era = (f"{SETTINGS_VERSION_KEY} {version}" if version
                else f"no {SETTINGS_VERSION_KEY}")
@@ -7689,7 +7706,7 @@ tooltips = {
     "mask_image_format": "(str) - Where Make Masks keeps the fields Measure reads. 'ome-zarr' stores each field and the masks of every stage in fov.ome.zarr and writes no .npy. 'npy' writes the older stack/ and merged/*.npy folders in a v1 project; 'tiff' also writes merged TIFF copies. A v2 project always keeps fov.ome.zarr: 'tiff' exports its TIFF copy to reports/merged_tiff/. Older layouts still read. Default 'ome-zarr'. Alpha.",
     "crop_image_format": "(str) - The format Measure writes object crops in. 'ome-zarr' keeps each object's bounding box plus crop_margin_px at full bit depth, with every channel, every object class's labels cut to the same box and the object's ID: in crop.ome.zarr when save_png is on, streamed from fov.ome.zarr when it is off. The crop index is the spacr store table crop_index (mirrored to measurements.db table ssCell_Crops for Annotate). Intensities are not stretched. 'png' writes the legacy PNG folders. Default 'ome-zarr'; older saved settings keep their recorded format. Alpha.",
     "crops_per_shard": "(int) - How many crops go into one stored shard when crop_image_format is 'ome-zarr'. Larger values mean fewer files; each shard is held in RAM before it is written. Lowered automatically, with a log line, when free RAM is short. Default 4096. Alpha.",
-    "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in saved crops, clipped at the image edge. Default 0: the crop is the object's bounding box at its own size. In OPS, a number cuts each ph_crops crop the same way, and ops_crop_size is then not used; empty with ops_crop_size set cuts the fixed ops_crop_size window instead (an opt-in, recorded on each crop row). OPS settings saved before schema 1163 keep empty and their 96-pixel windows. Alpha.",
+    "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in saved crops, clipped at the image edge. Default 0: the crop is the object's bounding box at its own size. In OPS it applies while ops_crop_size is empty; a number in ops_crop_size cuts a fixed square instead, and this must then be 0. OPS settings saved before schema 1163 keep empty and their 96-pixel windows. Alpha.",
     "crop_zero_outside": "(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops (the default); the fixed ops_crop_size window, an opt-in, always has 0 outside the cell. Alpha.",
     "export_vvvv": "(bool) - Also write every processed 2-D field for vvvv gamma, one folder per field and object type: <stem>_labels.png (16-bit labels, 0 is background), <stem>_outlines.png, <stem>_image.png, <stem>_objects.csv (label, centroid, area, bounding box and mean intensity per channel in pixel coordinates; Measure appends its own per-object measurements), manifest.json, README.txt and <stem>.vl, a vvvv gamma project that shows them. Mask Generation writes to <src>/vvvv/mask/<object>, Measure to vvvv/measure/<object> beside merged/. Images and masks are only read. Default False.",
     "save_png": "(bool) - Save crops. Off (the default): no crop pixels are saved; Annotate, Classify, the image UMAP and the crop views cut each crop on the fly from fov.ome.zarr, and training uses datasets/<name>.ome.zarr. On: Measure also saves every crop in crop.ome.zarr while the field is in memory, so repeated reads are faster and the crops stand alone. The crops are the same either way. With crop_image_format 'png', on writes one PNG per object into <crop_mode>_png/ (png_list table). External Masks saves crops by default and checks they were indexed. Default False.",

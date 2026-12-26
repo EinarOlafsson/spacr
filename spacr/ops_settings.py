@@ -4291,8 +4291,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(int or None) - Empty (the default) saves each cell's bounding box "
         "at its own size, plus crop_margin_px. A number cuts a fixed square "
         "window of that side instead, centred on the cell mask's centroid, "
-        "with the pixels outside the cell set to 0; it is used only when "
-        "crop_margin_px is empty, and each crop row records it. Settings "
+        "with the pixels outside the cell set to 0; crop_margin_px must then "
+        "be 0, and each crop row records the size. Settings "
         "saved before schema 1163 keep their 96-pixel windows. Default None. "
         "Alpha.",
     "ops_crop_channels":
@@ -6198,6 +6198,156 @@ OPS_DESCRIPTION = (
 _OPS_STORAGE_ALIASES = {"current": "spacr_store"}
 
 
+#: The settings version from which one OPS setting decides one thing (item
+#: 1273). A file stamped below it is read by :func:`_fold_merged_ops_settings`
+#: with the precedence its run had.
+OPS_MERGE_VERSION = 1273
+
+#: The record-only key that holds what an older file asked for and the
+#: settings of today cannot say: ``{name: [value of the setting that stayed,
+#: value of the old one]}``. An entry counts only while the setting that
+#: stayed still has the value it had then, so a later edit always wins
+#: (:func:`merged_override`).
+MERGED_RECORD_KEY = "_meta_merged_ops"
+
+#: Retired OPS setting -> (the setting that took it over, its default when it
+#: was retired). The fold reads the old name; the panel, the command line
+#: help and the documentation show the new one only.
+MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+}
+
+
+def _is_blank(value) -> bool:
+    """Whether a stored setting value is empty."""
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _word(value) -> str:
+    """A stored word setting in lower case, blank for an empty one."""
+    return "" if value is None else str(value).strip().lower()
+
+
+def merged_override(settings, name, kept):
+    """The value an older run used where the setting ``kept`` cannot say it.
+
+    :param settings: the settings mapping.
+    :param name: the entry of :data:`MERGED_RECORD_KEY`.
+    :param kept: the setting that stayed.
+    :returns: the old value, or None when there is none or ``kept`` was
+        changed since the file was read.
+    """
+    record = settings.get(MERGED_RECORD_KEY)
+    if isinstance(record, str):
+        import ast
+
+        try:
+            record = ast.literal_eval(record)
+        except (ValueError, SyntaxError):
+            return None
+    entry = record.get(name) if isinstance(record, dict) else None
+    if not entry:
+        return None
+    then, value = entry
+    now = settings.get(kept, OPS_DEFAULTS.get(kept))
+    if then != now and not (_is_blank(then) and _is_blank(now)):
+        return None
+    return value
+
+
+def _keep_merged_override(settings, name, kept, value):
+    """Record ``value`` for :func:`merged_override`."""
+    record = dict(settings.get(MERGED_RECORD_KEY) or {})
+    record[name] = [settings.get(kept, OPS_DEFAULTS.get(kept)), value]
+    settings[MERGED_RECORD_KEY] = record
+
+
+class _MergeFold:
+    """One pass of :func:`_fold_merged_ops_settings` over one mapping.
+
+    :param settings: the mapping, edited in place.
+    :param old_run: True for a file stamped below :data:`OPS_MERGE_VERSION`:
+        a key it lacks had the default of its day.
+    :param quiet: True to log nothing.
+    """
+
+    def __init__(self, settings, old_run, quiet=False):
+        self.settings, self.old_run, self.quiet = settings, old_run, quiet
+        self.given = {key: settings[key] for key in MERGED_OPS_SETTINGS if key in settings}
+        self.changed = set()
+
+    def take(self, *names):
+        """The values of retired ``names``, removed; None when the group is not in play."""
+        if not self.old_run and not any(name in self.given for name in names):
+            return None
+        for name in names:
+            self.settings.pop(name, None)
+        return [self.given.get(name, MERGED_OPS_SETTINGS[name][1]) for name in names]
+
+    def set(self, key, value):
+        """Store ``value`` under the setting that stayed."""
+        if key not in self.settings or self.settings[key] != value:
+            self.settings[key] = value
+            self.changed.add(key)
+
+    def say(self, name, text):
+        """Log what became of ``name``; quiet for a value the file does not hold."""
+        if not self.quiet and (name in self.given or name in self.settings):
+            import logging
+
+            logging.getLogger("spacr.ops_settings").warning("%s: %s", name, text)
+
+
+def _merge_crop_size(fold):
+    """``ops_crop_size`` decides alone; an older run cut the cell's box plus ``crop_margin_px`` whenever that was set."""
+    s = fold.settings
+    if not fold.old_run or _is_blank(s.get("ops_crop_size")):
+        return
+    margin = s.get("crop_margin_px", 0)
+    if _is_blank(margin):
+        return
+    fold.say("ops_crop_size", f"{s['ops_crop_size']} had no effect in this run, because "
+             f"crop_margin_px was {margin}: each crop was the cell's box plus that margin, and it "
+             f"stays so. To cut fixed squares, set ops_crop_size again.")
+    s["ops_crop_size"] = None
+
+
+#: The merges, in the order they are applied.
+_OPS_MERGES = (_merge_crop_size,)
+
+
+def _fold_merged_ops_settings(settings, version=None, quiet=False):
+    """Read the retired OPS settings of :data:`MERGED_OPS_SETTINGS` as their run did (item 1273).
+
+    Two settings used to decide one thing, and one of them won without a
+    message. The winner's value goes to the setting that stayed, each with a
+    log line. Runs after the defaults of an older version were filled in, so
+    a key that is missing had the default of its day.
+
+    :param settings: the mapping, edited in place.
+    :param version: the settings version of the file, 0 for one without a
+        stamp; None for a mapping that is not a file (its retired keys are
+        still read).
+    :param quiet: True to log nothing, for a record read many times.
+    :returns: ``settings``.
+    :raises ValueError: when a retired name and the setting that stayed ask
+        for two different things and no older run says which one counted.
+    """
+    old_run = version is not None and int(version) < OPS_MERGE_VERSION
+    if not old_run and not any(key in settings for key in MERGED_OPS_SETTINGS):
+        return settings
+    fold = _MergeFold(settings, old_run, quiet)
+    for merge in _OPS_MERGES:
+        merge(fold)
+    from .settings import EXPLICIT_KEYS_KEY, _explicit_record
+
+    legacy, keys = _explicit_record(settings)
+    if keys and keys & set(fold.given):
+        keys = (keys - set(fold.given)) | fold.changed
+        settings[EXPLICIT_KEYS_KEY] = (["default_equals_unset", *sorted(keys)] if legacy
+                                       else sorted(keys))
+    return settings
+
+
 def ops_defaults(settings=None):
     """The settings the OPS engine reads, with their defaults filled in.
 
@@ -6216,6 +6366,7 @@ def ops_defaults(settings=None):
     from .settings import record_explicit_keys
 
     record_explicit_keys(settings)
+    _fold_merged_ops_settings(settings)
     for key, value in OPS_DEFAULTS.items():
         settings.setdefault(key, value)
     stored = str(settings.get("ops_storage") or "").strip().lower()

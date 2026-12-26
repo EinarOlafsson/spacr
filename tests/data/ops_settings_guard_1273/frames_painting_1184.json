@@ -1,0 +1,9 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_layout": "cpg_cropped",
+ "ops_prefix_masks_frame": "painting",
+ "cpg_painting_frame_shift": "none",
+ "cpg_align_source": "register"
+}
