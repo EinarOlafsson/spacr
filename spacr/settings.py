@@ -5150,6 +5150,8 @@ def get_default_test_cellpose_model_settings(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    settings.setdefault('CP_prob', 0)
+    settings.setdefault('flow_threshold', 0.4)
     settings.setdefault('src','path')
     settings.setdefault('model_path','path')
     settings.setdefault('save',True)
@@ -5166,6 +5168,8 @@ def get_default_apply_cellpose_model_settings(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    settings.setdefault('CP_prob', 0)
+    settings.setdefault('flow_threshold', 0.4)
     settings.setdefault('src','path')
     settings.setdefault('model_path','path')
     settings.setdefault('save',True)
