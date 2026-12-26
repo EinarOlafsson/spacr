@@ -5,11 +5,12 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 ### Required actions
 
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
-- **Scripts that read project files**: New projects have no `results/`, `merged/` or `fov.ome.zarr` at the project root. Read `reports/` and `images/fov.ome.zarr`, or set `output_layout` to `v1`.
+- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
 - **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart. Where less than 90 % of a nucleus lay in one cell, Measure joined the cells it touched. The joined cell keeps the lowest cell number and the others are missing. How many cells are affected depends on the treatment. Earlier versions were not checked. A run with `spanning_merge` `merge` now says so at the start and prints the number of joined cells. A settings file without a version stamp takes `best_parent`; it took `merge` before.
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it. The number was rounded to a multiple of 2 from well E12, of 4 from J24 and of 8 from T48. `parent_cell_key` has the same fault. Measurements, guides and genes are on the right rows, and `object_id` and `prcfo` are exact. The phase needs the files `ops_phenotype_cells`; it writes the keys again and measures nothing. Joins on a shared number now stop with an error that names this phase. Labels and predictions stored by `object_key` in these wells must be made again; annotations of crops are not affected.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off. Such a project can hold object rows twice, fields without crops, or tables and crops of an earlier run. Two rows with the same `prcfo` in the cell table of a project without movies are a sign. Rows written before 1.6.0.2 carry no record of their image files, so a resume cannot tell whether a mask changed since.
 - **Projects converted with `spacr migrate` in 1.6.0.1**: Run `spacr migrate` again, and keep `measurements.db` until then. The conversion took only object tables with a `prcfo` column and left out their `plateID`; the other tables and the annotations then no longer showed. The second run writes what is missing from the kept `measurements.db`.
+- **Movies segmented again in 1.6.0.0 or 1.6.0.1 after a frame was added or repaired**: The stored series can hold only that frame. Run Make Masks on the raw images again.
 - **Movies with gaps**: Run Motility again. A gap is a missing file, or a frame in which a track was not found. The step over it counted as one frame, so the speed was too high, and the displacement limit removed such tracks.
 - **Calcium summaries**: Run them again when they cover several plates or movies of different length. Wells of the same name on different plates were pooled, and one threshold for transient tracks was used for all fields.
 - **Scores of control cells**: Do not compare the scores in the results of the feature-based classifier with those of earlier versions when cross-validation is on. The scores of control cells now come from a model that had not seen the cell; they were too high before. `data_usage` is `test` for these cells. The Mahalanobis similarity to the controls now uses scaled features for the cells as well as for the spread, so it is not comparable either.
@@ -19,7 +20,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 
 ### Changed behaviour
 
-- **Project layout**: New projects have the folders `images/`, `measurements/`, `settings/`, `logs/`, `reports/` and `cache/`. Existing projects keep their layout. Set `output_layout` or the environment variable `SPACR_OUTPUT_LAYOUT` to `v1` for the old one.
+- **Project layout**: New projects of Make Masks and OPS have the folders `images/`, `measurements/`, `settings/`, `logs/`, `reports/` and `cache/`. Existing projects keep their layout. Set `output_layout` or the environment variable `SPACR_OUTPUT_LAYOUT` to `v1` for the old one.
 - **Image format**: In the new layout `mask_image_format` `'npy'` and `'tiff'` run as `'ome-zarr'`. `'tiff'` also exports TIFF copies to `reports/merged_tiff/`.
 - **Illumination correction**: The dark level is added back after the correction. This changes values only when `illumination_dark` is not 0.
 - **Cells with several nuclei**: `extra_nuclei` is `'drop_exclude'` by default. Measure gives a cell one nucleus row, for the nucleus it overlaps most, and writes the count in `n_nuclei`. Set `'drop'` for one row per nucleus.
@@ -59,19 +60,19 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 - `settings/` and `logs/` hold the settings and the log of each run. `reports/` replaces `results/`. `cache/` holds working files and is removed after a successful run.
 - A folder with `fov.ome.zarr`, `crop.ome.zarr`, `decode_cache.zarr`, `sbs/`, `sbs_masks/`, `flatfield/` or `results/` at its root keeps the old layout. A folder from before 1.6.0.0 that holds none of these counts as new.
 - Native time volumes are stored as one field with the axes `t, c, z, y, x`. Folder watching keeps `.npy` files only in the private staging folders of time-lapse, z-stack and volume fields.
-- `spacr store reorganize <project> --apply` checks every file with an MD5 before and after the move and records it in `logs/reorganize/<UTC time>.json`. It moves nothing when a destination exists.
+- `spacr store reorganize <project>` lists the plan of a move with the MD5 of each file and the destinations that exist already. `--apply` is switched off in this version.
 
 ### Details of the changed behaviour
 
 - **Illumination correction**: `(observed - dark) / flat + dark` for every channel, through `spacr.ops_flatfield.correct_field`. A spatial background of a vendor profile is still subtracted and not added back.
 - **Cells with several nuclei**: The nucleus with the largest overlap belongs to the cell; a tie goes to the lowest label. The further nuclei stay out of the cytoplasm.
 - **Fixed-size crops**: `spacr.crops.object_window` and `spacr.crops.cut_object_crop` cut every Measure and OPS crop. Bounding-box crops and region arrays do not change.
-- **Image import**: `spacr.stitch_core.solve_positions` places the tiles and `feather_weights` blends the overlaps. Pixels covered by one tile keep their values. Align & Stitch does not change.
+- **Image import**: `spacr.stitch_core.solve_positions` places the tiles and `feather_weights` blends the overlaps. Pixels covered by one tile keep their values.
 - **Damaged fields**: Partly downloaded files, files of unusual size, unreadable files, damaged headers and planes that end in zeros are left out with the whole field. `manifest.json` lists them under `left_out_fields`.
 - **Object numbering**: `spacr.ops_large_sites.relabel_raster` numbers objects by their first pixel.
 - **Organelle masks**: `spacr.ops_large_sites.normalize_site` stretches intensities from the 1st to the 99th percentile.
 - **Integer measurements**: `*_euler_number` is `int8`; `*_enclosed`, `*_touching_neighbors` and `*_neighbors_within_*` are `uint8`. `spacr store repair-types <store> --dry-run` lists what would change.
-- **Settings CSV files**: A text setting keeps its text, and scientific notation is read as a number. `None` and `NA` stay text.
+- **Settings CSV files**: A text setting keeps its text, and scientific notation is read as a number. `None` and `NA` mean that a setting has no value, unless the word is one of its choices.
 - **Volcano plots**: A table with an unknown file suffix is refused. `.txt` files are still recognised.
 - **Deprecated names**: `file_md5` in `ops_reference`, `cpg_cropped`, `ops_run_infra` and `gene_classes`. Use `spacr.checkpoint.file_hash`.
 
@@ -86,17 +87,17 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 
 ### New
 
-- `spacr store reorganize <project>` shows how an old project moves to the new layout. Add `--apply` to move it.
+- `spacr store reorganize <project>` shows how an old project would move to the new layout. It only shows the plan.
 - `spacr store repair-types <store>` converts the counts of an older store to integers.
-- `spacr convert sbs-to-zarr` stores the sequencing images of a finished OPS run.
+- `spacr convert sbs-to-zarr <project>` stores the sequencing images of a finished OPS run.
 - `gpu_fields_in_flight` in Make Masks runs several batches on the GPU at once. The default is `'auto'`; the masks do not change.
 - The documentation has a command-line reference page.
-- `compare_reported` writes a table of the plaque effect per figure.
+- The table of `compare_reported` now has the log2 effects, a 95 % interval and the number of wells.
 - `ops_seal_store` keeps the tables of a finished OPS run in one file. It is off by default. `spacr store unseal <project>` puts the tables back. Sealing and unsealing need free disk space of about the size of `spacr.duckdb`. A store that is sealed already is sealed again at the end of every run.
 
 ### Improved
 
-- Measure and `analyze_recruitment` are faster.
+- `analyze_recruitment` is faster, and Measure builds its object numbers faster.
 - Settings files are read by one reader, which keeps text settings as text.
 - Align & Stitch (legacy engine) takes strip shifts from the OPS phase correlation.
 - The menus and help texts of the nine languages follow the English text.
@@ -120,6 +121,12 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where moved wells lost their rescue records.
 - Fixed a problem where `spacr crops --rebuild` left out wells or cells and still reported success. The command now ends with an error and names them.
 - Fixed a problem where the plate rows of the cell-cycle checks were lost with pandas 3.
+- Fixed a problem where the cell-cycle phase deleted the rows of a well that had been moved, when another well was run.
+- Fixed a problem where the decode cache was deleted after each run in the new layout, so checks over the whole plate could not use wells that were run one at a time.
+- Fixed a problem where stopping a run while it stored the sequencing images lost the sequencing masks of that field.
+- Fixed a problem where `spacr crops` reported success although some cells got no crop.
+- Fixed a problem where running only some sites of a cropped-site plate placed them at wrong positions in the well.
+- Fixed a problem where the plate tables left out a finished well without a cell table and did not say so.
 
 #### Make Masks
 
@@ -135,6 +142,18 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where `consolidate` overwrote images that got the same name. The run now stops before any image is copied.
 - Fixed a problem where `custom_regex` without a slice kept only the first slice of a stack. With `metadata_type` `auto`. The slices are now projected.
 - Fixed a problem where the mask editor overwrote a curation file it could not read. The file is kept as `<name>.unread`.
+- Fixed a problem where Cellpose fine-tuning wrote masks of the target size when `resize` was off and both target sizes were set.
+- Fixed a problem where the raw images of a field that was left out were deleted at the end of a run with `keep_original_images` off.
+- Fixed a problem where every folder in the source folder with only digits in its name was deleted at the end of a run (versions 1.4.9.7 to 1.6.0.1).
+  - The folder was deleted with everything in it, for example `1`, `01` or `20240611`, also with `keep_original_images` on. From 1.4.9.7 to 1.5.1.4 `keep_original_images` was off by default, so a default run also deleted `orig/`.
+  - The pixels of merged fields are still in `merged/` or `fov.ome.zarr`. Original files, single z slices of projected images, fields that were not merged and other files in the folder are not.
+  - The deletion was the last step of a completed run, also with `preprocess` off, and with `masks` off when merged fields existed. A run that stopped earlier deleted nothing. Runs with `keep_intermediate` on deleted nothing.
+  - The run printed `cleanup: removed ... (kept merged/)` with the folder names.
+  - Folders named `1`, `2`, `3` or `01`, `02`, `03` are read as one folder per channel, so they can hold the only raw images. Channels not listed in `channels` are not in the merged fields.
+  - Symbolic links with such names, and the files behind them, were not deleted.
+  - Now such a folder is removed only when `keep_original_images` is off, `orig/` holds no raw images, and every file in the folder belongs to a merged field that can be read back.
+- Fixed a problem where a repeated run with `keep_original_images` off did not add new or repaired fields, or stored a field that lacked a channel as complete.
+- Fixed a problem where one field without its last channel stopped the whole run.
 
 #### Measure
 
@@ -151,6 +170,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the per-cell export stopped when a cell had several nuclei and `extra_nuclei` was `keep_all`.
 - Fixed a problem where tracking by nucleus wrote rescaled intensities into the merged files. The merged files now receive only the new cell numbers.
 - Fixed a problem where plates of the same name in different folders were mixed. The later plate is renamed, for example `plate1-2`.
+- Fixed a problem where a cell joined through a shared pathogen kept several nucleus rows and a summed nucleus area.
 
 #### Timelapse
 
@@ -166,6 +186,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where calcium summaries mixed wells of different plates.
 - Fixed a problem where one unreadable series or empty field stopped the fields after it.
 - Fixed a problem where an organelle mask was read as the pathogen mask. In Motility, when there is no nucleus mask.
+- Fixed a problem where a repaired or added frame replaced the frames of the series that were already stored.
 
 #### Classify
 
@@ -186,6 +207,10 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where a compound could be in the training and the test part. NSC folds, for classes with more than four compounds.
 - Fixed a problem where embedding profiles took wells of another plate or run. A table of two plates is refused.
 - Fixed a problem where the positive class depended on the order of the rows when no controls were named. See Required actions.
+- Fixed a problem where the held-out report of the feature-based classifier scored another model type than the trained one. It now lists the trained model first.
+- Fixed a problem where the feature-based Classify ignored `test_size` without a message. It uses `test_split`, and the run prints the value.
+- Fixed a problem where tabular Classify stopped when two folders held a plate of the same name.
+- Fixed a problem where `None` or `NA` in a settings file was read as text on the command line, so that `holdout_plate,None` held out a plate named None.
 
 #### Annotate and Database Browser
 
@@ -200,6 +225,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the labelled tables of the Database Browser were empty. `<table>_labeled`, without a sort order.
 - Fixed a problem where an edit was reported although no row had changed.
 - Fixed a problem where a search for 01 in a text column found 1. `=` and `!=` compare text.
+- Fixed a problem where adding a plate in Annotate or in the database list did not offer `spacr.duckdb`.
 
 #### Plots and statistics
 
@@ -217,6 +243,10 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the graph builder counted rows twice or did not draw them. Histograms with many colour levels or a missing colour value.
 - Fixed a problem where one name in `keep_groups` did not filter.
 - Fixed a problem where the chosen correction was not applied in the figure window. `Correct across pairs`.
+- Fixed a problem where a regression file or call that named only `analysis_mode='regression'` ran the permutation test.
+- Fixed a problem where `--set analysis_mode=...` was ignored when `inference` was not given.
+- Fixed a problem where a paired test compared plates or wells by row order when none was in both groups.
+- Fixed a problem where plate and screen terms were listed as hits of `lasso`, `elasticnet` and `group_lasso`.
 
 #### Projects and stores
 
@@ -226,6 +256,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where a new well with larger numbers than the stored ones stopped the write.
 - Fixed a problem where replication by size and class proportions stopped on new projects.
 - Fixed a problem where the AnnData export stopped on new projects.
+- Fixed a problem where figures of the regression and machine-learning modules made a `results/` folder in a new project, and later reports went there.
 
 #### Application
 
@@ -246,7 +277,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - OPS phenotype fields with a failed fine alignment may still be linked to barcodes.
 - Exported OPS label images may lack the rescued cells.
 - The calibrated OPS false discovery rate can be too low.
-- Many file dialogs do not list `spacr.duckdb`. Choose "All files" or type the path.
+- Many file dialogs do not list `spacr.duckdb`. Choose "All files" where it is offered, or type the path.
 - The test for complexes (`complex_cluster_bootstrap`) gives P values that are too small and intervals that are too narrow when complexes share genes. Use `per_query_cluster_test` on split clusters. Call it with `scheme` `wild` and clusters of `query_clusters` with `rule` `split`. The default test of the complex endpoint (`cx`) is not changed.
 - Decoy barcodes that are close to the guide scaffold can raise the reported OPS false-call rate. Seen in the PERISCOPE and Funk data. The calls themselves are not affected when the thresholds are set by hand.
 - btrack leaves objects without a track out of the masks. The run prints how many.
@@ -254,9 +285,12 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - A crop set keeps its labels in one column, whatever annotation column is set. A second annotator overwrites the labels of the first.
 - After an edit in the Database Browser the original table shows the measured value again. The edited value is in the table with the ending `_labeled`.
 - Crops of a movie that are read from the images carry the same key at every time point.
+- In a new project, Make Masks stops with 'Merge refused' before the segmentation when images are sorted into channel folders (`1/`, `2/`) under names that are not `<plate>_<well>_<field>`, for example `img1.tif`. Rename the files. With `output_layout` set to `v1` masks are made, but Measure cannot read such names. No image is deleted.
 
 ### Known limitations
 
+- Moving an old project to the new layout is switched off: `spacr store reorganize --apply` refuses and changes nothing, because a move can lose sight of labels. The project keeps working in its old layout.
+- `store_diff`, `find_inf` and `snapshot_parts` (`spacr store-diff`, `spacr store repair-inf`) put the tables of a sealed store back as Parquet files before they read it. The rows do not change. The next OPS run seals the store again.
 - `gpu_fields_in_flight` in Make Masks has been tested on simulated cards only.
 - Make Masks and Measure have no limit on the share of damaged fields that are left out.
 - Make Masks with `metadata_type` `auto` and a `custom_regex` stops at a damaged file. Remove or replace the file and run again.

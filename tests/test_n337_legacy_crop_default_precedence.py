@@ -24,7 +24,7 @@ def resolved_settings(boundary, source, tmp_path):
     if boundary == 'csv' and 'png_channel_mapping' in source and source['png_channel_mapping'] is None:
         from spacr.cli import load_settings_file
 
-        assert load_settings_file(str(path))['png_channel_mapping'] == 'None'
+        assert load_settings_file(str(path))['png_channel_mapping'] is None
     before = path.read_bytes()
     resolved = resolve_settings(resolve_module('measure'), str(path))
     assert path.read_bytes() == before
@@ -54,16 +54,11 @@ def test_explicit_current_mapping_retains_precedence(boundary, tmp_path):
 
 @pytest.mark.parametrize('boundary', ['factory', 'csv', 'json'])
 def test_explicit_none_mapping_keeps_loader_semantics(boundary, tmp_path):
-    from spacr.crops import CropError, resolve_png_channel_mapping
+    from spacr.crops import resolve_png_channel_mapping
 
     resolved = resolved_settings(boundary, {'png_dims': [1, 3, 0], 'png_channel_mapping': None}, tmp_path)
-    if boundary == 'csv':
-        assert resolved['png_channel_mapping'] == 'None'
-        with pytest.raises(CropError, match='must be a dict'):
-            resolve_png_channel_mapping(resolved)
-    else:
-        assert resolved['png_channel_mapping'] is None
-        assert resolve_png_channel_mapping(resolved) == {'r': 0, 'g': 3, 'b': 1}
+    assert resolved['png_channel_mapping'] is None
+    assert resolve_png_channel_mapping(resolved) == {'r': 0, 'g': 3, 'b': 1}
 
 
 @pytest.mark.parametrize('boundary', ['factory', 'csv', 'json'])

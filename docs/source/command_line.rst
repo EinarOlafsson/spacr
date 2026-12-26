@@ -44,13 +44,14 @@ and :mod:`spacr.image_store`.
    store project.
 
 ``reorganize <project> [--dry-run | --apply] [--no-checksums] [--json]``
-   Plans or performs the move of a project into the six-folder layout
+   Plans the move of a project into the six-folder layout
    ``images/``, ``measurements/``, ``settings/``, ``logs/``, ``reports/`` and
    ``cache/`` (:mod:`spacr.project_layout`). ``--dry-run``, the default,
    prints the full move plan with the MD5 of each file and the destinations
-   that exist already, and moves nothing. ``--apply`` moves the project in
-   place; it refuses, with nothing moved, when a destination exists already,
-   and records the moves in ``logs/reorganize/<UTC time>.json``.
+   that exist already, and moves nothing. Moving is switched
+   off in this version, because it can lose sight of labels: ``--apply``
+   refuses and changes nothing, and the project keeps working in its old
+   layout.
    ``--no-checksums`` lists the plan without hashing the files.
 
 ``backfill-mitotic <project> [--dry-run] [--run-folder DIR] [--db FILE] [--json]``

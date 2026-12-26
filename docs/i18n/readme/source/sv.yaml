@@ -24,9 +24,9 @@ blocks:
        :target: https://pypi.org/project/spacr/
        :alt: PyPI-version
 
-    .. |Python| image:: https://img.shields.io/badge/Python-3.9%E2%80%933.15-3776AB?logo=python&logoColor=white
+    .. |Python| image:: https://img.shields.io/badge/Python-3.11%E2%80%933.15-3776AB?logo=python&logoColor=white
        :target: https://pypi.org/project/spacr/
-       :alt: Python 3.9 till 3.15
+       :alt: Python 3.11 till 3.15
 
     .. |Coverage| image:: https://img.shields.io/codecov/c/github/EinarOlafsson/spacr/main?logo=codecov&logoColor=white
        :target: https://app.codecov.io/github/EinarOlafsson/spacr
@@ -141,8 +141,8 @@ blocks:
   - '**Docker**: kommandoradens bearbetningsflöden i en Linux-container, från CPU-avbildningen
     eller avbildningen för NVIDIA-GPU:er:'
 - code: |-
-    docker run --rm ghcr.io/einarolafsson/spacr:1.6.0.1 spacr-run --list
-    docker run --rm --gpus all ghcr.io/einarolafsson/spacr:1.6.0.1-cuda12.4 spacr-run --list
+    docker run --rm ghcr.io/einarolafsson/spacr:1.6.0.2 spacr-run --list
+    docker run --rm --gpus all ghcr.io/einarolafsson/spacr:1.6.0.2-cuda12.4 spacr-run --list
   lang: bash
 - p: '`Docker-guiden (nightly, engelska) <https://github.com/EinarOlafsson/spacr/blob/nightly/docs/source/installer_guide.rst#container-images>`_
     beskriver GPU-inställning, montering av data och kommandon för bearbetningsflödena.'

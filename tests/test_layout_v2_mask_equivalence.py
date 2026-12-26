@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from tests.layout_equivalence import (assert_tables_identical, assert_trees_identical,
                                       three_copies)
@@ -32,6 +33,7 @@ def _orig(project):
     return classic_dir(project, "orig")
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_v1_reorganized_and_native_v2_masks_are_identical(plate, fake_cellpose, tmp_path):
     from spacr import project_layout as pl
 

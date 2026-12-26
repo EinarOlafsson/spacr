@@ -358,8 +358,9 @@ def compare(groups: Mapping[str, Sequence], *, unit: str = "observation",
     if len(labels) < 2:
         raise ValueError(
             f"a comparison needs at least two groups, got {len(labels)}")
-    matched = _clean_pairs(groups.values()) if paired else None
-    if paired and len(labels) == 2 and matched is None:
+    pairs = paired and len(labels) == 2
+    matched = _clean_pairs(groups.values()) if pairs else None
+    if pairs and matched is None:
         raise ValueError("a paired test needs the same number of values in "
                          "both groups, in the same order")
     arrays = matched or [_clean(groups[label]) for label in labels]
@@ -377,6 +378,10 @@ def compare(groups: Mapping[str, Sequence], *, unit: str = "observation",
 
     counts = [int(values.size) for values in arrays]
     reason_bits = [normality.verdict, variance.verdict]
+    if paired and not pairs:
+        reason_bits.insert(0, f"the {len(labels)} groups were tested as not "
+                              "paired, because a paired test compares two "
+                              "groups")
 
     if force:
         chosen = force

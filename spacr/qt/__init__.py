@@ -852,6 +852,16 @@ def run(argv: list[str] | None = None) -> int:
 
         return store_diff_main(list(argv[1:]))
 
+    if list(argv[:2]) == ["convert", "sbs-to-zarr"]:
+        from ..ops_engine import sbs_to_zarr_main
+
+        return int(sbs_to_zarr_main(list(argv[2:])))
+
+    if argv and argv[0] == "audit-annotations":
+        from ..annotation_audit import main as audit_main
+
+        return int(audit_main(list(argv[1:])))
+
     if argv and argv[0] == "crops":
         from ..crops import crops_main
 

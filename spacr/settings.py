@@ -5216,6 +5216,28 @@ def _reject_a_threshold_that_cannot_mean_what_it_says(settings):
 LEGACY_GROUP_LASSO_LAMBDA = 0.05
 
 
+def _inference_of_a_lone_analysis_mode(settings):
+    """Set ``inference`` for settings that name only ``analysis_mode='regression'``.
+
+    ``inference`` overwrites ``analysis_mode`` and its default is the
+    permutation test, so naming the regression alone ran the other test. Every
+    file spaCR writes holds both keys; only a hand-written file or call can
+    hold one.
+
+    :param settings: the settings as given, before defaults; edited in place.
+    :returns: True when ``inference`` was set.
+    """
+    if ('inference' in settings
+            or str(settings.get('analysis_mode') or '').strip().lower() != 'regression'):
+        return False
+    settings['inference'] = 'parametric'
+    LOG.warning(
+        "analysis_mode='regression' is set without inference, so this run fits the "
+        "regression (inference='parametric'). Versions before 1.6.0.2 ran the "
+        "permutation test in this case; set inference='nonparametric' for that.")
+    return True
+
+
 def get_perform_regression_default_settings(settings):
     """Populate default settings for gRNA/score regression analysis.
 
@@ -5235,6 +5257,7 @@ def get_perform_regression_default_settings(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _inference_of_a_lone_analysis_mode(settings)
     inference_was_supplied = 'inference' in settings
 
     settings.setdefault('src', '')
@@ -7280,7 +7303,7 @@ tooltips = {
     "delete_intermediate": "(bool) - Legacy force-cleanup switch. True overrides keep_intermediate and keep_original_images, removing stack/, masks/, the numeric per-channel folders, and the orig/ raw backup after merged/ is built. Cleanup is already the default; enable this setting only when cleanup must override those retention settings. Deletion is skipped unless every field of view reached merged/. Default False.",
     "save": '(bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module.',
     "reduction_method": "(str) - Dimensionality reduction run before clustering and plotting: 'umap' preserves more global structure and can be fitted on controls then applied to all data, 'tsne' emphasises local neighbourhoods and cannot reuse a fitted model. With 'tsne', min_dist is ignored and n_neighbors is used as perplexity. Anything else raises ValueError. Default 'umap'.",
-    "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test).",
+    "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test). Classify does not read it and uses test_split (0.1 unless changed) instead.",
     "merge_pathogens": "(bool) - Legacy option that merged two touching pathogen labels into one when their shared boundary exceeded 66% of the smaller object's perimeter, so a single PV split by Cellpose counted once. The current Cellpose-SAM path ignores it - use pathogen_perimeter_fraction instead. Default True.",
     "resize": "(bool or float) - Resize every image to target_height x target_width before running Cellpose, then scale the returned mask back to the original dimensions with nearest-neighbour interpolation so measurements remain in original pixels. Enable this setting to match oversized fields to the model's training scale or reduce GPU memory use. Requires target_height and target_width. Default False (True for plaque analysis).",
     "embedding_by_controls": "(bool) - Fit the reducer only on control wells - rows whose col_to_compare value equals pos or neg - and then project every object into that space. Use it when the axes should be defined by the control phenotypes so treatments are read relative to them; False fits on all objects. Default False.",
@@ -7312,7 +7335,7 @@ tooltips = {
     "t_max_displacement_px": '(float or None) - How far an object may move between consecutive timepoints and still count as the same object, in image pixels, for the distance-based backends. The z component is multiplied by anisotropy first, so a one-plane move on a stack with a 5x z step costs 5 px of the budget rather than 1. Too small breaks tracks at every fast frame; too large joins neighbours into one. Default None.',
     "t_max_displacement_um": "(float or None) - Maximum between-frame movement, equivalent to t_max_displacement_px but expressed in micrometres. Conversion requires voxel_size_z_um and voxel_size_xy_um; with both values defined, anisotropy is incorporated into the physical coordinates. Set either this value or t_max_displacement_px, not both, because they define the same displacement threshold in different units. Default None.",
     "t_project_for_tracking": "(bool) - Collapse each timepoint's z-stack to one plane before linking, so tracking uses the projection while segmentation uses the volume. Enable this setting when volumetric linking is too slow or anisotropy is uncertain. Objects at the same lateral position but different z positions then merge in the projection and cannot be distinguished downstream. This setting does not enable backends that do not support volumetric data. Default False.",
-    "save_original_images": "(bool) - The older switch for the original images. Off acts as keep_original_images off: with fov.ome.zarr each original is deleted only after its field is committed and verified there; with 'npy' or 'tiff' runs the raw images are deleted once they are in stack/, as before, which is not reversible. Use keep_original_images instead. Default True.",
+    "save_original_images": "(bool) - The older switch for the original images. Off acts as keep_original_images off: with fov.ome.zarr each original is deleted only after its field is committed and verified there; with 'npy' or 'tiff' runs the raw images are deleted at the end of the run, once every field is merged, which is not reversible. Use keep_original_images instead. Default True.",
     "keep_intermediate": "(bool) - Keep the run's working masks/ folders after every field is merged. Off by default: they are removed once each field is committed to fov.ome.zarr (or merged/ for 'npy' runs), which holds the channels and every mask. With fov.ome.zarr no stack/ or masks/ folder is written: the channels and the masks of every stage go straight into the field (the small run records to fov.ome.zarr/.spacr_mask_run); kept, those labels are reused by a rerun, otherwise a rerun segments again. Older projects' stack/ folders are still read, and kept or removed by this setting as before.",
     "mask_parallel": "(bool) - Segment the prepared cell, nucleus and pathogen batches on several GPUs at once, one model process per GPU. Each batch goes to exactly one GPU, finished batches are kept and a rerun with the same settings resumes the rest. Masks match the single-GPU run. Needs two or more CUDA or ROCm GPUs and the Cellpose backend; not for timelapse or t_stack runs. With adjust_cells, adjusted cells are written to masks/adjusted_cell_mask_stack and the raw cell masks are kept. Default False.",
     "mask_gpu_indices": "(str) - GPUs used when mask_parallel is on, as comma-separated numbers such as 0,1. Blank uses every GPU the process can see, which on a cluster means the GPUs allocated to the job; with fewer than two the run uses one device. Default blank.",

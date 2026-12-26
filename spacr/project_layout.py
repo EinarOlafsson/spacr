@@ -1552,6 +1552,18 @@ def _restamp_cuts(root: str, records) -> Dict[str, str]:
 #: The folder, under ``logs/``, of the records :func:`reorganize` writes.
 REORGANIZE_RECORDS = "reorganize"
 
+#: Whether :func:`reorganize` may move a project. Off in 1.6.0.2: a move can
+#: lose the labels of PNG crops, is not finished after a stop, and leaves the
+#: paths of an unconverted ``measurements.db`` as they were. The tests of the
+#: move turn it on.
+_MOVE_SWITCHED_ON = False
+
+#: What :func:`reorganize` says when it is asked to move a project.
+_MOVE_REFUSED = (
+    "moving a project to the new folder layout is switched off in this version, "
+    "because it can lose sight of labels; nothing was changed. Use the dry run "
+    "to see the plan. The project keeps working in its old layout")
+
 
 def _conflicts(root: str, plan: Mapping[str, str]) -> List[str]:
     """The destinations of ``plan`` that exist already or that two sources
@@ -1619,6 +1631,10 @@ def reorganize(project: Any, *, dry_run: bool = True,
     """Move a ``v1`` project to ``v2``, in place; with ``dry_run`` (the
     default) only return the plan.
 
+    Moving is switched off in this version, because it can lose sight of
+    labels: ``dry_run=False`` is refused and changes nothing. The project
+    keeps working in its old layout. The rest describes the move.
+
     Entries move with a rename on the same disk, never a copy: image
     stores into ``images/``, flat maps into the illumination store (moved,
     never rebuilt), working files into ``cache/`` and report folders into
@@ -1646,12 +1662,15 @@ def reorganize(project: Any, *, dry_run: bool = True,
         prefix the records name that resolves to the same folder; a path
         into the project that none of these maps is listed under
         ``unmapped`` by the dry run and refuses the move.
+    :raises RuntimeError: with ``dry_run`` False, in this version.
     :raises FileExistsError: when a destination file exists already;
         nothing is moved then.
     :raises ValueError: when a record names a path into the project that
         cannot be mapped; nothing is moved then.
     :raises OSError: when a moved file's MD5 changed.
     """
+    if not dry_run and not _MOVE_SWITCHED_ON:
+        raise RuntimeError(_MOVE_REFUSED)
     root = _norm(project)
     rows = move_plan(root, md5=(not dry_run) if md5 is None else bool(md5))
     moving = [r for r in rows if r["action"] == "move"]

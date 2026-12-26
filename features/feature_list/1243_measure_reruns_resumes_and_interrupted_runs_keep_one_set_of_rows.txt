@@ -60,3 +60,6 @@ Left open: streamed time-lapse crops carry the same crop_key and object_key at e
 timepoint; the key format needs a decision.
 
 2026-12-25: implemented on branch ws-1643-measure-review, not landed (release freeze).
+- Train 1679: cells joined because they share a pathogen kept one nucleus row per part under extra_nuclei
+  'drop_exclude' (and one nucleus per part under 'merge'); the rule is applied again after the join. n_nuclei
+  still counts the nuclei of all parts.

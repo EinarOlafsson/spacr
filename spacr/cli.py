@@ -227,10 +227,10 @@ _MODULE_LIST: Tuple[Module, ...] = (
                 "and the later phases' tables",
                 "<dst_root>/<well>/ops_report.json \u2014 counts, unreadable "
                 "files and timings per phase"),
-        note="ALPHA. Validated on one plate (screenA 20200202_6W-LaC024A, "
-             "372 PART 14-M). It does not place the phenotype acquisition, "
-             "and the base channels, read threshold and raster overlap are "
-             "that plate's.",
+        note="ALPHA. It places the phenotype acquisition on the sequencing "
+             "wells and links its cells to their barcodes. Run on the plates "
+             "of Funk et al. 2022 and on 110 PERISCOPE wells. Check the base "
+             "channels, read threshold and tile overlap for other plates.",
     ),
     Module(
         key="ops_large_sites",
@@ -1071,6 +1071,30 @@ def _parse_csv_value(value: Any) -> Any:
     return value
 
 
+#: How a settings table spells an empty value. pandas reads the same words as
+#: missing, which is how spaCR 1.6.0.1 read them.
+_CSV_MISSING_WORDS = frozenset({
+    "None", "NA", "N/A", "n/a", "#N/A", "<NA>", "NULL", "null"})
+
+
+def _missing_word_setting(key: str, text: str) -> Optional[str]:
+    """The value of setting ``key`` whose cell holds a word for "no value".
+
+    :param key: the setting name.
+    :param text: the stripped cell, one of :data:`_CSV_MISSING_WORDS`.
+    :returns: the choice of the setting spelled that way in any case, such
+        as ``'none'`` for ``class_balance``; otherwise None, "not set".
+    """
+    from .settings_spec import convert_settings_dict_for_gui
+
+    _kind, options, _default = convert_settings_dict_for_gui({key: "none"})[key]
+    for option in options or ():
+        choice = option[0] if isinstance(option, tuple) else option
+        if isinstance(choice, str) and choice.lower() == text.lower():
+            return choice
+    return None
+
+
 def _parse_csv_setting(key: str, value: Any) -> Any:
     """Turn one CSV cell back into the value of setting ``key``.
 
@@ -1078,12 +1102,17 @@ def _parse_csv_setting(key: str, value: Any) -> Any:
     value looks like a number, such as ``ome_zarr_ngff_version`` ``0.6`` or
     a control gene id ``239740``, would come back as a number. A setting
     declared as text only in :data:`spacr.settings.expected_types` keeps the
-    cell text, so a settings CSV reads back as it was written.
+    cell text, so a settings CSV reads back as it was written. A word for
+    "no value", such as ``None`` or ``NA``, is None unless it is one of the
+    choices of the setting (:func:`_missing_word_setting`), and so is ``nan``
+    in a text setting.
 
     :param key: the setting name.
     :param value: raw cell text.
     :returns: the parsed value.
     """
+    if isinstance(value, str) and value.strip() in _CSV_MISSING_WORDS:
+        return _missing_word_setting(key, value.strip())
     parsed = _parse_csv_value(value)
     if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
         return parsed
@@ -1092,7 +1121,7 @@ def _parse_csv_setting(key: str, value: Any) -> Any:
     declared = expected_types.get(key)
     types = declared if isinstance(declared, tuple) else (declared,)
     if str in types and not any(t in types for t in (int, float)):
-        return value
+        return None if parsed != parsed else value
     return parsed
 
 
@@ -1915,11 +1944,38 @@ def _record_overrides(resolved: Dict[str, Any], overrides: Sequence[str]) -> Non
     """
     from .settings import _add_explicit_keys, _reads_a_preset, surviving_setting_name
 
+    _inference_of_an_overridden_mode(resolved, overrides)
     if _reads_a_preset(resolved):
         named = {str(item).partition("=")[0].strip() for item in overrides}
         given = {name for key in named for name in (key, *surviving_setting_name(key))}
         _add_explicit_keys(resolved, [key for key in given
                                      if resolved.get(key) not in (None, "")])
+
+
+def _inference_of_an_overridden_mode(resolved: Dict[str, Any],
+                                     overrides: Sequence[str]) -> None:
+    """Let ``--set analysis_mode=...`` without ``inference`` choose the test.
+
+    ``inference`` overwrites ``analysis_mode``, so without this the override
+    was dropped without a message.
+
+    :param resolved: the settings after the overrides, edited in place.
+    :param overrides: the ``key=value`` strings.
+    """
+    named = {str(item).partition("=")[0].strip() for item in overrides}
+    if ("inference" not in resolved or "analysis_mode" not in named
+            or "inference" in named):
+        return
+    chosen = {"regression": "parametric", "guide_permutation": "nonparametric"}.get(
+        str(resolved.get("analysis_mode") or "").strip().lower())
+    from .settings import INFERENCE_MODES
+
+    before = str(resolved["inference"] or "").strip().lower()
+    if chosen is None or INFERENCE_MODES.get(before) == INFERENCE_MODES[chosen]:
+        return
+    resolved["inference"] = chosen
+    LOG.warning("--set analysis_mode=%s runs as inference=%r. Versions before 1.6.0.2 "
+                "ignored it and ran inference=%r.", resolved["analysis_mode"], chosen, before)
 
 
 def _in_its_own_era(settings: Dict[str, Any], known: Any,
@@ -1944,6 +2000,10 @@ def _in_its_own_era(settings: Dict[str, Any], known: Any,
     version = _settings_file_version(settings)
     _under_todays_names(settings, moved)
     _fold_older_defaults(settings, version, known=known)
+    if 'inference' in known:
+        from .settings import _inference_of_a_lone_analysis_mode
+
+        _inference_of_a_lone_analysis_mode(settings)
     from .settings_replay import _volume_replay_format, _watch_replay_format
 
     _watch_replay_format(settings, version)

@@ -1634,8 +1634,9 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
         labels file, or is None.
     :raises ValueError: for a bad setting, missing cell tables or no model to start from.
     """
-    from .ops_engine import (_ph_cell_parts, _ph_cells_definitions, _ph_cells_path,
-                             _ph_read_cell_parts, _replace_well_rows, _rows_for_wells)
+    from .ops_engine import (_ph_cell_parts, _ph_cells_definitions, _ph_read_cell_parts,
+                             _replace_well_rows, _rows_for_wells, _say)
+    from .ops_store import _stored_wells
     from .qt.i18n import tr
 
     options = _options(settings)
@@ -1650,16 +1651,23 @@ def run_cell_cycle_phase(db: str, plate: str, wells: Sequence[str],
                             "registered yet"))
     base = load_cell_cycle_checkpoint(options["base"]) if options["base"] else None
     wells = _plate_wells(db, plate, wells, destination)
-    frames = []
+    frames, read = [], []
     for well in wells:
-        path = _ph_cells_path(destination, well)
-        if os.path.isfile(path):
-            frame = _ph_read_cell_parts(_ph_cell_parts(destination, well),
-                                        _needed_columns(path, options, base))
+        parts = _ph_cell_parts(destination, well)
+        if parts:
+            frame = _ph_read_cell_parts(parts, _needed_columns(parts[0], options, base))
             frame["well"] = str(well)
             frames.append(frame)
+            read.append(str(well))
     if not frames:
         raise ValueError(tr("no phenotype cell table for wells {wells}", wells=list(wells)))
+    absent = [w for w in dict.fromkeys([*map(str, wells),
+                                        *_stored_wells(db, "ops_cell_cycle", plate)])
+              if w not in read]
+    if absent:
+        notes.append(tr("no phenotype cell table for wells {wells}", wells=absent))
+        _say(f"{plate} ph_cell_cycle: {notes[-1]}")
+    wells = read
     cells = pd.concat(frames, ignore_index=True)
     cells["plate"] = str(plate)
     from .measurement_schema import _require_one_feature_definition

@@ -5062,7 +5062,7 @@ def _static_ui_sources_of_file(
                      and node.name in {"_validate_normalized_source_channels",
                                        "_resume_normalized_archives",
                                        "_normalize_recorded_batch", "_dataset_crop_refs",
-                                       "generate_dataset_from_lists"}]
+                                       "generate_dataset_from_lists", "_write_split_dataset"}]
     if path == source_root / "data_manager.py":
         tree.body = [node for node in tree.body
                      if isinstance(node, ast.FunctionDef)

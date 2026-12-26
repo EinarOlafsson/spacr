@@ -313,6 +313,10 @@ def classify(settings: Mapping[str, Any]) -> Any:
                 resolved["annotation_column"] = column
         if "test_split" in resolved:
             resolved.setdefault("test_size", resolved["test_split"])
+            named = settings.get("test_size")
+            if named is not None and str(named) != str(resolved["test_size"]):
+                print(f"Classify holds out test_split={resolved['test_size']} of the labelled "
+                      f"objects; test_size={named} is not read here.")
         return generate_ml_scores(resolved)
 
     from .deep_spacr import deep_spacr

@@ -8,6 +8,8 @@ layout holds them, and no non-well entry of the v1 root changes it.
 import json
 import os
 
+import pytest
+
 from spacr import ops_engine
 from spacr import project_layout as pl
 
@@ -41,6 +43,7 @@ def test_well_globs_read_the_same_wells_in_the_same_order(tmp_path):
     assert [w for w, _ in first] == sorted(WELLS)
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_a_reorganized_run_reads_its_wells_in_the_old_order(tmp_path):
     v1 = _project(tmp_path / "old", pl.V1)
     (tmp_path / "old" / "fov.ome.zarr").mkdir()

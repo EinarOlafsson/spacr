@@ -64,6 +64,7 @@ def _sealed(folder):
         conn.close()
 
 
+@pytest.mark.usefixtures("project_moves_on")
 @pytest.mark.parametrize("sealed", [False, True])
 def test_reorganize_leaves_the_store_as_it_found_it(tmp_path, sealed):
     """Paths in the tables are rewritten in both; only a sealed store is sealed after it."""

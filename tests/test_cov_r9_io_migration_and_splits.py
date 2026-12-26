@@ -87,7 +87,7 @@ class TestTheLeakageSafeSplit:
         """
         import inspect
 
-        source = inspect.getsource(IO.generate_dataset_from_lists)
+        source = inspect.getsource(IO._write_split_dataset)
         empty = source.index("if not data:")
         next_class = source.index("train_data, test_data =", empty)
 

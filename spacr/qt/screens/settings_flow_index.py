@@ -38,6 +38,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     '_regression_folder',
     '_regression_frame',
     '_regression_stage',
+    '_trained_model',
     '_well_geometry',
     'abs',
     'acceptance',

@@ -185,6 +185,32 @@ def _overlay_candidates(merged_src):
     return [name for name in _listdir_visible(merged_src) if name.endswith('.npy')]
 
 
+def _plot_merged_arrays(merged_src, settings, plot_arrays):
+    """Draw random merged time-lapse frames, one channel per panel, from ``merged/`` or the project's image store.
+
+    :param merged_src: the merged fields (:func:`_merged_source`).
+    :param settings: the Mask settings.
+    :param plot_arrays: :func:`spacr.plot.plot_arrays`, which reads ``merged/``.
+    """
+    from .cancellation import checkpoint as cancellation_checkpoint
+    from .image_store import _is_merged_store, _read_field
+
+    look = dict(figuresize=settings['figuresize'], cmap=settings['cmap'],
+                normalize=settings['normalize'], q1=1, q2=99)
+    if not _is_merged_store(merged_src):
+        plot_arrays(src=merged_src, nr=settings['examples_to_plot'], **look)
+        return
+    from .plot import _plot_array_channels
+
+    names = _overlay_candidates(merged_src)
+    for name in random.sample(names, min(settings['examples_to_plot'], len(names))):
+        cancellation_checkpoint()
+        path = os.path.join(merged_src, name)
+        print(f'Image path: {path}')
+        frame = np.asarray(_read_field(path))
+        _plot_array_channels(frame.max(axis=0) if frame.ndim == 4 else frame, **look)
+
+
 def _fields_in_project_store(src, settings):
     """Keep a ``v2`` project's fields in ``images/fov.ome.zarr`` only.
 
@@ -1270,7 +1296,7 @@ def preprocess_generate_masks(settings):
 
                                 plot_ledger.finalize()
                             else:
-                                plot_arrays(src=_layout_merged_dir(src), figuresize=settings['figuresize'], cmap=settings['cmap'], nr=settings['examples_to_plot'], normalize=settings['normalize'], q1=1, q2=99)
+                                _plot_merged_arrays(_merged_source(src, merge_format), settings, plot_arrays)
 
                     _save_resolved_mask_settings(settings, source_folder)
 
@@ -1289,7 +1315,8 @@ def preprocess_generate_masks(settings):
 
                     from .utils import cleanup_pipeline_folders
                     keep_intermediate = settings.get('keep_intermediate', False) and not settings.get('delete_intermediate', False)
-                    keep_original = settings.get('keep_original_images', True) and not settings.get('delete_intermediate', False)
+                    from .io import _keep_originals
+                    keep_original = _keep_originals(settings)
                     cleanup_pipeline_folders(src,
                                              keep_intermediate=keep_intermediate,
                                              keep_original=keep_original)

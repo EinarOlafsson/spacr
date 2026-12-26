@@ -422,6 +422,52 @@ class PlateWriter:
         self._commit(key, well, field, names, image is not None, record)
         return key
 
+    def _write_image_beside_labels(self, well: str, field: Any, image: np.ndarray,
+                                   record: Mapping[str, Any]) -> str:
+        """Give a committed field its ``(C, Y, X)`` image; its stored labels are not touched.
+
+        The image is written to a temporary group beside the field, its
+        arrays are moved into the field, the field's metadata file is
+        replaced and the field enters the ledger last. A crash at any step
+        leaves every label image readable and the image uncommitted, so the
+        next run writes the image again. The store ends with the same files
+        as :meth:`write_field` with the same image and labels gives. A label
+        image the ledger lists but the field does not hold is dropped from
+        the ledger.
+
+        :param well: the well name.
+        :param field: the field number.
+        :param image: the field ``(C, Y, X)``.
+        :param record: the ledger values of the field, as for :meth:`write_field`.
+        :returns: the field's store key.
+        """
+        from .ome_zarr import write_ome_zarr
+
+        key = _field_key(well, field)
+        target = self.path / key
+        data = np.asarray(image)
+        fresh = target.parent / f".{target.name}.image.tmp"
+        if fresh.exists():
+            shutil.rmtree(fresh)
+        write_ome_zarr(fresh, data, axes=list("cyx"), spacing=self._spacing_for("cyx"),
+                       channel_names=_channel_labels(self.channel_names, record, data, "cyx"),
+                       ngff_version=self.ngff_version, name=key,
+                       shards=None if self.shards else False,
+                       compressor=FIELD_CODEC, compression_level=FIELD_CODEC_LEVEL)
+        target.mkdir(parents=True, exist_ok=True)
+        for old in sorted(target.iterdir()):
+            if old.is_dir() and old.name != "labels":
+                shutil.rmtree(old)
+        for new in sorted(fresh.iterdir()):
+            if new.is_dir():
+                os.replace(new, target / new.name)
+        os.replace(fresh / "zarr.json", target / "zarr.json")
+        shutil.rmtree(fresh)
+        names = [str(name) for name in (self._committed.get(key) or {}).get("labels") or ()
+                 if (target / "labels" / str(name) / "zarr.json").is_file()]
+        self._commit(key, well, field, names, True, record)
+        return key
+
     def _spacing_for(self, axes: str):
         """The writer's spacing for an image with these axes (item 0aj P3).
 
@@ -2501,7 +2547,8 @@ def _stack_writer(project: Any, plate: str, *, pixel_size_um: Any = None,
 
 def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
                        channels: Sequence[Any],
-                       labels: Optional[Mapping[str, np.ndarray]] = None) -> str:
+                       labels: Optional[Mapping[str, np.ndarray]] = None,
+                       keep_labels: bool = False) -> str:
     """Write one field stack ``(Y, X, C)`` into fov.ome.zarr and commit it (item 0aj P1c).
 
     The channels are stored as one ``(C, Y, X)`` image exactly as acquired
@@ -2515,6 +2562,10 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
     :param channels: the channel id of each plane.
     :param labels: label images to keep with the field, such as those an
         earlier phase wrote into it; the field is written whole.
+    :param keep_labels: the field is committed with labels: leave its label
+        images in place and add the image beside them
+        (:meth:`PlateWriter._write_image_beside_labels`), so a crash never
+        loses them.
     :returns: the field's store key.
     """
     stack = np.asarray(stack)
@@ -2522,11 +2573,14 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
         raise ValueError(f"{name}: a field stack is (Y, X, channels), not {stack.shape}")
     image = np.ascontiguousarray(np.moveaxis(stack, -1, 0))
     _plate, well, field = split_field_name(name)
-    return writer.write_field(well, field, image, labels or None, record={
+    record = {
         "name": os.path.basename(str(name)), "image_planes": STACK_PLANES,
         "stack_dtype": stack.dtype.str, "stack_shape": [int(v) for v in stack.shape],
         "image_dtype": image.dtype.str, "plane_sha256": _plane_hashes(image),
-        "source_channels": [str(c) for c in channels]})
+        "source_channels": [str(c) for c in channels]}
+    if keep_labels:
+        return writer._write_image_beside_labels(well, field, image, record)
+    return writer.write_field(well, field, image, labels or None, record=record)
 
 
 
@@ -3472,7 +3526,111 @@ def _write_stack_series(writer: PlateWriter, names: Sequence[str], frames: Seque
         record["frames"] = [os.path.basename(str(n)) for n in names]
     else:
         record["name"] = os.path.basename(str(names[0]))
-    return writer.write_field(well, field, image, None, record=record, axes=axes)
+    with _earlier_series_kept(writer, well, field, series):
+        return writer.write_field(well, field, image, None, record=record, axes=axes)
+
+
+def _field_frames(writer: PlateWriter, stem: str, without: Iterable[str]
+                  ) -> Iterator[Tuple[str, List[str], List[List[np.ndarray]], List[str]]]:
+    """The frames already stored for the field of ``stem``, as they were acquired.
+
+    A series is one array, so a new frame is added by writing every frame
+    again; with ``keep_original_images`` off the store holds the only copy
+    of the earlier ones.
+
+    :param writer: from :func:`_stack_writer`.
+    :param stem: any frame's field stem.
+    :param without: the frame stems the caller has read from raw images.
+    :returns: ``(frame stem, channel ids, planes, problems)`` per frame, with
+        one list of z planes per channel. ``problems`` names what does not
+        match the recorded checksums; then there are no planes.
+    """
+    _plate, well, field = split_field_name(stem + ".npy")
+    key = field_key(well, field)
+    skip = set(without)
+    for name, entry in sorted(_image_entries(writer.path).items()):
+        frame = os.path.splitext(name)[0]
+        if entry.get("key") != key or frame in skip:
+            continue
+        channels = [str(c) for c in entry.get("source_channels") or ()]
+        if entry.get("image_planes") != STACK_PLANES or not channels:
+            yield frame, [], [], [f"{name}: the store does not hold every acquired channel"]
+            continue
+        try:
+            image = read_frame_channels(writer.path / key, entry, z_projection=None)
+            problems = _field_checksum_problems(name, entry, _as_planes(image))
+        except Exception as exc:
+            problems = [f"{name}: {type(exc).__name__}: {exc}"]
+        if problems:
+            yield frame, [], [], problems
+            continue
+        yield frame, channels, [list(c) if c.ndim == 3 else [c] for c in image], []
+
+
+def _previous_series(target: Path) -> Path:
+    """Where a stored series waits while :func:`_write_stack_series` replaces it."""
+    return target.parent / f".{target.name}.previous"
+
+
+@contextlib.contextmanager
+def _earlier_series_kept(writer: PlateWriter, well: str, field: Any, series: bool) -> Iterator[None]:
+    """Keep the stored field until its longer series is committed, and put it back otherwise.
+
+    :param writer: the store's writer.
+    :param well: the well name.
+    :param field: the field number.
+    :param series: False for a single frame, which is written as before.
+    """
+    target = writer.path / field_key(well, field)
+    aside = _previous_series(target)
+    if not series or not target.is_dir():
+        yield
+        return
+    if aside.exists():
+        shutil.rmtree(aside)
+    os.replace(target, aside)
+    try:
+        yield
+    finally:
+        _settle_replaced_series(writer.path, aside)
+
+
+def _settle_replaced_series(store: Path, aside: Path) -> None:
+    """Remove a replaced series when its successor is committed, else put it back.
+
+    A longer series has another array shape than the one it replaces, so the
+    field is committed when its array has the shape its ledger entry records.
+
+    :param store: the project's ``fov.ome.zarr``.
+    :param aside: the replaced field, from :func:`_previous_series`.
+    """
+    target = aside.parent / aside.name[1:-len(".previous")]
+    key = target.relative_to(store).as_posix()
+    entry = next((e for e in _parse_ledger(str(store / _LEDGER)).values() if e["key"] == key), {})
+    planes = entry.get("stack_shape") or [0, 0, 0]
+    wanted = entry.get("image_shape") or [planes[2], planes[0], planes[1]]
+    try:
+        committed = list(_open_field_array(target / "0").shape) == [int(v) for v in wanted]
+    except Exception:
+        committed = False
+    if committed:
+        shutil.rmtree(aside)
+        return
+    if target.exists():
+        shutil.rmtree(target)
+    os.replace(aside, target)
+
+
+def _restore_replaced_series(project: Any) -> None:
+    """Put back each stored series whose replacement was cut short by a kill or a power loss.
+
+    :param project: the project folder.
+    """
+    store = _merged_store_path(project)
+    if not (store / _LEDGER).is_file():
+        return
+    for aside in sorted(store.glob("*/*/.*.previous")):
+        _settle_replaced_series(store, aside)
 
 
 def _write_merged_frame(writer: PlateWriter, name: str, stack: np.ndarray,

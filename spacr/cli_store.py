@@ -267,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
         "reorganize",
         help="print the plan that moves a project to the six-folder layout "
              "(images/, measurements/, settings/, logs/, reports/, cache/); "
-             "with --apply, move it in place")
+             "moving is switched off in this version")
     reorganize.add_argument("project", help="the project (run) folder")
     mode = reorganize.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true",
@@ -275,9 +275,8 @@ def build_parser() -> argparse.ArgumentParser:
                            "the destinations that exist already; move nothing "
                            "(the default)")
     mode.add_argument("--apply", action="store_true",
-                      help="move the project; refused, with nothing moved, when a "
-                           "destination exists already; the moves are recorded in "
-                           "logs/reorganize/<UTC time>.json")
+                      help="refused in this version, with nothing changed, because "
+                           "a move can lose sight of labels")
     reorganize.add_argument("--no-checksums", action="store_true",
                             help="list the plan without hashing the files")
     reorganize.add_argument("--json", action="store_true",
@@ -287,7 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _reorganize(args) -> int:
     """``spacr store reorganize``: show the plan that moves a project to the
-    ``v2`` layout (the default), or move it with ``--apply``
+    ``v2`` layout; ``--apply`` is refused in this version
     (:func:`spacr.project_layout.reorganize`)."""
     from .project_layout import format_plan, reorganize
 
@@ -297,7 +296,7 @@ def _reorganize(args) -> int:
             lines = format_plan(plan["plan"]).splitlines() + [""] + [
                 f"CONFLICT: {path} exists already" for path in plan["conflicts"]] + [
                 f"UNMAPPED: {path} in {record}" for record, path in plan["unmapped"]] + [
-                "dry run: nothing was moved; add --apply to move the project"]
+                "dry run: nothing was moved; moving is switched off in this version"]
             return _emit(args, {"ok": True, "dry_run": True, "plan": plan["plan"],
                                 "conflicts": plan["conflicts"],
                                 "unmapped": plan["unmapped"]}, lines)

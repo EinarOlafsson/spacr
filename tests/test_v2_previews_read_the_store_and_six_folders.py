@@ -131,6 +131,7 @@ def test_home_sees_merged_fields_kept_in_the_v2_store(tmp_path):
     assert not _easy_merged_evidence(tmp_path / "empty")
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_host_pathogen_preview_reads_a_reorganized_project_store(tmp_path):
     from spacr import project_layout as pl
     from spacr import schema
@@ -198,6 +199,7 @@ def test_v2_measure_lock_excludes_a_second_run_and_takes_a_legacy_root_lock(tmp_
     assert not pl.Layout.of(v1).is_v2
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_reorganize_moves_merged_tiff_and_the_measure_lock_of_a_v1_project(tmp_path):
     from spacr import project_layout as pl
 

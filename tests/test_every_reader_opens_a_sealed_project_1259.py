@@ -70,6 +70,7 @@ def _expected(kind):
     return readers.NOT_FROM_SEALING["ops" if kind.startswith("ops") else "classic"]
 
 
+@pytest.mark.usefixtures("project_moves_on")
 @pytest.mark.parametrize("project", KINDS, indirect=True)
 def test_every_reader_opens_the_project_without_and_with_labels(project, tmp_path, request):
     """Both passes give exactly the failures an unsealed project has."""

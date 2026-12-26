@@ -176,6 +176,7 @@ def _file_md5s(folder):
     return found
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_a_reorganized_v1_run_equals_a_native_v2_run(tmp_path, models):
     """A v1 run moved by ``spacr store reorganize`` holds what a v2 run writes:
     the same files outside measurements/ and cache/, byte for byte, the same

@@ -1681,14 +1681,8 @@ def case_a_verbose_run_shows_the_panels_it_built(capsys):
     return _seen
 
 
-def case_a_control_that_is_neither_a_name_nor_a_list_leaves_no_similarity():
-    """Only a string and a list name a control; anything else is not read.
-
-    The similarity block is wrapped, so an unsupported control type costs the
-    twelve similarity columns and says so rather than stopping the run -- and
-    a caller that believes a tuple works would read their absence as "no
-    similarity was measurable".
-    """
+def case_a_control_tuple_names_its_groups_like_a_list():
+    """A tuple of controls gives the similarity columns too; it used to cost them without stopping the run."""
     _seen = []
     frame = pd.DataFrame({
         'columnID': ['c1', 'c1', 'c2', 'c2'],
@@ -1740,7 +1734,7 @@ from tests.observed_case import keep, observe  # noqa: E402
     pytest.param(case_a_group_lasso_that_ran_out_of_sweeps_says_the_answer_is_provisional, ['did not reach its tolerance', True, True, True], id="a_group_lasso_that_ran_out_of_sweeps_says_the_answer_is_provisional"),
     pytest.param(case_a_plate_panel_with_nowhere_to_save_is_still_shown, [True, True, True, True], id="a_plate_panel_with_nowhere_to_save_is_still_shown"),
     pytest.param(case_a_stage_whose_announcement_cannot_be_printed_still_records_it, [True, 'Regression: fitting the model'], id="a_stage_whose_announcement_cannot_be_printed_still_records_it"),
-    pytest.param(case_a_control_that_is_neither_a_name_nor_a_list_leaves_no_similarity, ['similarity_to_pos_euclidean', ("absent", 'similarity_to_pos_euclidean')], id="a_control_that_is_neither_a_name_nor_a_list_leaves_no_similarity"),
+    pytest.param(case_a_control_tuple_names_its_groups_like_a_list, ['similarity_to_pos_euclidean', ("present", 'similarity_to_pos_euclidean')], id="a_control_tuple_names_its_groups_like_a_list"),
     pytest.param(case_a_glob_that_matched_no_count_file_is_refused_by_name, ['ValueError', 1], id="a_glob_that_matched_no_count_file_is_refused_by_name"),
     pytest.param(case_a_fit_that_reports_no_likelihood_says_so_rather_than_guessing, ["McFadden's R²: not available for this fit", '0.5'], id="a_fit_that_reports_no_likelihood_says_so_rather_than_guessing"),
     pytest.param(case_a_permutation_asked_for_zero_wells_is_refused_by_name, ['ValueError'], id="a_permutation_asked_for_zero_wells_is_refused_by_name"),

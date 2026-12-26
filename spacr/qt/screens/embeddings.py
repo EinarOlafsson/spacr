@@ -1324,11 +1324,11 @@ class EmbeddingsScreen(QWidget):
             path, _filter = QFileDialog.getOpenFileName(
                 self, tr("Choose a per-cell table with well labels"), "",
                 tr("Tables or measurements.db (*.csv *.tsv *.parquet "
-                   "*.feather *.xlsx *.db)"))
+                   "*.feather *.xlsx *.db)").replace("*.db", "spacr.duckdb *.db"))
         if not path:
             return ""
         path = str(path)
-        if path.lower().endswith(".db"):
+        if path.lower().endswith((".db", "spacr.duckdb")):
             from ...embeddings import _mil_frame_from_db
 
             if not labels:

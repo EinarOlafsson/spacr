@@ -13,7 +13,7 @@ tifffile = pytest.importorskip("tifffile")
 matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg", force=True)
 
-from tests.conftest import merged_field_arrays  # noqa: E402
+from tests.conftest import MISSING_CHANNEL_AXIS, check_cellpose_eval_call, merged_field_arrays  # noqa: E402
 
 FIELDS = [f"plate1_A01_{field}_1.npy" for field in (1, 2, 3)]
 
@@ -63,7 +63,16 @@ def segmented(monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
 
-        def eval(self, x, diameter=None, **kwargs):
+        def eval(self, x, batch_size=8, resample=True, channels=None,
+                 channel_axis=MISSING_CHANNEL_AXIS, z_axis=None, normalize=True,
+                 rescale=None, diameter=None, flow_threshold=0.4,
+                 cellprob_threshold=0.0, do_3D=False, anisotropy=None,
+                 flow3D_smooth=0, stitch_threshold=0.0, min_size=15,
+                 max_size_fraction=0.4, niter=None, augment=False,
+                 tile_overlap=0.1, bsize=None, compute_masks=True,
+                 progress=None):
+            check_cellpose_eval_call(x, channel_axis, z_axis=z_axis,
+                                     do_3D=do_3D, stitch_threshold=stitch_threshold)
             side = int(diameter or 10)
             calls.extend([side] * len(x))
             masks = []
