@@ -254,3 +254,42 @@ def test_the_compartment_names_the_parasite_table(module, tmp_path, caplog):
     # Two names are kept: the run stops, as it did, unless the table has the columns.
     assert resolved({"parasite_table": "toxo", "compartment": "pathogen"}) == ("toxo", "pathogen")
     assert _form({"parasite_table": "vacuole", "compartment": "vacuole"})["parasite_table"] is None
+
+
+def test_replication_has_one_largest_area(tmp_path, caplog, monkeypatch):
+    from spacr import submodules
+
+    old, new, proxy = "max_area", "max_parasite_area", {"replication_method": "size_proxy"}
+
+    def resolved(values):
+        out = S.set_analyze_replication_defaults(_resolve(tmp_path, "replication", values))
+        assert old not in out
+        return out[new]
+
+    direct = {"replication_method": "direct_count"}
+    assert resolved({}) is None
+    assert resolved({**proxy, old: 5000}) == 5000
+    assert resolved({**proxy, old: 10 ** 9}) is None
+    assert resolved({**proxy, old: 5000, new: 5000}) == 5000
+    with caplog.at_level(logging.INFO, logger=S.LOG.name):
+        assert resolved({**proxy, old: 5000, new: 70}) == 5000
+        assert resolved({**direct, old: 5000, new: 70}) == 70
+    assert "max_area=5000 is applied as max_parasite_area=5000.0" in caplog.text
+    assert "max_area=5000 is dropped" in caplog.text
+    assert resolved({**direct, old: 5000}) is None
+    assert resolved({**proxy, new: 70}) == resolved({**direct, new: 70}) == 70
+    assert _form({**proxy, old: "5000"}) == {**proxy, new: 5000.0}
+    # Endodyogeny keeps its own setting.
+    assert _resolve(tmp_path, "endodyogeny", {old: 5000})[old] == 5000
+
+    ran = []
+
+    def stop(settings):
+        ran.append(settings)
+        raise RuntimeError("read enough")
+
+    monkeypatch.setattr(submodules, "analyze_endodyogeny", stop)
+    for given, limit in (({}, 10 ** 9), ({old: 5000}, 5000), ({new: 70}, 70)):
+        with pytest.raises(RuntimeError, match="read enough"):
+            submodules.analyze_replication({"src": str(tmp_path), **proxy, **given})
+        assert ran[-1][old] == limit

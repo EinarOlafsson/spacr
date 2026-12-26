@@ -4664,6 +4664,33 @@ def _fold_parasite_table(settings, quiet=False):
                      "decides it now.", named)
 
 
+#: ``max_area`` at or above this was the off value of the replication size proxy.
+_NO_AREA_LIMIT = 1000000000
+
+
+def _fold_replication_area(settings, quiet=False):
+    """Replication's two area limits become ``max_parasite_area``.
+
+    ``max_area`` was read by the size proxy only and ``max_parasite_area`` by
+    the direct count only, so the one the method of the file read is kept.
+    The endodyogeny module keeps its own ``max_area``.
+    """
+    if 'max_area' not in settings or 'replication_method' not in settings:
+        return
+    given = settings.pop('max_area')
+    if str(settings['replication_method']).strip().lower() != 'size_proxy':
+        if not quiet and given not in (None, '') and float(given) < _NO_AREA_LIMIT:
+            LOG.info("max_area=%r is dropped: the direct count reads max_parasite_area=%r.",
+                     given, settings.get('max_parasite_area'))
+        return
+    held = settings.get('max_parasite_area')
+    settings['max_parasite_area'] = (
+        None if given in (None, '') or float(given) >= _NO_AREA_LIMIT else float(given))
+    if not quiet and (held is not None or settings['max_parasite_area'] is not None):
+        LOG.info("max_area=%r is applied as max_parasite_area=%r for the size proxy, which did "
+                 "not read max_parasite_area=%r.", given, settings['max_parasite_area'], held)
+
+
 def _merged_setting_names():
     """``old name -> (the settings it is mapped to, whether it decides them
     alone)``, for ``--set``: a default of the module does not stand beside an
@@ -4692,6 +4719,7 @@ def _fold_merged_settings(settings, quiet=False):
     _fold_intercept_value(settings, quiet)
     _fold_calibrated_threshold(settings, quiet)
     _fold_parasite_table(settings, quiet)
+    _fold_replication_area(settings, quiet)
     return settings
 
 
@@ -8218,7 +8246,7 @@ tooltips = {
     'inflation_warn': '(float) - Additional invasion efficiency, in proportion units, that increasing the threshold by threshold_sensitivity may add to a well before the well is flagged. Only the upward change is monitored because decreasing the threshold can only reclassify invaded parasites as attached and cannot create a positive invasion result. A value of 0.05 flags a well whose efficiency would increase by more than five percentage points. Default 0.05.',
     'intensity_statistic': "(str) - Per-object statistic of the pre-permeabilisation channel used for thresholding. Because the stain is localized to the parasite surface, the object mean divides rim signal by the full area and can classify a larger parasite as dimmer than a smaller parasite with equivalent surface staining. A percentile of rim-pixel intensity reduces this size-dependent bias. Default 'mean'. Invasion starts at 'auto': it chooses periphery_95 when present, otherwise percentile_95, and uses mean only as a warned last resort.",
     'level': "(str) - Result level. For regression, 'both' writes results_grna.csv and results_gene.csv and corrects each family separately; 'grna' reports guide effects, and 'gene' pools guides by gene. Nonparametric inference also honours this choice. Mixed models disable it because they estimate gene effects with guides nested inside genes. For proportion plots, the same key selects 'object', 'well', or 'plate' aggregation. Default 'both' for regression and 'object' for proportions.",
-    'max_parasite_area': '(float or None) - Largest object area in pixels kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. None keeps everything. Default None.',
+    'max_parasite_area': '(float or None) - Largest object area kept as a parasite. Anything bigger is several parasites merged by the mask, whose rim statistic mixes them and whose single classification then stands for all of them. In pixels; the size proxy of Replication compares it after um_per_px scaling, so there it is in square micrometres when a scale is set. None keeps everything. Default None.',
     'min_control_objects': "(int) - Minimum number of objects required from a plate's control wells before their quantile is used as a threshold. Below this value, the plate uses the automatic per-field method and records the fallback rather than estimating a 99th percentile from an insufficient sample. Default 10.",
     'min_objects_for_bimodality': '(int) - Objects required before the bimodality coefficient is computed at all; below it the coefficient is left NaN and the field or well is flagged. The statistic exceeds its cutoff on genuinely unimodal data about 45% of the time at ten objects and 15% at twenty, so computing it there would silence the check exactly where the classification is least trustworthy. Default 30, where that false-pass rate is 5%.',
     'min_objects_for_threshold': "(int) - Minimum number of objects required to derive a field-specific threshold. Below this count, the field uses its well threshold and then its plate threshold; automatic_source records the level used. Increasing the value improves statistical stability but reduces adaptation to local illumination variation. Default 10.",
@@ -9984,10 +10012,10 @@ def set_analyze_replication_defaults(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
-    _fold_merged_settings(settings)
     settings.setdefault('replication_method', 'direct_count')
+    _fold_merged_settings(settings)
     for key, value in set_analyze_endodyogeny_defaults({}).items():
-        if key in ('tables', 'min_area_bin', 'max_area', 'max_bins', 'um_per_px',
+        if key in ('tables', 'min_area_bin', 'max_bins', 'um_per_px',
                    'pathogen_limit', 'nuclei_limit', 'group_by_class', 'class_column'):
             settings.setdefault(key, value)
     settings.setdefault('src', 'path')

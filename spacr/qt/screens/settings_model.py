@@ -1992,7 +1992,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     "replication": (
         ('Replication Method', ('replication_method',)),
         ("Assay Inputs", ("src", "compartment")),
-        ('Size Proxy (Legacy)', ('tables', 'min_area_bin', 'max_area', 'max_bins',
+        ('Size Proxy (Legacy)', ('tables', 'min_area_bin', 'max_bins',
                                  'um_per_px', 'pathogen_limit', 'nuclei_limit',
                                  'group_by_class', 'class_column')),
         ("Vacuole Assignment", (

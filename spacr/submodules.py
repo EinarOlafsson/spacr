@@ -5618,6 +5618,8 @@ def analyze_replication(settings):
                            if k in ('well_qc', 'well_qc_mad', 'well_qc_measures', 'object_qc',
                                     'object_qc_mad', 'object_qc_measures', 'outlier_points_method')}
         settings = dict(_proxy_defaults, **settings)
+        limit = settings.get('max_parasite_area')
+        settings['max_area'] = _settings_module._NO_AREA_LIMIT if limit in (None, '') else limit
         output = analyze_endodyogeny(dict(settings))
         output['replication_method'] = method
         _src = settings['src'][0] if isinstance(settings['src'], list) else settings['src']
