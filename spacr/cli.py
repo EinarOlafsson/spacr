@@ -1606,7 +1606,7 @@ def _under_merged_names(settings: Mapping[str, Any],
     old = [key for key in named if key in merged and key not in settings]
     if not old:
         return list(overrides)
-    unset = {name for key in old for name in merged[key]} - set(named)
+    unset = {name for key in old if merged[key][1] for name in merged[key][0]} - set(named)
     after = {key: value for key, value in settings.items() if key not in unset}
     after.update((key, coerce_value(key, text, None, {})) for key, text in named.items())
     try:
@@ -1614,7 +1614,7 @@ def _under_merged_names(settings: Mapping[str, Any],
     except ValueError as exc:
         raise SettingsError(str(exc)) from exc
     kept = [item for item in overrides if _split_override(item)[0] not in old]
-    for name in sorted({name for key in old for name in merged[key]}):
+    for name in sorted({name for key in old for name in merged[key][0]}):
         if name in after:
             LOG.info("--set %s is applied as %s=%r, the name of this setting now.",
                      ", ".join(old), name, after[name])

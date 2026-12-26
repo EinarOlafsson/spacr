@@ -139,3 +139,47 @@ def test_integrated_gradients_uses_the_steps_and_baseline_it_is_given():
             ("occlusion", {"occlusion_window": 8, "occlusion_stride": 4}, {"occlusion_window": 2, "occlusion_stride": 1})):
         assert torch.equal(maps(method), maps(method, **defaults)), "the defaults give the map of older runs"
         assert not torch.equal(maps(method), maps(method, **{**defaults, **other}))
+
+
+def test_a_pinned_intercept_is_the_number_itself(tmp_path, caplog):
+    _gone("intercept_value")
+    from spacr.ml import _intercept_arguments
+
+    def resolved(values, overrides=()):
+        return _resolve(tmp_path, "regression", values, overrides)["intercept"]
+
+    assert resolved({"intercept": "value", "intercept_value": 2.5}) == 2.5
+    assert resolved({"intercept": "value"}) == 0.0
+    assert resolved({"intercept_value": 2.5}) == "fitted"
+    with caplog.at_level(logging.INFO, logger=S.LOG.name):
+        assert resolved({"intercept": "zero", "intercept_value": 2.5}) == "zero"
+    assert "intercept_value=2.5 is dropped" in caplog.text
+    assert resolved({"intercept": -0.5}) == -0.5
+    assert resolved({"intercept": "control"}) == "control"
+    assert resolved({}, ["intercept=1.5"]) == 1.5
+    assert resolved({"intercept": "value"}, ["intercept_value=3"]) == 3.0
+    assert _form({"intercept": "value", "intercept_value": "2.5"}) == {"intercept": 2.5}
+
+    assert _intercept_arguments(2.5) == _intercept_arguments("2.5") == {
+        "intercept": "value", "intercept_value": 2.5}
+    assert _intercept_arguments(0) == {"intercept": "value", "intercept_value": 0.0}
+    assert _intercept_arguments(None) == {"intercept": "fitted", "intercept_value": 0.0}
+    assert _intercept_arguments("zero") == {"intercept": "zero", "intercept_value": 0.0}
+
+
+def test_the_form_takes_a_word_or_a_value_in_one_control(qtbot):
+    from spacr.qt.screens.settings_model import SettingsWidgets
+
+    build = SettingsWidgets._build_plain
+    read = lambda widget: SettingsWidgets._read_widget(None, widget)
+    items = [("fitted", "fitted"), ("none", "none")]
+    plan = {"control": "combo", "items": items, "value": "fitted", "editable": True}
+    widget = build(plan)
+    qtbot.addWidget(widget)
+    assert read(widget) == "fitted"
+    for text, value in (("0.5", 0.5), ("none", "none"), ("mad:3", "mad:3"), ("", None), ("fitted", "fitted")):
+        widget.setEditText(text)
+        assert read(widget) == value
+    held = build(dict(plan, value=2.5))
+    qtbot.addWidget(held)
+    assert read(held) == 2.5

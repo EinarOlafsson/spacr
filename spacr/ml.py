@@ -1135,6 +1135,20 @@ def _level_term(level):
 INTERCEPT_MODES = ("fitted", "zero", "control", "value")
 
 
+def _intercept_arguments(value):
+    """The ``intercept`` setting as the two arguments of :func:`regression`.
+
+    :param value: 'fitted', 'zero', 'control', or the number the intercept is
+        pinned at.
+    :returns: ``{'intercept': mode, 'intercept_value': number}``.
+    """
+    text = str('fitted' if value in (None, '') else value).strip()
+    try:
+        return {'intercept': 'value', 'intercept_value': float(text)}
+    except ValueError:
+        return {'intercept': text, 'intercept_value': 0.0}
+
+
 def centre_on_controls(df, dependent_variable, nc):
     """Subtract the negative controls' median response. Returns (df, offset).
 
@@ -8563,8 +8577,7 @@ def _perform_regression(settings):
         rra_permutations=settings.get('rra_permutations', 10000),
         qc=bool(settings.get('regression_qc', True)),
         legacy_volcano=bool(settings.get('legacy_volcano', False)),
-        intercept=str(settings.get('intercept') or 'fitted'),
-        intercept_value=float(settings.get('intercept_value') or 0.0),
+        **_intercept_arguments(settings.get('intercept')),
     )
     regression_type = next(iter(fits.values()))[2]
     fit_designs = {one: dict(one_coef.attrs.get('fit_design', {}))

@@ -1733,7 +1733,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Model & Inference", (
             "inference", "analysis_mode", "regression_type",
             "regression_backend", "level", "model_data_layout",
-            "intercept", "intercept_value",
+            "intercept",
             "model_plate_position", "random_row_column_effects",
             "multiple_testing_method", "fdr_alpha", "p_threshold_alpha",
             "p_threshold_kind", "threshold_method",
@@ -5358,6 +5358,12 @@ _UNIT_INTERVAL_PHRASES = (
 #: from the GUI at all.
 AUTO_OR_NUMBER_SETTINGS = ("alpha",)
 
+#: Settings that take one of a few words or a value typed by hand, in one
+#: control: the drop-down lists the words and its text can be edited.
+WORD_OR_VALUE_SETTINGS = frozenset({
+    "intercept", "outlier_points_method",
+})
+
 POSITIVE_INTEGER_SETTINGS = frozenset({"guide_permutations"})
 
 #: What the minimum of such a spin box means, and what it shows.
@@ -5389,6 +5395,15 @@ def _set_auto_or_number(box, value) -> None:
 def _read_auto_or_number(box):
     """"auto" when the box is at its minimum, otherwise the float."""
     return AUTO_TEXT if box.value() <= box.minimum() else float(box.value())
+
+
+def _typed_word_or_value(text: str) -> Any:
+    """The value of text typed into a :data:`WORD_OR_VALUE_SETTINGS` control."""
+    text = str(text or "").strip()
+    try:
+        return float(text)
+    except ValueError:
+        return None if text.lower() in ("", "none") else text
 
 
 def _permits_float(key: str) -> bool:
@@ -12596,6 +12611,10 @@ class SettingsWidgets:
             w.setMinimumContentsLength(12)
             for shown, stored in plan["items"]:
                 w.addItem(shown, userData=stored)
+            if plan.get("editable"):
+                w.setEditable(True)
+                w.setInsertPolicy(QComboBox.NoInsert)
+                w.setProperty("wordOrValue", True)
             for i in range(w.count()):
                 if w.itemData(i) == value or w.itemText(i) == str(value):
                     w.setCurrentIndex(i)
@@ -12814,7 +12833,8 @@ class SettingsWidgets:
             if key == "image_source":
                 default = _image_source_the_panel_offers(default)
             return "plain", {"control": "combo", "items": items,
-                             "value": default}
+                             "value": default,
+                             "editable": key in WORD_OR_VALUE_SETTINGS}
         if kind == "entry":
             if key == NUMBER_OF_ORGANELLES:
                 return "plain", {"control": "text", "value": actual_default}
@@ -14831,6 +14851,10 @@ class SettingsWidgets:
             idx = w.currentIndex()
             if idx >= 0 and w.itemText(idx) == w.currentText():
                 return w.itemData(idx)
+            if w.property("wordOrValue"):
+                listed = w.findText(w.currentText().strip())
+                return (w.itemData(listed) if listed >= 0
+                        else _typed_word_or_value(w.currentText()))
             return w.currentText()
         if isinstance(
             w,

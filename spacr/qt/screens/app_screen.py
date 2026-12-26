@@ -14329,6 +14329,8 @@ class AppScreen(QWidget):
                 index = widget.findText(str(val))
             if index >= 0:
                 widget.setCurrentIndex(index)
+            elif widget.property("wordOrValue") and val is not None:
+                widget.setEditText(str(val))
         elif hasattr(widget, "set_value"):
             widget.set_value(val)
         elif isinstance(widget, QLineEdit):

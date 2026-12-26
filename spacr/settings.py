@@ -2556,6 +2556,12 @@ SEMANTIC_FOLD_MEANINGS.update({
     for switch, (name, off, _on) in MERGED_SWITCHES.items()
 })
 
+SEMANTIC_FOLD_MEANINGS.update({
+    "intercept_value": (
+        "with intercept 'value' it is the number intercept takes now, and with "
+        "any other intercept it was not read"),
+})
+
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
 #: :data:`SEMANTIC_FOLD_MEANINGS` says what each one does instead.
 #:
@@ -4583,9 +4589,36 @@ def _fold_merged_switches(settings, quiet=False):
                      settings[name], unused)
 
 
+def _fold_intercept_value(settings, quiet=False):
+    """``intercept='value'`` with its number becomes ``intercept=<number>``.
+
+    ``intercept_value`` was read for ``intercept='value'`` only, so beside any
+    other intercept it is dropped.
+    """
+    held = settings.get('intercept')
+    if isinstance(held, str) and held.strip().lower() == 'value':
+        pinned = True
+    elif 'intercept_value' not in settings:
+        return
+    else:
+        pinned = isinstance(held, (int, float)) and not isinstance(held, bool)
+    number = float(settings.pop('intercept_value', None) or 0.0)
+    if pinned:
+        settings['intercept'] = number
+        if not quiet:
+            LOG.info("intercept='value' with intercept_value=%g is applied as intercept=%g.",
+                     number, number)
+    elif number and not quiet:
+        LOG.info("intercept_value=%g is dropped: it is read only for intercept='value', and "
+                 "intercept is %r.", number, settings.get('intercept', 'fitted'))
+
+
 def _merged_setting_names():
-    """``old name -> the settings it is mapped to``, for ``--set``."""
-    return {switch: (name,) for switch, (name, _off, _on) in MERGED_SWITCHES.items()}
+    """``old name -> (the settings it is mapped to, whether it decides them
+    alone)``, for ``--set``: a default of the module does not stand beside an
+    old name that decides alone."""
+    return {**{switch: ((name,), True) for switch, (name, _off, _on) in MERGED_SWITCHES.items()},
+            'intercept_value': (('intercept',), False)}
 
 
 def _fold_merged_settings(settings, quiet=False):
@@ -4604,6 +4637,7 @@ def _fold_merged_settings(settings, quiet=False):
     if not isinstance(settings, dict):
         return settings
     _fold_merged_switches(settings, quiet)
+    _fold_intercept_value(settings, quiet)
     return settings
 
 
@@ -5296,6 +5330,7 @@ def get_perform_regression_default_settings(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     inference_was_supplied = 'inference' in settings
 
     settings.setdefault('src', '')
@@ -5371,7 +5406,6 @@ def get_perform_regression_default_settings(settings):
     settings.setdefault('min_cells_per_well', 100)
     settings.setdefault('regression_type', 'mixed')
     settings.setdefault('intercept', 'fitted')
-    settings.setdefault('intercept_value', 0.0)
     settings['regression_backend'] = _resolve_regression_backend(
         settings.get('regression_backend'))
     settings.setdefault('level', 'both')
@@ -6373,8 +6407,7 @@ expected_types = {
     "lasso_selection_threshold": float,
     "regression_qc": bool,
     "transform": (str, type(None)),
-    "intercept": str,
-    "intercept_value": float,
+    "intercept": (int, float, str),
     "agg_type": str,
     "min_cells_per_well": int,
     "target_height": (int, type(None)),
@@ -7849,8 +7882,7 @@ tooltips = {
     "treatments": "(list or None) - Names of the drug or treatment conditions in the experiment, e.g. ['dmso','lovastatin']. Each name is written into the treatment column and folded into the combined condition label used for grouping and plotting; positionally paired with treatment_plate_metadata (or treatment_loc), which lists the wells for each. Default ['cm','lovastatin']. Invasion and Replication start at None, so they add no treatment condition until names and matching well groups are supplied.",
     "top_features": "(int) - Feature cap in the ML screen analysis: how many rows the feature-importance and permutation-importance bar plots show, and how many top-ranked features the SHAP refit and its summary plot use. It is also the k of the SelectKBest pruning applied before the model is fitted, but only when prune_features is True - with prune_features at its default False the classifier trains on every feature and this is reporting/SHAP scope only. Raise for a fuller picture, lower for readable plots. Default 30.",
     "train": "(bool) - Run the training stage. Disable this setting to apply an existing model_path to a dataset without retraining, as when scoring a new plate with a previously trained model. Default True.",
-    "intercept": "(str) - Definition of the fitted intercept. 'fitted' estimates it from the data as the predicted response when every predictor is at its reference level; in a one-hot gene design, this reference is the gene omitted by patsy and may not have a useful biological interpretation. 'control' subtracts the negative controls' mean response before fitting and suppresses the intercept term, so every coefficient is a difference from the controls. 'zero' fits through the origin. 'value' fixes the intercept at intercept_value. Default 'fitted'.",
-    "intercept_value": "(float) - The number the intercept is pinned to when intercept is 'value'. The response is shifted by it and the term suppressed, so the fit is exactly y = intercept_value + terms. Read for no other intercept setting, and the panel greys it out for them. Default 0.0.",
+    "intercept": "(str or float) - Definition of the fitted intercept. 'fitted' estimates it from the data as the predicted response when every predictor is at its reference level; in a one-hot gene design, this reference is the gene omitted by patsy and may not have a useful biological interpretation. 'control' subtracts the negative controls' mean response before fitting and suppresses the intercept term, so every coefficient is a difference from the controls. 'zero' fits through the origin. A number fixes the intercept at that value: the response is shifted by it and the term suppressed. Default 'fitted'.",
     "transform": "(str or None) - Optional transform applied to the aggregated per-well response before fitting: 'log' (log1p), 'sqrt', 'square', 'beta' (logit for a proportional response, with endpoints moved away from 0 and 1 and reported in the summary), or None. Use a transform when the response is skewed and fails the normality check. The fit then reports coefficients for '<transform>_<dependent_variable>'. Default None. Regression starts at 'log', so its first fit applies log1p unless this is changed.",
     "val_split": "(float) - Fraction of src/train randomly held out as a validation set in each run (0.1 = 10 percent). The validation score controls checkpoint selection, early stopping and live training curves; at 0 there is no validation loader, so checkpointing uses training accuracy and may favour memorisation. Increase it on small datasets for a less variable estimate. When a grouping level is set, complete groups are held out, so the realised fraction is quantised and may differ substantially from the requested value; both values are reported. Default 0.1.",
     "verbose": "(bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled.",
@@ -8490,7 +8522,7 @@ categories = {
     ],
     "Regression: Model": [
         "inference", "analysis_mode", "regression_type", "regression_backend",
-        "intercept", "intercept_value",
+        "intercept",
         "model_plate_position", "random_row_column_effects", "cov_type",
     ],
     "Regression: Model Tuning": [
@@ -9015,7 +9047,7 @@ def get_setting_dependencies():
                 == 'guide_permutation')
 
     for key in ('regression_type', 'regression_backend', 'cov_type',
-                'intercept', 'intercept_value',
+                'intercept',
                 'model_plate_position', 'random_row_column_effects'):
         setting_dependencies[key] = _combined(
             setting_dependencies.get(key),
@@ -9050,19 +9082,6 @@ def get_setting_dependencies():
             "that job -- applying both would fit logit(log(y)). To fit the "
             "transformed response instead, use regression_type='ols'. The "
             "value is kept and saved."),
-    )
-
-    setting_dependencies['intercept_value'] = _combined(
-        setting_dependencies.get('intercept_value'),
-        ('intercept',),
-        lambda settings, _context: str(
-            settings.get('intercept') or 'fitted').strip().lower() == 'value',
-        lambda settings, _context: (
-            f"intercept={str(settings.get('intercept') or 'fitted')!r} does "
-            "not read a pinned number: 'fitted' estimates the intercept, "
-            "'zero' fits through the origin and 'control' pins it at the "
-            "negative controls. Choose intercept='value' to use this field. "
-            "The value is kept and saved."),
     )
 
     setting_dependencies.setdefault('group_lasso_lambda', rule(

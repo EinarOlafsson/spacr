@@ -1298,7 +1298,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # its reference level, which for a one-hot gene design is whichever
     # gene patsy dropped -- so the screen's usual question, "how far from
     # the controls", had no setting that asked it until these two.
-    "intercept", "intercept_value",
+    "intercept",
     # How many mismatches a barcode may carry and still be counted, and the
     # plate held out of a regression fit so a hit list can be checked
     # against a plate the model never saw.
