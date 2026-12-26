@@ -195,7 +195,7 @@ def test_escaper_classes_name_why_an_escaper_splits():
 def test_the_aggregate_phase_runs_penetrance_and_phase_tests(tmp_path):
     from tests.test_ops_contrastive_weighting_907 import _run
 
-    report = _run(tmp_path, ops_penetrance=True, ops_escapers=True,
+    report = _run(tmp_path, ops_penetrance="escapers",
                   ops_penetrance_nt_pool=600, ops_penetrance_folds=3,
                   ops_penetrance_lambda=0.5, ops_escaper_dbic=10.0,
                   ops_escaper_min_sep=2.0, ops_phase_tests=True,
@@ -212,11 +212,11 @@ def test_the_aggregate_phase_runs_penetrance_and_phase_tests(tmp_path):
     assert "pooled_sig" in options["phase_tests"]
 
 
-def test_escapers_need_the_penetrance_fit(tmp_path):
-    from tests.test_ops_contrastive_weighting_907 import _run
+def test_escapers_need_the_penetrance_fit():
+    from spacr.ops_settings import ops_defaults
 
-    with pytest.raises(ValueError, match="ops_penetrance too"):
-        _run(tmp_path, ops_escapers=True)
+    with pytest.raises(ValueError, match="Set ops_penetrance to escapers"):
+        ops_defaults({"ops_escapers": True})
 
 
 def _masked_plate(tmp_path):

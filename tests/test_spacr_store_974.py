@@ -282,20 +282,12 @@ def test_an_older_sqlite_project_opens_through_the_same_api(tmp_path):
 
 def test_ops_storage_is_checked():
     """Item 0an: the store is the only target; 'current' is a retired value."""
-    assert ops_engine._ops_storage({}) == "spacr_store"
-    assert ops_engine._ops_storage({"ops_storage": "spacr_store"}) == \
-        "spacr_store"
-    assert ops_engine._ops_storage({"ops_storage": "current"}) == "spacr_store"
-    with pytest.raises(ValueError, match="ops_storage"):
-        ops_engine._ops_storage({"ops_storage": "hdf5"})
-
-
-def test_an_older_settings_file_naming_current_loads_as_the_store():
     from spacr.ops_settings import ops_defaults
 
-    assert ops_defaults({"ops_storage": "current"})["ops_storage"] == \
-        "spacr_store"
-    assert ops_defaults({})["ops_storage"] == "spacr_store"
+    for value in ("spacr_store", "current"):
+        assert "ops_storage" not in ops_defaults({"ops_storage": value})
+    with pytest.raises(ValueError, match="ops_storage"):
+        ops_defaults({"ops_storage": "hdf5"})
 
 
 def test_the_ops_run_writes_the_same_rows_and_crops_to_the_store(measured):
@@ -308,8 +300,7 @@ def test_the_ops_run_writes_the_same_rows_and_crops_to_the_store(measured):
     write_table(str(measured / "run" / "measurements.db"), "ops_reads", reads)
     out = _run(measured, FULL, ops_merged_root=str(measured / "nas"),
                ops_crop_control_fraction=0.0, ops_crop_masks=True,
-               ops_ph_measure_gpu=False, ops_tables_layout="wide",
-               ops_storage="spacr_store")
+               ops_ph_measure_gpu=False, ops_tables_layout="wide")
     run = measured / "run"
     project = run / "measurements"
     assert out["store"]["project"] == str(project)

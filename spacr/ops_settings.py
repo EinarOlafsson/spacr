@@ -212,7 +212,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_merge_small_nuclei_px": 0.0,
     "ops_ph_shared_cell_split": "off",
     "ops_ph_shared_cell_split_min_nucleus_px": 200.0,
-    "ops_ph_shared_cell_split_cellprob": False,
     "ops_drop_failed_fields": False,
     "ops_drop_nonfinite_rows": False,
     "ops_profile_normalisation": "robust_z",
@@ -385,15 +384,13 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_never_barcode_sets": "n1_n2",
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
-    "ops_sbs_store_pixels": True,
-    "ops_sbs_keep_raw": True,
+    "ops_sbs_store_pixels": "both",
     "ops_decode_revote": False,
     "ops_store_values_raw": False,
     "ops_read_cache_floor": 100.0,
     "ops_decode_qc": False,
     "ops_decode_qc_model": "xgboost",
     "ops_decode_qc_features": None,
-    "ops_decode_qc_split": "field",
     "ops_decode_qc_seed": 0,
     "ops_decode_qc_max_calls": 20000,
     "ops_decode_qc_bleed_panel": False,
@@ -442,11 +439,10 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cell_cycle_label_channels": None,
     "ops_cell_cycle_seed": 0,
     "ops_tvn_fit_cells": "pooled",
-    "ops_penetrance": False,
+    "ops_penetrance": "off",
     "ops_penetrance_folds": 5,
     "ops_penetrance_nt_pool": 20000,
     "ops_penetrance_lambda": 0.5,
-    "ops_escapers": False,
     "ops_escaper_dbic": 10.0,
     "ops_escaper_min_sep": 2.0,
     "ops_phase_tests": False,
@@ -552,7 +548,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_gpu_ignore_process_patterns": None,
     "ops_tables_integer_keys": False,
     "ops_tables_layout": 'compartments',
-    "ops_storage": "spacr_store",
     "ops_store_row_copy": False,
     "ops_stress_report": False,
     "ops_modules_runs": 100,
@@ -978,7 +973,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_merge_small_nuclei_px": (float, int),
     "ops_ph_shared_cell_split": str,
     "ops_ph_shared_cell_split_min_nucleus_px": (float, int),
-    "ops_ph_shared_cell_split_cellprob": bool,
     "ops_drop_failed_fields": bool,
     "ops_drop_nonfinite_rows": bool,
     "ops_profile_normalisation": str,
@@ -1148,15 +1142,13 @@ OPS_TYPES: Dict[str, object] = {
     "ops_never_barcode_sets": str,
     "ops_decode_skip_unplaced_sites": bool,
     "ops_store_field_cache": bool,
-    "ops_sbs_store_pixels": bool,
-    "ops_sbs_keep_raw": bool,
+    "ops_sbs_store_pixels": (str, bool),
     "ops_decode_revote": bool,
     "ops_store_values_raw": bool,
     "ops_read_cache_floor": (float, int),
     "ops_decode_qc": bool,
     "ops_decode_qc_model": str,
     "ops_decode_qc_features": (str, type(None)),
-    "ops_decode_qc_split": str,
     "ops_decode_qc_seed": int,
     "ops_decode_qc_max_calls": int,
     "ops_decode_qc_bleed_panel": bool,
@@ -1205,11 +1197,10 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cell_cycle_label_channels": (list, type(None)),
     "ops_cell_cycle_seed": int,
     "ops_tvn_fit_cells": str,
-    "ops_penetrance": bool,
+    "ops_penetrance": (str, bool),
     "ops_penetrance_folds": int,
     "ops_penetrance_nt_pool": int,
     "ops_penetrance_lambda": (float, int),
-    "ops_escapers": bool,
     "ops_escaper_dbic": (float, int),
     "ops_escaper_min_sep": (float, int),
     "ops_phase_tests": bool,
@@ -1315,7 +1306,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_gpu_ignore_process_patterns": (str, type(None)),
     "ops_tables_integer_keys": bool,
     "ops_tables_layout": str,
-    "ops_storage": str,
     "ops_store_row_copy": bool,
     "ops_stress_report": bool,
     "ops_modules_runs": int,
@@ -1611,7 +1601,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
         "ops_store_field_cache", "ops_store_values_raw", "ops_read_cache_floor",
-        "ops_sbs_store_pixels", "ops_sbs_keep_raw",
+        "ops_sbs_store_pixels",
         "ops_decode_revote",
     ],
     "Base calling": [
@@ -1670,7 +1660,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Call quality & confidence": [
         "ops_brieflow_yield", "ops_brieflow_split_read", "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
         "ops_decode_qc", "ops_decode_qc_model", "ops_decode_qc_features",
-        "ops_decode_qc_split", "ops_decode_qc_seed", "ops_decode_qc_max_calls",
+        "ops_decode_qc_seed", "ops_decode_qc_max_calls",
         "ops_decode_qc_bleed_panel", "ops_decode_qc_depth_curve",
         "ops_decode_fdr_calibration", "ops_genotype_confidence", "ops_confidence_model",
         "ops_confidence_calibration", "ops_confidence_bins",
@@ -1750,7 +1740,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_merge_small_nuclei_px",
         "ops_ph_shared_cell_split",
         "ops_ph_shared_cell_split_min_nucleus_px",
-        "ops_ph_shared_cell_split_cellprob",
         "ops_store_raw_masks",
     ],
     "Phenotype acquisitions": [
@@ -1813,7 +1802,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Merged images & tables": [
         "ops_merged_root", "ops_seal_store", "ops_merged_flatfield", "ops_merged_dtype",
         "ops_merged_save_sbs",
-        "ops_tables_integer_keys", "ops_tables_layout", "ops_storage",
+        "ops_tables_integer_keys", "ops_tables_layout",
         "ops_store_row_copy",
         "ome_zarr_store_registration", "ome_zarr_upgrade_link",
     ],
@@ -1888,7 +1877,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Penetrance, escapers & neighbours": [
         "ops_penetrance", "ops_penetrance_folds", "ops_penetrance_nt_pool",
-        "ops_penetrance_lambda", "ops_escapers", "ops_escaper_dbic",
+        "ops_penetrance_lambda", "ops_escaper_dbic",
         "ops_escaper_min_sep", "ops_neighbour_effects",
         "ops_neighbour_receivers", "ops_neighbour_null_reps",
         "ops_neighbour_radius_px", "ops_neighbour_grid_px",
@@ -2788,11 +2777,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_cellless_grow_min_nucleus_px":
         "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.",
     "ops_ph_shared_cell_split":
-        "(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.",
-    "ops_ph_shared_cell_split_cellprob":
-        "(bool) - Also ask the cell model: with ops_ph_shared_cell_split 'evidence', keep the cell model's cell probability map of each field in memory and keep a cut only where that probability dips at least 1 logit below the cell's median along the cut, besides the nucleus-stain tests. Nothing is written to disk. A field paired again from stored masks has no map and uses the nucleus stain only. Only read when ops_ph_shared_cell_split is 'evidence'. Default False. Alpha.",
+        "(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. 'evidence_cellprob' also asks the cell model: a cut stays only where its cell probability dips at least 1 logit below the cell's median along the cut; a field paired again from stored masks has no such map and uses the nucleus stain alone. Other cells are not changed. Default 'off'. Alpha.",
     "ops_ph_shared_cell_split_min_nucleus_px":
-        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",
+        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is not 'off'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
         "(str) - What happens to a cell with several nuclei. Every mode "
         "gives one row per cell and the number of nuclei in n_nuclei. "
@@ -5064,15 +5051,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "others in the decode and FDR reports. Off stops the well with an "
         "error when a site was not placed. Default True.",
     "ops_sbs_store_pixels":
-        "(bool) - Write every SBS cycle and channel plane of each field into "
-        "the SBS image store (sbs/fov.ome.zarr, or images/sbs.ome.zarr in the "
-        "v2 layout), exactly as the tiles hold it, beside the SBS masks. "
-        "Default True.",
-    "ops_sbs_keep_raw":
-        "(bool) - Keep the SBS tiles after their planes are stored and checked. "
-        "Off deletes the tiles of each field after the well is decoded, once the "
-        "field is stored; a later decode then needs them back. "
-        "Default True.",
+        "(str) - Where the sequencing pixels are kept. 'both': every SBS cycle "
+        "and channel plane of each field is written to the SBS image store "
+        "(sbs/fov.ome.zarr, or images/sbs.ome.zarr in the v2 layout), "
+        "exactly as the tiles hold it, and the tiles stay. 'store': the tiles "
+        "of a field are deleted once the well is decoded and the stored "
+        "planes are checked; a later decode then needs them back. 'raw': the "
+        "tiles only. Default 'both'.",
     "ops_store_field_cache":
         "(bool) - Under the new decode rules, write each field's decode "
         "evidence -- every spot, its intensities, its two nearest nuclei "
@@ -5119,11 +5104,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "commas. Empty takes every per-call feature of the evidence table: "
         "read counts, matches and mismatches, read quality, per-cycle "
         "margins, spot shape, background and position. Default None. Alpha.",
-    "ops_decode_qc_split":
-        "(str) - How calls are held out from the false-call model: 'field' "
-        "holds out half the sequencing fields of each plate, so no field is "
-        "both learnt and scored. Decoys are split in halves by sequence as "
-        "well. Default 'field'. Alpha.",
     "ops_decode_qc_seed":
         "(int) - The seed of the false-call model, its SHAP sample and its "
         "bootstrap intervals. The held-out field draw keeps the study's "
@@ -5371,12 +5351,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cell pooled for cell-cycle profiles with an M block. Default "
         "'pooled'. Alpha.",
     "ops_penetrance":
-        "(bool) - Estimate each gene's penetrance, the share of its cells "
+        "(str) - 'on' estimates each gene's penetrance, the share of its cells "
         "with its phenotype: a classifier cross-fitted by field scores "
         "every cell against held-out control cells, Storey's estimator "
-        "gives the share, with a field-bootstrap interval. Control pseudo- "
-        "genes and shuffled labels are run alongside. Needs TVN profiles. "
-        "Default False. Alpha.",
+        "gives the share, with a field-bootstrap interval, beside control "
+        "pseudo-genes and shuffled labels. 'escapers' also writes the genes "
+        "whose cells split into responders and unaffected escapers: a "
+        "control-plus-responder mixture beats a unimodal shift by "
+        "ops_escaper_dbic and no simulated unimodal gene makes the same call. "
+        "Needs TVN profiles. Default 'off'. Alpha.",
     "ops_penetrance_folds":
         "(int) - Fields are split into this many folds by name, and every "
         "cell is scored by a model trained on the other folds. Default 5. "
@@ -5389,11 +5372,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - The control percentile below which only unaffected cells "
         "are assumed to fall in Storey's estimator; lower gives a less "
         "biased, noisier penetrance. Default 0.5. Alpha.",
-    "ops_escapers":
-        "(bool) - Write the genes whose cells split into responders and "
-        "unaffected escapers: a control-plus-responder mixture beats a "
-        "unimodal shift by ops_escaper_dbic and no simulated unimodal gene "
-        "makes the same call. Needs ops_penetrance. Default False. Alpha.",
     "ops_escaper_dbic":
         "(float) - The BIC margin by which the mixture must beat a unimodal "
         "shift for an escaper call. Default 10. Alpha.",
@@ -5589,16 +5567,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "tables; 'wide' also writes cell_wide, one row per cell with all "
         "three compartments' features, which needs no join. Default "
         "'compartments'. Alpha.",
-    "ops_storage":
-        "(str) - Where the OPS run keeps its tables: 'spacr_store', the "
-        "run's spaCR store in measurements/, the only choice. Every OPS "
-        "table goes there (geometry, phenotype, objects, reads, barcodes, "
-        "merge, cell_cycle) beside the cell, nucleus and cytoplasm tables, "
-        "and each cell's raw crop in a Zarr store per well, with the crop "
-        "pointer on the cell table. spacr.store.open reads the store "
-        "through its catalog spacr.duckdb; it also reads an older run's "
-        "measurements.db. An older settings file's 'current' runs as "
-        "'spacr_store'. Default 'spacr_store'. Alpha.",
     "ops_store_row_copy":
         "(bool) - With ops_storage 'spacr_store', also keep each well's "
         "measurements a second time, one cell after another, so that "
@@ -6112,13 +6080,6 @@ OPS_DESCRIPTION = (
 )
 
 
-#: Retired ``ops_storage`` values and the value an older settings file that
-#: names one now runs with (item 0an). ``current`` kept the OPS tables in
-#: ``measurements.db``; they are in the spaCR store now whatever the file
-#: says, so ``spacr_store`` is the one value left.
-_OPS_STORAGE_ALIASES = {"current": "spacr_store"}
-
-
 #: The settings version from which one OPS setting decides one thing (item
 #: 1273). A file stamped below it is read by :func:`_fold_merged_ops_settings`
 #: with the precedence its run had.
@@ -6135,6 +6096,11 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "ops_escapers": ("ops_penetrance", False),
+    "ops_ph_shared_cell_split_cellprob": ("ops_ph_shared_cell_split", False),
+    "ops_sbs_keep_raw": ("ops_sbs_store_pixels", True),
+    "ops_storage": ("", "spacr_store"),
+    "ops_decode_qc_split": ("", "field"),
     "ops_cluster_reference_dir": ("ops_reference_dir", None),
     "ops_cluster_target": ("ops_cluster_target_clusters", 251),
     "cellpose_diameter": ("ops_sbs_cellpose_diameter", None),
@@ -6466,10 +6432,106 @@ def _merge_cluster_target(fold):
              f"ops_cluster_target_clusters {kept}, the one setting for both now.")
 
 
+def penetrance_mode(settings) -> str:
+    """``ops_penetrance``: ``'off'``, ``'on'`` or ``'escapers'``.
+
+    :raises ValueError: for another value. True and False, as older settings
+        hold it, are ``'on'`` and ``'off'``.
+    """
+    value = settings.get("ops_penetrance")
+    word = _word(value)
+    word = {"": "off", "true": "on", "false": "off"}.get(word, word)
+    if word not in ("off", "on", "escapers"):
+        raise ValueError(f"ops_penetrance must be off, on or escapers; got {value!r}")
+    return word
+
+
+def sbs_pixel_mode(settings) -> str:
+    """``ops_sbs_store_pixels``: ``'both'``, ``'store'`` or ``'raw'``.
+
+    :raises ValueError: for another value. True and False, as older settings
+        hold it, are ``'both'`` and ``'raw'``.
+    """
+    value = settings.get("ops_sbs_store_pixels")
+    word = _word(value)
+    word = {"": "both", "true": "both", "false": "raw"}.get(word, word)
+    if word not in ("both", "store", "raw"):
+        raise ValueError(f"ops_sbs_store_pixels must be both, store or raw; got {value!r}")
+    return word
+
+
+def _merge_penetrance(fold):
+    """``ops_penetrance`` ``'escapers'`` also writes the escapers; the switch beside it needed the fit."""
+    values = fold.take("ops_escapers")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    mode = penetrance_mode(fold.settings)
+    if _legacy_switch_is_on(values[0]):
+        if mode == "off":
+            raise ValueError("ops_escapers is on and ops_penetrance is off, but the escapers are read from "
+                             "the penetrance fit. Set ops_penetrance to escapers, the one setting for both "
+                             "now, or remove ops_escapers.")
+        mode = "escapers"
+        fold.say("ops_escapers", "read as ops_penetrance='escapers', the one setting for both now.")
+    if "ops_penetrance" in fold.settings or mode != "off":
+        fold.set("ops_penetrance", mode)
+
+
+def _merge_split_cellprob(fold):
+    """``ops_ph_shared_cell_split`` ``'evidence_cellprob'`` also asks the cell model; the switch counted under ``'evidence'``."""
+    values = fold.take("ops_ph_shared_cell_split_cellprob")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    if not _legacy_switch_is_on(values[0]):
+        return
+    mode = _word(fold.settings.get("ops_ph_shared_cell_split")) or "off"
+    if mode == "evidence":
+        fold.set("ops_ph_shared_cell_split", "evidence_cellprob")
+        fold.say("ops_ph_shared_cell_split_cellprob", "read as ops_ph_shared_cell_split='evidence_cellprob', "
+                 "the one setting for both now.")
+    elif mode != "evidence_cellprob":
+        fold.say("ops_ph_shared_cell_split_cellprob", f"True had no effect, because ops_ph_shared_cell_split is "
+                 f"{mode!r}; it is left out.")
+
+
+def _merge_sbs_pixels(fold):
+    """``ops_sbs_store_pixels`` says where the sequencing pixels stay: in the store, as tiles or both."""
+    values = fold.take("ops_sbs_keep_raw")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    mode, keep = sbs_pixel_mode(fold.settings), _legacy_switch_is_on(values[0])
+    if mode == "both" and not keep:
+        mode = "store"
+        fold.say("ops_sbs_keep_raw", "False is read as ops_sbs_store_pixels='store', the one setting for both now.")
+    elif mode == "raw" and not keep:
+        fold.say("ops_sbs_keep_raw", "False had no effect: tiles that are not in the store are never deleted.")
+    elif mode == "store" and keep and "ops_sbs_keep_raw" in fold.given:
+        raise ValueError("ops_sbs_store_pixels is 'store', which deletes the tiles once they are stored, and "
+                         "ops_sbs_keep_raw is True, which keeps them. They are one setting; set "
+                         "ops_sbs_store_pixels to both, store or raw and remove ops_sbs_keep_raw.")
+    if "ops_sbs_store_pixels" in fold.settings or mode != "both":
+        fold.set("ops_sbs_store_pixels", mode)
+
+
+def _merge_single_choices(fold):
+    """Two settings with one legal value each are gone; another value is still refused."""
+    for name, allowed in (("ops_storage", ("", "spacr_store", "current")), ("ops_decode_qc_split", ("", "field"))):
+        values = fold.take(name)
+        if values is not None and _word(values[0]) not in allowed:
+            raise ValueError(f"{name} is no longer a setting: {allowed[1]!r} is its only value; got {values[0]!r}")
+
+
 #: The merges, in the order they are applied.
 _OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
                _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter,
-               _merge_reference_dir, _merge_cluster_target)
+               _merge_reference_dir, _merge_cluster_target, _merge_penetrance,
+               _merge_split_cellprob, _merge_sbs_pixels, _merge_single_choices)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):
@@ -6510,8 +6572,8 @@ def ops_defaults(settings=None):
 
     A settings file written before item 969 names the nuclei model
     ``cellpose_model``; it is moved to ``ops_sbs_nucleus_model`` first, so the
-    default does not take its place. A retired ``ops_storage`` value
-    (``'current'``, item 0an) becomes the value it runs as, ``'spacr_store'``.
+    default does not take its place. The settings of item 1273 that another one took over are read as
+    their run did (:func:`_fold_merged_ops_settings`).
 
     :param settings: caller's settings, filled in with the defaults.
     :returns: the completed settings dict.
@@ -6526,9 +6588,6 @@ def ops_defaults(settings=None):
     _fold_merged_ops_settings(settings)
     for key, value in OPS_DEFAULTS.items():
         settings.setdefault(key, value)
-    stored = str(settings.get("ops_storage") or "").strip().lower()
-    if stored in _OPS_STORAGE_ALIASES:
-        settings["ops_storage"] = _OPS_STORAGE_ALIASES[stored]
     return settings
 
 

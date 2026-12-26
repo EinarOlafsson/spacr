@@ -358,7 +358,7 @@ from spacr.gene_knowledge import _DEFAULTS as GENE_KNOWLEDGE_DEFAULTS  # noqa: E
 KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_replay_cellpose_weights", "ops_reuse_unprovenanced_objects",
     "ops_replay_old_settings",
-    "ops_sbs_store_pixels", "ops_sbs_keep_raw", "ops_seal_store",
+    "ops_sbs_store_pixels", "ops_seal_store",
     # 1146b: mitotic-call condensation terms (the rule and its per-term z thresholds).
     "ops_mitotic_rule", "ops_mitotic_term_z",
     # 1033, alpha: the dataset threshold tuner (ops_decode_threshold_mode
@@ -389,7 +389,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_shared_cell_split", "ops_ph_shared_cell_split_min_nucleus_px",
     # Item 1107d (alpha): the cell model cellprob map as the 'evidence' split
     # boundary signal, in memory only; off by default.
-    "ops_ph_shared_cell_split_cellprob",
     # Item 1031, schema 971: the tile origin of every well-tile conversion.
     "ops_tile_origin",
     # Item 1025 (alpha, schema 969): SBS cell segmentation (OPS SBS cells α).
@@ -742,7 +741,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_gpu_ignore_process_patterns",
     "ops_tables_integer_keys",
     "ops_tables_layout",
-    "ops_storage",
     "ops_store_row_copy",
     "ops_stress_report",
     # TVN profiles for the OPS aggregate phase (item 854, 2026-11-07).
@@ -800,7 +798,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_decode_qc",
     "ops_decode_qc_model",
     "ops_decode_qc_features",
-    "ops_decode_qc_split",
     "ops_decode_qc_seed",
     "ops_decode_qc_max_calls",
     "ops_decode_qc_bleed_panel",
@@ -827,7 +824,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_guide_efficacy_emax", "ops_profile_cell_cycle",
     "ops_profile_g1_sg2_split_log2", "ops_mitotic_source",
     "ops_penetrance", "ops_penetrance_folds", "ops_penetrance_nt_pool",
-    "ops_penetrance_lambda", "ops_escapers", "ops_escaper_dbic",
+    "ops_penetrance_lambda", "ops_escaper_dbic",
     "ops_escaper_min_sep", "ops_phase_tests", "ops_phase_null",
     "ops_neighbour_effects", "ops_neighbour_receivers", "ops_neighbour_null_reps",
     "ops_neighbour_radius_px", "ops_neighbour_grid_px", "ops_neighbour_active",

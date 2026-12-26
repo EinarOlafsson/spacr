@@ -19,7 +19,7 @@ def test_an_older_file_replays_current_and_says_where_it_goes(caplog):
     assert applied["ops_storage"] == ("current", 993)
     assert "measurements.db" in caplog.text and "spacr_store" in caplog.text
     from spacr.ops_settings import ops_defaults
-    assert ops_defaults(settings)["ops_storage"] == "spacr_store"
+    assert "ops_storage" not in ops_defaults(settings)
 
 
 def test_a_current_file_and_other_pipelines_are_untouched():

@@ -71,7 +71,7 @@ def test_decode_values_do_not_depend_on_storing_the_pixels(well, tmp_path):
     import shutil
 
     shutil.rmtree(os.path.join(settings["dst_root"], "sbs"))
-    _report, without = _decode(settings, db, ops_sbs_store_pixels=False)
+    _report, without = _decode(settings, db, ops_sbs_store_pixels="raw")
     assert not os.path.exists(os.path.join(settings["dst_root"], "sbs", "fov.ome.zarr"))
     import pandas as pd
 
@@ -88,7 +88,7 @@ def test_a_v2_run_stores_the_sbs_pixels_in_images(well):
 
 def test_the_converter_stores_a_processed_run_and_checks_every_plane(well):
     settings, db = well
-    _decode(settings, db, ops_sbs_store_pixels=False)
+    _decode(settings, db, ops_sbs_store_pixels="raw")
     from spacr.__main__ import main
 
     assert main(["convert", "sbs-to-zarr", settings["dst_root"]]) == 0
@@ -100,7 +100,7 @@ def test_the_converter_stores_a_processed_run_and_checks_every_plane(well):
 
 def test_keep_raw_off_deletes_the_tiles_of_a_verified_field(well):
     settings, db = well
-    _decode(settings, db, ops_sbs_keep_raw=False)
+    _decode(settings, db, ops_sbs_store_pixels="store")
     store = os.path.join(settings["dst_root"], "sbs", "fov.ome.zarr")
     assert len(_stored(store)) == 17
     assert not list(__import__("pathlib").Path(settings["genotype_source"]).rglob("*.tif"))
@@ -110,7 +110,7 @@ def test_the_converter_stores_a_processed_v2_run_in_images(well):
     """A v2 run processed without the pixels: the converter reads its run
     record under measurements/run/ and writes images/sbs.ome.zarr only."""
     settings, db = well
-    _decode(settings, db, ops_sbs_store_pixels=False, output_layout="v2")
+    _decode(settings, db, ops_sbs_store_pixels="raw", output_layout="v2")
     root = settings["dst_root"]
     assert not os.path.exists(os.path.join(root, "images", "sbs.ome.zarr",
                                            "spacr_commits.jsonl"))

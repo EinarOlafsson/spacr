@@ -36,7 +36,8 @@ from .checkpoint import _atomic_json
 from .raw_integrity import guarded_read
 from .gpu_determinism import gpu_deterministic_on
 from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
-from .ops_settings import MERGED_RECORD_KEY, OPS_DEFAULTS, ops_defaults, ops_setting
+from .ops_settings import (MERGED_RECORD_KEY, OPS_DEFAULTS, ops_defaults, ops_setting,
+                           penetrance_mode, sbs_pixel_mode)
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
 from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
@@ -5395,14 +5396,14 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
     :param cycle_files: ``cycle -> site -> {channel token: path}``.
     :param settings: read for ``ops_sbs_store_pixels``.
     :returns: ``store``, ``written``, ``skipped``, ``unreadable``; empty
-        when ``ops_sbs_store_pixels`` is off.
+        when ``ops_sbs_store_pixels`` is ``'raw'``.
     :raises ValueError: when a written field does not match its checksums.
     """
     from .image_store import (_merged_store_path, _stack_writer, _write_stack_field,
                               field_key, read_labels, verify_store)
     from .qt.i18n import tr
 
-    if not bool(ops_setting(settings, "ops_sbs_store_pixels")):
+    if sbs_pixel_mode(settings) == "raw":
         return {}
     project = _sbs_cells_folder(db)
     writer = _stack_writer(project, plate)
@@ -5443,7 +5444,7 @@ def _sbs_release_raw(db: str, plate: str, well: str, cycle_files: Mapping[int, A
                      settings: Mapping[str, Any]) -> int:
     """Delete the SBS tiles of a decoded well whose fields the SBS store holds whole.
 
-    Only with ``ops_sbs_store_pixels`` on and ``ops_sbs_keep_raw`` off, and
+    Only with ``ops_sbs_store_pixels`` ``'store'``, and
     only for a field whose stored planes match their recorded checksums and
     whose channels are the tiles' channels; a later decode of the well then
     needs the tiles again.
@@ -5452,8 +5453,7 @@ def _sbs_release_raw(db: str, plate: str, well: str, cycle_files: Mapping[int, A
     """
     from .image_store import _merged_store_path, _stack_writer, field_key, verify_store
 
-    if (not bool(ops_setting(settings, "ops_sbs_store_pixels"))
-            or bool(ops_setting(settings, "ops_sbs_keep_raw"))):
+    if sbs_pixel_mode(settings) != "store":
         return 0
     project = _sbs_cells_folder(db)
     writer = _stack_writer(project, plate)
@@ -5505,7 +5505,7 @@ def sbs_to_zarr(project: str, *, wells: Optional[Sequence[str]] = None,
             raise ValueError(tr("{path} has no {record}; pass the run settings",
                                 path=project, record=RUN_RECORD))
         settings = dict(runs[-1].get("settings") or {})
-    settings = {**dict(settings), "ops_sbs_store_pixels": True, "ops_sbs_keep_raw": True}
+    settings = {**dict(settings), "ops_sbs_store_pixels": "both"}
     root = settings.get("genotype_source")
     if not root or not os.path.isdir(str(root)):
         raise ValueError(tr("genotype_source of {path} is not a folder: {root}",
@@ -9095,12 +9095,10 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
 def _ph_wants_split_cellprob(settings: Mapping[str, Any]) -> bool:
     """Whether a field keeps its cell cellprob map for the split (item 1107d).
 
-    True only with ``ops_ph_shared_cell_split_cellprob`` on and
-    ``ops_ph_shared_cell_split`` ``'evidence'``, the one reader of the map;
+    True only with ``ops_ph_shared_cell_split`` ``'evidence_cellprob'``, the one reader of the map;
     otherwise nothing is kept and the run is unchanged.
     """
-    mode = str(settings.get("ops_ph_shared_cell_split") or "").strip().lower()
-    return bool(settings.get("ops_ph_shared_cell_split_cellprob")) and mode == "evidence"
+    return str(settings.get("ops_ph_shared_cell_split") or "").strip().lower() == "evidence_cellprob"
 
 
 def _ph_split_cellprob(flows, input_shape, factor: int, shape) -> Optional[np.ndarray]:
@@ -14817,7 +14815,7 @@ _PH_PROFILE_SWITCHES: Tuple[str, ...] = (
     "ops_profile_cell_cycle", "ops_profile_shrinkage",
     "ops_profile_generic_axes", "ops_profile_weighting",
     "ops_guide_efficacy", "ops_profile_similarity", "ops_penetrance",
-    "ops_escapers", "ops_phase_tests", "ops_profile_space",
+    "ops_phase_tests", "ops_profile_space",
     "ops_neighbour_effects",
 )
 
@@ -15916,12 +15914,13 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         outputs[f"{name}_csv"] = target
     tvn_report = None
     profile_report = None
-    wants_profiles = any(settings.get(key) for key in _PH_PROFILE_SWITCHES)
+    switches = {**settings, "ops_penetrance": penetrance_mode(settings) != "off"}
+    wants_profiles = any(switches.get(key) for key in _PH_PROFILE_SWITCHES)
     if wants_profiles and normalisation != "tvn":
         raise ValueError(tr(
             "the gene-profile options {keys} work on TVN profiles; set "
             "ops_profile_normalisation to tvn", keys=[
-                key for key in _PH_PROFILE_SWITCHES if settings.get(key)]))
+                key for key in _PH_PROFILE_SWITCHES if switches.get(key)]))
     if normalisation == "tvn":
         from .ops_tvn import _aggregate_tvn, measure_tvn_settings
         tvn_settings = measure_tvn_settings(settings)
@@ -22400,27 +22399,6 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
                              db=db, phenotype_index=phenotype_index, tables=tables)
 
 
-#: The values ``ops_storage`` may take, the first the default (item 974).
-#: Item 0an made the spaCR store the only target: every OPS table is
-#: written there (:mod:`spacr.ops_store`), so ``spacr_store`` is the one
-#: value left.
-_OPS_STORAGES = ("spacr_store",)
-
-
-
-def _ops_storage(settings: Mapping[str, Any]) -> str:
-    """``ops_storage``, checked: ``spacr_store``, or a retired value's alias."""
-    from .ops_settings import _OPS_STORAGE_ALIASES
-    from .qt.i18n import tr
-
-    value = str(settings.get("ops_storage") or _OPS_STORAGES[0]).strip().lower()
-    value = _OPS_STORAGE_ALIASES.get(value, value)
-    if value not in _OPS_STORAGES:
-        raise ValueError(tr("ops_storage must be one of {values}; got {value}",
-                            values=list(_OPS_STORAGES), value=value))
-    return value
-
-
 class _ShardCrops:
     """Saved OPS crops as an array the store reads row by row.
 
@@ -28458,10 +28436,8 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
                            label, outputs)
         report["responders"] = {"alpha": alpha, "genes": int(len(result["summary"]))}
 
-    if settings.get("ops_escapers") and not settings.get("ops_penetrance"):
-        raise ValueError(tr("ops_escapers reads the penetrance fit; set "
-                            "ops_penetrance too"))
-    if settings.get("ops_penetrance"):
+    penetrance = penetrance_mode(settings)
+    if penetrance != "off":
         frame = pd.concat([cells[["well", "site", "sgRNA", "gene"]].reset_index(drop=True),
                            pd.DataFrame(embedding, columns=pcs)], axis=1)
         tested = sorted(g for g in pd.unique(frame["gene"].astype(str))
@@ -28483,7 +28459,7 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
                                label, outputs)
         report["penetrance"] = {"genes": int(len(result["genes"])),
                                 "controls": int(len(result["controls"]))}
-        if settings.get("ops_escapers") and len(result["genes"]):
+        if penetrance == "escapers" and len(result["genes"]):
             escapers = result["genes"][result["genes"]["escaper"]]
             _ph_profile_tables("penetrance_escapers", escapers, destination,
                                label, outputs)
@@ -29425,7 +29401,7 @@ def run_ops(settings: Mapping[str, Any], *,
         out["ph_crops"] = _ph_crops(db, plate, chosen, registered_index,
                                     settings, destination,
                                     tables=out.get("ph_tables"))
-    if (_ops_storage(settings) == "spacr_store" and not only_qc
+    if (not only_qc
             and "stopped_before" not in out
             and any(p in phases for p in ("decode", "ph_tables", "ph_crops"))):
         out["store"] = _ops_store_write(

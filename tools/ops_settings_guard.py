@@ -153,12 +153,12 @@ def _switches(s: Mapping[str, Any]) -> Any:
     from spacr import ops_engine as oe
 
     penetrance = s.get("ops_penetrance")
-    if hasattr(oe, "_ph_penetrance"):
-        penetrance = oe._ph_penetrance(s)
+    if hasattr(oe, "penetrance_mode"):
+        penetrance = oe.penetrance_mode(s)
     else:
         penetrance = "escapers" if s.get("ops_escapers") else "on" if penetrance else "off"
-    if hasattr(oe, "_sbs_pixel_mode"):
-        pixels = oe._sbs_pixel_mode(s)
+    if hasattr(oe, "sbs_pixel_mode"):
+        pixels = oe.sbs_pixel_mode(s)
     else:
         pixels = ("raw" if not s.get("ops_sbs_store_pixels")
                   else "both" if s.get("ops_sbs_keep_raw") else "store")

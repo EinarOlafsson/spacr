@@ -2565,6 +2565,16 @@ SEMANTIC_FOLD_MEANINGS.update({
         "it is used where ops_reference_dir is empty, and for the clusters alone where that names another folder"),
     "ops_cluster_target": (
         "it stays the cluster count of the cluster benchmark of the file that names it"),
+    "ops_escapers": (
+        "true means 'escapers' and false leaves ops_penetrance on or off"),
+    "ops_ph_shared_cell_split_cellprob": (
+        "true turns 'evidence' into 'evidence_cellprob' and has no effect beside another value"),
+    "ops_sbs_keep_raw": (
+        "false turns 'both' into 'store' and has no effect where nothing is stored"),
+    "ops_storage": (
+        "every OPS table goes to the spaCR store, whatever it says"),
+    "ops_decode_qc_split": (
+        "whole fields are held out, whatever it says"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
@@ -4140,7 +4150,7 @@ def _fold_older_defaults(settings, version, known=None):
     crops go to the spaCR store. Before it the default was ``'current'``,
     the tables in ``measurements.db``. That backend no longer exists in the
     code, so it cannot run again; item 0an reads ``'current'`` as
-    ``'spacr_store'`` (``ops_settings._OPS_STORAGE_ALIASES``), which holds
+    ``'spacr_store'`` (item 1273 retired the setting), which holds
     the same rows (item 974 proof). The row records what the file ran with,
     and the fold names the setting and where the tables now go. 989 is item
     1061f, 990 item 1007, 1001 item 1077, 992 item 1089.
@@ -10825,7 +10835,7 @@ ALPHA_FEATURES = {
     },
     876: {
         'settings': ('ops_decode_qc', 'ops_decode_qc_model',
-                     'ops_decode_qc_features', 'ops_decode_qc_split',
+                     'ops_decode_qc_features',
                      'ops_decode_qc_seed', 'ops_decode_qc_max_calls'),
     },
     878: {
@@ -11204,7 +11214,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_profile_shrinkage', 'ops_profile_shrinkage_prior_df'),
     },
     891: {
-        'settings': ('ops_penetrance', 'ops_penetrance_folds', 'ops_penetrance_nt_pool', 'ops_penetrance_lambda', 'ops_escapers', 'ops_escaper_dbic', 'ops_escaper_min_sep', 'ops_phase_tests', 'ops_phase_null', 'ops_neighbour_effects', 'ops_neighbour_receivers', 'ops_neighbour_null_reps', 'ops_neighbour_radius_px', 'ops_neighbour_grid_px', 'ops_neighbour_active'),
+        'settings': ('ops_penetrance', 'ops_penetrance_folds', 'ops_penetrance_nt_pool', 'ops_penetrance_lambda', 'ops_escaper_dbic', 'ops_escaper_min_sep', 'ops_phase_tests', 'ops_phase_null', 'ops_neighbour_effects', 'ops_neighbour_receivers', 'ops_neighbour_null_reps', 'ops_neighbour_radius_px', 'ops_neighbour_grid_px', 'ops_neighbour_active'),
     },
     890: {
         'settings': ('ops_profile_cell_cycle', 'ops_profile_g1_sg2_split_log2', 'ops_mitotic_source', 'ops_tvn_fit_cells'),
@@ -11332,7 +11342,7 @@ ALPHA_FEATURES = {
         'widgets': ('AnnotateClassify',),
     },
     974: {
-        'settings': ('ops_storage', 'ops_store_row_copy'),
+        'settings': ('ops_store_row_copy'),
     },
     992: {
         'settings': ('ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', 'ops_maxproj_workers',),

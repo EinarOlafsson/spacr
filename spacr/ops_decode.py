@@ -7557,9 +7557,6 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
             _qc_number(settings, "ops_confidence_min", None))
         report["genotype_confidence"] = metrics
     if _flag_or(settings, "ops_decode_qc"):
-        split = str(settings.get("ops_decode_qc_split") or "field").strip().lower()
-        if split != "field":
-            raise ValueError(f"ops_decode_qc_split must be 'field'; got {split!r}")
         report["false_call_model"] = _false_call_phase(db, plate, wells, settings,
                                                        library, rule, folder)
     if (_flag_or(settings, "ops_decode_qc_bleed_panel")

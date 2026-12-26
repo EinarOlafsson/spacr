@@ -200,3 +200,29 @@ def test_one_reference_folder_and_one_cluster_count(tmp_path):
     assert _benchmark_target(_old(tmp_path, ops_cluster_benchmark=True, ops_cluster_target=60)) == 60
     assert _benchmark_target(_new(tmp_path, ops_cluster_benchmark=True, ops_cluster_target_clusters=80)) == 80
     assert _new(tmp_path)["ops_cluster_target_clusters"] == 227
+
+
+def test_a_switch_beside_a_mode_is_a_value_of_the_mode(tmp_path):
+    """Escapers, the cell model's say in a cut and the raw tiles are each a value of the setting that stays."""
+    from spacr import ops_engine as oe
+    from spacr.measure import _nucleus_pairing_options
+    from spacr.ops_settings import ops_defaults, penetrance_mode, sbs_pixel_mode
+
+    assert penetrance_mode(_old(tmp_path, ops_penetrance=True, ops_escapers=True)) == "escapers"
+    assert penetrance_mode(_old(tmp_path, ops_penetrance=True)) == "on"
+    assert penetrance_mode(_new(tmp_path)) == "off" and penetrance_mode(_new(tmp_path, ops_penetrance="on")) == "on"
+    with pytest.raises(ValueError, match="Set ops_penetrance to escapers"):
+        ops_defaults({"ops_penetrance": "off", "ops_escapers": True})
+    split = _old(tmp_path, ops_ph_shared_cell_split="evidence", ops_ph_shared_cell_split_cellprob=True)
+    assert split["ops_ph_shared_cell_split"] == "evidence_cellprob" and oe._ph_wants_split_cellprob(split)
+    assert _nucleus_pairing_options(split, prefix="ops_ph_")["shared_cell_split"] == "evidence"
+    assert _old(tmp_path, ops_ph_shared_cell_split_cellprob=True)["ops_ph_shared_cell_split"] == "off"
+    modes = {(True, True): "both", (True, False): "store", (False, True): "raw", (False, False): "raw"}
+    for (store, keep), mode in modes.items():
+        assert sbs_pixel_mode(_old(tmp_path, ops_sbs_store_pixels=store, ops_sbs_keep_raw=keep)) == mode
+    assert sbs_pixel_mode(_old(tmp_path, ops_sbs_keep_raw=False)) == "store"
+    assert sbs_pixel_mode(_new(tmp_path, ops_sbs_store_pixels="store")) == "store"
+    with pytest.raises(ValueError, match="They are one setting"):
+        ops_defaults({"ops_sbs_store_pixels": "store", "ops_sbs_keep_raw": True})
+    gone = _old(tmp_path, ops_storage="current", ops_decode_qc_split="field")
+    assert not {"ops_storage", "ops_decode_qc_split"} & set(gone)
