@@ -8741,6 +8741,10 @@ def generate_dataset(settings=None):
         tar_name_2 = f"{date_name}_{settings['experiment']}_{settings['file_metadata']}_{number}.tar"
         print(f"Warning: {os.path.basename(tar_name)} exists, saving as {os.path.basename(tar_name_2)} ")
         tar_name = os.path.join(dst, tar_name_2)
+        while os.path.exists(tar_name):
+            number += 1
+            tar_name = os.path.join(
+                dst, f"{date_name}_{settings['experiment']}_{settings['file_metadata']}_{number}.tar")
 
     source_format = _crop_format_of_items(selected_paths)
     if n_on_demand or source_format is None:
@@ -8972,8 +8976,7 @@ def _write_crop_tar(items, tar_name, settings=None):
                     print(f"Could not read crop {item!r}: {exc}")
                 continue
             if name in used:
-                stem, ext = os.path.splitext(name)
-                name = f"{stem}__{i}{ext}"
+                name = f"repeat_{i}/{name}"
             used.add(name)
             info = tarfile.TarInfo(name)
             info.size = len(payload)
@@ -10275,6 +10278,42 @@ def _no_training_crops_error(src, db_path, object_type, png_type):
         f"crops.")
 
 
+def _class_value_text(value):
+    """A class value as text, with a whole number written without a decimal point."""
+    try:
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(value)
+    except (TypeError, ValueError, OverflowError):
+        return str(value)
+
+
+def _defined_class_names(settings):
+    """The Classes editor's names of the classes it defines by a column and a value.
+
+    Training looks for one folder per defined class name, so the generated
+    folders have to carry those names and not the values they select.
+
+    :param settings: the run settings.
+    :returns: ``(names, complement)``: ``{(column, value as text): name}`` in
+        class order, and the name of the random-complement class or None. A
+        name that cannot be a folder name is left out.
+    """
+    from collections.abc import Mapping
+    from .classify_classes import ClassDefinitionError, class_rules
+
+    if not isinstance(settings.get('classes'), Mapping):
+        return {}, None
+    try:
+        rules = class_rules(settings)
+    except ClassDefinitionError:
+        return {}, None
+    usable = [rule for rule in rules if not set(rule.name) & {'/', os.sep}]
+    names = {(rule.column, _class_value_text(rule.value)): rule.name for rule in usable
+             if not rule.random_complement}
+    complement = next((rule.name for rule in usable if rule.random_complement), None)
+    return names, complement
+
+
 def generate_training_dataset(settings):
     """
     Build a balanced training/testing dataset from one of:
@@ -10312,6 +10351,10 @@ def generate_training_dataset(settings):
         - ``test_split``: fraction of each class routed to ``test/``.
         - ``cv_group_by``: acquisition identity kept intact across the
           train/test boundary. Default ``'well'``.
+        - ``holdout_plate``: plate, or list of plates, that forms ``test/``
+          alone; ``test_split`` is not used then. Default None.
+        - ``classes``: the definitions of the Classes editor. A class defined
+          by a column and a value gives its name to its folder.
         - ``path_string`` (legacy alias ``png_type``): substring a crop path
           must contain. Default ``'cell_png'``.
         - ``crop_source``: ``'ome-zarr'``, ``'auto'``, ``'png'`` or ``'merged'``, as above.
@@ -10351,6 +10394,10 @@ def generate_training_dataset(settings):
     png_type = settings.get('path_string') or settings.get('png_type', 'cell_png')
     tables = settings.get('tables') or ['cell', 'nucleus', 'pathogen', 'cytoplasm']
     write_rand_col = bool(settings.get('write_random_annotation_column', False))
+    annotated_values = {}
+    random_marks = []
+    random_names = {}
+    defined_names, complement_name = _defined_class_names(settings)
     rng = random.Random(int(settings.get('random_seed', 42)))
 
     if 'nucleus' not in tables:
@@ -10516,6 +10563,9 @@ def generate_training_dataset(settings):
         Returns (names, lists) aligned.
         """
         names, lists = [], []
+        for col in ann_cols:
+            random_names[col] = (complement_name if complement_name and len(ann_cols) == 1
+                                 else f"{col}_random")
 
         df = png_df.copy()
         keep_cols = [name for name in ('png_path', 'object_id') if name in df.columns] + (
@@ -10537,16 +10587,20 @@ def generate_training_dataset(settings):
             if ann_vals_filter and col in ann_vals_filter:
                 allow = set(ann_vals_filter[col])
                 vals = [v for v in vals if v in allow]
+            elif any(column == col for column, _value in defined_names):
+                vals = [v for v in vals if (col, _class_value_text(v)) in defined_names]
 
             distinct_vals = []
             for v in vals:
-                cls_name = f"{col}_{v}"
+                cls_name = defined_names.get((col, _class_value_text(v)), f"{col}_{v}")
                 sel = _class_items(df[df[col] == v])
                 distinct_vals.append((v, sel))
                 names.append(cls_name)
                 lists.append(sel)
+                if sel:
+                    annotated_values.setdefault(col, set()).add(cls_name)
 
-            if len(distinct_vals) == 1:
+            if len(distinct_vals) == 1 and (complement_name or len(defined_names) < 2):
                 v, pos_paths = distinct_vals[0]
                 pos_n = len(pos_paths)
 
@@ -10564,22 +10618,15 @@ def generate_training_dataset(settings):
                 else:
                     rand_paths = unann_paths
 
-                names.append(f"{col}_random")
+                names.append(random_names[col])
                 lists.append(rand_paths)
 
                 if write_rand_col and db_path:
-                    rand_col = f"{col}_random"
-                    qcol = rand_col.replace('"', '""')
                     table = 'ssCell_Crops' if 'object_id' in df.columns else 'png_list'
                     identity = 'object_id' if table == 'ssCell_Crops' else 'png_path'
-                    from . import store as _spacr_store
-                    _spacr_store.ensure_columns(db_path, table, {rand_col: "INTEGER"})
                     keys = [p.row.get(identity) if isinstance(p, LazyCropPNG) else p
                             for p in rand_paths]
-                    _spacr_store.edit(
-                        db_path, [{"key": str(k), "value": 1} for k in keys if k],
-                        kind="annotation", source="annotator", table=table,
-                        column=rand_col)
+                    random_marks.append((col, db_path, table, keys))
 
         return names, lists
 
@@ -10676,12 +10723,16 @@ def generate_training_dataset(settings):
                     else:
                         wanted = [str(cm)]
                     name = wanted[0] if len(wanted) == 1 else '_'.join(wanted)
+                    if len(wanted) == 1:
+                        name = defined_names.get((meta_col, _class_value_text(wanted[0])), name)
                     sel = png_df[meta_values.isin(wanted)]
                     this_names.append(name)
                     this_lists.append(_class_items(sel))
 
         else:
             ann_cols = settings.get('annotation_columns')
+            if not ann_cols and defined_names:
+                ann_cols = list(dict.fromkeys(column for column, _value in defined_names))
             if not ann_cols:
                 ann_cols = [settings.get('annotation_column')]
             ann_cols = [c for c in (ann_cols or []) if c]
@@ -10699,11 +10750,34 @@ def generate_training_dataset(settings):
             class_path_list = [[] for _ in range(len(this_lists))]
             class_names = this_names[:]
 
-        if this_names != class_names:
-            print("Warning: class name/order mismatch across sources; aligning by index. "
-                  "Make sure your rules are identical for all 'src' roots.")
-        for idx in range(min(len(class_path_list), len(this_lists))):
-            class_path_list[idx].extend(this_lists[idx])
+        if this_names == class_names:
+            for idx, items in enumerate(this_lists):
+                class_path_list[idx].extend(items)
+            continue
+        print(f"Warning: class name/order mismatch across sources; {src} has "
+              f"{this_names}, earlier sources {class_names}. Crops are combined by class name.")
+        for name, items in zip(this_names, this_lists):
+            if name not in class_names:
+                class_names.append(name)
+                class_path_list.append([])
+            class_path_list[class_names.index(name)].extend(items)
+
+    for col, values in annotated_values.items():
+        random_name = random_names[col]
+        if complement_name or len(values) < 2 or random_name not in class_names:
+            continue
+        at = class_names.index(random_name)
+        print(f"Column '{col}' has {len(values)} annotated classes across the sources, so the "
+              f"{len(class_path_list[at])} unannotated crops of {random_name} are not used.")
+        del class_names[at], class_path_list[at]
+        random_marks = [mark for mark in random_marks if mark[0] != col]
+    for col, db_path, table, keys in random_marks:
+        from . import store as _spacr_store
+        _spacr_store.ensure_columns(db_path, table, {f"{col}_random": "INTEGER"})
+        _spacr_store.edit(
+            db_path, [{"key": str(k), "value": 1} for k in keys if k],
+            kind="annotation", source="annotator", table=table,
+            column=f"{col}_random")
 
     if not class_path_list or sum(len(x) for x in class_path_list) == 0:
         details = "\n".join(f"  {line}" for line in selection_context)
@@ -10739,8 +10813,7 @@ def generate_training_dataset(settings):
     final_names = class_names or [f"class_{i}" for i in range(len(class_path_list))]
     print(f"class_path_list: {len(class_path_list)} classes")
 
-    train_class_dir, test_class_dir = generate_dataset_from_lists(
-        dst_final,
+    split = dict(
         class_data=class_path_list,
         classes=final_names,
         test_split=settings['test_split'],
@@ -10748,6 +10821,11 @@ def generate_training_dataset(settings):
         random_seed=settings.get('random_seed', 42),
         group_by=settings.get('cv_group_by', 'well'),
     )
+    if settings.get('holdout_plate'):
+        train_class_dir, test_class_dir = _write_split_dataset(
+            dst_final, **split, holdout_plate=settings['holdout_plate'])
+    else:
+        train_class_dir, test_class_dir = generate_dataset_from_lists(dst_final, **split)
 
     from .classify_classes import _record_generated_folder_names
     _record_generated_folder_names(settings, final_names)
@@ -10963,14 +11041,40 @@ def _crop_format_of_items(items, db_path=None):
     return None
 
 
-def _write_class_item(item, dst_dir, *, canonicalize=False, db_path=None):
+def _class_item_path(item, dst_dir, taken=None):
+    """Where one crop goes in ``dst_dir``, without replacing another crop.
+
+    Two plates of one name give two crops one file name. The second is
+    written as ``dup2-<name>``: the prefix makes its plate a plate of its own
+    and leaves the well, field and object readable.
+
+    :param item: a crop path or :class:`LazyCropPNG`.
+    :param dst_dir: the class folder.
+    :param taken: ``{path: source}`` of the crops this dataset has written;
+        updated in place. None never renames.
+    :returns: the destination path.
+    """
+    lazy = isinstance(item, LazyCropPNG)
+    name = (item.name or 'crop.png') if lazy else os.path.basename(str(item))
+    out = os.path.join(dst_dir, name)
+    if taken is None:
+        return out
+    source = ((id(item.source), item.name or id(item)) if lazy
+              else os.path.abspath(str(item)))
+    number = 2
+    while taken.setdefault(out, source) != source:
+        out = os.path.join(dst_dir, f'dup{number}-{name}')
+        number += 1
+    return out
+
+
+def _write_class_item(item, dst_dir, *, canonicalize=False, db_path=None, taken=None):
     """Put one crop into ``dst_dir``: copy a path, cut a :class:`LazyCropPNG`."""
+    out = _class_item_path(item, dst_dir, taken)
     if isinstance(item, LazyCropPNG):
-        out = os.path.join(dst_dir, item.name or 'crop.png')
         with open(out, 'wb') as handle:
             handle.write(item.png_bytes())
         return out
-    out = os.path.join(dst_dir, os.path.basename(str(item)))
     if canonicalize:
         from .crops import _read_crop_preferring_store
 
@@ -10979,6 +11083,21 @@ def _write_class_item(item, dst_dir, *, canonicalize=False, db_path=None):
     else:
         shutil.copy(str(item), out)
     return out
+
+
+def _held_out_plates(holdout_plate):
+    """The plates of ``holdout_plate`` as crop file names write them.
+
+    :param holdout_plate: a plate name, a list of names, or a blank value.
+    :returns: a set of names, empty for a blank value.
+    """
+    from .schema import escape_filename_component
+
+    if not holdout_plate:
+        return set()
+    named = [holdout_plate] if isinstance(holdout_plate, str) else list(holdout_plate)
+    plates = {str(name).strip() for name in named if str(name).strip()}
+    return plates | {escape_filename_component(name) for name in plates}
 
 
 def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
@@ -11016,6 +11135,17 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
     :returns: ``(train_dir, test_dir)`` tuple of the top-level split paths.
     :raises ValueError: if ``len(class_data) != len(classes)``.
     """
+    return _write_split_dataset(dst, class_data, classes, test_split=test_split, db_path=db_path,
+                                random_seed=random_seed, group_by=group_by)
+
+
+def _write_split_dataset(dst, class_data, classes, *, test_split, db_path, random_seed, group_by,
+                         holdout_plate=None):
+    """:func:`generate_dataset_from_lists`, with named plates as the whole test split.
+
+    :param holdout_plate: the plates that make ``test/``; ``test_split`` is
+        not used then. None splits by ``test_split``.
+    """
     from .utils import print_progress
     if len(class_data) != len(classes):
         raise ValueError("class_data and classes must have the same length.")
@@ -11029,6 +11159,7 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
     native_index = any(isinstance(item, LazyCropPNG) and item.source.kind == 'ome-zarr'
                        for item in every_item)
     index_rows = []
+    taken = {}
     fmt = _crop_format_of_items(every_item, db_path=db_path)
     canonicalize = bool(every_item and fmt is None)
     if canonicalize:
@@ -11060,12 +11191,13 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
                 item.name if isinstance(item, LazyCropPNG) else str(item)
                 for item in flat_items
             ]
+            held = _held_out_plates(holdout_plate)
             level, flat_groups = split_group_values(
-                group_by=group_by, paths=names,
+                group_by='plate' if held else group_by, paths=names,
                 table='generated training dataset')
             train_indices, test_indices, split_report = grouped_split(
                 flat_groups, flat_labels, test_split, seed=random_seed,
-                group_by=level,
+                group_by=level, hold_out_groups=sorted(held) or None,
             )
             train_index_set = set(map(int, train_indices))
             test_index_set = set(map(int, test_indices))
@@ -11107,10 +11239,11 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
             try:
                 if native_index:
                     index_rows.append(_dataset_index_row(item, dst, cls, 'train',
-                                                          train_class_dir, canonicalize, db_path))
+                                                          train_class_dir, canonicalize, db_path,
+                                                          taken))
                 else:
                     _write_class_item(item, train_class_dir, canonicalize=canonicalize,
-                                       db_path=db_path)
+                                       db_path=db_path, taken=taken)
             except Exception as exc:
                 failed += 1
                 if failed <= 5:
@@ -11125,10 +11258,11 @@ def generate_dataset_from_lists(dst, class_data, classes, test_split=0.1,
             try:
                 if native_index:
                     index_rows.append(_dataset_index_row(item, dst, cls, 'test',
-                                                          test_class_dir, canonicalize, db_path))
+                                                          test_class_dir, canonicalize, db_path,
+                                                          taken))
                 else:
                     _write_class_item(item, test_class_dir, canonicalize=canonicalize,
-                                       db_path=db_path)
+                                       db_path=db_path, taken=taken)
             except Exception as exc:
                 failed += 1
                 if failed <= 5:
@@ -11208,7 +11342,8 @@ def _save_native_dataset(dst, index_rows):
     return out
 
 
-def _dataset_index_row(item, root, class_name, split, destination, canonicalize, db_path):
+def _dataset_index_row(item, root, class_name, split, destination, canonicalize, db_path,
+                       taken=None):
     """Describe one selected crop without exporting native OME pixels.
 
     :param item: selected path or lazy crop.
@@ -11218,13 +11353,15 @@ def _dataset_index_row(item, root, class_name, split, destination, canonicalize,
     :param destination: class folder used only for a legacy fallback export.
     :param canonicalize: existing mixed-format PNG export policy.
     :param db_path: legacy export database.
+    :param taken: the files already written, as :func:`_class_item_path` keeps them.
     :returns: one serialisable row for the shared tabular dataset index.
     """
     if isinstance(item, LazyCropPNG) and item.source.kind == 'ome-zarr':
         return {**item.row, 'source_kind': 'ome-zarr',
                 'source': os.path.relpath(item.source.root, root),
                 'class': str(class_name), 'split': split, 'crop_name': item.name}
-    path = _write_class_item(item, destination, canonicalize=canonicalize, db_path=db_path)
+    path = _write_class_item(item, destination, canonicalize=canonicalize, db_path=db_path,
+                             taken=taken)
     return {'source_kind': 'png', 'source': '.', 'class': str(class_name),
             'split': split, 'crop_name': os.path.basename(path),
             'legacy_path': os.path.relpath(path, root)}

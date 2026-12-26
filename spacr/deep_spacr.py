@@ -32,6 +32,7 @@ from .classification_pixels import (
 from .plot import save_figure
 from .runctx import resolve_seed, seed_everything, seed_worker, torch_generator
 from .torch_artifacts import (
+    CLASS_ORDER_LABELS,
     load_model_artifact,
     restore_training_state,
     save_model_artifact,
@@ -446,6 +447,73 @@ def _train_batch(model, data, target, *, loss_fn, scaler, mixed_precision,
             metrics.add(logits.to(device), labels.to(device), loss.to(device))
 
 
+def _trained_plane_steps(metadata):
+    """The transform step that zeroes the colour planes a model was trained without.
+
+    Training zeroes the planes missing from ``train_channels`` before it
+    normalises, so scoring has to do the same or the model reads a stain it
+    never saw.
+
+    :param metadata: checkpoint metadata; ``selected_channels`` of its
+        preprocessing record, or the ``channels`` an older file names.
+    :returns: a list with one step, empty when the model saw every plane or
+        records none.
+    """
+    from .io import _resolve_channel_indices
+    from .utils import SelectChannels
+
+    saved = metadata or {}
+    planes = (saved.get('preprocessing') or {}).get('selected_channels')
+    if planes is None:
+        names = saved.get('channels') or []
+        planes = (_resolve_channel_indices(names)
+                  if names and set(map(str, names)) <= {'r', 'g', 'b'} else None)
+    if not planes or {1, 2, 3} <= set(planes):
+        return []
+    print(f"The model was trained on colour planes {list(planes)} (1 red, 2 green, "
+          "3 blue); the other planes are set to 0 for scoring.")
+    return [SelectChannels(list(planes))]
+
+
+def _model_class_names(metadata):
+    """The class names of a loaded model in the order of its outputs, when that order is known.
+
+    :param metadata: the metadata of :func:`spacr.torch_artifacts.load_model_artifact`.
+    :returns: the names, or None for a file that does not establish them.
+    """
+    saved = metadata or {}
+    if saved.get('class_order') != CLASS_ORDER_LABELS or not saved.get('classes'):
+        return None
+    return [str(name) for name in saved['classes']]
+
+
+def _check_test_classes(model, metadata, classes, model_path):
+    """Refuse to score a test set with a model of other classes or another class order.
+
+    :param model: the loaded model.
+    :param metadata: its metadata.
+    :param classes: the class folders of the test set, in label order.
+    :param model_path: the model file, for the message.
+    :raises ValueError: the outputs do not stand for ``classes``.
+    """
+    classes = [str(name) for name in classes]
+    known = _model_class_names(metadata)
+    saved = [str(name) for name in (metadata or {}).get('classes') or []]
+    outputs = getattr(model, 'num_classes', None)
+    if known is not None:
+        wrong = known != classes
+    else:
+        wrong = bool(saved) and not set(classes) <= set(saved)
+    if not wrong and outputs is not None and int(outputs) != len(classes):
+        wrong = True
+    if wrong:
+        raise ValueError(
+            f"{model_path} was trained on the classes {known or saved or 'not recorded'} with "
+            f"{outputs} output(s), and the test set has the classes {classes} in this order. "
+            "Set class_folder_names to the classes of the model in the same order, or keep only "
+            "models of these classes in the model folder.")
+
+
 def _inference_contract_check(metadata, *, image_size, stats, on_mismatch):
     """Compare an inference transform with the model's recorded preprocessing.
 
@@ -471,6 +539,29 @@ def _inference_contract_check(metadata, *, image_size, stats, on_mismatch):
         observed['mean'] = 'none'
         observed['std'] = 'none'
     return _check_preprocessing(metadata, observed, on_mismatch=on_mismatch)
+
+
+def _own_result_file(path, src):
+    """``path``, or a name of its own when that file holds another folder's scores.
+
+    :param path: the dated result CSV beside the model.
+    :param src: the folder being scored.
+    :returns: the first of ``path``, ``<stem>_<folder>_test_result.csv``,
+        ``<stem>_<folder>_2_test_result.csv``, ... that does not exist or
+        already holds scores of ``src``.
+    """
+    folder = os.path.abspath(os.fspath(src))
+    ending = '_test_result.csv'
+    named = f'{path.removesuffix(ending)}_{os.path.basename(folder)}'
+    candidate, number = path, 1
+    while os.path.exists(candidate):
+        held = pd.read_csv(candidate, nrows=1).get('path')
+        if held is not None and len(held) and (
+                os.path.dirname(os.path.abspath(str(held.iloc[0]))) == folder):
+            break
+        candidate = f'{named}{ending}' if number == 1 else f'{named}_{number}{ending}'
+        number += 1
+    return candidate
 
 
 def apply_model(src, model_path, image_size=224, batch_size=64, normalize=True,
@@ -541,17 +632,16 @@ def apply_model(src, model_path, image_size=224, batch_size=64, normalize=True,
     if normalize:
         from .normalization import normalization_stats
         stats = normalization_stats(input_statistics)
-        steps = [transforms.ToTensor(),
-                 transforms.CenterCrop(size=(image_size, image_size))]
-        if stats is not None:
-            steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
-        transform = transforms.Compose(steps)
     else:
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            transforms.CenterCrop(size=(image_size, image_size))])
-    
+        stats = None
+
     model, metadata = _load_inference_model(model_path, device)
+    steps = [transforms.ToTensor(),
+             transforms.CenterCrop(size=(image_size, image_size)),
+             *_trained_plane_steps(metadata)]
+    if stats is not None:
+        steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
+    transform = transforms.Compose(steps)
     _inference_contract_check(
         metadata, image_size=image_size,
         stats=(normalization_stats(input_statistics) if normalize else None),
@@ -579,6 +669,7 @@ def apply_model(src, model_path, image_size=224, batch_size=64, normalize=True,
                              pin_memory=(device.type == "cuda"))
     
     result_loc = os.path.splitext(model_path)[0]+datetime.date.today().strftime('%y%m%d')+'_'+os.path.splitext(model_path)[1]+'_test_result.csv'
+    result_loc = _own_result_file(result_loc, src)
     print(f'Results wil be saved in: {result_loc}')
     
     prediction_pos_probs = []
@@ -672,27 +763,24 @@ def apply_model_to_tar(settings=None):
             mode, mean=settings.get('input_mean'),
             std=settings.get('input_std'),
             channels=len(settings.get('channels') or (0, 1, 2)))
-        steps = [transforms.ToTensor(),
-                 transforms.CenterCrop(size=(settings['image_size'],
-                                             settings['image_size']))]
-        if stats is not None:
-            steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
         print(describe_normalization(
             mode, mean=settings.get('input_mean'),
             std=settings.get('input_std'),
             channels=len(settings.get('channels') or (0, 1, 2))))
-        transform = transforms.Compose(steps)
     else:
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            transforms.CenterCrop(size=(settings['image_size'], settings['image_size'])),
-        ])
+        stats = None
 
     if settings['verbose']:
         print(f"Loading model from {model_path}")
         print(f"Loading dataset from {tar_path}")
 
     model, metadata = _load_inference_model(_classifier_model_input(settings, 'model_path'), device)
+    steps = [transforms.ToTensor(),
+             transforms.CenterCrop(size=(settings['image_size'], settings['image_size'])),
+             *_trained_plane_steps(metadata)]
+    if stats is not None:
+        steps.append(transforms.Normalize(mean=stats[0], std=stats[1]))
+    transform = transforms.Compose(steps)
     _inference_contract_check(
         metadata, image_size=settings['image_size'],
         stats=(normalization_stats(
@@ -779,12 +867,15 @@ def apply_model_to_tar(settings=None):
 
     df.to_csv(result_loc, index=True, header=True, mode='w')
     print(f"Saved results to {result_loc}")
-    _score_tar_predictions(df, result_loc, settings)
+    class_names = _model_class_names(metadata)
+    _score_tar_predictions(df, result_loc, settings, class_names)
+    if class_names:
+        df.attrs['class_names'] = class_names
     _empty_device_cache()
     return df
 
 
-def _score_tar_predictions(df, result_loc, settings):
+def _score_tar_predictions(df, result_loc, settings, class_names=None):
     """Write per-well and per-treatment scores beside a tar prediction CSV.
 
     :param df: the frame :func:`apply_model_to_tar` returns, with ``prc``,
@@ -794,6 +885,8 @@ def _score_tar_predictions(df, result_loc, settings):
         ``<stem>_per_well.csv`` and ``<stem>_per_treatment.csv``.
     :param settings: reads ``prediction_treatment_column``,
         ``well_metadata_path`` and ``class_folder_names``.
+    :param class_names: the class names of the model in output order; without
+        them the names come from ``settings``.
     :returns: the dict of written paths, or ``None`` when no object carries
         a well identity.
     """
@@ -819,7 +912,7 @@ def _score_tar_predictions(df, result_loc, settings):
         positive = df.loc[rows, 'pred'].to_numpy(dtype=float)
         probabilities = np.column_stack([1.0 - positive, positive])
         predicted = df.loc[rows, 'cv_predictions'].to_numpy(dtype=int)
-    classes = list(_class_folder_names(settings) or [])
+    classes = list(class_names or _class_folder_names(settings) or [])
     scores = _write_prediction_scores(
         os.path.splitext(result_loc)[0], probabilities, predicted,
         df.loc[rows, 'prc'].astype(str).tolist(),
@@ -2248,6 +2341,27 @@ def _crop_folder_facts(loader):
         return {}
 
 
+def _check_holdout_plate(src, holdout_plate):
+    """Refuse to train on a dataset whose ``train/`` holds crops of a held-out plate.
+
+    :param src: the dataset root.
+    :param holdout_plate: the ``holdout_plate`` setting: one plate or several.
+    :raises ValueError: when a named plate has crops in ``train/``.
+    """
+    from .classifier_evaluation import dataset_split_paths, split_group_values
+    from .io import _held_out_plates
+
+    held = _held_out_plates(holdout_plate)
+    _level, plates = split_group_values(
+        group_by='plate', paths=dataset_split_paths(src, 'train'), table='training dataset')
+    present = sorted(held & set(map(str, plates)))
+    if present:
+        raise ValueError(
+            f"holdout_plate names {present}, and {os.path.join(str(src), 'train')} holds crops of "
+            "these plates. Set generate_training_dataset to True, which puts the plates in test/, "
+            "or remove holdout_plate.")
+
+
 def train_test_model(settings):
     """Train a vision classifier on a spacr training dataset and/or evaluate it on the held-out ``test/`` split.
 
@@ -2384,6 +2498,9 @@ def train_test_model(settings):
                 f"Train/test leakage audit: {'PASS' if dataset_audit.passed else 'FAIL'} "
                 f"({audit_path})"
             )
+
+    if settings['train'] and settings.get('holdout_plate'):
+        _check_holdout_plate(src, settings['holdout_plate'])
 
     if settings.get('loss_type') in (None, 'auto'):
         settings['loss_type'] = 'cross_entropy' if num_classes > 1 else 'binary_cross_entropy_with_logits'
@@ -2568,9 +2685,11 @@ def train_test_model(settings):
             print(f'Loading selected checkpoint for testing: {model_path}')
             model, metadata = _load_inference_model(model_path, torch.device('cpu'))
         elif model is None:
-            model_path = pick_best_model(src + '/model')
+            fold_model = settings.get('cv_best_model_path') if cv_result_loc else None
+            model_path = fold_model or pick_best_model(src + '/model')
             print(f'Best model: {model_path}')
             model, metadata = _load_inference_model(model_path, torch.device('cpu'))
+            _check_test_classes(model, metadata, _class_folder_names(settings), model_path)
         else:
             metadata = {'preprocessing': {'crop_loading_policy': crop_loading_policy}}
         saved = metadata.get('preprocessing') or {}
@@ -3233,6 +3352,29 @@ def model_card(model_path, *, registry=None, project=None, inputs=(),
     return card, card_path, artifact
 
 
+def _set_aside_curves(dst):
+    """Move the epoch tables an earlier run left in ``dst`` out of a new run's way.
+
+    :func:`spacr.io._save_progress` appends one row per epoch, so a second
+    run into the same folder would continue the first run's table and its
+    curves, plots and advice would describe both.
+
+    :param dst: the training output folder.
+    :returns: the folder the tables were moved to, or None when there were none.
+    """
+    found = [name for name in ('train.csv', 'validation.csv')
+             if os.path.isfile(os.path.join(dst, name))]
+    if not found:
+        return None
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f')
+    kept = os.path.join(dst, f'previous_curves-{stamp}')
+    os.makedirs(kept)
+    for name in found:
+        os.replace(os.path.join(dst, name), os.path.join(kept, name))
+    print(f"The epoch tables of an earlier run in this folder were moved to {kept}")
+    return kept
+
+
 def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.0001,
                 weight_decay=0.05, amsgrad=False, optimizer_type='adamw',
                 use_checkpoint=False, dropout_rate=0, n_jobs=20, val_loaders=None,
@@ -3254,8 +3396,8 @@ def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.
     Supports 2-class and >2-class heads via CrossEntropy and a single-logit
     head via BCE; the loss itself is built by :func:`spacr.utils.build_loss`.
 
-    :param src: Dataset root. When ``<src>/train`` exists, its subfolder names
-        become the class list and override ``classes``.
+    :param src: Dataset root. Class images are counted in ``<src>/train``, or in
+        ``crop_index.csv`` when the dataset has one.
     :param dst: Output folder for checkpoints, progress CSVs and TensorBoard
         logs.
     :param model_type: Architecture name passed to
@@ -3302,7 +3444,9 @@ def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.
     :param resume_checkpoint: spaCR training artifact whose weights, optimizer,
         scheduler and epoch counter are restored.
     :param preprocessing: Preprocessing description stored in the checkpoint.
-    :param classes: Class names, used when ``<src>/train`` does not exist.
+    :param classes: Class names in label order, saved with the model. Without
+        them the class list of the training dataset is used. The sorted folder
+        names of ``<src>/train`` are used when a name has no folder there.
     :param label_smoothing: Label-smoothing epsilon for the smoothed losses.
         Default ``0.1``.
     :param focal_gamma: Focal-loss focusing parameter. Default ``2.0``.
@@ -3359,7 +3503,15 @@ def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.
     train_data_dir = os.path.join(src, 'train')
 
     if os.path.isdir(train_data_dir):
-        classes = sorted([d for d in os.listdir(train_data_dir) if os.path.isdir(os.path.join(train_data_dir, d)) and not d.startswith('.')])
+        folders = sorted([d for d in os.listdir(train_data_dir) if os.path.isdir(os.path.join(train_data_dir, d)) and not d.startswith('.')])
+        if not classes:
+            dataset = getattr(train_loaders, 'dataset', None)
+            while isinstance(dataset, Subset):
+                dataset = dataset.dataset
+            classes = getattr(dataset, 'classes', None)
+        classes = [str(name) for name in classes or []]
+        if not classes or not set(classes) <= set(folders):
+            classes = folders
     elif not classes:
         classes = None
 
@@ -3506,6 +3658,8 @@ def train_model(src,dst, model_type, train_loaders, epochs=100, learning_rate=0.
                 f"Checkpoint already completed epoch {start_epoch - 1}, but "
                 f"epochs={epochs}. Increase epochs to continue training.")
 
+    if resume_payload is None:
+        _set_aside_curves(dst)
     accumulated_train_dicts, accumulated_val_dicts = [], []
     live_train_hist, live_val_hist = [], []
     live_figure = None
@@ -3814,6 +3968,7 @@ def generate_activation_map(settings):
     transform_steps = [
         transforms.ToTensor(),
         transforms.CenterCrop(size=(settings['image_size'], settings['image_size'])),
+        SelectChannels(settings['channels']),
     ]
     stats = None
     if settings['normalize_input']:
@@ -3825,7 +3980,6 @@ def generate_activation_map(settings):
         if stats is not None:
             transform_steps.append(
                 transforms.Normalize(mean=stats[0], std=stats[1]))
-    transform_steps.append(SelectChannels(settings['channels']))
     transform = transforms.Compose(transform_steps)
 
     if not os.path.exists(settings['dataset']):
@@ -4647,7 +4801,8 @@ def deep_spacr(settings=None):
             n_examples = settings.get('n_top_examples', 20)
             save_top_class_examples(
                 df, tar_path, examples_dst, n=n_examples,
-                classes=_class_folder_names(settings))
+                classes=getattr(df, 'attrs', {}).get('class_names')
+                or _class_folder_names(settings))
 
             _flowview_advance("scores")
             src_list = settings['src'] if isinstance(settings['src'], list) else [settings['src']]
@@ -4963,17 +5118,15 @@ def annotate_filter_vision(settings):
         before_datasets = csv_file.split(marker, 1)[0]
         train_fldr = os.path.join(before_datasets, 'datasets', 'training', 'train')
 
-        nc_folder = os.path.join(train_fldr, 'nc')
-        pc_folder = os.path.join(train_fldr, 'pc')
-
         df = pd.read_csv(csv_file)
 
-        png_files = set()
-        for folder in [nc_folder, pc_folder]:
-            if os.path.exists(folder):
-                png_files.update({file for file in os.listdir(folder) if file.endswith(".png")})
+        from .classifier_evaluation import dataset_split_paths
 
-        filtered_df = df[~df['path'].isin(png_files)]
+        training = {os.path.basename(str(path))
+                    for path in dataset_split_paths(os.path.dirname(train_fldr), 'train')}
+        filtered_df = df[~df['path'].map(lambda path: os.path.basename(str(path))).isin(training)]
+        print(f'Removed {len(df) - len(filtered_df)} scored crops that are among the '
+              f'{len(training)} training crops in {train_fldr}.')
 
         return filtered_df
     

@@ -1,0 +1,36 @@
+1245: classification review: class order, held-out data and crop identity
+
+Lifecycle: new
+Status: fixed on a branch, not landed (release freeze)
+Owner: WS train 1645
+Related: 1240-1242 (reviews of 2026-12-25).
+
+Request (spacr master, 2026-12-25): independent review of the classification code for wrong or lost
+results, leakage between training and test data, class order and metrics on the wrong split.
+
+Fixed on branch ws-1645-classify-review, tests in tests/test_classify_review_1645.py:
+- train_model keeps the class order of the labels; the folder listing replaced it by the alphabetical one.
+- Class counts of a dataset with crop_index.csv come from the index, not from its empty class folders.
+- A new training run moves the epoch tables of an earlier run to previous_curves-<UTC>/.
+- apply_model, apply_model_to_tar and activation maps zero the planes a model was trained without,
+  before normalisation, as training does.
+- apply_model writes a file of its own for a second folder scored with one model on one day.
+- remove_train removes the crops of every training class, not only of nc and pc.
+- Annotated classes of several plates are combined by name; classes named in the Classes editor
+  name the generated folders; same-named crops of two plates are both kept (dup2-<name>).
+- A repeated crop name in a tar keeps its object identity; a third tar of one day has its own name.
+- holdout_plate switches cross-validation off, so the plate is not trained on.
+- prune_features ranks the features on training rows only.
+- Similarity to the controls finds controls stored as numbers.
+- Embedding profiles use the wells of the run, joined by key, and refuse a table of two plates.
+- The NSC folds hold out every compound of a class with more than four compounds.
+
+- holdout_plate forms test/ of the image classifier; training stops on a train/ that holds the plate.
+- A model file records that its class names are in output order (class_order). An older file is read in its
+  training order when settings.csv or the model card beside it shows that order, with a warning.
+- test=True refuses a model of other classes or another class order; after cross-validation it tests the
+  fold model that is applied. Score tables and top_examples use the class names of the model.
+
+Branch ws-1645-optional, for decision: out-of-fold predictions for control objects in results.csv, and
+Mahalanobis similarity in one unit. Open: shared embedding_out keeps the last plate, top_examples keeps
+older images, positive class by row order without controls, cross_validation has no effect in merged Classify.

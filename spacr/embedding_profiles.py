@@ -515,6 +515,21 @@ def embed_crop_shard(shard: Any, spec: Any, out: Any, *, masked: bool = True,
         ``channel_scale``, ``columns_first``/``columns_last``, ``seconds``
         and ``path`` (the store folder).
     """
+    return _embed_shard_wells(shard, spec, out, masked=masked, encoder=encoder, chunk=chunk,
+                              plate=plate)
+
+
+def _embed_shard_wells(shard: Any, spec: Any, out: Any, *, masked: bool = True,
+                       encoder: Any = None, chunk: int = 1024, plate: Optional[str] = None,
+                       wells: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    """:func:`embed_crop_shard` for the crops of ``wells`` alone.
+
+    A run on some wells of a plate adds to a crop store that may hold other
+    wells of an earlier run; those are neither embedded again nor part of the
+    channel scale of this run.
+
+    :param wells: the wells to embed; ``None`` embeds every crop of the plate.
+    """
     from . import store
     from .embeddings import _embed_plate, _estimate_channel_scale, _loaded_encoder
 
@@ -527,6 +542,13 @@ def embed_crop_shard(shard: Any, spec: Any, out: Any, *, masked: bool = True,
         index = shard_cells(shard, plate)
         plate = str(index['plate'].iat[0])
     crops = ShardCrops(shard, masked=masked, plate=plate)
+    if wells is not None and not legacy:
+        wanted = set(map(str, wells))
+        index = index[index['well'].astype(str).isin(wanted)].reset_index(drop=True)
+        crops.rows = [row for row in crops.rows if str(row['well']) in wanted]
+        first = crops.rows[0]
+        crops.shape = (len(crops.rows), int(first['height']), int(first['width']),
+                       int(crops._channels()))
     try:
         start = time.time()
         encoder = encoder or _loaded_encoder(spec)
@@ -733,6 +755,10 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
         wells = wells if isinstance(wells, pd.DataFrame) else read_table(
             wells, canonicalise=False, report=None)
         cells = cells.merge(wells, on=['plate', 'well'], how='inner')
+    plates = sorted(set(cells['plate'].astype(str)))
+    if len(plates) > 1:
+        raise ValueError(f'embedding_cells holds the plates {plates}, and embedding_src is the folder '
+                         'of one plate. Run each plate with its own cell table.')
     plate = str(cells['plate'].iat[0])
     chosen = select_crop_cells(cells, cap_per_well=int(s['crop_cap_per_well']),
                                seed=int(s['crop_seed']))
@@ -742,12 +768,15 @@ def run_embedding_profiles(settings: Mapping[str, Any]) -> Dict[str, Any]:
     shard = write_crop_shard(src / 'merged', chosen, out / 'crops', plate=plate,
                              size=int(s['crop_window']), channels=_ints(s['crop_channels']),
                              illumination=illumination, mask_flags=bool(s['crop_mask_flags']))
-    embedding = embed_crop_shard(shard['shard'], embedding_spec(s), out / 'emb',
-                                 masked=bool(s['embedding_masked']), plate=plate)
-    index = shard_cells(shard['shard'], plate)
+    wells_now = sorted(set(chosen['well'].astype(str)))
+    embedding = _embed_shard_wells(shard['shard'], embedding_spec(s), out / 'emb',
+                                   masked=bool(s['embedding_masked']), plate=plate, wells=wells_now)
+    values, index = read_embedding(embedding['path'], plate)
+    current = index['well'].astype(str).isin(wells_now).to_numpy()
+    values, index = values[current], index[current].reset_index(drop=True)
     keep = ['plate', 'well'] + ([s['embedding_control_column']]
                                 if s['embedding_control_column'] in index.columns else [])
-    table = embedding_cells(read_embedding(embedding['path'], plate)[0], index, keep=keep)
+    table = embedding_cells(values, index, keep=keep)
     aggregate = aggregate_embedding_wells([table], out / 'tables', levels=s['embedding_aggregate'],
                                           control_column=s['embedding_control_column'],
                                           control=s['embedding_control'])

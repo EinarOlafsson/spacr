@@ -10319,6 +10319,22 @@ def _multiclass_frames(df, location_column, arms, matches, verbose=False):
     return frames
 
 
+def _single_holdout(cross_validation, held):
+    """Turn cross-validation off for a run that names its held-out plates.
+
+    The folds and the final fit of a cross-validated run use every control
+    object, so the named plates would be trained on.
+
+    :param cross_validation: the setting as given.
+    :param held: the plates named in ``holdout_plate``.
+    :returns: False.
+    """
+    if cross_validation:
+        print(f"holdout_plate {held!r}: the model is trained once without these "
+              "plates and scored on them; cross-validation is skipped.")
+    return False
+
+
 def _class_confusion(y_true, y_pred, arms):
     """The confusion matrix of one test set, labelled by class.
 
@@ -10336,6 +10352,53 @@ def _class_confusion(y_true, y_pred, arms):
     return pd.DataFrame(matrix,
                         index=[f'true_{label}' for label in labels],
                         columns=[f'predicted_{label}' for label in labels])
+
+
+def _match_control_values(series, control):
+    """
+    Return a boolean mask selecting rows in `series` that match `control`.
+
+    Matching is attempted in this order:
+    1. exact value match
+    2. numeric coercion match
+    3. stripped string match
+
+    `control` can be a scalar or a list/tuple/set of values.
+    """
+
+    if isinstance(control, (list, tuple, set, np.ndarray, pd.Series)):
+        controls = list(control)
+    else:
+        controls = [control]
+
+    mask = pd.Series(False, index=series.index)
+
+    for c in controls:
+        current_mask = pd.Series(False, index=series.index)
+
+        try:
+            current_mask |= (series == c)
+        except Exception:
+            pass
+
+        try:
+            s_num = pd.to_numeric(series, errors='coerce')
+            c_num = pd.to_numeric(pd.Series([c]), errors='coerce').iloc[0]
+            if pd.notna(c_num):
+                current_mask |= (s_num == c_num)
+        except Exception:
+            pass
+
+        try:
+            s_str = series.astype(str).str.strip()
+            c_str = str(c).strip()
+            current_mask |= (s_str == c_str)
+        except Exception:
+            pass
+
+        mask |= current_mask
+
+    return mask
 
 
 def _resolve_controls(df, location_column, negative_control,
@@ -10524,52 +10587,6 @@ def ml_analysis(
     
     _flowview_advance("dataset")
 
-    def _match_control_values(series, control):
-        """
-        Return a boolean mask selecting rows in `series` that match `control`.
-
-        Matching is attempted in this order:
-        1. exact value match
-        2. numeric coercion match
-        3. stripped string match
-
-        `control` can be a scalar or a list/tuple/set of values.
-        """
-
-        if isinstance(control, (list, tuple, set, np.ndarray, pd.Series)):
-            controls = list(control)
-        else:
-            controls = [control]
-
-        mask = pd.Series(False, index=series.index)
-
-        for c in controls:
-            current_mask = pd.Series(False, index=series.index)
-
-            try:
-                current_mask |= (series == c)
-            except Exception:
-                pass
-
-            try:
-                s_num = pd.to_numeric(series, errors='coerce')
-                c_num = pd.to_numeric(pd.Series([c]), errors='coerce').iloc[0]
-                if pd.notna(c_num):
-                    current_mask |= (s_num == c_num)
-            except Exception:
-                pass
-
-            try:
-                s_str = series.astype(str).str.strip()
-                c_str = str(c).strip()
-                current_mask |= (s_str == c_str)
-            except Exception:
-                pass
-
-            mask |= current_mask
-
-        return mask
-    
     from .utils import filter_dataframe_features
     from .plot import plot_permutation, plot_feature_importance
 
@@ -10737,18 +10754,12 @@ def ml_analysis(
     X = combined_df[features]
     y = combined_df['target']
     
-    if prune_features:
-        before_pruning = len(X.columns)
-        selector = SelectKBest(score_func=f_classif, k=top_features)
-        X_selected = selector.fit_transform(X, y)
-        
-        selected_features = X.columns[selector.get_support()]
-        X = pd.DataFrame(X_selected, columns=selected_features, index=X.index)
-        
-        features = selected_features.tolist()
-        
-        after_pruning = len(X.columns)
-        print(f"Removed {before_pruning - after_pruning} features using SelectKBest")
+    def _pruned(rows, targets):
+        """The columns to fit on: all of them, or the best ``top_features`` of ``rows``."""
+        if not prune_features:
+            return list(rows.columns)
+        selector = SelectKBest(score_func=f_classif, k=top_features).fit(rows, targets)
+        return rows.columns[selector.get_support()].tolist()
 
     _flowview_metric("objects", len(df))
     _flowview_metric("training_objects", len(combined_df))
@@ -10773,8 +10784,16 @@ def ml_analysis(
         train_index, test_index, split_report = grouped_split(
             split_groups, y.to_numpy(), test_size, seed=random_state,
             group_by=split_level)
-    X_train, X_test = X.iloc[train_index], X.iloc[test_index]
+    if held:
+        cross_validation = _single_holdout(cross_validation, held)
     y_train, y_test = y.iloc[train_index], y.iloc[test_index]
+    X_all_features = X
+    if prune_features:
+        features = (_pruned(X, y) if cross_validation
+                    else _pruned(X.iloc[train_index], y_train))
+        print(f"Removed {len(X.columns) - len(features)} features using SelectKBest")
+        X = X[features]
+    X_train, X_test = X.iloc[train_index], X.iloc[test_index]
     print(split_report.summary())
 
     combined_df['data_usage'] = 'train'
@@ -10870,13 +10889,15 @@ def ml_analysis(
                     f"class-bearing {split_level}s or choose a finer split.")
             X_train, X_test = X.iloc[train_index], X.iloc[test_index]
             y_train, y_test = y.iloc[train_index], y.iloc[test_index]
+            fold_features = _pruned(X_all_features.iloc[train_index], y_train)
+            fold_test = X_all_features.iloc[test_index][fold_features]
 
-            model.fit(X_train, y_train)
+            model.fit(X_all_features.iloc[train_index][fold_features], y_train)
 
-            predictions_test = model.predict(X_test)
+            predictions_test = model.predict(fold_test)
             combined_df.loc[X_test.index, 'predictions'] = predictions_test
 
-            prediction_probabilities_test = model.predict_proba(X_test)
+            prediction_probabilities_test = model.predict_proba(fold_test)
 
             if arms is None:
                 optimal_threshold = find_optimal_threshold(y_test, prediction_probabilities_test[:, 1])
@@ -10902,13 +10923,15 @@ def ml_analysis(
 
         metrics_df = pd.concat(fold_metrics).groupby(level=0).mean()
 
-        model.fit(X, y)  
-        all_predictions = model.predict(df[features])
-        df['predictions'] = all_predictions
-
-        prediction_probabilities = model.predict_proba(df[features])
-        for i in range(prediction_probabilities.shape[1]):
-            df[f'prediction_probability_class_{i}'] = prediction_probabilities[:, i]
+        model.fit(X, y)
+        others = ~df.index.isin(combined_df.index)
+        df['data_usage'] = np.where(others, 'not_used', 'test')
+        if others.any():
+            df.loc[others, 'predictions'] = model.predict(df.loc[others, features])
+            prediction_probabilities = model.predict_proba(df.loc[others, features])
+            for i in range(prediction_probabilities.shape[1]):
+                df.loc[others, f'prediction_probability_class_{i}'] = prediction_probabilities[:, i]
+        df['predictions'] = df['predictions'].astype(int)
 
 
     
@@ -11232,15 +11255,9 @@ def _calculate_similarity(df, features, col_to_compare, val1, val2):
     Returns:
     pandas.DataFrame: DataFrame with similarity scores.
     """
-    if isinstance(val1, str):
-        pos_control = df[df[col_to_compare] == val1][features].mean()
-    elif isinstance(val1, list):
-        pos_control = df[df[col_to_compare].isin(val1)][features].mean()
-    if isinstance(val2, str):
-        neg_control = df[df[col_to_compare] == val2][features].mean()
-    elif isinstance(val2, list):
-        neg_control = df[df[col_to_compare].isin(val2)][features].mean()
-    
+    pos_control = df[_match_control_values(df[col_to_compare], val1)][features].mean()
+    neg_control = df[_match_control_values(df[col_to_compare], val2)][features].mean()
+
     scaler = StandardScaler()
     scaled_features = scaler.fit_transform(df[features])
     
@@ -11264,8 +11281,11 @@ def _calculate_similarity(df, features, col_to_compare, val1, val2):
         df['similarity_to_neg_euclidean'] = df[features].apply(lambda row: safe_similarity(euclidean, row, neg_control), axis=1)
         df['similarity_to_pos_cosine'] = df[features].apply(lambda row: safe_similarity(cosine, row, pos_control), axis=1)
         df['similarity_to_neg_cosine'] = df[features].apply(lambda row: safe_similarity(cosine, row, neg_control), axis=1)
-        df['similarity_to_pos_mahalanobis'] = df[features].apply(lambda row: safe_similarity(mahalanobis, row, pos_control, inv_cov_matrix), axis=1)
-        df['similarity_to_neg_mahalanobis'] = df[features].apply(lambda row: safe_similarity(mahalanobis, row, neg_control, inv_cov_matrix), axis=1)
+        scaled = pd.DataFrame(scaled_features, columns=features, index=df.index)
+        for sign, control in (('pos', pos_control), ('neg', neg_control)):
+            centre = (control[features] - scaler.mean_) / scaler.scale_
+            df[f'similarity_to_{sign}_mahalanobis'] = scaled.apply(
+                lambda row: safe_similarity(mahalanobis, row, centre, inv_cov_matrix), axis=1)
         df['similarity_to_pos_manhattan'] = df[features].apply(lambda row: safe_similarity(cityblock, row, pos_control), axis=1)
         df['similarity_to_neg_manhattan'] = df[features].apply(lambda row: safe_similarity(cityblock, row, neg_control), axis=1)
         df['similarity_to_pos_minkowski'] = df[features].apply(lambda row: safe_similarity(minkowski, row, pos_control, p=3), axis=1)
