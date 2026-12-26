@@ -422,6 +422,52 @@ class PlateWriter:
         self._commit(key, well, field, names, image is not None, record)
         return key
 
+    def _write_image_beside_labels(self, well: str, field: Any, image: np.ndarray,
+                                   record: Mapping[str, Any]) -> str:
+        """Give a committed field its ``(C, Y, X)`` image; its stored labels are not touched.
+
+        The image is written to a temporary group beside the field, its
+        arrays are moved into the field, the field's metadata file is
+        replaced and the field enters the ledger last. A crash at any step
+        leaves every label image readable and the image uncommitted, so the
+        next run writes the image again. The store ends with the same files
+        as :meth:`write_field` with the same image and labels gives. A label
+        image the ledger lists but the field does not hold is dropped from
+        the ledger.
+
+        :param well: the well name.
+        :param field: the field number.
+        :param image: the field ``(C, Y, X)``.
+        :param record: the ledger values of the field, as for :meth:`write_field`.
+        :returns: the field's store key.
+        """
+        from .ome_zarr import write_ome_zarr
+
+        key = _field_key(well, field)
+        target = self.path / key
+        data = np.asarray(image)
+        fresh = target.parent / f".{target.name}.image.tmp"
+        if fresh.exists():
+            shutil.rmtree(fresh)
+        write_ome_zarr(fresh, data, axes=list("cyx"), spacing=self._spacing_for("cyx"),
+                       channel_names=_channel_labels(self.channel_names, record, data, "cyx"),
+                       ngff_version=self.ngff_version, name=key,
+                       shards=None if self.shards else False,
+                       compressor=FIELD_CODEC, compression_level=FIELD_CODEC_LEVEL)
+        target.mkdir(parents=True, exist_ok=True)
+        for old in sorted(target.iterdir()):
+            if old.is_dir() and old.name != "labels":
+                shutil.rmtree(old)
+        for new in sorted(fresh.iterdir()):
+            if new.is_dir():
+                os.replace(new, target / new.name)
+        os.replace(fresh / "zarr.json", target / "zarr.json")
+        shutil.rmtree(fresh)
+        names = [str(name) for name in (self._committed.get(key) or {}).get("labels") or ()
+                 if (target / "labels" / str(name) / "zarr.json").is_file()]
+        self._commit(key, well, field, names, True, record)
+        return key
+
     def _spacing_for(self, axes: str):
         """The writer's spacing for an image with these axes (item 0aj P3).
 
@@ -2366,7 +2412,8 @@ def _stack_writer(project: Any, plate: str, *, pixel_size_um: Any = None,
 
 def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
                        channels: Sequence[Any],
-                       labels: Optional[Mapping[str, np.ndarray]] = None) -> str:
+                       labels: Optional[Mapping[str, np.ndarray]] = None,
+                       keep_labels: bool = False) -> str:
     """Write one field stack ``(Y, X, C)`` into fov.ome.zarr and commit it (item 0aj P1c).
 
     The channels are stored as one ``(C, Y, X)`` image exactly as acquired
@@ -2380,6 +2427,10 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
     :param channels: the channel id of each plane.
     :param labels: label images to keep with the field, such as those an
         earlier phase wrote into it; the field is written whole.
+    :param keep_labels: the field is committed with labels: leave its label
+        images in place and add the image beside them
+        (:meth:`PlateWriter._write_image_beside_labels`), so a crash never
+        loses them.
     :returns: the field's store key.
     """
     stack = np.asarray(stack)
@@ -2387,11 +2438,14 @@ def _write_stack_field(writer: PlateWriter, name: str, stack: np.ndarray,
         raise ValueError(f"{name}: a field stack is (Y, X, channels), not {stack.shape}")
     image = np.ascontiguousarray(np.moveaxis(stack, -1, 0))
     _plate, well, field = split_field_name(name)
-    return writer.write_field(well, field, image, labels or None, record={
+    record = {
         "name": os.path.basename(str(name)), "image_planes": STACK_PLANES,
         "stack_dtype": stack.dtype.str, "stack_shape": [int(v) for v in stack.shape],
         "image_dtype": image.dtype.str, "plane_sha256": _plane_hashes(image),
-        "source_channels": [str(c) for c in channels]})
+        "source_channels": [str(c) for c in channels]}
+    if keep_labels:
+        return writer._write_image_beside_labels(well, field, image, record)
+    return writer.write_field(well, field, image, labels or None, record=record)
 
 
 

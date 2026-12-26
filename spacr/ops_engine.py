@@ -5388,7 +5388,7 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
     :raises ValueError: when a written field does not match its checksums.
     """
     from .image_store import (_merged_store_path, _stack_writer, _write_stack_field,
-                              field_key, read_labels, verify_store)
+                              field_key, verify_store)
     from .qt.i18n import tr
 
     if not bool(ops_setting(settings, "ops_sbs_store_pixels")):
@@ -5413,10 +5413,8 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
         if result["frame"] is None:
             continue
         name = _ph_field_name(plate, well, site)
-        kept = {label: np.asarray(read_labels(store, label, key=field_key(well, site)))
-                for label in entry.get("labels") or ()}
         _write_stack_field(writer, name, np.moveaxis(result["frame"], 0, -1), names,
-                           labels=kept)
+                           keep_labels=bool(entry.get("labels")))
         written.append(name)
     if written:
         check = verify_store(store, names=written)
@@ -15387,6 +15385,25 @@ def _ph_plate_wells_to_pool(db: str, plate: str, run_wells: Sequence[str],
     return wells, added
 
 
+def _ph_merged_wells_without_cells(db: str, plate: str, destination: str) -> List[str]:
+    """The merged wells of a plate that the plate tables cannot pool, in natural well order.
+
+    A well with ``ops_merge`` rows whose phenotype cell table is neither in
+    ``destination`` nor where a relocation record puts it: archived with
+    ``ops_archive_delete_local``, or moved without a record. The aggregate
+    names these wells in the log and in its report
+    (``wells_without_cell_table``).
+
+    :param db: the measurements database.
+    :param plate: the plate.
+    :param destination: the run folder.
+    """
+    from .ops_store import _stored_wells
+
+    return sorted((w for w in _stored_wells(db, "ops_merge", plate)
+                   if not _ph_cell_parts(destination, w)), key=_well_order_key)
+
+
 def _well_order_key(well: str) -> Tuple[Any, ...]:
     """Natural order of well names: ``A2`` before ``A10``, ``W2`` before ``W10``."""
     import re
@@ -15573,9 +15590,14 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             "have; it has {wells}", unknown=unknown, wells=run_wells))
     pooled = [w for w in run_wells if not asked or w.upper() in asked]
     added_wells: List[str] = []
+    absent_wells: List[str] = []
     if not asked:
         pooled, added_wells = _ph_plate_wells_to_pool(db, plate, run_wells,
                                                       destination)
+        absent_wells = _ph_merged_wells_without_cells(db, plate, destination)
+        if absent_wells:
+            _say(f"{plate} aggregate: " + tr(
+                "no phenotype cell table for wells {wells}", wells=absent_wells))
     genotype_path = settings.get("ops_genotype_table") or None
     merged_rows = _ph_merge_links(db, plate, pooled, destination, settings)
     if merged_rows is None:
@@ -15976,6 +15998,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         flagged = flagged_features(features, list(flat_offsets))
     report = {
         "wells": pooled, "wells_from_earlier_runs": added_wells,
+        **({"wells_without_cell_table": absent_wells} if absent_wells else {}),
         "cells_merged": int(len(with_guide)),
         "cells_with_guide": int(with_guide.sum()),
         "cells_in_design": int(len(cells)),
@@ -29443,8 +29466,7 @@ def run_ops(settings: Mapping[str, Any], *,
                                 out[phase])
     from .project_layout import finish as _finish_layout
 
-    _finish_layout(destination, settings,
-                   keep=("decode.zarr",) if ops_setting(settings, "ops_store_field_cache") else ())
+    _finish_layout(destination, settings, keep=("decode.zarr",))
     return out
 
 
