@@ -668,7 +668,7 @@ def _link_ultrack(masks: np.ndarray, max_distance: float):
     _ultrack_set(config.data_config, "working_dir", pathlib.Path(work_dir),
                  "ultrack_working_dir")
     _ultrack_set(config.linking_config, "max_distance", float(max_distance),
-                 "ultrack_max_distance")
+                 "timelapse_displacement")
     track(config, **{fg_kwarg: foreground, contours_kwarg: contours})
     tracks_layer, _graph = to_tracks_layer(config)
     tracked = tracks_to_zarr(config, tracks_layer)

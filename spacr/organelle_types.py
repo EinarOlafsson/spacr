@@ -447,7 +447,7 @@ BASIC_SETTINGS: Tuple[str, ...] = (
     "organelle_min_area",
     "organelle_max_area",
     "organelle_mask_within_cells",
-    "organelle_remove_border",
+    "organelle_remove_border_objects",
 )
 
 

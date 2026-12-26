@@ -55,7 +55,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "controls", "correlation", "count_data", "cov_type", "crop_mode", "cross_validation",
     "cross_validation_folds", "custom_measurement", "custom_model", "custom_model_path",
     "custom_regex", "cv_group_by", "cytoplasm", "cytoplasm_min_size", "dataset",
-    "dataset_mode", "db_table_name", "delete_intermediate", "denoise", "dependent_variable",
+    "dataset_mode", "db_table_name", "denoise", "dependent_variable",
     "dialate_png_ratios", "dialate_pngs", "diameter", "diameter_estimate_n_fields",
     "distance_gaussian_sigma", "dot_size", "dropout_rate", "dry_run", "embedding_by_controls",
     "epochs", "eps", "examples_to_plot", "exclude", "exclude_conditions", "expected_end",
@@ -152,7 +152,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "timelapse_memory", "timelapse_mode", "timelapse_objects", "timelapse_remove_transient",
     "top_features", "toxo", "trackastra_linking", "trackastra_model", "tracked_object",
     "train", "train_channels", "transform", "treatment_loc", "treatment_plate_metadata",
-    "treatments", "ultrack_contour_sigma", "ultrack_division_weight", "ultrack_max_distance",
+    "treatments", "ultrack_contour_sigma", "ultrack_division_weight",
     "ultrack_n_workers", "um_per_pixel", "uninfected", "upscale", "upscale_factor",
     "use_bounding_box", "use_checkpoint", "use_sam_cell", "use_sam_nucleus",
     "use_sam_pathogen", "val_split", "verbose", "visualize", "volcano", "weight_decay",
@@ -1426,8 +1426,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "vacuole_key", "vacuole_link_distance", "vacuole_link_factor",
     "parasite_count_column", "max_parasites_per_vacuole",
     "require_host_cell", "non_power_of_two_warn",
-    "batch_fields", "fill_na", "pipeline_style", "plateID",
-    "save_original_images",
+    "fill_na", "pipeline_style", "plateID",
     # Landed alongside the regroup: the fail-loud policy (spacr.errors) and
     # the on-demand crop source (spacr.crops).
     "strict_errors", "max_failure_rate", "crop_source",
@@ -1616,13 +1615,13 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # channel and mask-dimension keys it applies to, rather than under
     # Cell/Nucleus/Pathogen, because one value serves all three objects.
     "segmentation_backend",
-    # A NEW SETTING PAIR, not a regrouping: Make Masks splits its fields
-    # across two or more GPUs when `mask_parallel` is on, on the GPUs named
-    # by `mask_gpu_indices` (blank means every visible one). Both sit in Mask's
+    # A NEW SETTING, not a regrouping: Make Masks splits its fields
+    # across two or more GPUs on the GPUs named
+    # by `mask_gpu_indices` (blank means one device). It sits in Mask's
     # Runtime & Reliability group beside `n_jobs` and `batch_size`.
-    "mask_parallel", "mask_gpu_indices",
+    "mask_gpu_indices",
     # NEW SETTINGS, not a regrouping (items 801 and 802, 2026-11-07): how
-    # many mask workers share each GPU, beside mask_parallel, and the
+    # many mask workers share each GPU, beside mask_gpu_indices, and the
     # preprocess-only switch that prepares segmentation illumination for a
     # later masks-only run, under Mask's "Illumination Correction α".
     "mask_workers_per_gpu", "illumination_for_later_masks",

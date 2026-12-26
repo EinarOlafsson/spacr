@@ -274,18 +274,15 @@ CLASSICAL_CASES = [
                    "out_has": ["Found 0.0 organelle/FOV, average size: 0.0 px2"]}}),
     ("remove_border=False keeps an edge-clipped blob", {
         "stacks": [dict(files=["f1.npy"], centers=CENTERS + ((2, 32),))],
-        "settings": _settings(organelle_remove_border=False),
+        "settings": _settings(organelle_remove_border_objects=False),
         "expect": {"objects": {"f1.npy": 5},
                    "check": lambda obs: obs["masks"]["f1.npy"][2, 32] != 0 or pytest.fail()}}),
     ("remove_border=True drops the edge-clipped blob", {
         "stacks": [dict(files=["f1.npy"], centers=CENTERS + ((2, 32),))],
-        "settings": _settings(organelle_remove_border=True),
+        "settings": _settings(organelle_remove_border_objects=True),
         "expect": {"objects": {"f1.npy": 4},
                    "check": lambda obs: int(obs["masks"]["f1.npy"][0:6, :].max()) == 0
                    or pytest.fail()}}),
-    ("save=False keeps counts and writes nothing", {
-        "settings": _settings(save=False),
-        "expect": {"files": [], "rows": _rows(("f1.npy", 4))}}),
     ("a segmenter returning None skips the batch", {
         "settings": _settings(), "patch": _segmenter_returns(None),
         "expect": {"files": [], "rows": None}}),

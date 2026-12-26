@@ -84,7 +84,7 @@ def test_build_object_settings_uses_all_expected_keys():
         "organelle_min_area": 12,
         "organelle_max_area": 500,
         "organelle_resample": False,
-        "organelle_remove_border": True,
+        "organelle_remove_border_objects": True,
     }
     out = O._build_object_settings(src)
     assert out["model_name"] == "cyto3"

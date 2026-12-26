@@ -638,32 +638,25 @@ def test_object_visibility_follows_committed_values_and_survives_teardown(
 
 def test_parallel_mask_controls_follow_the_gpu_count(subtests, panel,
                                                      monkeypatch):
-    """Fewer than two GPUs greys both controls with the count in the reason;
-    two or more frees mask_parallel, and the index list follows it."""
+    """Fewer than two GPUs greys the GPU list with the count in the reason;
+    two or more frees it."""
     from spacr import _mask_workers
     monkeypatch.setattr(_mask_workers, "_watch_mask_gpu_probe", lambda: None)
     few = ("Needs two or more compatible CUDA or ROCm GPUs; {n} found on "
            "this computer. Cluster Distribution runs use the GPUs allocated "
            "to the job.")
-    cases = [  # (gpu count, mask_parallel, parallel on?, indices on?, index note)
-        (0, False, False, False, few.format(n=0)),
-        (1, True, False, False, few.format(n=1)),
-        (2, True, True, True, None),
-        (3, False, True, False,
-         "Used only when mask_parallel is on. 3 GPUs found."),
+    cases = [  # (gpu count, enabled?, note)
+        (0, False, few.format(n=0)),
+        (1, False, few.format(n=1)),
+        (2, True, None),
     ]
-    for count, on, want_parallel, want_indices, note in cases:
-        with subtests.test(msg=f"{count} gpus, parallel={on}"):
+    for count, enabled, note in cases:
+        with subtests.test(msg=f"{count} gpus"):
             monkeypatch.setattr(_mask_workers, "_mask_gpu_count_for_controls",
                                 lambda c=count: c)
             widgets = panel("mask")
             widgets.build_sections()
-            parallel = widgets._built_control("mask_parallel")
             indices = widgets._built_control("mask_gpu_indices")
-            widgets.set_value_for_key("mask_parallel", on)
             widgets._refresh_mask_gpu_enablement()
-            assert (parallel.isEnabled(), indices.isEnabled()) == (
-                want_parallel, want_indices)
+            assert indices.isEnabled() is enabled
             assert indices.property("_spacr_greyed_reason") == note
-            if count < 2:
-                assert parallel.property("_spacr_greyed_reason") == note

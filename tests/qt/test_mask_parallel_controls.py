@@ -29,53 +29,35 @@ def _panel(qtbot, monkeypatch, count):
     qtbot.addWidget(owner)
     panel = sm.SettingsWidgets("mask", parent=owner)
     panel.build_sections()
-    return panel, panel._widgets["mask_parallel"], panel._widgets["mask_gpu_indices"]
+    return panel, panel._widgets["mask_gpu_indices"]
 
 
 @pytest.mark.parametrize("count", [0, 1])
-def test_without_two_gpus_both_controls_are_greyed_with_the_reason(qtbot, monkeypatch, count):
-    panel, parallel, indices = _panel(qtbot, monkeypatch, count)
+def test_without_two_gpus_the_gpu_list_is_greyed_with_the_reason(qtbot, monkeypatch, count):
+    panel, indices = _panel(qtbot, monkeypatch, count)
     panel._refresh_mask_gpu_enablement()
-    for control in (parallel, indices):
+    for control in (indices,):
         assert not control.isEnabled()
         note = str(control.property(NOTE))
         assert f"{count} found" in note and "Cluster Distribution" in note
 
 
-def test_with_two_gpus_the_list_follows_the_switch(qtbot, monkeypatch):
-    panel, parallel, indices = _panel(qtbot, monkeypatch, 2)
-    panel._refresh_mask_gpu_enablement()
-    assert parallel.isEnabled() and not parallel.property(NOTE)
-    assert not indices.isEnabled()
-    assert "only when mask_parallel is on" in str(indices.property(NOTE))
-    panel.set_value_for_key("mask_parallel", True)
-    assert indices.isEnabled() and not indices.property(NOTE)
-    panel.set_value_for_key("mask_parallel", False)
-    assert not indices.isEnabled()
-
-
-def test_a_built_gpu_list_is_usable_before_its_parallel_switch(qtbot, monkeypatch):
-    panel, _parallel, indices = _panel(qtbot, monkeypatch, 2)
-    monkeypatch.setattr(panel, "_built_control",
-                        lambda key: indices if key == "mask_gpu_indices" else None)
+def test_with_two_gpus_the_list_is_usable(qtbot, monkeypatch):
+    panel, indices = _panel(qtbot, monkeypatch, 2)
     indices.setEnabled(False)
     indices.setProperty(NOTE, "Waiting for controls")
-
     panel._refresh_mask_gpu_enablement()
-
-    assert indices.isEnabled()
-    assert not indices.property(NOTE)
+    assert indices.isEnabled() and not indices.property(NOTE)
 
 
 def test_the_defaults_leave_the_feature_off(qtbot, monkeypatch):
-    panel, parallel, indices = _panel(qtbot, monkeypatch, 2)
-    assert panel._read_widget(parallel) is False
+    panel, indices = _panel(qtbot, monkeypatch, 2)
     assert (panel._read_widget(indices) or "") == ""
     from spacr.settings import set_default_settings_preprocess_generate_masks
     defaults = set_default_settings_preprocess_generate_masks({})
-    assert defaults["mask_parallel"] is False and defaults["mask_gpu_indices"] == ""
+    assert defaults["mask_gpu_indices"] == ""
     from spacr.artifacts import material_settings
-    assert "mask_parallel" not in material_settings(defaults)
+    assert "mask_gpu_indices" not in material_settings(defaults)
 
 
 class _ProbePipe:
@@ -256,30 +238,28 @@ def test_child_counts_compatible_devices_and_closes_pipe(monkeypatch):
 
 
 def test_pending_gpu_discovery_refreshes_the_controls(qtbot, monkeypatch):
-    panel, parallel, indices = _panel(qtbot, monkeypatch, None)
-    assert not parallel.isEnabled() and not indices.isEnabled()
-    assert "Checking compatible GPUs" in str(parallel.property(NOTE))
+    panel, indices = _panel(qtbot, monkeypatch, None)
+    assert not indices.isEnabled()
+    assert "Checking compatible GPUs" in str(indices.property(NOTE))
     monkeypatch.setattr(mw, "_mask_gpu_count_for_controls", lambda: 2)
-    qtbot.waitUntil(parallel.isEnabled)
-    assert not parallel.property(NOTE)
-    panel.set_value_for_key("mask_parallel", True)
-    assert indices.isEnabled()
+    qtbot.waitUntil(indices.isEnabled)
+    assert not indices.property(NOTE)
 
 
 def test_repeated_refresh_during_discovery_keeps_one_poll_timer(qtbot, monkeypatch):
     from PySide6.QtCore import QTimer
 
-    panel, parallel, indices = _panel(qtbot, monkeypatch, None)
-    initial_timers = parallel.findChildren(QTimer)
+    panel, indices = _panel(qtbot, monkeypatch, None)
+    initial_timers = indices.findChildren(QTimer)
     assert panel._mask_gpu_poll_pending and len(initial_timers) == 1
 
     panel._refresh_mask_gpu_enablement()
-    assert parallel.findChildren(QTimer) == initial_timers
+    assert indices.findChildren(QTimer) == initial_timers
     assert panel._mask_gpu_poll_pending
-    assert not parallel.isEnabled() and not indices.isEnabled()
+    assert not indices.isEnabled()
 
     monkeypatch.setattr(mw, "_mask_gpu_count_for_controls", lambda: 2)
-    qtbot.waitUntil(parallel.isEnabled)
+    qtbot.waitUntil(indices.isEnabled)
     assert not panel._mask_gpu_poll_pending
 
 
@@ -306,7 +286,7 @@ while (not _mask_workers._CONTROL_GPU_COUNT or
 assert _mask_workers._CONTROL_GPU_COUNT == [0], _mask_workers._CONTROL_GPU_COUNT
 assert _mask_workers._CONTROL_GPU_PROBE is None
 assert 'torch' not in sys.modules
-assert not panel._widgets['mask_parallel'].isEnabled()
+assert not panel._widgets['mask_gpu_indices'].isEnabled()
 owner.deleteLater()
 app.processEvents()
 """
@@ -353,8 +333,8 @@ def test_cluster_distribution_submits_the_allocated_gpus(qtbot, qt_theme_applied
     screen.configure_submission("mask", {"src": "/p", "mask_gpu_indices": "3,4"})
     assert screen._allocated_gpus.isEnabled() and not screen._allocated_gpus.isChecked()
     screen.submit()
-    assert "mask_parallel" not in sent[-1] and sent[-1]["mask_gpu_indices"] == "3,4"
+    assert sent[-1]["mask_gpu_indices"] == "3,4"
     screen._allocated_gpus.setChecked(True)
     screen.submit()
-    assert sent[-1]["mask_parallel"] is True and sent[-1]["mask_gpu_indices"] == ""
-    assert "mask_parallel" not in screen._settings_snapshot
+    assert sent[-1]["mask_gpu_indices"] == "all"
+    assert screen._settings_snapshot["mask_gpu_indices"] == "3,4"

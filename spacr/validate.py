@@ -33,6 +33,7 @@ import difflib
 import os
 from .project_layout import merged_dir as _layout_merged_dir
 from .project_layout import classic_dir as _layout_dir
+from .settings import MERGED_SETTINGS
 import re
 import shutil
 import sys
@@ -1203,6 +1204,7 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "expected_end": "window_length",
     "min_n": "min_observations_per_hit",
     "test_nr": "test_images",
+    **MERGED_SETTINGS,
     "min_cell_count": "min_cells_per_well",
     "positive_control": "positive_control_id",
     "negative_control": "negative_control_id",

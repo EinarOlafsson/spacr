@@ -74,7 +74,7 @@ def _mask_signature_settings(settings):
 
     with _RESOLVED_PARAMETERS_LOCK:
         material = material_settings(settings)
-        for key in ('mask_parallel', 'mask_gpu_indices', 'spacr_resolved_parameters'):
+        for key in ('mask_gpu_indices', 'spacr_resolved_parameters'):
             material.pop(key, None)
         return material
 
@@ -1740,8 +1740,8 @@ def _share_the_grant(environments, gpus):
 def _parallel_mask_plan(settings, devices=None):
     """Choose worker GPUs for this run, or return ``None`` for the ordinary path.
 
-    ``mask_parallel`` off and ``mask_workers_per_gpu`` 1 return ``None``
-    before any device query. A blank ``mask_gpu_indices`` uses every GPU this
+    A blank ``mask_gpu_indices`` and ``mask_workers_per_gpu`` 1 return ``None``
+    before any device query. ``'all'`` uses every GPU this
     process was allocated, so a cluster job uses the devices its scheduler
     exposed; fewer than two falls back to the ordinary single-device path
     with a printed note. Explicit indices must name at least two visible
@@ -1750,11 +1750,10 @@ def _parallel_mask_plan(settings, devices=None):
     ``mask_workers_per_gpu`` above 1 starts that many workers on each chosen
     GPU, capped by :func:`_worker_slots`, so one worker's preparation and
     CPU post-processing overlap another's Cellpose call. With
-    ``mask_parallel`` off it uses the first GPU alone, so a single-GPU
+    ``mask_gpu_indices`` blank it uses the first GPU alone, so a single-GPU
     workstation runs it too. Workers sharing a GPU are named ``<gpu>.<n>``.
 
-    :param settings: run settings carrying ``mask_parallel``,
-        ``mask_gpu_indices`` and ``mask_workers_per_gpu``.
+    :param settings: run settings carrying ``mask_gpu_indices`` and ``mask_workers_per_gpu``.
     :param devices: optional device records in ``accelerator._mask_devices`` form.
     :returns: ``{'devices', 'environments', 'names', 'gpus', 'uuids'}`` or
         ``None``. ``devices`` lists the worker names, ``gpus`` maps each to
@@ -1763,24 +1762,21 @@ def _parallel_mask_plan(settings, devices=None):
         without a ``uuid`` are not sampled.
     :raises ValueError: for timelapse/t_stack runs or an invalid selection.
     """
-    from .resume import _TRUTHY
-
-    enabled = settings.get('mask_parallel', False)
-    if isinstance(enabled, str):
-        enabled = enabled.strip().lower() in _TRUTHY
+    chosen = settings.get('mask_gpu_indices')
+    enabled = bool(chosen.strip() if isinstance(chosen, str) else chosen not in (None, [], ()))
     per_gpu = _workers_per_gpu(settings)
     if not enabled and per_gpu == 1:
         return None
     if settings.get('timelapse') or settings.get('t_stack'):
         raise ValueError('Parallel GPU mask batches do not support timelapse or t_stack runs; '
-                         'turn mask_parallel off.')
+                         'clear mask_gpu_indices and set mask_workers_per_gpu to 1.')
     found = list(_compatible_mask_gpus() if devices is None else devices)
     visible = {device['index']: device for device in found}
     if enabled:
-        wanted = _selected_gpu_indices(settings.get('mask_gpu_indices'))
+        wanted = _selected_gpu_indices(chosen)
         if wanted is None:
             if len(found) < 2 and per_gpu == 1:
-                print(f'mask_parallel: {len(found)} compatible GPU visible; '
+                print(f'mask_gpu_indices: {len(found)} compatible GPU visible; '
                       'using the ordinary single-device mask path.')
                 return None
             wanted = sorted(visible)

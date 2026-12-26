@@ -19,17 +19,15 @@ from spacr.utils import cleanup_pipeline_folders
     spacr_settings.set_default_settings_preprocess_img_data,
     spacr_settings.get_timelapse_settings,
 ])
-def test_both_original_image_flags_default_to_true(make):
+def test_the_original_images_are_kept_by_default(make):
     defaults = make({})
-    assert defaults["save_original_images"] is True
     assert defaults["keep_original_images"] is True
 
 
 def test_an_explicit_false_is_still_respected():
     defaults = spacr_settings.set_default_settings_preprocess_generate_masks(
-        {"keep_original_images": False, "save_original_images": False})
+        {"keep_original_images": False})
     assert defaults["keep_original_images"] is False
-    assert defaults["save_original_images"] is False
 
 
 def _finished_plate(tmp_path):

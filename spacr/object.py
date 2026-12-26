@@ -2556,7 +2556,8 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                     plot=settings['plot'],
                                     save=True,
                                     mode=timelapse_mode,
-                                    max_distance=settings.get('ultrack_max_distance', 25.0),
+                                    max_distance=(25.0 if timelapse_displacement is None
+                                                  else timelapse_displacement),
                                     division_weight=settings.get('ultrack_division_weight', -0.1),
                                     contour_sigma=settings.get('ultrack_contour_sigma', 0.0),
                                     n_workers=settings.get('ultrack_n_workers', 1))
@@ -3126,9 +3127,6 @@ def generate_organelle_masks_sam(src, settings, object_type):
                                or filters_need_intensity(slot_filters))
     if object_type != 'organelle':
         settings['object_filters'] = {'organelle': slot_filters}
-    settings['organelle_remove_border_objects'] = bool(
-        settings.get('organelle_remove_border_objects', False)
-        or settings.get('organelle_remove_border', False))
 
     _refuse_t_stack(settings, 'object.generate_organelle_masks_sam')
 
@@ -3329,7 +3327,7 @@ def _build_object_settings(settings):
         'resample': settings['organelle_resample'],
         'filter_size': False,
         'filter_intensity': False,
-        'remove_border_objects': settings['organelle_remove_border'],
+        'remove_border_objects': settings['organelle_remove_border_objects'],
         'merge': False,
     }
 

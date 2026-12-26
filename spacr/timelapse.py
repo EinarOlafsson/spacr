@@ -1409,7 +1409,7 @@ def _ultrack_track_cells(src, name, batch_filenames, object_type, masks, images=
         _ultrack_set(config.data_config, 'working_dir', pathlib.Path(work_dir),
                      'temporary Ultrack data store')
         _ultrack_set(config.linking_config, 'max_distance', float(max_distance),
-                     'ultrack_max_distance')
+                     'timelapse_displacement')
         _ultrack_set(config.tracking_config, 'division_weight', float(division_weight),
                      'ultrack_division_weight')
         for section in (config.segmentation_config, config.linking_config):

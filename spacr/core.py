@@ -493,6 +493,18 @@ def _prepare_mask_batch_plan(mask_src, settings):
     return plan
 
 
+def _streaming_batch_fields(batch_size):
+    """How many fields the streaming engine loads per batch.
+
+    :param batch_size: the ``batch_size`` setting.
+    :returns: a positive number as it is, and 8 for ``'auto_vram'``, 0 or blank.
+    """
+    try:
+        return max(0, int(batch_size)) or 8
+    except (TypeError, ValueError):
+        return 8
+
+
 def preprocess_generate_masks(settings):
     """Turn a folder of raw microscopy images into per-channel Cellpose masks ready for :func:`spacr.measure.measure_crop`.
 
@@ -698,8 +710,8 @@ def preprocess_generate_masks(settings):
 
             raise ValueError(tr("Calibrated batch segmentation does not support VVVV export; its aligned display output is not quantitative data."))
         settings = set_default_settings_preprocess_generate_masks(settings)
-        if settings.get('mask_parallel'):
-            print('mask_parallel applies to the standard v1 engine; this streaming_experimental run segments on one device.')
+        if settings.get('mask_gpu_indices'):
+            print('mask_gpu_indices applies to the standard v1 engine; this streaming_experimental run segments on one device.')
         settings = _set_organelle_defaults(settings)
         from .pipeline_v2 import run_v2
         from ._v1_v2_bridge import (
@@ -732,7 +744,7 @@ def preprocess_generate_masks(settings):
                 diameter=_eval_diameter(
                     settings.get('cell_diameter'), 'cell',
                     _default_diameter_of(settings, 'cell')),
-                batch_fields=int(settings.get('batch_fields', 8)),
+                batch_fields=_streaming_batch_fields(settings.get('batch_size')),
                 metadata_type=settings.get('metadata_type', 'auto'),
                 custom_regex=settings.get('custom_regex'),
                 cellprob_threshold=float(settings.get('cell_cellprob_threshold', 0.0)),
@@ -1288,8 +1300,8 @@ def preprocess_generate_masks(settings):
                               f"{type(exc).__name__}: {exc}")
 
                     from .utils import cleanup_pipeline_folders
-                    keep_intermediate = settings.get('keep_intermediate', False) and not settings.get('delete_intermediate', False)
-                    keep_original = settings.get('keep_original_images', True) and not settings.get('delete_intermediate', False)
+                    keep_intermediate = settings.get('keep_intermediate', False)
+                    keep_original = settings.get('keep_original_images', True)
                     cleanup_pipeline_folders(src,
                                              keep_intermediate=keep_intermediate,
                                              keep_original=keep_original)
@@ -3187,7 +3199,7 @@ def _watch_analyse_field(field_dir, settings):
     if image_format != 'ome-zarr':
         run['output_layout'] = 'v1'
     if _watch_truthy(run.get('t_stack', False)):
-        run.update(keep_intermediate=True, delete_intermediate=False)
+        run.update(keep_intermediate=True)
     preprocess_generate_masks(run)
     merged = _layout_merged_dir(field_dir)
     if image_format == 'ome-zarr':
@@ -3276,7 +3288,7 @@ def _watch_mask_recipe(settings):
               if not str(key).startswith('watch_') and key != 'src'}
     recipe.update(consolidate=False, dry_run=False, test_mode=False)
     if _watch_truthy(settings.get('t_stack', False)):
-        recipe.update(keep_intermediate=True, delete_intermediate=False)
+        recipe.update(keep_intermediate=True)
     recipe = deepcopy(recipe)
     try:
         encoded = json.dumps(recipe, sort_keys=True, separators=(',', ':'),

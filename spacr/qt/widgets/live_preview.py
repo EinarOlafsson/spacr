@@ -1485,9 +1485,6 @@ def _apply_size_filter(mask: np.ndarray,
     from spacr.qt.mask_engine import settings_filters
     object_filters = settings_filters(settings, obj)
     remove_border = bool(settings.get(f"{obj}_remove_border_objects", False))
-    if obj.startswith("organelle"):
-        remove_border = remove_border or bool(
-            settings.get(f"{obj}_remove_border", False))
 
     if not (min_area > 0 or max_area > 0 or remove_border or perimeter_fraction > 0
             or min_intensity != 0 or max_intensity != 0 or object_filters):
@@ -4778,9 +4775,6 @@ class LivePreviewPanel(LivePreviewContract, QWidget):
                 wanted = self._settings.get(f"{role}_{suffix}", default)
             if wanted is None:
                 wanted = default
-            if comp == "organelle" and suffix == "remove_border_objects":
-                wanted = bool(wanted) or bool(
-                    self._settings.get(f"{role}_remove_border", False))
             blocked = widget.blockSignals(True)
             try:
                 if isinstance(widget, Toggle):
@@ -4899,9 +4893,6 @@ class LivePreviewPanel(LivePreviewContract, QWidget):
                     bounds.setdefault(prefix, {})[suffix] = value
                     continue
                 out[key] = self._off_as_the_run_spells_it(key, value)
-            if comp == "organelle":
-                out[f"{prefix}_remove_border"] = out[
-                    f"{prefix}_remove_border_objects"]
         for obj in self._selected_object_types():
             out[f"{obj}_signal_to_noise"] = self._widget_value(
                 self._common_widgets["signal_to_noise"])
@@ -5359,8 +5350,6 @@ class LivePreviewPanel(LivePreviewContract, QWidget):
                 key = f"{previous}_{suffix}"
                 self._settings[key] = self._off_as_the_run_spells_it(
                     key, self._unclamped(widget, self._widget_value(widget)))
-            self._settings[f"{previous}_remove_border"] = self._settings[
-                f"{previous}_remove_border_objects"]
         self._active_organelle_role = role
         if role != previous:
             self._seed_compartment_widgets("organelle")

@@ -1592,13 +1592,10 @@ def _store_settles_originals(settings):
 def _keep_originals(settings):
     """``keep_original_images`` as the run applies it (item 0aj).
 
-    The older ``save_original_images`` and ``delete_intermediate`` switches
-    still turn keeping off, as they did; a run that writes fov.ome.zarr then
-    deletes each original only after its field is verified there.
+    When off, a run that writes fov.ome.zarr deletes each original only
+    after its field is verified there.
     """
-    return bool(settings.get('keep_original_images', True)
-                and settings.get('save_original_images', True)
-                and not settings.get('delete_intermediate', False))
+    return bool(settings.get('keep_original_images', True))
 
 
 def _plate_sources(sources, settings, printer=print):
@@ -4370,7 +4367,6 @@ def _rebuild_stacks_from_raw(settings, src, metadata_well_map=None):
     _rename_and_organize_image_files(
         src, regex, int(settings.get('batch_size') or 50), metadata_type,
         list(_RAW_IMAGE_SUFFIXES), timelapse=settings.get('timelapse', False),
-        save_original_images=settings.get('save_original_images', True),
         defer_originals=_ORIGINALS_WAIT.get() and _store_settles_originals(settings),
         metadata_well_map=(metadata_well_map if metadata_well_map is not None
                            else settings.get('metadata_well_map')),
@@ -4516,7 +4512,7 @@ def _sample_stacks_for_test_mode(source, test_folder, test_images,
     """Give test mode fields to work on when a plate's raw images are gone.
 
     Test mode copies raw images, and a plate an earlier run preprocessed may
-    hold none: ``save_original_images`` off deletes them once ``stack/`` is
+    hold none: ``keep_original_images`` off deletes them once ``merged/`` is
     written. Its ``stack/`` still holds a stack per field, and a sample of
     those is copied into ``test_folder/stack/`` instead.
 
@@ -5493,7 +5489,6 @@ def preprocess_img_data(settings):
             nr_channel_folders = _rename_and_organize_image_files(
                 src, regex, settings['batch_size'], settings['metadata_type'], img_format,
                 timelapse=settings['timelapse'],
-                save_original_images=settings.get('save_original_images', True),
                 defer_originals=store_fields,
                 store_fields=store_fields,
                 pixel_size_um=settings.get('pixel_size_um'),

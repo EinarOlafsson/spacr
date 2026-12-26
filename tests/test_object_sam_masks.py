@@ -707,7 +707,7 @@ TL_CASES = [
     ("ultrack reads its solver parameters from settings", {
         "settings": _tl(timelapse_mode="ultrack", timelapse_remove_transient=True,
                         timelapse_frame_limits=[0, 3], batch_size=50,
-                        ultrack_max_distance=33.0, ultrack_division_weight=-0.25,
+                        timelapse_displacement=33.0, ultrack_division_weight=-0.25,
                         ultrack_contour_sigma=1.5, ultrack_n_workers=2),
         "expect": {"tracked": {"ultrack": {"object_type": "cell", "max_distance": 33.0,
                                            "division_weight": -0.25, "contour_sigma": 1.5,

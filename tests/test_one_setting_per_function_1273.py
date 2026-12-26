@@ -172,3 +172,100 @@ def test_masks_of_an_older_run_are_reused_when_only_dead_settings_differ(tmp_pat
 def test_test_nr_is_test_images(given, expected):
     got = S.get_measure_crop_settings(dict(given))
     assert got["test_images"] == expected and "test_nr" not in got
+
+
+@pytest.mark.parametrize("keep_original", [True, False])
+@pytest.mark.parametrize("save_original", [True, False])
+@pytest.mark.parametrize("delete", [True, False])
+@pytest.mark.parametrize("keep_masks", [True, False])
+def test_the_four_keep_switches_are_two(keep_original, save_original, delete, keep_masks, said):
+    from spacr.io import _keep_originals
+
+    got = _mask(keep_original_images=keep_original, save_original_images=save_original,
+                delete_intermediate=delete, keep_intermediate=keep_masks)
+    assert not {"save_original_images", "delete_intermediate"} & set(got)
+    assert _keep_originals(got) is (keep_original and save_original and not delete)
+    assert got["keep_intermediate"] is (keep_masks and not delete)
+    assert "delete_intermediate=" in said()
+
+
+@pytest.mark.parametrize("parallel, indices, expected", [
+    (False, "", ""), (False, "0,1", ""), (True, "", "all"), (True, None, "all"),
+    (True, "0,1", "0,1"), (True, [0, 1], [0, 1]), ("False", "0,1", ""), ("True", "", "all")])
+def test_mask_parallel_is_part_of_the_gpu_list(parallel, indices, expected):
+    from spacr._mask_workers import _parallel_mask_plan
+
+    got = _mask(mask_parallel=parallel, mask_gpu_indices=indices)
+    assert got["mask_gpu_indices"] == expected and "mask_parallel" not in got
+    got["mask_workers_per_gpu"] = 1
+    assert (_parallel_mask_plan(got, devices=[]) is None) if expected in ("", "all") else True
+
+
+@pytest.mark.parametrize("style, fields, size, expected", [
+    ("streaming_experimental", 3, "auto_vram", 3), ("streaming_experimental", 8, 50, 8),
+    ("v1", 3, "auto_vram", "auto_vram"), ("v1", 3, 50, 50)])
+def test_batch_fields_is_the_batch_size_of_the_streaming_engine(style, fields, size, expected):
+    got = _mask(pipeline_style=style, batch_fields=fields, batch_size=size)
+    assert got["batch_size"] == expected and "batch_fields" not in got
+
+
+@pytest.mark.parametrize("size, fields", [
+    ("auto_vram", 8), (0, 8), (None, 8), ("whole", 8), (5, 5), ("5", 5)])
+def test_the_streaming_engine_reads_batch_size(size, fields):
+    from spacr.core import _streaming_batch_fields
+
+    assert _streaming_batch_fields(size) == fields
+
+
+@pytest.mark.parametrize("mode, ultrack, displacement, expected", [
+    ("ultrack", 33.0, None, 33.0), ("ultrack", 25.0, 60, 25.0),
+    ("trackpy", 33.0, None, None), ("btrack", 25.0, 60, 60)])
+def test_one_distance_for_every_tracker(mode, ultrack, displacement, expected):
+    got = _mask(timelapse_mode=mode, ultrack_max_distance=ultrack,
+                timelapse_displacement=displacement)
+    assert got["timelapse_displacement"] == expected and "ultrack_max_distance" not in got
+
+
+@pytest.mark.parametrize("first_old", [None, True, False])
+@pytest.mark.parametrize("first_new", [None, True, False])
+@pytest.mark.parametrize("second_old", [None, True, False])
+@pytest.mark.parametrize("second_new", [None, True, False])
+def test_either_organelle_border_switch_removes_as_before(
+        first_old, first_new, second_old, second_new):
+    """A slot that lacks a switch took the value of the first slot."""
+    from spacr.organelle_types import ALL_ORGANELLE_ROLES
+
+    second = ALL_ORGANELLE_ROLES[1]
+    old = {"number_of_organelles": 2, "organelle_remove_border": first_old,
+           "organelle_remove_border_objects": first_new,
+           f"{second}_remove_border": second_old,
+           f"{second}_remove_border_objects": second_new}
+    got = _mask(**{key: value for key, value in old.items() if value is not None})
+    first = (first_old or False, first_new or False)
+    other = (first[0] if second_old is None else second_old,
+             first[1] if second_new is None else second_new)
+    assert got["organelle_remove_border_objects"] is any(first)
+    assert got[f"{second}_remove_border_objects"] is any(other)
+    assert not [key for key in got if key.endswith("_remove_border")]
+
+
+@pytest.mark.parametrize("app", ["mask", "timelapse"])
+def test_the_form_shows_only_the_setting_that_stays(app):
+    from spacr.qt.screens.app_screen import _translate_legacy_setting_keys
+    from spacr.qt.screens.settings_model import resolve_default_settings
+
+    shown = resolve_default_settings(app)
+    assert not set(S.MERGED_SETTINGS) & {*shown, *S.expected_types, *S.descriptions}
+    loaded = _translate_legacy_setting_keys(
+        {"delete_intermediate": True, "keep_original_images": True, "keep_intermediate": True})
+    assert loaded == {"keep_original_images": False, "keep_intermediate": False}
+
+
+def test_a_merged_setting_is_not_reported_as_lost(tmp_path):
+    from spacr.cli import load_settings_file
+
+    path = tmp_path / "old.csv"
+    path.write_text("Key,Value\nsave_original_images,False\nkeep_original_images,True\n"
+                    "mask_parallel,True\nmask_gpu_indices,\n")
+    got = load_settings_file(str(path))
+    assert got["keep_original_images"] is False and got["mask_gpu_indices"] == "all"

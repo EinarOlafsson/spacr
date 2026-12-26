@@ -178,8 +178,8 @@ def test_the_link_prefers_the_asking_apps_own_module(pairs, flow):
     # UMAP's search keys. Each was checked by a person; the per-app table
     # is mechanical and yields to them.
     #
-    # `_BATCH_PREFIX_STRANGERS` is NOT exempt: `batch_fields` and
-    # `batch_size` only share a prefix with that family, and sending them
+    # `_BATCH_PREFIX_STRANGERS` is NOT exempt:
+    # `batch_size` only shares a prefix with that family, and sending it
     # to batch_correction is the defect this list records.
     deliberate = set(_EVALUATION_DOC_KEYS) | set(_UMAP_SEARCH_DOC_KEYS)
     readers = {key: {hit["function"] for hit in hits}

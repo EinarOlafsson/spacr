@@ -143,16 +143,16 @@ def test_object_group_keys_names_the_missing_object_id():
 def test_ultrack_set_assigns_a_field_and_names_a_missing_one():
     section = SimpleNamespace(max_distance=10.0)
     timelapse._ultrack_set(
-        section, "max_distance", 25.0, "ultrack_max_distance",
+        section, "max_distance", 25.0, "timelapse_displacement",
     )
     assert section.max_distance == 25.0
 
-    with pytest.raises(RuntimeError, match=r"ultrack_max_distance"):
+    with pytest.raises(RuntimeError, match=r"timelapse_displacement"):
         timelapse._ultrack_set(
             SimpleNamespace(),
             "max_distance",
             25.0,
-            "ultrack_max_distance",
+            "timelapse_displacement",
         )
 
 

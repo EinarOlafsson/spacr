@@ -87,7 +87,7 @@ def test_build_object_settings_maps_organelle_keys():
         "organelle_min_area": 3,
         "organelle_max_area": 900,
         "organelle_resample": False,
-        "organelle_remove_border": True,
+        "organelle_remove_border_objects": True,
     }
     out = _build_object_settings(settings)
     assert out == {

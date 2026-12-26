@@ -800,10 +800,10 @@ def test_real_default_claims_have_no_unrecorded_drift():
     # tooltips stated a parseable default. None of the twelve may remain.
     from spacr.settings import RETIRED_OBJECT_BOUNDS
     assert not {key for _app, key in compared_pairs} & set(RETIRED_OBJECT_BOUNDS)
-    # 734 -> 736 on 2026-09-26, +2/-0 (item 493): mask_parallel states
-    # "Default False." and mask_gpu_indices "Default blank.", both resolved
+    # 734 -> 736 on 2026-09-26, +2/-0 (item 493): mask_gpu_indices states
+    # "Default blank.", resolved
     # by Mask only (Timelapse keeps them hidden and is not in APPS).
-    assert {("mask", "mask_parallel"), ("mask", "mask_gpu_indices")} <= compared_pairs
+    assert {("mask", "mask_gpu_indices")} <= compared_pairs
     # 736 -> 744 on 2026-09-26, +8/-0 (item 541): confluency (False),
     # confluency_channel (None), confluency_window (15) and
     # confluency_qc_threshold (0.8), each resolved by Measure and by External
@@ -1658,7 +1658,7 @@ if app_key == "mask":
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
     assert census_508['comparisons_before'] == 716
-    # + 2: item 493's mask_parallel and mask_gpu_indices, pinned above;
+    # + 1: item 493's mask_gpu_indices, pinned above;
     # + 8: item 541's four confluency claims in two apps, pinned above;
     # + 7: item 548's folder-watch settings, pinned above;
     # + 18: item 550's cloud-source settings, pinned above.

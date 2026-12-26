@@ -112,4 +112,4 @@ def test_save_original_images_false_deletes(tmp_path):
 def test_setting_default_present():
     from spacr.settings import set_default_settings_preprocess_generate_masks
     out = set_default_settings_preprocess_generate_masks({})
-    assert out.get("save_original_images") is True
+    assert out.get("keep_original_images") is True
