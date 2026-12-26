@@ -38,8 +38,8 @@ WHAT IT IS NOW
   - family foci (named only, in no preset): foci_count, foci_area_fraction, foci_contrast.
     Settings shared by Measure and OPS, not tuned on data: foci_tophat_radius_um 1.0625,
     foci_sigma_um 0.31875 (5 and 1.5 pixels of 0.2125 um), foci_threshold 6. The pixel size is
-    pixel_size_um, voxel_size_xy_um or the one the image store records; without one, or for
-    settings that give foci_tophat_radius_px and foci_sigma_px, the sizes are in pixels. The row column foci_parameters names the values used;
+    pixel_size_um, voxel_size_xy_um or the one the image store records; a length
+    without one is an error. foci_tophat_radius_px and foci_sigma_px, when set, are used instead. The row column foci_parameters names the values used;
     rows of different values are not put together. tools/measure_foci_of_objects.py measures a
     given list of cells with given values, for the comparison with counts by eye.
   Every Measure row holds feature_definitions; an OPS cell row holds it when it is
