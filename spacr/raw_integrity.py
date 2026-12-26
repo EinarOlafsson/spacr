@@ -623,6 +623,11 @@ _FILE_FACTS_LIMIT = 400_000
 _file_facts_lock = threading.Lock()
 
 
+#: A file changed this recently is asked again: a second change within one tick
+#: of the clock of the file system would leave size and time as they were.
+_FILE_FACT_AGE_NS = 2_000_000_000
+
+
 def _file_fact(kind: str, path: str, read: Callable[[], Any],
                keep: Callable[[Any], bool] = lambda value: True) -> Any:
     """``read()`` of one file, or what it gave before for the same path, size and modification time (item 1263).
@@ -647,7 +652,7 @@ def _file_fact(kind: str, path: str, read: Callable[[], Any],
     if held is not None and held[:2] == stamp:
         return held[2]
     value = read()
-    if not keep(value):
+    if not keep(value) or time.time_ns() - stat.st_mtime_ns < _FILE_FACT_AGE_NS:
         return value
     with _file_facts_lock:
         if len(_FILE_FACTS) >= _FILE_FACTS_LIMIT:
@@ -656,16 +661,32 @@ def _file_fact(kind: str, path: str, read: Callable[[], Any],
     return value
 
 
-def _read_files(read: Callable[[str], Any], paths: Iterable[str], workers: int = 1) -> List[Any]:
-    """``read(path)`` of every path, ``workers`` at a time, results in the order of ``paths`` (item 1263).
+_READ_WORKERS: "contextvars.ContextVar[int]" = contextvars.ContextVar(
+    "spacr_raw_read_workers", default=1)
 
-    :param read: called once per path, on a reader thread when ``workers`` is above 1.
+
+@contextmanager
+def _reading_files(workers: int) -> Iterator[None]:
+    """Have the checks and indexes inside the block open ``workers`` raw files at once (item 1263).
+
+    :param workers: from a worker setting of the run; one file at a time outside a block.
+    """
+    token = _READ_WORKERS.set(max(1, int(workers)))
+    try:
+        yield
+    finally:
+        _READ_WORKERS.reset(token)
+
+
+def _read_files(read: Callable[[str], Any], paths: Iterable[str]) -> List[Any]:
+    """``read(path)`` of every path, several at a time, results in the order of ``paths`` (item 1263).
+
+    :param read: called once per path, on a reader thread inside :func:`_reading_files`.
     :param paths: the files.
-    :param workers: how many files are open at once.
     :returns: the values; the first exception in path order is raised.
     """
     paths = list(paths)
-    workers = min(max(1, int(workers)), len(paths))
+    workers = min(_READ_WORKERS.get(), len(paths))
     if workers <= 1:
         return [read(path) for path in paths]
     pool = ThreadPoolExecutor(workers, thread_name_prefix="spacr-raw-read")
@@ -972,7 +993,7 @@ def _structure_problem(path: str) -> Optional[str]:
 
 def check_raw_files(paths: Iterable[str], *,
                     group_key: Optional[Callable[[str], Any]] = None,
-                    deep: Any = False, workers: int = 1) -> List[Problem]:
+                    deep: Any = False) -> List[Problem]:
     """Find raw files that are partial downloads, size outliers or unreadable.
 
     :param paths: the raw files.
@@ -984,8 +1005,6 @@ def check_raw_files(paths: Iterable[str], *,
         reads only the size outliers whose TIFF layout passed the header
         check, and the files whose layout is in the minority of their group
         (item 1214), at the cost of the headers of the rest.
-    :param workers: how many files are open at once (item 1263); the
-        problems and their order are the same for any number.
     :returns: the problems, empty when every file passes. A file is flagged
         when a sibling ``*.lftp-pget-status``, ``*.part``, ``*.crdownload``,
         ``*.aria2`` or ``*.download`` exists, when its TIFF header is damaged
@@ -997,20 +1016,20 @@ def check_raw_files(paths: Iterable[str], *,
         tail (:func:`deep_problems`; kind ``"zero_tail"``).
     """
     files = [str(p) for p in paths]
-    problems, flagged, suspects = _shallow_problems(files, group_key, workers)
+    problems, flagged, suspects = _shallow_problems(files, group_key)
     full: List[str] = []
     if deep == "outliers":
         full = [path for path in suspects if path not in flagged]
     elif deep:
         full = [path for path in files
                 if path not in flagged and path.lower().endswith(RAW_SUFFIXES)]
-    for found in _read_files(deep_problems, full, workers):
+    for found in _read_files(deep_problems, full):
         problems.extend(found)
     return problems
 
 
 def _shallow_problems(paths: Iterable[str],
-                      group_key: Optional[Callable[[str], Any]] = None, workers: int = 1):
+                      group_key: Optional[Callable[[str], Any]] = None):
     """Markers and size outliers, no pixels read: ``(problems, flagged, suspects)``.
 
     ``suspects`` are to be read in full before anything is said of them: the
@@ -1032,7 +1051,7 @@ def _shallow_problems(paths: Iterable[str],
         except OSError:
             return _markers_of(path), None
 
-    for path, (marks, size) in zip(files, _read_files(on_disk, files, workers)):
+    for path, (marks, size) in zip(files, _read_files(on_disk, files)):
         if marks:
             flagged.add(path)
             problems.append(Problem(path, "partial_marker",
@@ -1048,7 +1067,7 @@ def _shallow_problems(paths: Iterable[str],
         median = statistics.median(s for _p, s in members)
         small = [(path, size) for path, size in members
                  if median > 0 and size < OUTLIER_FRACTION * median and path not in flagged]
-        reasons = _read_files(_structure_problem, [path for path, _size in small], workers)
+        reasons = _read_files(_structure_problem, [path for path, _size in small])
         for (path, size), reason in zip(small, reasons):
             if path not in flagged:
                 if reason is None:
@@ -1062,7 +1081,7 @@ def _shallow_problems(paths: Iterable[str],
                     f"{int(median):,}"))
     tiffs = [path for path in sizes
              if path not in flagged and path.lower().endswith(RAW_SUFFIXES)]
-    for path, (bad, fingerprint) in zip(tiffs, _read_files(tiff_header, tiffs, workers)):
+    for path, (bad, fingerprint) in zip(tiffs, _read_files(tiff_header, tiffs)):
         prints[path] = fingerprint
         if bad:
             flagged.add(path)
@@ -1175,7 +1194,7 @@ def guarded_read(read, *, path: str, phase: Optional[str] = None,
                   "reason": f"{label}: {failure}"[:200]}
 
 def raw_exclusions(paths: Iterable[str], *,
-                   group_key: Optional[Callable[[str], Any]] = None, workers: int = 1) -> dict:
+                   group_key: Optional[Callable[[str], Any]] = None) -> dict:
     """The raw files a run leaves out before reading them (items 1140, 1214).
 
     THE check before a run, for OPS, Make Masks and Measure alike:
@@ -1183,13 +1202,11 @@ def raw_exclusions(paths: Iterable[str], *,
 
     :param paths: the raw files.
     :param group_key: see :func:`check_raw_files`.
-    :param workers: see :func:`check_raw_files`.
     :returns: normalised path -> ``{"path", "kind", "reason"}``, one per
         :class:`Problem`.
     """
     return {os.path.normpath(p.path): {"path": p.path, "kind": p.kind, "reason": p.detail}
-            for p in check_raw_files(paths, group_key=group_key, deep="outliers",
-                                     workers=workers)}
+            for p in check_raw_files(paths, group_key=group_key, deep="outliers")}
 
 
 _LEFT_OUT_FILES: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(

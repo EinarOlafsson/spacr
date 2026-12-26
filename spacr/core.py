@@ -672,14 +672,15 @@ def preprocess_generate_masks(settings):
 
     raw_left_out = {}
     if not settings.get('dry_run', False):
-        from .raw_integrity import raw_exclusions, raw_files_in
+        from .raw_integrity import _reading_files, raw_exclusions, raw_files_in
         from .resource_log import _user_workers
         from .settings import _default_worker_count
         _readers = _user_workers(settings.get('n_jobs'), lambda: _default_worker_count(reserve=4))
         for _folder in (settings['src'] if isinstance(settings['src'], list)
                         else [settings['src']]):
             if isinstance(_folder, str) and os.path.isdir(_folder):
-                raw_left_out.update(raw_exclusions(raw_files_in(_folder), workers=_readers))
+                with _reading_files(_readers):
+                    raw_left_out.update(raw_exclusions(raw_files_in(_folder)))
         if raw_left_out:
             print(f'{len(raw_left_out)} raw file(s) are damaged or partly downloaded; '
                   f'their fields are left out and listed in the run record: '

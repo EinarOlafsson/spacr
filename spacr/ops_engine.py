@@ -936,7 +936,7 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
         "channel", "path", "kind", "reason"}``; ``acquisition`` is ``"sbs"``
         or ``"phenotype"``.
     """
-    from .raw_integrity import raw_exclusions
+    from .raw_integrity import _reading_files, raw_exclusions
 
     acquisition = "sbs" if source == "genotype_source" else "phenotype"
     refill = _REFILL_SITES.get()
@@ -953,9 +953,10 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
                                         "channel": str(channel), "path": str(path)}
     missing = {path: hit for path, hit in where.items()
                if os.path.basename(path).startswith(_MISSING_REIMAGE)}
-    problems = raw_exclusions(
-        [path for path in where if path not in missing],
-        group_key=lambda path: where[str(path)]["channel"], workers=workers)
+    with _reading_files(workers):
+        problems = raw_exclusions(
+            [path for path in where if path not in missing],
+            group_key=lambda path: where[str(path)]["channel"])
     found = {key: {**where[hit["path"]], "kind": hit["kind"],
                    "source": "preflight",
                    "reason": f"{source}: {hit['reason']}"}
@@ -5854,12 +5855,12 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     for number, slot in enumerate(slots):
         by_file.setdefault(slot[2][0] if slot[2] else number, []).append(slot)
 
-    def load_file(group):
-        """Read one original file with the shared deferred overload policy, once for all its planes."""
+    def load_slot(group):
+        """Read one original source with the shared deferred overload policy."""
         return group, _read_file_planes([source for _cycle, _channel, source in group], unreadable)
 
     with ThreadPoolExecutor(max(1, min(int(task.get("read_threads") or 4), len(by_file)))) as pool:
-        for group, arrays in pool.map(load_file, by_file.values()):
+        for group, arrays in pool.map(load_slot, by_file.values()):
             for (cycle, channel, _source), array in zip(group, arrays):
                 loaded[cycle][channel] = array
     for cycle, got in loaded.items():

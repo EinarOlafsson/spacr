@@ -46,6 +46,12 @@ class _Opens:
         return self.real(file, *args, **kwargs)
 
 
+def _aged(*paths):
+    """Date the files an hour back: what was read of a file changed just now is not kept."""
+    for path in paths:
+        os.utime(path, (time.time() - 3600,) * 2)
+
+
 def _plate(folder, count=8):
     """``count`` whole tiles, one cut short and one with a damaged header."""
     folder.mkdir()
@@ -56,6 +62,7 @@ def _plate(folder, count=8):
     cut.write_bytes((folder / "tile_1.tif").read_bytes()[:1500])
     long = folder / "tile_91.tif"
     long.write_bytes((folder / "tile_2.tif").read_bytes()[:-200])
+    _aged(*folder.iterdir())
     return sorted(str(p) for p in folder.iterdir())
 
 
@@ -66,10 +73,11 @@ def test_the_check_opens_each_file_once_and_several_at_a_time(tmp_path, monkeypa
     raw_integrity._FILE_FACTS.clear()
     opens = _Opens(tmp_path / "raw", delay=0.05)
     monkeypatch.setattr(builtins, "open", opens)
-    assert raw_integrity.check_raw_files(paths, deep="outliers", workers=4) == one
+    with raw_integrity._reading_files(4):
+        assert raw_integrity.check_raw_files(paths, deep="outliers") == one
     assert set(opens.count.values()) == {1} and 2 <= opens.most <= 4
     whole = {name: 1 for name in opens.count if name < "tile_90"}
-    again = raw_integrity.check_raw_files(paths, deep="outliers", workers=4)
+    again = raw_integrity.check_raw_files(paths, deep="outliers")
     assert again == one
     assert {n: c for n, c in opens.count.items() if n < "tile_90"} == whole
 
@@ -77,9 +85,22 @@ def test_the_check_opens_each_file_once_and_several_at_a_time(tmp_path, monkeypa
 def test_a_changed_file_is_opened_again(tmp_path):
     path = tmp_path / "tile.tif"
     tifffile.imwrite(path, np.ones((8, 8), np.uint16))
+    _aged(path)
     assert raw_integrity.tiff_header(str(path))[1][5] == (8, 8)
     tifffile.imwrite(path, np.ones((9, 9), np.uint16))
     assert raw_integrity.tiff_header(str(path))[1][5] == (9, 9)
+
+
+def test_a_file_changed_twice_within_one_tick_is_opened_again(tmp_path):
+    """Same size, same time, other header: what a just written file gave is not kept."""
+    path = tmp_path / "tile.tif"
+    tifffile.imwrite(path, np.ones((8, 16), np.uint16), metadata=None)
+    stamp = os.stat(path)
+    assert raw_integrity.tiff_header(str(path))[1][5] == (8, 16)
+    tifffile.imwrite(path, np.ones((16, 8), np.uint16), metadata=None)
+    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert os.stat(path).st_size == stamp.st_size
+    assert raw_integrity.tiff_header(str(path))[1][5] == (16, 8)
 
 
 def test_a_header_that_could_not_be_read_is_asked_again(tmp_path, monkeypatch):
@@ -99,8 +120,8 @@ def test_the_first_error_in_path_order_is_raised():
         time.sleep(0.02 if value == 1 else 0)
         raise ValueError(value)
 
-    with pytest.raises(ValueError, match="^1$"):
-        raw_integrity._read_files(read, [1, 2, 3], 3)
+    with raw_integrity._reading_files(3), pytest.raises(ValueError, match="^1$"):
+        raw_integrity._read_files(read, [1, 2, 3])
 
 
 def test_a_multi_channel_file_is_read_once_for_all_its_planes(tmp_path, monkeypatch):
@@ -169,13 +190,15 @@ def _segment(root, index, monkeypatch, **extra):
     opens = _Opens(index["folder"], delay=0.005)
     before = []
 
-    class Model(cover._ThresholdModel):
-        def eval(self, *args, **kwargs):
-            before.append(len(opens.count))
-            return super().eval(*args, **kwargs)
+    real_eval = ops_engine._ops_mask_eval
 
-    monkeypatch.setattr(ops_engine, "_cellpose_model",
-                        lambda s, g, key="cellpose_model": Model(grow=0 if "nucleus" in key else 5))
+    def seen_eval(*args, **kwargs):
+        before.append(len(opens.count))
+        return real_eval(*args, **kwargs)
+
+    monkeypatch.setattr(ops_engine, "_ops_mask_eval", seen_eval)
+    monkeypatch.setattr(ops_engine, "_cellpose_model", lambda s, g, key="cellpose_model": (
+        cover._ThresholdModel(grow=0 if "nucleus" in key else 5)))
     os.makedirs(root / "A1", exist_ok=True)
     db = str(root / "measurements.db")
     cover._placed(db, sites=SITES)
@@ -260,6 +283,7 @@ def test_the_cropped_site_index_asks_each_header_once(tmp_path, monkeypatch):
 
     path = str(tmp_path / "plane.tiff")
     tifffile.imwrite(path, np.ones((5, 7), np.uint16))
+    _aged(path)
     opens = _Opens(tmp_path)
     monkeypatch.setattr(builtins, "open", opens)
     assert [cpg_cropped._tiff_header(path) for _ in range(3)] == [((5, 7), "uint16")] * 3
@@ -276,6 +300,7 @@ def test_an_input_named_twice_is_hashed_once(tmp_path, monkeypatch):
     folder.mkdir()
     for number in range(4):
         (folder / f"{number}.bin").write_bytes(bytes([number]) * 100)
+    _aged(*folder.iterdir())
     opens = _Opens(folder)
     with open_run("test", {"hash_inputs": True, "n_jobs": 3}) as run:
         monkeypatch.setattr(builtins, "open", opens)

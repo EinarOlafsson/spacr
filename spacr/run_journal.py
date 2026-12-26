@@ -1042,7 +1042,7 @@ class Run:
         read at once, one when neither names a number. An input named by two
         settings is read once (item 1263).
         """
-        from .raw_integrity import _file_fact, _read_files
+        from .raw_integrity import _file_fact, _read_files, _reading_files
 
         def hashed(file_path: Path) -> Optional[Dict[str, Any]]:
             """The record of one file; an input already hashed is not read again."""
@@ -1059,7 +1059,9 @@ class Run:
             workers = next((int(value) for value in (self.settings.get("n_jobs"),
                                                      self.settings.get("n_workers"))
                             if isinstance(value, int) and value >= 1), 1)
-            for file_path, record in zip(files, _read_files(hashed, files, workers)):
+            with _reading_files(workers):
+                records = _read_files(hashed, files)
+            for file_path, record in zip(files, records):
                 if record is None:
                     warning = f"could not hash provenance file {file_path}"
                     self.provenance_warnings.append(warning)
