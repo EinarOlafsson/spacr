@@ -5,7 +5,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 ### Required actions
 
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
-- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
+- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures and the results of Host-Pathogen Analysis still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
 - **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart. Where less than 90 % of a nucleus lay in one cell, Measure joined the cells it touched. The joined cell keeps the lowest cell number and the others are missing. How many cells are affected depends on the treatment. Earlier versions were not checked. A run with `spanning_merge` `merge` now says so at the start and prints the number of joined cells. A settings file without a version stamp takes `best_parent`; it took `merge` before.
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it. The number was rounded to a multiple of 2 from well E12, of 4 from J24 and of 8 from T48. `parent_cell_key` has the same fault. Measurements, guides and genes are on the right rows, and `object_id` and `prcfo` are exact. The phase needs the files `ops_phenotype_cells`; it writes the keys again and measures nothing. Joins on a shared number now stop with an error that names this phase. Labels and predictions stored by `object_key` in these wells must be made again; annotations of crops are not affected.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off. Such a project can hold object rows twice, fields without crops, or tables and crops of an earlier run. Two rows with the same `prcfo` in the cell table of a project without movies are a sign. Rows written before 1.6.0.2 carry no record of their image files, so a resume cannot tell whether a mask changed since.
@@ -127,6 +127,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where `spacr crops` reported success although some cells got no crop.
 - Fixed a problem where running only some sites of a cropped-site plate placed them at wrong positions in the well.
 - Fixed a problem where the plate tables left out a finished well without a cell table and did not say so.
+- Fixed a problem where one of two wells that were run at the same time could stop while it read the record of the flat-field maps.
 
 #### Make Masks
 
@@ -187,6 +188,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where one unreadable series or empty field stopped the fields after it.
 - Fixed a problem where an organelle mask was read as the pathogen mask. In Motility, when there is no nucleus mask.
 - Fixed a problem where a repaired or added frame replaced the frames of the series that were already stored.
+- Fixed a problem where btrack without an internet connection was reported as not installed. btrack downloads its cell motion model on first use. The download now starts only when there is something to track, and the error names a failed download.
 
 #### Classify
 

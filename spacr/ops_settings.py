@@ -2881,7 +2881,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "build: the least solidity (area over the area of the convex "
         "hull) the union of two nucleus pieces needs for "
         "ops_ph_nucleus_fragment_merge to join them. The strongest single"
-        " test on AI-made labels (AUC 0.83). Only read when "
+        " test on provisional labels (AUC 0.83). Only read when "
         "ops_ph_nucleus_fragment_merge is 'rule'. Provisional (paper "
         "session, labels pending review). Default 0.94. Alpha.",
     "ops_ph_nucleus_fragment_max_dip":
@@ -2899,7 +2899,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "along the cut: the least number of pixels of the smaller piece "
         "touching the other (4-connected) for "
         "ops_ph_nucleus_fragment_merge to join them (AUC 0.80 on "
-        "AI-made labels). 0 turns the test off. Only read when "
+        "provisional labels). 0 turns the test off. Only read when "
         "ops_ph_nucleus_fragment_merge is 'rule'. Default 0 (off). Alpha.",
     "ops_ph_nucleus_fragment_max_valley_dip":
         "(float or None) - Set, it refuses two pieces with a darker band "
@@ -2915,7 +2915,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "union is too large for one nucleus: the most the combined area "
         "may be, as a multiple of the median nucleus area of the field, "
         "for ops_ph_nucleus_fragment_merge to join them. 2.5 is the tuned"
-        " value, but it added nothing on the sample with AI-made labels. Only "
+        " value, but it added nothing on the labelled sample. Only "
         "read when ops_ph_nucleus_fragment_merge is 'rule'. Default None "
         "(off). Alpha.",
     "ops_ph_cellless_nuclei":

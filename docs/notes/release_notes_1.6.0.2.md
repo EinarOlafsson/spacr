@@ -7,7 +7,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 ### Required actions
 
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
-- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
+- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures and the results of Host-Pathogen Analysis still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
 - **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart.
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off.
@@ -75,6 +75,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where `spacr crops` reported success although some cells got no crop.
 - Fixed a problem where running only some sites of a cropped-site plate placed them at wrong positions in the well.
 - Fixed a problem where the plate tables left out a finished well without a cell table and did not say so.
+- Fixed a problem where one of two wells that were run at the same time could stop while it read the record of the flat-field maps.
 
 #### Make Masks
 
@@ -122,6 +123,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where Motility reused stored measurements after the images or channels had changed.
 - Fixed a problem where objects under 50 pixels were removed from the first frame.
 - Fixed a problem where objects that Trackastra linked to nothing were erased.
+- Fixed a problem where btrack without an internet connection was reported as not installed.
 - Fixed a problem where frames named t9, t10 were left out or put in the wrong order.
 - Fixed a problem where one calcium threshold was used for movies of different length.
 - Fixed a problem where calcium summaries mixed wells of different plates.

@@ -6184,7 +6184,7 @@ def _drop_tables(project, tables: Sequence[str], *, plate=None,
                     for n in (t, _keys_name(t), _rows_name(t))})
     scoped = wells is not None
     chosen = sorted({str(w) for w in (wells or ())})
-    if scoped and not chosen:
+    if not names or (scoped and not chosen):
         return []
     if not os.path.isdir(project):
         return _drop_tables_locked(project, names, scoped, plate, chosen)
@@ -6644,8 +6644,8 @@ def _where_clause(where) -> tuple:
                 clauses.append(f"{_ident(name)} IS NULL")
             elif isinstance(value, (list, tuple, set, np.ndarray)):
                 values = list(value)
-                clauses.append(f"{_ident(name)} IN (" + ", ".join(
-                    "?" for _ in values) + ")")
+                clauses.append(f"{_ident(name)} IN (" + (", ".join(
+                    "?" for _ in values) or "NULL") + ")")
                 params.extend(_python(v) for v in values)
             else:
                 clauses.append(f"{_ident(name)} = ?")

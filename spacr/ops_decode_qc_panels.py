@@ -16,7 +16,7 @@ Nothing here reads an image. The harness of the paper read four things the
 decode does not store, and this port replaces them as follows: the tile size
 comes from ``ops_geometry`` (or, without it, from the extent of the cache);
 the calls of the neighbours come from voting the cache again under the
-rule and thresholds of the run; mitotic hand labels and the fixed split-read
+rule and thresholds of the run; mitotic labels and the fixed split-read
 reference are not in the decode, so sisters are found by geometry alone and
 the silver set has no split-read agreement condition.
 """

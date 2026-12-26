@@ -61,10 +61,11 @@ def _pipeline_tree(root, merged=("a.npy",), stack=("a.npy",), orig=True):
 
 def test_cleanup_pipeline_folders_deletes_intermediates_only_after_a_full_merge(
         tmp_path, subtests, capsys):
-    """Once merged/ holds every field of stack/, stack/, masks/, numbered
-    channel folders and (unless kept) orig/ are deleted and returned, folders
-    already gone are skipped, and anything else stays; with merged/ missing,
-    empty or behind, nothing is deleted and verbose mode says why."""
+    """Once merged/ holds every field of stack/, stack/ and masks/ are
+    deleted and returned, folders already gone are skipped, and anything else
+    stays: folders with a number for a name, and an orig/ whose files belong
+    to no known field. With merged/ missing, empty or behind, nothing is
+    deleted and verbose mode says why."""
     def numeric_folders(root):
         _pipeline_tree(root)
         for d in ("1", "2", "10"):
@@ -102,9 +103,9 @@ def test_cleanup_pipeline_folders_deletes_intermediates_only_after_a_full_merge(
 
     cases = [
         # build, deleted basenames, kept entries, printed
-        (numeric_folders, ["1", "10", "2", "masks", "orig", "stack"],
-         ["merged", "measurements", "3"], []),
-        (stack_already_gone, ["1", "masks"], ["merged/field1.npy"], []),
+        (numeric_folders, ["masks", "stack"],
+         ["merged", "measurements", "3", "1", "2", "10", "orig"], []),
+        (stack_already_gone, ["masks"], ["merged/field1.npy", "1"], []),
         (keep_original, ["masks", "stack"], ["orig", "merged"], []),
         (empty_merged, [], ["stack", "masks", "orig"], ["merged/ is empty"]),
         (merged_behind, [], ["stack", "masks", "orig"],
@@ -144,9 +145,9 @@ def _intermediate_tree(root, orig=True):
 
 def test_delete_intermedeate_files_removes_stack_masks_and_channels_when_safe(
         tmp_path, subtests, monkeypatch, capsys):
-    """With merged/ complete and an orig/ backup, stack/, masks/ and every
-    numbered channel folder are deleted (each reported once, failures per
-    path); without a backup, a src, a 'src' key or a complete merge nothing
+    """With merged/ complete and an orig/ backup, stack/ and masks/ are
+    deleted (each reported once, failures per path) and numbered folders
+    stay; without a backup, a src, a 'src' key or a complete merge nothing
     is deleted."""
     intermediates = ("stack", "masks", "1", "2", "10")
 
@@ -188,8 +189,8 @@ def test_delete_intermedeate_files_removes_stack_masks_and_channels_when_safe(
             out = capsys.readouterr().out
             present = [d for d in intermediates if os.path.exists(os.path.join(root, d))]
             if deleted:
-                assert present == []
-                assert out.count("Deleted ") == 5
+                assert present == ["1", "2", "10"]
+                assert out.count("Deleted ") == 2
                 assert os.path.isdir(os.path.join(root, "merged"))
                 assert os.path.isfile(os.path.join(root, "orig", "raw.tif"))
             else:
@@ -198,7 +199,7 @@ def test_delete_intermedeate_files_removes_stack_masks_and_channels_when_safe(
             for fragment in printed:
                 assert fragment in out
             if label == "rmtree_fails":
-                assert out.count("could not be deleted") == 5
+                assert out.count("could not be deleted") == 2
             if label == "no_orig_backup":
                 assert os.path.join(root, "orig") in out
 

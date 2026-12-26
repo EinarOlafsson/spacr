@@ -1808,8 +1808,9 @@ def record_flat_md5(run_folder: str, info: Mapping[str, object]) -> Optional[dic
     else:
         os.makedirs(run_folder, exist_ok=True)
         record = {"md5": now, "folder": info.get("folder")}
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(record, handle, indent=1)
+    from .checkpoint import _atomic_json
+
+    _atomic_json(path, record, indent=1, sort_keys=False, ensure_ascii=True, normalize=False, newline=False)
     return record
 
 
