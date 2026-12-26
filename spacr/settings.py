@@ -9157,7 +9157,7 @@ def get_setting_dependencies():
                 == 'guide_permutation')
 
     for key in ('regression_type', 'regression_backend', 'cov_type',
-                'intercept',
+                'intercept', 'p_threshold_alpha', 'p_threshold_kind',
                 'model_plate_position', 'random_row_column_effects'):
         setting_dependencies[key] = _combined(
             setting_dependencies.get(key),

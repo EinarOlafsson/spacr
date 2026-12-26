@@ -406,6 +406,22 @@ _UNIT_INTERVAL_SETTINGS = {
 }
 
 
+def _note_the_unread_hit_cut(settings):
+    """Say so when a test that cuts at ``fdr_alpha`` was given another hit cut.
+
+    ``p_threshold_alpha`` and ``p_threshold_kind`` cut the hits of the
+    parametric fits. The permutation test and the drug screen call hits on the
+    corrected P value at ``fdr_alpha``.
+    """
+    level = float(settings.get('fdr_alpha', 0.05))
+    cut = settings.get('p_threshold_alpha')
+    kind = str(settings.get('p_threshold_kind') or 'adjusted').strip().lower()
+    if (cut is not None and float(cut) != level) or kind == 'raw':
+        print(f"Hits are called at fdr_alpha={level:g}. p_threshold_alpha={cut} and "
+              f"p_threshold_kind={kind!r} cut the hits of the parametric fits only and are "
+              f"not read here.")
+
+
 def _reject_impossible_probabilities(settings):
     """Validate probability thresholds before the run writes output.
 
@@ -7629,6 +7645,7 @@ def _perform_drug_screen_regression(settings):
     wells, excluded = _drug_screen_wells(settings)
     unit = str(settings['concentration_unit']).strip()
     alpha = float(settings.get('fdr_alpha', 0.05))
+    _note_the_unread_hit_cut(settings)
     base, where = resolve_regression_src(
         settings.get('src'), os.path.dirname(os.path.abspath(str(settings['drug_data']))))
     if where != 'automatic':
@@ -8533,6 +8550,7 @@ def _perform_regression(settings):
         _stage(settings, "permuting the guides")
         output = _run_guide_permutation_analysis(
             merged_df, dependent_variable, res_folder, settings)
+        _note_the_unread_hit_cut(settings)
         _stage(settings, "the permutation has returned")
         if settings.get('verbose'):
             print(

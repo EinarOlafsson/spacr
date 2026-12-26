@@ -346,3 +346,18 @@ def test_the_sweep_leaves_out_the_wells_the_fit_leaves_out(tmp_path, caplog):
     assert resolved({old: "['c1']"})[1] == ["c1"]
     # Loaded into the form, the copy is blank, so a later change of the filter moves both.
     assert _form({new: ["c9"], old: ["c9"]})[old] is None
+
+
+def test_the_hit_cut_the_permutation_test_does_not_read_is_named(capsys):
+    """fdr_alpha and p_threshold_alpha stay two settings: a raw P cut has its own number."""
+    from spacr.ml import _note_the_unread_hit_cut
+
+    _note_the_unread_hit_cut({"fdr_alpha": 0.05, "p_threshold_alpha": 0.05})
+    assert capsys.readouterr().out == ""
+    for other in ({"p_threshold_alpha": 0.01}, {"p_threshold_kind": "raw"}):
+        _note_the_unread_hit_cut({"fdr_alpha": 0.05, "p_threshold_alpha": 0.05, **other})
+        assert "not read here" in capsys.readouterr().out
+    rules = S.get_setting_dependencies()
+    for key in ("p_threshold_alpha", "p_threshold_kind"):
+        assert not rules[key]["predicate"]({"inference": "nonparametric"}, {})
+        assert rules[key]["predicate"]({"inference": "parametric"}, {})
