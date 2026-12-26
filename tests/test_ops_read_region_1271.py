@@ -170,13 +170,71 @@ def test_no_read_comes_from_the_zero_filled_side(tmp_path):
     assert (field.stack[:, :, 18:22, 60:-60] == 0).any()
 
 
-def test_the_setting_offers_the_rule_and_keeps_the_old_one_as_default():
-    from spacr.ops_engine import _edge_margin_setting, _read_edge_margin
+def test_the_box_covers_a_cycle_and_a_channel_shift_that_add_up():
+    """Finding F4 of item 1249: the largest single shift leaves empty pixels inside."""
+    from types import SimpleNamespace
+
+    from spacr.ops_cycles import _filled_box, _translate
+    from spacr.ops_engine import _read_edge_margin, _read_region
+
+    cycles, channels = {1: (0, 0), 2: (20, 0)}, {1: ((0, 0),), 2: ((0, 0), (14, 0))}
+    assert _read_edge_margin(cycles, channels) == 25
+    assert _read_edge_margin({}, {}) == 5
+    field = SimpleNamespace(cycle_shifts=cycles, channel_shifts=channels, plane_boxes=tuple(
+        tuple(_filled_box((100, 100), own, cycles[c]) for own in channels[c]) for c in cycles))
+    plane = _translate(_translate(np.ones((100, 100)), 14, 0), 20, 0)
+    y0, y1, x0, x1 = _read_region(field, (100, 100), "largest_shift")
+    assert (plane[y0:y1, x0:x1] == 0).any()
+    box = _read_region(field, (100, 100), "valid_pixels")
+    assert box == (40, 94, 6, 94)
+    assert (plane[box[0] - 6:box[1] + 6, box[2] - 6:box[3] + 6] == 1).all()
+    with pytest.raises(ValueError, match="ops_read_edge_margin"):
+        _read_region(field, (100, 100), "plane_shift")
+
+
+def test_new_runs_take_the_filled_pixels_and_old_stamps_the_old_border():
+    from spacr import settings as S
+    from spacr.ops_engine import _edge_margin_setting
+    from spacr.ops_live import _decode_options
+    from spacr.ops_settings import OPS_DEFAULTS, ops_defaults
     from spacr.settings_spec import convert_settings_dict_for_gui
 
-    assert _edge_margin_setting({}) == "largest_shift"
-    assert _edge_margin_setting({"ops_read_edge_margin": "valid_pixels"}) == "valid_pixels"
-    with pytest.raises(ValueError, match="read margin"):
-        _read_edge_margin({1: (0, 0)}, {}, "valid_pixels")
-    choice = convert_settings_dict_for_gui({"ops_read_edge_margin": "largest_shift"})
-    assert "valid_pixels" in choice["ops_read_edge_margin"][1]
+    assert OPS_DEFAULTS["ops_read_edge_margin"] == "valid_pixels" == _edge_margin_setting({})
+    assert S.DEFAULT_CHANGES[1271] == {"ops_read_edge_margin": "largest_shift"}
+    assert _edge_margin_setting(ops_defaults({"plate": "P1"})) == "valid_pixels"
+    old, new = {"plate": "P1"}, {"plate": "P1"}
+    S._fold_older_defaults(old, 1184)
+    S._fold_older_defaults(new, S.SETTINGS_SCHEMA_VERSION)
+    assert _edge_margin_setting(old) == "largest_shift"
+    assert "ops_read_edge_margin" not in new
+    chosen = {"plate": "P1", "ops_read_edge_margin": "valid_pixels"}
+    S._fold_older_defaults(chosen, 1184)
+    assert _edge_margin_setting(chosen) == "valid_pixels"
+    library = ["ACGTACGTACG", "TTGCAAGCTTG"]
+    assert _decode_options(old, library)["task"]["edge_margin"] == "largest_shift"
+    assert _decode_options({}, library)["task"]["edge_margin"] == "valid_pixels"
+    with pytest.raises(ValueError, match="ops_read_edge_margin"):
+        _edge_margin_setting({"ops_read_edge_margin": "plane_shift"})
+    choice = convert_settings_dict_for_gui({"ops_read_edge_margin": "valid_pixels"})
+    assert choice["ops_read_edge_margin"][1] == ["valid_pixels", "largest_shift"]
+
+
+@pytest.mark.parametrize("stamp,expected", [(None, "largest_shift"), (958, "largest_shift"),
+                                            (1183, "largest_shift"), (1184, "largest_shift"),
+                                            (1271, "valid_pixels")])
+def test_a_saved_file_resolves_by_its_stamp(tmp_path, stamp, expected):
+    """958 is the stamp of the Funk settings, 1183 the one of the PERISCOPE re-run."""
+    import json
+
+    from spacr import cli
+    from spacr.ops_engine import _edge_margin_setting
+    from spacr.settings import SETTINGS_VERSION_KEY
+
+    saved = {"plate": "20200202_6W-LaC024A", "ops_channel_registration": "spots",
+             "ops_decode_preset": "rule_a_s2", "ops_replay_old_settings": True}
+    if stamp is not None:
+        saved[SETTINGS_VERSION_KEY] = stamp
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    resolved = cli.resolve_settings(cli.resolve_module("ops"), str(path))
+    assert _edge_margin_setting(resolved) == expected

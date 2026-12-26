@@ -314,6 +314,16 @@ default after a higher-numbered item takes the next free number:
   still takes the preset's values for the two keys when they hold the
   defaults of its day.
 
+- 1271 (item 1271, barcode reads at the border of a field; number to be
+  confirmed at merge): ``ops_read_edge_margin`` is ``'valid_pixels'``: a read
+  is called where every cycle and channel has pixels, less the reach of the
+  spot filters (6 px), so each side of a field has its own border. Files
+  stamped before 1271 keep ``'largest_shift'``, one border on all four sides,
+  5 px plus the largest cycle or channel shift, and reproduce their calls.
+  Calls at the border of a field change, and about 0.1 to 0.2 % of the calls
+  further inside, because the reads of a field are normalised together.
+  The spacer-prefix decode does not read the setting.
+
 - 1168 (item 1214, subpixel cycle registration; number to be confirmed at
   merge): ``ops_cycle_subpixel`` is ``'per_plane'``: each base channel of
   each cycle is placed onto the reference cycle to a fraction of a pixel and

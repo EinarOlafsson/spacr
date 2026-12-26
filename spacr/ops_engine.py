@@ -5854,8 +5854,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         for k in range(stack.shape[1]):
             filtered[c, k] = np.clip(
                 -ndimage.gaussian_laplace(stack[c, k], _SPOT_LOG_SIGMA), 0, None)
-    region = _read_region(field, filtered.shape[-2:],
-                          str(task.get("edge_margin") or "largest_shift"))
+    region = _read_region(field, filtered.shape[-2:], str(
+        task.get("edge_margin") or ops_setting({}, "ops_read_edge_margin")))
     tick_residual = time.perf_counter()
     base["cycle_residuals"] = _cycle_residual_record(
         field.kept, plane_residuals(filtered))
@@ -5945,55 +5945,44 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 #: How the border a field drops its reads from is measured (``ops_read_edge_margin``).
-#: The first two are one width on all sides (:func:`_read_edge_margin`), the last
-#: has a width per side (:func:`_read_region`).
-_EDGE_MARGINS = ("largest_shift", "plane_shift", "valid_pixels")
+#: ``valid_pixels``, the default, has a width per side (:func:`_read_region`);
+#: ``largest_shift``, the rule before item 1271, one width on all sides
+#: (:func:`_read_edge_margin`).
+_EDGE_MARGINS = ("valid_pixels", "largest_shift")
 
 
 def _edge_margin_setting(settings: Mapping[str, Any]) -> str:
-    """``ops_read_edge_margin``, checked (item 1249).
+    """``ops_read_edge_margin``, checked (items 1249, 1271).
 
     :param settings: the run's settings.
     :returns: one of :data:`_EDGE_MARGINS`.
     :raises ValueError: for another value.
     """
-    value = str(ops_setting(settings, "ops_read_edge_margin") or "largest_shift").strip().lower()
+    value = str(ops_setting(settings, "ops_read_edge_margin")).strip().lower()
     if value not in _EDGE_MARGINS:
         raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; got {value!r}")
     return value
 
 
 def _read_edge_margin(cycle_shifts: Mapping[int, Sequence[float]],
-                      channel_shifts: Mapping[int, Sequence[Sequence[float]]],
-                      mode: str = "largest_shift") -> int:
-    """How far from the field's edge a read must lie, in pixels (item 1249).
+                      channel_shifts: Mapping[int, Sequence[Sequence[float]]]) -> int:
+    """How far from every edge of the field a read must lie under ``largest_shift``.
 
-    A registered plane moved by its cycle's shift plus its channel's shift,
-    and the pixels it moved away from are zero.
+    The largest single cycle or channel shift gives the width. It is too
+    small where the shift of a cycle and of its channel point the same way:
+    the plane moved by their sum, and the pixels it moved away from are zero.
+    It is too large on the sides no plane moved away from.
 
     :param cycle_shifts: ``cycle -> (dy, dx)`` of the field's registration.
     :param channel_shifts: ``cycle -> one (dy, dx) per channel``.
-    :param mode: ``largest_shift`` or ``plane_shift``. ``largest_shift`` takes the
-        largest single cycle or channel shift, which is too small when the two
-        point the same way. ``plane_shift`` also takes the largest sum of the
-        two, so it is never smaller.
     :returns: 5 plus the shift, rounded up.
-    :raises ValueError: for an unknown mode.
     """
-    if mode not in _EDGE_MARGINS[:2]:
-        raise ValueError(f"the read margin must be one of {list(_EDGE_MARGINS[:2])}; "
-                         f"got {mode!r}")
     shifts = [abs(v) for pair in cycle_shifts.values() for v in pair]
     shifts += [abs(v) for per in channel_shifts.values() for pair in per for v in pair]
-    if mode == "plane_shift":
-        shifts += [abs(total + own) for cycle, per in channel_shifts.items()
-                   if cycle in cycle_shifts for pair in per
-                   for total, own in zip(cycle_shifts[cycle], pair)]
     return 5 + int(np.ceil(max(shifts + [0])))
 
 
-def _read_region(field, shape: Sequence[int],
-                 mode: str = "largest_shift") -> Tuple[int, int, int, int]:
+def _read_region(field, shape: Sequence[int], mode: str) -> Tuple[int, int, int, int]:
     """The part of a field its reads are taken from (item 1271).
 
     ``valid_pixels`` keeps a read where every kept cycle and channel holds
@@ -6012,8 +6001,10 @@ def _read_region(field, shape: Sequence[int],
     from .ops_sbs import _border_box, _read_reach
 
     height, width = (int(v) for v in shape)
-    if mode != "valid_pixels":
-        return _border_box(_read_edge_margin(field.cycle_shifts, field.channel_shifts, mode),
+    if mode not in _EDGE_MARGINS:
+        raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; got {mode!r}")
+    if mode == "largest_shift":
+        return _border_box(_read_edge_margin(field.cycle_shifts, field.channel_shifts),
                            height, width)
     reach = _read_reach()
     boxes = np.asarray([box for planes in field.plane_boxes for box in planes], np.int64)
@@ -7466,7 +7457,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             "store_reads": store_reads, "spot_detector": detector,
             "crosstalk": crosstalk, "channel_mode": channel_mode,
             "registration": registration, "rule_a": rule_a,
-            **({"edge_margin": edge_margin} if edge_margin != "largest_shift" else {}),
+            "edge_margin": edge_margin,
             **({"read_mode": read_mode} if read_mode != "log" else {}),
             "cache_folder": cache_folder,
             "diagnostics_folder": diagnostics_folder,

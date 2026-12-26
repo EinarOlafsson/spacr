@@ -73,7 +73,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_channel_registration": "spots_refine",
     "ops_cycle_subpixel": "per_plane",
     "ops_cycle_interpolation": "linear",
-    "ops_read_edge_margin": "largest_shift",
+    "ops_read_edge_margin": "valid_pixels",
     "ops_registration_precision": "float32",
     "ops_registration_backend": "gpu",
     "ops_field_diagnostics": False,
@@ -2279,14 +2279,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "decoy rate. Default 'linear'. Item 1249.",
     "ops_read_edge_margin":
         "(str) - The width of the field border in which no read is called, "
-        "where a registered channel can hold empty pixels. 'largest_shift' "
-        "and 'plane_shift' use one width on all four sides, 5 px plus a "
-        "shift: the largest single cycle or channel shift, or also the "
-        "largest sum of the two, the distance a channel moved. "
-        "'valid_pixels' gives each side its own width: a read is called "
-        "where every cycle and channel has pixels, less the 6 px that the "
-        "spot filters reach. ops_decode_revote keeps the border of the "
-        "stored field caches. Default 'largest_shift'. Items 1249 and 1271.",
+        "where a registered channel can hold empty pixels. 'valid_pixels' "
+        "gives each side its own width: a read is called where every cycle "
+        "and channel has pixels, less the 6 px that the spot filters reach. "
+        "'largest_shift' uses one width on all four sides, 5 px plus the "
+        "largest single cycle or channel shift. On 124 fields of two Funk et "
+        "al. 2022 wells, 'valid_pixels' called about 0.1 % more nuclei at "
+        "the same decoy rate. ops_decode_revote keeps the border of the "
+        "stored field caches. Default 'valid_pixels'; settings files saved "
+        "before schema 1271 keep 'largest_shift'. Item 1271.",
     "ops_registration_precision":
         "(str) - The precision of the Fourier transforms that register the "
         "sequencing channels and cycles and, on the CPU, the stitch's tile "
