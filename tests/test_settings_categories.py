@@ -1032,7 +1032,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_organelle_method", "ops_ph_organelle_model",
     "ops_ph_organelle_diameter", "ops_ph_organelle_min_area",
     # Item 968 (2026-11-17): the OPS power simulation.
-    "ops_power_sim", "ops_power_calibration_run", "ops_power_mode",
+    "ops_power_calibration_run", "ops_power_mode",
     "ops_power_grid", "ops_power_sim_seeds", "ops_power_effect_types",
     "ops_power_scorers", "ops_power_sim_workers",
     # Item 964 (2026-11-17): the feature-information screen phase.
@@ -1058,7 +1058,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_merge_min_match_fraction", "ops_merge_fallback_share",
     # Item 973 (2026-11-17): Voyager3, the clusters' biological roles from
     # UniProt facts through the user's AI provider.
-    "ops_voyager3_enabled", "ops_voyager3_clusters",
+    "ops_voyager3_clusters",
     "ops_voyager3_cluster_column", "ops_voyager3_cluster_ids",
     "ops_voyager3_organism", "ops_voyager3_context", "ops_voyager3_provider",
     "ops_voyager3_model", "ops_voyager3_timeout",
@@ -1084,7 +1084,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_align_trim_passes",
     # Items 928 and 929 (2026-11-12): guide-bootstrap consensus clustering
     # and the calibrated cluster test of OPS stage 5.
-    "ops_consensus_enabled",
     "ops_consensus_bootstraps",
     "ops_consensus_seed",
     "ops_consensus_draw_seed",
@@ -1104,7 +1103,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_consensus_cells",
     "ops_consensus_view_columns",
     # Item 1123 (2026-12-01): the cluster_search phase, alpha, default off.
-    "ops_cluster_search_enabled",
     "ops_cluster_search_inputs",
     "ops_cluster_search_methods",
     "ops_cluster_search_knn",
@@ -1122,7 +1120,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_cluster_search_workers",
     "ops_cluster_search_seed",
     "ops_cluster_search_apply",
-    "ops_maxproj_enabled",
     "ops_maxproj_rows",
     "ops_maxproj_guides",
     "ops_maxproj_views",

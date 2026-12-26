@@ -341,7 +341,7 @@ def _options(settings: Mapping[str, Any]) -> SimpleNamespace:
         n_boot=int(ops_setting(settings, "ops_consensus_bootstraps")),
         prefix=str(settings.get("ops_control_prefix") or "nontargeting"))
     if not options.views:
-        raise ValueError("ops_maxproj_views is required when ops_maxproj_enabled is True")
+        raise ValueError("ops_maxproj_views is required by the cluster_maxproj phase")
     if options.graph not in MAXPROJ_GRAPHS:
         raise ValueError(f"ops_maxproj_graph must be one of {list(MAXPROJ_GRAPHS)}; "
                          f"got {options.graph!r}")

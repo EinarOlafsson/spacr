@@ -1,6 +1,6 @@
 """Item 1189: a cluster_sweep runs the consensus + k-tuned Leiden clustering by default.
 
-* ``ops_consensus_enabled`` defaults to True, so a cluster_sweep of the OPS
+* ``cluster_sweep`` includes the consensus, so a cluster_sweep of the OPS
   profile path also runs the guide-bootstrap consensus;
 * the default consensus is k-tuned: every draw bisects its own Leiden
   resolution to the target count, and the count is matched at the end;
@@ -12,15 +12,15 @@
   the measured cost.
 """
 from spacr import settings as S
-from spacr.ops_settings import OPS_DEFAULTS, OPS_TOOLTIPS, ops_defaults
+from spacr.ops_settings import OPS_DEFAULTS, OPS_TOOLTIPS, ops_defaults, with_sweep_phases
 
 
 def test_default_is_on_for_a_new_stamp():
-    assert OPS_DEFAULTS["ops_consensus_enabled"] is True
+    assert "ops_consensus_enabled" not in OPS_DEFAULTS
     current = {"plate": "P1"}
     S._fold_older_defaults(current, S.SETTINGS_SCHEMA_VERSION)
-    assert "ops_consensus_enabled" not in current
-    assert ops_defaults(current)["ops_consensus_enabled"] is True
+    assert with_sweep_phases(ops_defaults(current), ["cluster_sweep"]) == ["cluster_sweep", "cluster_consensus"]
+    assert with_sweep_phases({}, ["cluster_sweep_only"]) == ["cluster_sweep"]
 
 
 def test_files_stamped_before_1160_keep_the_single_run_sweep():
@@ -29,13 +29,13 @@ def test_files_stamped_before_1160_keep_the_single_run_sweep():
     assert [version for version, row in S.DEFAULT_CHANGES.items()
             if "ops_consensus_enabled" in row] == [1160]
     for version in (1159, 0):
-        old = {"plate": "P1"}
+        old = {"plate": "P1", "ops_phases": ["cluster_sweep"]}
         S._fold_older_defaults(old, version)
-        assert old["ops_consensus_enabled"] is False
-        assert ops_defaults(old)["ops_consensus_enabled"] is False
+        assert old["ops_phases"] == ["cluster_sweep_only"]
+        assert with_sweep_phases(ops_defaults(old), ["cluster_sweep"]) == ["cluster_sweep"]
     explicit = {"plate": "P1", "ops_consensus_enabled": True}
     S._fold_older_defaults(explicit, 1159)
-    assert explicit["ops_consensus_enabled"] is True
+    assert with_sweep_phases(explicit, ["cluster_sweep"]) == ["cluster_sweep", "cluster_consensus"]
 
 
 def test_the_default_consensus_is_k_tuned():
@@ -60,8 +60,8 @@ def test_a_sweep_runs_the_consensus_unless_turned_off(monkeypatch, tmp_path):
     ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "a"), **guides}, phases=("cluster_sweep",))
     assert ran == ["sweep", "consensus"]
     ran.clear()
-    ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "b"), "ops_consensus_enabled": False, **guides},
-                               phases=("cluster_sweep",))
+    ops_tvn.run_profile_phases({"dst_root": str(tmp_path / "b"), **guides},
+                               phases=("cluster_sweep_only",))
     assert ran == ["sweep"]
 
 
@@ -72,11 +72,9 @@ def test_the_default_ops_run_does_no_clustering():
 
 
 def test_tooltip_names_the_stronger_default_and_its_cost():
-    tip = OPS_TOOLTIPS["ops_consensus_enabled"]
-    assert tip.startswith("(bool) - ") and len(tip) <= 600
-    assert "Default True" in tip and "stronger default" in tip
+    tip = OPS_TOOLTIPS["ops_phases"]
     assert "5 to 10 points" in tip and "co-clustering excess" in tip
-    assert "times" in tip and "1160" in tip and "keep False" in tip and "Alpha" not in tip
+    assert "as long again" in tip and "cluster_sweep_only" in tip
 
 
 def test_a_sweep_on_ready_rows_without_guides_skips_the_consensus_and_says_so(monkeypatch, tmp_path, caplog):

@@ -2549,6 +2549,16 @@ SEMANTIC_FOLD_MEANINGS.update({
         "it says which 'shift_' rule of ops_ph_register_files is meant"),
     "ops_ph_secondary_fallback": (
         "'none' with the running median means 'shift_running_median_no_fallback'"),
+    "ops_consensus_enabled": (
+        "false turns cluster_sweep into cluster_sweep_only, and true is what cluster_sweep does"),
+    "ops_cluster_search_enabled": (
+        "true adds cluster_search to a run that names cluster_sweep"),
+    "ops_maxproj_enabled": (
+        "true adds cluster_maxproj to a run that names cluster_sweep"),
+    "ops_voyager3_enabled": (
+        "true adds voyager3 to a run that names a clustering phase"),
+    "ops_power_sim": (
+        "true means 'power_sim' when no phase is named"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
@@ -10437,7 +10447,7 @@ ALPHA_FEATURES = {
                      'ops_auto_reps', 'ops_auto_seed', 'ops_auto_min_silver'),
     },
     1123: {
-        'settings': ('ops_cluster_search_enabled', 'ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
+        'settings': ('ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
     },
     1154: {
         'settings': ('ops_consensus_resolution',),
@@ -11319,7 +11329,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_storage', 'ops_store_row_copy'),
     },
     992: {
-        'settings': ('ops_maxproj_enabled', 'ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', 'ops_maxproj_workers',),
+        'settings': ('ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', 'ops_maxproj_workers',),
     },
     990: {
         'settings': ('ops_cell_cycle', 'ops_cell_cycle_model_family', 'ops_cell_cycle_tabular', 'ops_cell_cycle_base_model', 'ops_cell_cycle_finetune', 'ops_cell_cycle_dna_channel', 'ops_cell_cycle_mt_channel', 'ops_cell_cycle_arrest_genes', 'ops_cell_cycle_labels', 'ops_cell_cycle_label_queue', 'ops_cell_cycle_label_channels', 'ops_cell_cycle_seed',),
@@ -11357,7 +11367,7 @@ ALPHA_FEATURES = {
             'seg_mask_vram_gb', 'seg_mask_device')},
     },
     973: {
-        'settings': ('ops_voyager3_enabled', 'ops_voyager3_clusters', 'ops_voyager3_cluster_column',
+        'settings': ('ops_voyager3_clusters', 'ops_voyager3_cluster_column',
                      'ops_voyager3_cluster_ids', 'ops_voyager3_organism', 'ops_voyager3_context',
                      'ops_voyager3_provider', 'ops_voyager3_model', 'ops_voyager3_timeout',
                      'ops_voyager3_shuffle_control', 'ops_voyager3_resume', 'ops_voyager3_answers_dir'),
@@ -11378,7 +11388,7 @@ ALPHA_FEATURES = {
         'widgets': ('PowerOpsCurve',),
     },
     968: {
-        'settings': ('ops_power_sim', 'ops_power_calibration_run', 'ops_power_mode',
+        'settings': ('ops_power_calibration_run', 'ops_power_mode',
                      'ops_power_grid', 'ops_power_sim_seeds', 'ops_power_effect_types',
                      'ops_power_scorers', 'ops_power_sim_workers'),
     },

@@ -154,7 +154,7 @@ def test_settings_are_registered_once():
     holders = [c for c, keys in OS.OPS_CATEGORIES.items() if set(keys) & set(KEYS)]
     assert holders == ["Cluster search"] and sorted(OS.OPS_CATEGORIES["Cluster search"]) == sorted(KEYS)
     d = OS.OPS_DEFAULTS
-    assert d["ops_cluster_search_enabled"] is False and d["ops_cluster_search_apply"] is False
+    assert d["ops_cluster_search_apply"] is False
     # the module constants and the settings agree, and nothing else spells a default
     assert d["ops_cluster_search_max_largest"] == cs.MAX_LARGEST and d["ops_cluster_search_f1_keep"] == cs.F1_KEEP
     assert d["ops_cluster_search_consensus"] == cs.CONSENSUS

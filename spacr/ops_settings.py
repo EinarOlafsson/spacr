@@ -581,7 +581,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_published": None,
     "ops_cluster_published_controls": True,
     "ops_cluster_sweep_controls_background": False,
-    "ops_consensus_enabled": True,
     "ops_consensus_bootstraps": 20,
     "ops_consensus_seed": 100,
     "ops_consensus_draw_seed": 8000,
@@ -613,7 +612,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_bench_gate_arm": 'consensus',
     "ops_bench_half": 1,
     "ops_bench_null_permutations": 1000,
-    "ops_maxproj_enabled": False,
     "ops_maxproj_rows": None,
     "ops_maxproj_guides": None,
     "ops_maxproj_views": None,
@@ -632,7 +630,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_maxproj_consensus": False,
     "ops_maxproj_save_views": True,
     "ops_maxproj_workers": 1,
-    "ops_voyager3_enabled": False,
     "ops_voyager3_clusters": None,
     "ops_voyager3_cluster_column": "cluster",
     "ops_voyager3_cluster_ids": None,
@@ -663,7 +660,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_power_retrieval": False,
     "ops_power_gene_list": None,
     "ops_power_reference_rows": None,
-    "ops_power_sim": False,
     "ops_power_calibration_run": None,
     "ops_power_mode": "empirical",
     "ops_power_grid": None,
@@ -742,7 +738,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_read_compartment": None,
     "ops_recomb_min_quality": None,
     "ops_insitu_preset": None,
-    "ops_cluster_search_enabled": False,
     "ops_cluster_search_inputs": ["whitened", "pca99", "rescaled_whitened", "top50"],
     "ops_cluster_search_methods": ["leiden", "leiden_cpm", "louvain", "infomap", "hdbscan", "brieflow_phate"],
     "ops_cluster_search_knn": [10, 15, 30],
@@ -1352,7 +1347,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_published": (list, str, type(None)),
     "ops_cluster_published_controls": bool,
     "ops_cluster_sweep_controls_background": bool,
-    "ops_consensus_enabled": bool,
     "ops_consensus_bootstraps": int,
     "ops_consensus_seed": int,
     "ops_consensus_draw_seed": int,
@@ -1384,7 +1378,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_bench_gate_arm": str,
     "ops_bench_half": (int, type(None)),
     "ops_bench_null_permutations": int,
-    "ops_maxproj_enabled": bool,
     "ops_maxproj_rows": (str, type(None)),
     "ops_maxproj_guides": (str, type(None)),
     "ops_maxproj_views": (str, type(None)),
@@ -1403,7 +1396,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_maxproj_consensus": bool,
     "ops_maxproj_save_views": bool,
     "ops_maxproj_workers": int,
-    "ops_voyager3_enabled": bool,
     "ops_voyager3_clusters": (str, type(None)),
     "ops_voyager3_cluster_column": str,
     "ops_voyager3_cluster_ids": (str, list, type(None)),
@@ -1434,7 +1426,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_power_retrieval": bool,
     "ops_power_gene_list": (str, type(None)),
     "ops_power_reference_rows": (str, type(None)),
-    "ops_power_sim": bool,
     "ops_power_calibration_run": (str, type(None)),
     "ops_power_mode": str,
     "ops_power_grid": (dict, list, str, type(None)),
@@ -1513,7 +1504,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_read_compartment": (str, type(None)),
     "ops_recomb_min_quality": (float, int, type(None)),
     "ops_insitu_preset": (str, type(None)),
-    "ops_cluster_search_enabled": bool,
     "ops_cluster_search_inputs": (list, tuple),
     "ops_cluster_search_methods": (list, tuple),
     "ops_cluster_search_knn": (list, tuple),
@@ -1948,7 +1938,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_power_gene_list", "ops_power_reference_rows",
     ],
     "Power simulation": [
-        "ops_power_sim", "ops_power_calibration_run", "ops_power_mode",
+        "ops_power_calibration_run", "ops_power_mode",
         "ops_power_grid", "ops_power_sim_seeds", "ops_power_effect_types",
         "ops_power_scorers", "ops_power_sim_workers",
     ],
@@ -1967,7 +1957,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_cluster_sweep_controls_background",
     ],
     "Consensus clustering": [
-        "ops_consensus_enabled", "ops_consensus_bootstraps",
+        "ops_consensus_bootstraps",
         "ops_consensus_seed", "ops_consensus_draw_seed", "ops_consensus_knn",
         "ops_consensus_k", "ops_consensus_k_ratio", "ops_consensus_method",
         "ops_consensus_min_cooc", "ops_consensus_force_genes",
@@ -1980,7 +1970,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_consensus_cells", "ops_consensus_view_columns",
     ],
     "Cluster search": [
-        "ops_cluster_search_enabled", "ops_cluster_search_inputs",
+        "ops_cluster_search_inputs",
         "ops_cluster_search_methods", "ops_cluster_search_knn",
         "ops_cluster_search_resolutions", "ops_cluster_search_consensus",
         "ops_cluster_search_leaders", "ops_cluster_search_maps",
@@ -1998,7 +1988,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_bench_gate_arm", "ops_bench_half", "ops_bench_null_permutations",
     ],
     "Max-projection clustering": [
-        "ops_maxproj_enabled", "ops_maxproj_rows", "ops_maxproj_guides",
+        "ops_maxproj_rows", "ops_maxproj_guides",
         "ops_maxproj_views", "ops_maxproj_pca_variance", "ops_maxproj_similarity",
         "ops_maxproj_bins",
         "ops_maxproj_calibration_permutations", "ops_maxproj_null_permutations",
@@ -2013,7 +2003,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_eval_mitocarta", "ops_eval_external_modules", "ops_eval_arms",
     ],
     "Voyager3 cluster annotation": [
-        "ops_voyager3_enabled", "ops_voyager3_clusters",
+        "ops_voyager3_clusters",
         "ops_voyager3_cluster_column", "ops_voyager3_cluster_ids",
         "ops_voyager3_organism", "ops_voyager3_context",
         "ops_voyager3_provider", "ops_voyager3_model", "ops_voyager3_timeout",
@@ -2435,7 +2425,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "objects,sbs_cells,decode,ph_segment,ph_measure,ph_masks,merge,aggregate'. "
         "With it, spacr-run ops runs the phenotype, merge and aggregate "
         "phases from the settings file alone, so the file reproduces the "
-        "run. A phase spaCR does not know is refused before anything runs. "
+        "run. The steps after the image phases are named here too: "
+        "'profile', 'evaluate', 'etest', 'cluster_sweep' (with the "
+        "guide-bootstrap consensus clustering, which scored 5 to 10 points "
+        "higher co-clustering excess than the sweep alone and takes about as "
+        "long again), 'cluster_sweep_only' (without it), "
+        "'cluster_consensus', 'cluster_search', 'cluster_maxproj', "
+        "'voyager3' and 'power_sim' (simulated screens instead of image "
+        "phases). A phase spaCR does not know is refused before anything runs. "
         "Empty runs stitch, phenotype, objects and decode, as before. "
         "Default None. Alpha.",
     "ops_objects_resume":
@@ -3740,16 +3737,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Count the non-targeting control rows in the background of "
         "the CORUM and KEGG shares of the sweep rows, as comparator rows do. "
         "Off by default: the background is the targeting genes only. Alpha.",
-    "ops_consensus_enabled":
-        "(bool) - Also run guide-bootstrap consensus clustering after the "
-        "cluster_sweep phase: each draw redraws every gene's guides and tunes "
-        "PHATE + Leiden to the target count k; genes that keep sharing a "
-        "cluster form the consensus. Default True, the stronger default: in "
-        "a benchmark the single-run sweep scored 5 to 10 points lower "
-        "co-clustering excess on both profile sets. Cost: on 2,640 synthetic "
-        "genes a sweep with the consensus took about 2 times as long as the "
-        "sweep alone (99 s vs 46 s, one thread). Files saved before schema "
-        "1160 keep False.",
     "ops_consensus_bootstraps":
         "(int) - Guide bootstraps (draws) the consensus clusters. Default "
         "20, a stability default, not an accuracy one: at 10, repeat runs "
@@ -3843,14 +3830,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "mode builds its interphase and mitosis profiles from: one row per "
         "cell with gene, sgRNA, mitotic and the TVN columns PC_0, PC_1 and "
         "on. Default None.",
-    "ops_voyager3_enabled":
-        "(bool) - Run Voyager3 after the clustering phases: every cluster's "
-        "genes get their reviewed UniProt facts (function, GO, pathway, "
-        "location, annotation score), and the AI chosen under Preferences "
-        "names the role the cluster shares, how confident it is, the genes "
-        "that support it, those that do not fit and the poorly "
-        "characterised genes worth following up. The phase voyager3 runs it "
-        "on its own. Writes results/ops_voyager3. Default False. Alpha.",
     "ops_voyager3_clusters":
         "(str or None) - The cluster table Voyager3 annotates: a gene column "
         "and the column ops_voyager3_cluster_column names. Empty reads "
@@ -3973,12 +3952,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Carlo error left shuffled-label controls about 0.2 points below "
         "zero on complexes; the first 200 of the 1000 are the same. Settings "
         "files saved before item 954 rerun with 200. Default 1000.",
-    "ops_maxproj_enabled":
-        "(bool) - Run the cluster_maxproj phase: cluster the genes on the "
-        "strongest calibrated similarity of every gene pair over several "
-        "feature views, so a phenotype carried by a few columns is not "
-        "drowned by the rest of the profile. Needs ops_maxproj_views. Default "
-        "False. Alpha.",
     "ops_maxproj_rows":
         "(str or None) - The gene table the phase clusters, in named "
         "measurement columns with gene and n_cells. Empty uses the profile "
@@ -4122,14 +4095,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "table of gene and numbers), such as a shipped profile, scored first "
         "in the retrieval power curve; every draw is then tested against it "
         "instead of against all cells. Default None. Alpha.",
-    "ops_power_sim":
-        "(bool) - Run the OPS power simulation instead of the image phases: "
-        "screens are simulated with planted effects, calibrated on a real "
-        "run, and scored with the same E-test, clustering and information "
-        "steps a real screen gets, so each design reports the share of real "
-        "effects found, the false-positive rate and the smallest effect found "
-        "at 80 % power. Results go to results/ops_power_sim in dst_root. "
-        "Default False. Alpha.",
     "ops_power_calibration_run":
         "(str or None) - The calibration JSON written by "
         "spacr.power_ops.calibrate_from_run, or a run folder with "
@@ -6056,15 +6021,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "a recomb segment needs to be checked against its construct, as "
         "Brieflow's recomb_q_thresh; a lower-quality segment is neither "
         "trusted nor flagged as recombined. Empty is 0. Default None. Alpha.",
-    "ops_cluster_search_enabled":
-        "(bool) - Also run the cluster search after the cluster_sweep phase "
-        "(the cluster_search phase runs it on its own). It clusters the "
-        "gene profiles many ways (Louvain, Leiden, Leiden CPM, Infomap, "
-        "HDBSCAN, Leiden on the PHATE graph, nested SBM), draws many 2-D "
-        "maps (PHATE, UMAP, densMAP, PaCMAP, TriMap, MDE), scores each on "
-        "known biology (known pairs, complexes, pathways, compartments) "
-        "and picks the best clustering and map automatically; "
-        "hyperparameter_grid.csv lists every set. Default False. Alpha.",
     "ops_cluster_search_inputs":
         "(list) - The profile versions that are clustered: 'whitened' "
         "(the PCs whitened on the control rows, Brieflow's recipe), "
@@ -6195,6 +6151,11 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "ops_consensus_enabled": ("ops_phases", True),
+    "ops_cluster_search_enabled": ("ops_phases", False),
+    "ops_maxproj_enabled": ("ops_phases", False),
+    "ops_voyager3_enabled": ("ops_phases", False),
+    "ops_power_sim": ("ops_phases", False),
     "ops_ph_secondary_registration": ("ops_ph_register_files", "none"),
     "ops_ph_secondary_accept": ("ops_ph_register_files", "ncc"),
     "ops_ph_secondary_fallback": ("ops_ph_register_files", "well_median"),
@@ -6346,8 +6307,98 @@ def _merge_mitotic(fold):
                  "that is what this run used. Set it to 'rule' for the DNA rule.")
 
 
+def ops_phase_names(settings):
+    """The phases ``ops_phases`` names, as a tuple; empty when it names none.
+
+    :param settings: read for ``ops_phases``: None, a list, or names joined
+        by commas or semicolons.
+    """
+    value = settings.get("ops_phases")
+    if isinstance(value, str):
+        value = value.replace(";", ",").split(",")
+    return tuple(str(part).strip() for part in (value or ()) if str(part).strip())
+
+
+#: The phases after which an older ``ops_voyager3_enabled`` started Voyager3.
+_VOYAGER3_AFTER = ("cluster_sweep", "cluster_sweep_only", "cluster_consensus", "cluster_bench_test")
+
+
+def with_sweep_phases(settings, phases):
+    """``phases`` with those that belong to ``cluster_sweep``.
+
+    ``cluster_sweep`` includes the consensus clustering (item 1189) and
+    ``cluster_sweep_only`` leaves it out. An older file that switched other
+    phases on beside the sweep keeps them (:func:`merged_override`), also
+    when the caller names the phases.
+
+    :param settings: the settings mapping.
+    :param phases: the phase names asked for.
+    :returns: the names to run, ``cluster_sweep_only`` read as
+        ``cluster_sweep``.
+    """
+    older = merged_override(settings, "sweep_phases", "ops_phases") or {"consensus": True, "also": []}
+    out = ["cluster_sweep" if name == "cluster_sweep_only" else name for name in phases]
+    if "cluster_sweep" in phases:
+        out += ["cluster_consensus"] if older["consensus"] else []
+        out += [name for name in older["also"] if name != "voyager3"]
+    if "voyager3" in older["also"] and any(name in phases for name in _VOYAGER3_AFTER):
+        out.append("voyager3")
+    return list(dict.fromkeys(out))
+
+
+def _merge_phase_switches(fold):
+    """``ops_phases`` names every phase; four switches beside it started one after the sweep."""
+    names = ("ops_consensus_enabled", "ops_cluster_search_enabled", "ops_maxproj_enabled",
+             "ops_voyager3_enabled")
+    values = fold.take(*names)
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    consensus, search, maxproj, voyager3 = [_legacy_switch_is_on(value) for value in values]
+    also = ["cluster_search"] * search + ["cluster_maxproj"] * maxproj + ["voyager3"] * voyager3
+    phases = list(ops_phase_names(fold.settings))
+    before = list(phases)
+    if "cluster_sweep" in phases:
+        if not consensus and "cluster_consensus" not in phases:
+            phases[phases.index("cluster_sweep")] = "cluster_sweep_only"
+        phases += [name for name in also if name != "voyager3" and name not in phases]
+    if voyager3 and "voyager3" not in phases and any(name in phases for name in _VOYAGER3_AFTER):
+        phases.append("voyager3")
+    if phases != before:
+        fold.set("ops_phases", phases)
+        for name, on in zip(names, (consensus, search, maxproj, voyager3)):
+            fold.say(name, f"{on}: ops_phases, the one setting for it now, is {', '.join(phases)}.")
+    for name, on, phase in zip(names, (consensus, search, maxproj, voyager3),
+                               ("cluster_consensus", "cluster_search", "cluster_maxproj", "voyager3")):
+        if not on and phase in before and name in fold.given:
+            fold.say(name, f"False did not stop {phase}, which ops_phases names; it stays named.")
+    if also or not consensus:
+        _keep_merged_override(fold.settings, "sweep_phases", "ops_phases",
+                              {"consensus": consensus, "also": also})
+
+
+def _merge_power_sim(fold):
+    """``ops_phases`` ``'power_sim'`` runs the power simulation; the switch beside it did when no phase was named."""
+    values = fold.take("ops_power_sim")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    if not _legacy_switch_is_on(values[0]):
+        return
+    named = ops_phase_names(fold.settings)
+    if not named or named == ("stitch", "phenotype", "objects", "decode"):
+        fold.set("ops_phases", ["power_sim"])
+        fold.say("ops_power_sim", "read as ops_phases='power_sim', the one setting for it now.")
+    elif named != ("power_sim",):
+        fold.say("ops_power_sim", f"True had no effect, because ops_phases names {', '.join(named)}; "
+                 f"it is left out.")
+
+
 #: The merges, in the order they are applied.
-_OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic)
+_OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
+               _merge_power_sim)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):

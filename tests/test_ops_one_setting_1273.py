@@ -112,3 +112,36 @@ def test_the_mitotic_source_decides_alone(tmp_path, monkeypatch, caplog):
     assert _new(tmp_path, ops_mitotic_model="model.joblib")["ops_mitotic_source"] == "classifier"
     assert _old(tmp_path, ops_mitotic_source="rule")["ops_mitotic_source"] == "rule"
     assert _old(tmp_path, ops_mitotic_source="cell_cycle", ops_mitotic_model="m")["ops_mitotic_source"] == "cell_cycle"
+
+
+def test_ops_phases_alone_names_the_phases(tmp_path, monkeypatch, caplog):
+    """The phase switches fold into ops_phases; what an old run ran stays, and a phase can be left out."""
+    from spacr import ops_engine as oe
+    from spacr import ops_tvn
+    from spacr.ops_settings import ops_defaults, with_sweep_phases
+
+    ran = []
+    monkeypatch.setattr(ops_tvn, "run_profile_phases",
+                        lambda settings, phases, report=None: ran.append(with_sweep_phases(settings, phases)) or {})
+    monkeypatch.setattr(oe, "_version_check", lambda settings: None)
+    path = tmp_path / "s.json"
+    for stamp, extra, want in (
+            (1184, {}, ["cluster_sweep", "cluster_consensus"]),
+            (1184, {"ops_consensus_enabled": False}, ["cluster_sweep"]),
+            (1159, {}, ["cluster_sweep"]),
+            (1184, {"ops_cluster_search_enabled": True}, ["cluster_sweep", "cluster_search", "cluster_consensus"])):
+        path.write_text(json.dumps({"spacr_settings_version": stamp, "ops_phases": "cluster_sweep",
+                                    "dst_root": str(tmp_path), **extra}), encoding="utf-8")
+        settings = guard.resolve(str(path))
+        ran.clear()
+        oe.run_ops(settings)
+        oe.run_ops({key: value for key, value in settings.items()}, phases=["cluster_sweep"])
+        assert [sorted(run) for run in ran] == [sorted(want)] * 2, (stamp, extra)
+    ran.clear()
+    oe.run_ops({"dst_root": str(tmp_path)}, phases=["cluster_search"])
+    assert ran == [["cluster_search"]]
+    with caplog.at_level(logging.WARNING):
+        _old(tmp_path, ops_phases=["cluster_consensus"], ops_consensus_enabled=False)
+    assert "False did not stop cluster_consensus" in caplog.text
+    assert ops_defaults({"ops_power_sim": True})["ops_phases"] == ["power_sim"]
+    assert _new(tmp_path, ops_phases=["cluster_sweep"])["ops_phases"] == ["cluster_sweep"]

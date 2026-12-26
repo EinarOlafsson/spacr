@@ -321,7 +321,7 @@ _PH_PLATE_PHASES = ("ph_flatfield", "ph_flatfield_objects", "ph_cell_cycle", "ag
 #: sweep (item 916) and the per-gene E-test (item 917). Needs no image step
 #: and no database.
 _PROFILE_PHASES = ("profile", "evaluate", "modules", "mitocarta",
-                   "cluster_sweep", "cluster_search", "etest", "cluster_consensus",
+                   "cluster_sweep", "cluster_sweep_only", "cluster_search", "etest", "cluster_consensus",
                    "cluster_bench_test", "cluster_maxproj", "voyager3")
 
 #: The nuclear-median flat-field path (alpha, item 912): per-plate maps from
@@ -28854,8 +28854,8 @@ def run_ops(settings: Mapping[str, Any], *,
     if settings.get("ops_ph_acquisitions"):
         settings["ops_ph_acquisitions"] = _ph_acquisitions_setting(
             _ph_acquisitions(settings))
-    if "power_sim" in phases or (settings.get("ops_power_sim") and tuple(phases) == _PHASES):
-        if any(phase != "power_sim" for phase in phases) and tuple(phases) != _PHASES:
+    if "power_sim" in phases:
+        if any(phase != "power_sim" for phase in phases):
             raise ValueError("the power_sim phase runs on its own")
         from .power_ops import run_ops_power_sim
         from .ops_tvn import _blas_threads, _pinned_blas
@@ -28877,7 +28877,8 @@ def run_ops(settings: Mapping[str, Any], *,
         from .ops_tvn import _blas_threads, _pinned_blas, run_profile_phases
 
         profile = [phase for phase in phases
-                   if phase in ("profile", "evaluate", "cluster_sweep", "etest",
+                   if phase in ("profile", "evaluate", "cluster_sweep",
+                                "cluster_sweep_only", "cluster_search", "etest",
                                 "cluster_consensus", "cluster_bench_test", "cluster_maxproj",
                                 "voyager3")]
         result = run_profile_phases(settings, profile, report=_say) if profile else {}
@@ -29589,10 +29590,9 @@ def _run_phases(settings: Mapping[str, Any],
     """
     if phases is not None:
         return _expand_rebuild(tuple(phases))
-    value = settings.get("ops_phases")
-    if isinstance(value, str):
-        value = [part.strip() for part in value.replace(";", ",").split(",")]
-    names = tuple(str(part).strip() for part in (value or ()) if str(part).strip())
+    from .ops_settings import ops_phase_names
+
+    names = ops_phase_names(settings)
     if not names:
         return _PHASES
     unknown = [name for name in names

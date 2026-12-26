@@ -109,11 +109,11 @@ def _mitotic(s: Mapping[str, Any]) -> str:
 
 def _phases(s: Mapping[str, Any], asked=None) -> Any:
     from spacr import ops_engine as oe
-    from spacr import ops_tvn
+    from spacr import ops_settings
 
     phases = list(oe._run_phases(s, asked))
-    if hasattr(ops_tvn, "_with_sweep_phases"):
-        return sorted(ops_tvn._with_sweep_phases(s, phases))
+    if hasattr(ops_settings, "with_sweep_phases"):
+        return sorted(ops_settings.with_sweep_phases(s, phases))
     if "cluster_sweep" in phases:
         for key, phase in (("ops_cluster_search_enabled", "cluster_search"),
                            ("ops_consensus_enabled", "cluster_consensus"),

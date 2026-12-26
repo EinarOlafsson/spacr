@@ -155,7 +155,7 @@ def test_the_switch_off_leaves_run_ops_on_its_image_path(tmp_path):
     from spacr.ops_engine import run_ops
     from spacr.ops_settings import ops_defaults
 
-    assert ops_defaults({})["ops_power_sim"] is False
+    assert ops_defaults({})["ops_phases"] is None
     with pytest.raises(ValueError, match="genotype_source"):
         run_ops({"dst_root": str(tmp_path), "ops_power_sim": False})
     with pytest.raises(ValueError, match="on its own"):

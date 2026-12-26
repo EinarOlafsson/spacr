@@ -197,7 +197,6 @@ def test_ops_phase_searches_pca99_and_raw_inputs(fx, tmp_path, monkeypatch):
 
 def test_search_stays_off_by_default():
     from spacr import ops_settings as OS
-    assert OS.OPS_DEFAULTS["ops_cluster_search_enabled"] is False
     assert OS.OPS_DEFAULTS["ops_cluster_search_apply"] is False
 
 
