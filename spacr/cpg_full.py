@@ -362,7 +362,43 @@ class Prepared:
             "ops_prefix_masks_frame": "painting"})
         decoded = run_prefix_decode(chosen, report=report)
         decoded["stored"] = self.store_calls(well, destination, masks)
+        left = self._not_decoded(well, masks, checked, str(decoded["folder"]))
+        if left:
+            decoded["placed_sites_not_decoded"] = left
+            if report is not None:
+                report(f"prefix_decode {self.plate} {well}: {len(left)} placed sites are not decoded, "
+                       "their cells get no reads: "
+                       + "; ".join(f"site {site}: {why}" for site, why in left.items()))
         return decoded
+
+    def _not_decoded(self, well: str, masks: Mapping[int, str],
+                     checked: Mapping[int, Mapping[str, Any]], folder: str) -> Dict[str, str]:
+        """The placed sites of a well that have no row in the decode, each with the reason (item 1256).
+
+        :param well: the engine well name.
+        :param masks: site to the stored masks of the field.
+        :param checked: the shift records of :meth:`well_shifts`.
+        :param folder: the decode's report folder; ``site_summary.csv`` holds
+            one row per decoded site.
+        :returns: ``{site: reason}``, empty when every placed site was decoded.
+        """
+        from .tabular import read_table
+
+        rows = read_table(os.path.join(folder, "site_summary.csv"), canonicalise=False, report=None)
+        rows = rows[(rows["plate"].astype(str) == self.plate) & (rows["well"].astype(str) == well)]
+        done = {int(site) for site in rows["site"]}
+        left: Dict[str, str] = {}
+        for site in self.sites[well]:
+            if int(site) in done:
+                continue
+            record = checked[int(site)]
+            if record.get("check") == "refused":
+                left[str(site)] = str(record.get("reason", "")) or "painting shift refused"
+            elif int(site) not in masks:
+                left[str(site)] = "no masks are stored for the field"
+            else:
+                left[str(site)] = "the decode returned no row for it"
+        return left
 
     def store_calls(self, well: str, destination: str, masks: Mapping[int, str]) -> Dict[str, int]:
         """Write the decode of one well to the store tables ``ops_objects`` and ``ops_barcodes`` (item 1221).

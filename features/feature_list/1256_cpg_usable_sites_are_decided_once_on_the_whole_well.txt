@@ -1,0 +1,27 @@
+1256: the usable sites of a cropped well are decided once, on the whole well
+
+Lifecycle: new
+Status: in progress (held for after 1.6.0.2)
+Owner: WS train 1656
+Related: 1221 (nearly empty sites are left out), 1229, 1241 (PERISCOPE re-run).
+
+Found by train 1654 (2026-12-25): on the PERISCOPE re-run 14 well-edge fields in 11 finished wells
+were placed, segmented and linked but never decoded; about 134,000 owned cells had no genotype.
+
+Cause: _drop_unusable_sites leaves out a site whose file is smaller than 0.25 of the well median.
+The placement judged the whole well. The decode passes the placed sites as cpg_sites, so it judged
+the sites that were left; without the small ones the median rose and a borderline site (0.251, then
+0.243) dropped out without a word. The rule run on the real file sizes of all 110 wells gives exactly
+those 14 fields in the finished wells, and 15 more in 15 wells not yet run.
+
+Now: cpg_site_index judges every complete site of the well, also when cpg_sites names some of them,
+so every phase, subset and resume gives the same answer. A placed site without a row in the decode is
+named with its reason (refused shift, no masks, no row) in the log and in ops_report.json under
+prefix_decode.placed_sites_not_decoded; the key is absent when every placed site was decoded.
+
+Output that changes: borderline sites gain reads and calls, and the well-level numbers move with them.
+Placement is unchanged in all 110 PERISCOPE wells and no site is lost. A cpg_sites list that holds only
+sites the well leaves out is now refused ("no usable site is left"); before, it was accepted.
+
+Tests: test_cpg_usable_sites_once_1256.
+Pin for the PERISCOPE re-run: branch rerun1229-redo2, bcc1e64395 on fef0238416.
