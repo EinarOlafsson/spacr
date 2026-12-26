@@ -1656,11 +1656,13 @@ def _spot_candidates(stack: np.ndarray, *, floor: float, margin: int = 5,
     """
     from scipy import ndimage
 
-    from .ops_sbs import _local_maxima, estimate_read_locations, extract_bases
+    from .ops_sbs import (_SPOT_PEAK_DISTANCE, _border_box, _in_box, _local_maxima, _read_reach,
+                          estimate_read_locations, extract_bases)
 
     n_cycles, height, width, n_bases = stack.shape
-    window = 2
-    reach = int(4.0 * float(sigma) + 0.5) + window
+    window = _SPOT_PEAK_DISTANCE
+    reach = _read_reach(sigma)
+    region = _border_box(margin, height, width)
     found = []
     for top in range(0, height, _SPOT_BAND_ROWS):
         bottom = min(top + _SPOT_BAND_ROWS, height)
@@ -1676,9 +1678,7 @@ def _spot_candidates(stack: np.ndarray, *, floor: float, margin: int = 5,
         ys, xs, heights = ys[own], xs[own], heights[own]
         strength = (score - ndimage.minimum_filter(score, size=2 * window + 1))[ys, xs]
         peaks = np.column_stack([ys + inner.start + first, xs]).astype(np.int64)
-        keep = strength > float(floor)
-        keep &= (peaks[:, 0] >= margin) & (peaks[:, 0] < height - margin)
-        keep &= (peaks[:, 1] >= margin) & (peaks[:, 1] < width - margin)
+        keep = (strength > float(floor)) & _in_box(peaks[:, 0], peaks[:, 1], region)
         found.append((heights, keep, peaks[keep], strength[keep], extract_bases(
             filtered, np.column_stack([ys + inner.start, xs])[keep], window=1)))
     if not found:

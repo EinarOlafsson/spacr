@@ -5723,7 +5723,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         ``threshold``, ``footprint``, ``store_reads`` and
         ``spot_detector`` (``native``, ``spotnet`` or ``spotiflow``; a
         backend's positions replace the native score's peaks and its
-        threshold, and everything after them -- the margin, the bases, the
+        threshold, and everything after them -- the border, the bases, the
         calls and the attribution -- is the same code either way).
         With ``sbs_cells`` (item 1025, :func:`_sbs_cell_options`) the SBS
         cells are grown from the objects after alignment
@@ -5764,7 +5764,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
 
     from .ops_cycles import (FFT_BACKEND, FFT_PRECISION, _fft_backend_used,
                              align_field, plane_residuals)
-    from .ops_sbs import (_read_values, call_reads, called_bases,
+    from .ops_sbs import (_SPOT_LOG_SIGMA, _SPOT_MINIMUM_SIZE, _SPOT_PEAK_DISTANCE, _in_box,
+                          _read_values, call_reads, called_bases,
                           estimate_read_locations, find_peaks)
 
     ticks = Counter()
@@ -5852,9 +5853,9 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     for c in range(stack.shape[0]):
         for k in range(stack.shape[1]):
             filtered[c, k] = np.clip(
-                -ndimage.gaussian_laplace(stack[c, k], 1.0), 0, None)
-    margin = _read_edge_margin(field.cycle_shifts, field.channel_shifts,
-                               str(task.get("edge_margin") or "largest_shift"))
+                -ndimage.gaussian_laplace(stack[c, k], _SPOT_LOG_SIGMA), 0, None)
+    region = _read_region(field, filtered.shape[-2:],
+                          str(task.get("edge_margin") or "largest_shift"))
     tick_residual = time.perf_counter()
     base["cycle_residuals"] = _cycle_residual_record(
         field.kept, plane_residuals(filtered))
@@ -5867,7 +5868,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         arrays = {"stack": None if in_place else stack, "filtered": filtered}
         del stack, filtered
         field = dataclasses.replace(field, stack=None)
-        result = _decode_field_rule_a(task, field, arrays, spotnet, margin, gpu)
+        result = _decode_field_rule_a(task, field, arrays, spotnet, region, gpu)
         ticks["spots_calls"] = time.perf_counter() - tick
         return {**base, **result,
                 "seconds": {k: round(v, 2) for k, v in ticks.items()}}
@@ -5875,19 +5876,17 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     if read_mode == "log":
         del stack
         stack = None
-    height, width = filtered.shape[-2:]
     if spotnet is not None:
         peaks = spotnet
         keep = np.ones(len(peaks), dtype=bool)
     else:
         score = estimate_read_locations(filtered)
-        peaks = find_peaks(score, min_distance=2, gpu=gpu)
-        strength = score - ndimage.minimum_filter(score, size=5)
+        peaks = find_peaks(score, min_distance=_SPOT_PEAK_DISTANCE, gpu=gpu)
+        strength = score - ndimage.minimum_filter(score, size=_SPOT_MINIMUM_SIZE)
         keep = (strength[peaks[:, 0], peaks[:, 1]] > float(
             task.get("threshold", _THRESHOLD_READS))) if peaks.size else None
     if peaks.size:
-        keep &= (peaks[:, 0] >= margin) & (peaks[:, 0] < height - margin)
-        keep &= (peaks[:, 1] >= margin) & (peaks[:, 1] < width - margin)
+        keep &= _in_box(peaks[:, 0], peaks[:, 1], region)
         peaks = peaks[keep]
     measured = _read_values(stack, filtered, peaks, read_mode)
     del filtered, stack
@@ -5946,7 +5945,9 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 #: How the border a field drops its reads from is measured (``ops_read_edge_margin``).
-_EDGE_MARGINS = ("largest_shift", "plane_shift")
+#: The first two are one width on all sides (:func:`_read_edge_margin`), the last
+#: has a width per side (:func:`_read_region`).
+_EDGE_MARGINS = ("largest_shift", "plane_shift", "valid_pixels")
 
 
 def _edge_margin_setting(settings: Mapping[str, Any]) -> str:
@@ -5972,15 +5973,15 @@ def _read_edge_margin(cycle_shifts: Mapping[int, Sequence[float]],
 
     :param cycle_shifts: ``cycle -> (dy, dx)`` of the field's registration.
     :param channel_shifts: ``cycle -> one (dy, dx) per channel``.
-    :param mode: one of :data:`_EDGE_MARGINS`. ``largest_shift`` takes the
+    :param mode: ``largest_shift`` or ``plane_shift``. ``largest_shift`` takes the
         largest single cycle or channel shift, which is too small when the two
         point the same way. ``plane_shift`` also takes the largest sum of the
         two, so it is never smaller.
     :returns: 5 plus the shift, rounded up.
     :raises ValueError: for an unknown mode.
     """
-    if mode not in _EDGE_MARGINS:
-        raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; "
+    if mode not in _EDGE_MARGINS[:2]:
+        raise ValueError(f"the read margin must be one of {list(_EDGE_MARGINS[:2])}; "
                          f"got {mode!r}")
     shifts = [abs(v) for pair in cycle_shifts.values() for v in pair]
     shifts += [abs(v) for per in channel_shifts.values() for pair in per for v in pair]
@@ -5989,6 +5990,35 @@ def _read_edge_margin(cycle_shifts: Mapping[int, Sequence[float]],
                    if cycle in cycle_shifts for pair in per
                    for total, own in zip(cycle_shifts[cycle], pair)]
     return 5 + int(np.ceil(max(shifts + [0])))
+
+
+def _read_region(field, shape: Sequence[int],
+                 mode: str = "largest_shift") -> Tuple[int, int, int, int]:
+    """The part of a field its reads are taken from (item 1271).
+
+    ``valid_pixels`` keeps a read where every kept cycle and channel holds
+    its own pixels as far as the read's filters reach
+    (:func:`spacr.ops_sbs._read_reach`). The planes are moved, not turned, so
+    that part is the box all of :attr:`spacr.ops_cycles.AlignedField.plane_boxes`
+    share, less the reach, and each side has its own width.
+
+    :param field: the aligned field.
+    :param shape: the field's rows and columns.
+    :param mode: one of :data:`_EDGE_MARGINS`.
+    :returns: ``(y0, y1, x0, x1)``, ends excluded; empty when an end does not
+        exceed its start.
+    :raises ValueError: for an unknown mode.
+    """
+    from .ops_sbs import _border_box, _read_reach
+
+    height, width = (int(v) for v in shape)
+    if mode != "valid_pixels":
+        return _border_box(_read_edge_margin(field.cycle_shifts, field.channel_shifts, mode),
+                           height, width)
+    reach = _read_reach()
+    boxes = np.asarray([box for planes in field.plane_boxes for box in planes], np.int64)
+    return (int(boxes[:, 0].max()) + reach, int(boxes[:, 1].min()) - reach,
+            int(boxes[:, 2].max()) + reach, int(boxes[:, 3].min()) - reach)
 
 
 def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -6363,7 +6393,7 @@ def _revote_report(settings: Mapping[str, Any], cache_folder: str, tasks) -> Dic
 
 
 def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.ndarray],
-                         spotnet, margin: int, gpu: bool) -> Dict[str, Any]:
+                         spotnet, region: Sequence[int], gpu: bool) -> Dict[str, Any]:
     """The rest of :func:`_decode_field` under the item-873 decode rules.
 
     :param task: the field's task, carrying ``rule_a`` (the rule from
@@ -6377,7 +6407,8 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
         reads raw values or spot features), so a field holds one full-size
         array while it is called rather than three.
     :param spotnet: a backend detector's peaks, or None for the native score.
-    :param margin: how far from the edge a read must lie.
+    :param region: the part of the field reads are taken from
+        (:func:`_read_region`).
     :param gpu: let the peak finder use the card.
     :returns: ``n_cycles``, ``spots``, ``attributed``, ``ambiguous``,
         ``exact``, ``max_channel_shift``, ``rule_a`` (from
@@ -6391,7 +6422,8 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
     from scipy import ndimage
 
     from .ops_decode import field_evidence, _CACHE_FLOOR
-    from .ops_sbs import estimate_read_locations, find_peaks
+    from .ops_sbs import (_SPOT_MINIMUM_SIZE, _SPOT_PEAK_DISTANCE, estimate_read_locations,
+                          find_peaks)
 
     rule = task["rule_a"]
     stack, filtered = arrays.pop("stack"), arrays.pop("filtered")
@@ -6404,8 +6436,8 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
         peaks = np.asarray(spotnet).reshape(-1, 2)
         strength = np.full(len(peaks), 1e6, np.float32)
     else:
-        peaks = find_peaks(score, min_distance=2, gpu=gpu)
-        surface = score - ndimage.minimum_filter(score, size=5)
+        peaks = find_peaks(score, min_distance=_SPOT_PEAK_DISTANCE, gpu=gpu)
+        surface = score - ndimage.minimum_filter(score, size=_SPOT_MINIMUM_SIZE)
         strength = (surface[peaks[:, 0], peaks[:, 1]] if peaks.size
                     else np.zeros(0, np.float32))
     auto = rule.get("auto")
@@ -6414,7 +6446,7 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
     floor = (min(float(rule.get("cache_floor", _CACHE_FLOOR)), floor)
              if rule["store_cache"] else floor)
     evidence = field_evidence(
-        stack, filtered, score, peaks, strength, field.kept, task, edge=margin,
+        stack, filtered, score, peaks, strength, field.kept, task, edge=region,
         floor=floor,
         pixel_percentile=rule["pixel_percentile"] if rule["pixels"] else None,
         features=bool(rule.get("features")))

@@ -2279,11 +2279,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "decoy rate. Default 'linear'. Item 1249.",
     "ops_read_edge_margin":
         "(str) - The width of the field border in which no read is called, "
-        "where a registered channel can hold empty pixels. The width is 5 px "
-        "plus a shift. 'largest_shift' takes the largest single cycle or "
-        "channel shift. 'plane_shift' also takes the largest sum of the two, "
-        "the distance a channel moved, so the border is equal or wider. "
-        "Default 'largest_shift'. Item 1249.",
+        "where a registered channel can hold empty pixels. 'largest_shift' "
+        "and 'plane_shift' use one width on all four sides, 5 px plus a "
+        "shift: the largest single cycle or channel shift, or also the "
+        "largest sum of the two, the distance a channel moved. "
+        "'valid_pixels' gives each side its own width: a read is called "
+        "where every cycle and channel has pixels, less the 6 px that the "
+        "spot filters reach. ops_decode_revote keeps the border of the "
+        "stored field caches. Default 'largest_shift'. Items 1249 and 1271.",
     "ops_registration_precision":
         "(str) - The precision of the Fourier transforms that register the "
         "sequencing channels and cycles and, on the CPU, the stitch's tile "
