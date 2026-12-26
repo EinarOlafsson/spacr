@@ -5455,7 +5455,7 @@ def _drop_tables(project, tables: Sequence[str], *, plate=None,
     scoped = wells is not None
     chosen = sorted({str(w) for w in (wells or ())})
     if not names or (scoped and not chosen):
-        return []  # DuckDB before 2.0 refuses an empty IN ()
+        return []
     if not os.path.isdir(project):
         return _drop_tables_locked(project, names, scoped, plate, chosen)
     with _register_lock(project):

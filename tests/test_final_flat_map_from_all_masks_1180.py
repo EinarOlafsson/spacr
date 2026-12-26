@@ -267,6 +267,29 @@ def test_two_wells_run_at_the_same_time_wait_and_share_one_final_map(whole, tile
         pd.testing.assert_frame_equal(_measured(run, well), _measured(whole[0], well))
 
 
+def test_the_map_record_is_never_seen_half_written(tmp_path, monkeypatch):
+    """Two wells of one plate record their maps; one read the file while the other wrote it, and stopped."""
+    from pathlib import Path
+
+    from spacr import ops_flatfield as ff
+
+    info = {"md5_record": True, "md5": {"DAPI": "a"}, "folder": "maps"}
+    ff.record_flat_md5(str(tmp_path), info)
+    path = Path(ff._run_file(str(tmp_path), "illumination_md5.json"))
+    before = path.read_bytes()
+    assert before == json.dumps({"md5": {"DAPI": "a"}, "folder": "maps"}, indent=1).encode()
+    seen, replace = [], os.replace
+
+    def watched(source, target, *args, **kwargs):
+        seen.append(path.read_bytes())  # what the other well reads while this one writes
+        return replace(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", watched)
+    ff.record_flat_md5(str(tmp_path), {**info, "md5": {"DAPI": "a", "GFP": "b"}})
+    assert seen == [before]
+    assert json.loads(path.read_text())["md5"] == {"DAPI": "a", "GFP": "b"}
+
+
 def test_a_run_waits_for_a_well_that_another_run_holds(tiles, tmp_path, capsys):
     """The lock of a live run is waited for; once it is released without masks the well is named."""
     import fcntl

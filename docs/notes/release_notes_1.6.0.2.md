@@ -75,6 +75,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where `spacr crops` reported success although some cells got no crop.
 - Fixed a problem where running only some sites of a cropped-site plate placed them at wrong positions in the well.
 - Fixed a problem where the plate tables left out a finished well without a cell table and did not say so.
+- Fixed a problem where one of two wells that were run at the same time could stop while it read the record of the flat-field maps.
 
 #### Make Masks
 
