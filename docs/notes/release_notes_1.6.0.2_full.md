@@ -71,7 +71,7 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 - **Object numbering**: `spacr.ops_large_sites.relabel_raster` numbers objects by their first pixel.
 - **Organelle masks**: `spacr.ops_large_sites.normalize_site` stretches intensities from the 1st to the 99th percentile.
 - **Integer measurements**: `*_euler_number` is `int8`; `*_enclosed`, `*_touching_neighbors` and `*_neighbors_within_*` are `uint8`. `spacr store repair-types <store> --dry-run` lists what would change.
-- **Settings CSV files**: A text setting keeps its text, and scientific notation is read as a number. `None` and `NA` stay text.
+- **Settings CSV files**: A text setting keeps its text, and scientific notation is read as a number. `None` and `NA` mean that a setting has no value, unless the word is one of its choices.
 - **Volcano plots**: A table with an unknown file suffix is refused. `.txt` files are still recognised.
 - **Deprecated names**: `file_md5` in `ops_reference`, `cpg_cropped`, `ops_run_infra` and `gene_classes`. Use `spacr.checkpoint.file_hash`.
 

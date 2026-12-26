@@ -86,7 +86,9 @@ def is_database_path(path) -> bool:
     :param path: file path as a string or path-like object; its extension is
         compared, case-insensitively, with ``DATABASE_EXTENSIONS``.
     """
-    return os.path.splitext(os.fspath(path))[1].lower() in DATABASE_EXTENSIONS
+    name = os.path.basename(os.fspath(path)).lower()
+    return (os.path.splitext(name)[1] in DATABASE_EXTENSIONS
+            or name == "spacr.duckdb")
 
 
 def _database_tokens(path, *, depth: int = 2) -> set[str]:
@@ -100,7 +102,8 @@ def _database_tokens(path, *, depth: int = 2) -> set[str]:
     already assumes when it disambiguates two databases for a legend.
     """
     full = os.fspath(path)
-    tokens = _pair_tokens(full) - _DATABASE_GENERIC
+    tokens = (set() if os.path.basename(full) == "spacr.duckdb"
+              else _pair_tokens(full) - _DATABASE_GENERIC)
     parent = os.path.dirname(full)
     for _ in range(max(0, int(depth))):
         name = os.path.basename(parent)
@@ -1078,7 +1081,7 @@ class PairedFileTableWidget(QWidget):
         """
         if side == "database":
             title, filters = ("Add measurements databases",
-                              "Databases (*.db *.sqlite *.sqlite3)")
+                              "Databases (spacr.duckdb *.db *.sqlite *.sqlite3)")
         else:
             title = (tr("Add score tables") if side == "score"
                      else tr("Add count tables"))

@@ -33,3 +33,7 @@ Now (tests/test_plot_stats_review_1248.py):
   analyze_class_proportion), plot_data_from_db and generate_screen_graphs. Found by train 1650.
 
 Statistical choices found and left as they are, with open suspects: see the train report.
+
+2026-12-26, train 1678: compare(paired=True) on three or more groups keeps every value and says the test is not
+paired; spacrGraph refuses a paired test when no plate or well is in both groups; lasso, elasticnet and group_lasso
+hits are guides and genes only (hits.tested_family).

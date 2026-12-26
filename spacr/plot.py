@@ -7865,10 +7865,16 @@ class spacrGraph:
             refusal = None
 
             if self.paired and len(arrays) == 2:
-                groups = self._matched_pairs(column, unique_groups) or groups
+                key = {'plate': 'plateID', 'well': 'prc'}.get(self.representation)
+                matched = self._matched_pairs(column, unique_groups)
+                groups = matched or groups
                 arrays = list(groups.values())
                 first, second = arrays
-                if first.size != second.size:
+                if matched is None and key is not None:
+                    refusal = (f'no {self.representation} ({key}) has a value '
+                               f'in both groups, so there are no pairs to '
+                               f'compare; use an unpaired test')
+                elif first.size != second.size:
                     refusal = (f'paired groups of {first.size} and '
                                f'{second.size} cannot be matched up')
                 elif first.size and float(np.ptp(first - second)) == 0.0:

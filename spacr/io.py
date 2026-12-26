@@ -7617,6 +7617,38 @@ def _read_with_crops(db_loc, tables, columns=None):
     return _read_db(db_loc, tables, columns=columns), False
 
 
+def _rename_plates(frame, renamed, other):
+    """Rename the plates of one table in its plate column and object keys, in place.
+
+    :param frame: a table with any of ``plateID``, ``prc``, ``prcf`` and
+        ``prcfo``; an index named ``prcfo`` is renamed as well.
+    :param renamed: ``{old name: new name}``, shorter old names first.
+    :param other: the plate name of a key that starts with none of them.
+    """
+    from .schema import KEY_SEPARATOR, escape_filename_component
+
+    columns = [name for name in ('prc', 'prcf', 'prcfo') if name in frame.columns]
+    for column in columns + [None] * (frame.index.name == 'prcfo'):
+        values = (pd.Series(frame.index.to_numpy(), dtype=object)
+                  if column is None else frame[column])
+        old = values.astype(str)
+        new = f'{other}{KEY_SEPARATOR}' + old
+        for name, name_now in renamed.items():
+            for spelled in (str, escape_filename_component):
+                head = spelled(name) + KEY_SEPARATOR
+                new = new.where(
+                    ~old.str.startswith(head),
+                    spelled(name_now) + KEY_SEPARATOR + old.str[len(head):])
+        new = new.where(values.notna(), values)
+        if column is None:
+            frame.index = pd.Index(new.to_numpy(), name='prcfo')
+        else:
+            frame[column] = new
+    if 'plateID' in frame.columns:
+        frame['plateID'] = (frame['plateID'].astype(str).map(renamed)
+                            .fillna(other))
+
+
 def _separate_equal_plates(frames, field_keys, number, source, plate=None):
     """Keep the fields of one source apart from those of earlier sources, in place.
 
@@ -7636,8 +7668,6 @@ def _separate_equal_plates(frames, field_keys, number, source, plate=None):
         ``<plate>-<old name>``, so that they stay apart as well.
     :returns: ``{old name: new name}``, empty when nothing was renamed.
     """
-    from .schema import KEY_SEPARATOR, escape_filename_component
-
     keyed = [frame for frame in frames if 'prcf' in frame.columns]
     own = set().union(*(frame['prcf'].dropna().astype(str) for frame in keyed))
     names = sorted({str(name) for frame in frames if 'plateID' in frame.columns
@@ -7656,21 +7686,7 @@ def _separate_equal_plates(frames, field_keys, number, source, plate=None):
         renamed = {name: f'{plate}-{name}' for name in names}
 
     for frame in frames:
-        for column in ('prc', 'prcf', 'prcfo'):
-            if column not in frame.columns:
-                continue
-            old = frame[column].astype(str)
-            new = f'{plate or number}{KEY_SEPARATOR}' + old
-            for name, other in renamed.items():
-                for spelled in (str, escape_filename_component):
-                    head = spelled(name) + KEY_SEPARATOR
-                    new = new.where(
-                        ~old.str.startswith(head),
-                        spelled(other) + KEY_SEPARATOR + old.str[len(head):])
-            frame[column] = new.where(frame[column].notna(), frame[column])
-        if 'plateID' in frame.columns:
-            frame['plateID'] = (frame['plateID'].astype(str).map(renamed)
-                                .fillna(plate or f'{number}'))
+        _rename_plates(frame, renamed, plate or f'{number}')
     field_keys.update(*(frame['prcf'].dropna().astype(str) for frame in keyed))
     return renamed
 
