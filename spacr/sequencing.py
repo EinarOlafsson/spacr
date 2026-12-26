@@ -1899,7 +1899,9 @@ def graph_sequencing_stats(settings):
     df = correct_metadata_column_names(df)
 
     filter_column = _resolve_column(df, settings.get('filter_column'))
-    for c in settings['analysis_excluded_wells']:
+    from .well_spec import _threshold_sweep_wells
+
+    for c in _threshold_sweep_wells(settings):
         df = df[df[filter_column] != c]
 
     dst = os.path.dirname(settings['count_data'][0])

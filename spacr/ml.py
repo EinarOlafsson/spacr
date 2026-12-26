@@ -8294,18 +8294,9 @@ def _perform_regression(settings):
     count_source = os.path.dirname(settings['count_data'][0])
     volcano_path = os.path.join(res_folder, 'volcano_plot.pdf')
 
-    if isinstance(settings['filter_value'], list):
-        filter_value = list(settings['filter_value'])
-    else:
-        filter_value = []
-    try:
-        from .well_spec import control_block_wells
+    from .well_spec import _regression_filtered_wells
 
-        for well in control_block_wells(settings):
-            if well not in filter_value:
-                filter_value.append(well)
-    except Exception:                                        # noqa: BLE001
-        LOG.debug("could not resolve the control blocks", exc_info=True)
+    filter_value = _regression_filtered_wells(settings)
     filter_column = settings['filter_column']
 
     score_data_df = clean_controls(score_data_df, settings['filter_value'], filter_column)

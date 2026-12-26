@@ -7,9 +7,12 @@ a useful message instead of silently selecting no wells.
 """
 from __future__ import annotations
 
+import logging
 import re
 import string
 from typing import Iterable, Set, Tuple
+
+LOG = logging.getLogger(__name__)
 
 #: Settings whose documented values may contain plate rows, columns, or wells.
 #: The list is derived from setting descriptions rather than key-name patterns,
@@ -67,6 +70,33 @@ def control_block_wells(settings) -> list:
             if text and text not in seen:
                 seen.append(text)
     return seen
+
+
+def _regression_filtered_wells(settings) -> list:
+    """The wells the regression leaves out: ``filter_value`` and the control blocks.
+
+    :param settings: the regression settings.
+    :returns: the wells of ``filter_value`` when it is a list, then each
+        control block that is not in it. An unreadable block is left out.
+    """
+    held = (settings or {}).get('filter_value')
+    wells = list(held) if isinstance(held, (list, tuple)) else []
+    try:
+        blocks = control_block_wells(settings)
+    except Exception:                                        # noqa: BLE001
+        LOG.debug("could not resolve the control blocks", exc_info=True)
+        blocks = []
+    return wells + [well for well in blocks if well not in wells]
+
+
+def _threshold_sweep_wells(settings) -> list:
+    """The wells the read-fraction sweep leaves out.
+
+    The ones the fit leaves out, unless an older settings file named others in
+    ``analysis_excluded_wells``.
+    """
+    named = settings.get('analysis_excluded_wells')
+    return _regression_filtered_wells(settings) if named is None else named
 
 
 #: Supported well counts mapped to their standard row and column dimensions.

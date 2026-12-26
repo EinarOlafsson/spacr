@@ -4693,6 +4693,28 @@ def _fold_replication_area(settings, quiet=False):
                  "not read max_parasite_area=%r.", given, settings['max_parasite_area'], held)
 
 
+def _fold_excluded_wells(settings, quiet=False):
+    """``analysis_excluded_wells`` that repeats ``filter_value`` is blank.
+
+    A regression file holds the list twice: ``filter_value`` for the fit and a
+    copy for the read-fraction sweep, which stayed behind when only
+    ``filter_value`` was changed. The sweep leaves out what the fit leaves out
+    now. A file whose two lists differ keeps both, as its run read them.
+    """
+    held = settings.get('analysis_excluded_wells')
+    if held is None or 'filter_value' not in settings:
+        return
+    from .well_spec import _regression_filtered_wells
+
+    if list(held) == _regression_filtered_wells(settings):
+        settings['analysis_excluded_wells'] = None
+    elif not quiet:
+        LOG.info("analysis_excluded_wells=%r differs from filter_value=%r, so the read-fraction "
+                 "sweep of this older file leaves out its own wells. Remove "
+                 "analysis_excluded_wells to use filter_value for both.",
+                 held, settings['filter_value'])
+
+
 #: Settings no code read, and what an old file that holds one is told
 #: (item 1273). Dropped with a log line; the run is what it was.
 DROPPED_SETTINGS = {
@@ -4747,6 +4769,7 @@ def _fold_merged_settings(settings, quiet=False):
     _fold_calibrated_threshold(settings, quiet)
     _fold_parasite_table(settings, quiet)
     _fold_replication_area(settings, quiet)
+    _fold_excluded_wells(settings, quiet)
     _fold_dropped_settings(settings, quiet)
     return settings
 
@@ -5557,18 +5580,7 @@ def get_perform_regression_default_settings(settings):
     settings.setdefault('independent_variable_layout', 'auto')
     settings.setdefault('wide_predictor_columns', [])
     settings.setdefault('model_data_layout', 'long')
-    _blocks: list = []
-    try:
-        from .well_spec import control_block_wells
-        _blocks = control_block_wells(settings)
-    except Exception:                                        # noqa: BLE001
-        _blocks = []
-    _filtered = (list(settings['filter_value'])
-                 if isinstance(settings['filter_value'], (list, tuple))
-                 else [])
-    settings.setdefault(
-        'analysis_excluded_wells',
-        _filtered + [w for w in _blocks if w not in _filtered])
+    settings.setdefault('analysis_excluded_wells', None)
     settings.setdefault('batch_correction', 'none')
     settings.setdefault('batch_column', 'plateID')
     settings.setdefault('batch_control_column', 'columnID')
@@ -8267,7 +8279,7 @@ tooltips = {
     'compartment': "(str) - Prefix used by per-object measurement columns, so 'pathogen' selects pathogen_area and pathogen_channel_1_percentile_95. It must match the object type contained in the table; otherwise the run stops and reports the unresolved area and intensity columns. Default 'pathogen'.",
     'control_quantile': "(float) - Quantile of the control wells' outside-stain distribution used as the threshold. A value of 0.99 classifies approximately one percent of genuinely unstained parasites as attached. Lowering it toward 0.95 reduces false invaded classifications while increasing false attached classifications; raising it has the opposite effect. Default 0.99.",
     'stain_baseline_wells': "(list or None) - These wells set the empirical negative distribution for the pre-permeabilisation stain and are excluded from efficiency calculations. Set a column ('c12'), row ('r1'), well ('r1_c12'), or complete plate key whose parasites received no stain; None uses the automatic per-field method. Default None.",
-    'analysis_excluded_wells': "(list or None) - Wells dropped before anything is fitted: the sequencing sweep removes them from the count table before it looks for the fraction threshold, and the regression never sees them. It must name the same wells as filter_value or the threshold is fitted on wells the fit has already dropped. Regression initializes it from filter_value plus any declared control blocks (the shipped default is ['c1', 'c2', 'c3']). Set a column ('c12'), row ('r1'), well ('r1_c12'), or complete plate key.",
+    'analysis_excluded_wells': "(list or None) - Wells the read-fraction sweep leaves out of the count table when they are not the ones the fit leaves out. None, the default, uses filter_value and the declared control blocks, so the threshold is chosen on the wells that are fitted. Only a settings file saved before version 1.6.0.3 names other wells here. Set a column ('c12'), row ('r1'), well ('r1_c12'), or complete plate key.",
     'extracellular_class': "(str) - Classification policy for parasites that overlap no host cell. 'attached' assigns them to the attached class independent of stain intensity because they cannot be intracellular; 'classify' uses the stain signal when host-cell segmentation is uncertain; 'exclude' removes them before summary calculations. n_no_host_cell reports their count under every policy. Default 'attached'.",
     'group_column': "(str) - Column whose values become the experimental conditions compared against each other; 'condition' is the combined host-cell / pathogen / treatment label built from the plate-metadata maps. Point it at 'pathogen' or 'treatment' to compare on one factor alone. Rows with no value here are dropped before anything is counted. Default 'condition'.",
     'inflation_warn': '(float) - Additional invasion efficiency, in proportion units, that increasing the threshold by threshold_sensitivity may add to a well before the well is flagged. Only the upward change is monitored because decreasing the threshold can only reclassify invaded parasites as attached and cannot create a positive invasion result. A value of 0.05 flags a well whose efficiency would increase by more than five percentage points. Default 0.05.',

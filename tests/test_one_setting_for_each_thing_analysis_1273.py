@@ -321,3 +321,28 @@ def test_resnet_features_is_dropped_when_off_and_refused_when_on(tmp_path):
     controls = {"embedding_by_controls": True}
     assert (_resolve(tmp_path, "umap", {"resnet_features": True, **controls})
             == _resolve(tmp_path, "umap", controls)), "it was not read on that path"
+
+
+def test_the_sweep_leaves_out_the_wells_the_fit_leaves_out(tmp_path, caplog):
+    from spacr.well_spec import _threshold_sweep_wells
+
+    old, new = "analysis_excluded_wells", "filter_value"
+
+    def resolved(values, overrides=()):
+        run = S.get_perform_regression_default_settings(
+            _resolve(tmp_path, "regression", values, overrides))
+        return run[old], _threshold_sweep_wells(run)
+
+    assert resolved({}) == (None, ["c1", "c2", "c3"])
+    assert resolved({new: "['c9']"}) == (None, ["c9"])
+    assert resolved({}, ["filter_value=['c9']"]) == (None, ["c9"])
+    assert resolved({new: "['c9']", old: "['c9']"}) == (None, ["c9"])
+    blocks = {"negative_control_wells": "['r1']"}
+    assert resolved({new: "['c9']", old: "['c9', 'r1']", **blocks}) == (None, ["c9", "r1"])
+    # The older run read its own list, so the replay does too, and says so.
+    with caplog.at_level(logging.INFO, logger=S.LOG.name):
+        assert resolved({new: "['c9']", old: "['c1']"}) == (["c1"], ["c1"])
+    assert "leaves out its own wells" in caplog.text
+    assert resolved({old: "['c1']"})[1] == ["c1"]
+    # Loaded into the form, the copy is blank, so a later change of the filter moves both.
+    assert _form({new: ["c9"], old: ["c9"]})[old] is None

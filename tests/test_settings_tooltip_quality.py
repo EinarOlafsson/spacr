@@ -249,10 +249,6 @@ DEFAULT_VARIANT_EXPECTATIONS = {
     # is the drift this entry recorded. `analysis_excluded_wells` states
     # Regression's own default and claims no other, so there is nothing left
     # to record: the variant is gone because the confusion behind it is.
-    ("regression", "fraction_threshold"): DefaultVariant(
-        "None", "0.02", REPAIRED_TOOLTIP,
-        "Regression uses a reproducible fixed fraction cutoff initially.",
-    ),
     ("regression", "guide_nuisance_columns"): DefaultVariant(
         "[]", "['rowID', 'columnID']", REPAIRED_TOOLTIP,
         "Regression removes row and column position before permutation.",
@@ -367,9 +363,6 @@ REPAIRED_TOOLTIP_FACTS = {
     # `analysis_excluded_wells` still carries the same sentence about
     # deriving from filter_value, it simply no longer has a "Default None."
     # from the other meaning to contradict.
-    ("regression", "fraction_threshold"): (
-        "Regression starts at the reproducible fixed cutoff 0.02",
-    ),
     ("regression", "guide_nuisance_columns"): (
         "Regression starts with ['rowID', 'columnID']",
         "before the within-plate permutation",

@@ -696,11 +696,13 @@ def test_regression_defaults_track_the_dependent_variable():
 
 
 def test_regression_analysis_excluded_wells_default_from_filter_value():
-    assert S.get_perform_regression_default_settings(
-        {"filter_value": ["c1", "c2"]})["analysis_excluded_wells"] == ["c1", "c2"]
+    from spacr.well_spec import _threshold_sweep_wells
+
+    assert _threshold_sweep_wells(S.get_perform_regression_default_settings(
+        {"filter_value": ["c1", "c2"]})) == ["c1", "c2"]
     # filter_value is indexed and iterated, so None is not a legal value here.
-    assert S.get_perform_regression_default_settings(
-        {"filter_value": None})["analysis_excluded_wells"] == []
+    assert _threshold_sweep_wells(S.get_perform_regression_default_settings(
+        {"filter_value": None})) == []
 
 
 # ---------------------------------------------------------------------------
