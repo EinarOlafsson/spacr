@@ -918,6 +918,35 @@ def _shift_into(out: np.ndarray, image: np.ndarray, dy: float,
     return out
 
 
+#: How :func:`align_field` reads a plane between its pixels when a shift is
+#: not whole (``interpolation``, item 1249).
+INTERPOLATIONS = ("linear", "cubic")
+
+
+def _shift_cubic_into(out: np.ndarray, image: np.ndarray, dy: float,
+                      dx: float) -> np.ndarray:
+    """:func:`_shift_into` with a cubic spline instead of the bilinear blend (item 1249).
+
+    A half-pixel bilinear shift lowers the -LoG(1 px) peak of a spot to about
+    0.6 to 0.75 of its height; the spline keeps about 0.97 or more on average.
+
+    :param out: the destination, the shape of ``image``; overwritten.
+    :param image: the 2-D plane to move.
+    :param dy: rows to move down, a float.
+    :param dx: columns to move right, a float.
+    :returns: ``out``. A whole-pixel shift is :func:`_translate_into` exactly;
+        a pixel from outside the plane counts as 0.
+    """
+    dy, dx = float(dy), float(dx)
+    if dy.is_integer() and dx.is_integer():
+        return _translate_into(out, image, int(dy), int(dx))
+    from scipy import ndimage
+
+    ndimage.shift(np.asarray(image, dtype=np.float32), (dy, dx), output=out,
+                  order=3, mode="constant", cval=0.0)
+    return out
+
+
 def _placed_maximum(images: Sequence[np.ndarray],
                     offsets: Sequence[Tuple[float, float]]) -> np.ndarray:
     """The maximum over images each moved by its subpixel offset.
@@ -1273,7 +1302,7 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
                 precision: str = FFT_PRECISION,
                 backend: str = FFT_BACKEND,
                 registrations: Optional[list] = None,
-                subpixel: str = "off"
+                subpixel: str = "off", interpolation: str = "linear"
                 ) -> AlignedField:
     """Register one field's channels within each cycle, then its cycles.
 
@@ -1319,10 +1348,13 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         pixel and move the planes by linear interpolation
         (:func:`_subpixel_totals`). The refined shifts are in
         :attr:`AlignedField.channel_shifts` as floats.
+    :param interpolation: one of :data:`INTERPOLATIONS`, how a plane with a
+        subpixel shift is written to the stack: ``linear`` (the default) or
+        ``cubic``, a cubic spline (item 1249). The shifts are the same.
     :returns: the aligned field.
     :raises ValueError: when no cycle has planes, when the reference
         cycle has none, or for an unknown ``channel_mode``, ``precision``,
-        ``backend`` or ``subpixel``.
+        ``backend``, ``subpixel`` or ``interpolation``.
     """
     if channel_mode not in CHANNEL_MODES:
         raise ValueError(f"channel_mode must be one of {list(CHANNEL_MODES)}; "
@@ -1331,6 +1363,10 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
     if subpixel not in SUBPIXEL_MODES:
         raise ValueError(f"subpixel must be one of {list(SUBPIXEL_MODES)}; "
                          f"got {subpixel!r}")
+    if interpolation not in INTERPOLATIONS:
+        raise ValueError(f"interpolation must be one of {list(INTERPOLATIONS)}; "
+                         f"got {interpolation!r}")
+    place = _shift_cubic_into if interpolation == "cubic" else _shift_into
     engine = _FFTEngine(precision, backend, gpu=gpu)
     usable = {}
     missing = []
@@ -1447,8 +1483,8 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         for channel in range(len(planes32[cycle])):
             plane, planes32[cycle][channel] = planes32[cycle][channel], None
             if spots:
-                _shift_into(stack[index, channel], plane,
-                            *totals[cycle][channel])
+                place(stack[index, channel], plane,
+                      *totals[cycle][channel])
             elif cycle == reference:
                 _translate_into(stack[index, channel], plane,
                                 *channel_shifts[cycle][channel])

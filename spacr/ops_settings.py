@@ -48,6 +48,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_stitch_read_threads": 4,
     "ops_stitch_edge_workers": 1,
     "ops_stitch_subpixel": True,
+    "ops_stitch_robust_solve": False,
     "ops_placement_seed": None,
     "ops_placement_seed_mode": "subset",
     "ops_placement_seed_export": True,
@@ -71,6 +72,8 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_crosstalk": "argmax_median",
     "ops_channel_registration": "spots_refine",
     "ops_cycle_subpixel": "per_plane",
+    "ops_cycle_interpolation": "linear",
+    "ops_read_edge_margin": "largest_shift",
     "ops_registration_precision": "float32",
     "ops_registration_backend": "gpu",
     "ops_field_diagnostics": False,
@@ -388,6 +391,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_never_barcode_k": 4,
     "ops_never_barcode_seed": 1,
     "ops_never_barcode_sets": "n1_n2",
+    "ops_never_error_model": "distance_2",
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
     "ops_sbs_store_pixels": True,
@@ -834,6 +838,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_stitch_read_threads": int,
     "ops_stitch_edge_workers": int,
     "ops_stitch_subpixel": bool,
+    "ops_stitch_robust_solve": bool,
     "ops_placement_seed": (str, type(None)),
     "ops_placement_seed_mode": str,
     "ops_placement_seed_export": bool,
@@ -857,6 +862,8 @@ OPS_TYPES: Dict[str, object] = {
     "ops_crosstalk": str,
     "ops_channel_registration": str,
     "ops_cycle_subpixel": str,
+    "ops_cycle_interpolation": str,
+    "ops_read_edge_margin": str,
     "ops_registration_precision": str,
     "ops_registration_backend": str,
     "ops_field_diagnostics": bool,
@@ -1162,6 +1169,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_never_barcode_k": int,
     "ops_never_barcode_seed": int,
     "ops_never_barcode_sets": str,
+    "ops_never_error_model": str,
     "ops_decode_skip_unplaced_sites": bool,
     "ops_store_field_cache": bool,
     "ops_sbs_store_pixels": bool,
@@ -1611,7 +1619,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Stitching": [
         "ops_raster_overlap", "ops_compose_blend", "ops_tile_origin",
         "ops_stitch_read_threads", "ops_stitch_edge_workers",
-        "ops_stitch_subpixel", "ops_sites",
+        "ops_stitch_subpixel", "ops_stitch_robust_solve", "ops_sites",
     ],
     "Placement seeds": [
         "ops_placement_seed", "ops_placement_seed_mode",
@@ -1628,7 +1636,8 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Spot detection & registration": [
         "ops_base_channels", "ops_read_threshold", "ops_decode_read_threads", "ops_spot_detector",
         "ops_spot_min_peak", "ops_spot_overrule_share",
-        "ops_channel_registration", "ops_cycle_subpixel",
+        "ops_channel_registration", "ops_cycle_subpixel", "ops_cycle_interpolation",
+        "ops_read_edge_margin",
         "ops_registration_precision",
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
@@ -1691,6 +1700,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Call quality & confidence": [
         "ops_brieflow_yield", "ops_brieflow_split_read", "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
+        "ops_never_error_model",
         "ops_decode_qc", "ops_decode_qc_model", "ops_decode_qc_features",
         "ops_decode_qc_split", "ops_decode_qc_seed", "ops_decode_qc_max_calls",
         "ops_decode_qc_bleed_panel", "ops_decode_qc_depth_curve",
@@ -2261,6 +2271,21 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "0.71 px off. On a PERISCOPE field the residual median was 0.59 px "
         "under 'off' and 0.02 px under 'per_plane'. Default 'per_plane'. "
         "Item 1214.",
+    "ops_cycle_interpolation":
+        "(str) - How a base channel is read between its pixels when "
+        "ops_cycle_subpixel moves it by part of a pixel. 'linear' blends the "
+        "four nearest pixels and lowers the measured spot strength by about "
+        "12 %. 'cubic' uses a cubic spline, which keeps the strength and takes "
+        "longer. On 8 fields of a Funk et al. 2022 well, 'cubic' matched 2.8 % "
+        "more reads at ops_read_threshold 315, and 1.2 % more at an equal "
+        "decoy rate. Default 'linear'. Item 1249.",
+    "ops_read_edge_margin":
+        "(str) - The width of the field border in which no read is called, "
+        "where a registered channel can hold empty pixels. The width is 5 px "
+        "plus a shift. 'largest_shift' takes the largest single cycle or "
+        "channel shift. 'plane_shift' also takes the largest sum of the two, "
+        "the distance a channel moved, so the border is equal or wider. "
+        "Default 'largest_shift'. Item 1249.",
     "ops_registration_precision":
         "(str) - The precision of the Fourier transforms that register the "
         "sequencing channels and cycles and, on the CPU, the stitch's tile "
@@ -2372,6 +2397,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "median of 1.12 px to 0.05 px. False uses the whole-pixel shift, as "
         "settings files stamped before schema 1172 do. Default True. "
         "Item 1214.",
+    "ops_stitch_robust_solve":
+        "(bool) - Place the sequencing tiles without the influence of a tile "
+        "pair whose measured shift disagrees by more than 2 px with the "
+        "positions the other pairs give. Without such a pair the positions are "
+        "identical to the plain solve. A wrong pair at a corner tile, which "
+        "has two pairs, cannot be told from the other one and is not "
+        "corrected. The stitch report lists the pairs as "
+        "robust_rejected_edges. Default False. Item 1249.",
     "ops_placement_seed":
         "(str or None) - A placement file from an earlier full run: "
         "<plate>_<well>.ops_placement.json, a folder holding it, or that "
@@ -5129,6 +5162,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         '(int) - Nonnegative random seed for never-barcode substitution controls in both decodes. The same library and seed reproduce the same independent control sets. Default 1. Alpha.',
     'ops_never_barcode_sets':
         "(str) - Never-barcode passes in both decodes: 'n1_n2' measures distance-one and distance-two controls; 'n2' skips the distance-one report pass. Distance-two controls set the scale. A library with distance-one guide pairs needs N1 evidence and otherwise keeps the entered scale. Default 'n1_n2'. Alpha.",
+    "ops_never_error_model":
+        "(str) - How the control calls of the never-barcode calibration give the expected "
+        "wrong calls, in both decodes. 'distance_2' multiplies the call rate of the "
+        "distance-two controls by the library guides two substitutions away. "
+        "'shells_background' also counts guides three substitutions away and calls that do "
+        "not depend on distance, from the decoy and the distance-two control calls. On "
+        "simulated reads of the Funk et al. 2022 library with known errors, 'distance_2' was "
+        "7 to 32 % low and 'shells_background' between 18 % low and 11 % high. The value "
+        "changes fdr_cal_pct and the FDR scale, and under auto thresholds the scale can "
+        "change calls. Default 'distance_2'. Item 1249. Alpha.",
     "ops_decode_skip_unplaced_sites":
         "(bool) - Decode only the sites the stitch placed and list the "
         "others in the decode and FDR reports. Off stops the well with an "

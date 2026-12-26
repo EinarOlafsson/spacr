@@ -2015,7 +2015,8 @@ def _stitch(db: str, plate: str, well: str, cycle_files, reference: int,
         result = stitch_well(read, layout, overlap=overlap,
                              tolerance=_STITCH_TOLERANCE, gpu=gpu, sites=ordered,
                              edge_workers=workers, precision=precision,
-                             subpixel=_stitch_subpixel(settings))
+                             subpixel=_stitch_subpixel(settings),
+                             robust=_stitch_robust(settings))
     finally:
         if reader is not None:
             reader.close()
@@ -2181,7 +2182,8 @@ def _stitch_sites(db: str, plate: str, well: str, cycle_files, reference: int,
     result = stitch_well(read, layout, overlap=overlap,
                          tolerance=_STITCH_TOLERANCE, gpu=gpu, sites=placed,
                          edge_workers=workers, precision=precision,
-                         subpixel=_stitch_subpixel(settings))
+                         subpixel=_stitch_subpixel(settings),
+                         robust=_stitch_robust(settings))
     shape = result.tile_shape
     rows: Dict[int, Tuple[float, float]] = {}
     origin_of: Dict[str, str] = {}
@@ -2230,6 +2232,15 @@ def _stitch_subpixel(settings: Mapping[str, Any]) -> bool:
     return bool(ops_setting(settings, "ops_stitch_subpixel"))
 
 
+def _stitch_robust(settings: Mapping[str, Any]) -> bool:
+    """``ops_stitch_robust_solve``: solve without the edges that disagree with the rest (item 1249).
+
+    :param settings: the run settings.
+    :returns: True for the robust solve, False for the plain least squares.
+    """
+    return bool(ops_setting(settings, "ops_stitch_robust_solve"))
+
+
 def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The stitch report's fit and measured seam residuals (item 1214).
 
@@ -2242,7 +2253,9 @@ def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
     signed mean along and across the tile axis.
 
     :param result: the :class:`spacr.ops_stitch.StitchedWell`.
-    :param settings: read for ``ops_stitch_subpixel``.
+    :param settings: read for ``ops_stitch_subpixel`` and
+        ``ops_stitch_robust_solve``; the robust solve adds
+        ``robust_rejected_edges``, the pairs it left without influence.
     :returns: the report entries.
     """
     residuals = result.residuals
@@ -2251,7 +2264,9 @@ def _stitch_residuals(result, settings: Mapping[str, Any]) -> Dict[str, Any]:
     return {"residual_median_px": median, "residual_max_px": worst,
             "fit_residual_median_px": median, "fit_residual_max_px": worst,
             "measured_seam_residual": result.seam_statistic(),
-            "stitch_subpixel": _stitch_subpixel(settings)}
+            "stitch_subpixel": _stitch_subpixel(settings),
+            **({"robust_rejected_edges": [list(pair) for pair in result.rejected_edges]}
+               if _stitch_robust(settings) else {})}
 
 
 def _seam_residual_text(report: Mapping[str, Any]) -> str:
@@ -5838,10 +5853,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         for k in range(stack.shape[1]):
             filtered[c, k] = np.clip(
                 -ndimage.gaussian_laplace(stack[c, k], 1.0), 0, None)
-    shifts = [abs(v) for pair in field.cycle_shifts.values() for v in pair]
-    shifts += [abs(v) for per in field.channel_shifts.values()
-               for pair in per for v in pair]
-    margin = 5 + int(np.ceil(max(shifts + [0])))
+    margin = _read_edge_margin(field.cycle_shifts, field.channel_shifts,
+                               str(task.get("edge_margin") or "largest_shift"))
     tick_residual = time.perf_counter()
     base["cycle_residuals"] = _cycle_residual_record(
         field.kept, plane_residuals(filtered))
@@ -5932,6 +5945,52 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     return result
 
 
+#: How the border a field drops its reads from is measured (``ops_read_edge_margin``).
+_EDGE_MARGINS = ("largest_shift", "plane_shift")
+
+
+def _edge_margin_setting(settings: Mapping[str, Any]) -> str:
+    """``ops_read_edge_margin``, checked (item 1249).
+
+    :param settings: the run's settings.
+    :returns: one of :data:`_EDGE_MARGINS`.
+    :raises ValueError: for another value.
+    """
+    value = str(ops_setting(settings, "ops_read_edge_margin") or "largest_shift").strip().lower()
+    if value not in _EDGE_MARGINS:
+        raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; got {value!r}")
+    return value
+
+
+def _read_edge_margin(cycle_shifts: Mapping[int, Sequence[float]],
+                      channel_shifts: Mapping[int, Sequence[Sequence[float]]],
+                      mode: str = "largest_shift") -> int:
+    """How far from the field's edge a read must lie, in pixels (item 1249).
+
+    A registered plane moved by its cycle's shift plus its channel's shift,
+    and the pixels it moved away from are zero.
+
+    :param cycle_shifts: ``cycle -> (dy, dx)`` of the field's registration.
+    :param channel_shifts: ``cycle -> one (dy, dx) per channel``.
+    :param mode: one of :data:`_EDGE_MARGINS`. ``largest_shift`` takes the
+        largest single cycle or channel shift, which is too small when the two
+        point the same way. ``plane_shift`` also takes the largest sum of the
+        two, so it is never smaller.
+    :returns: 5 plus the shift, rounded up.
+    :raises ValueError: for an unknown mode.
+    """
+    if mode not in _EDGE_MARGINS:
+        raise ValueError(f"ops_read_edge_margin must be one of {list(_EDGE_MARGINS)}; "
+                         f"got {mode!r}")
+    shifts = [abs(v) for pair in cycle_shifts.values() for v in pair]
+    shifts += [abs(v) for per in channel_shifts.values() for pair in per for v in pair]
+    if mode == "plane_shift":
+        shifts += [abs(total + own) for cycle, per in channel_shifts.items()
+                   if cycle in cycle_shifts for pair in per
+                   for total, own in zip(cycle_shifts[cycle], pair)]
+    return 5 + int(np.ceil(max(shifts + [0])))
+
+
 def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The keyword arguments :func:`spacr.ops_cycles.align_field` takes from settings.
 
@@ -5940,11 +5999,17 @@ def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
     :param settings: the run's settings.
     :returns: ``refine_px``, ``spot_min_peak``, ``spot_overrule_share``,
-        ``precision``, ``backend`` and ``subpixel``.
-    :raises ValueError: for a precision, backend or ``ops_cycle_subpixel``
-        the registration does not offer.
+        ``precision``, ``backend`` and ``subpixel``, and ``interpolation``
+        when ``ops_cycle_interpolation`` is not ``linear``.
+    :raises ValueError: for a precision, backend, ``ops_cycle_subpixel`` or
+        ``ops_cycle_interpolation`` the registration does not offer.
     """
-    from .ops_cycles import SUBPIXEL_MODES
+    from .ops_cycles import INTERPOLATIONS, SUBPIXEL_MODES
+
+    interpolation = str(ops_setting(settings, "ops_cycle_interpolation") or "linear").strip().lower()
+    if interpolation not in INTERPOLATIONS:
+        raise ValueError(f"ops_cycle_interpolation must be one of {list(INTERPOLATIONS)}; "
+                         f"got {interpolation!r}")
 
     subpixel = str(ops_setting(settings, "ops_cycle_subpixel") or "off").strip().lower()
     if subpixel not in SUBPIXEL_MODES:
@@ -5963,6 +6028,7 @@ def _registration_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
         "backend": _registration_choice(
             settings.get("ops_registration_backend"), "ops_registration_backend"),
         "subpixel": subpixel,
+        **({"interpolation": interpolation} if interpolation != "linear" else {}),
     }
 
 
@@ -6972,6 +7038,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
     nuclei = [r["candidates"]["nuclei"] for r in fields]
     sites = [r["site"] for r in fields]
     method = thresholds.get("fdr_calibration", "none")
+    error_model = thresholds.get("error_model", "distance_2")
     calibrating = method != "none"
     by_mode = rule_a.get("read_mode") == "auto"
     joint = bool(spots) or thresholds["unreachable"] != "strictest" \
@@ -7008,17 +7075,21 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
             if auto.get("never"):
                 metadata = (fields[0]["candidates"]["never_metadata"] if fields
                             else {"library_size": 0, "never_sets": {}})
-                from .ops_decode import _never_payload
+                from .ops_decode import _SHELL_KEYS, _never_payload
 
                 keys = ('never2_calls', 'opp2_N2', 'opp2_L', 'opp1_L', 'real_calls_n2')
                 if auto["never"]["sets"] == "n1_n2":
                     keys += ('never1_calls', 'opp1_N1', 'real_calls_n1')
+                if error_model != "distance_2":
+                    keys += tuple(key for key in _SHELL_KEYS
+                                  if auto["never"]["sets"] == "n1_n2" or not key.endswith("N1"))
                 never = {key: (np.stack([np.asarray(r["candidates"]["never"][key]).reshape(shape)
                                          for r in fields]) if fields
                                 else np.zeros((0,) + shape)) for key in keys}
                 never = _never_payload(never, metadata)
             tuned = calibrate_fdr_scale(counts, shuffled, nuclei, sites, axes,
-                                        method=method, never=never, **tune_args)
+                                        method=method, never=never, error_model=error_model,
+                                        **tune_args)
         else:
             tuned = tune_thresholds(counts, nuclei, sites, axes, **tune_args)
         choice = {"single_read_quality": tuned["chosen"]["single_read_quality"],
@@ -7228,6 +7299,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         raise ValueError(f"ops_channel_registration must be one of "
                          f"{list(_CHANNEL_REGISTRATIONS)}; got {channel_mode!r}")
     registration = _registration_settings(settings)
+    edge_margin = _edge_margin_setting(settings)
     diagnostics_folder = (os.path.join(os.path.dirname(os.path.abspath(db)),
                                        well, "decode_diagnostics")
                           if bool(settings.get("ops_field_diagnostics", False))
@@ -7362,6 +7434,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             "store_reads": store_reads, "spot_detector": detector,
             "crosstalk": crosstalk, "channel_mode": channel_mode,
             "registration": registration, "rule_a": rule_a,
+            **({"edge_margin": edge_margin} if edge_margin != "largest_shift" else {}),
             **({"read_mode": read_mode} if read_mode != "log" else {}),
             "cache_folder": cache_folder,
             "diagnostics_folder": diagnostics_folder,

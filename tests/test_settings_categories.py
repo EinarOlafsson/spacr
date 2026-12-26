@@ -697,6 +697,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Subpixel cycle registration (item 1214, schema 1168).
     "ops_cycle_subpixel",
     "ops_stitch_subpixel",
+    "ops_stitch_robust_solve", "ops_read_edge_margin", "ops_cycle_interpolation",
     # The pixel fallback judged on its own FDR (item 1214, schema 1169) and
     # decodes without decoys declared (item 1214, schema 1170).
     "ops_decode_fdr_per_source",
@@ -945,6 +946,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_prefix_fdr_calibration",
     "ops_decode_fdr_calibration",
     "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
+    "ops_never_error_model",
     # Item 967 (2026-11-17): the spacer-prefix cell call ignores minority
     # stray barcodes.
     "ops_prefix_minority_min_reads",
