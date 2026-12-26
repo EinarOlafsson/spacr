@@ -1,13 +1,13 @@
 ## spaCR 1.6.0.2
 
-Release 1.6.0.2 gives every new project the six-folder layout and keeps images and masks in OME-Zarr stores instead of `.npy` files. Make Masks, Measure and Image import use the OPS code for raw-file checks, illumination correction, crops, nucleus pairing and stitching. Many problems are fixed.
+Release 1.6.0.2 gives new projects of Make Masks and OPS the six-folder layout and keeps their images and masks in OME-Zarr stores instead of `.npy` files. Make Masks, Measure and Image import use the OPS code for raw-file checks, illumination correction, crops, nucleus pairing and stitching. Many problems are fixed.
 
 The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes/release_notes_1.6.0.2_full.md) have the technical details of what changed.
 
 ### Required actions
 
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
-- **Scripts that read project files**: New projects have no `results/`, `merged/` or `fov.ome.zarr` at the project root. Read `reports/` and `images/fov.ome.zarr`, or set `output_layout` to `v1`.
+- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
 - **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart.
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off.
@@ -21,7 +21,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 
 ### Changed behaviour
 
-- **Project layout**: New projects have the folders `images/`, `measurements/`, `settings/`, `logs/`, `reports/` and `cache/`. Existing projects keep their layout. Set `output_layout` or the environment variable `SPACR_OUTPUT_LAYOUT` to `v1` for the old one.
+- **Project layout**: New projects of Make Masks and OPS have the folders `images/`, `measurements/`, `settings/`, `logs/`, `reports/` and `cache/`. Existing projects keep their layout. Set `output_layout` or the environment variable `SPACR_OUTPUT_LAYOUT` to `v1` for the old one.
 - **Image format**: In the new layout `mask_image_format` `'npy'` and `'tiff'` run as `'ome-zarr'`. `'tiff'` also exports TIFF copies to `reports/merged_tiff/`.
 - **Illumination correction**: The dark level is added back after the correction. This changes values only when `illumination_dark` is not 0.
 - **Cells with several nuclei**: `extra_nuclei` is `'drop_exclude'` by default. Measure gives a cell one nucleus row, for the nucleus it overlaps most, and writes the count in `n_nuclei`. Set `'drop'` for one row per nucleus.
@@ -38,15 +38,15 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 
 - `spacr store reorganize <project>` shows how an old project moves to the new layout. Add `--apply` to move it.
 - `spacr store repair-types <store>` converts the counts of an older store to integers.
-- `spacr convert sbs-to-zarr` stores the sequencing images of a finished OPS run.
+- `spacr convert sbs-to-zarr <project>` stores the sequencing images of a finished OPS run.
 - `gpu_fields_in_flight` in Make Masks runs several batches on the GPU at once. The default is `'auto'`; the masks do not change.
 - The documentation has a command-line reference page.
-- `compare_reported` writes a table of the plaque effect per figure.
+- The table of `compare_reported` now has the log2 effects, a 95 % interval and the number of wells.
 - `ops_seal_store` keeps the tables of a finished OPS run in one file. It is off by default. `spacr store unseal <project>` puts the tables back.
 
 ### Improved
 
-- Measure and `analyze_recruitment` are faster.
+- `analyze_recruitment` is faster, and Measure builds its object numbers faster.
 - Settings files are read by one reader, which keeps text settings as text.
 - Align & Stitch (legacy engine) takes strip shifts from the OPS phase correlation.
 - The menus and help texts of the nine languages follow the English text.
@@ -194,7 +194,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - OPS phenotype fields with a failed fine alignment may still be linked to barcodes.
 - Exported OPS label images may lack the rescued cells.
 - The calibrated OPS false discovery rate can be too low.
-- Many file dialogs do not list `spacr.duckdb`. Choose "All files" or type the path.
+- Many file dialogs do not list `spacr.duckdb`. Choose "All files" where it is offered, or type the path.
 - The test for complexes (`complex_cluster_bootstrap`) gives P values that are too small and intervals that are too narrow when complexes share genes. Use `per_query_cluster_test` on split clusters.
 - Decoy barcodes that are close to the guide scaffold can raise the reported OPS false-call rate.
 - btrack leaves objects without a track out of the masks. The run prints how many.

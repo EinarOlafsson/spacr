@@ -5,7 +5,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 ### Required actions
 
 - **Settings files saved by 1.6.0.1**: They are refused until the defaults are chosen. Set `ops_replay_old_settings` to True to keep the old ones, or `spacr_settings_version` to 1184 to take the new ones.
-- **Scripts that read project files**: New projects have no `results/`, `merged/` or `fov.ome.zarr` at the project root. Read `reports/` and `images/fov.ome.zarr`, or set `output_layout` to `v1`.
+- **Scripts that read project files**: New projects of Make Masks and OPS have no `merged/` or `fov.ome.zarr` at the project root, and most results are in `reports/`. Some figures still go to `results/`. Read the images from `images/fov.ome.zarr`, or set `output_layout` to `v1`.
 - **Joined cells**: Projects measured with versions 1.3.5 to 1.5.1.7 can contain joined cells. Measure them again with `spanning_merge` set to `best_parent` to keep the cells apart. Where less than 90 % of a nucleus lay in one cell, Measure joined the cells it touched. The joined cell keeps the lowest cell number and the others are missing. How many cells are affected depends on the treatment. Earlier versions were not checked. A run with `spanning_merge` `merge` now says so at the start and prints the number of joined cells. A settings file without a version stamp takes `best_parent`; it took `merge` before.
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it. The number was rounded to a multiple of 2 from well E12, of 4 from J24 and of 8 from T48. `parent_cell_key` has the same fault. Measurements, guides and genes are on the right rows, and `object_id` and `prcfo` are exact. The phase needs the files `ops_phenotype_cells`; it writes the keys again and measures nothing. Joins on a shared number now stop with an error that names this phase. Labels and predictions stored by `object_key` in these wells must be made again; annotations of crops are not affected.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off. Such a project can hold object rows twice, fields without crops, or tables and crops of an earlier run. Two rows with the same `prcfo` in the cell table of a project without movies are a sign. Rows written before 1.6.0.2 carry no record of their image files, so a resume cannot tell whether a mask changed since.
@@ -19,7 +19,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 
 ### Changed behaviour
 
-- **Project layout**: New projects have the folders `images/`, `measurements/`, `settings/`, `logs/`, `reports/` and `cache/`. Existing projects keep their layout. Set `output_layout` or the environment variable `SPACR_OUTPUT_LAYOUT` to `v1` for the old one.
+- **Project layout**: New projects of Make Masks and OPS have the folders `images/`, `measurements/`, `settings/`, `logs/`, `reports/` and `cache/`. Existing projects keep their layout. Set `output_layout` or the environment variable `SPACR_OUTPUT_LAYOUT` to `v1` for the old one.
 - **Image format**: In the new layout `mask_image_format` `'npy'` and `'tiff'` run as `'ome-zarr'`. `'tiff'` also exports TIFF copies to `reports/merged_tiff/`.
 - **Illumination correction**: The dark level is added back after the correction. This changes values only when `illumination_dark` is not 0.
 - **Cells with several nuclei**: `extra_nuclei` is `'drop_exclude'` by default. Measure gives a cell one nucleus row, for the nucleus it overlaps most, and writes the count in `n_nuclei`. Set `'drop'` for one row per nucleus.
@@ -66,7 +66,7 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 - **Illumination correction**: `(observed - dark) / flat + dark` for every channel, through `spacr.ops_flatfield.correct_field`. A spatial background of a vendor profile is still subtracted and not added back.
 - **Cells with several nuclei**: The nucleus with the largest overlap belongs to the cell; a tie goes to the lowest label. The further nuclei stay out of the cytoplasm.
 - **Fixed-size crops**: `spacr.crops.object_window` and `spacr.crops.cut_object_crop` cut every Measure and OPS crop. Bounding-box crops and region arrays do not change.
-- **Image import**: `spacr.stitch_core.solve_positions` places the tiles and `feather_weights` blends the overlaps. Pixels covered by one tile keep their values. Align & Stitch does not change.
+- **Image import**: `spacr.stitch_core.solve_positions` places the tiles and `feather_weights` blends the overlaps. Pixels covered by one tile keep their values.
 - **Damaged fields**: Partly downloaded files, files of unusual size, unreadable files, damaged headers and planes that end in zeros are left out with the whole field. `manifest.json` lists them under `left_out_fields`.
 - **Object numbering**: `spacr.ops_large_sites.relabel_raster` numbers objects by their first pixel.
 - **Organelle masks**: `spacr.ops_large_sites.normalize_site` stretches intensities from the 1st to the 99th percentile.
@@ -88,15 +88,15 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 
 - `spacr store reorganize <project>` shows how an old project moves to the new layout. Add `--apply` to move it.
 - `spacr store repair-types <store>` converts the counts of an older store to integers.
-- `spacr convert sbs-to-zarr` stores the sequencing images of a finished OPS run.
+- `spacr convert sbs-to-zarr <project>` stores the sequencing images of a finished OPS run.
 - `gpu_fields_in_flight` in Make Masks runs several batches on the GPU at once. The default is `'auto'`; the masks do not change.
 - The documentation has a command-line reference page.
-- `compare_reported` writes a table of the plaque effect per figure.
+- The table of `compare_reported` now has the log2 effects, a 95 % interval and the number of wells.
 - `ops_seal_store` keeps the tables of a finished OPS run in one file. It is off by default. `spacr store unseal <project>` puts the tables back. Sealing and unsealing need free disk space of about the size of `spacr.duckdb`. A store that is sealed already is sealed again at the end of every run.
 
 ### Improved
 
-- Measure and `analyze_recruitment` are faster.
+- `analyze_recruitment` is faster, and Measure builds its object numbers faster.
 - Settings files are read by one reader, which keeps text settings as text.
 - Align & Stitch (legacy engine) takes strip shifts from the OPS phase correlation.
 - The menus and help texts of the nine languages follow the English text.
@@ -246,7 +246,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - OPS phenotype fields with a failed fine alignment may still be linked to barcodes.
 - Exported OPS label images may lack the rescued cells.
 - The calibrated OPS false discovery rate can be too low.
-- Many file dialogs do not list `spacr.duckdb`. Choose "All files" or type the path.
+- Many file dialogs do not list `spacr.duckdb`. Choose "All files" where it is offered, or type the path.
 - The test for complexes (`complex_cluster_bootstrap`) gives P values that are too small and intervals that are too narrow when complexes share genes. Use `per_query_cluster_test` on split clusters. Call it with `scheme` `wild` and clusters of `query_clusters` with `rule` `split`. The default test of the complex endpoint (`cx`) is not changed.
 - Decoy barcodes that are close to the guide scaffold can raise the reported OPS false-call rate. Seen in the PERISCOPE and Funk data. The calls themselves are not affected when the thresholds are set by hand.
 - btrack leaves objects without a track out of the masks. The run prints how many.
