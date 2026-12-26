@@ -343,3 +343,55 @@ def test_a_resumed_measure_run_follows_the_longer_series(tmp_path, segmented):  
     cells = measure()
     assert sorted(cells["timeID"].astype(str).str.lstrip("t").astype(int)) == [1, 2, 3]
     assert cells.groupby("timeID").size().tolist() == [1, 1, 1]
+
+
+def _movie_folders(plate, times):
+    """The frames of field 1 as ``1/`` and ``2/``, one folder per channel."""
+    for t in times:
+        for channel in (1, 2):
+            image = np.full((96, 96), 1000 * channel + 10 * t, np.uint16)
+            image[10:30, 10:30] += 3000
+            (plate / str(channel)).mkdir(parents=True, exist_ok=True)
+            tifffile.imwrite(plate / str(channel) / f"plate1_A01_1_{t}.tif", image)
+
+
+def test_time_lapse_channel_folders_merge_alike_in_both_layouts(tmp_path, segmented):  # noqa: F811
+    """A v2 project holds no ``.npy``, so the frames of ``stack/`` become one stored series."""
+    fields = {}
+    for layout in ("v1", "v2"):
+        plate = tmp_path / layout / "plate1"
+        _movie_folders(plate, (1, 2, 10))
+        _movie(plate, output_layout=layout)
+        fields[layout] = merged_field_arrays(plate)
+        assert len(_raws(plate)) == 3
+    assert sorted(fields["v1"]) == [f"plate1_A01_1_{t}.npy" for t in (1, 10, 2)]
+    assert sorted(fields["v2"]) == sorted(fields["v1"])
+    for name, field in fields["v1"].items():
+        np.testing.assert_array_equal(fields["v2"][name], field)
+    assert not list((tmp_path / "v2").rglob("merged/*.npy"))
+
+
+def test_a_resumed_series_of_channel_folders_keeps_its_earlier_frames(
+        tmp_path, segmented):  # noqa: F811
+    plate = tmp_path / "plate1"
+    _movie_folders(plate, (1, 2))
+    _movie(plate)
+    _movie_folders(plate, (3,))
+    _movie(plate, resume=True)
+    _check_movie(plate, [1, 2, 3])
+
+
+@pytest.mark.parametrize("layout", ["v1", "v2"])
+def test_free_file_names_in_channel_folders_need_the_v1_layout(
+        tmp_path, segmented, layout):  # noqa: F811
+    plate = tmp_path / "plate1"
+    _movie_folders(plate, (1, 2))
+    for path in plate.rglob("*.tif"):
+        path.rename(path.with_name(f"img{path.stem[-1]}.tif"))
+    if layout == "v2":
+        with pytest.raises(ValueError, match="output_layout v1"):
+            _run(plate)
+    else:
+        _run(plate, output_layout=layout)
+        assert sorted(merged_field_arrays(plate)) == ["img1.npy", "img2.npy"]
+    assert all((plate / c / f"img{t}.tif").is_file() for c in "12" for t in (1, 2))
