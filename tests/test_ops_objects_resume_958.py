@@ -181,14 +181,14 @@ def test_a_changed_segmentation_setting_reuses_no_window(
     the new diameter.
     """
     fresh = tmp_path / "fresh"
-    _result, model = _run(stitched, fresh, monkeypatch, cellpose_diameter=17, **_SCRATCH)
+    _result, model = _run(stitched, fresh, monkeypatch, ops_sbs_cellpose_diameter=17, **_SCRATCH)
     segmented = model.calls
     resumed = tmp_path / "resumed"
     with pytest.raises(_Stop):
         _run(stitched, resumed, monkeypatch, model=_CountingModel(2),
-             cellpose_diameter=12, **_SCRATCH)
+             ops_sbs_cellpose_diameter=12, **_SCRATCH)
     assert len(_window_files(resumed)) == 2
-    result, model = _run(stitched, resumed, monkeypatch, cellpose_diameter=17, **_SCRATCH)
+    result, model = _run(stitched, resumed, monkeypatch, ops_sbs_cellpose_diameter=17, **_SCRATCH)
     assert model.calls == segmented
     assert "windows_resumed" not in result["wells"]["A1"]["objects"]
     assert _tables(resumed) == _tables(fresh)

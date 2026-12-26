@@ -3503,6 +3503,8 @@ def _run_provenance(settings: Mapping[str, Any],
 _MASK_COMMON_KEYS = ("ops_cellpose_model",)
 
 #: Per role, the settings besides the common ones that change its mask.
+#: ``cellpose_diameter`` is retired (item 1273) and always empty; it stays in
+#: the key so that the masks of earlier runs are found again.
 _MASK_ROLE_KEYS = {
     "sbs_nuclei": ("ops_sbs_nucleus_model", "cellpose_diameter",
                    "ops_sbs_cellpose_diameter", "ops_compose_blend"),
@@ -3951,17 +3953,12 @@ def _sbs_diameter(settings):
 
     The stitched-well windows and the live spot preview both segment the
     cycle DAPI at full resolution, so the diameter is used as given, in
-    pixels of that image. A ``cellpose_diameter`` the file sets wins;
-    otherwise ``ops_sbs_cellpose_diameter`` (item 1036, default 11.0;
-    settings files stamped before schema 973 get None and segment at
-    native scale, as before).
+    pixels of that image: ``ops_sbs_cellpose_diameter`` (item 1036); None
+    segments at native scale.
 
     :param settings: the run settings.
     :returns: ``{"diameter": pixels}`` or ``{}``.
     """
-    shared = _ops_diameter(settings.get("cellpose_diameter"), "cellpose")
-    if shared:
-        return shared
     return _ops_diameter(settings.get("ops_sbs_cellpose_diameter"),
                          "ops_sbs_cellpose_diameter")
 

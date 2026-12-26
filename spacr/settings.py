@@ -2559,6 +2559,8 @@ SEMANTIC_FOLD_MEANINGS.update({
         "true adds voyager3 to a run that names a clustering phase"),
     "ops_power_sim": (
         "true means 'power_sim' when no phase is named"),
+    "cellpose_diameter": (
+        "a diameter above 0 is used in its place"),
 })
 
 #: Retired names whose migration is SEMANTIC and must not be a plain move.

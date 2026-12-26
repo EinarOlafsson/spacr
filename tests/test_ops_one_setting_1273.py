@@ -167,3 +167,18 @@ def test_the_pixel_radius_no_longer_cuts_the_pixel_footprint(tmp_path, caplog):
     assert "ops_pixel_footprint: 14 had no full effect" in caplog.text
     with pytest.raises(ValueError, match="at most 15"):
         voting(_new(tmp_path, ops_pixel_footprint=16))
+
+
+def test_one_diameter_for_the_sequencing_nuclei(tmp_path):
+    """cellpose_diameter won over ops_sbs_cellpose_diameter, so an old file keeps its value there."""
+    from spacr.ops_engine import _sbs_diameter
+    from spacr.ops_settings import ops_defaults
+
+    both = {"cellpose_diameter": 14, "ops_sbs_cellpose_diameter": 9}
+    assert _sbs_diameter(_old(tmp_path, **both)) == {"diameter": 14.0}
+    assert _sbs_diameter(_old(tmp_path, cellpose_diameter=0, ops_sbs_cellpose_diameter=9)) == {"diameter": 9.0}
+    assert _sbs_diameter(_new(tmp_path, cellpose_diameter=14)) == {"diameter": 14.0}
+    assert ops_defaults({"cellpose_diameter": 9, "ops_sbs_cellpose_diameter": 9})["ops_sbs_cellpose_diameter"] == 9
+    assert _sbs_diameter(_new(tmp_path, ops_sbs_cellpose_diameter=9)) == {"diameter": 9.0}
+    with pytest.raises(ValueError, match="They are one setting"):
+        ops_defaults(dict(both))

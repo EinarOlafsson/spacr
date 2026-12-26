@@ -65,11 +65,9 @@ def test_the_resolution_rule():
     assert ops_engine._sbs_diameter({"ops_sbs_cellpose_diameter": None}) == {}
     assert ops_engine._sbs_diameter({"ops_sbs_cellpose_diameter": 0}) == {}
     assert ops_engine._sbs_diameter({"ops_sbs_cellpose_diameter": "13"}) == {"diameter": 13.0}
-    assert ops_engine._sbs_diameter({"cellpose_diameter": 15,
-                                     "ops_sbs_cellpose_diameter": 11.0}) == {"diameter": 15.0}
+    assert ops_engine._sbs_diameter(ops_defaults({"cellpose_diameter": 15})) == {"diameter": 15.0}
     # None is exactly what the base computed for the no-diameter recipe.
-    assert (ops_engine._sbs_diameter({"cellpose_diameter": None,
-                                      "ops_sbs_cellpose_diameter": None})
+    assert (ops_engine._sbs_diameter({"ops_sbs_cellpose_diameter": None})
             == ops_engine._ops_diameter(None, "cellpose") == {})
 
 

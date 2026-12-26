@@ -53,7 +53,7 @@ def test_sbs_cells_written_later_adds_its_own_entry(tmp_path, weights):
 def test_changed_role_replaces_entry_and_records_change(tmp_path, weights):
     db, dest = _paths(tmp_path)
     _write_roles(db, None, SETTINGS, ("objects",))
-    _write_roles(db, None, {**SETTINGS, "cellpose_diameter": 77}, ("objects",))
+    _write_roles(db, None, {**SETTINGS, "ops_sbs_cellpose_diameter": 77}, ("objects",))
     attrs = _store_spacr_attrs(_sbs_store(db))
     assert attrs["cellpose_models"]["sbs_nuclei"]["settings_digest"] != \
         ops_engine._mask_settings_digest(SETTINGS, "sbs_nuclei")

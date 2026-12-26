@@ -34,7 +34,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "n_workers": 26,
     "ops_sbs_nucleus_model": "cpsam",
     "ops_cellpose_model": "cpsam_v2",
-    "cellpose_diameter": None,
     "ops_sbs_cellpose_diameter": None,
     "ops_sbs_tile_batch": 0,
     "ops_library": None,
@@ -810,7 +809,6 @@ OPS_TYPES: Dict[str, object] = {
     "plate": str,
     "ops_sbs_nucleus_model": str,
     "ops_cellpose_model": str,
-    "cellpose_diameter": (float, int, type(None)),
     "ops_sbs_cellpose_diameter": (float, int, type(None)),
     "ops_sbs_tile_batch": (int, type(None)),
     "n_workers": int,
@@ -1603,7 +1601,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_placement_seed_tolerance", "ops_ph_placement_seed",
     ],
     "Nuclei segmentation": [
-        "ops_sbs_nucleus_model", "ops_cellpose_model", "cellpose_diameter",
+        "ops_sbs_nucleus_model", "ops_cellpose_model",
         "ops_sbs_cellpose_diameter", "ops_sbs_tile_batch",
         "ops_window_overlap", "ops_objects_resume", "ops_objects_keep_windows",
         "ops_objects_windows_dir", "ops_reuse_unprovenanced_objects",
@@ -2100,19 +2098,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "interval over genes, goes to "
         "embeddings/embedding_<embedder>_evaluation.json in the store. Costs "
         "three profile runs. Default False. Alpha.",
-    "cellpose_diameter":
-        "(float or None) - Expected nucleus diameter in pixels for the "
-        "segmentation of each stitched well. When set, each window is "
-        "rescaled so that this diameter becomes the 30 pixels the model "
-        "expects; empty segments the windows at their own scale. "
-        "Default None.",
     "ops_sbs_cellpose_diameter":
         "(float or None) - An expected nucleus diameter for the sequencing "
         "nuclei, in pixels of the full-resolution cycle DAPI, used for the "
         "stitched wells and the live spot preview. Off by default: on a "
         "whole well it adds only 0.2 % objects, mostly bright specks, and "
-        "9, 11 and 13 pixels give the same result. A set cellpose_diameter "
-        "wins. None segments at native scale and resizes nothing. Files "
+        "9, 11 and 13 pixels give the same result. "
+        "None segments at native scale and resizes nothing. Files "
         "saved at schema 973 to 979 keep 11.0. Default None.",
     "ops_sbs_tile_batch":
         "(int) - How many 256-pixel tiles Cellpose passes through the "
@@ -6154,6 +6146,7 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "cellpose_diameter": ("ops_sbs_cellpose_diameter", None),
     "ops_consensus_enabled": ("ops_phases", True),
     "ops_cluster_search_enabled": ("ops_phases", False),
     "ops_maxproj_enabled": ("ops_phases", False),
@@ -6423,9 +6416,30 @@ def _merge_pixel_reach(fold):
         fold.set("ops_pixel_footprint", reach)
 
 
+def _merge_sbs_diameter(fold):
+    """``ops_sbs_cellpose_diameter`` is the sequencing nucleus diameter; a set ``cellpose_diameter`` won over it."""
+    values = fold.take("cellpose_diameter")
+    if values is None:
+        return
+    from .object import _eval_diameter
+
+    old = _eval_diameter(values[0], "cellpose_diameter")
+    if not old:
+        return
+    kept = fold.settings.get("ops_sbs_cellpose_diameter")
+    now = _eval_diameter(kept, "ops_sbs_cellpose_diameter")
+    if now and float(now) != float(old) and not fold.old_run:
+        raise ValueError(f"ops_sbs_cellpose_diameter is {kept} and cellpose_diameter is {values[0]}. "
+                         f"They are one setting, the nucleus diameter of the sequencing images; keep "
+                         f"ops_sbs_cellpose_diameter and remove cellpose_diameter.")
+    fold.set("ops_sbs_cellpose_diameter", float(old))
+    fold.say("cellpose_diameter", f"{values[0]} is applied as ops_sbs_cellpose_diameter, the one setting "
+             f"for it now" + (f"; it won over the {kept} there." if now and float(now) != float(old) else "."))
+
+
 #: The merges, in the order they are applied.
 _OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
-               _merge_power_sim, _merge_pixel_reach)
+               _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):

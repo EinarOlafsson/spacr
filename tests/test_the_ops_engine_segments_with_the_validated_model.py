@@ -240,7 +240,7 @@ def test_the_diameter_setting_reaches_cellpose_and_the_windows_are_counted_out(
     model = _ThresholdModel()
     settings, db = _lay_well(tmp_path, monkeypatch, canvas, tile=96, step=80, model=model)
 
-    report = ops_engine.run_ops({**settings, "cellpose_diameter": "12"},
+    report = ops_engine.run_ops({**settings, "ops_sbs_cellpose_diameter": "12"},
                                 phases=("objects",))["wells"]["A1"]
 
     objects = report["objects"]
