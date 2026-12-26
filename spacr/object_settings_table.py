@@ -660,6 +660,26 @@ def _calculates_diameters(settings) -> bool:
     return bool(value)
 
 
+def _blank_diameter_note(settings) -> str:
+    """What a run segments at when ``calculate_diameters`` is off and a diameter is blank.
+
+    The switch acts in the settings form. A run reads the diameters alone,
+    and a blank one is the magnification default.
+
+    :param settings: the run settings.
+    :returns: one line naming the blank diameters, or ``""``.
+    """
+    if _calculates_diameters(settings):
+        return ""
+    blank = [f"{obj}_diameter" for obj in ("cell", "nucleus", "pathogen")
+             if settings.get(f"{obj}_channel") is not None
+             and settings.get(f"{obj}_diameter") in (None, "", 0)]
+    if not blank:
+        return ""
+    return (f"calculate_diameters is False and these diameters are blank: "
+            f"{', '.join(blank)}. A blank diameter is the magnification default.")
+
+
 def _calculated_diameters(magnification, pixel_size_um=None) -> "Dict[str, object]":
     """Each object diameter key at its magnification default.
 

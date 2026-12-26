@@ -2517,7 +2517,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                                                  batch_filenames=batch_filenames,
                                                                  object_type=object_type,
                                                                  plot=settings['plot'],
-                                                                 save=settings['save'],
+                                                                 save=True,
                                                                  masks_3D=masks,
                                                                  mode=timelapse_mode,
                                                                  timelapse_remove_transient=timelapse_remove_transient,
@@ -2539,7 +2539,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                     images=batch,
                                     timelapse_remove_transient=timelapse_remove_transient,
                                     plot=settings['plot'],
-                                    save=settings['save'],
+                                    save=True,
                                     mode=timelapse_mode,
                                     model_name=settings.get('trackastra_model', 'general_2d'),
                                     linking_mode=settings.get('trackastra_linking', 'greedy'))
@@ -2554,7 +2554,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                     images=batch,
                                     timelapse_remove_transient=timelapse_remove_transient,
                                     plot=settings['plot'],
-                                    save=settings['save'],
+                                    save=True,
                                     mode=timelapse_mode,
                                     max_distance=settings.get('ultrack_max_distance', 25.0),
                                     division_weight=settings.get('ultrack_division_weight', -0.1),
@@ -2571,7 +2571,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                     images=batch,
                                     timelapse_remove_transient=timelapse_remove_transient,
                                     plot=settings['plot'],
-                                    save=settings['save'],
+                                    save=True,
                                     mode=timelapse_mode,
                                     model_path=settings.get('timeflows_model'))
 
@@ -2585,7 +2585,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                     images=batch,
                                     timelapse_remove_transient=timelapse_remove_transient,
                                     plot=settings['plot'],
-                                    save=settings['save'],
+                                    save=True,
                                     mode=timelapse_mode)
 
                             elif timelapse_mode == 'sam2':
@@ -2598,7 +2598,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                     images=batch,
                                     timelapse_remove_transient=timelapse_remove_transient,
                                     plot=settings['plot'],
-                                    save=settings['save'],
+                                    save=True,
                                     mode=timelapse_mode)
 
                             if timelapse_mode == 'trackpy' or timelapse_mode == 'iou':
@@ -2616,7 +2616,7 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                                                   timelapse_memory=timelapse_memory,
                                                                   timelapse_remove_transient=timelapse_remove_transient,
                                                                   plot=settings['plot'],
-                                                                  save=settings['save'],
+                                                                  save=True,
                                                                   mode=timelapse_mode,
                                                                   track_by_iou=track_by_iou)
                             if settings.get('timelapse_lineage'):
@@ -2663,18 +2663,17 @@ def generate_cellpose_masks_sam(src, settings, object_type, *, batch_paths=None,
                                 plot_cellpose4_output(batch_list, masks, flows, cmap='inferno', figuresize=figuresize, nr=len(batch_list))
 
                     clock = _add_stage(stages, 'post', clock)
-                    if settings['save']:
-                        field_shape = _field_shape_of(batch)
-                        mask_stack = [_as_uint16_mask(_mask_at_field_size(
-                            mask, field_shape, object_type))
-                            for mask in mask_stack]
-                        for mask_index, mask in enumerate(mask_stack):
-                            output_filename = os.path.join(output_folder, batch_filenames[mask_index])
-                            _write_mask(output_filename, mask)
-                        _record_field_tiles(_layout_project(src), batch_filenames,
-                                            {object_type: tiles})
-                        mask_stack = []
-                        batch_filenames = []
+                    field_shape = _field_shape_of(batch)
+                    mask_stack = [_as_uint16_mask(_mask_at_field_size(
+                        mask, field_shape, object_type))
+                        for mask in mask_stack]
+                    for mask_index, mask in enumerate(mask_stack):
+                        output_filename = os.path.join(output_folder, batch_filenames[mask_index])
+                        _write_mask(output_filename, mask)
+                    _record_field_tiles(_layout_project(src), batch_filenames,
+                                        {object_type: tiles})
+                    mask_stack = []
+                    batch_filenames = []
                     clock = _add_stage(stages, 'write', clock)
                     if progress_share is not None:
                         fields_done += len(batch_list)
@@ -2859,13 +2858,12 @@ def generate_cellpose_masks(src, settings, object_type):
     
     model_name = _pinned_object_model(settings, object_type, model_name, 'cellpose')
     model = _choose_model(model_name, device, object_type=object_type, restore_type=None, object_settings=object_settings)
-    if settings.get('save'):
-        try:
-            from .image_store import _record_make_masks_provenance
+    try:
+        from .image_store import _record_make_masks_provenance
 
-            _record_make_masks_provenance(src, object_type, model_name, settings, object_settings)
-        except Exception as error:
-            print(f"mask provenance not recorded in fov.ome.zarr: {error}")
+        _record_make_masks_provenance(src, object_type, model_name, settings, object_settings)
+    except Exception as error:
+        print(f"mask provenance not recorded in fov.ome.zarr: {error}")
 
     count_loc = os.path.join(_layout_project(src), 'measurements', 'measurements.db')
     os.makedirs(_layout_project(src)+'/measurements', exist_ok=True)
@@ -2980,7 +2978,7 @@ def generate_cellpose_masks(src, settings, object_type):
                                                          batch_filenames=batch_filenames,
                                                          object_type=object_type,
                                                          plot=settings['plot'],
-                                                         save=settings['save'],
+                                                         save=True,
                                                          masks_3D=masks,
                                                          mode=timelapse_mode,
                                                          timelapse_remove_transient=timelapse_remove_transient,
@@ -3007,7 +3005,7 @@ def generate_cellpose_masks(src, settings, object_type):
                                                           timelapse_memory=timelapse_memory,
                                                           timelapse_remove_transient=timelapse_remove_transient,
                                                           plot=settings['plot'],
-                                                          save=settings['save'],
+                                                          save=True,
                                                           mode=timelapse_mode,
                                                           track_by_iou=track_by_iou)
                     if settings.get('timelapse_lineage'):
@@ -3073,15 +3071,14 @@ def generate_cellpose_masks(src, settings, object_type):
                     print(f"plotting")
                     plot_cellpose4_output(batch_list, masks, flows, cmap='inferno', figuresize=figuresize, nr=batch_size)
 
-            if settings['save']:
-                field_shape = _field_shape_of(batch)
-                mask_stack = [_as_uint16_mask(_mask_at_field_size(
-                    mask, field_shape, object_type)) for mask in mask_stack]
-                for mask_index, mask in enumerate(mask_stack):
-                    output_filename = os.path.join(output_folder, batch_filenames[mask_index])
-                    _write_mask(output_filename, mask)
-                mask_stack = []
-                batch_filenames = []
+            field_shape = _field_shape_of(batch)
+            mask_stack = [_as_uint16_mask(_mask_at_field_size(
+                mask, field_shape, object_type)) for mask in mask_stack]
+            for mask_index, mask in enumerate(mask_stack):
+                output_filename = os.path.join(output_folder, batch_filenames[mask_index])
+                _write_mask(output_filename, mask)
+            mask_stack = []
+            batch_filenames = []
 
         gc.collect()
     if (timelapse and settings.get('timelapse_division_analysis')
@@ -3294,15 +3291,14 @@ def generate_organelle_masks_sam(src, settings, object_type):
                     print_object_number=True,
                 )
 
-            if settings['save']:
-                mask_stack = [_as_uint16_mask(mask) for mask in mask_stack]
-                for mask_idx, mask in enumerate(mask_stack):
-                    out_path = os.path.join(output_folder, batch_filenames[mask_idx])
-                    _write_mask(out_path, mask)
-                _record_field_tiles(_layout_project(src), batch_filenames,
-                                    {object_type: tiles})
-                mask_stack = []
-                batch_filenames = []
+            mask_stack = [_as_uint16_mask(mask) for mask in mask_stack]
+            for mask_idx, mask in enumerate(mask_stack):
+                out_path = os.path.join(output_folder, batch_filenames[mask_idx])
+                _write_mask(out_path, mask)
+            _record_field_tiles(_layout_project(src), batch_filenames,
+                                {object_type: tiles})
+            mask_stack = []
+            batch_filenames = []
 
             gc.collect()
 

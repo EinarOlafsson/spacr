@@ -1376,7 +1376,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
                                   "cell_from_nucleus_min_nucleus_size")),
         ("Quality Control", (
             "@Segmentation QC",
-            "save", "delete_intermediate", "keep_intermediate",
+            "delete_intermediate", "keep_intermediate",
             "keep_original_images", "save_original_images",
             "split_plates", "mask_image_format",
             "filter", "merge_pathogens",
@@ -1637,7 +1637,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "plot", "cmap", "figuresize", "examples_to_plot",
         )),
         ("Output & Storage", (
-            "save", "delete_intermediate", "keep_intermediate",
+            "delete_intermediate", "keep_intermediate",
             "keep_original_images", "save_original_images",
             "split_plates", "mask_image_format",
             "filter", "merge_pathogens",
@@ -2054,10 +2054,9 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
 #: that no longer exists is dropped silently, the same way a spec token is,
 #: so a stale entry costs a row of disclosure and never an exception.
 _APP_ESSENTIAL_EXTRAS: Dict[str, Tuple[str, ...]] = {
-    "mask": ("preprocess", "masks", "test_mode", "test_images", "plot",
-             "save"),
+    "mask": ("preprocess", "masks", "test_mode", "test_images", "plot"),
     "timelapse": ("timelapse", "t_stack", "frame_interval_s",
-                  "timelapse_objects", "test_mode", "save"),
+                  "timelapse_objects", "test_mode"),
     "measure": ("@Mask & Channel Mapping", "test_mode"),
     "motility": ("@Spatial & Temporal Calibration",),
     "ml_analyze": ("channel_of_interest", "model_type_ml"),

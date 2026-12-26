@@ -605,7 +605,7 @@ def preprocess_generate_masks(settings):
                 'src': '/data/plate01',
                 'cell_channel': 0, 'nucleus_channel': 1, 'pathogen_channel': 2,
                 'cell_diameter': 60, 'nucleus_diameter': 20, 'pathogen_diameter': 8,
-                'magnification': 20, 'save': True, 'plot': True,
+                'magnification': 20, 'plot': True,
             }
             preprocess_generate_masks(settings)
 
@@ -906,7 +906,10 @@ def preprocess_generate_masks(settings):
                         return
 
                     save_settings(settings, name='gen_mask_settings')
-
+                    from .object_settings_table import _blank_diameter_note
+                    diameter_note = _blank_diameter_note(settings)
+                    if diameter_note:
+                        print(diameter_note)
 
                     if settings['timelapse']:
                         settings['randomize'] = False
@@ -914,9 +917,6 @@ def preprocess_generate_masks(settings):
                     if settings['preprocess']:
                         if not settings['masks']:
                             print(f'WARNING: channels for mask generation are defined when preprocess = True')
-
-                    if isinstance(settings['save'], bool):
-                        settings['save'] = [settings['save']]*3
 
                     if settings['verbose']:
                         from .utils import pretty_print_settings

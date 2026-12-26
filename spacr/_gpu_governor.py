@@ -242,7 +242,8 @@ def _vram_budget(index: Optional[int], settings: Optional[Mapping[str, Any]] = N
 
     The declared budget (``gpu_vram_budget_gb``, then ``SPACR_GPU_VRAM_GB``)
     when one is set; otherwise the free memory of the card less what other
-    spaCR processes have announced in the ledger. The margin and the CUDA
+    spaCR processes have announced in the ledger. Neither exceeds
+    ``gpu_memory_fraction`` of the card, the ceiling of the allocator. The margin and the CUDA
     context are NOT subtracted here; the caller does that once.
 
     :param index: the CUDA device index, or None for no CUDA device.
@@ -255,13 +256,16 @@ def _vram_budget(index: Optional[int], settings: Optional[Mapping[str, Any]] = N
     config = _config(settings)
     info = _memory(index)
     total = None if info is None else int(info[1])
+    fraction = config['gpu_memory_fraction']
+    ceiling = float('inf') if fraction is None or total is None else fraction * total
     if config['gpu_vram_budget_gb'] is not None:
-        return {'bytes': int(config['gpu_vram_budget_gb'] * _GIB), 'source': 'declared',
-                'total': total}
+        return {'bytes': int(min(config['gpu_vram_budget_gb'] * _GIB, ceiling)),
+                'source': 'declared', 'total': total}
     if info is None:
         return {'bytes': None, 'source': 'cpu', 'total': None}
     others = _ledger_others(index)
-    return {'bytes': max(0, int(info[0]) - _pending_elsewhere(others)), 'source': 'free',
+    free = max(0, int(info[0]) - _pending_elsewhere(others))
+    return {'bytes': int(min(free, ceiling)), 'source': 'free',
             'total': total}
 
 

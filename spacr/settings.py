@@ -1240,6 +1240,7 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_mask_settings(settings)
     settings.setdefault('pipeline_style', 'v1')
     _set_psf_defaults(settings)
     settings.setdefault('psf_objective', 'auto')
@@ -1256,7 +1257,6 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     settings.setdefault('delete_intermediate', False)
     settings.setdefault('preprocess', True)
     settings.setdefault('masks', True)
-    settings.setdefault('save', True)
     settings.setdefault('consolidate', False)
     settings.setdefault('batch_size', 'auto_vram')
     settings.setdefault('test_mode', False)
@@ -1352,7 +1352,7 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     settings.setdefault('fps', 2)
     settings.setdefault('timelapse_displacement', None)
     settings.setdefault('timelapse_memory', 3)
-    settings.setdefault('timelapse_frame_limits', [5,])
+    settings.setdefault('timelapse_frame_limits', None)
     settings.setdefault('timelapse_remove_transient', False)
     settings.setdefault('timelapse_mode', 'trackastra')
     settings.setdefault('trackastra_model', 'general_2d')
@@ -4457,6 +4457,28 @@ def _fold_object_bounds(settings, quiet=False):
     return settings
 
 
+def _fold_mask_settings(settings):
+    """Remove the settings a Make Masks run does not read, and say so.
+
+    Only Make Masks and Timelapse call this: another module may read a
+    setting of the same name (item 1273).
+
+    :param settings: the settings mapping, edited in place.
+    :returns: the same mapping, for chaining.
+    """
+    if 'save' in settings:
+        value = settings.pop('save')
+        if value is not True:
+            LOG.info("save=%r is not used: Make Masks writes the masks of every "
+                     "object, because the later steps read them.", value)
+    limits = settings.get('timelapse_frame_limits')
+    if isinstance(limits, list) and len(limits) == 1:
+        settings['timelapse_frame_limits'] = None
+        LOG.info("timelapse_frame_limits=%r has one frame index and is read as "
+                 "no limit. A limit is two indices, [start, end].", limits)
+    return settings
+
+
 def _fold_gradient_accumulation(settings):
     """Let ``gradient_accumulation_steps`` alone say whether to accumulate.
 
@@ -7236,7 +7258,7 @@ tooltips = {
     "pathogen_limit": "(int, bool, or None) - Maximum pathogens per cell. True or 1 = single pathogen only; None or False = no limit; int = custom limit. Default varies by module (1, 3, 10 or 1000 depending on the factory that fills it), so check the module's own settings rather than assuming one value.",
     "masks": "(bool) - Run Cellpose segmentation for every configured object channel (cell, nucleus, pathogen, organelle) and write each object's labels into fov.ome.zarr (labels/<object> of each field; masks/<object>_mask_stack/*.npy for 'npy', 'tiff' and timelapse runs). False performs preprocessing only, producing normalized arrays without label masks; downstream measurement therefore requires a subsequent segmentation step. Default True.",
     "delete_intermediate": "(bool) - Legacy force-cleanup switch. True overrides keep_intermediate and keep_original_images, removing stack/, masks/, the numeric per-channel folders, and the orig/ raw backup after merged/ is built. Cleanup is already the default; enable this setting only when cleanup must override those retention settings. Deletion is skipped unless every field of view reached merged/. Default False.",
-    "save": '(bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module.',
+    "save": '(bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module.',
     "reduction_method": "(str) - Dimensionality reduction run before clustering and plotting: 'umap' preserves more global structure and can be fitted on controls then applied to all data, 'tsne' emphasises local neighbourhoods and cannot reuse a fitted model. With 'tsne', min_dist is ignored and n_neighbors is used as perplexity. Anything else raises ValueError. Default 'umap'.",
     "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test).",
     "merge_pathogens": "(bool) - Legacy option that merged two touching pathogen labels into one when their shared boundary exceeded 66% of the smaller object's perimeter, so a single PV split by Cellpose counted once. The current Cellpose-SAM path ignores it - use pathogen_perimeter_fraction instead. Default True.",
@@ -7796,7 +7818,7 @@ tooltips = {
     "ultrack_contour_sigma": "(float) - Standard deviation of the Gaussian blur applied while turning the segmentation labels into the contour map Ultrack builds its candidate objects from. Zero keeps the boundaries exactly as Cellpose drew them; one to four softens them so the joint solver is free to redraw boundaries between objects that were merged or split. Only consulted when timelapse_mode='ultrack'. Default 0.0.",
     "timeflows_model": "(str) - Path to a trained Timeflows checkpoint, spaCR's experimental temporal Cellpose that predicts where each object's centre moves in the next frame and links masks from those predictions. Only consulted when timelapse_mode='timeflows', which is never the default: on held-out movies measured so far it does not beat overlap linking ('iou'). No checkpoint is downloaded; leave empty unless one was trained. Default None.",
     "ultrack_n_workers": "(int) - How many worker processes Ultrack runs during its candidate-segmentation and linking passes; they all write into the same temporary sqlite store, so extra workers cut wall-clock on long movies but add database contention and memory. Leave it at one for short batches or a busy machine. Only consulted when timelapse_mode='ultrack'. Default 1.",
-    "timelapse_frame_limits": "(list) - Slice of frame indices [start, end] kept from each batch before tracking, e.g. [0,10] to work on the first ten frames while tuning settings. The list is ignored unless it has at least two elements, which is why the shipped default [5,] has no effect. Default [5,].",
+    "timelapse_frame_limits": '(list or None) - Slice of frame indices [start, end] kept from each batch before tracking, e.g. [0,10] for the first ten frames. Blank keeps every frame. A list of one index is read as blank. Default None.',
     "timelapse_objects": "(list) - Which segmented objects are tracked across frames and relabelled with track IDs: any subset of ['cell', 'nucleus', 'pathogen']; any other value aborts the run with a message. Each extra entry costs a full additional tracking pass. Tracking nuclei is often more stable than cells when cells touch. Default ['cell'].",
     "timelapse_lineage": "(bool) - Build lineage trees after tracking, preserving native division links and recording the actual frame filenames and final object labels. Measure can rebuild trees using a numeric measured feature, with outputs in tracks/lineage_measured; original tracks, measurements and pre-Measure lineage outputs remain unchanged. Measured colours require the saved frame/source mapping; rerun tracking with lineage enabled if it is missing. Frame quantities are retained, with hours added only when time_s or frame_interval_s supplies calibration. Default False.",
     "timelapse_lineage_color_by": "(str) - Colour each lineage segment by generation_time (frames), generation_time_hours, generation, start_frame or n_frames, or a numeric feature averaged over its observed frames. Tracking reads tracks-table columns; Measure reads the selected tracked object's measurement table using saved frame and label identities. Means use available measured frames; segments with no measured values remain uncoloured. Ambiguous identities or invalid features stop that field's measured-colour export. Default generation_time.",

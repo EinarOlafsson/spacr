@@ -3772,6 +3772,12 @@ calculate_diameters
 
 (bool) - When True, the cell, nucleus and pathogen diameters are calculated from magnification: a blank diameter is its magnification default (2\*magnification+80 px for cells, 0.75\*magnification+45 px for nuclei, magnification px for pathogens), greyed in Per-object settings, and follows every magnification change. An entered diameter, or auto, is pinned (bold) and kept; to return it to the magnification default, clear its cell. Turning this setting off and on again recalculates all three. When False, magnification changes no longer touch any diameter. Default True.
 
+| :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
+|     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_blank_diameter_note``
+|             ``_calculates_diameters`` **-- reads it**
+|         ``deepcopy(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
 | ``_blank_diameters_held_still``
 |     ``_calculates_diameters`` **-- reads it**
 | ``_diameter_is_pinned``
@@ -3991,6 +3997,7 @@ cell_channel
 |                 ``dense_mask_channel_positions`` **-- reads it**
 |             ``_segment_cellpose_sam`` **-- reads it**
 |         ``_drop_unreal_objects`` **-- reads it**
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -4059,7 +4066,7 @@ cell_channel
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 
-Read by ``_cells_from_nuclei``, ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_pairing_cell_image``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
+Read by ``_cells_from_nuclei``, ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_pairing_cell_image``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_blank_diameter_note``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
 
 .. _setting-flow-cell_channels:
 
@@ -4536,6 +4543,7 @@ cell_diameter
 |             ``_get_object_settings``
 |                 ``_own_diameter`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -4568,7 +4576,7 @@ cell_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``preprocess_generate_masks``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``preprocess_generate_masks``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_blank_diameter_note``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-cell_dim:
 
@@ -4794,6 +4802,7 @@ cell_mask_dim
 |             ``_wound_plane`` **-- reads it**
 |                 ``_wound_settings_check`` **-- reads it**
 |             ``_wound_settings_check`` **-- reads it**
+|     ``_unused_measure_settings`` **-- reads it**
 |     ``_wound_settings_check`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |         :py:func:`~spacr.settings.explain_organelle_measurements`
@@ -4837,7 +4846,7 @@ cell_mask_dim
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_intensity_measurements``, ``_joins_cells``, ``_measure_crop_core``, ``_measure_field_confluency``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_resolve_confluency_source``, ``_vacuole_planes``, ``_wound_plane``, ``_wound_settings_check``, ``measure_crop``, ``plot_merged``, ``_confluency_preview_settings``, ``_wound_preview_settings``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_intensity_measurements``, ``_joins_cells``, ``_measure_crop_core``, ``_measure_field_confluency``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_resolve_confluency_source``, ``_unused_measure_settings``, ``_vacuole_planes``, ``_wound_plane``, ``_wound_settings_check``, ``measure_crop``, ``plot_merged``, ``_confluency_preview_settings``, ``_wound_preview_settings``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-cell_max_area:
 
@@ -10815,6 +10824,8 @@ crop_intensity
 |         ``_resolve_crop_intensity`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop`
+|     ``_unused_measure_settings``
+|         ``_resolve_crop_intensity`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
@@ -12116,6 +12127,7 @@ cytoplasm_channel
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
 |         ``_drop_unreal_objects`` **-- reads it**
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -12170,7 +12182,7 @@ cytoplasm_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_blank_diameter_note``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-cytoplasm_csv:
 
@@ -12232,6 +12244,7 @@ cytoplasm_diameter
 |             ``_get_object_settings``
 |                 ``_own_diameter`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -12264,7 +12277,7 @@ cytoplasm_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_blank_diameter_note``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-cytoplasm_flow_threshold:
 
@@ -20260,7 +20273,7 @@ gpu_memory_fraction
 |         ``isinstance(...)  [UNRESOLVED]``
 | ``_room``
 |     ``_effective_fraction`` **-- reads it**
-| ``_vram_budget``
+| ``_vram_budget`` **-- reads it**
 |     ``_config`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 | ``run``
@@ -20423,7 +20436,7 @@ gpu_memory_fraction
 |         ``_config`` **-- reads it**
 |             ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_config``, ``_effective_fraction``, ``_process_cap_bytes``, ``_worker_slots``, ``get_measure_crop_settings``.
+Read by ``_config``, ``_effective_fraction``, ``_process_cap_bytes``, ``_vram_budget``, ``_worker_slots``, ``get_measure_crop_settings``.
 
 .. _setting-flow-gpu_memory_margin_gb:
 
@@ -22373,6 +22386,7 @@ How the smooth field is fitted to the across-field median: 'polynomial' fits a l
 |         :py:func:`~spacr.io.preprocess_img_data`
 |             :py:func:`~spacr.illumination.prepare_segmentation_illumination` **-- reads it**
 |                 :py:func:`~spacr.illumination.prepare_illumination_model` **-- reads it**
+|                     ``_unused_illumination_settings`` **-- reads it**
 |                     ``isinstance(...)  [UNRESOLVED]``
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``deepcopy(...)  [UNRESOLVED]``
@@ -22381,6 +22395,7 @@ How the smooth field is fitted to the across-field median: 'polynomial' fits a l
 | :py:func:`~spacr.measure.measure_crop`
 |     :py:func:`~spacr.illumination.prepare_illumination_correction`
 |         ``prepare_illumination_model`` **-- reads it**
+|             ``_unused_illumination_settings`` **-- reads it**
 |             ``isinstance(...)  [UNRESOLVED]``
 |             ``dict(...)  [UNRESOLVED]``
 |     ``dict(...)  [UNRESOLVED]``
@@ -22390,7 +22405,7 @@ How the smooth field is fitted to the across-field median: 'polynomial' fits a l
 |     ``len(...)  [UNRESOLVED]``
 | :py:func:`~spacr.settings.get_setting_dependencies` **-- reads it**
 
-Read by ``illumination_settings``, ``prepare_illumination_model``, ``prepare_segmentation_illumination``, ``_illumination``, ``get_setting_dependencies``.
+Read by ``_unused_illumination_settings``, ``illumination_settings``, ``prepare_illumination_model``, ``prepare_segmentation_illumination``, ``_illumination``, ``get_setting_dependencies``.
 
 .. _setting-flow-illumination_fit:
 
@@ -31603,6 +31618,8 @@ normalize
 |         ``_resolve_crop_intensity`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
+|     ``_unused_measure_settings`` **-- reads it**
+|         ``_resolve_crop_intensity`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``run_preflight``
 |         ``validate_settings``
@@ -31643,7 +31660,7 @@ normalize
 | :py:func:`~spacr.submodules.train_cellpose` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 
-Read by ``_stardist_volume_batch``, ``preprocess_generate_masks``, ``_resolve_crop_intensity``, ``crop_spec_from_settings``, ``_cross_validate_model``, ``_fit_one``, ``_legacy_contract``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``_crop_shape_overrides``, ``preprocess_img_data``, ``_measure_crop_core``, ``measure_crop``, ``segment_with_cellpose``, ``plot_merged``, ``_crop_choice_warnings``, ``_segment_multi``, ``apply_settings``, ``apply_settings``, ``__init__``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``__init__``, ``train_cellpose``, ``_check_app_specific``.
+Read by ``_stardist_volume_batch``, ``preprocess_generate_masks``, ``_resolve_crop_intensity``, ``crop_spec_from_settings``, ``_cross_validate_model``, ``_fit_one``, ``_legacy_contract``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``_crop_shape_overrides``, ``preprocess_img_data``, ``_measure_crop_core``, ``_unused_measure_settings``, ``measure_crop``, ``segment_with_cellpose``, ``plot_merged``, ``_crop_choice_warnings``, ``_segment_multi``, ``apply_settings``, ``apply_settings``, ``__init__``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``__init__``, ``train_cellpose``, ``_check_app_specific``.
 
 .. _setting-flow-normalize_by:
 
@@ -31683,6 +31700,7 @@ normalize_by
 |     ``_measure_crop_core`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
+|     ``_unused_measure_settings`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``run_preflight``
 |         ``validate_settings``
@@ -31700,7 +31718,7 @@ normalize_by
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``crop_spec_from_settings``, ``_crop_shape_overrides``, ``_measure_crop_core``, ``measure_crop``, ``get_measure_crop_settings``, ``_check_app_specific``.
+Read by ``crop_spec_from_settings``, ``_crop_shape_overrides``, ``_measure_crop_core``, ``_unused_measure_settings``, ``measure_crop``, ``get_measure_crop_settings``, ``_check_app_specific``.
 
 .. _setting-flow-normalize_channels:
 
@@ -32006,6 +32024,7 @@ nucleus_channel
 |                 ``dense_mask_channel_positions`` **-- reads it**
 |             ``_segment_cellpose_sam`` **-- reads it**
 |         ``_drop_unreal_objects`` **-- reads it**
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -32094,7 +32113,7 @@ nucleus_channel
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 
-Read by ``_cells_from_nuclei``, ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_classify_viability``, ``_pairing_stain``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_options``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
+Read by ``_cells_from_nuclei``, ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_classify_viability``, ``_pairing_stain``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_blank_diameter_note``, ``_options``, ``plot_region``, ``apply_settings``, ``_cell_is_grown_from_the_nuclei``, ``apply_settings``, ``organelle_measurement_caveats``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_describe_objects``.
 
 .. _setting-flow-nucleus_csv:
 
@@ -32158,6 +32177,7 @@ nucleus_diameter
 |             ``_get_object_settings``
 |                 ``_own_diameter`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -32193,7 +32213,7 @@ nucleus_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``run_large_site_segmentation``, ``segment_cell_painting_site``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_blank_diameter_note``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``run_large_site_segmentation``, ``segment_cell_painting_site``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-nucleus_flow_threshold:
 
@@ -99581,6 +99601,7 @@ organelle_channel
 |             ``_organelle_channel_position`` **-- reads it**
 |             ``_segment_cellpose_sam`` **-- reads it**
 |         ``_drop_unreal_objects`` **-- reads it**
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -99636,7 +99657,7 @@ organelle_channel
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_organelle_channel_position``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_drop_unreal_objects``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_organelle_channel_position``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``_drop_unreal_objects``, ``_blank_diameter_note``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-organelle_clahe:
 
@@ -99775,6 +99796,7 @@ organelle_diameter
 |             ``_set_organelle_defaults``
 |                 ``apply_preset`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_blank_diameter_note`` **-- reads it**
 |         ``_set_organelle_defaults``
 |             ``apply_preset`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -99830,7 +99852,7 @@ organelle_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_morphology_of_organelle_type``, ``_build_object_settings``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``_segment_cellpose``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``apply_preset``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_morphology_of_organelle_type``, ``_build_object_settings``, ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``_segment_cellpose``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_blank_diameter_note``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``apply_preset``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-organelle_dog_sigma_high:
 
@@ -101972,6 +101994,7 @@ pathogen_channel
 |                 ``dense_mask_channel_positions`` **-- reads it**
 |             ``_segment_cellpose_sam`` **-- reads it**
 |         ``_drop_unreal_objects`` **-- reads it**
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -102044,7 +102067,7 @@ pathogen_channel
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 |     ``_make_intensity_motility_panel`` **-- reads it**
 
-Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``plot_region``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_make_intensity_motility_panel``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_check_app_specific``, ``_describe_objects``.
+Read by ``_choose_mask_fields``, ``_run_masks_batch_first``, ``preprocess_generate_masks``, ``channels_from_settings``, ``_get_lists_for_normalization``, ``_normalization_profile``, ``_mask_calibration_setup``, ``_segment_cellpose``, ``_segment_cellpose_sam``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_drop_unreal_objects``, ``_blank_diameter_note``, ``plot_region``, ``apply_settings``, ``apply_settings``, ``organelle_measurement_caveats``, ``_make_intensity_motility_panel``, ``automated_motility_assay``, ``dense_mask_channel_positions``, ``_check_app_specific``, ``_describe_objects``.
 
 .. _setting-flow-pathogen_csv:
 
@@ -102108,6 +102131,7 @@ pathogen_diameter
 |             ``_get_object_settings``
 |                 ``_own_diameter`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         ``_blank_diameter_note`` **-- reads it**
 |         :py:func:`~spacr.validate.run_preflight`
 |             :py:func:`~spacr.validate.describe_plan`
 |                 ``_describe_objects`` **-- reads it**
@@ -102140,7 +102164,7 @@ pathogen_diameter
 |         ``_describe_objects`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
+Read by ``_cellpose3_eval_settings``, ``_cellpose_dino_masks``, ``_mask_eval_options``, ``archive_steps``, ``generate_cellpose_masks_sam``, ``_blank_diameter_note``, ``_diameter_is_pinned``, ``_diameter_used_by``, ``_estimates_diameter_per_image``, ``_backend_mask_settings``, ``organelle_morphology_now``, ``_backend_preview_pass``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_own_diameter``, ``_describe_objects``.
 
 .. _setting-flow-pathogen_flow_threshold:
 
@@ -108561,17 +108585,16 @@ Read by ``run_search_for_app``, ``get_default_generate_activation_map_settings``
 save
 ----
 
-(bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module.
+(bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module.
 
 | ``_run_lineage_step`` **-- reads it**
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
-|     :py:func:`~spacr.core.preprocess_generate_masks` **-- reads it**
-|         :py:func:`~spacr.object.generate_cellpose_masks_sam` **-- reads it**
+|     :py:func:`~spacr.core.preprocess_generate_masks`
+|         :py:func:`~spacr.object.generate_cellpose_masks_sam`
 |             ``_run_division_step`` **-- reads it**
 |             ``_predict_after_run``
 |                 ``_run_prediction_step`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
-|         :py:func:`~spacr.object.generate_organelle_masks_sam` **-- reads it**
 |         ``_run_event_detection_step`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -108586,8 +108609,7 @@ save
 | :py:func:`~spacr.ml.create_extended_radar_plot` **-- reads it**
 | :py:func:`~spacr.ml.interpret_vision_model` **-- reads it**
 |     ``read_and_preprocess_data(...)  [UNRESOLVED]``
-| :py:func:`~spacr.object.archive_steps` **-- reads it**
-| :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
+| :py:func:`~spacr.object.generate_cellpose_masks`
 |     ``_run_division_step`` **-- reads it**
 |     ``_predict_after_run``
 |         ``_run_prediction_step`` **-- reads it**
@@ -108620,7 +108642,7 @@ save
 | :py:func:`~spacr.submodules.test_cellpose_model` **-- reads it**
 |     :py:func:`~spacr.settings.get_default_test_cellpose_model_settings` **-- reads it**
 
-Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``preprocess_generate_masks``, ``generate_activation_map``, ``_run_division_step``, ``_run_prediction_step``, ``analyze_host_pathogen``, ``analyze_titration``, ``create_extended_radar_plot``, ``interpret_vision_model``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_organelle_masks_sam``, ``graph_importance``, ``plot_data_from_csv``, ``plot_data_from_db``, ``resolve_default_settings``, ``barcode_qc``, ``barcode_qc_defaults``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_analyze_colony_plates``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``apply_cellpose_model``, ``interpret_vision_model``, ``test_cellpose_model``, ``_run_event_detection_step``.
+Read by ``_run_measured_lineage_step``, ``_run_lineage_step``, ``generate_activation_map``, ``_run_division_step``, ``_run_prediction_step``, ``analyze_host_pathogen``, ``analyze_titration``, ``create_extended_radar_plot``, ``interpret_vision_model``, ``graph_importance``, ``plot_data_from_csv``, ``plot_data_from_db``, ``resolve_default_settings``, ``barcode_qc``, ``barcode_qc_defaults``, ``get_analyze_plaque_settings``, ``get_default_apply_cellpose_model_settings``, ``get_default_generate_activation_map_settings``, ``get_default_test_cellpose_model_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_analyze_colony_plates``, ``_set_analyze_invasion_defaults``, ``_set_analyze_replication_defaults``, ``analyze_class_proportion``, ``analyze_endodyogeny``, ``analyze_invasion``, ``analyze_replication``, ``apply_cellpose_model``, ``interpret_vision_model``, ``test_cellpose_model``, ``_run_event_detection_step``.
 
 .. _setting-flow-save_arrays:
 
@@ -108763,6 +108785,7 @@ save_png
 |         ``_measurement_run_archive_plan`` **-- reads it**
 |     ``_measurement_run_archive_plan`` **-- reads it**
 |     ``_measurement_store_archive_plan`` **-- reads it**
+|     ``_unused_measure_settings`` **-- reads it**
 |     :py:func:`~spacr.resume.plan_measure_resume`
 |         ``_fields_without_crops`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
@@ -108858,7 +108881,7 @@ save_png
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``cut_project_crops``, ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``measure_crop``, ``ops_defaults``, ``_fields_without_crops``, ``get_measure_crop_settings``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
+Read by ``cut_project_crops``, ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``_unused_measure_settings``, ``measure_crop``, ``ops_defaults``, ``_fields_without_crops``, ``get_measure_crop_settings``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
 
 .. _setting-flow-save_stack:
 
@@ -114067,6 +114090,7 @@ timelapse
 |         ``_wound_closure_tables``
 |             ``_read_measure_field``
 |                 ``_measure_native_source`` **-- reads it**
+|     ``_unused_measure_settings`` **-- reads it**
 |     :py:func:`~spacr.resume.plan_measure_resume` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``run_preflight``
@@ -114113,7 +114137,7 @@ timelapse
 |     ``run(...)  [UNRESOLVED]``
 | :py:func:`~spacr.settings.get_setting_dependencies` **-- reads it**
 
-Read by ``_parallel_mask_plan``, ``_cells_from_nuclei``, ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_map_manifest``, ``_watch_measure_settings``, ``_watch_vendor_recipe``, ``preprocess_generate_masks``, ``preprocess_generate_masks_timelapse``, ``_record_image_table``, ``_build_calibration_plan``, ``_calibration_inputs``, ``_plate_id``, ``_concatenate_and_normalize_impl``, ``_mask_batches_stay_in_memory``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_resume_normalized_archives``, ``_well_name_refusal``, ``preprocess_img_data``, ``_calibration_reference_hashes``, ``_cellprofiler_tables``, ``_check_measure_field_names``, ``_measure_crop_core``, ``_measure_native_source``, ``_measured_fields``, ``_run_plate_barcode_step``, ``_write_confluency_record``, ``_write_image_record``, ``_write_intensity_rescale_record``, ``measure_crop``, ``_mask_fields_in_flight``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``_validate_calibrated_batch_settings``, ``generate_timelapse_demo``, ``_cell_is_grown_from_the_nuclei``, ``plan_measure_resume``, ``get_measure_crop_settings``, ``get_setting_dependencies``, ``get_timelapse_settings``, ``filepaths_to_database``.
+Read by ``_parallel_mask_plan``, ``_cells_from_nuclei``, ``_watch_check_settings``, ``_watch_folder_and_analyse``, ``_watch_map_manifest``, ``_watch_measure_settings``, ``_watch_vendor_recipe``, ``preprocess_generate_masks``, ``preprocess_generate_masks_timelapse``, ``_record_image_table``, ``_build_calibration_plan``, ``_calibration_inputs``, ``_plate_id``, ``_concatenate_and_normalize_impl``, ``_mask_batches_stay_in_memory``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``_rebuild_stacks_from_raw``, ``_resume_normalized_archives``, ``_well_name_refusal``, ``preprocess_img_data``, ``_calibration_reference_hashes``, ``_cellprofiler_tables``, ``_check_measure_field_names``, ``_measure_crop_core``, ``_measure_native_source``, ``_measured_fields``, ``_run_plate_barcode_step``, ``_unused_measure_settings``, ``_write_confluency_record``, ``_write_image_record``, ``_write_intensity_rescale_record``, ``measure_crop``, ``_mask_fields_in_flight``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``_validate_calibrated_batch_settings``, ``generate_timelapse_demo``, ``_cell_is_grown_from_the_nuclei``, ``plan_measure_resume``, ``get_measure_crop_settings``, ``get_setting_dependencies``, ``get_timelapse_settings``, ``filepaths_to_database``.
 
 .. _setting-flow-timelapse_batch_size:
 
@@ -115085,19 +115109,43 @@ Read by ``_run_event_detection_step``.
 timelapse_frame_limits
 ----------------------
 
-(list) - Slice of frame indices [start, end] kept from each batch before tracking, e.g. [0,10] to work on the first ten frames while tuning settings. The list is ignored unless it has at least two elements, which is why the shipped default [5,] has no effect. Default [5,].
+(list or None) - Slice of frame indices [start, end] kept from each batch before tracking, e.g. [0,10] for the first ten frames. Blank keeps every frame. A list of one index is read as blank. Default None.
 
+| ``_finalize_role``
+|     ``_settings_after_role``
+|         :py:func:`~spacr.settings.set_default_settings_preprocess_generate_masks`
+|             ``_fold_mask_settings`` **-- reads it**
 | :py:func:`~spacr.core.preprocess_generate_masks_timelapse`
 |     :py:func:`~spacr.core.preprocess_generate_masks`
+|         ``_run_masks_batch_first``
+|             ``_settings_after_role``
+|                 ``set_default_settings_preprocess_generate_masks``
+|                     ``_fold_mask_settings`` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.io.preprocess_img_data`
+|             ``_preprocess_mapped_volume_series``
+|                 ``set_default_settings_preprocess_generate_masks``
+|                     ``_fold_mask_settings`` **-- reads it**
+|                 ``dict(...)  [UNRESOLVED]``
+|                 ``_watch_map_manifest(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.object.generate_cellpose_masks_sam` **-- reads it**
+|             ``set_default_settings_preprocess_generate_masks``
+|                 ``_fold_mask_settings`` **-- reads it**
 |             ``_run_lineage_step(...)  [UNRESOLVED]``
+|         ``set_default_settings_preprocess_generate_masks``
+|             ``_fold_mask_settings`` **-- reads it**
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+|     :py:func:`~spacr.settings.get_timelapse_settings`
+|         ``set_default_settings_preprocess_generate_masks``
+|             ``_fold_mask_settings`` **-- reads it**
 | :py:func:`~spacr.object.generate_cellpose_masks` **-- reads it**
+|     ``set_default_settings_preprocess_generate_masks``
+|         ``_fold_mask_settings`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
 | :py:func:`~spacr.qt.synthetic.generate_timelapse_demo` **-- reads it**
 
-Read by ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_timelapse_demo``.
+Read by ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``generate_timelapse_demo``, ``_fold_mask_settings``.
 
 .. _setting-flow-timelapse_lineage:
 
@@ -115372,6 +115420,7 @@ timelapse_objects
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_run_measured_lineage_step`` **-- reads it**
+|     ``_unused_measure_settings`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
@@ -115388,7 +115437,7 @@ timelapse_objects
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_run_measured_lineage_step``, ``_measure_crop_core``, ``measure_crop``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``apply_settings``, ``get_measure_crop_settings``, ``_run_event_detection_step``.
+Read by ``_run_measured_lineage_step``, ``_measure_crop_core``, ``_unused_measure_settings``, ``measure_crop``, ``archive_steps``, ``generate_cellpose_masks``, ``generate_cellpose_masks_sam``, ``apply_settings``, ``get_measure_crop_settings``, ``_run_event_detection_step``.
 
 .. _setting-flow-timelapse_remove_transient:
 
