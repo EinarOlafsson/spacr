@@ -7603,9 +7603,10 @@ class AnnotateScreen(QWidget):
         if not path:
             return False
         path = os.path.abspath(str(path))
+        locator = "measurements.db"
         if os.path.basename(path) == "spacr.duckdb":
-            path = os.path.join(os.path.dirname(path), "measurements.db")
-        if (os.path.basename(path) != "measurements.db" or
+            path = os.path.join(os.path.dirname(path), locator)
+        if (os.path.basename(path) != locator or
                 os.path.basename(os.path.dirname(path)) != "measurements"):
             self._status_label.setText(tr(
                 "Choose a plate's measurements/measurements.db file."))

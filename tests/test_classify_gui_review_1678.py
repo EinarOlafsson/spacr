@@ -71,9 +71,15 @@ def same_plate(tmp_path):
 
 def _scores(src):
     """The class and score written back to one project, by ``prcfo``."""
+    from spacr import store
     from spacr.io import _read_db
 
-    frame = _read_db(os.path.join(src, "measurements", "measurements.db"), ["png_list"])[0]
+    folder = os.path.join(src, "measurements")
+    if os.path.isfile(os.path.join(folder, store.CATALOG)):
+        with store.open(folder) as held:
+            frame = held.query(table="png_list_labeled")
+    else:
+        frame = _read_db(os.path.join(folder, "measurements.db"), ["png_list"])[0]
     return frame.set_index("prcfo").sort_index()
 
 
