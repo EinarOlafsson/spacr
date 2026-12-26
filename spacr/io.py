@@ -1879,6 +1879,27 @@ def _refuse_a_shortened_series(src, pending, held):
             f'process the new images in their own project folder')
 
 
+def _same_stored_plate(stack_path, wanted):
+    """Whether new fields belong to the plate whose fields fov.ome.zarr already holds.
+
+    With ``keep_original_images`` off, a repeated run finds only the raw
+    images added since, so no stored field shares a name with them.
+
+    :param stack_path: the project's ``stack/`` path.
+    :param wanted: the field stems the raw images make.
+    :returns: False for a ``stack/`` folder, or for the names of another plate.
+    """
+    from .image_store import _stack_entries, split_field_name
+
+    if _listdir_npy(stack_path):
+        return False
+    try:
+        stored = {split_field_name(name)[0] for name in _stack_entries(stack_path)}
+        return bool(stored) and {split_field_name(f'{stem}.npy')[0] for stem in wanted} == stored
+    except ValueError:
+        return False
+
+
 def _plate_channels(stack_path, found):
     """The channel ids of a plate, in stack order.
 
@@ -2010,7 +2031,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                for key in image_paths_by_key}
     wanted = set(stem_of.values())
     existing = _stack_field_stems(stack_path)
-    if existing and not existing & wanted:
+    if existing and not existing & wanted and not _same_stored_plate(stack_path, wanted):
         print(f'stack/ already holds {len(existing)} field(s), and none is '
               f'named like a field these images make (for example '
               f'{sorted(wanted)[0]}.npy); it was written under another naming '
@@ -2033,6 +2054,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
         field_keys[stem_of[key]].append(key)
     sorted_channels = _plate_channels(
         stack_path, {key[3] for key in image_paths_by_key})
+    channels_seen.update(set(sorted_channels) - {key[3] for key in image_paths_by_key})
     writer = None
     if (store_fields and not _listdir_npy(stack_path)
             and (plate := _merged_store_plan([stem + '.npy' for stem in sorted(wanted)],
@@ -5659,6 +5681,10 @@ def preprocess_img_data(settings):
             print(f"Error: {e}")
             _report_stopped_ingest(settings, src, stack_path, e, regex,
                                    os.path.basename(os.path.normpath(requested_src)))
+    else:
+        stored_channels = len(_plate_channels(stack_path, ()))
+        if stored_channels > len(settings['channels']):
+            settings['channels'] = list(range(stored_channels))
 
     _report_unrebuilt_stacks(stack_path, src)
     stacked = _stack_names(stack_path)

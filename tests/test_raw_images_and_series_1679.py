@@ -31,6 +31,18 @@ def _damage(path):
     Path(path).write_bytes(data[:len(data) // 3])
 
 
+def test_a_repeated_run_without_raw_images_merges_the_same_planes(
+        tmp_path, segmented):  # noqa: F811
+    plate = _three(tmp_path)
+    _run(plate, keep_original_images=False)
+    first = merged_field_arrays(plate)
+    assert not _raws(plate) and {field.shape[-1] for field in first.values()} == {5}
+    _run(plate, keep_original_images=False)
+    second = merged_field_arrays(plate)
+    assert sorted(second) == sorted(first)
+    assert all(np.array_equal(second[name], first[name]) for name in first)
+
+
 def _three(tmp_path, **over):
     return _plate(tmp_path / "plate1", channels=(1, 2, 3), **over)
 
