@@ -76,10 +76,10 @@ def test_same_filename_with_new_weights_cannot_resume_old_masks(weights):
 
 
 def test_gpu_selection_and_cosmetics_do_not_change_material_identity(weights):
-    settings = {'cell_model_name': 'cpsam', 'mask_parallel': True,
+    settings = {'cell_model_name': 'cpsam',
                 'mask_gpu_indices': [0, 1], 'plot': False, 'verbose': False}
     _, before, _ = _prepare_mask_model(settings, 'cell')
-    settings.update(mask_parallel=False, mask_gpu_indices=[2, 4], plot=True, verbose=True)
+    settings.update(mask_gpu_indices=[2, 4], plot=True, verbose=True)
     _, after, _ = _prepare_mask_model(settings, 'cell')
     assert before == after
     settings['cell_flow_threshold'] = 0.2

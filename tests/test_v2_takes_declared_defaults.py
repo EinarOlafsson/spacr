@@ -43,7 +43,7 @@ def test_the_branch_applies_the_defaults_before_reading_the_dict(tmp_path, monke
     from spacr import pipeline_v2
 
     processing_keys = {
-        "cell_model_name", "cell_diameter", "batch_fields", "metadata_type",
+        "cell_model_name", "cell_diameter", "batch_size", "metadata_type",
         "custom_regex", "cell_cellprob_threshold", "cell_flow_threshold",
     }
     real_defaults = S.set_default_settings_preprocess_generate_masks
@@ -95,7 +95,7 @@ def test_the_branch_applies_the_defaults_before_reading_the_dict(tmp_path, monke
         assert actual["flow_threshold"] == (
             declared["cell_flow_threshold"] if explicit is None else explicit)
         assert actual["cellprob_threshold"] == declared["cell_cellprob_threshold"]
-        assert actual["batch_fields"] == declared["batch_fields"]
+        assert actual["batch_fields"] == core._streaming_batch_fields(declared["batch_size"])
         assert actual["model_name"] == declared["cell_model_name"]
         # 7f54d67415 isolates each source folder: the dispatched settings are a
         # per-folder copy that also carries the resolved-parameter record.

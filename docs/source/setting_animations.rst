@@ -105,7 +105,7 @@ Organelle — Remove border objects
    :alt: Organelle — Remove border objects setting animation
    :width: 300px
 
-**Settings:** ``organelle_remove_border_objects``, ``organelle_remove_border``
+**Settings:** ``organelle_remove_border_objects``
 
 .. _setting-animation-organelle-min-area:
 
@@ -646,7 +646,7 @@ Maximum linking displacement
    :alt: Maximum linking displacement setting animation
    :width: 300px
 
-**Settings:** ``timelapse_displacement``, ``ultrack_max_distance``, ``t_max_displacement_px``, ``t_max_displacement_um``
+**Settings:** ``timelapse_displacement``, ``t_max_displacement_px``, ``t_max_displacement_um``
 
 .. _setting-animation-timelapse-memory:
 

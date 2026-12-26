@@ -3399,6 +3399,37 @@ def _radial_profile(image: np.ndarray, factor: int,
 
 
 
+def _unused_illumination_settings(settings: Mapping[str, Any]) -> Tuple[str, ...]:
+    """One line for each illumination setting that another one replaces.
+
+    ``illumination_model`` is used before ``illumination_vendor_profile``, and
+    ``illumination_dark_per_plate`` is read by the nuclear-median estimator
+    alone.
+
+    :param settings: settings carrying the illumination controls.
+    :returns: the lines, empty when every setting given is used.
+    """
+    def given(key):
+        """Whether ``key`` holds a value."""
+        value = settings.get(key)
+        return bool(value.strip() if isinstance(value, str) else value)
+
+    notes = []
+    if given('illumination_model') and given('illumination_vendor_profile'):
+        notes.append("illumination_vendor_profile is not used: "
+                     "illumination_model names a saved model.")
+    if given('illumination_dark_per_plate') and not given('illumination_model'):
+        if given('illumination_vendor_profile'):
+            source = 'illumination_vendor_profile'
+        else:
+            source = f"illumination_estimator {settings.get('illumination_estimator')!r}"
+        if (given('illumination_vendor_profile')
+                or str(settings.get('illumination_estimator', '')) != NUCLEAR_ESTIMATOR):
+            notes.append(f"illumination_dark_per_plate is not used: {source} "
+                         f"reads illumination_dark.")
+    return tuple(notes)
+
+
 def prepare_illumination_model(
         settings: Mapping[str, Any], *, src=None,
         channels: Optional[Sequence[int]] = None,
@@ -3444,6 +3475,8 @@ def prepare_illumination_model(
     folder = _model_folder(os.path.dirname(_source_folders(source)[0]))
     existing = str(settings.get('illumination_model', '') or '').strip()
     vendor = str(settings.get('illumination_vendor_profile', '') or '').strip()
+    for note in _unused_illumination_settings(settings):
+        print(note)
     if existing:
         model = IlluminationModel.load(existing)
         model_path = os.path.abspath(existing)

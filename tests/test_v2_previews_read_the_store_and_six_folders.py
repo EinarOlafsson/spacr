@@ -238,7 +238,7 @@ def test_v2_test_mode_keeps_every_sampled_timelapse_frame_of_npy_input(tmp_path)
 
     project, merged, frames = _v2_npy_timelapse_project(tmp_path, "v2")
     random.seed(0)
-    settings = measure_test_mode({"src": str(merged), "test_mode": True, "test_nr": 6,
+    settings = measure_test_mode({"src": str(merged), "test_mode": True, "test_images": 6,
                                   "timelapse": True})
     store = project / "cache" / "measure_test" / "fov.ome.zarr"
     assert settings["src"] == str(store)
@@ -246,7 +246,7 @@ def test_v2_test_mode_keeps_every_sampled_timelapse_frame_of_npy_input(tmp_path)
     for field, frame in frames.items():
         assert np.array_equal(_read_field(merged_field_path(store, field)), frame)
     random.seed(1)
-    measure_test_mode({"src": str(merged), "test_mode": True, "test_nr": 3, "timelapse": True})
+    measure_test_mode({"src": str(merged), "test_mode": True, "test_images": 3, "timelapse": True})
     assert len(_list_fields(store)) == 3
     assert sorted(str(p.relative_to(project)) for p in project.rglob("*.npy")) == sorted(
         f"images/merged/{field}" for field in frames)
@@ -259,7 +259,7 @@ def test_v2_measure_test_mode_on_npy_timelapse_frames_measures_every_frame(tmp_p
     sample, _s, _ = _v2_npy_timelapse_project(tmp_path, "sample")
     sizes = {"cell_min_size": 0, "nucleus_min_size": 0, "timelapse": True}
     _measure(full, **sizes)
-    _measure(sample, test_mode=True, test_nr=len(frames), **sizes)
+    _measure(sample, test_mode=True, test_images=len(frames), **sizes)
 
     def objects(folder):
         with store.open(folder) as opened:

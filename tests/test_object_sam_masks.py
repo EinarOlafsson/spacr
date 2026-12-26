@@ -583,9 +583,9 @@ STILL_CASES = [
         "expect": {"inputs": [((32, 32, 2), "float32")] * 3,
                    "plot": [{"n": 3, "nr": 3, "cmap": "inferno", "figuresize": 10,
                              "mask_shape": (32, 32)}]}}),
-    ("save=False keeps the counts and writes no masks", {
+    ("save off in an old file still writes the masks", {
         "npz": {"n": 2}, "settings": {"save": False},
-        "expect": {"folder": True, "files": [],
+        "expect": {"folder": True, "files": _names(1, 2),
                    "rows": _rows(_names(1, 2), "cell_before_filtration", 2)}}),
     ("min_area above every object empties the masks", {
         "npz": {"n": 2}, "settings": {"cell_min_area": 100},
@@ -707,7 +707,7 @@ TL_CASES = [
     ("ultrack reads its solver parameters from settings", {
         "settings": _tl(timelapse_mode="ultrack", timelapse_remove_transient=True,
                         timelapse_frame_limits=[0, 3], batch_size=50,
-                        ultrack_max_distance=33.0, ultrack_division_weight=-0.25,
+                        timelapse_displacement=33.0, ultrack_division_weight=-0.25,
                         ultrack_contour_sigma=1.5, ultrack_n_workers=2),
         "expect": {"tracked": {"ultrack": {"object_type": "cell", "max_distance": 33.0,
                                            "division_weight": -0.25, "contour_sigma": 1.5,

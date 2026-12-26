@@ -1245,6 +1245,7 @@ def set_default_settings_preprocess_generate_masks(settings=None):
         settings = {}
     _fold_renamed_settings(settings)
     _fold_merged_settings(settings)
+    _fold_mask_settings(settings)
     settings.setdefault('pipeline_style', 'v1')
     _set_psf_defaults(settings)
     settings.setdefault('psf_objective', 'auto')
@@ -1255,13 +1256,10 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     for key, value in image_quality_defaults.items():
         settings.setdefault(key, value.copy() if isinstance(value, (dict, list)) else value)
     settings.setdefault('segmentation_backend', 'cellpose')
-    settings.setdefault('batch_fields', 8)
 
     settings.setdefault('src', 'path')
-    settings.setdefault('delete_intermediate', False)
     settings.setdefault('preprocess', True)
     settings.setdefault('masks', True)
-    settings.setdefault('save', True)
     settings.setdefault('consolidate', False)
     settings.setdefault('batch_size', 'auto_vram')
     settings.setdefault('test_mode', False)
@@ -1348,21 +1346,17 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     settings.setdefault('examples_to_plot', 1)
 
     settings.setdefault('pathogen_model', None)
-    settings.setdefault('merge_pathogens', True)
-    settings.setdefault('filter', False)
-    settings.setdefault('size_filter_inclusive', True)
     settings.setdefault('lower_percentile', 2)
 
     settings.setdefault('timelapse', False)
     settings.setdefault('fps', 2)
     settings.setdefault('timelapse_displacement', None)
     settings.setdefault('timelapse_memory', 3)
-    settings.setdefault('timelapse_frame_limits', [5,])
+    settings.setdefault('timelapse_frame_limits', None)
     settings.setdefault('timelapse_remove_transient', False)
     settings.setdefault('timelapse_mode', 'trackastra')
     settings.setdefault('trackastra_model', 'general_2d')
     settings.setdefault('trackastra_linking', 'greedy')
-    settings.setdefault('ultrack_max_distance', 25.0)
     settings.setdefault('ultrack_division_weight', -0.1)
     settings.setdefault('ultrack_contour_sigma', 0.0)
     settings.setdefault('ultrack_n_workers', 1)
@@ -1419,12 +1413,10 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     settings.setdefault('timelapse_events_video_channels', None)
     settings.setdefault('timelapse_events_video_device', 'auto')
 
-    settings.setdefault('save_original_images', True)
     settings.setdefault('keep_intermediate', False)
     settings.setdefault('keep_original_images', True)
     settings.setdefault('split_plates', False)
     settings.setdefault('adjust_cells', True)
-    settings.setdefault('mask_parallel', False)
     settings.setdefault('mask_gpu_indices', '')
     settings.setdefault('mask_workers_per_gpu', 1)
     settings.setdefault('gpu_fields_in_flight', 'auto')
@@ -1575,6 +1567,7 @@ def set_default_settings_preprocess_img_data(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_renamed_settings(settings)
     settings.setdefault('metadata_type', 'cellvoyager')
     settings.setdefault('metadata_well_map', '')
     settings.setdefault('custom_regex', None)
@@ -1584,13 +1577,11 @@ def set_default_settings_preprocess_img_data(settings):
     settings.setdefault('timelapse', False)
     settings.setdefault('lower_percentile', 2)
     settings.setdefault('randomize', True)
-    settings.setdefault('save_original_images', True)
     settings.setdefault('keep_intermediate', False)
     settings.setdefault('keep_original_images', True)
     settings.setdefault('cmap', 'inferno')
     settings.setdefault('figuresize', 10)
     settings.setdefault('normalize', True)
-    settings.setdefault('save_dtype', 'uint16')
     settings.setdefault('test_mode', False)
     settings.setdefault('test_images', 10)
     settings.setdefault('random_test', True)
@@ -1866,14 +1857,12 @@ def _get_object_settings(object_type, settings):
         object_settings['min_size'] = object_filter_area_floor(settings, 'cell')
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
-        object_settings['restore_type'] = settings.get('cell_restore_type', None)
         _own_diameter(object_settings, settings, 'cell')
 
     elif object_type == 'nucleus':
         object_settings['min_size'] = object_filter_area_floor(settings, 'nucleus')
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
-        object_settings['restore_type'] = settings.get('nucleus_restore_type', None)
         
         _own_diameter(object_settings, settings, 'nucleus')
 
@@ -1882,8 +1871,7 @@ def _get_object_settings(object_type, settings):
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
         object_settings['resample'] = False
-        object_settings['restore_type'] = settings.get('pathogen_restore_type', None)
-        object_settings['merge'] = settings['merge_pathogens']
+        object_settings['merge'] = True
         
         _own_diameter(object_settings, settings, 'pathogen')
 
@@ -2107,7 +2095,7 @@ def get_measure_crop_settings(settings=None):
     
     settings.setdefault('test_mode', False)
     settings.setdefault('dry_run', False)
-    settings.setdefault('test_nr', 10)
+    settings.setdefault('test_images', 10)
     settings.setdefault('channels', [0,1,2,3])
     settings.setdefault('cloud_anonymous', False)
     settings.setdefault('cloud_profile', '')
@@ -2321,7 +2309,7 @@ def get_measure_crop_settings(settings=None):
     if settings['test_mode']:
         settings['verbose'] = True
         settings['plot'] = True
-        test_imgs = settings['test_nr']
+        test_imgs = settings['test_images']
         print(f'Test mode enabled with {test_imgs} images, plotting set to True')
 
     settings.setdefault('strict_errors', None)
@@ -2468,6 +2456,7 @@ def _set_classifier_evaluation_defaults(settings):
 #: -- seven at once is one commit nobody can review and one mistake nobody
 #: can bisect.
 RENAMED_SETTINGS = {
+    "test_nr": "test_images",
     "ops_prefix_decoy_seed": "ops_decoy_seed",
     "ops_ph_batch_size": "ops_ph_tile_batch",
     "expected_end": "window_length",
@@ -2544,6 +2533,37 @@ SEMANTIC_FOLD_MEANINGS.update({
         "1138); every run now keeps its phenotype masks as labels of the "
         "image field in fov.ome.zarr, and masks a run made in the 'split' or "
         "'plate' layout are still read where they are"),
+})
+
+#: The Make Masks and Measure settings :func:`_fold_merged_mask_settings`
+#: moves into the one that stays
+#: (item 1273), and that setting.
+MERGED_SETTINGS = {
+    "save_original_images": "keep_original_images",
+    "delete_intermediate": "keep_original_images",
+    "mask_parallel": "mask_gpu_indices",
+    "batch_fields": "batch_size",
+    "ultrack_max_distance": "timelapse_displacement",
+    **{_organelle_slot_key("organelle_remove_border", role):
+       _organelle_slot_key("organelle_remove_border_objects", role)
+       for role in ORGANELLE_SLOT_ROLES},
+}
+
+SEMANTIC_FOLD_MEANINGS.update({
+    "save_original_images": "false turns keep_original_images off",
+    "delete_intermediate": (
+        "true turns keep_original_images and keep_intermediate off"),
+    "mask_parallel": (
+        "true with no GPU named means mask_gpu_indices 'all', and false leaves "
+        "mask_gpu_indices blank, which is one device"),
+    "batch_fields": (
+        "it becomes batch_size when pipeline_style is 'streaming_experimental', "
+        "the only engine that read it"),
+    "ultrack_max_distance": (
+        "it becomes timelapse_displacement when timelapse_mode is 'ultrack', "
+        "the only tracker that read it"),
+    **{old: f"true turns {new} on" for old, new in MERGED_SETTINGS.items()
+       if old.endswith("_remove_border")},
 })
 
 SEMANTIC_FOLD_MEANINGS.update({
@@ -4501,7 +4521,82 @@ def _fold_renamed_settings(settings):
             LOG.info(
                 "%s=%r is applied as %s. The setting was renamed and this "
                 "file still uses the old name.", old, value, name)
+    return _fold_merged_mask_settings(settings)
+
+
+def _fold_merged_mask_settings(settings, quiet=False):
+    """Move each setting of :data:`MERGED_SETTINGS` into the one that stays (item 1273).
+
+    An old file holds both settings of a pair, and the value the run used
+    then is the one kept. One line names the old settings and the result.
+
+    :param settings: the settings mapping, edited in place.
+    :param quiet: say nothing, for a caller that folds a throwaway copy.
+    :returns: the same mapping, for chaining.
+    """
+    if not isinstance(settings, dict):
+        return settings
+    held = {key: settings[key] for key in MERGED_SETTINGS if key in settings}
+    if not held:
+        return settings
+    before = dict(settings)
+    _fold_organelle_borders(settings)
+    for key in held:
+        settings.pop(key, None)
+
+    def on(key, default):
+        """The old switch ``key`` as the run read it."""
+        return _legacy_switch_is_on(before.get(key, default))
+
+    if 'save_original_images' in held or 'delete_intermediate' in held:
+        delete = on('delete_intermediate', False)
+        settings['keep_original_images'] = (
+            on('keep_original_images', True) and on('save_original_images', True)
+            and not delete)
+        if delete or 'keep_intermediate' in before:
+            settings['keep_intermediate'] = on('keep_intermediate', False) and not delete
+    if 'mask_parallel' in held:
+        chosen = before.get('mask_gpu_indices')
+        if not on('mask_parallel', False):
+            settings['mask_gpu_indices'] = ''
+        elif chosen in (None, '', [], ()):
+            settings['mask_gpu_indices'] = 'all'
+    if 'batch_fields' in held and before.get('pipeline_style') == 'streaming_experimental':
+        settings['batch_size'] = held['batch_fields']
+    if 'ultrack_max_distance' in held and before.get('timelapse_mode') == 'ultrack':
+        settings['timelapse_displacement'] = held['ultrack_max_distance']
+    if not quiet:
+        kept = {MERGED_SETTINGS[key] for key in held}
+        if 'delete_intermediate' in held:
+            kept.add('keep_intermediate')
+        LOG.info("%s: merged into %s.",
+                 ", ".join(f"{key}={value!r}" for key, value in held.items()),
+                 ", ".join(f"{key}={settings[key]!r}" if key in settings
+                           else f"{key} (default)" for key in sorted(kept)))
     return settings
+
+
+def _fold_organelle_borders(settings):
+    """Join the two border switches of each organelle slot: either one on removes.
+
+    A slot that lacked ``remove_border`` had it off. One that lacked
+    ``remove_border_objects`` had the value of the first slot.
+
+    :param settings: the settings mapping, edited in place.
+    """
+    pairs = {old: new for old, new in MERGED_SETTINGS.items()
+             if old.endswith('_remove_border')}
+    first = 'organelle_remove_border_objects'
+    before = {key: settings[key] for pair in pairs.items() for key in pair if key in settings}
+    if not any(old in before for old in pairs):
+        return
+    declared = {_organelle_slot_key(first, role)
+                for role in declared_organelle_roles(settings)}
+    for old, new in pairs.items():
+        if old in before or new in before or new in declared:
+            settings[new] = any(
+                _legacy_switch_is_on(value) for value in
+                (before.get(old, False), before.get(new, before.get(first, False))))
 
 
 def _fold_renamed_model_record(settings, old, new):
@@ -4651,6 +4746,42 @@ def _fold_object_bounds(settings, quiet=False):
                 "The retired %s bounds %r are applied as object_filters "
                 "rows %r.", obj, bounds, added)
     settings['object_filters'] = table
+    return settings
+
+
+#: The settings no Make Masks run read, and what acts in their place
+#: (item 1273). :func:`_fold_mask_settings` removes them from an old file.
+_MASK_UNREAD_SETTINGS = {
+    'filter': "object_filters holds the size and intensity bounds.",
+    'merge_pathogens': "pathogen_perimeter_fraction joins touching pathogens.",
+    'size_filter_inclusive': "an object at a bound of object_filters is kept.",
+    **{f'{obj}_restore_type': "Cellpose 4 has no restoration models."
+       for obj in ('cell', 'nucleus', 'pathogen')},
+}
+
+
+def _fold_mask_settings(settings):
+    """Remove the settings a Make Masks run does not read, and say so.
+
+    Only Make Masks and Timelapse call this: another module may read a
+    setting of the same name (item 1273).
+
+    :param settings: the settings mapping, edited in place.
+    :returns: the same mapping, for chaining.
+    """
+    if 'save' in settings:
+        value = settings.pop('save')
+        if value is not True:
+            LOG.info("save=%r is not used: Make Masks writes the masks of every "
+                     "object, because the later steps read them.", value)
+    for key, reason in _MASK_UNREAD_SETTINGS.items():
+        if key in settings:
+            LOG.info("%s=%r is not used: %s", key, settings.pop(key), reason)
+    limits = settings.get('timelapse_frame_limits')
+    if isinstance(limits, list) and len(limits) == 1:
+        settings['timelapse_frame_limits'] = None
+        LOG.info("timelapse_frame_limits=%r has one frame index and is read as "
+                 "no limit. A limit is two indices, [start, end].", limits)
     return settings
 
 
@@ -4882,6 +5013,7 @@ def _fold_merged_settings(settings, quiet=False):
     """
     if not isinstance(settings, dict):
         return settings
+    _fold_merged_mask_settings(settings, quiet)
     _fold_merged_switches(settings, quiet)
     _fold_intercept_value(settings, quiet)
     _fold_calibrated_threshold(settings, quiet)
@@ -6102,14 +6234,13 @@ expected_types = {
     "examples_to_plot": int,
     "randomize": bool,
     "timelapse": bool,
-    "timelapse_displacement": int,
+    "timelapse_displacement": (float, int, type(None)),
     "timelapse_memory": int,
     "timelapse_frame_limits": (list, type(None)),
     "timelapse_remove_transient": bool,
     "timelapse_mode": str,
     "trackastra_model": str,
     "trackastra_linking": str,
-    "ultrack_max_distance": float,
     "ultrack_division_weight": float,
     "ultrack_contour_sigma": float,
     "ultrack_n_workers": int,
@@ -6167,7 +6298,6 @@ expected_types = {
     "timelapse_events_video_device": str,
     "fps": int,
     "lower_percentile": (int, float),
-    "merge_pathogens": bool,
     "z_stack": bool,
     "z_segmentation_mode": str,
     "z_axis": (int, type(None)),
@@ -6185,11 +6315,9 @@ expected_types = {
     "t_max_displacement_px": (int, float, type(None)),
     "t_max_displacement_um": (int, float, type(None)),
     "t_project_for_tracking": bool,
-    "save_original_images": bool,
     "keep_intermediate": bool,
     "keep_original_images": bool,
     "split_plates": bool,
-    "mask_parallel": bool,
     "mask_gpu_indices": str,
     "mask_workers_per_gpu": int,
     "gpu_fields_in_flight": (int, str),
@@ -6285,7 +6413,6 @@ expected_types = {
     "outline_color": str,
     "overlay_chans": list,
     "normalization_percentiles": list,
-    "filter": bool,
     "size_filter_inclusive": bool,
     "fill_in":bool,
     "adjust_cells": bool,
@@ -6397,7 +6524,6 @@ expected_types = {
     "save_figure": bool,
     "color_by": (str, type(None)),
     "analyze_clusters": bool,
-    "test_nr": int,
     "radial_dist": bool,
     "bystander_measurements": bool,
     "bystander_reach_in_diameters": float,
@@ -6708,7 +6834,6 @@ expected_types = {
     "weight_decay": float,
     "batch_size": (int, str),
     "pipeline_style": str,
-    "batch_fields": int,
     "n_epochs": int,
     "from_scratch": bool,
     "width_height": list,
@@ -6871,7 +6996,6 @@ expected_types = {
     "chunk_size":int,
     "single_direction":str,
     "sequencer":str,
-    "delete_intermediate":bool,
     "outlier_detection":bool,
     "CP_prob":(int, float),
     "diameter":int,
@@ -6974,7 +7098,6 @@ expected_types = {
     'organelle_method': str,
     'organelle_diameter': int,
     'organelle_model_name':str,
-    'organelle_remove_border':bool,
     'organelle_log_min_sigma': int,
     'organelle_log_max_sigma': int,
     'organelle_log_num_sigma': int,
@@ -7095,7 +7218,6 @@ expected_types = {
     'target_size': int,
     'circularize': bool,
     'nr': int,
-    'save_dtype': str,
 
     'folders': (list, type(None)),
     'csv_name': (str, type(None)),
@@ -7559,9 +7681,8 @@ tooltips = {
     "nucleus_channel": "(int or None) - Zero-indexed raw acquisition channel segmented into nucleus masks, and the channel that nucleus_background, nucleus_signal_to_noise and remove_background_nucleus apply to. None means no nucleus masks, hence no nucleus table, no cell-to-nucleus linking, and nothing subtracted from the cytoplasm mask. Set it whenever a DNA stain was acquired. Default None.",
     "pathogen_channel": "(int or None) - Zero-indexed raw acquisition channel segmented into pathogen masks (Toxoplasma etc.), and the channel pathogen_background, pathogen_signal_to_noise and remove_background_pathogen apply to. None disables pathogen segmentation, the pathogen table, the infected-only filter (uninfected) and the adjust_cells step, which needs cell, nucleus and pathogen masks together. Default None.",
     "nucleus_mask_dim": "(int) - Position along the last axis of each merged/*.npy array where the nucleus label mask sits, one plane after the cell mask. With the default four image channels (0-3) that is 5; keep a different number of channels and it shifts by the same amount. None makes measure_crop skip nucleus measurements and cell-to-nucleus linking. Default 5.",
-    "batch_size": "(int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
+    "batch_size": "(int or str) - How many images are processed together: fields in mask generation and OPS, crops per step in a classifier. 'auto_vram' measures GPU memory on the run data and divides the fields into batches whose sizes differ by at most one; resident field arrays count toward the budget. 0 or 'whole' is the earlier largest-fitting-batch estimate. A positive number is a field count, reduced with a warning if the fields do not fit. The streaming engine loads this many fields per batch, 8 for 'auto_vram'. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
     "pipeline_style": "(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; fields go to fov.ome.zarr (NGFF 0.6, masks as label images), tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.",
-    "batch_fields": "(int) - Streaming engine only (pipeline_style='streaming_experimental'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored by the standard 'v1' engine. Default 8.",
     "circularize": "(bool) - Replace each detected mask with an equal-area circle centred on its centroid before measurement. This can reduce boundary variation for approximately circular objects with noisy segmentation outlines. Do not enable it when shape is an outcome, because circularization removes elongation and other morphological differences. Default False.",
     "class_column": "(str) - Column containing the per-object class label used by class-proportion analysis. Missing values are filled with 0 rather than dropping the corresponding rows; selecting an incorrect column can therefore assign class zero to every object without raising an error. The value is also appended to the condition when group_by_class is enabled. Default 'test'. Replication starts with the predictions column instead.",
     "class_metadata": "(list of lists) - One inner list per training class, holding the metadata values that select that class's objects, for example [['c1'],['c2']] for a two-class run keyed on column. Order fixes the class indices the model learns, so reordering the inner lists relabels the whole training set. Values that occur in no row make the generator select nothing and stop. Default [['c1'], ['c2']].",
@@ -7576,7 +7697,6 @@ tooltips = {
     "min_area_bin": "(int) - Width of the smallest area bin in the endodyogeny histogram, and therefore the resolution at which small parasites are distinguished from one another. Expressed in the same unit as max_area, so it follows um_per_px when a scale is set. Too small a value produces sparse noisy bins; too large merges real division states. Default 500.",
     "nr": "(int) - Number of example fields shown in a preprocessing diagnostic figure. It does not affect arrays written to disk; increasing it only adds plotting time. Use one field on large plates when a preliminary validation view is sufficient. Default 1.",
     "plateID": "(str) - Plate name stamped onto count and score rows that carry no plate of their own, and used as the first field of the plate_row_column key that joins the two tables. It is ignored with a warning when the input already contains more than one distinct plate, so it matters only for single-plate inputs. Default 'plate1'.",
-    "save_dtype": "(str) - NumPy data type used to write preprocessed image arrays. 'uint16' preserves the full range of a typical microscope camera; conversion to 'uint8' reduces storage by approximately 75% but permanently discards intensity resolution used by downstream measurements. Conversion of integer input to a floating-point type increases storage without preserving additional source information. Default 'uint16'.",
     "size": "(int) - Edge length in pixels of each square crop written into the generated training dataset. It must match the classifier input at training time, and increasing it later cannot recover detail discarded during cropping. Select a size that preserves the smallest relevant object. Default 224.",
     "target_size": "(int) - Edge length in pixels to which training images and masks are resized before Cellpose fine-tuning, applied to both axes to produce square input. Larger values preserve finer boundary detail while increasing VRAM use and computation approximately quadratically; smaller values reduce computation but may blur segmentation boundaries. Default 1000.",
     "test_split": "(float) - Fraction of the generated crops held out as the test set, between 0 and 1. The split respects the grouping level chosen elsewhere, so crops from one well do not straddle it and the score is not inflated by the model recognising the well. Raising it buys a steadier estimate and costs training data. Default 0.1.",
@@ -7589,7 +7709,6 @@ tooltips = {
     "cytoplasm": "(bool) - Derive a cytoplasm object per cell (cell mask with nucleus, pathogen and organelle pixels removed) and write it to its own cytoplasm table, which recruitment ratios such as pathogen/cytoplasm intensity are computed from. Requires a cell mask; measure_crop switches it on automatically whenever cell_mask_dim is set, so an entered value is usually overridden. Default True.",
     "diameter": "(float) - Expected object diameter in pixels. Plaque Assay starts at 0, which uses the model's own scale; positive values are measured in original input-image pixels and adjusted when wells are resized. Legacy mask-finetune and check_cellpose_models pass it to model.eval(diameter=...). Prefer per-object diameter settings in other modules. Default 30 for mask-finetune; check_cellpose_models starts at 40.",
     "size_filter_inclusive": "(bool) - Whether an object whose size equals a size bound is kept. True keeps an object of exactly the minimum or maximum size, the rule Measure and the Make Masks window use; False drops it (min < size < max), the rule the legacy post-Cellpose size filter and the plot filter used before schema 961. Settings saved before schema 961 retain False to reproduce their masks. Default True.",
-    "filter": "(bool) - Legacy switch for the old post-Cellpose cleanup pass, which re-ran size/intensity/border filtering and logged '_after_filtration' object counts to the database. The current Cellpose-SAM segmentation path never reads it, so toggling it changes nothing; use the per-object <object>_min_area, <object>_max_area and <object>_perimeter_fraction settings instead. Default False.",
     "magnification": "(int) - Objective magnification, used only to derive expected object sizes: pixel diameter is 2*mag+80 for cells, 0.75*mag+45 for nuclei and mag for pathogens, with min/max area limits of diameter^2/4 and diameter^2*10. A blank cell_diameter, nucleus_diameter or pathogen_diameter is segmented at that default diameter with every model, Cellpose-SAM included; an explicit number or 'auto' overrides it. When pixel_size_um is set, the blank diameters come from the pixel size instead. Set this to the acquisition objective magnification (10, 20, 40 or 60). Default 40.",
     "pixel_size_um": "(float or None) - Image pixel size in micrometres per pixel, for example 0.325 for a 6.5 um camera pixel behind a 20x objective. When set, a blank cell_diameter, nucleus_diameter or pathogen_diameter is the typical object size over the pixel size (18 um cells, 10 um nuclei, 6.5 um pathogens: 55, 31 and 20 px at 0.325 um/px), with area limits diameter^2/4 to diameter^2*10, and Measure scales the default cell_min_size, nucleus_min_size and pathogen_min_size. An entered diameter is used unchanged. None uses the magnification default (120 and 60 px at 20x). Default None.",
     "estimate_diameters_per_image": "(bool) - When True, a cell, nucleus or pathogen diameter left blank, 0 or auto is estimated on each 2-D image. A Cellpose 3 model uses its size model. Cellpose-SAM has none, so each image is segmented first at native scale, the median object diameter of those masks is measured with cellpose.utils.diameters, and the image is segmented again at that diameter; an image with no object is segmented at the blank default. Each image is segmented twice, so the run is slower. An entered diameter is always used unchanged. Z-stack and timelapse runs keep the single diameter. Default False.",
@@ -7647,11 +7766,9 @@ tooltips = {
     "nuclei_limit": '(int, bool, or None) - Cap on nuclei per cell, applied when the per-object tables are merged. None disables the filter, True keeps only single-nucleus cells, and an integer N keeps cells with N or fewer. Cells over the cap are dropped from the merged table entirely. Do not pass False: it is interpreted as 0 and removes every cell, leaving an empty analysis rather than raising an error. Default None. Merged Classifier starts at True and Recruitment starts at 1, so both initially retain only single-nucleus cells. Replication starts at 10.',
     "pathogen_limit": "(int, bool, or None) - Maximum pathogens per cell. True or 1 = single pathogen only; None or False = no limit; int = custom limit. Default varies by module (1, 3, 10 or 1000 depending on the factory that fills it), so check the module's own settings rather than assuming one value.",
     "masks": "(bool) - Run Cellpose segmentation for every configured object channel (cell, nucleus, pathogen, organelle) and write each object's labels into fov.ome.zarr (labels/<object> of each field; masks/<object>_mask_stack/*.npy for 'npy', 'tiff' and timelapse runs). False performs preprocessing only, producing normalized arrays without label masks; downstream measurement therefore requires a subsequent segmentation step. Default True.",
-    "delete_intermediate": "(bool) - Legacy force-cleanup switch. True overrides keep_intermediate and keep_original_images, removing stack/, masks/, the numeric per-channel folders, and the orig/ raw backup after merged/ is built. Cleanup is already the default; enable this setting only when cleanup must override those retention settings. Deletion is skipped unless every field of view reached merged/. Default False.",
-    "save": '(bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module.',
+    "save": '(bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module.',
     "reduction_method": "(str) - Dimensionality reduction run before clustering and plotting: 'umap' preserves more global structure and can be fitted on controls then applied to all data, 'tsne' emphasises local neighbourhoods and cannot reuse a fitted model. With 'tsne', min_dist is ignored and n_neighbors is used as perplexity. Anything else raises ValueError. Default 'umap'.",
     "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test). Classify does not read it and uses test_split (0.1 unless changed) instead.",
-    "merge_pathogens": "(bool) - Legacy option that merged two touching pathogen labels into one when their shared boundary exceeded 66% of the smaller object's perimeter, so a single PV split by Cellpose counted once. The current Cellpose-SAM path ignores it - use pathogen_perimeter_fraction instead. Default True.",
     "resize": "(bool or float) - Resize every image to target_height x target_width before running Cellpose, then scale the returned mask back to the original dimensions with nearest-neighbour interpolation so measurements remain in original pixels. Enable this setting to match oversized fields to the model's training scale or reduce GPU memory use. Requires target_height and target_width. Default False (True for plaque analysis).",
     "embedding_by_controls": "(bool) - Fit the reducer only on control wells - rows whose col_to_compare value equals pos or neg - and then project every object into that space. Use it when the axes should be defined by the control phenotypes so treatments are read relative to them; False fits on all objects. Default False.",
     "cam_type": "(str) - Which attribution map is computed. 'gradcam' weights target_layer feature maps by their pooled gradients; 'saliency_image' and 'saliency_channel' map the input gradient, summed or per stain. Also selectable: 'torchcam_gradcam'/'torchcam_gradcam_pp', 'hirescam', 'ablation_cam', 'gradient_shap'/'deeplift_shap', 'saliency' (SmoothGrad) and 'chefer' (ViT relevance). Methods that do not fit model_type are greyed with the reason. Default 'gradcam'.",
@@ -7682,17 +7799,15 @@ tooltips = {
     "t_max_displacement_px": '(float or None) - How far an object may move between consecutive timepoints and still count as the same object, in image pixels, for the distance-based backends. The z component is multiplied by anisotropy first, so a one-plane move on a stack with a 5x z step costs 5 px of the budget rather than 1. Too small breaks tracks at every fast frame; too large joins neighbours into one. Default None.',
     "t_max_displacement_um": "(float or None) - Maximum between-frame movement, equivalent to t_max_displacement_px but expressed in micrometres. Conversion requires voxel_size_z_um and voxel_size_xy_um; with both values defined, anisotropy is incorporated into the physical coordinates. Set either this value or t_max_displacement_px, not both, because they define the same displacement threshold in different units. Default None.",
     "t_project_for_tracking": "(bool) - Collapse each timepoint's z-stack to one plane before linking, so tracking uses the projection while segmentation uses the volume. Enable this setting when volumetric linking is too slow or anisotropy is uncertain. Objects at the same lateral position but different z positions then merge in the projection and cannot be distinguished downstream. This setting does not enable backends that do not support volumetric data. Default False.",
-    "save_original_images": "(bool) - The older switch for the original images. Off acts as keep_original_images off: with fov.ome.zarr each original is deleted only after its field is committed and verified there; with 'npy' or 'tiff' runs the raw images are deleted at the end of the run, once every field is merged, which is not reversible. Use keep_original_images instead. Default True.",
     "keep_intermediate": "(bool) - Keep the run's working masks/ folders after every field is merged. Off by default: they are removed once each field is committed to fov.ome.zarr (or merged/ for 'npy' runs), which holds the channels and every mask. With fov.ome.zarr no stack/ or masks/ folder is written: the channels and the masks of every stage go straight into the field (the small run records to fov.ome.zarr/.spacr_mask_run); kept, those labels are reused by a rerun, otherwise a rerun segments again. Older projects' stack/ folders are still read, and kept or removed by this setting as before.",
-    "mask_parallel": "(bool) - Segment the prepared cell, nucleus and pathogen batches on several GPUs at once, one model process per GPU. Each batch goes to exactly one GPU, finished batches are kept and a rerun with the same settings resumes the rest. Masks match the single-GPU run. Needs two or more CUDA or ROCm GPUs and the Cellpose backend; not for timelapse or t_stack runs. With adjust_cells, adjusted cells are written to masks/adjusted_cell_mask_stack and the raw cell masks are kept. Default False.",
-    "mask_gpu_indices": "(str) - GPUs used when mask_parallel is on, as comma-separated numbers such as 0,1. Blank uses every GPU the process can see, which on a cluster means the GPUs allocated to the job; with fewer than two the run uses one device. Default blank.",
+    "mask_gpu_indices": "(str) - GPUs that segment the prepared cell, nucleus and pathogen batches, one model process per GPU. Blank uses one device. 'all' uses every GPU the process can see, which on a cluster means the GPUs allocated to the job; with fewer than two the run uses one device. Comma-separated numbers such as 0,1 name two or more GPUs. Not for timelapse or t_stack runs. Default blank.",
     "gpu_deterministic": "(bool) - Make every GPU segmentation repeatable: torch uses only deterministic algorithms, cuDNN is set to deterministic with benchmarking off, and CUBLAS_WORKSPACE_CONFIG is set to :4096:8 before the model is built. Two runs of the same data then give identical masks, where otherwise they can differ by an object. It is a little slower, and an operation without a deterministic version stops the run with an error naming this setting. It does not change the masks of a run that was already repeatable. Set it before the first model is built in the session. Default False.",
     "mask_inference_precision": "(str) - Number format of the Cellpose network in Make Masks: auto, bf16 or fp32. auto keeps what the run always used: bfloat16 weights on a CUDA GPU, float32 on a CPU or a Mac. bf16 forces bfloat16 weights; fp32 forces float32 weights. The two do not give pixel-identical masks: matched objects overlap almost fully and object counts differ by under 0.2 %, and bf16 runs faster; see System requirements for the measured table. Changing it changes the masks, so a resumed run refuses to mix the two. Default auto.",
     "mask_eval_batch_size": "(int or str) - How many 256-pixel tiles Cellpose passes through the network at once in Mask Generation and OPS. 'auto_vram' measures the GPU working memory and resolves the largest tile batch that fits, up to mask_eval_batch_cap, before segmentation. CPU and external backends use at most 8. Use 0 for one tile per resident field, or a positive number to fix the tile batch, which is then not lowered when GPU memory is short. The number can change the masks slightly (37 objects at 1, 36 at 8 in one field): compare wells run at one number. Resume keeps the recorded value. Default 'auto_vram'.",
     "gpu_vram_budget_gb": '(float or None) - GPU memory budget in GB for automatic mask batches in Mask Generation and OPS, including resident field arrays and network working memory. Empty uses SPACR_GPU_VRAM_GB when set, then the free card memory. The governor reserves its memory margin and CUDA context and divides the budget among mask workers. Set the same budget to reproduce batch sizes across cards; it can resolve fewer than mask_eval_batch_cap tiles. Default None. Alpha.',
     "mask_batch_seed": '(int) - Seed for the shared field shuffle in Mask Generation and OPS phenotype segmentation when randomize is True. The same field set and seed keep the same order; batch sizes also depend on the GPU budget. The plan and run journal record the order. Stitched sequencing windows, Spatial Mask Generation and timelapse keep acquisition order. Default 42. Alpha.',
     "mask_eval_batch_cap": "(int) - Largest tile batch allowed when mask_eval_batch_size is 'auto_vram'. The measured GPU budget can resolve a smaller value; CPU and external backends use at most 8. A batch of 32 can need about 8 GB including resident fields, so a smaller GPU budget can select fewer tiles. Must be at least 1. Default 32. Alpha.",
-    "mask_workers_per_gpu": "(int) - How many mask workers share each GPU. Above 1, Make Masks segments in that many processes per GPU, so one worker loads, normalises, filters and saves while another runs Cellpose and a single GPU stays busy. Without mask_parallel the first GPU is used, with it every GPU it selects. Workers share the card under the GPU memory governor; fewer start when memory within gpu_memory_fraction, less gpu_memory_margin_gb, cannot hold about 5 GB per worker. Each plate's GPU use is printed and written to gpu_utilisation.json. Not for timelapse or t_stack runs. Default 1.",
+    "mask_workers_per_gpu": "(int) - How many mask workers share each GPU. Above 1, Make Masks segments in that many processes per GPU, so one worker loads, normalises, filters and saves while another runs Cellpose and a single GPU stays busy. With mask_gpu_indices blank the first GPU is used, otherwise every GPU it selects. Workers share the card under the GPU memory governor; fewer start when memory within gpu_memory_fraction, less gpu_memory_margin_gb, cannot hold about 5 GB per worker. Each plate's GPU use is printed and written to gpu_utilisation.json. Not for timelapse or t_stack runs. Default 1.",
     "gpu_fields_in_flight": "(int or str) - How many phenotype fields (OPS ph_segment with ops_ph_segment_overlap) or resident batches (Make Masks) run on the GPU at once. 'auto' measures one and runs as many as fit in the free memory or the VRAM cap of the run, keeping 10 % of it and at least 1 GiB free, checked again before each one. A whole number runs that many. After an out-of-memory error the count is lowered and that one runs again. The masks are the same for any value. Make Masks runs one at a time on the CPU, with mask_workers_per_gpu above 1 and for timelapse or z/t stacks. Default 'auto'.",
     "illumination_for_later_masks": "(bool) - With illumination_correction on, preprocess on and masks off, still apply the segmentation illumination correction to the prepared mask inputs and save its record in illumination/segmentation_application.json. A later run with preprocess off and masks on (illumination_correction on) then segments the same corrected inputs, so the masks equal those of one combined run. Off, a preprocess-only run leaves the mask inputs uncorrected. Default False.",
     "gpu_memory_fraction": "(float or None) - Hard ceiling on the share of each GPU's memory this run may use, from 0 to 1, applied with PyTorch's per-process memory fraction. 0.25 lets the run take at most a quarter of the card, so several jobs can share it. Blank sets no ceiling and the run sizes its batches to the memory that is free. Default None.",
@@ -8154,10 +8269,9 @@ tooltips = {
     "target_width": "(int) - Width in pixels that images are resized to before segmentation; masks are scaled back to the original dimensions afterwards. Only applied when both target_width and target_height are set (and, on the non-normalized path, when resize is True). Use it to match the field size the model was trained at. Default None, which disables resizing; 1120 for plaque analysis.",
     "tables": "(list) - Measurement tables read from each plate's database and merged into one analysis frame. Supported tables are registered object roles, including organelles, and png_list. For tabular Classify, choose a nonempty list of distinct supported tables with at least one object-role table. Default ['cell', 'nucleus', 'pathogen', 'cytoplasm'].",
     "test": "(bool) - In classifier training, run the held-out evaluation pass, either with train or alone to score an existing model. In the sequencing barcode mapper, process only the first read chunk and print a preview so the regex and barcode CSVs can be validated quickly. Default False.",
-    "test_images": "(int) - How many plate/well/field image sets are copied into a test/ folder when test_mode is on; every channel file belonging to a chosen set is copied together. Raise it for a broader smoke test, lower it for a faster one. Forced to 1 for timelapse runs so a full sequence stays intact. Default 10.",
-    "test_mode": "(bool) - Run the pipeline on a small random subset instead of the whole folder. Mask generation copies test_images (default 10) complete image sets into <src>/test and works there; measure_crop copies test_nr (default 10) merged fields into test/merged (v1) or into cache/measure_test/fov.ome.zarr (v2). Both also force verbose and plot on. Use it to check channel assignment, diameters and thresholds before committing to a full plate. Default False.",
+    "test_images": '(int) - How many fields a test_mode run works on. Mask generation copies that many plate/well/field image sets into a test/ folder, with every channel file of a set, and uses 1 for timelapse runs. Measure draws them at random into test/merged (v1) or cache/measure_test/fov.ome.zarr (v2). Default 10.',
+    "test_mode": "(bool) - Run the pipeline on a small random subset instead of the whole folder. Mask generation copies test_images (default 10) complete image sets into <src>/test and works there; measure_crop copies test_images (default 10) merged fields into test/merged (v1) or into cache/measure_test/fov.ome.zarr (v2). Both also force verbose and plot on. Use it to check channel assignment, diameters and thresholds before committing to a full plate. Default False.",
     "dry_run": "(bool) - Validate settings against the selected data, report the planned operations, and stop before any compute begins. Checks that src contains the expected files, channel and mask-plane indices are valid, and required models, barcode CSV files, or measurements.db files are present. Each problem is reported with a suggested correction, followed by a summary of the planned segmentation, measurement, and output locations. Nothing is written and no model is loaded. Default False.",
-    "test_nr": "(int) - How many fields are sampled at random into test/merged (v1) or cache/measure_test/fov.ome.zarr (v2) when test_mode is on in the measure-and-crop pipeline, so measurement runs on a small subset. Raise it if a handful of fields is not representative; each extra file costs a full measurement pass. Default 10.",
     "treatment_loc": "(list of lists) - Plate wells that received each entry of treatments, one inner list per treatment in the same order, e.g. [['r1','r2'],['r3']]. Identifiers must start with 'r' (row) or 'c' (column); wells not listed get no treatment label. Used by the vision-score annotation step. No default - supply it alongside treatments.",
     "treatments": "(list or None) - Names of the drug or treatment conditions in the experiment, e.g. ['dmso','lovastatin']. Each name is written into the treatment column and folded into the combined condition label used for grouping and plotting; positionally paired with treatment_plate_metadata (or treatment_loc), which lists the wells for each. Default ['cm','lovastatin']. Invasion and Replication start at None, so they add no treatment condition until names and matching well groups are supplied.",
     "top_features": "(int) - Feature cap in the ML screen analysis: how many rows the feature-importance and permutation-importance bar plots show, and how many top-ranked features the SHAP refit and its summary plot use. It is also the k of the SelectKBest pruning applied before the model is fitted, but only when prune_features is True - with prune_features at its default False the classifier trains on every feature and this is reporting/SHAP scope only. Raise for a fuller picture, lower for readable plots. Default 30.",
@@ -8194,17 +8308,16 @@ tooltips = {
     "annotated_classes": "(list) - Legacy setting that is not read from a module configuration. It remains available only as a direct parameter of io.training_dataset_from_annotation and io.training_dataset_from_annotation_metadata. Define classes with the Classes editor instead: select metadata values in metadata mode, or annotation columns and values in annotation mode. Default [1, 2], with no effect in module settings.",
     "um_per_pixel": "(float) - Physical size of one image pixel in micrometres, determined by the acquisition objective and camera. It is used only to convert scale_bar_length_um into pixels when drawing a scale bar on representative-image grids; an incorrect value produces an inaccurate scale bar but does not rescale or resample the images. The plotting helpers default to 0.1.",
     "pathogen_model": "(str or None) - Path to a custom Cellpose checkpoint used to detect pathogen objects, overriding pathogen_model_name when set. It must be a CPSAM-architecture checkpoint (one produced by a Train Cellpose run); a Cellpose-3 CPnet file cannot load into Cellpose 4. A path that does not exist stops the run rather than falling back to the stock weights silently. Default None.",
-    "timelapse_displacement": "(int or None) - Maximum distance in pixels an object may travel between consecutive frames when linking: trackpy's search_range, or btrack's max search radius. Too small fragments tracks, too large causes identity swaps and SubnetOversize failures. None auto-searches downward from 500 for trackpy and falls back to 100 for btrack. Default None.",
+    "timelapse_displacement": "(int or None) - Maximum distance in pixels an object may travel between consecutive frames when linking: trackpy's search_range, btrack's max search radius or Ultrack's max_distance. Too small fragments tracks, too large causes identity swaps and SubnetOversize failures. None auto-searches downward from 500 for trackpy, is 100 for btrack and 25 for Ultrack. Default None.",
     "timelapse_memory": "(int) - Number of consecutive frames an object may vanish (e.g. missed by segmentation) and still be re-linked to the same track by trackpy. Raise it when tracks fragment because objects blink out; too high risks merging two different objects into one track. Not used by the btrack mode. Default 3.",
     "timelapse_mode": "(str) - Tracking backend used to link objects between frames. 'trackastra' is a pretrained transformer with division-aware linking; 'ultrack' jointly optimizes segmentation and linking and supports dense or 3D data at a higher computational cost; 'trackpy' uses a configurable search radius and frame memory; 'btrack' uses a motion model; 'iou' links masks by overlap and may fail when objects move far between frames; 'timeflows' is spaCR's experimental temporal Cellpose, needs a trained checkpoint in timeflows_model and has not yet beaten 'iou' on held-out movies. Default 'trackastra'.",
     "trackastra_model": "(str) - Pretrained Trackastra checkpoint used for frame linking. 'general_2d' is the general-purpose two-dimensional model for live-cell data. This setting is used only when timelapse_mode='trackastra'. Select a different checkpoint only when it was trained for substantially different image characteristics. Default 'general_2d'.",
     "trackastra_linking": "(str) - How Trackastra turns predicted association scores into tracks: 'greedy' takes the best match per object and is fast, 'ilp' solves the assignment globally and is more accurate on crowded or dividing populations but needs the trackastra ilp extra and considerably more time. Default 'greedy'.",
-    "ultrack_max_distance": "(float) - The largest jump in pixels Ultrack will consider when linking an object in one frame to a candidate in the next; anything further apart is never joined, so the track breaks instead. Raise it for fast-moving or sparsely sampled cells, lower it on crowded fields where a generous radius invites identity swaps. Only consulted when timelapse_mode='ultrack'. Default 25.0.",
     "ultrack_division_weight": "(float) - Cost the Ultrack solver pays to split one track into two daughters; the value is negative and the more negative it is the more readily divisions are accepted. Make it less negative when a replication assay over-calls divisions on touching cells, more negative when real division events are being missed. Only consulted when timelapse_mode='ultrack'. Default -0.1.",
     "ultrack_contour_sigma": "(float) - Standard deviation of the Gaussian blur applied while turning the segmentation labels into the contour map Ultrack builds its candidate objects from. Zero keeps the boundaries exactly as Cellpose drew them; one to four softens them so the joint solver is free to redraw boundaries between objects that were merged or split. Only consulted when timelapse_mode='ultrack'. Default 0.0.",
     "timeflows_model": "(str) - Path to a trained Timeflows checkpoint, spaCR's experimental temporal Cellpose that predicts where each object's centre moves in the next frame and links masks from those predictions. Only consulted when timelapse_mode='timeflows', which is never the default: on held-out movies measured so far it does not beat overlap linking ('iou'). No checkpoint is downloaded; leave empty unless one was trained. Default None.",
     "ultrack_n_workers": "(int) - How many worker processes Ultrack runs during its candidate-segmentation and linking passes; they all write into the same temporary sqlite store, so extra workers cut wall-clock on long movies but add database contention and memory. Leave it at one for short batches or a busy machine. Only consulted when timelapse_mode='ultrack'. Default 1.",
-    "timelapse_frame_limits": "(list) - Slice of frame indices [start, end] kept from each batch before tracking, e.g. [0,10] to work on the first ten frames while tuning settings. The list is ignored unless it has at least two elements, which is why the shipped default [5,] has no effect. Default [5,].",
+    "timelapse_frame_limits": '(list or None) - Slice of frame indices [start, end] kept from each batch before tracking, e.g. [0,10] for the first ten frames. Blank keeps every frame. A list of one index is read as blank. Default None.',
     "timelapse_objects": "(list) - Which segmented objects are tracked across frames and relabelled with track IDs: any subset of ['cell', 'nucleus', 'pathogen']; any other value aborts the run with a message. Each extra entry costs a full additional tracking pass. Tracking nuclei is often more stable than cells when cells touch. Default ['cell'].",
     "timelapse_lineage": "(bool) - Build lineage trees after tracking, preserving native division links and recording the actual frame filenames and final object labels. Measure can rebuild trees using a numeric measured feature, with outputs in tracks/lineage_measured; original tracks, measurements and pre-Measure lineage outputs remain unchanged. Measured colours require the saved frame/source mapping; rerun tracking with lineage enabled if it is missing. Frame quantities are retained, with hours added only when time_s or frame_interval_s supplies calibration. Default False.",
     "timelapse_lineage_color_by": "(str) - Colour each lineage segment by generation_time (frames), generation_time_hours, generation, start_frame or n_frames, or a numeric feature averaged over its observed frames. Tracking reads tracks-table columns; Measure reads the selected tracked object's measurement table using saved frame and label identities. Means use available measured frames; segments with no measured values remain uncoloured. Ambiguous identities or invalid features stop that field's measured-colour export. Default generation_time.",
@@ -8380,7 +8493,6 @@ tooltips = {
     'organelle_method': "(str) - Segmentation backend, validated against organelle_morphology: 'otsu' (one global threshold), 'adaptive' (local threshold), 'log'/'dog' (blob detection), 'ridge' (tubeness filter, network only), 'hysteresis' (dual threshold, network only), 'cellpose' (pretrained model), 'unet' (a user-trained model, network only). Classical methods run on CPU across n_jobs workers; cellpose and unet run on the GPU. Default 'otsu'.",
     'organelle_diameter': "(float) - Deprecated. Expected organelle diameter in pixels. The Cellpose-SAM path used for organelles calls model.eval with diameter=None, and no classical method sizes its kernels from it, so changing this value has no effect on organelle masks. Bound object size with organelle_min_area / organelle_max_area instead. Default 30.",
     "organelle_model_name": "(str) - Cellpose model used when organelle_method='cellpose'. Cellpose 4 provides only 'cpsam'; the pre-SAM names are accepted and mapped to it. Change this only to point at a custom CPSAM-architecture checkpoint. Of the three parameters that used to distinguish models only diameter still acts (eval rescales by 30/diameter); model_type and diam_mean are logged 'not used in v4.0.1+' and dropped. Default 'cpsam'.",
-    'organelle_remove_border': "(bool) - Delete organelle labels touching any image edge in both Mask runs and Live Preview. Enabled when either this setting or organelle_remove_border_objects is True; the Live Preview toggle updates both names together. Removes partially imaged objects from area and intensity statistics, at the cost of losing valid objects at the field boundary. Default False.",
     'organelle_log_min_sigma': "(float) - Smallest Gaussian scale searched by LoG blob detection, in pixels; the detected blob radius is about sigma times sqrt(2), so sigma 1 finds roughly 1.4 px radius puncta. Raise it to ignore single-pixel noise, lower it to catch the smallest spots. Default 1; must stay below organelle_log_max_sigma.",
     'organelle_log_max_sigma': "(float) - Largest Gaussian scale searched by LoG blob detection, in pixels; blob radius is about sigma times sqrt(2), so 10 caps detection near a 14 px radius. Raise it to catch large puncta, at a runtime cost since the filter is evaluated once per scale. Default 10; must exceed organelle_log_min_sigma.",
     'organelle_log_num_sigma': "(int) - How many Gaussian scales are evaluated between organelle_log_min_sigma and organelle_log_max_sigma. More scales resolve a wider spread of spot sizes, but the filter runs once per scale so runtime grows linearly. Default 10; drop to 3-5 when spot size is uniform and speed is required.",
@@ -8640,7 +8752,7 @@ def _name_the_family_in_every_estimator_tooltip():
 
 _name_the_family_in_every_estimator_tooltip()
 
-timelapse_settings = ['fps', 'timelapse_mode', 'trackastra_model', 'trackastra_linking', 'ultrack_max_distance', 'ultrack_division_weight', 'ultrack_contour_sigma', 'ultrack_n_workers', 'timeflows_model', 'timelapse_displacement', 'timelapse_memory', 'timelapse_frame_limits', 'timelapse_remove_transient', 'timelapse_objects', 'timelapse_lineage', 'timelapse_lineage_color_by', 'timelapse_lineage_max_distance', 'timelapse_lineage_min_division_h', 'timelapse_lineage_edge_entry', 'timelapse_lineage_vacuole_count', 'timelapse_lineage_bud_guard', 'timelapse_lineage_bud_threshold', 'timelapse_division_analysis', 'timelapse_division_mode', 'timelapse_division_window', 'timelapse_division_size_tolerance', 'timelapse_division_prediction', 'timelapse_division_prediction_frames', 'timelapse_division_prediction_model', 'timelapse_division_prediction_folds', 'timelapse_division_prediction_unit', 'timelapse_division_prediction_sample_seed', 'timelapse_division_prediction_max_rows', 'timelapse_division_prediction_row_seed', 'timelapse_division_prediction_min_positive_tracks', 'timelapse_division_prediction_min_positive_rows', 'timelapse_division_prediction_arms', 'timelapse_division_prediction_group', 'timelapse_division_prediction_features', 'timelapse_division_prediction_lag', 'timelapse_division_prediction_born_flag', 'timelapse_division_prediction_history', 'timelapse_division_prediction_max_depth', 'timelapse_division_prediction_learning_rate', 'timelapse_division_prediction_max_bin', 'timelapse_division_prediction_n_estimators', 'timelapse_division_prediction_subsample', 'timelapse_division_prediction_colsample', 'timelapse_division_prediction_n_jobs', 'timelapse_division_prediction_seed', 'timelapse_division_prediction_events', 'timelapse_division_prediction_negative_rule', 'timelapse_division_onset', 'timelapse_division_onset_ci', 'timelapse_events', 'timelapse_events_annotations', 'timelapse_events_model', 'timelapse_events_window', 'timelapse_events_threshold', 'timelapse_events_conditions', 'timelapse_events_encoder', 'timelapse_events_video_checkpoint', 'timelapse_events_video_channels', 'timelapse_events_video_device']
+timelapse_settings = ['fps', 'timelapse_mode', 'trackastra_model', 'trackastra_linking', 'ultrack_division_weight', 'ultrack_contour_sigma', 'ultrack_n_workers', 'timeflows_model', 'timelapse_displacement', 'timelapse_memory', 'timelapse_frame_limits', 'timelapse_remove_transient', 'timelapse_objects', 'timelapse_lineage', 'timelapse_lineage_color_by', 'timelapse_lineage_max_distance', 'timelapse_lineage_min_division_h', 'timelapse_lineage_edge_entry', 'timelapse_lineage_vacuole_count', 'timelapse_lineage_bud_guard', 'timelapse_lineage_bud_threshold', 'timelapse_division_analysis', 'timelapse_division_mode', 'timelapse_division_window', 'timelapse_division_size_tolerance', 'timelapse_division_prediction', 'timelapse_division_prediction_frames', 'timelapse_division_prediction_model', 'timelapse_division_prediction_folds', 'timelapse_division_prediction_unit', 'timelapse_division_prediction_sample_seed', 'timelapse_division_prediction_max_rows', 'timelapse_division_prediction_row_seed', 'timelapse_division_prediction_min_positive_tracks', 'timelapse_division_prediction_min_positive_rows', 'timelapse_division_prediction_arms', 'timelapse_division_prediction_group', 'timelapse_division_prediction_features', 'timelapse_division_prediction_lag', 'timelapse_division_prediction_born_flag', 'timelapse_division_prediction_history', 'timelapse_division_prediction_max_depth', 'timelapse_division_prediction_learning_rate', 'timelapse_division_prediction_max_bin', 'timelapse_division_prediction_n_estimators', 'timelapse_division_prediction_subsample', 'timelapse_division_prediction_colsample', 'timelapse_division_prediction_n_jobs', 'timelapse_division_prediction_seed', 'timelapse_division_prediction_events', 'timelapse_division_prediction_negative_rule', 'timelapse_division_onset', 'timelapse_division_onset_ci', 'timelapse_events', 'timelapse_events_annotations', 'timelapse_events_model', 'timelapse_events_window', 'timelapse_events_threshold', 'timelapse_events_conditions', 'timelapse_events_encoder', 'timelapse_events_video_checkpoint', 'timelapse_events_video_channels', 'timelapse_events_video_device']
 
 motility_settings = ['motility_analysis','tracked_object', 'infection_intensity_strategy', 'seconds_per_frame', 'pixels_per_um', 'motility_ylim', 'motility_xlim', 'infection_intensity_qc_scope']
 
@@ -8661,7 +8773,7 @@ _organelle_all_settings = [
         "organelle_morph_radius", "organelle_fill_holes",
         "organelle_model_name", "organelle_cellprob_threshold", "organelle_flow_threshold", "organelle_resample",
         "organelle_unet_model_path", "organelle_unet_threshold",
-        "remove_background_organelle", "organelle_background", "organelle_signal_to_noise", "organelle_min_area", "organelle_max_area", "organelle_min_intensity", "organelle_max_intensity", "organelle_perimeter_fraction", "organelle_remove_border", "organelle_remove_border_objects",
+        "remove_background_organelle", "organelle_background", "organelle_signal_to_noise", "organelle_min_area", "organelle_max_area", "organelle_min_intensity", "organelle_max_intensity", "organelle_perimeter_fraction", "organelle_remove_border_objects",
         "summarize_organelles_by",
 ]
 
@@ -8685,7 +8797,7 @@ organelle_basic_settings.insert(0, NUMBER_OF_ORGANELLES)
 categories = {
     "Paths": ["src", "mask_src", "test_src", "test_mask_src", "save_path", "custom_model_path", "resume_checkpoint", "dataset", "model_path", "tar_path", "grna_csv", "row_csv", "column_csv", "metadata_files", "paired_data", "score_data", "count_data"],
 
-    "General": ["cell_mask_dim", "cytoplasm", "cell_chann_dim", "cell_channel", "nucleus_chann_dim", "nucleus_channel", "nucleus_mask_dim", "organelle_channel", "organelle_mask_dim", "organelle_chann_dim", "pathogen_mask_dim", "pathogen_chann_dim", "pathogen_channel", "segmentation_backend", "channels", "channel_dims", "normalize", "magnification", "calculate_diameters", "pixel_size_um", "estimate_diameters_per_image", "metadata_type", "metadata_well_map", "custom_regex", "experiment", "plot", "test_mode", "timelapse", "apply_model_to_dataset", "generate_training_dataset", "generate_full_dataset", "delete_intermediate", "uninfected", "object_filters", "real_object_classifier", "real_object_threshold"],
+    "General": ["cell_mask_dim", "cytoplasm", "cell_chann_dim", "cell_channel", "nucleus_chann_dim", "nucleus_channel", "nucleus_mask_dim", "organelle_channel", "organelle_mask_dim", "organelle_chann_dim", "pathogen_mask_dim", "pathogen_chann_dim", "pathogen_channel", "segmentation_backend", "channels", "channel_dims", "normalize", "magnification", "calculate_diameters", "pixel_size_um", "estimate_diameters_per_image", "metadata_type", "metadata_well_map", "custom_regex", "experiment", "plot", "test_mode", "timelapse", "apply_model_to_dataset", "generate_training_dataset", "generate_full_dataset", "uninfected", "object_filters", "real_object_classifier", "real_object_threshold"],
 
     "Cellpose": ["channel_axis", "min_train_masks", "max_train_images",
         "nimg_per_epoch", "nimg_test_per_epoch", "scale_range",
@@ -8859,7 +8971,7 @@ categories = {
         "qc_plot_max_panels",
     ],
 
-    "Advanced": ["resume", "strict_errors", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "filter", "size_filter_inclusive", "merge_pathogens", "consolidate", ],
+    "Advanced": ["resume", "strict_errors", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "diameter_estimate_n_fields", "shuffle", "save", "size_filter_inclusive", "consolidate"],
 
     "3D Settings (Beta)": [
         "z_stack", "z_segmentation_mode", "z_axis", "z_projection",
@@ -10591,6 +10703,7 @@ def _set_organelle_defaults(settings):
     An old settings file without the per-slot switch keeps the old shared
     behaviour: the slot's channel follows the generic remove_background.
     """
+    _fold_merged_settings(settings)
     settings.setdefault(NUMBER_OF_ORGANELLES, organelle_count(settings))
     defaults = {
         'organelle_channel': None,
@@ -10603,7 +10716,6 @@ def _set_organelle_defaults(settings):
         'organelle_max_area': None,
         'organelle_min_intensity': 0.0,
         'organelle_max_intensity': 0.0,
-        'organelle_remove_border': False,
 
         'organelle_background': 100,
         'organelle_signal_to_noise': 10,
@@ -11253,7 +11365,7 @@ ALPHA_FEATURES = {
         'choices': {'timelapse_mode': ('timeflows',)},
     },
     493: {
-        'settings': ('mask_parallel', 'mask_gpu_indices'),
+        'settings': ('mask_gpu_indices',),
         'widgets': ('DistributedAllocatedGpus', 'MaskGpuProgress'),
     },
     535: {

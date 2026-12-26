@@ -76,7 +76,7 @@ def test_v2_measure_test_mode_samples_into_a_store(plate, fake_cellpose, tmp_pat
     project = tmp_path / "v2"
     shutil.copytree(plate, project)
     _mask(project, "v2")
-    _measure(project, test_mode=True, test_nr=2)
+    _measure(project, test_mode=True, test_images=2)
     assert _arrays(project) == []
     assert not (project / "test").exists()
     store = project / "cache" / "measure_test" / "fov.ome.zarr"

@@ -16,7 +16,7 @@ def test_no_default_type_or_parameter_remains():
 
 def test_an_old_settings_file_naming_it_is_flagged_once_and_otherwise_ignored():
     assert RETIRED_SETTINGS["keep_npz"] == ""
-    problems = [p for p in _check_retired_keys({"keep_npz": True, "batch_fields": 8})
+    problems = [p for p in _check_retired_keys({"keep_npz": True, "batch_size": 8})
                 if p.setting == "keep_npz"]
     assert len(problems) == 1 and "keep_npz" in problems[0].message
     settings = set_default_settings_preprocess_img_data({"keep_npz": True})

@@ -1239,7 +1239,7 @@ class DistributedJobsScreen(QWidget):
             self)
         self._allocated_gpus.setObjectName("DistributedAllocatedGpus")
         self._allocated_gpus.setToolTip(tr(
-            "Submits mask_parallel on with a blank mask_gpu_indices, so the "
+            "Submits mask_gpu_indices 'all', so the "
             "job uses exactly the GPUs its scheduler allocates, one model per "
             "GPU. Request them under Resources, for example 2 GPUs. A job "
             "given one GPU runs on that one."))
@@ -2095,8 +2095,7 @@ class DistributedJobsScreen(QWidget):
             _validate_model_metadata(
                 settings, model_kinds=_model_input_kinds(module, settings))
         if use_allocated_gpus:
-            settings = dict(settings, mask_parallel=True,
-                            mask_gpu_indices="")
+            settings = dict(settings, mask_gpu_indices="all")
         if allocation:
             return _submit_job(self.manager, module.key, settings, profile_name, allocation)
         return self.manager.submit(module.key, settings, profile_name)

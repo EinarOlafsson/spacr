@@ -173,19 +173,19 @@ def _object_settings_expected(diam, **extra):
 
 def test_get_object_settings_derives_bounds_from_diameter_per_object_type(subtests, capsys):
     """Size bounds follow the diameter; each type sets its own keys; bad types refuse."""
-    seg = dict(filter_size=False, filter_intensity=False, restore_type=None)
+    seg = dict(filter_size=False, filter_intensity=False)
     cases = [
         ("cell without nucleus", "cell",
-         {"magnification": 20, "verbose": False, "merge_pathogens": False, "nucleus_channel": None},
+         {"magnification": 20, "verbose": False, "nucleus_channel": None},
          _object_settings_expected(120, **seg), None),
         ("cell with nucleus", "cell",
-         {"magnification": 20, "verbose": False, "merge_pathogens": False, "nucleus_channel": 1},
+         {"magnification": 20, "verbose": False, "nucleus_channel": 1},
          _object_settings_expected(120, **seg), None),
         ("nucleus verbose", "nucleus",
-         {"magnification": 20, "verbose": True, "merge_pathogens": True, "nucleus_channel": 0},
+         {"magnification": 20, "verbose": True, "nucleus_channel": 0},
          _object_settings_expected(60, **seg), "'diameter': 60"),
         ("pathogen merges", "pathogen",
-         {"magnification": 20, "verbose": True, "merge_pathogens": True, "nucleus_channel": 0},
+         {"magnification": 20, "verbose": True, "nucleus_channel": 0},
          _object_settings_expected(20, **{**seg, "resample": False, "merge": True}), "'merge': True"),
         ("cell_large is unsupported", "cell_large",
          {"magnification": 20, "verbose": False},
@@ -200,7 +200,7 @@ def test_get_object_settings_derives_bounds_from_diameter_per_object_type(subtes
             if printed:
                 assert printed in text
             if obj == "cell_large":
-                for key in ("filter_size", "filter_intensity", "restore_type"):
+                for key in ("filter_size", "filter_intensity"):
                     assert key not in out
     with subtests.test(case="unknown type raises before settings"):
         with pytest.raises(ValueError, match="unsupported object type"):
@@ -726,7 +726,7 @@ def test_generate_path_list_from_db_selects_by_metadata_substring(subtests, tmp_
 # ---------------------------------------------------------------------------
 
 def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path, capsys):
-    """Test mode copies test_nr files into <parent>/test/<name>; off or already-test is a no-op."""
+    """Test mode copies test_images files into <parent>/test/<name>; off or already-test is a no-op."""
     with subtests.test(case="copies subset and clears stale folder"):
         root = tmp_path / "a"
         src = root / "merged"
@@ -737,7 +737,7 @@ def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path,
         (stale / "leftover_dir").mkdir(parents=True)
         (stale / "stale.npy").write_text("old", encoding="utf-8")
         capsys.readouterr()
-        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_nr": 3})
+        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_images": 3})
         expected = os.path.join(str(root), "test", "merged")
         assert out["src"] == expected
         copied = sorted(os.listdir(expected))
@@ -752,7 +752,7 @@ def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path,
         src = root / "test"
         src.mkdir(parents=True)
         capsys.readouterr()
-        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_nr": 2})
+        out = U.measure_test_mode({"src": str(src), "test_mode": True, "test_images": 2})
         assert out["src"] == str(src)
         assert not (src / "merged").exists()
         assert f"Test mode enabled, using source folder {src}" in capsys.readouterr().out
@@ -761,7 +761,7 @@ def test_measure_test_mode_points_src_at_a_fresh_test_subset(subtests, tmp_path,
         root = tmp_path / "c"
         src = root / "merged"
         src.mkdir(parents=True)
-        out = U.measure_test_mode({"src": str(src), "test_mode": False, "test_nr": 2})
+        out = U.measure_test_mode({"src": str(src), "test_mode": False, "test_images": 2})
         assert out["src"] == str(src)
         assert not (root / "test").exists()
 

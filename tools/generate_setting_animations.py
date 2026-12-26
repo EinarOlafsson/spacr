@@ -1879,7 +1879,7 @@ def _specs() -> List[Spec]:
         },
         "organelle": {
             "border": (
-                "organelle_remove_border_objects", "organelle_remove_border",
+                "organelle_remove_border_objects",
             ),
             # ORGANELLE HAS NO LIVE `_size` ALIAS, and this is the one kind
             # that does not. cell, nucleus and pathogen still declare
@@ -2078,7 +2078,7 @@ def _specs() -> List[Spec]:
         ("timelapse_remove_transient", "Remove transient tracks", "transient",
          ("timelapse_remove_transient", "timelapse_frame_limits")),
         ("timelapse_displacement", "Maximum linking displacement", "displacement",
-         ("timelapse_displacement", "ultrack_max_distance",
+         ("timelapse_displacement",
           "t_max_displacement_px", "t_max_displacement_um")),
         ("timelapse_memory", "Tracking memory", "memory", ("timelapse_memory",)),
         ("t_link_threshold", "Timepoint overlap threshold", "link",

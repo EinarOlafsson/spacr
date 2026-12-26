@@ -153,7 +153,7 @@ def test_no_animation_documents_a_setting_the_shipped_manifest_does_not_carry():
     # mean-bound animations of those objects had no live key left and
     # went; the three min-area ones keep `*_min_size`, and cell's also
     # carries `object_filters` (-12 + 1 keys).
-    assert sum(len(keys) for keys in specs.values()) == 96
+    assert sum(len(keys) for keys in specs.values()) == 94
 
 
 def test_the_gallery_names_only_settings_spacr_actually_has():

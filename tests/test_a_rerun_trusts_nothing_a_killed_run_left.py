@@ -56,9 +56,13 @@ def _settings(src, **over):
     return set_default_settings_preprocess_generate_masks(settings)
 
 
-def _preprocess(src, **over):
+def _preprocess(src, originals_gone=False, **over):
+    """Preprocess ``src``; ``originals_gone`` leaves the plate as an older version did."""
     from spacr.io import preprocess_img_data
-    return preprocess_img_data(_settings(src, **over))
+    result = preprocess_img_data(_settings(src, **over))
+    if originals_gone:
+        shutil.rmtree(Path(src) / "orig")
+    return result
 
 
 def _stack_names(folder):
@@ -165,13 +169,13 @@ def test_issue_118_test_mode_on_a_plate_whose_raw_images_are_gone(
         plate, quiet_plots):
     """#118's own settings: test_mode on, test_images 1.
 
-    The first run had save_original_images off, so the raw images were deleted
+    The first run had the originals deleted, so the raw images were deleted
     once stack/ was written, and it stopped before normalising. Test mode
     samples raw images, found none, and #118's exact message followed:
     ``... <plate>/test ... sub-folders (orig, stack) — if those are plates``.
     The field stacks the first run wrote are what test mode can use.
     """
-    _preprocess(plate, save_original_images=False)
+    _preprocess(plate, originals_gone=True)
     assert not list(plate.glob("*.tif")) and not (plate / "orig").exists()
     shutil.rmtree(plate / "masks")
 
@@ -203,7 +207,7 @@ def test_test_mode_on_a_plate_with_nothing_left_names_the_plate(
 
 def test_a_pattern_that_matches_nothing_leaves_the_images_alone(tmp_path):
     """Images that no field could be read from were deleted outright with
-    save_original_images off, and moved into orig/ beside an empty stack/
+    the originals deleted, and moved into orig/ beside an empty stack/
     with it on -- the state #118's message then misread as plates."""
     for keep in (False, True):
         folder = tmp_path / f"keep_{keep}"
@@ -212,7 +216,7 @@ def test_a_pattern_that_matches_nothing_leaves_the_images_alone(tmp_path):
             (folder / name).write_bytes(b"not a field")
 
         with pytest.raises(FileNotFoundError) as excinfo:
-            _preprocess(folder, save_original_images=keep)
+            _preprocess(folder, keep_original_images=keep)
 
         assert sorted(p.name for p in folder.iterdir()) == [
             "img_01.tif", "img_02.tif"]
@@ -458,7 +462,7 @@ def test_issue_118_the_mask_run_in_test_mode_finishes(plate, fake_cellpose,
     it died in preprocess_img_data before any segmentation ran."""
     from spacr.core import preprocess_generate_masks
 
-    _preprocess(plate, save_original_images=False)
+    _preprocess(plate, originals_gone=True)
     shutil.rmtree(plate / "masks")
 
     preprocess_generate_masks(_settings(
@@ -568,11 +572,11 @@ def test_a_channel_folder_plate_killed_while_stacking_is_finished(
 
 def test_a_damaged_stack_with_no_raw_images_left_is_a_recorded_failure(
         plate, capsys):
-    """save_original_images off: the raw images are gone once stack/ is
+    """the originals deleted: the raw images are gone once stack/ is
     written. A stack cut short cannot come back, and the run used to go on
     a field short, saying only that it had set one aside. It is now a
     failure the run ends on, and says so again on the next run."""
-    _preprocess(plate, save_original_images=False)
+    _preprocess(plate, originals_gone=True)
     shutil.rmtree(plate / "masks")
     stack = plate / "stack"
     names = _stack_names(stack)
@@ -640,7 +644,7 @@ def test_images_that_match_the_pattern_but_cannot_be_read_stay_put(tmp_path):
         (folder / name).write_bytes(b"not a tiff")
 
     with pytest.raises(FileNotFoundError) as excinfo:
-        _preprocess(folder, save_original_images=True)
+        _preprocess(folder, keep_original_images=True)
 
     assert sorted(p.name for p in folder.iterdir()) == names
     message = str(excinfo.value)

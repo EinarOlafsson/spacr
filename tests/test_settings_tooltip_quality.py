@@ -46,7 +46,7 @@ VERIFIED_TOOLTIP_FACTS = {
     "train_channels": ("'r', 'g' and 'b'", "input tensor", "Default ['r', 'g', 'b']"),
     "rescale": ("30/diameter", "Cellpose", "Default False"),
     "pathogen_limit": ("Maximum pathogens per cell", "varies by module", "1000"),
-    "save": ("optional disk artifacts", "three-item list", "varies by module"),
+    "save": ("optional disk artifacts", "varies by module"),
 }
 
 TYPE_PREFIX = re.compile(r"^\((?P<type>[^)]+)\)\s*-\s*(?P<body>.+)$", re.S)
@@ -759,10 +759,10 @@ def test_real_default_claims_have_no_unrecorded_drift():
     # tooltips stated a parseable default. None of the twelve may remain.
     from spacr.settings import RETIRED_OBJECT_BOUNDS
     assert not {key for _app, key in compared_pairs} & set(RETIRED_OBJECT_BOUNDS)
-    # 734 -> 736 on 2026-09-26, +2/-0 (item 493): mask_parallel states
-    # "Default False." and mask_gpu_indices "Default blank.", both resolved
+    # 734 -> 736 on 2026-09-26, +2/-0 (item 493): mask_gpu_indices states
+    # "Default blank.", resolved
     # by Mask only (Timelapse keeps them hidden and is not in APPS).
-    assert {("mask", "mask_parallel"), ("mask", "mask_gpu_indices")} <= compared_pairs
+    assert {("mask", "mask_gpu_indices")} <= compared_pairs
     # 736 -> 744 on 2026-09-26, +8/-0 (item 541): confluency (False),
     # confluency_channel (None), confluency_window (15) and
     # confluency_qc_threshold (0.8), each resolved by Measure and by External
@@ -1545,13 +1545,6 @@ if app_key == "mask":
     for app, key in item_0aj:
         assert resolve_default_settings(app)[key] is (key == "keep_original_images")
     recognized_arrivals |= item_0aj
-    # Merge 4 (one size filter, schema 961): size_filter_inclusive
-    # ("Default True."), resolved by Mask; the claim is the resolved default.
-    merge4 = {("mask", "size_filter_inclusive")}
-    assert merge4 <= compared_pairs
-    assert not merge4 & recognized_arrivals
-    assert resolve_default_settings("mask")["size_filter_inclusive"] is True
-    recognized_arrivals |= merge4
     # OPS/Measure audit (schema 965): profile_outside_rule ("Default 'object'."),
     # resolved by Measure and External Masks; the claim is the resolved default.
     outside_965 = {("measure", "profile_outside_rule"),
@@ -1632,11 +1625,11 @@ if app_key == "mask":
     for app, key in corrected_1252:
         assert resolve_default_settings(app)[key] == corrected_defaults[key]
     recognized_arrivals |= corrected_1252
-    assert comparisons - len(recognized_arrivals) == 975  # 1005 before item 1273 merged and retired settings
+    assert comparisons - len(recognized_arrivals) == 969  # 1005 before item 1273 merged and retired settings
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
     assert census_508['comparisons_before'] == 716
-    # + 2: item 493's mask_parallel and mask_gpu_indices, pinned above;
+    # + 2: item 493's two GPU settings (item 1273 left one, pinned above);
     # + 8: item 541's four confluency claims in two apps, pinned above;
     # + 7: item 548's folder-watch settings, pinned above;
     # + 18: item 550's cloud-source settings, pinned above.
@@ -1680,8 +1673,8 @@ if app_key == "mask":
     # claim each per app that declares them (report in both apps).
     # - 1: item 987 removed keep_npz, one Mask claim of the census.
     # + 1: item 987b's mask_inference_precision / mask_eval_batch_size, one Mask claim.
-    # - 30: item 1273 merged or retired settings (max_failure_rate, the Plaque Cellpose keys, ...).
-    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46 - 30
+    # - 36: item 1273 merged or retired settings (max_failure_rate, the Plaque Cellpose keys, ...).
+    assert (census_508['comparisons_after'] + len(item_503) + 1 - 8 - 1 + 2 + 8 + 18 + 1 + 1 + 46 - 36
             + len(item_541) + len(item_548) + len(item_550)
             + len(item_535) + len(item_547) + len(item_536)
             + len(item_571) + len(item_538) + len(item_540)

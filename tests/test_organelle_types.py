@@ -295,7 +295,7 @@ def test_the_visible_count_went_down_and_this_is_the_number():
     assert filtration == {
         "organelle_min_area", "organelle_max_area",
         "organelle_min_intensity", "organelle_max_intensity",
-        "organelle_perimeter_fraction", "organelle_remove_border",
+        "organelle_perimeter_fraction", "organelle_remove_border_objects",
         "organelle_remove_border_objects",
     }
     # 54 IS A FLOOR, NOT THE COUNT, and it is here to catch a heading

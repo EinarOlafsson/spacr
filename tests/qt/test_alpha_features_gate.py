@@ -508,14 +508,14 @@ def test_headless_runs_never_consult_the_gate():
     from spacr.settings import set_default_settings_preprocess_generate_masks
 
     defaults = set_default_settings_preprocess_generate_masks({})
-    assert {"mask_parallel", "mask_gpu_indices", "timeflows_model"} <= set(
+    assert {"mask_gpu_indices", "timeflows_model"} <= set(
         defaults)
     kept = set_default_settings_preprocess_generate_masks(
         {"timelapse_mode": "timeflows", "timeflows_model": "/m.pt",
-         "mask_parallel": True})
+         "mask_gpu_indices": "all"})
     assert kept["timelapse_mode"] == "timeflows"
     assert kept["timeflows_model"] == "/m.pt"
-    assert kept["mask_parallel"] is True
+    assert kept["mask_gpu_indices"] == "all"
 
 
 def test_a_built_future_item_registers_with_the_gate():

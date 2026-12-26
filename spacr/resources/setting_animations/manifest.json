@@ -130,8 +130,7 @@
       },
       "scene": "border",
       "settings": [
-        "organelle_remove_border_objects",
-        "organelle_remove_border"
+        "organelle_remove_border_objects"
       ],
       "slug": "organelle_remove_border_objects",
       "title": "Organelle \u2014 Remove border objects",
@@ -1039,7 +1038,6 @@
       "scene": "tracking",
       "settings": [
         "timelapse_displacement",
-        "ultrack_max_distance",
         "t_max_displacement_px",
         "t_max_displacement_um"
       ],

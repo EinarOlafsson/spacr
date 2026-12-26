@@ -153,7 +153,7 @@ def test_dispatch_accepts_every_backend_with_a_contract(tmp_path, monkeypatch, c
     devices = [{'index': i, 'name': f'Card {i}', 'memory_bytes': 1 << 30, 'backend': 'cuda'}
                for i in (0, 1)]
     run = dict(settings, nucleus_channel=0, channels=[0], cell_channel=None,
-               pathogen_channel=None, verbose=False, plot=False, mask_parallel=True)
+               pathogen_channel=None, verbose=False, plot=False, mask_gpu_indices='all')
     plan = mw._parallel_mask_plan(run, devices=devices)
     plan['environments'] = {i: acc._mask_worker_environment(i, backend='cuda', count=2)
                             for i in plan['devices']}

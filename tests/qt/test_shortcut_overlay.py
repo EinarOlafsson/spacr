@@ -475,12 +475,12 @@ def test_activating_a_setting_reveals_it_on_the_form(window, qtbot):
     qtbot.wait(50)
     screen = window._screens["mask"]
     palette = _palette(window, qtbot)
-    palette._reveal_setting("merge_pathogens")
+    palette._reveal_setting("split_plates")
 
     bar = screen._settings_search
-    assert bar.query() == "merge_pathogens"
-    assert bar.visible_keys() == ["merge_pathogens"]
-    holding = bar._index["merge_pathogens"][0]
+    assert bar.query() == "split_plates"
+    assert bar.visible_keys() == ["split_plates"]
+    holding = bar._index["split_plates"][0]
     assert holding.is_expanded(), (
         "the palette named the setting and left it behind a closed heading")
 

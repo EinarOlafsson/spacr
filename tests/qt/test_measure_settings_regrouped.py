@@ -40,7 +40,7 @@ def test_the_top_level_reads_in_run_order(qtbot):
 
 def test_input_holds_preview_and_diagnostics_and_nests_cloud(qtbot):
     section = _tree(qtbot)["Input & Experiment"]
-    assert {"src", "experiment", "plot", "test_mode", "test_nr"} <= (
+    assert {"src", "experiment", "plot", "test_mode", "test_images"} <= (
         _own_keys(section))
     # Item 790 nests its label-image import here, after Cloud.
     assert _children(section) == ["Cloud α", "Label Image Import α"]

@@ -288,10 +288,10 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
     "train_cellpose": {"model_type", "from_scratch", "Signal_to_noise", "background",
                        "remove_background", "diameter", "resize", "width_height",
                        "target_size", "augment", "verbose"},
-    "mask": {"pathogen_model", "export_vvvv", "size_filter_inclusive"},
+    "mask": {"pathogen_model", "export_vvvv"},
     "measure": {"export_vvvv", "feature_definitions"},
     "overview": {"cytoskeleton_object_support", "feature_definitions"},
-    "timelapse": {"timelapse", "size_filter_inclusive", "mask_parallel", "mask_gpu_indices",
+    "timelapse": {"timelapse", "mask_gpu_indices",
                   "mask_workers_per_gpu", "gpu_fields_in_flight", "mask_inference_precision",
                   "gpu_deterministic",
                   "mask_eval_batch_size",
@@ -1329,7 +1329,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "microscope_timepoints", "microscope_interval_seconds",
         )),
         ("Image Preprocessing", (
-            "normalize", "lower_percentile", "randomize", "batch_fields",
+            "normalize", "lower_percentile", "randomize",
             "consolidate",
         )),
         ("Spectral Unmixing α", ("@Spectral Unmixing α",)),
@@ -1375,14 +1375,13 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
                                   "cell_from_nucleus_min_nucleus_size")),
         ("Quality Control", (
             "@Segmentation QC",
-            "save", "delete_intermediate", "keep_intermediate",
-            "keep_original_images", "save_original_images",
+            "keep_intermediate",
+            "keep_original_images",
             "split_plates", "mask_image_format",
-            "filter", "merge_pathogens",
             "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "verbose", "n_jobs", "ram_guard",
             "batch_size", "pipeline_style", "diameter_estimate_n_fields",
-            "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "gpu_fields_in_flight",
+            "mask_gpu_indices", "mask_workers_per_gpu", "gpu_fields_in_flight",
             "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size",
         )),
         ("Segmentation Robustness α",
@@ -1396,7 +1395,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
     ),
     "measure": (
         ("Input & Experiment", (
-            "src", "experiment", "plot", "test_mode", "test_nr",
+            "src", "experiment", "plot", "test_mode", "test_images",
         )),
         ("Cloud α", (
             "cloud_anonymous", "cloud_profile", "cloud_endpoint",
@@ -1534,7 +1533,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "voxel_size_xy_um", "stitch_threshold",
         )),
         ("Image Preprocessing", (
-            "normalize", "lower_percentile", "randomize", "batch_fields",
+            "normalize", "lower_percentile", "randomize",
             "consolidate",
         )),
         ("Spectral Unmixing α", ("@Spectral Unmixing α",)),
@@ -1584,7 +1583,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("Tracking Backends", (
             "timelapse_mode", "trackastra_model", "trackastra_linking",
-            "ultrack_max_distance", "ultrack_division_weight",
+            "ultrack_division_weight",
             "ultrack_contour_sigma", "ultrack_n_workers",
             "timeflows_model",
             "timelapse_displacement", "timelapse_memory",
@@ -1639,10 +1638,9 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "plot", "cmap", "figuresize", "examples_to_plot",
         )),
         ("Output & Storage", (
-            "save", "delete_intermediate", "keep_intermediate",
-            "keep_original_images", "save_original_images",
+            "keep_intermediate",
+            "keep_original_images",
             "split_plates", "mask_image_format",
-            "filter", "merge_pathogens",
         )),
         ("Runtime & Reliability", (
             "preprocess", "masks", "test_mode", "test_images", "resume",
@@ -2055,10 +2053,9 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
 #: that no longer exists is dropped silently, the same way a spec token is,
 #: so a stale entry costs a row of disclosure and never an exception.
 _APP_ESSENTIAL_EXTRAS: Dict[str, Tuple[str, ...]] = {
-    "mask": ("preprocess", "masks", "test_mode", "test_images", "plot",
-             "save"),
+    "mask": ("preprocess", "masks", "test_mode", "test_images", "plot"),
     "timelapse": ("timelapse", "t_stack", "frame_interval_s",
-                  "timelapse_objects", "test_mode", "save"),
+                  "timelapse_objects", "test_mode"),
     "measure": ("@Mask & Channel Mapping", "test_mode"),
     "motility": ("@Spatial & Temporal Calibration",),
     "ml_analyze": ("channel_of_interest", "model_type_ml"),
@@ -5254,17 +5251,16 @@ def _module_level_anchor(app_key: str, module: str) -> str:
 #: correction.
 #:
 #: The rule below sends every `batch_*` setting to `spacr.batch_correction`,
-#: which is right for the six that module reads and wrong for these two:
-#: `batch_fields` is how many fields the mask pipeline processes at once and
-#: `batch_size` is a machine-learning batch size. A reader pressing API on
-#: either was told to read about removing batch EFFECTS, which is a
+#: which is right for the six that module reads and wrong for this one:
+#: `batch_size` is how many fields or crops are processed at once. A reader
+#: pressing API on it was told to read about removing batch EFFECTS, which is a
 #: different subject that happens to share a word.
 #:
 #: A deny-list rather than an allow-list, deliberately: a new
 #: batch-correction setting should be picked up by the prefix without
 #: anybody remembering to add it, and a new stranger is the rarer case and
 #: the one worth stating.
-_BATCH_PREFIX_STRANGERS = frozenset({"batch_fields", "batch_size"})
+_BATCH_PREFIX_STRANGERS = frozenset({"batch_size"})
 
 
 def api_docs_url(
@@ -12050,7 +12046,7 @@ class SettingsWidgets:
         if owned is not None:
             return owned
         owned = {"exclude_rows", "regression_backend", "metric",
-                 "mask_parallel", "mask_gpu_indices"}
+                 "mask_gpu_indices"}
         owned.update(self._rules_for_this_panel())
         owned.update(_ALL_BASIS_SETTINGS)
         for keys in _UMAP_REDUCER_SETTINGS.values():
@@ -13445,8 +13441,6 @@ class SettingsWidgets:
             self._refresh_umap_reducer_enablement()
         if key == "analysis_unit":
             self._refresh_analysis_unit_lock()
-        if key == "mask_parallel":
-            self._refresh_mask_gpu_enablement()
         self._setting_committed(key)
         return True
 
@@ -13580,17 +13574,15 @@ class SettingsWidgets:
                              exc_info=True)
 
     def _refresh_mask_gpu_enablement(self) -> None:
-        """Grey parallel GPU mask controls this computer cannot use.
+        """Grey the GPU list of Make Masks when this computer cannot use it.
 
-        Both stay greyed, with the reason on hover, when fewer than two
+        It stays greyed, with the reason on hover, when fewer than two
         compatible CUDA/ROCm GPUs are visible. A saved value is kept, so a
         settings file sent through Cluster Distribution still runs on the
-        GPUs allocated to that job. The GPU list is greyed while
-        mask_parallel is off.
+        GPUs allocated to that job.
         """
-        parallel = self._built_control("mask_parallel")
         indices = self._built_control("mask_gpu_indices")
-        if parallel is None and indices is None:
+        if indices is None:
             return
         from ..i18n import tr
         from ... import _mask_workers
@@ -13598,14 +13590,12 @@ class SettingsWidgets:
         count = _mask_workers._mask_gpu_count_for_controls()
         _mask_workers._watch_mask_gpu_probe()
         if count is None:
-            for control in (parallel, indices):
-                if control is not None:
-                    control.setEnabled(False)
-                    _apply_greyed_note(control, tr("Checking compatible GPUs…"))
+            indices.setEnabled(False)
+            _apply_greyed_note(indices, tr("Checking compatible GPUs…"))
             if not getattr(self, "_mask_gpu_poll_pending", False):
                 self._mask_gpu_poll_pending = True
                 reference = weakref.ref(self)
-                timer = QTimer(parallel if parallel is not None else indices)
+                timer = QTimer(indices)
                 timer.setSingleShot(True)
 
                 def refresh():
@@ -13624,30 +13614,11 @@ class SettingsWidgets:
                 "Needs two or more compatible CUDA or ROCm GPUs; {count} "
                 "found on this computer. Cluster Distribution runs use the "
                 "GPUs allocated to the job.").format(count=count)
-            for control in (parallel, indices):
-                if control is not None:
-                    control.setEnabled(False)
-                    _apply_greyed_note(control, note)
+            indices.setEnabled(False)
+            _apply_greyed_note(indices, note)
             return
-        if parallel is not None:
-            parallel.setEnabled(True)
-            _clear_greyed_note(parallel)
-            if not parallel.property("_spacr_mask_gpu_wired"):
-                parallel.setProperty("_spacr_mask_gpu_wired", True)
-                _connect_value_changed(
-                    parallel,
-                    lambda *_args: self._refresh_mask_gpu_enablement())
-        if indices is None:
-            return
-        enabled = (bool(self._read_widget(parallel))
-                   if parallel is not None else True)
-        indices.setEnabled(enabled)
-        if enabled:
-            _clear_greyed_note(indices)
-        else:
-            _apply_greyed_note(indices, tr(
-                "Used only when mask_parallel is on. {count} GPUs found."
-            ).format(count=count))
+        indices.setEnabled(True)
+        _clear_greyed_note(indices)
 
     def _refresh_attribution_method_enablement(self, *_args) -> None:
         """Grey the ``cam_type`` entries that do not apply to ``model_type``.

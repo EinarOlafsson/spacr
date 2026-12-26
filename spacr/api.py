@@ -172,7 +172,7 @@ class MeasureConfig:
         classification, and image plots; timelapse measurement disables crop
         writing.
     test_mode:
-        Copy a random subset of up to ``test_nr`` merged fields into
+        Copy a random subset of up to ``test_images`` merged fields into
         ``test/merged``, redirect measurement there, and enable verbose
         diagnostic plots.
     dry_run:

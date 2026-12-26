@@ -111,9 +111,9 @@ def test_search_hides_the_rendered_row_not_just_the_field(mask_screen):
     bar = install(mask_screen)
     assert bar is not None
     bar.set_level(ALL)
-    bar.set_query("merge pathogens")
+    bar.set_query("split plates")
 
-    section, field = bar._index["merge_pathogens"]
+    section, field = bar._index["split_plates"]
     form = section.findChild(QFormLayout)
     assert form.isRowVisible(field)
 
@@ -133,8 +133,8 @@ def test_a_narrowing_search_opens_the_sections_it_kept(mask_screen):
     # find. So the question this test asks is what the SEARCH changed.
     open_before = {s for s in mask_screen._settings_sections if s.is_expanded()}
 
-    bar.set_query("merge pathogens")
-    holding = bar._index["merge_pathogens"][0]
+    bar.set_query("split plates")
+    holding = bar._index["split_plates"][0]
     assert holding.is_expanded()
     # `isHidden`, not `isVisible`: the screen itself is never shown in an
     # offscreen test, which makes every descendant invisible for a reason
@@ -142,7 +142,7 @@ def test_a_narrowing_search_opens_the_sections_it_kept(mask_screen):
     assert not holding.isHidden()
     # 2026-09-29 (item 592): Output & Storage and Runtime & Reliability were
     # merged into Mask generation's "Quality Control", so n_jobs now shares
-    # merge_pathogens' heading; a heading with no match is Input & Metadata.
+    # split_plates' heading; a heading with no match is Input & Metadata.
     emptied = bar._index["src"][0]
     assert emptied is not holding
     assert emptied.isHidden()

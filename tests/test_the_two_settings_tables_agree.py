@@ -28,8 +28,8 @@ import pytest
 from spacr.object_roles import (ALL_ROLES, RENAMED_SETTING_SUFFIXES,
                                 WITHDRAWN_SETTING_SUFFIXES, split_role_setting,
                                 withdrawn_setting_reason)
-from spacr.settings import (RENAMED_SETTINGS, SEMANTIC_FOLDS, expected_types,
-                            _fold_renamed_settings, surviving_setting_name)
+from spacr.settings import (MERGED_SETTINGS, RENAMED_SETTINGS, SEMANTIC_FOLDS,
+                            _fold_renamed_settings, expected_types, surviving_setting_name)
 from spacr.validate import RETIRED_SETTINGS
 
 from tests import locale_cases
@@ -108,7 +108,10 @@ def test_a_semantic_fold_is_declared_rather_than_merely_absent():
             f"{key} must not resolve as a rename")
         settings = {key: False, "gradient_accumulation_steps": 8}
         _fold_renamed_settings(settings)
-        assert settings[key] is False, "the fold must leave it alone"
+        if key in MERGED_SETTINGS:
+            assert key not in settings, "the merge fold takes it (item 1273)"
+        else:
+            assert settings[key] is False, "the fold must leave it alone"
 
 
 def _a_suffix_rename_works_for_every_role_or_none_case(role, old_suffix):

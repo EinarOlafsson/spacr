@@ -209,7 +209,6 @@ def _settings(src, **over):
         "verbose": False,
         "plot": False,
         "save": True,
-        "filter": False,
         "timelapse": False,
         "n_jobs": 1,
         # QC is a separate module with its own suite; keep it out of the way

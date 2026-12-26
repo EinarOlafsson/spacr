@@ -55,11 +55,11 @@ KEYS_BEFORE_REGROUP = frozenset({
     "controls", "correlation", "count_data", "cov_type", "crop_mode", "cross_validation_enabled",
     "cross_validation_folds", "custom_measurement", "custom_model", "custom_model_path",
     "custom_regex", "cv_group_by", "cytoplasm", "cytoplasm_min_size", "dataset",
-    "dataset_mode", "db_table_name", "delete_intermediate", "denoise", "dependent_variable",
+    "dataset_mode", "db_table_name", "denoise", "dependent_variable",
     "dialate_png_ratios", "dialate_pngs", "diameter", "diameter_estimate_n_fields",
     "distance_gaussian_sigma", "dot_size", "dropout_rate", "dry_run", "embedding_by_controls",
     "epochs", "eps", "examples_to_plot", "exclude", "exclude_conditions", "expected_end",
-    "experiment", "figuresize", "file_metadata", "file_type", "fill_in", "filter", "filter_by",
+    "experiment", "figuresize", "file_metadata", "file_type", "fill_in", "filter_by",
     "filter_column", "filter_value", "flow_threshold", "fps", "fraction_threshold",
     "from_scratch", "generate_training_dataset", "gradient_accumulation",
     "gradient_accumulation_steps", "grna", "grna_csv", "grouping",
@@ -84,7 +84,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "keep_intermediate", "keep_original_images", "learning_rate", "location_column",
     "log_data", "log_x", "log_y", "loss_type", "lower_percentile", "magnification",
     "manders_thresholds", "masks", "max_displacement", "measurement",
-    "merge_edge_pathogen_cells", "merge_pathogens", "metadata_files", "metadata_type",
+    "merge_edge_pathogen_cells", "metadata_files", "metadata_type",
     "metadata_type_by", "metadata_types", "metric", "min_cells_per_well", "min_dist", "min_max",
     "min_n", "min_samples", "minimum_cell_count", "mix", "mode", "model_name", "model_path",
     "model_type", "model_type_ml", "motility_analysis", "motility_xlim", "motility_ylim",
@@ -111,7 +111,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "organelle_min_area", "organelle_min_watershed_distance",
     "organelle_minimum_area_to_split", "organelle_min_area", "organelle_model_name",
     "organelle_morph_radius", "organelle_morphology", "organelle_network_threshold",
-    "organelle_perimeter_fraction", "organelle_remove_border",
+    "organelle_perimeter_fraction",
     "organelle_remove_border_objects", "organelle_resample", "organelle_ridge_filter",
     "organelle_ridge_sigmas", "organelle_ring_fill_method", "organelle_ring_min_prominence",
     "organelle_ring_sigma_inner", "organelle_ring_sigma_outer", "organelle_rolling_ball",
@@ -147,12 +147,12 @@ KEYS_BEFORE_REGROUP = frozenset({
     "smooth_lines", "split_axis_lims", "src", "drop_straight_tracks", "straightness_threshold",
     "summarize_organelles_by", "tables", "target", "target_height", "target_intensity_min",
     "target_layer", "target_sequence", "target_unique_count", "target_width", "test",
-    "test_images", "test_mode", "test_nr", "test_size", "test_split", "threshold_method",
+    "test_images", "test_mode", "test_size", "test_split", "threshold_method",
     "threshold_multiplier", "timeflows_model", "timelapse", "timelapse_displacement", "timelapse_frame_limits",
     "timelapse_memory", "timelapse_mode", "timelapse_objects", "timelapse_remove_transient",
     "top_features", "toxo", "trackastra_linking", "trackastra_model", "tracked_object",
     "train", "train_channels", "transform", "treatment_loc", "treatment_plate_metadata",
-    "treatments", "ultrack_contour_sigma", "ultrack_division_weight", "ultrack_max_distance",
+    "treatments", "ultrack_contour_sigma", "ultrack_division_weight",
     "ultrack_n_workers", "um_per_pixel", "uninfected", "upscale", "upscale_factor",
     "use_bounding_box", "use_checkpoint", "use_sam_cell", "use_sam_nucleus",
     "use_sam_pathogen", "val_split", "verbose", "visualize", "volcano", "weight_decay",
@@ -1422,8 +1422,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "vacuole_key", "vacuole_link_distance", "vacuole_link_factor",
     "parasite_count_column", "max_parasites_per_vacuole",
     "require_host_cell", "non_power_of_two_warn",
-    "batch_fields", "fill_na", "pipeline_style", "plateID",
-    "save_original_images",
+    "fill_na", "pipeline_style", "plateID",
     # Landed alongside the regroup: the fail-loud policy (spacr.errors) and
     # the on-demand crop source (spacr.crops).
     "strict_errors", "crop_source",
@@ -1612,13 +1611,13 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # channel and mask-dimension keys it applies to, rather than under
     # Cell/Nucleus/Pathogen, because one value serves all three objects.
     "segmentation_backend",
-    # A NEW SETTING PAIR, not a regrouping: Make Masks splits its fields
-    # across two or more GPUs when `mask_parallel` is on, on the GPUs named
-    # by `mask_gpu_indices` (blank means every visible one). Both sit in Mask's
+    # A NEW SETTING, not a regrouping: Make Masks splits its fields
+    # across two or more GPUs on the GPUs named
+    # by `mask_gpu_indices` (blank means one device). It sits in Mask's
     # Runtime & Reliability group beside `n_jobs` and `batch_size`.
-    "mask_parallel", "mask_gpu_indices",
+    "mask_gpu_indices",
     # NEW SETTINGS, not a regrouping (items 801 and 802, 2026-11-07): how
-    # many mask workers share each GPU, beside mask_parallel, and the
+    # many mask workers share each GPU, beside mask_gpu_indices, and the
     # preprocess-only switch that prepares segmentation illumination for a
     # later masks-only run, under Mask's "Illumination Correction α".
     "mask_workers_per_gpu", "illumination_for_later_masks",

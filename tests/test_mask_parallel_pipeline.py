@@ -115,13 +115,13 @@ def test_invalid_gpu_selection_is_refused(value):
 
 def test_the_feature_off_never_queries_devices(monkeypatch):
     monkeypatch.setattr(mw, '_compatible_mask_gpus', lambda: pytest.fail('queried GPUs'))
-    for settings in ({}, {'mask_parallel': False}, {'mask_parallel': 'false'}):
+    for settings in ({}, {'mask_gpu_indices': ''}, {'mask_gpu_indices': None}, {'mask_gpu_indices': []}):
         assert mw._parallel_mask_plan(settings) is None
 
 
 def test_fewer_than_two_visible_gpus_keeps_the_ordinary_path(capsys):
-    assert mw._parallel_mask_plan({'mask_parallel': True}, devices=DEVICES[:1]) is None
-    assert mw._parallel_mask_plan({'mask_parallel': 'True'}, devices=[]) is None
+    assert mw._parallel_mask_plan({'mask_gpu_indices': 'all'}, devices=DEVICES[:1]) is None
+    assert mw._parallel_mask_plan({'mask_gpu_indices': ' ALL '}, devices=[]) is None
     assert 'ordinary single-device' in capsys.readouterr().out
 
 
@@ -132,19 +132,19 @@ def test_fewer_than_two_visible_gpus_keeps_the_ordinary_path(capsys):
     ({'t_stack': True}, 'timelapse or t_stack')])
 def test_an_impossible_selection_is_refused_before_work(settings, match):
     with pytest.raises(ValueError, match=match):
-        mw._parallel_mask_plan(dict(settings, mask_parallel=True), devices=DEVICES)
+        mw._parallel_mask_plan({'mask_gpu_indices': 'all', **settings}, devices=DEVICES)
 
 
 def test_each_selected_gpu_gets_its_own_isolated_environment(monkeypatch):
     monkeypatch.setenv('CUDA_VISIBLE_DEVICES', 'GPU-aaa,GPU-bbb,GPU-ccc')
     three = DEVICES + [dict(DEVICES[0], index=2, name='Card C')]
-    plan = mw._parallel_mask_plan({'mask_parallel': True, 'mask_gpu_indices': '2,0'},
+    plan = mw._parallel_mask_plan({'mask_gpu_indices': '2,0'},
                                   devices=three)
     assert plan['devices'] == [2, 0]
     assert plan['environments'][2]['CUDA_VISIBLE_DEVICES'] == 'GPU-ccc'
     assert plan['environments'][0]['CUDA_VISIBLE_DEVICES'] == 'GPU-aaa'
     assert os.environ['CUDA_VISIBLE_DEVICES'] == 'GPU-aaa,GPU-bbb,GPU-ccc'
-    everything = mw._parallel_mask_plan({'mask_parallel': True}, devices=three)
+    everything = mw._parallel_mask_plan({'mask_gpu_indices': 'all'}, devices=three)
     assert everything['devices'] == [0, 1, 2]
 
 
@@ -154,7 +154,7 @@ def test_parallel_batches_match_the_serial_run_and_write_each_field_once(
     _segment(str(serial), {}, 'cell', batch_paths=sorted(serial.glob('*.npz')),
              on_batch_done=lambda path: None, run_qc=False)
     masks = _plate(tmp_path / 'parallel')
-    settings = _settings(mask_parallel=True)
+    settings = _settings(mask_gpu_indices='all')
     plan = _plan(settings)
 
     mw._generate_roles_in_parallel(str(masks), settings, ['cell'], plan, segmenter=_segment)
@@ -184,7 +184,7 @@ def test_parallel_batches_match_the_serial_run_and_write_each_field_once(
 
 def test_an_interrupted_worker_resumes_only_unfinished_batches(tmp_path, cpu_workers, capsys):
     masks = _plate(tmp_path, archives=4)
-    settings = _settings(mask_parallel=True, fail_on='batch3.npz')
+    settings = _settings(mask_gpu_indices='all', fail_on='batch3.npz')
     plan = _plan(settings)
     with pytest.raises(RuntimeError, match='inference failed'):
         mw._generate_roles_in_parallel(str(masks), settings, ['cell'], plan, segmenter=_segment)
@@ -213,7 +213,7 @@ def test_an_interrupted_worker_resumes_only_unfinished_batches(tmp_path, cpu_wor
 
 def test_changed_settings_cannot_claim_a_previous_runs_masks(tmp_path, cpu_workers, monkeypatch):
     masks = _plate(tmp_path, archives=2)
-    settings = _settings(mask_parallel=True)
+    settings = _settings(mask_gpu_indices='all')
     mw._generate_roles_in_parallel(str(masks), settings, ['cell'], _plan(settings), segmenter=_segment)
     monkeypatch.setattr(mw, '_prepare_mask_model', lambda settings, role: (
         dict(settings), fingerprint({'model': 'other'}), {'path': 'other'}))
@@ -355,7 +355,7 @@ def test_with_the_feature_on_core_dispatches_every_role_and_finalizes(core_stubs
     from spacr.core import preprocess_generate_masks
     spies, src = core_stubs
     monkeypatch.setattr(mw, '_compatible_mask_gpus', lambda: tuple(DEVICES))
-    preprocess_generate_masks(_core_settings(src, mask_parallel=True))
+    preprocess_generate_masks(_core_settings(src, mask_gpu_indices='all'))
     mask_src = os.path.join(str(src), 'masks')
     assert not spies['cellpose'].calls and not spies['adjust'].calls
     assert [(args[0], args[2], args[3]['devices']) for args, _ in spies['parallel'].calls] == [
@@ -374,14 +374,14 @@ def test_core_hands_the_pool_only_the_roles_that_still_need_masks(core_stubs, mo
     monkeypatch.setattr(mw, '_compatible_mask_gpus', lambda: tuple(DEVICES))
     monkeypatch.setattr(su, 'check_mask_folder',
                         lambda root, folder, resume=False: folder != 'pathogen_mask_stack')
-    preprocess_generate_masks(_core_settings(src, mask_parallel=True, nucleus_channel=None))
+    preprocess_generate_masks(_core_settings(src, mask_gpu_indices='all', nucleus_channel=None))
     assert [args[2] for args, _ in spies['parallel'].calls] == [['cell']]
     assert not spies['cellpose'].calls
     assert 'cell_mask_gen' in capsys.readouterr().out
 
     spies['parallel'].calls.clear()
     monkeypatch.setattr(su, 'check_mask_folder', lambda root, folder, resume=False: False)
-    preprocess_generate_masks(_core_settings(src, mask_parallel=True))
+    preprocess_generate_masks(_core_settings(src, mask_gpu_indices='all'))
     assert not spies['parallel'].calls and not spies['cellpose'].calls
 
 

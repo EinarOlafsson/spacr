@@ -33,6 +33,7 @@ import difflib
 import os
 from .project_layout import merged_dir as _layout_merged_dir
 from .project_layout import classic_dir as _layout_dir
+from .settings import MERGED_SETTINGS
 import re
 import shutil
 import sys
@@ -1228,6 +1229,8 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "cross_validation": "cross_validation_enabled",
     "FT": "flow_threshold",
     "CP_probability": "CP_prob",
+    "test_nr": "test_images",
+    **MERGED_SETTINGS,
     "min_cell_count": "min_cells_per_well",
     "positive_control": "positive_control_id",
     "negative_control": "negative_control_id",
@@ -1235,6 +1238,10 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "control_wells": ("stain_baseline_wells", "analysis_excluded_wells"),
     "denoise": "",
     "keep_npz": "",
+    "filter": "",
+    "merge_pathogens": "",
+    "save_dtype": "",
+    **{f"{obj}_restore_type": "" for obj in ("cell", "nucleus", "pathogen")},
     "load_path_regex": "",
     "mask_array": "",
     "normalization": "",
@@ -1646,7 +1653,7 @@ def _check_numeric_sanity(settings: Dict[str, Any], app: str = "") -> List[Probl
         if key == "batch_size" and app in _AUTOMATIC_BATCH_APPS:
             problems.extend(_automatic_batch_problems(value))
         elif number is not None and key in (
-                "batch_size", "test_images", "test_nr", "nr_imgs",
+                "batch_size", "test_images", "nr_imgs",
                 "epochs", "n_epochs", "image_size", "size", "chunk_size",
                 "magnification", "examples_to_plot", "guide_permutations",
                 "mask_eval_batch_cap"):

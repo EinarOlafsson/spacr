@@ -310,7 +310,7 @@ NON_FIELD_TABLES = frozenset({
 #: worker counts, plot cosmetics, the resume flag itself. A change in one
 #: of these is reported as drift and does **not** block a resume.
 COSMETIC_SETTINGS = frozenset({
-    'src', 'resume', 'n_jobs', 'mask_parallel', 'mask_gpu_indices',
+    'src', 'resume', 'n_jobs', 'mask_gpu_indices',
     'mask_workers_per_gpu',
     'gpu_memory_fraction', 'gpu_memory_margin_gb', 'gpu_adaptive_batch',
     'gpu_fallback_policy',
@@ -367,7 +367,7 @@ COSMETIC_SETTINGS = frozenset({
     'timelapse_events', 'timelapse_events_annotations',
     'timelapse_events_model', 'timelapse_events_window',
     'timelapse_events_threshold', 'timelapse_events_conditions',
-    'test_mode', 'test_images', 'test_nr', 'random_test', 'test_size',
+    'test_mode', 'test_images', 'random_test', 'test_size',
     'examples_to_plot', 'figuresize', 'cmap', 'save_figures', 'show',
     'dry_run', 'strict_errors', 'timestamp', 'from_scratch',
 })

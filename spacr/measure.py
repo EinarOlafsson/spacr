@@ -17250,6 +17250,49 @@ def _record_ragged_crops(settings, file_name, crop_modes, crop_source, masks,
 _TABLES_ONLY = '_tables_only'
 
 
+def _stretch_crop(crop, normalize, normalize_by, field_percentiles):
+    """Stretch one crop to its dtype range.
+
+    :param crop: the crop, channel last.
+    :param normalize: a ``[low, high]`` percentile pair as a list or a tuple;
+        any other value stretches the crop between its own extremes.
+    :param normalize_by: ``'png'`` for the percentiles of the crop, ``'fov'``
+        for ``field_percentiles``.
+    :param field_percentiles: the percentiles of the field, for ``'fov'``.
+    :returns: the stretched crop.
+    """
+    from .utils import normalize_to_dtype
+
+    if not isinstance(normalize, (list, tuple)):
+        return normalize_to_dtype(crop, 0, 100)
+    if normalize_by == 'fov':
+        return normalize_to_dtype(crop, normalize[0], normalize[1],
+                                  percentile_list=field_percentiles)
+    return normalize_to_dtype(crop, normalize[0], normalize[1])
+
+
+def _unused_measure_settings(settings):
+    """One line for each Measure setting whose value has no effect in this run.
+
+    :param settings: the Measure settings.
+    :returns: the lines, empty when every setting given is used.
+    """
+    notes = []
+    tracked = settings.get('timelapse_objects')
+    if (settings.get('timelapse') and isinstance(tracked, (list, tuple))
+            and 'nucleus' in tracked and settings.get('cell_mask_dim') is not None):
+        notes.append(
+            f"timelapse_objects={tracked!r}: cells keep their own labels and no mask "
+            f"movie is written. The text value 'nucleus' gives cells the labels of "
+            f"their nuclei and writes the movies.")
+    if (settings.get('save_png') and settings.get('normalize_by') == 'fov'
+            and not isinstance(settings.get('normalize'), (list, tuple))
+            and _resolve_crop_intensity(settings) == 'stretch'):
+        notes.append("normalize_by='fov' is not used: normalize names no percentile "
+                     "pair, so each crop is stretched between its own extremes.")
+    return notes
+
+
 def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel=None):
 
     """Measure one field using selected standard or PSF-processed intensities.
@@ -17865,21 +17908,18 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                             crop_source, resolve_png_channel_mapping(settings),
                             dtype=data_type)
 
+                        percentile_list = None
                         if crop_intensity == 'stretch' and settings['normalize_by'] == 'fov':
-                            if not settings['normalize'] is False:
+                            if isinstance(settings['normalize'], (list, tuple)):
                                 percentile_list = _get_percentiles(png_channels, settings['normalize'][0], settings['normalize'][1])
 
                         png_channels = _cut_png_window(png_channels, region, width, height)
                         if crop_intensity == 'raw':
                             pass
-                        elif isinstance(settings['normalize'], list):
-                            if settings['normalize_by'] == 'png':
-                                png_channels = normalize_to_dtype(png_channels, settings['normalize'][0], settings['normalize'][1])
-
-                            if settings['normalize_by'] == 'fov':
-                                png_channels = normalize_to_dtype(png_channels, settings['normalize'][0], settings['normalize'][1], percentile_list=percentile_list)
                         else:
-                            png_channels = normalize_to_dtype(png_channels, 0, 100)
+                            png_channels = _stretch_crop(
+                                png_channels, settings['normalize'],
+                                settings['normalize_by'], percentile_list)
                         os.makedirs(png_folder, exist_ok=True)
 
                         grid = save_and_add_image_to_grid(
@@ -19592,6 +19632,8 @@ def measure_crop(settings):
                 settings_save['src'] = _layout_project(settings['src'])
                 save_settings(settings_save, name='measure_crop_settings', show=True)
 
+                for note in _unused_measure_settings(settings):
+                    print(note)
                 if settings['timelapse_objects'] == 'nucleus':
                     if not settings['cell_mask_dim'] is None:
                         tlo = settings['timelapse_objects']

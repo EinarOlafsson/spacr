@@ -350,7 +350,7 @@ def test_build_object_settings():
     s = {
         "organelle_model_name": "cyto", "organelle_diameter": 30,
         "organelle_min_area": 5, "organelle_max_area": 500,
-        "organelle_resample": True, "organelle_remove_border": True,
+        "organelle_resample": True, "organelle_remove_border_objects": True,
     }
     out = OBJ._build_object_settings(s)
     assert out["model_name"] == "cyto" and out["merge"] is False

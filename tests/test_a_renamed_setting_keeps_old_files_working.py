@@ -47,6 +47,7 @@ from spacr.validate import RETIRED_SETTINGS
 #: new rename is added without an entry here, so the table cannot go stale
 #: again in the direction that hides the bug.
 FACTORIES = {
+    "test_images": "get_measure_crop_settings",
     "window_length": "set_default_generate_barecode_mapping",
     "min_observations_per_hit": "get_perform_regression_default_settings",
     "min_cells_per_well": "get_perform_regression_default_settings",

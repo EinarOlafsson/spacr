@@ -64,13 +64,13 @@ def test_without_mask_parallel_only_the_first_gpu_is_used():
     second = dict(CARD, index=1, name='Card B')
     plan = mw._parallel_mask_plan({'mask_workers_per_gpu': 2}, devices=[CARD, second])
     assert set(plan['gpus'].values()) == {0}
-    both = mw._parallel_mask_plan({'mask_workers_per_gpu': 2, 'mask_parallel': True},
+    both = mw._parallel_mask_plan({'mask_workers_per_gpu': 2, 'mask_gpu_indices': 'all'},
                                   devices=[CARD, second])
     assert both['devices'] == ['0.1', '0.2', '1.1', '1.2']
 
 
 def test_mask_parallel_on_one_gpu_still_shares_it():
-    plan = mw._parallel_mask_plan({'mask_parallel': True, 'mask_workers_per_gpu': 3},
+    plan = mw._parallel_mask_plan({'mask_gpu_indices': 'all', 'mask_workers_per_gpu': 3},
                                   devices=[dict(CARD, uuid='GPU-aaa')])
     assert plan['devices'] == ['0.1', '0.2', '0.3']
     assert plan['uuids'] == {0: 'GPU-aaa'}

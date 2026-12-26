@@ -393,7 +393,7 @@ def test_a_config_field_that_moved_names_the_spacr_setting(monkeypatch, tmp_path
         _ultrack_track_cells(src=str(src), name="b", batch_filenames=[],
                              object_type="cell", masks=_moving_stack(n_frames=2))
     msg = str(exc.value)
-    assert "ultrack_max_distance" in msg
+    assert "timelapse_displacement" in msg
     assert "pip install spacr[ultrack]" in msg
 
 
@@ -586,7 +586,6 @@ def test_trackastra_remains_the_default_timelapse_mode():
 def test_ultrack_settings_have_defaults():
     from spacr.settings import set_default_settings_preprocess_generate_masks as defaults
     s = defaults({"src": "x"})
-    assert s["ultrack_max_distance"] == 25.0
     assert s["ultrack_division_weight"] == -0.1
     assert s["ultrack_contour_sigma"] == 0.0
     assert s["ultrack_n_workers"] == 1
@@ -594,7 +593,7 @@ def test_ultrack_settings_have_defaults():
 
 def test_ultrack_settings_are_typed_and_categorised():
     from spacr.settings import categories, expected_types
-    floats = ("ultrack_max_distance", "ultrack_division_weight", "ultrack_contour_sigma")
+    floats = ("ultrack_division_weight", "ultrack_contour_sigma")
     for k in floats:
         assert expected_types.get(k) is float
     assert expected_types.get("ultrack_n_workers") is int
@@ -611,7 +610,7 @@ def test_ultrack_settings_have_tooltips_meeting_the_house_bar():
     import re
     from spacr.settings import tooltips
 
-    for k in ("ultrack_max_distance", "ultrack_division_weight",
+    for k in ("ultrack_division_weight",
               "ultrack_contour_sigma", "ultrack_n_workers"):
         text = tooltips[k]
         m = re.match(r"^\((?P<type>[^)]+)\)\s*-\s*(?P<body>.+)$", text.strip(), re.S)

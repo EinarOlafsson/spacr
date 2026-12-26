@@ -125,7 +125,7 @@ def test_hiding_is_declared_in_one_place(qtbot):
     """So the next module that needs it does not invent a second mechanism.
 
     2026-09-26: this used to assert that ``timelapse`` was the ONLY key the
-    Timelapse panel hides. Items 493 (``mask_parallel``/``mask_gpu_indices``:
+    Timelapse panel hides. Items 493 (``mask_gpu_indices``:
     parallel GPU masks refuse timelapse runs) and 548 (the ``watch_*`` keys:
     watching a folder is a Make Masks workflow) then hid more keys on this
     panel, and did it through the same declaration -- which is what this test
