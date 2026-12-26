@@ -4115,8 +4115,13 @@ def _ops_journal_plan(path, settings, names, field_id):
 
 def _ops_batch_fields(records, load, settings, *, gpu, plan_path, max_fields,
                       field_id, names, active, context, site, available, stream=False,
-                      present=None):
-    """Journal actual groups produced by the single existing resident batch planner."""
+                      present=None, one_by_one=False):
+    """Journal actual groups produced by the single existing resident batch planner.
+
+    With ``one_by_one`` the size of a group is known when its last field is
+    read, so the fields of a group are journalled together then; the entries
+    are those of the eager stream.
+    """
     from . import _mask_batches as batches
     from ._mask_array_batches import _array_batches
     from .object import _record_mask_batch
@@ -4124,32 +4129,65 @@ def _ops_batch_fields(records, load, settings, *, gpu, plan_path, max_fields,
     from .io import _replace_atomically
 
     order_sha256 = batches._order_sha256(map(str, names))
+
+    def saved_plan():
+        """The plan file, with what the run adds to it; written back by :func:`save`."""
+        with open(plan_path, encoding='utf-8') as handle:
+            plan = json.load(handle)
+        plan.update(calibration=settings.get('_mask_calibration'),
+                    calibration_context=context,
+                    seed=batches._batch_seed(settings), order_sha256=order_sha256,
+                    order=list(map(str, names)),
+                    missing_records=sorted(name for name, valid in available.items() if not valid),
+                    sizes=[group['fields'] for group in plan['groups']])
+        return plan
+
+    def save(plan):
+        """Write the plan by rename."""
+        _replace_atomically(plan_path, lambda handle: handle.write(
+            json.dumps(plan, indent=1).encode('utf-8')), prefix='.spacr_plan_')
+
+    def journal(plan, record, source, count):
+        """Record the batch of one field."""
+        group_index, group = next(
+            (i, group) for i, group in enumerate(plan['groups'])
+            if str(record) in group['records'])
+        present = [name for name in group['records'] if available.get(name, True)]
+        membership = dict(batch=group.get('batch', group_index),
+                          position=group.get('positions', {}).get(
+                              str(record), present.index(str(record))),
+                          size=group['fields'], order_sha256=order_sha256)
+        membership['tiles'] = _ops_tile_batch(settings, site, count)
+        _record_mask_batch(settings, field_id(record), source, membership)
+
+    waiting: list = []
+
+    def journal_closed(plan, last=False):
+        """Record the waiting fields of every group that is read to its end."""
+        still = {name for group in plan['groups'] if 'absent' in group
+                 for name in group['records']} if not last else set()
+        for entry in [entry for entry in waiting if str(entry[0]) not in still]:
+            journal(plan, *entry)
+            waiting.remove(entry)
+
     with _array_batches(records, load, settings, gpu=gpu, plan_path=plan_path,
                         max_fields=max_fields, stream=stream,
-                        present=_ops_present(present, available)) as resident:
+                        present=_ops_present(present, available),
+                        one_by_one=one_by_one) as resident:
         for record, image, metadata, count in resident:
             if active and image is not None:
-                with open(plan_path, encoding='utf-8') as handle:
-                    plan = json.load(handle)
-                group_index, group = next(
-                    (i, group) for i, group in enumerate(plan['groups'])
-                    if str(record) in group['records'])
-                present = [name for name in group['records'] if available.get(name, True)]
-                membership = dict(batch=group.get('batch', group_index),
-                                  position=group.get('positions', {}).get(
-                                      str(record), present.index(str(record))),
-                                  size=group['fields'], order_sha256=order_sha256)
-                plan.update(calibration=settings.get('_mask_calibration'),
-                            calibration_context=context,
-                            seed=batches._batch_seed(settings), order_sha256=order_sha256,
-                            order=list(map(str, names)),
-                            missing_records=sorted(name for name, valid in available.items() if not valid),
-                            sizes=[group['fields'] for group in plan['groups']])
-                membership['tiles'] = _ops_tile_batch(settings, site, count)
-                _record_mask_batch(settings, field_id(record), _resolved_source(image), membership)
-                _replace_atomically(plan_path, lambda handle: handle.write(
-                    json.dumps(plan, indent=1).encode('utf-8')), prefix='.spacr_plan_')
+                plan = saved_plan()
+                if one_by_one:
+                    journal_closed(plan)
+                    waiting.append((record, _resolved_source(image), count))
+                else:
+                    journal(plan, record, _resolved_source(image), count)
+                save(plan)
             yield record, image, metadata, count
+        if one_by_one and waiting:
+            plan = saved_plan()
+            journal_closed(plan, last=True)
+            save(plan)
 
 
 def _ops_present(present, available):
@@ -4181,6 +4219,10 @@ def _ops_array_batches(records, load, settings, *, prepare, site, gpu=False,
         the resident packed or device copy of the whole batch
         (:func:`spacr._mask_array_batches._array_batches`); the grouping, the
         tile batch and the journal are the same.
+        Without ``present`` the first field is handed on before the rest of
+        its group is loaded (item 1263), unless the tile batch follows the
+        number of fields in the group (``mask_eval_batch_size`` 0) or the run
+        replays a saved one, whose groups are checked before a mask is made.
     :param present: with ``stream``, ``record -> bool``, whether ``load``
         gives that record an image; each field is then loaded only when it is
         reached, so one field is held rather than its group
@@ -4232,6 +4274,11 @@ def _ops_array_batches(records, load, settings, *, prepare, site, gpu=False,
                 settings['_mask_calibration'] = dict(calibration)
                 break
     available = {str(name): False for name in (saved or {}).get('missing_records', [])}
+    from .run_journal import _resolved_parameters
+
+    one_by_one = bool(stream and present is None
+                      and _ops_tile_batch(settings, site, 1) == _ops_tile_batch(settings, site, 2)
+                      and not (active and _resolved_parameters(settings).replay))
     with ExitStack() as resources:
         if active and plan_path is None:
             folder = resources.enter_context(TemporaryDirectory(prefix='spacr-mask-plan-'))
@@ -4241,7 +4288,7 @@ def _ops_array_batches(records, load, settings, *, prepare, site, gpu=False,
             records, functools.partial(_ops_prefetched_load, prefetched, load, available), settings,
             gpu=gpu, plan_path=plan_path, max_fields=max_fields, field_id=field_id,
             names=names, active=active, context=context, site=site, available=available,
-            stream=stream, present=present)
+            stream=stream, present=present, one_by_one=one_by_one)
         try:
             yield iterator
         finally:
@@ -12674,31 +12721,76 @@ def _ph_store_source(store: str, plate: str, well: str, site: int, mask_path: st
     return {"store_field": {"store": store, "name": name}}
 
 
+def _ph_ingested(writer, plate: str, well: str, site: int, channels: Sequence[str]) -> bool:
+    """Whether the acquired planes of one field are in the plate store."""
+    from .image_store import field_key
+
+    entry = writer._committed.get(field_key(well, site)) or {}
+    return bool(entry.get("image") and entry.get("name") == _ph_field_name(plate, well, site)
+                and entry.get("source_channels") == [str(c) for c in channels])
+
+
+class _PhFrameRead:
+    """What a reader thread of ``ph_segment`` read of one field (item 1263).
+
+    :ivar stack: the segmentation stack of a field already in the store.
+    :ivar result: :func:`_ph_field_frame` of a field not yet there.
+    :ivar nbytes: the memory held, for :class:`spacr.ops_run_infra.FieldStager`.
+    """
+
+    def __init__(self, stack=None, result=None):
+        """Hold a stack or a frame."""
+        self.stack, self.result = stack, result
+        self.nbytes = int((result["frame"] if stack is None else stack).nbytes)
+
+
+def _ph_read_ahead(writer, store: str, plate: str, well: str, site: int,
+                   files: Mapping[str, str], channels: Sequence[str],
+                   secondary: Optional[Mapping[str, Any]]
+                   ) -> Tuple[Optional[_PhFrameRead], list]:
+    """Read one field for :func:`_ph_ingest_field` without writing; safe on several threads.
+
+    :returns: ``(what was read or None, unreadable)``.
+    """
+    unreadable: list = []
+    if _ph_ingested(writer, plate, well, site, channels):
+        found = _ph_stored_field({"store": store, "name": _ph_field_name(plate, well, site)},
+                                 channels, secondary, unreadable)
+        return (None if found is None else _PhFrameRead(stack=found[0])), unreadable
+    result = _ph_field_frame({"site": site, "files": files, "channels": list(channels),
+                              "secondary": secondary})
+    return (None if result["frame"] is None else _PhFrameRead(result=result)), result["unreadable"]
+
+
 def _ph_ingest_field(writer, store: str, plate: str, well: str, site: int,
                      files: Mapping[str, str], channels: Sequence[str],
-                     secondary: Optional[Mapping[str, Any]], unreadable: list
-                     ) -> Optional[np.ndarray]:
+                     secondary: Optional[Mapping[str, Any]], unreadable: list,
+                     read: Optional[_PhFrameRead] = None) -> Optional[np.ndarray]:
     """The segmentation stack of one field, its acquired planes saved to the plate store on first read (item 1077).
 
     A field not yet in ``fov.ome.zarr`` is read from its tiles once
     (:func:`_ph_field_frame`), committed exactly as acquired through the Make
     Masks writer, and the stack is built from the frame in memory
     (:func:`spacr.ops_field_store._ph_frame_stack`); a field already there
-    is read back from the store. Both equal :func:`_ph_read_field`.
+    is read back from the store. Both equal :func:`_ph_read_field`. ``read``
+    is the field as :func:`_ph_read_ahead` read it, in place of a read here.
     """
-    from .image_store import _write_stack_field, _write_stack_series, field_key
+    from .image_store import _write_stack_field, _write_stack_series
     from .ops_field_store import _ph_frame_stack
 
+    if read is not None and read.stack is not None:
+        return read.stack
     name = _ph_field_name(plate, well, site)
     writer.refresh()
-    entry = writer._committed.get(field_key(well, site)) or {}
-    if (entry.get("image") and entry.get("name") == name
-            and entry.get("source_channels") == [str(c) for c in channels]):
+    if _ph_ingested(writer, plate, well, site, channels):
         found = _ph_stored_field({"store": store, "name": name}, channels, secondary, unreadable)
         return None if found is None else found[0]
-    result = _ph_field_frame({"site": site, "files": files, "channels": list(channels),
-                              "secondary": secondary})
-    unreadable.extend(result["unreadable"])
+    if read is not None:
+        result = read.result
+    else:
+        result = _ph_field_frame({"site": site, "files": files, "channels": list(channels),
+                                  "secondary": secondary})
+        unreadable.extend(result["unreadable"])
     frame = result["frame"]
     if frame is None:
         return None
@@ -13232,14 +13324,19 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         return _ph_read_field(files[site], channels, lost,
                               segment_reads.get(site)), lost
 
+    def ingest_read(site: int):
+        """One field's acquired planes, for the read-ahead of the field store."""
+        return _ph_read_ahead(mask_writer, plate_store, plate, well, site, files[site],
+                              channels, segment_reads.get(site))
+
+    read_threads = _raw_read_threads(settings, "phenotype_source")
     if stage_dir:
         stager = FieldStager(
             os.path.join(str(stage_dir), str(plate), str(well)),
             [s for s in processing_order if s in to_measure or s in todo], stage_read,
             ahead=int(_setting_number(settings.get("ops_ph_stage_ahead"),
                                       "ops_ph_stage_ahead", 48)),
-            threads=int(_setting_number(settings.get("ops_ph_stage_threads"),
-                                        "ops_ph_stage_threads", 4)))
+            threads=read_threads)
     pool = None
     futures: List[Any] = []
     results: List[Dict[str, Any]] = []
@@ -13293,9 +13390,10 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 flight = FieldsInFlight(in_flight, index=_device_index(None), settings=settings,
                                         say=_say, where=f"{well} ph_segment")
                 writer = _OneThread(1, thread_name_prefix="spacr-ph-write")
-                if stager is None:
-                    reader = FieldStager(None, [s for s in order if s in todo], segment_read,
-                                         ahead=overlap_depth + 1, threads=1)
+            if stager is None:
+                reader = FieldStager(None, [s for s in order if s in todo],
+                                     ingest_read if in_store else segment_read,
+                                     ahead=read_threads + overlap_depth, threads=read_threads)
 
             from ._mask_batches import (_read_field_tiles, _record_field_tiles,
                                         _tile_summary, _tile_summary_lines)
@@ -13313,17 +13411,14 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 if stager is not None:
                     stack, lost = stager.load(site, mmap=os.name != "nt")
                     unreadable.extend(lost)
-                elif in_store:
-                    stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
-                                             files[site], channels, segment_reads.get(site),
-                                             unreadable)
-                elif reader is not None:
+                else:
                     stack, lost = reader.load(site)
                     reader.release(site)
                     unreadable.extend(lost)
-                else:
-                    stack = _ph_read_field(files[site], channels, unreadable,
-                                           segment_reads.get(site))
+                    if in_store and stack is not None:
+                        stack = _ph_ingest_field(mask_writer, plate_store, plate, well, site,
+                                                 files[site], channels, segment_reads.get(site),
+                                                 unreadable, read=stack)
                 seconds["read"] += time.perf_counter() - tick
                 load_progress.advance(paths=files[site].values())
                 failed_fields.extend(_failed_records(

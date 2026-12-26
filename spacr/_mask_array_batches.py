@@ -119,6 +119,25 @@ def _journal_group(plan_path, plan, known, names, field_count):
     group = {'records': list(names), 'fields': field_count}
     plan['groups'].append(group)
     known.update((name, group) for name in group['records'])
+    _write_plan(plan_path, plan)
+
+
+def _with_groups(plan_path, plan):
+    """The plan on disk, with what its caller added to it, holding the groups of ``plan``.
+
+    :param plan_path: the plan file.
+    :param plan: the grouping record in memory.
+    :returns: a new dict.
+    """
+    return {**json.loads(plan_path.read_text(encoding='utf-8')), 'groups': plan['groups']}
+
+
+def _write_plan(plan_path, plan):
+    """Write the plan by rename.
+
+    :param plan_path: the plan file.
+    :param plan: the grouping record.
+    """
     plan_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = plan_path.with_name(plan_path.name + '.part')
     temporary.write_text(json.dumps(plan, indent=1), encoding='utf-8')
@@ -126,7 +145,7 @@ def _journal_group(plan_path, plan, known, names, field_count):
 
 
 def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, stream=False,
-                        present=None):
+                        present=None, one_by_one=False):
     """Yield input records from one owned resident batch at a time.
 
     The loader retains the pipeline-specific preparation and normalisation
@@ -150,11 +169,27 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
         group is read on one helper thread while the caller works on the
         current one, so at most two are held; the grouping, the field counts
         and the plan are those of the eager stream.
+    :param one_by_one: with ``stream`` and without ``present``, load each field
+        when the caller asks for it, on the caller's thread, so the first
+        field is handed on before the rest of its group is read (item 1263).
+        The group is counted as if every field had an image. The fields
+        without one are kept under ``absent`` in the group until its last
+        field is read; then the count is set and ``absent`` removed, so the
+        plan of a finished group is that of the eager stream. The field count
+        handed on is too high when a field has no image, so this is only for
+        a caller that does not use it.
     :yields: ``(record, image or None, metadata, batch field count)``.
     :raises ValueError: when ``load`` disagrees with ``present``.
     """
     plan_path, plan = _batch_plan(plan_path, settings)
     known = {name: group for group in plan['groups'] for name in group['records']}
+    left = {str(name) for name in records}
+    unclosed = [group for group in plan['groups']
+                if 'absent' in group and left.isdisjoint(group['records'])]
+    for group in unclosed:
+        group['fields'] = len(group['records']) - len(group.pop('absent'))
+    if unclosed:
+        _write_plan(plan_path, plan)
     position = 0
     even = None
     auto_vram = batches._batch_size_request(settings.get('batch_size', 0)) == batches._AUTO_VRAM
@@ -225,6 +260,34 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
                     yield name, other, metadata, field_count
                     del other
             continue
+        if stream and one_by_one:
+            rest = list(records[position:position + limit - 1])
+            group = saved_group
+            if group is None:
+                names = [str(record)] + [str(name) for name in rest]
+                group = {'records': names, 'fields': limit, 'absent': []}
+                plan['groups'].append(group)
+                known.update((name, group) for name in names)
+                if plan_path is not None:
+                    _write_plan(plan_path, plan)
+            size = image.nbytes
+            yield record, image, metadata, group['fields']
+            del image
+            for name in rest:
+                batches._wait_for_ram(size * 6)
+                other, metadata = load(name)
+                position += 1
+                if other is None and str(name) not in group.get('absent', [str(name)]):
+                    group['absent'].append(str(name))
+                    if plan_path is not None:
+                        _write_plan(plan_path, _with_groups(plan_path, plan))
+                yield name, other, metadata, group['fields']
+                del other
+            if 'absent' in group:
+                group['fields'] = len(group['records']) - len(group.pop('absent'))
+                if plan_path is not None:
+                    _write_plan(plan_path, _with_groups(plan_path, plan))
+            continue
         entries = [(record, image.shape, image.dtype, metadata, image.nbytes)]
         images = [image]
         for _ in range(limit - 1):
@@ -274,7 +337,7 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
 
 @contextmanager
 def _array_batches(records, load, settings, *, gpu=False, plan_path=None,
-                    max_fields=None, stream=False, present=None):
+                    max_fields=None, stream=False, present=None, one_by_one=False):
     """Own an array batch until every role finishes, including on early exit.
 
     :param records: input identifiers; metadata alone may span many batches.
@@ -287,10 +350,12 @@ def _array_batches(records, load, settings, *, gpu=False, plan_path=None,
         packed or device copy (:func:`_iter_array_batches`).
     :param present: with ``stream``, load each field only when it is asked
         for (:func:`_iter_array_batches`).
+    :param one_by_one: with ``stream``, hand the first field on before the
+        rest of its group is loaded (:func:`_iter_array_batches`).
     :yields: a field iterator; closing it frees the final resident batch.
     """
     iterator = _iter_array_batches(list(records), load, settings, gpu, plan_path, max_fields,
-                                   stream, present)
+                                   stream, present, one_by_one)
     try:
         yield iterator
     finally:
