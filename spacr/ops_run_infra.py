@@ -1337,6 +1337,11 @@ def reconstruct_run_entry(destination: str, well: str, *, settings_path=None,
             f"{destination} has no {RUN_RECORD_NAME} (the run predates item 1143d) and "
             "no run-journal entry wrote to it; pass --settings <the run's settings JSON> "
             "(the file the run was started with), and --code-stamp <commit> if known")
+    from .ops_settings import OPS_MERGE_VERSION, _fold_merged_ops_settings
+    from .settings import SETTINGS_VERSION_KEY
+
+    if settings.get(SETTINGS_VERSION_KEY) is None:
+        settings = _fold_merged_ops_settings(dict(settings), OPS_MERGE_VERSION - 1, quiet=True)
     if code_stamp:
         stamp, stamp_source = {"git": str(code_stamp)}, "--code-stamp"
     elif journal is not None and journal.get("code_stamp"):

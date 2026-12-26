@@ -339,6 +339,11 @@ def _test_settings(root: Path) -> Dict[str, Any]:
     with open(root / "settings" / "ops_testdata_settings.json",
               encoding="utf-8") as handle:
         settings = dict(json.load(handle))
+    from .ops_settings import OPS_MERGE_VERSION, _fold_merged_ops_settings
+    from .settings import SETTINGS_VERSION_KEY
+
+    stamp = int(settings.get(SETTINGS_VERSION_KEY) or OPS_MERGE_VERSION - 1)
+    _fold_merged_ops_settings(settings, stamp, quiet=True)
     settings["ops_ph_placement_seed"] = (
         "reference/inputs/ops_ph_placement_seed.json")
     if not settings.get("ops_design"):

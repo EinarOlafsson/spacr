@@ -14078,6 +14078,10 @@ class AppScreen(QWidget):
 
         if settings.get(SETTINGS_VERSION_KEY) is not None:
             settings = self._in_its_own_era(dict(settings), replay=True)
+        elif self.app_key == "ops":
+            from ...ops_settings import _fold_merged_ops_settings
+
+            settings = _fold_merged_ops_settings(dict(settings))
         carried = {key: settings[key] for key in (EXPLICIT_KEYS_KEY, *REPLAY_RECORD_KEYS)
                    if settings.get(key) is not None}
         if carried:

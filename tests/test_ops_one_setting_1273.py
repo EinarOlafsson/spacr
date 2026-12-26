@@ -254,3 +254,25 @@ def test_n_workers_serves_the_analysis_phases(tmp_path):
     assert {phase_workers(new, p) for p in ("scoring", "maxproj", "etest", "power_sim")} == {5}
     alone = ops_defaults({"n_workers": 5, "ops_consensus_workers": 2})
     assert phase_workers(alone, "consensus") == 2 and phase_workers(alone, "scoring") == 5
+
+
+def test_a_run_record_from_before_reads_as_that_run(tmp_path):
+    """The recorded settings of an older run carry no version; they are read with the older precedence, once."""
+    from spacr.ops_engine import RUN_RECORD, read_run_record
+
+    settings = {"ops_crop_size": 128, "crop_margin_px": 16, "ops_consensus_enabled": False,
+                "ops_phases": ["cluster_sweep"], "ops_mitotic_source": "rule", "ops_mitotic_model": "m"}
+    (tmp_path / RUN_RECORD).write_text(json.dumps({"runs": [{"settings": settings}]}), encoding="utf-8")
+    run = read_run_record(str(tmp_path))["runs"][0]
+    assert run["settings"]["ops_crop_size"] is None and run["settings"]["ops_mitotic_source"] == "classifier"
+    assert run["settings"]["ops_phases"] == ["cluster_sweep_only"]
+    (tmp_path / RUN_RECORD).write_text(json.dumps({"runs": [run]}), encoding="utf-8")
+    assert read_run_record(str(tmp_path))["runs"][0] == run
+
+
+def test_the_command_line_names_the_setting_that_stayed():
+    """--set of a retired name is refused with the name to use."""
+    from spacr.cli import SettingsError, resolve_module, resolve_settings
+
+    with pytest.raises(SettingsError, match="'ops_phases' took over"):
+        resolve_settings(resolve_module("ops"), None, ["ops_consensus_enabled=False"])
