@@ -3487,6 +3487,11 @@ def decoy_seed(settings, prefix=False):
     return int(seed)
 
 
+#: The settings that never take the old joining of cells from a file without a
+#: stamp (item 1243): it changes the cells, so a file has to ask for it.
+_APART_WITHOUT_STAMP = ('spanning_merge',)
+
+
 def _fold_older_defaults(settings, version, known=None):
     """Give a file the defaults of the version it was written under.
 
@@ -4144,6 +4149,13 @@ def _fold_older_defaults(settings, version, known=None):
         settings.setdefault('_meta_prefix_fdr_scale', legacy)
     if 'ops_ph_store_layout' in settings:
         settings.setdefault('_meta_ph_store_layout', settings.pop('ops_ph_store_layout'))
+    for key in _APART_WITHOUT_STAMP if int(version) == 0 else ():
+        if key not in settings and (known is None or key in known):
+            settings[key] = 'best_parent'
+            LOG.warning(
+                "These settings have no %s and no %s: best_parent is used, so cells that "
+                "share a nucleus are kept apart. Versions up to 1.5.1.7 joined them; set %s "
+                "to merge to join them.", SETTINGS_VERSION_KEY, key, key)
     for changed in sorted(DEFAULT_CHANGES):
         if changed <= int(version):
             continue

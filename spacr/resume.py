@@ -393,6 +393,8 @@ REASON_UNREADABLE = 'unreadable'
 REASON_TOO_FEW_PLANES = 'too-few-planes'
 REASON_PARTIAL_DB = 'partial-db-rows'
 REASON_NOT_MEASURED = 'not-measured'
+REASON_SOURCE_CHANGED = 'source-changed'
+REASON_NO_CROPS = 'crops-missing'
 
 #: Reasons that mean "a file was present but rejected", as opposed to
 #: "there was simply nothing there yet". These are the ones worth
@@ -401,6 +403,7 @@ REASON_NOT_MEASURED = 'not-measured'
 REJECTION_REASONS = frozenset({
     REASON_TRUNCATED, REASON_EMPTY, REASON_UNREADABLE,
     REASON_TOO_FEW_PLANES, REASON_PARTIAL_DB,
+    REASON_SOURCE_CHANGED, REASON_NO_CROPS,
 })
 
 
@@ -691,6 +694,85 @@ def expected_min_planes(settings: Any) -> Optional[int]:
     return max(indices) + 1
 
 
+def _merged_store_fields(src: str) -> Optional[List[str]]:
+    """The field names of a merged store (``fov.ome.zarr``), or None for a folder.
+
+    :param src: the folder Measure reads.
+    """
+    if not os.path.basename(os.path.normpath(src)).endswith('.ome.zarr'):
+        return None
+    from .image_store import _is_merged_store, _list_fields
+
+    return _list_fields(src) if _is_merged_store(src) else None
+
+
+def _validate_store_field(path: str, min_planes: Optional[int]) -> Tuple[bool, str]:
+    """:func:`validate_merged_field` for a committed field of a merged store."""
+    from .image_store import _field_header, _store_field
+
+    if _store_field(path) is None:
+        return False, REASON_MISSING
+    if min_planes is not None and _field_header(path)[0][-1] < min_planes:
+        return False, REASON_TOO_FEW_PLANES
+    return True, REASON_DONE
+
+
+def _fields_without_crops(src: str, db_path: str, settings: Mapping[str, Any],
+                          marks: Mapping[str, Mapping[str, Any]]) -> Set[str]:
+    """Measured fields whose crops never reached the crop index.
+
+    Measure commits its crops when the run ends, after the fields' tables,
+    so a run killed in between leaves fields that are measured and have no
+    crops. For a field still in the run spool the crop index may hold an
+    earlier run's crops, so only the names the interrupted run committed
+    count. Only OME-Zarr crops are indexed, and only 2-D fields are cropped.
+
+    :param src: the folder Measure reads.
+    :param db_path: the project's ``measurements.db`` path.
+    :param settings: the Measure settings.
+    :param marks: :func:`spacr.measurement_store._field_marks`.
+    :returns: the stems.
+    """
+    if str(settings.get('crop_image_format') or 'ome-zarr').strip().lower() == 'png':
+        return set()
+    if not settings.get('save_png') and _merged_store_fields(src) is None:
+        return set()
+    from .crop_store import _interrupted_crop_fields, _read_crop_index
+    from .image_store import _field_header
+    from .measure import CROP_MODES
+
+    wanted = settings.get('crop_mode') or []
+    wanted = {m for m in ([wanted] if isinstance(wanted, str) else wanted)
+              if m in CROP_MODES}
+    index = _read_crop_index(os.path.dirname(os.path.dirname(db_path)))
+    have = set()
+    if index is not None and {'source_field', 'object_type'} <= set(index.columns):
+        have = {(os.path.splitext(str(name))[0], str(kind)) for name, kind in
+                zip(index['source_field'], index['object_type'])}
+    cropped = {stem for stem, _kind in have}
+    committed = _interrupted_crop_fields(db_path)
+    missing = set()
+    for stem, mark in marks.items():
+        if mark.get('spooled'):
+            lacking = bool(wanted) and stem not in committed
+        elif settings.get('save_measurements', True):
+            kinds = wanted & set(str(mark.get('tables') or '').split(','))
+            lacking = any((stem, kind) not in have for kind in kinds)
+        else:
+            lacking = bool(wanted) and stem not in cropped
+        if lacking:
+            missing.add(stem)
+    flat = set()
+    for stem in missing:
+        try:
+            shape = _field_header(os.path.join(src, stem + '.npy'))[0]
+        except (OSError, ValueError):
+            continue
+        if len(shape) < 4 or shape[0] == 1:
+            flat.add(stem)
+    return flat
+
+
 def completed_fields_in_merged(src: str,
                                min_planes: Optional[int] = None,
                                reasons: Optional[Dict[str, str]] = None,
@@ -732,9 +814,11 @@ def completed_fields_in_merged(src: str,
     if not os.path.isdir(src):
         return set()
 
+    stored = _merged_store_fields(src)
     if fields is None:
-        names = sorted(f for f in os.listdir(src)
-                       if f.endswith('.npy') and not f.startswith('.'))
+        names = stored if stored is not None else sorted(
+            f for f in os.listdir(src)
+            if f.endswith('.npy') and not f.startswith('.'))
         stems = [os.path.splitext(n)[0] for n in names]
     else:
         stems = [os.path.splitext(os.path.basename(str(f)))[0] for f in fields]
@@ -743,9 +827,10 @@ def completed_fields_in_merged(src: str,
     planes: Dict[str, int] = {}
     for stem in stems:
         path = os.path.join(src, stem + '.npy')
-        ok, reason = validate_merged_field(path, min_planes=min_planes)
+        ok, reason = (validate_merged_field if stored is None
+                      else _validate_store_field)(path, min_planes)
         verdicts[stem] = (ok, reason)
-        if ok:
+        if ok and stored is None:
             try:
                 shape = read_npy_header(path)['shape']
             except (OSError, ValueError):
@@ -2049,8 +2134,8 @@ def plan_measure_resume(settings: Any,
     timelapse = bool(settings.get('timelapse', False))
     min_planes = expected_min_planes(settings)
 
-    all_files = []
-    if os.path.isdir(src):
+    all_files = _merged_store_fields(src) or []
+    if not all_files and os.path.isdir(src):
         all_files = sorted(f for f in os.listdir(src)
                            if f.endswith('.npy') and not f.startswith('.'))
     all_fields = [os.path.splitext(f)[0] for f in all_files]
@@ -2072,10 +2157,19 @@ def plan_measure_resume(settings: Any,
                                           timelapse=timelapse,
                                           require_all=True, partial=partial)
     else:
-        from .measurement_store import measured_fields
-        committed = {os.path.splitext(os.path.basename(name))[0]
-                     for name in measured_fields(db_path)}
-        measured = {name for name in usable if name in committed}
+        from .image_store import _field_stamp
+        from .measurement_store import _field_marks
+        marks = _field_marks(db_path)
+        uncropped = _fields_without_crops(src, db_path, settings, marks)
+        measured = set()
+        for name in usable & set(marks):
+            stamp = marks[name]['source_stamp']
+            if stamp and stamp != _field_stamp(os.path.join(src, name + '.npy')):
+                partial[name] = REASON_SOURCE_CHANGED
+            elif name in uncropped:
+                partial[name] = REASON_NO_CROPS
+            else:
+                measured.add(name)
 
     reasons: Dict[str, str] = {}
     reasons.update(rejected)

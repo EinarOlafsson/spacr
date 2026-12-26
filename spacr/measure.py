@@ -1125,6 +1125,26 @@ def _cucim_morphology_table(mask, properties):
     return pd.DataFrame({name: columns[name] for name in requested})
 
 
+def _one_cell_per_child(pairs, child_mask, cell_mask, child_name):
+    """``get_components``' pairs with each child in the cell it overlaps most.
+
+    The rule of :func:`_best_parent`, which the organelles and the
+    ``cell_id`` of the intensity tables follow. A child over several cells
+    keeps all its pixels and one row; without this the join to the parent
+    cell refuses the whole field.
+
+    :param pairs: the ``(cell_id, child)`` rows of :func:`get_components`.
+    :param child_mask: the child labels.
+    :param cell_mask: the cell labels.
+    :param child_name: the child's column in ``pairs``.
+    :returns: one row per child that lies on a cell.
+    """
+    if not pairs[child_name].duplicated().any():
+        return pairs
+    children, cells, _ = _best_parent(*_label_overlaps(child_mask, cell_mask))
+    return pd.DataFrame({'cell_id': cells, child_name: children})
+
+
 def _join_child_to_parent_cell(child_props, cell_to_child, child_name, remedy):
     """Attach each child object's parent ``cell_id`` to its morphology row.
 
@@ -1672,7 +1692,9 @@ def _morphological_measurements(
                 nucleus_mask, nucleus_props, degree=degree, device=device)
         if settings['cell_mask_dim'] is not None:
             nucleus_props = _join_child_to_parent_cell(
-                nucleus_props, cell_to_nucleus, 'nucleus',
+                nucleus_props, _one_cell_per_child(
+                    cell_to_nucleus, nucleus_mask, cell_mask, 'nucleus'),
+                'nucleus',
                 remedy=(
                     "measure_crop already runs _merge_overlapping_objects on "
                     "the nucleus and cell masks before measuring, so reaching "
@@ -1695,7 +1717,9 @@ def _morphological_measurements(
                 pathogen_mask, pathogen_props, degree=degree, device=device)
         if settings['cell_mask_dim'] is not None:
             pathogen_props = _join_child_to_parent_cell(
-                pathogen_props, cell_to_pathogen, 'pathogen',
+                pathogen_props, _one_cell_per_child(
+                    cell_to_pathogen, pathogen_mask, cell_mask, 'pathogen'),
+                'pathogen',
                 remedy=(
                     "set merge_edge_pathogen_cells=True so spaCR resolves a "
                     "vacuole straddling two host cells to one cell before "
@@ -14299,9 +14323,9 @@ def _wound_closure_tables(merged_dir, settings, figures=None):
     hours = settings.get('wound_hours_per_frame')
     hours = None if hours in (None, '') else float(hours)
     groups = defaultdict(list)
-    for name in sorted(os.listdir(merged_dir)):
-        if not name.endswith('.npy'):
-            continue
+    from .image_store import _list_fields
+
+    for name in sorted(_list_fields(merged_dir)):
         stem = os.path.splitext(name)[0]
         try:
             field = schema.parse_field_stem(stem)
@@ -14935,9 +14959,9 @@ def _measured_fields(settings):
     if not src or not os.path.isdir(str(src)):
         return pd.DataFrame()
     rows = []
-    for name in sorted(os.listdir(str(src))):
-        if not name.endswith('.npy'):
-            continue
+    from .image_store import _list_fields
+
+    for name in sorted(_list_fields(str(src))):
         try:
             field = schema.parse_field_stem(
                 name[:-4], timelapse=bool(settings.get('timelapse', False)))
@@ -16700,7 +16724,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                 pairing_record = ({} if _nucleus_pairing_active(pairing)
                                   else None)
                 (nucleus_mask, cell_mask, shared_nuclei, shared_cells,
-                 _merged) = _assign_nuclei_to_cells(
+                 joined) = _assign_nuclei_to_cells(
                     nucleus_mask, cell_mask,
                     options=pairing if pairing_record is not None else None,
                     dna=(_pairing_stain(data, settings)
@@ -16709,6 +16733,7 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                                 if pairing_record is not None else None),
                     record=pairing_record,
                     spanning=settings.get('spanning_merge'))
+                _note_joined_cells(source_folder, file_name, joined)
                 shared_labels = {'nucleus': shared_nuclei, 'cell': shared_cells}
                 if pairing_record is not None:
                     shared_labels['pairing'] = pairing_record
@@ -16739,7 +16764,10 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
                     from .image_store import _store_field
                     field_path = os.path.join(settings['src'], file)
                     if _store_field(field_path) is None:
-                        np.save(field_path, data)
+                        merged = np.load(field_path)
+                        merged[..., settings['cell_mask_dim']] = cell_mask
+                        merged[..., settings['nucleus_mask_dim']] = nucleus_mask
+                        np.save(field_path, merged)
         else:
             nucleus_mask = np.zeros_like(data[..., 0])
 
@@ -16747,7 +16775,9 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             pathogen_mask = data[..., settings['pathogen_mask_dim']].astype(data_type)
             if settings['merge_edge_pathogen_cells']:
                 if settings['cell_mask_dim'] is not None:
+                    cells_before = cell_mask.copy()
                     pathogen_mask, cell_mask = _merge_overlapping_objects(mask1=pathogen_mask, mask2=cell_mask)
+                    _follow_merged_cells(cells_before, cell_mask, shared_labels, n_nuclei)
             pathogen_max = settings.get('pathogen_max_size')
             if ((settings['pathogen_min_size'] is not None
                  and settings['pathogen_min_size'] != 0) or pathogen_max):
@@ -16852,6 +16882,13 @@ def _measure_crop_core(index, time_ls, file, settings, psf_plan=None, psf_cancel
             extra_organelle_masks = {
                 role: organelle_masks[role]
                 for role in ORGANELLE_ROLES[1:] if role in organelle_masks}
+
+        if settings['cell_mask_dim'] is not None and settings['pathogen_mask_dim'] is not None:
+            spanning = _label_overlaps(pathogen_mask, cell_mask)[0]
+            spanning = int(np.count_nonzero(np.unique(spanning, return_counts=True)[1] > 1))
+            if spanning:
+                print(f'{file}: {spanning} pathogen label(s) shared by two or more '
+                      'cells were given to the cell they overlap most.')
 
         if settings['cell_mask_dim'] is not None:
             data[..., settings['cell_mask_dim']] = cell_mask.astype(data_type)
@@ -17277,6 +17314,37 @@ def _measure_crop_queued(index, time_ls, file, settings, psf_plan=None,
     return (*result, ticket)
 
 
+#: ``{measurements.db path: {field: cells joined into another}}`` of the runs
+#: in progress (:func:`_note_joined_cells`).
+_JOINED_CELLS = defaultdict(dict)
+
+
+def _note_joined_cells(source_folder, file_name, joined):
+    """Count the cells of one field that a shared nucleus joined into another.
+
+    A worker sends the count with the field's rows, so the parent process
+    counts each committed field once.
+
+    :param source_folder: the run folder holding ``measurements/``.
+    :param file_name: the field's stem.
+    :param joined: the cell labels merged into another label.
+    """
+    from .database_concurrency import _capture_write_operation
+
+    if not _capture_write_operation('joined', (source_folder, file_name, int(joined))):
+        from .ports import measurements_db_path
+
+        path = os.path.abspath(measurements_db_path(source_folder))
+        _JOINED_CELLS[path][file_name] = int(joined)
+
+
+def _joins_cells(settings):
+    """Whether this run joins cells that share a nucleus (``spanning_merge`` ``'merge'``)."""
+    return (settings.get('cell_mask_dim') is not None
+            and settings.get('nucleus_mask_dim') is not None
+            and _spanning_mode(settings.get('spanning_merge')) == 'merge')
+
+
 #: The run id and time-lapse flag of each Measure run in progress, by the
 #: absolute ``measurements.db`` path its packets name.
 _MEASURE_RUNS = {}
@@ -17311,6 +17379,7 @@ def _commit_measure_packet(db_path, packet, *, run_id=None, timelapse=None):
         'rescale': _write_intensity_rescale_record,
         'confluency': _write_confluency_record,
         'image': _write_image_record,
+        'joined': _note_joined_cells,
     }
 
     def dispatch(operation):
@@ -17338,6 +17407,12 @@ def _commit_measure_packet(db_path, packet, *, run_id=None, timelapse=None):
         with field_packet() as collected:
             for operation in packet['operations']:
                 dispatch(operation)
+                if operation[0] == 'rescale':
+                    from .image_store import _field_stamp
+                    from .measurement_store import _SOURCE_STAMP
+
+                    collected[_SOURCE_STAMP] = _field_stamp(os.path.join(
+                        operation[1][2]['src'], packet['field']))
         spool_field(db_path, packet['field'], collected,
                     ticket=packet['ticket'], run_id=run_id,
                     timelapse=timelapse)
@@ -17796,6 +17871,32 @@ def _assign_shared_nuclei(nucleus_mask, cell_mask):
     return nucleus_mask, set(int(n) for n in shared), cells
 
 
+def _follow_merged_cells(before, after, shared, n_nuclei=None):
+    """Move what is recorded per cell to the label its cell was merged into.
+
+    Cells that share a pathogen are merged after the nuclei were counted, so
+    a merged cell holds the nuclei of all its parts.
+
+    :param before: cell labels before the merge.
+    :param after: cell labels after it.
+    :param shared: the record of :func:`_flag_shared_nuclei`, changed in place.
+    :param n_nuclei: ``{cell: nuclei}`` of :func:`_apply_extra_nuclei`,
+        changed in place, or None.
+    """
+    if np.array_equal(before, after):
+        return
+    old, new, _ = _label_overlaps(before, after)
+    moved = {int(o): int(n) for o, n in zip(old, new) if o != n}
+    shared['cell'] = {moved.get(int(c), int(c)) for c in shared['cell']}
+    pairing = shared.get('pairing') or {}
+    for counts in (pairing.get('nuclei_per_cell'), n_nuclei):
+        for cell in sorted(set(counts or ()) & set(moved)):
+            counts[moved[cell]] = counts.get(moved[cell], 0) + counts.pop(cell)
+    ids = pairing.get('nucleus_ids')
+    for cell in sorted(set(ids or ()) & set(moved)):
+        ids[moved[cell]] = [*ids.get(moved[cell], ()), *ids.pop(cell)]
+
+
 def _flag_shared_nuclei(morphology, shared):
     """Add the ``nucleus_shared`` column to the cell and nucleus tables of a field.
 
@@ -18152,6 +18253,41 @@ def _add_original_filename_columns(db_path, src, *, report=print):
             report(f"Original filenames from {map_path.name}: {table} "
                    f"({done[table]} of {len(enriched)} field(s) matched).")
     return done
+
+
+def _fields_of_another_rescale(db_path, plates):
+    """Measured fields whose plate now has another intensity factor.
+
+    Every field of a plate is measured with one factor, taken from the
+    largest intensity of the plate. Fields added before a resume can raise
+    it, and the fields measured before then have to be measured again.
+
+    :param db_path: the project's measurements folder; only a store
+        project, whose compaction replaces a field's rows, gives any.
+    :param plates: ``{plate: largest intensity}`` of this run's plan.
+    :returns: the fields' stems.
+    """
+    from .measurement_store import read, store_native
+
+    if not store_native(db_path):
+        return set()
+    frame = read(db_path, 'intensity_rescale')
+    if not {'file_name', 'plateID', 'rescale_factor', 'rescale_scope'} <= set(frame.columns):
+        return set()
+    changed = set()
+    for name, plate, factor, scope in zip(
+            frame['file_name'], frame['plateID'], frame['rescale_factor'],
+            frame['rescale_scope']):
+        top = plates.get(str(plate))
+        if scope not in ('plate', 'identity') or top is None:
+            continue
+        wanted = 65535.0 / float(top) if float(top) > 65535.0 else 1.0
+        if not np.isclose(float(factor), wanted, rtol=1e-9, atol=0.0):
+            changed.add(str(name))
+    if changed:
+        print(f'[measure] {len(changed)} measured field(s) are measured again: '
+              f'their plate has another intensity rescaling factor now.')
+    return changed
 
 
 def _measurement_archive_tables(connection, settings):
@@ -18634,6 +18770,12 @@ def measure_crop(settings):
                     settings, src_fldr, explicit_keys=explicit_mask_keys)
                 settings = get_measure_crop_settings(settings)
                 settings = measure_test_mode(settings)
+                joins_cells = _joins_cells(settings)
+                if joins_cells:
+                    message = ('Cells that share a nucleus are joined (rule of versions up to '
+                               '1.5.1.7). Set spanning_merge to best_parent to keep them apart.')
+                    print(message)
+                    run.log.warning(message)
                 if settings.get('confluency'):
                     _resolve_confluency_source(settings)
                 if settings.get('wound_closure'):
@@ -18658,7 +18800,11 @@ def measure_crop(settings):
                             "Measure needs the retained merged field files and plane layout beside the OME-Zarr image stores. Restore merged/ from the Mask Generation output."))
                 from .image_quality import excluded_fields, ensure_no_retained_measurements
                 rejected_quality = excluded_fields(_layout_project(settings['src']))
-                ensure_no_retained_measurements(_layout_project(settings['src']), rejected_quality)
+                from .measurement_store import legacy_database as _legacy_db
+                from .resume import resume_enabled as _resume_enabled
+                if _resume_enabled(settings) or _legacy_db(_measurements_dir) is not None:
+                    ensure_no_retained_measurements(_layout_project(settings['src']), rejected_quality)
+                excluded_here = [name for name in files if name in rejected_quality]
                 files = [name for name in files if name not in rejected_quality]
                 _check_measure_field_names(files, settings)
                 if _measure_plan_loader(settings) and not _is_merged_store(settings['src']):
@@ -18674,8 +18820,6 @@ def measure_crop(settings):
                     _validate_measurement_calibration_history(
                         settings, os.path.join(_measurements_dir, 'measurements.db'))
                 os.makedirs(_measurements_dir, exist_ok=True)
-                from .measurement_store import legacy_database as _legacy_db
-                from .resume import resume_enabled as _resume_enabled
                 if (_legacy_db(_measurements_dir) is not None
                         and _resume_enabled(settings)):
                     enable_wal_where_safe(
@@ -18815,7 +18959,11 @@ def measure_crop(settings):
                                   for plate, entry in
                                   calibration['plates'].items()))
                 if resume_plan is not None:
-                    files = resume_plan.filter_files(files)
+                    pending = set(resume_plan.filter_files(files))
+                    rescaled = _fields_of_another_rescale(
+                        _measurements_dir, settings[PLAN_SETTINGS_KEY]['plates'])
+                    files = [name for name in files if name in pending
+                             or os.path.splitext(name)[0] in rescaled]
                 crop_format = _crop_image_format(settings)
                 if crop_format != 'png':
                     from .crop_store import open_measure_sink
@@ -18840,6 +18988,7 @@ def measure_crop(settings):
                 deferred = _DeferredOverloadRetries()
                 index_to_file = dict(enumerate(files))
                 reported_files = set()
+                left_out_files = {}
                 verdict_lock = threading.Lock()
                 writer = None
                 writer_started = False
@@ -18881,6 +19030,7 @@ def measure_crop(settings):
 
                         with verdict_lock:
                             reported_files.add(item)
+                            left_out_files[str(item)] = left_out.get('reason')
                         note_left_out(left_out, say=lambda line: None, run=journal)
                     elif isinstance(result[2], int) and result[2] == 0:
                         detail = (result[4] if len(result) > 4 else "") or (
@@ -18950,6 +19100,7 @@ def measure_crop(settings):
                     measure_run_id = _uuid.uuid4().hex
                     _MEASURE_RUNS[os.path.abspath(db_path)] = (
                         measure_run_id, bool(settings.get('timelapse')))
+                    _JOINED_CELLS.pop(os.path.abspath(db_path), None)
                     writer = _DatabaseWriteQueue(
                         os.path.join(os.path.dirname(db_path), '.write_queue'),
                         lambda packet: _commit_measure_packet(db_path, packet),
@@ -19054,6 +19205,13 @@ def measure_crop(settings):
                             writer.finish()
                         except BaseException as cleanup_error:
                             run.log.warning('Database writer stopped: %s', cleanup_error)
+                    if crop_format != 'png':
+                        from .crop_store import _close_interrupted_sink
+                        try:
+                            _close_interrupted_sink(_layout_project(settings['src']), db_path)
+                        except Exception as cleanup_error:
+                            run.log.warning('Crops of the finished fields were not '
+                                            'committed: %s', cleanup_error)
                     raise
                 finally:
                     for job_file in files:
@@ -19117,8 +19275,9 @@ def measure_crop(settings):
                 if settings['timelapse']:
                     if settings['timelapse_objects'] == 'nucleus':
                         folder_path = settings['src']
-                        mask_channels = [settings['nucleus_mask_dim'], settings['pathogen_mask_dim'], settings['cell_mask_dim']]
-                        object_types = ['nucleus', 'pathogen', 'cell']
+                        object_types = [role for role in ('nucleus', 'pathogen', 'cell')
+                                        if settings[f'{role}_mask_dim'] is not None]
+                        mask_channels = [settings[f'{role}_mask_dim'] for role in object_types]
                         _timelapse_masks_to_gif(folder_path, mask_channels, object_types)
 
                 if ledger.is_complete:
@@ -19133,6 +19292,24 @@ def measure_crop(settings):
                         _emit_profiles(settings, db_path)
                     if _measurement_export_backend(settings):
                         _copy_to_measurement_backend(db_path, settings)
+                if joins_cells:
+                    joined = _JOINED_CELLS.pop(os.path.abspath(db_path), {})
+                    message = (f'Cells joined into a neighbour by a shared nucleus: '
+                               f'{sum(joined.values())} in {len(joined)} field(s).')
+                    print(message)
+                    run.log.warning(message)
+                outcome = _field_outcome_lines(
+                    ledger.failures, left_out_files, excluded_here,
+                    *_fields_without_objects(db_path, settings, files))
+                if outcome:
+                    outcome = '\n'.join(outcome)
+                    print(outcome)
+                    run.log.warning(outcome)
+                lost = ledger.n_failed + len(left_out_files)
+                if lost:
+                    print(f'Measure finished with missing fields: {lost} of {len(files)} '
+                          f'field(s) could not be measured.')
+                else:
                     print("Successfully completed run")
 
             run.register_outputs(settings=settings, roots=source_folders)
@@ -19142,6 +19319,60 @@ def measure_crop(settings):
 _STEPS_NOT_ON_THE_STORE = (
     ('feature_qc_drop', 'dropping the flagged feature columns'),
 )
+
+
+def _fields_without_objects(db_path, settings, names):
+    """The measured fields with no object of the run's main class.
+
+    :param db_path: the run's ``measurements.db`` path.
+    :param settings: the run settings; the main class is the first of cell,
+        nucleus, pathogen and the organelles that has a mask.
+    :param names: the field files of this run.
+    :returns: ``(class, fields)``; no fields for a project that still has a
+        ``measurements.db`` file, whose fields leave no commit row, or when
+        no measurements are saved.
+    """
+    from .measurement_store import _field_marks, store_native
+
+    role = next((name for name in SEGMENTED_ROLES
+                 if settings.get(f'{name}_mask_dim') is not None), None)
+    if role is None or not settings.get('save_measurements') or not store_native(db_path):
+        return role, []
+    marks = _field_marks(db_path)
+    return role, sorted(
+        name for name in names
+        if (mark := marks.get(os.path.splitext(str(name))[0])) is not None
+        and role not in str(mark['tables'] or '').split(','))
+
+
+def _field_outcome_lines(failures, left_out, excluded, role, empty):
+    """The fields a run has no measurements of, by reason and by name.
+
+    :param failures: the :class:`spacr.errors.Failure` records.
+    :param left_out: ``{field: reason}`` of damaged or unreadable files.
+    :param excluded: the fields the image-quality policy leaves out.
+    :param role: the run's main object class.
+    :param empty: the measured fields with no object of ``role``.
+    :returns: one heading per reason with a field, then its fields.
+    """
+    failed = {}
+    for failure in failures:
+        said = str(failure.message).strip().splitlines() or ['']
+        named = [line for line in said if re.match(r'[\w.]+: ', line)]
+        said = (named[-1] if said[0].startswith('Traceback') and named else said[0])[:300]
+        failed[str(failure.item)] = (
+            said if named else f'{failure.exc_type}: {said}')
+    lines = []
+    for title, fields in (
+            ('failed', failed),
+            ('left out, damaged or unreadable file', left_out),
+            ('left out by the image-quality policy', dict.fromkeys(excluded)),
+            (f'measured, no {role} in the mask', dict.fromkeys(empty))):
+        if fields:
+            lines.append(f'Fields {title}: {len(fields)}')
+            lines += [f'  {name}' + (f' ({why})' if why else '')
+                      for name, why in sorted(fields.items())]
+    return lines
 
 
 def _report_steps_not_on_the_store(settings, db_path):
@@ -19188,6 +19419,20 @@ def _measure_artifact(db_path):
     return catalog if os.path.isfile(catalog) else None
 
 
+#: The tables Measure's steps derive from the object tables. A fresh run
+#: archives them with the objects they describe, whether or not it runs the
+#: step again.
+_STEP_TABLES = frozenset({
+    *VACUOLE_TABLES, _CONFLUENCY_TABLE, _CONFLUENCY_WELL_TABLE,
+    _CELL_CYCLE_TABLE, _CELL_CYCLE_WELL_TABLE, _CELL_CYCLE_FIT_TABLE,
+    'cell_cycle_agreement', _WOUND_TABLE, _WOUND_WELL_TABLE,
+    _WOUND_CLOSURE_TABLE, _WOUND_CONDITION_TABLE, _VIABILITY_TABLE,
+    _VIABILITY_WELL_TABLE, _VIABILITY_QC_TABLE, _VIABILITY_DOSE_TABLE,
+    _VIABILITY_SELECTIVITY_TABLE, 'time_to_event', 'time_to_event_curves',
+    'time_to_event_summary', 'time_to_event_tests', 'time_to_event_cox',
+    'bleach_correction'})
+
+
 def _archive_measure_store(settings):
     """Keep a project's earlier Measure population before a fresh run.
 
@@ -19204,7 +19449,7 @@ def _archive_measure_store(settings):
     """
     from .measurement_store import (FIELDS_TABLE, archive_tables, discard_spool,
                                     ensure_store, legacy_database,
-                                    retire_legacy_database)
+                                    retire_legacy_database, tables)
     from .resume import MEASURE_OWNED_TABLES, resume_enabled
 
     if settings.get('dry_run'):
@@ -19217,10 +19462,13 @@ def _archive_measure_store(settings):
         if legacy_database(db_path) is None:
             ensure_store(db_path)
         return {}
-    owned = set(MEASURE_OWNED_TABLES) | {FIELDS_TABLE, 'ssCell_Crops'}
+    owned = set(MEASURE_OWNED_TABLES) | {FIELDS_TABLE, 'ssCell_Crops'} | _STEP_TABLES
     retire_legacy_database(db_path, keep=owned)
     ensure_store(db_path)
     discard_spool(db_path)
+    owned.update(name for name in tables(db_path)
+                 if name.startswith(_CELLPROFILER_TABLE_PREFIX)
+                 or name.endswith('_bleach_corrected'))
     archived = archive_tables(db_path, owned)
     if archived:
         print('[measure] Preserved previous tables under archive/: '
@@ -19659,9 +19907,9 @@ def _cellprofiler_export(merged_folder, settings, dest):
     from .tiff_io import write_tiff
 
     written = []
-    for name in sorted(os.listdir(merged_folder)):
-        if not name.endswith('.npy'):
-            continue
+    from .image_store import _list_fields
+
+    for name in sorted(_list_fields(merged_folder)):
         stem = name[:-len('.npy')]
         data = _read_measure_field(os.path.join(merged_folder, name), settings, mmap_mode='r')
         if data.ndim != 3:

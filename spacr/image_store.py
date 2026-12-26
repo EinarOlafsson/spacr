@@ -2201,6 +2201,37 @@ def _field_stat(path: Any) -> os.stat_result:
 
 
 
+def _field_stamp(path: Any) -> Optional[str]:
+    """``"<bytes>:<newest mtime_ns>"`` of the files one field is read from, or None.
+
+    An ``.npy`` field is its file. A store field is its image array and the
+    label arrays its ledger entry names, without the labels Measure adds
+    (``*_measured``), so measuring a field does not change its stamp.
+
+    :param path: a field's path, as :func:`_read_field` takes it.
+    """
+    from .crops import MEASURED_LABEL_SUFFIX
+
+    try:
+        found = _store_field(path)
+        if found is None:
+            stats = [os.stat(os.fspath(path))]
+        else:
+            store, entry = found
+            group = store / entry["key"]
+            arrays = [group / "0"] + [
+                group / "labels" / str(name) for name in entry.get("labels") or ()
+                if not str(name).endswith(MEASURED_LABEL_SUFFIX)]
+            stats = [os.stat(os.path.join(base, name)) for array in arrays
+                     for base, _dirs, names in os.walk(array) for name in names]
+    except OSError:
+        return None
+    if not stats:
+        return None
+    return (f"{sum(item.st_size for item in stats)}:"
+            f"{max(item.st_mtime_ns for item in stats)}")
+
+
 #: The ledger value of ``image_planes`` for a field whose stored image is
 #: the whole acquired stack (every channel, in sorted channel order), as
 #: Mask preprocessing writes it (item 0aj P1c).

@@ -64,6 +64,7 @@ UPSERT_KEYS: Dict[str, tuple] = {
     'intensity_rescale': ('prcf',),
     'confluency': ('prcf',),
     'object_counts': ('file_name', 'count_type'),
+    'measure_fields': ('stem',),
 }
 
 #: Tables replaced whole by each write.
@@ -73,6 +74,14 @@ REPLACE_TABLES = frozenset({'settings'})
 KEY_COLUMNS = ('prcfo', 'prcf', 'plateID', 'rowID', 'columnID', 'fieldID',
                'timeID', 'object_label', 'object_key', 'file_name',
                'condition', 'crop_format')
+
+#: The packet entry that carries the stamp of the field's source files
+#: (:func:`spacr.image_store._field_stamp`) to its ``measure_fields`` row.
+_SOURCE_STAMP = '_source_stamp'
+
+#: The key columns an upsert never empties: a writer that does not know one
+#: leaves it blank.
+_IDENTITY_COLUMNS = frozenset(KEY_COLUMNS) | {'prc', 'plate', 'well', 'field'}
 
 #: The open field packet of this thread: table -> list of frames.
 _PACKET: contextvars.ContextVar = contextvars.ContextVar(
@@ -410,12 +419,17 @@ def append(db_path: Any, table: str, frame, *, run_id: Optional[str] = None):
     return len(frame)
 
 
-def _merge_upsert(old, new, keys: Sequence[str]):
+def _merge_upsert(old, new, keys: Sequence[str], nulled: Optional[set] = None):
     """``old`` with the rows of ``new`` merged in by ``keys``.
 
-    A key present in both keeps one row; each column takes the new value
-    where the new row has one and the old value otherwise, as the SQLite
-    upserts did. Row order is the old order, then new keys in their order.
+    A key present in both keeps one row, as the SQLite upserts did: every
+    column ``new`` holds takes the new value, a missing one included (the
+    key columns of :data:`_IDENTITY_COLUMNS` keep a value they have), and a
+    column only ``old`` holds is kept. Row order is the old order, then new
+    keys in their order.
+
+    :param nulled: a set that receives the columns whose earlier value was
+        replaced by a missing one.
     """
     import pandas as pd
 
@@ -430,7 +444,21 @@ def _merge_upsert(old, new, keys: Sequence[str]):
     frame = frame.assign(_upsert_key=ident.to_numpy())
     merged = frame.groupby('_upsert_key', sort=False, dropna=False).last()
     first = frame.drop_duplicates('_upsert_key')['_upsert_key']
-    merged = merged.loc[first.to_numpy()].reset_index(drop=True)
+    merged = merged.loc[first.to_numpy()]
+    if old is not None and len(old) and all(k in new.columns for k in keys):
+        fresh = new.assign(_upsert_key=new[keys].astype(str).agg(
+            '\x1f'.join, axis=1).to_numpy())
+        fresh = fresh.groupby('_upsert_key', sort=False, dropna=False).last()
+        for column in fresh.columns:
+            if column in keys or column in _IDENTITY_COLUMNS:
+                continue
+            empty = fresh.index[fresh[column].isna()]
+            stale = empty[merged.loc[empty, column].notna().to_numpy()]
+            if len(stale):
+                merged[column] = merged[column].mask(merged.index.isin(stale))
+                if nulled is not None:
+                    nulled.add(column)
+    merged = merged.reset_index(drop=True)
     return merged[[c for c in frame.columns if c != '_upsert_key']]
 
 
@@ -670,6 +698,18 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
     :param register: register the parts afterwards.
     :returns: ``{"wells": n, "rows": n}``.
     """
+    return _write_rows(project, table, frame, run_id=run_id, narrow=narrow,
+                       nulled=set(), register=register)
+
+
+def _write_rows(project: str, table: str, frame, *, run_id: Optional[str],
+                narrow: bool, nulled: set, register: bool = False) -> Dict[str, Any]:
+    """:func:`write_rows`, for a caller that registers several tables at once.
+
+    :param nulled: receives the columns an upsert emptied
+        (:func:`_merge_upsert`); :func:`spacr.store.register` is told of them.
+    :param register: register the parts here.
+    """
     import pandas as pd
 
     from . import store
@@ -686,7 +726,7 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
         before = old.get((plate, well))
         before = None if before is None else store._exact_pandas(before)
         if table in UPSERT_KEYS:
-            part = _merge_upsert(before, part, UPSERT_KEYS[table])
+            part = _merge_upsert(before, part, UPSERT_KEYS[table], nulled)
         elif before is not None:
             part = pd.concat([before, part], ignore_index=True, sort=False)
         new[(plate, well)] = _arrow(_clean(part))
@@ -696,7 +736,9 @@ def write_rows(project: str, table: str, frame, *, run_id: Optional[str] = None,
         everything.update(new)
         new = everything
     rewrite_table(project, table, new, run_id=run_id, narrow=narrow,
-                  register=register, adds_columns=added or ())
+                  register=False, adds_columns=added or ())
+    if register:
+        store.register(project, allow_nulled=tuple(sorted(nulled)))
     return {'wells': len(touched), 'rows': int(len(frame))}
 
 
@@ -737,7 +779,7 @@ def spool_field(db_path: Any, field: str, packet: Mapping[str, List[Any]], *,
     except Exception:
         plate, well = '_', '_'
     written: Dict[str, int] = {}
-    for table in sorted(packet):
+    for table in sorted(t for t in packet if t != _SOURCE_STAMP):
         frames = [f for f in packet[table] if f is not None and len(f)]
         if not frames:
             continue
@@ -758,6 +800,8 @@ def spool_field(db_path: Any, field: str, packet: Mapping[str, List[Any]], *,
         written[table] = int(len(frame))
     mark = pd.DataFrame([{'field_file': str(field), 'stem': stem,
                           'tables': ','.join(sorted(written))}])
+    if packet.get(_SOURCE_STAMP):
+        mark['source_stamp'] = str(packet[_SOURCE_STAMP])
     store.write_table(spool, FIELDS_TABLE, mark, plate=plate,
                       well=f'{well}@{stem}', run_id=run_id, sort_by=())
     return written
@@ -806,6 +850,34 @@ def measured_fields(db_path: Any) -> List[str]:
     return sorted(done)
 
 
+def _field_marks(db_path: Any) -> Dict[str, Dict[str, Any]]:
+    """The commit row of every measured field: ``{stem: {tables, source_stamp, spooled}}``.
+
+    A field still in the spool counts with its spooled row, the later one,
+    and has ``spooled`` True.
+
+    :param db_path: the project's ``measurements.db`` path or folder.
+    """
+    from . import store
+
+    marks: Dict[str, Dict[str, Any]] = {}
+    spooled_fields(db_path)
+    for folder in (project_of(db_path), spool_of(db_path)):
+        if not os.path.isfile(os.path.join(folder, store.CATALOG)):
+            continue
+        with store.open(folder, verify='none') as opened:
+            if FIELDS_TABLE not in opened.tables():
+                continue
+            frame = opened.query(table=FIELDS_TABLE)
+        for row in frame.to_dict('records'):
+            stem = os.path.splitext(os.path.basename(str(row['field_file'])))[0]
+            marks[stem] = {name: (row[name] if isinstance(row.get(name), str)
+                                  else None)
+                           for name in ('tables', 'source_stamp')}
+            marks[stem]['spooled'] = folder == spool_of(db_path)
+    return marks
+
+
 def _field_order(stem: str):
     """Sort key of a field stem: field number, then time, then the stem."""
     from . import schema
@@ -819,6 +891,55 @@ def _field_order(stem: str):
         return (field, time, stem)
     except Exception:
         return (1 << 62, -1, stem)
+
+
+def _field_tables() -> frozenset:
+    """The tables Measure appends per field: a field's rows, not one row per key."""
+    from .measure import VACUOLE_TABLES
+    from .resume import MEASURE_OWNED_TABLES
+
+    return (MEASURE_OWNED_TABLES | set(VACUOLE_TABLES)) - set(UPSERT_KEYS)
+
+
+def _without_fields(data, table: str, stems: Sequence[str]):
+    """An Arrow table's rows without those of the fields ``stems``.
+
+    Rows are matched by ``file_name``, which is the field's stem in every
+    object table, and in ``png_list``, whose ``file_name`` is the crop's, by
+    the field's key columns.
+
+    :param data: registered rows of ``table``.
+    :param table: the table name.
+    :param stems: the fields written again.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    names = set(data.column_names)
+    if table != 'png_list':
+        if 'file_name' not in names:
+            return data
+        again = pc.is_in(data.column('file_name').cast(pa.string()),
+                         value_set=pa.array(sorted(stems), pa.string()))
+        return data.filter(pc.invert(again))
+    from . import schema
+
+    keys = list(schema.FIELD_KEY_COLUMNS)
+    if not set(keys) <= names:
+        return data
+    timed = 'timeID' in names
+    fields = set()
+    for stem in stems:
+        try:
+            field = schema.parse_field_stem(stem, timelapse=timed)
+        except ValueError:
+            continue
+        fields.add(tuple(_text(getattr(field, key))
+                         for key in keys + ['timeID'] * timed))
+    columns = [[_text(v) for v in data.column(key).to_pylist()]
+               for key in keys + ['timeID'] * timed]
+    return data.filter(pa.array([row not in fields for row in zip(*columns)],
+                                pa.bool_()))
 
 
 def compact(db_path: Any, *, run_id: Optional[str] = None,
@@ -859,12 +980,17 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
                 continue
             table, stem = name.split('~', 1)
             grouped.setdefault(table, []).append(stem)
+        nulled: set = set()
+        again = sorted({stem for stems in grouped.values() for stem in stems})
         if FIELDS_TABLE in opened.tables():
             marks = opened.query(table=FIELDS_TABLE).drop(
                 columns=['plate', 'well'], errors='ignore')
-            write_rows(project, FIELDS_TABLE, marks, run_id=run_id,
-                       register=False)
+            again = sorted({*again, *marks['stem'].astype(str)})
+            _write_rows(project, FIELDS_TABLE, marks, run_id=run_id,
+                        narrow=False, nulled=nulled)
             report['tables'][FIELDS_TABLE] = int(len(marks))
+        for table in sorted(_field_tables() & set(tables(db_path))):
+            grouped.setdefault(table, [])
         for table in sorted(grouped):
             stems = sorted(grouped[table], key=_field_order)
             wells: Dict[tuple, List[Any]] = {}
@@ -886,20 +1012,34 @@ def compact(db_path: Any, *, run_id: Optional[str] = None,
             if table in UPSERT_KEYS or table in REPLACE_TABLES:
                 frame = pd.concat([store._exact_pandas(b) for items in wells.values()
                                    for b in items], ignore_index=True, sort=False)
-                write_rows(project, table, frame, run_id=run_id,
-                           register=False)
+                _write_rows(project, table, frame, run_id=run_id,
+                            narrow=False, nulled=nulled)
                 report['tables'][table] = int(len(frame))
                 continue
             old = _existing_wells(project, table)
+            replaced, emptied = False, []
             for key, data in old.items():
-                wells.setdefault(key, []).insert(0, data)
+                kept = (_without_fields(data, table, again)
+                        if table in _field_tables() else data)
+                replaced = replaced or kept.num_rows < data.num_rows
+                if kept.num_rows:
+                    wells.setdefault(key, []).insert(0, kept)
+                elif key not in wells:
+                    emptied.append(key)
+                if kept.num_rows < data.num_rows:
+                    nulled.update(data.column_names)
+            if not stems and not replaced:
+                continue
+            for plate, well in emptied:
+                store._drop_tables(project, [table], plate=plate, wells=[well])
             report['tables'][table] = rewrite_table(
                 project, table, wells, run_id=run_id, narrow=True,
                 channels=channels, register=False, sort=False)
     run = None
     if run_id is not None:
         run = {'run_id': run_id, 'settings': dict(settings or {})}
-    report['registered'] = store.register(project, run=run)
+    report['registered'] = store.register(
+        project, run=run, allow_nulled=tuple(sorted(nulled)))
     discard_spool(db_path)
     return report
 

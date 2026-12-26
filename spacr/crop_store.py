@@ -2390,6 +2390,8 @@ class CropSink:
         self.writers: Dict[Tuple[str, str, str], CropPoolWriter] = {}
         #: Rows of crops this run streams instead of storing (item 0aj).
         self.index_rows: List[Dict[str, Any]] = []
+        #: The fields whose crops arrived, by :func:`_plan_key`.
+        self.received: set = set()
 
     def receive(self, file: str, payloads: Sequence[Mapping[str, Any]]) -> None:
         """Take one field's crops; write every field now due in plan order.
@@ -2401,6 +2403,7 @@ class CropSink:
         :param file: the field's file name, as in the plan.
         :param payloads: one entry per object class, as :func:`record_measure_field_crops` builds them.
         """
+        self.received.add(_plan_key(file))
         position = self.index.get(_plan_key(file))
         if position is None:
             position = len(self.index) + len(self.pending)
@@ -2536,7 +2539,64 @@ def close_measure_sink(project: Any, db_path: Any) -> int:
         ordered = [c for c in CROP_COLUMNS if c in frame.columns]
         frame = frame[ordered + [c for c in frame.columns if c not in ordered]]
         _write_crop_index(db_path, frame, project=project)
+    _drop_emptied_index_wells(project, {(str(row["plate"]), str(row["well"])) for row in rows})
     return written
+
+
+#: The run-spool file naming the fields whose crops an interrupted run committed.
+_COMMITTED_CROPS = "crops_committed.json"
+
+
+def _close_interrupted_sink(project: Any, db_path: Any) -> None:
+    """Commit the crops an interrupted Measure run received, and name their fields.
+
+    The crops of the fields the run did not reach stay as they were. The
+    names go into the run spool, where a resume reads which spooled fields
+    have their crops (:func:`_interrupted_crop_fields`).
+
+    :param project: the project folder the sink was opened for.
+    :param db_path: the run's ``measurements.db`` path.
+    """
+    from .measurement_store import spool_of
+
+    key = os.path.abspath(os.fspath(project))
+    sink = _SINKS.get(key)
+    if sink is None or not sink.received:
+        _SINKS.pop(key, None)
+        return
+    names = sorted(sink.received)
+    sink.plan_fields = {_field_parts(name) for name in names}
+    close_measure_sink(project, db_path)
+    folder = Path(spool_of(db_path))
+    if folder.is_dir():
+        names = sorted({*names, *_interrupted_crop_fields(db_path)})
+        _atomic_write(folder / _COMMITTED_CROPS, json.dumps(names))
+
+
+def _interrupted_crop_fields(db_path: Any) -> set:
+    """The spooled fields whose crops :func:`_close_interrupted_sink` committed."""
+    from .measurement_store import spool_of
+
+    try:
+        return set(json.loads((Path(spool_of(db_path)) / _COMMITTED_CROPS)
+                              .read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def _drop_emptied_index_wells(project: Any, wells: Any) -> None:
+    """Remove the crop-index parts of wells the finished index holds no crop of.
+
+    :param project: the project folder.
+    :param wells: every ``(plate, well)`` of the finished index.
+    """
+    from . import store
+    from .measurement_store import _registered
+
+    folder = str(_index_folder(project, write=True))
+    for plate, well in _registered(folder, CROP_INDEX_TABLE) or ():
+        if (plate, well) not in wells:
+            store._drop_tables(folder, [CROP_INDEX_TABLE], plate=plate, wells=[well])
 
 
 def _plain_field(value: Any) -> Optional[int]:

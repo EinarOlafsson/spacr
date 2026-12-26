@@ -215,38 +215,34 @@ def test_a_nucleus_inside_exactly_one_cell_is_unchanged():
 # a fan-out that does reach the join stops there, loudly and completely
 # ---------------------------------------------------------------------------
 
-def test_a_shared_nucleus_stops_the_morphology_pass():
-    """One nucleus, two cells: refused, because no ``cell_id`` is the answer."""
+@pytest.mark.parametrize("child", ["nucleus", "pathogen"])
+def test_a_shared_child_gets_one_row_and_the_cell_it_overlaps_most(child):
+    """One object over two cells: the field is kept, by the rule the organelles follow."""
     cell, nucleus, pathogen = _straddling_field()
+    other = 'pathogen' if child == 'nucleus' else 'nucleus'
+
+    frames = M._morphological_measurements(
+        cell, nucleus, pathogen, None, None,
+        _settings(**{f'{other}_mask_dim': None}), zernike=False)
+
+    frame = frames[1 if child == 'nucleus' else 2]
+    mask = nucleus if child == 'nucleus' else pathogen
+    assert frame['label'].tolist() == np.unique(mask)[1:].tolist()
+    best = dict(zip(*M._best_parent(*M._label_overlaps(mask, cell))[:2]))
+    assert dict(zip(frame['label'], frame[f'{child}_cell_id'])) == best
+
+
+def test_the_join_itself_still_refuses_two_cells_for_one_child():
+    """The message names the labels and the setting, for a caller that joins by itself."""
+    props = pd.DataFrame({'label': [1], 'area': [10.0]})
+    mapping = pd.DataFrame({'cell_id': [1, 2], 'pathogen': [1, 1]})
 
     with pytest.raises(pd.errors.MergeError) as excinfo:
-        M._morphological_measurements(
-            cell, nucleus, pathogen, None, None,
-            _settings(pathogen_mask_dim=None), zernike=False)
+        M._join_child_to_parent_cell(props, mapping, 'pathogen',
+                                     remedy='set merge_edge_pathogen_cells=True')
 
     message = str(excinfo.value)
-    assert 'nucleus' in message
-    assert 'Nothing was written' in message
-
-
-def test_a_shared_pathogen_stops_the_morphology_pass_and_names_the_setting():
-    """The message has to be actionable: which labels, and what to change.
-
-    ``_measure_crop_core`` catches its own exceptions and files the field as
-    failed, so a bare "Merge keys are not unique in right dataset" is all the
-    user would otherwise get.
-    """
-    cell, nucleus, pathogen = _straddling_field()
-
-    with pytest.raises(pd.errors.MergeError) as excinfo:
-        M._morphological_measurements(
-            cell, nucleus, pathogen, None, None,
-            _settings(nucleus_mask_dim=None), zernike=False)
-
-    message = str(excinfo.value)
-    assert 'pathogen' in message
-    assert '[1, 2]' in message                     # the two cell_ids
-    assert 'merge_edge_pathogen_cells' in message
+    assert '[1, 2]' in message and 'merge_edge_pathogen_cells' in message
     assert 'Nothing was written' in message
 
 
@@ -269,30 +265,21 @@ def test_a_duplicated_props_row_is_re_raised_without_the_cell_story():
 
 
 # ---------------------------------------------------------------------------
-# THE regression: a refused field must be all-out, not half-in
+# THE regression: a field with a shared object is measured whole
 # ---------------------------------------------------------------------------
 
-def test_a_fanned_out_field_writes_no_table_at_all(tmp_path):
-    """Atomicity. This is what ``one_to_many`` gave away.
-
-    With the join relaxed, the pathogen fan-out survived the morphology pass
-    and was not caught until ``_merge_and_save_to_database('pathogen', ...)``
-    re-imposed ``one_to_one`` on ``object_label`` -- by which point the ``cell``
-    and ``nucleus`` tables for this field held 2 rows each. The field was then
-    half in ``measurements.db``: cells with no pathogen rows, which reads as
-    uninfected rather than as a failure. Refusing in the morphology pass leaves
-    nothing behind.
-    """
+def test_a_field_with_a_shared_pathogen_is_measured_whole(tmp_path, capsys):
+    """It was refused, so every object of the field was lost with it."""
     src = _field_with_a_straddling_pathogen(tmp_path)
     settings = _crop_settings(src, merge_edge_pathogen_cells=False)
 
-    _index, _avg, cells, _figs, _error = M._measure_crop_core(
+    _index, _avg, cells, _figs, error = M._measure_crop_core(
         0, [], 'plate1_A01_f1.npy', settings)
 
-    # 0 (a plain int) is the cross-process failure sentinel.
-    assert cells == 0, 'the field was expected to fail'
-    assert _tables(tmp_path / 'measurements' / 'measurements.db') == {}, (
-        'a refused field left rows in measurements.db')
+    assert not isinstance(cells, int), error
+    counts = _tables(tmp_path / 'measurements' / 'measurements.db')
+    assert counts['pathogen'] == 1 and counts['cell'] == 2
+    assert '1 pathogen label(s) shared by two or more cells' in capsys.readouterr().out
 
 
 def test_the_same_field_measures_cleanly_once_the_masks_are_repaired(tmp_path):

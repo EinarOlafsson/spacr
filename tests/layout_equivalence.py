@@ -69,6 +69,11 @@ def assert_tables_identical(a, b):
         first.pop(name, None)
         second.pop(name, None)
     assert sorted(first) == sorted(second)
+    for tables in (first, second):
+        if "measure_fields" in tables:
+            # The size and modification time of a field's files, for a resume.
+            tables["measure_fields"] = tables["measure_fields"].drop(
+                columns="source_stamp", errors="ignore")
     for name in first:
         pd.testing.assert_frame_equal(first[name], second[name], check_exact=True, obj=name)
 
