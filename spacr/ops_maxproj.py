@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from functools import partial
 from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -396,14 +397,32 @@ def _max_job(args):
     return _counts(projected, pb, nb, SCORE_GRID)
 
 
+#: Seconds of work a worker process must have to be started: spaCR starts its
+#: processes ten seconds apart, so more of them make a short job slower.
+_WORKER_START_SECONDS = 10.0
+
+
 def _map(job, tasks: List[tuple], workers: int) -> List[Any]:
-    """``job`` over the tasks in task order, in ``workers`` processes."""
-    if workers <= 1:
+    """``job`` over the tasks in task order, in at most ``workers`` processes.
+
+    The first task runs here and is timed; a process is added only for each
+    :data:`_WORKER_START_SECONDS` of work that is left. The results do not
+    depend on the count.
+    """
+    if workers <= 1 or len(tasks) < 2:
         return [job(t) for t in tasks]
     from .resource_log import _parallel_process_executor
 
+    started = time.perf_counter()
+    first = job(tasks[0])
+    left = (time.perf_counter() - started) * (len(tasks) - 1)
+    workers = min(int(workers), len(tasks) - 1)
+    if _WORKER_START_SECONDS > 0:
+        workers = min(workers, int(left // _WORKER_START_SECONDS))
+    if workers <= 1:
+        return [first, *(job(t) for t in tasks[1:])]
     with _parallel_process_executor(workers) as pool:
-        return list(pool.map(job, tasks))
+        return [first, *pool.map(job, tasks[1:])]
 
 
 def maxproj_scores(rows: np.ndarray, names: Sequence[str], n_cells: np.ndarray,
@@ -571,8 +590,6 @@ def cluster_maxproj_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFr
         ``gene`` or ``n_cells``, or a setting is out of range.
     :raises ImportError: when the ``clustering`` extra is not installed.
     """
-    import time
-
     from .ops_clusters import (fused_phate_graph, leiden_partitions, match_resolution,
                                target_cluster_count)
     from .tabular import write_table

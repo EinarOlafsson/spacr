@@ -257,8 +257,7 @@ def test_the_phase_embeds_the_profile_phases_gene_rows(monkeypatch, tmp_path):
     _install(monkeypatch)
     names, rows, block = _blocks(n_blocks=4, size=12, dims=6)
     settings = _sweep_settings(tmp_path, names, rows, block, ops_cluster_rows=None,
-                               ops_cluster_graph="knn", ops_cluster_seeds=[3],
-                               ops_reference_dir=None)
+                               ops_cluster_graph="knn", ops_cluster_seeds=[3])
     genes = pd.DataFrame(rows, columns=[f"PC_{j}" for j in range(rows.shape[1])])
     genes.insert(0, "gene", names)
     genes.insert(1, "n_cells", [50] * (len(names) - 1) + [5])

@@ -168,7 +168,8 @@ def _files(folder):
 
 
 # 5
-def test_the_worker_count_does_not_change_the_outputs(tmp_path):
+def test_the_worker_count_does_not_change_the_outputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(om, "_WORKER_START_SECONDS", 0)  # a pool although the job is short
     gene, guide = _toy(n_genes=80, n_nt=40)
     views = _views(tmp_path / "v.json", PLANTED_VIEWS)
     for workers in (1, 3):

@@ -147,7 +147,7 @@ def test_search_phase_sits_between_sweep_and_consensus():
 
 
 def test_settings_are_registered_once():
-    assert len(KEYS) == 18
+    assert len(KEYS) == 16
     for key in KEYS:
         assert key in OS.OPS_TYPES and key in OS.OPS_TOOLTIPS, key
         assert OS.OPS_TOOLTIPS[key].endswith("Alpha."), key
