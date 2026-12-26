@@ -1517,8 +1517,11 @@ def _cgroup_headroom_bytes(proc_cgroup='/proc/self/cgroup', root='/sys/fs/cgroup
 
     Every cgroup from this process's own one up to the root that sets
     ``memory.max`` or ``memory.high`` is read; its headroom is that limit minus
-    ``memory.current`` plus the ``inactive_file`` cache of ``memory.stat``,
-    which the kernel reclaims before it kills. A job started with a hard
+    ``memory.current`` plus the file cache of ``memory.stat`` that is already
+    on disk (``inactive_file`` and ``active_file`` without ``file_dirty`` and
+    ``file_writeback``), which the kernel reclaims before it kills. A file
+    read twice moves to ``active_file``, so a job that reads many images
+    holds most of its cache there (item 1277). A job started with a hard
     RAM cap (a systemd scope with ``MemoryMax``, as sched starts it) is thus
     sized by its cap, not by the free memory of the whole machine.
 
@@ -1535,12 +1538,11 @@ def _cgroup_headroom_bytes(proc_cgroup='/proc/self/cgroup', root='/sys/fs/cgroup
         try:
             with open(os.path.join(folder, 'memory.current'), encoding='ascii') as handle:
                 current = int(handle.read().strip())
-            cache = 0
             with open(os.path.join(folder, 'memory.stat'), encoding='ascii') as handle:
-                for line in handle:
-                    if line.startswith('inactive_file '):
-                        cache = int(line.split()[1])
-                        break
+                stat = dict(line.split()[:2] for line in handle if line.strip())
+            held = int(stat.get('inactive_file', 0)) + int(stat.get('active_file', 0))
+            unwritten = int(stat.get('file_dirty', 0)) + int(stat.get('file_writeback', 0))
+            cache = max(0, held - unwritten)
         except (OSError, ValueError):
             continue
         headroom = max(0, int(limit) - current + cache)

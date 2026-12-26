@@ -207,7 +207,7 @@ def _cgroup_tree(tmp_path, levels):
         here.mkdir(parents=True, exist_ok=True)
         (here / 'memory.max').write_text(f'{limit}\n')
         (here / 'memory.current').write_text(f'{current}\n')
-        (here / 'memory.stat').write_text(f'anon 1\ninactive_file {cache}\nactive_file 5\n')
+        (here / 'memory.stat').write_text(f'anon 1\ninactive_file {cache}\nactive_file 0\n')
     proc = tmp_path / 'cgroup'
     proc.write_text('0::/' + max(levels, key=len) + '\n')
     return str(proc), str(root)
@@ -226,6 +226,19 @@ def test_the_cgroup_headroom_is_the_tightest_limit_plus_reclaimable_cache(tmp_pa
     proc, root = _cgroup_tree(tmp_path / 'b', {'': ('max', 1, 0), 'app.scope': ('max', 1, 0)})
     assert B._cgroup_headroom_bytes(proc, root) is None
     assert B._cgroup_headroom_bytes(str(tmp_path / 'absent'), root) is None
+
+
+def test_cache_that_was_read_twice_counts_as_free_and_unwritten_data_does_not(tmp_path):
+    """A PERISCOPE well ran on 1 worker: 31 of its 36 GB were file cache, all of it active_file (item 1277)."""
+    from spacr import _mask_batches as B
+
+    gib = 2**30
+    proc, root = _cgroup_tree(tmp_path, {'job.scope': (40 * gib, 36 * gib, 0)})
+    stat = tmp_path / 'cg' / 'job.scope' / 'memory.stat'
+    stat.write_text(f'anon {5 * gib}\nfile {31 * gib}\ninactive_file 0\nactive_file {31 * gib}\n')
+    assert B._cgroup_headroom_bytes(proc, root) == 35 * gib
+    stat.write_text(f'inactive_file {gib}\nactive_file {30 * gib}\nfile_dirty {3 * gib}\nfile_writeback {gib}\n')
+    assert B._cgroup_headroom_bytes(proc, root) == 31 * gib
 
 
 def test_free_ram_is_the_smaller_of_the_host_and_the_cgroup(monkeypatch):
