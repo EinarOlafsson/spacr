@@ -117,22 +117,6 @@ DEFAULT_VARIANT_EXPECTATIONS = {
         "Plaque Assay defaults to model scale at 0; the shared tooltip "
         "separately names mask-finetune's 30 and check_cellpose_models' 40.",
     ),
-    ("analyze_plaques", "background"): DefaultVariant(
-        "100", "200", ACCURATE_SHARED,
-        "The tooltip explicitly names 200 for plaque analysis.",
-    ),
-    ("analyze_plaques", "resize"): DefaultVariant(
-        "False", "True", ACCURATE_SHARED,
-        "The tooltip explicitly names the plaque-analysis resize override.",
-    ),
-    ("analyze_plaques", "target_height"): DefaultVariant(
-        "None", "1120", ACCURATE_SHARED,
-        "The tooltip explicitly names the plaque-analysis height.",
-    ),
-    ("analyze_plaques", "target_width"): DefaultVariant(
-        "None", "1120", ACCURATE_SHARED,
-        "The tooltip explicitly names the plaque-analysis width.",
-    ),
     ("classify_merged", "cmap"): DefaultVariant(
         "'inferno'", "'viridis'", ACCURATE_SHARED,
         "The classifier carries a plotting-specific viridis override.",
@@ -156,18 +140,6 @@ DEFAULT_VARIANT_EXPECTATIONS = {
     ("classify_merged", "plot"): DefaultVariant(
         "False", "True", REPAIRED_TOOLTIP,
         "The classifier produces diagnostics on its initial run.",
-    ),
-    ("analyze_plaques", "channels"): DefaultVariant(
-        "[0,1,2,3]", "[0, 0]", ACCURATE_SHARED,
-        "The shared tooltip describes spaCR's list of kept channels, whose "
-        "LENGTH fixes where masks land, and it is accurate for every module "
-        "that uses that list. The Plaque assay does not: it passes the "
-        "value straight to Cellpose, where the pair is cytoplasm channel "
-        "then nucleus channel and [0,0] means one grayscale image with no "
-        "nucleus channel. Same key, a different library's convention, and "
-        "saying so in the shared prose is a change to a translated string "
-        "-- deferred to the next catalog rebuild rather than shipped as "
-        "nine locales of English.",
     ),
     ("external_masks", "channels"): DefaultVariant(
         "[0,1,2,3]", "[]", REPAIRED_TOOLTIP,
@@ -1781,7 +1753,9 @@ if app_key == "mask":
     # 45 -> 46 on 2026-11-23, item 0aj: Measure's save_png now defaults to
     # False (crops stream from fov.ome.zarr) while External Masks keeps True
     # for its indexed-crop contract; the tooltip names that exception.
-    assert len(variants) == 46
+    # 46 -> 40, item 1273: Plaque lost five settings it did not read, and
+    # fraction_threshold documents the default Regression has.
+    assert len(variants) == 40
     assert variants == expected
     assert {
         classification: sum(
@@ -1797,14 +1771,14 @@ if app_key == "mask":
         # removed the setting and the neighbour both.
         # Plaque's explicit model-scale default adds one named exception.
         # 25 -> 26 on 2026-11-23, item 0aj: External Masks' save_png True.
-        ACCURATE_SHARED: 26,
+        ACCURATE_SHARED: 21,
         # 23 -> 22 on 2026-09-09, and it is the same one variant: the
         # `control_wells` split (357-Q6) took its repaired-tooltip entry
         # with it, because the tooltip it repaired documented two meanings
         # at once and there is now one tooltip per meaning.
         # 22 -> 21 on 2026-09-26, item 588: ("analyze_plaques", "fill_in")
         # went with its variant; see the 47 -> 46 note above.
-        REPAIRED_TOOLTIP: 20,
+        REPAIRED_TOOLTIP: 19,
         CONFIG_DEFECT: 0,
     }
     assert all(
