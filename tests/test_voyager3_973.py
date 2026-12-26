@@ -350,8 +350,8 @@ def test_the_settings_are_off_by_default_and_alpha():
 
     defaults = ops_defaults()
     keys = [k for k in defaults if k.startswith("ops_voyager3_")]
-    assert defaults["ops_voyager3_enabled"] is False and defaults["ops_voyager3_shuffle_control"] is False
-    assert set(ALPHA_FEATURES[973]["settings"]) | set(ALPHA_FEATURES[980]["settings"]) == set(keys) and len(keys) == 16
+    assert "ops_voyager3_enabled" not in defaults and defaults["ops_voyager3_shuffle_control"] is False
+    assert set(ALPHA_FEATURES[973]["settings"]) | set(ALPHA_FEATURES[980]["settings"]) == set(keys) and len(keys) == 15
     assert defaults["ops_voyager3_resume"] is True and defaults["ops_voyager3_answers_dir"] is None
     assert all(k in OPS_CATEGORIES["Voyager3 cluster annotation"] for k in keys)
 
@@ -374,7 +374,7 @@ def test_the_profile_path_runs_voyager3_only_when_asked(monkeypatch, tmp_path):
     out = T.run_profile_phases({"dst_root": str(tmp_path)}, phases=("voyager3",))
     record = json.loads((tmp_path / "ops_profile" / "A" / "runtime.json").read_text())
     assert ran == [1, 1] and out["outputs"]["voyager3_clusters"] == "c.csv"
-    assert record["settings"]["ops_voyager3_enabled"] is False
+    assert record["settings"]["ops_voyager3_shuffle_control"] is False
 
 
 def test_run_ops_accepts_the_phase(monkeypatch, tmp_path):

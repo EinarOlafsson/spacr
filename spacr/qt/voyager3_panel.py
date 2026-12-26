@@ -21,7 +21,7 @@ from .i18n import tr
 LOG = logging.getLogger(__name__)
 
 #: The setting whose section gets the control.
-ANCHOR_KEY = "ops_voyager3_enabled"
+ANCHOR_KEY = "ops_voyager3_clusters"
 
 
 def _run_voyager3_phase(settings: Dict[str, Any]) -> Dict[str, Any]:

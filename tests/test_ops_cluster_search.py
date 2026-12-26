@@ -47,12 +47,12 @@ def _references(folder, fx):
 
 
 def _settings(tmp_path, folder):
-    s = OS.ops_defaults({"dst_root": str(tmp_path / "dst"), "ops_cluster_reference_dir": str(folder)})
+    s = OS.ops_defaults({"dst_root": str(tmp_path / "dst"), "ops_reference_dir": str(folder)})
     s.update({"ops_cluster_search_inputs": ["whitened"], "ops_cluster_search_methods": ["leiden", "leiden_cpm"],
               "ops_cluster_search_knn": [15],
               "ops_cluster_search_resolutions": {"leiden": [4.0], "leiden_cpm": [0.2]},
               "ops_cluster_search_consensus": 3, "ops_cluster_search_leaders": 2,
-              "ops_cluster_search_maps": ["umap"], "ops_cluster_search_workers": 1})
+              "ops_cluster_search_maps": ["umap"], "n_workers": 1})
     return s
 
 
@@ -147,14 +147,14 @@ def test_search_phase_sits_between_sweep_and_consensus():
 
 
 def test_settings_are_registered_once():
-    assert len(KEYS) == 18
+    assert len(KEYS) == 16
     for key in KEYS:
         assert key in OS.OPS_TYPES and key in OS.OPS_TOOLTIPS, key
         assert OS.OPS_TOOLTIPS[key].endswith("Alpha."), key
     holders = [c for c, keys in OS.OPS_CATEGORIES.items() if set(keys) & set(KEYS)]
     assert holders == ["Cluster search"] and sorted(OS.OPS_CATEGORIES["Cluster search"]) == sorted(KEYS)
     d = OS.OPS_DEFAULTS
-    assert d["ops_cluster_search_enabled"] is False and d["ops_cluster_search_apply"] is False
+    assert d["ops_cluster_search_apply"] is False
     # the module constants and the settings agree, and nothing else spells a default
     assert d["ops_cluster_search_max_largest"] == cs.MAX_LARGEST and d["ops_cluster_search_f1_keep"] == cs.F1_KEEP
     assert d["ops_cluster_search_consensus"] == cs.CONSENSUS

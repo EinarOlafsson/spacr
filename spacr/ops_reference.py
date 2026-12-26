@@ -981,7 +981,7 @@ def specificity_metrics(names: Sequence[Any], pcs, cells_per_guide: Mapping[str,
 #: is NOT published yet: ``REFERENCE_PACK_REPO`` and ``REFERENCE_PACK_MANIFEST_SHA256`` stay ``None`` until the
 #: maintainer uploads it and pins the hash of its ``MANIFEST.json`` here. Until then a missing pack raises
 #: :class:`ReferencePackError` that names the folder to fill by hand. KEGG is never redistributed: it is read
-#: from the user's own folder (``ops_cluster_reference_dir``), which always wins over the pack.
+#: from the user's own folder (``ops_reference_dir``), which always wins over the pack.
 REFERENCE_PACK_VERSION = "2026.12"
 REFERENCE_PACK_REPO: Optional[str] = None
 REFERENCE_PACK_MANIFEST_SHA256: Optional[str] = None
@@ -1046,7 +1046,7 @@ def fetch_reference_pack(version: Optional[str] = None, *, cache: Optional[str] 
     if source is None and REFERENCE_PACK_REPO is None:
         raise ReferencePackError(
             f"the reference pack {version} is not on this machine and has not been published yet. Put its "
-            f"{REFERENCE_PACK_MANIFEST} and files in {folder} by hand, or set ops_cluster_reference_dir to a "
+            f"{REFERENCE_PACK_MANIFEST} and files in {folder} by hand, or set ops_reference_dir to a "
             "folder holding the CORUM, STRING and KEGG tables (see the module docstring for the names).")
     base = source or f"https://huggingface.co/datasets/{REFERENCE_PACK_REPO}/resolve/{version}"
 

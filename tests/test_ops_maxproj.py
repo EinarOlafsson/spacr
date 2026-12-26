@@ -168,11 +168,12 @@ def _files(folder):
 
 
 # 5
-def test_the_worker_count_does_not_change_the_outputs(tmp_path):
+def test_the_worker_count_does_not_change_the_outputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(om, "_WORKER_START_SECONDS", 0)  # a pool although the job is short
     gene, guide = _toy(n_genes=80, n_nt=40)
     views = _views(tmp_path / "v.json", PLANTED_VIEWS)
     for workers in (1, 3):
-        om.cluster_maxproj_phase(_settings(views, ops_maxproj_workers=workers, ops_maxproj_k=6), gene, guide,
+        om.cluster_maxproj_phase(_settings(views, n_workers=workers, ops_maxproj_k=6), gene, guide,
                                  str(tmp_path / f"w{workers}"))
     one, three = (_files(tmp_path / f"w{w}" / "results" / "ops_maxproj") for w in (1, 3))
     summary_one, summary_three = (json.loads(f.pop("maxproj_summary.json")) for f in (one, three))
@@ -280,7 +281,7 @@ def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp
 
     _install(monkeypatch)
     keys = ALPHA_FEATURES[992]["settings"]
-    assert len(keys) == 19 and OPS_DEFAULTS["ops_maxproj_enabled"] is False
+    assert len(keys) == 17
     base = _phase_settings(tmp_path, ops_cluster_knn=4, ops_cluster_seeds="42",
                            ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4,
                            ops_consensus_enabled=False)

@@ -1,6 +1,6 @@
 """Item 1107d (B): the OPS phenotype path hands the cell model's cellprob map
 to the shared_cell_split 'evidence' test, in memory, as an independent
-boundary signal (ops_ph_shared_cell_split_cellprob, off by default).
+boundary signal (ops_ph_shared_cell_split 'evidence_cellprob').
 
 Before, no Measure or OPS caller had a cellprob map at pairing time, so real
 'evidence' runs judged every cut by the nucleus stain alone
@@ -68,28 +68,24 @@ def _segment(monkeypatch, settings):
 
 
 def test_setting_is_registered_and_off():
-    assert OPS_DEFAULTS["ops_ph_shared_cell_split_cellprob"] is False
-    assert "ops_ph_shared_cell_split_cellprob" in OPS_TOOLTIPS
+    assert "evidence_cellprob" in OPS_TOOLTIPS["ops_ph_shared_cell_split"]
     assert not ops_engine._ph_wants_split_cellprob(OPS_DEFAULTS)
     assert not ops_engine._ph_wants_split_cellprob(
-        {"ops_ph_shared_cell_split_cellprob": True,
-         "ops_ph_shared_cell_split": "watershed"})
+        {"ops_ph_shared_cell_split": "evidence"})
     assert ops_engine._ph_wants_split_cellprob(
-        {"ops_ph_shared_cell_split_cellprob": True,
-         "ops_ph_shared_cell_split": "evidence"})
+        {"ops_ph_shared_cell_split": "evidence_cellprob"})
 
 
 @pytest.mark.parametrize("factor", [1, 2])
 def test_segment_field_passes_the_cell_cellprob(monkeypatch, factor):
-    on = {"ops_ph_shared_cell_split": "evidence",
-          "ops_ph_shared_cell_split_cellprob": True,
+    on = {"ops_ph_shared_cell_split": "evidence_cellprob",
           "ops_ph_downsample": factor}
     prob = _segment(monkeypatch, on)
     assert prob is not None and prob.shape == (SIZE, SIZE)
     assert prob.dtype == np.float32
     assert prob[46, 46] == 7.0 and prob[30, 2] == -7.0
     assert np.all(prob[:factor, :factor] == 1.5)
-    off = dict(on, ops_ph_shared_cell_split_cellprob=False)
+    off = dict(on, ops_ph_shared_cell_split="evidence")
     assert _segment(monkeypatch, off) is None
     assert _segment(monkeypatch, {"ops_ph_downsample": factor}) is None
 

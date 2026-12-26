@@ -370,5 +370,5 @@ def test_the_aggregate_phase_benchmarks_the_tvn_profiles(tmp_path):
         ops_benchmark_corum=str(tmp_path / "corum.tsv"),
         ops_benchmark_kegg=str(tmp_path / "kegg.tsv"),
         ops_benchmark_string=str(tmp_path / "string.tsv"),
-        ops_cluster_resolutions="1", ops_cluster_target=2), str(tmp_path))
+        ops_cluster_resolutions="1", ops_cluster_target_clusters=2), str(tmp_path))
     assert report["clusters"]["outputs"]["cluster_benchmark"].endswith(f"{PLATE}_tvn.csv")

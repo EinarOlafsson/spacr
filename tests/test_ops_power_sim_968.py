@@ -139,7 +139,7 @@ def test_the_power_sim_phase_reruns_identically_and_resumes(calibration, tmp_pat
     settings = {"dst_root": str(tmp_path), "ops_power_sim": True, "ops_power_calibration_run": calibration,
                 "ops_power_grid": {"n_genes": [20], "cells_per_gene": [40], "effect_size": [0.3, 1.0]},
                 "ops_power_sim_seeds": [0, 1], "ops_power_effect_types": ["mean"],
-                "ops_power_scorers": ["etest"], "ops_power_sim_workers": 1}
+                "ops_power_scorers": ["etest"], "n_workers": 1}
     first = run_ops(settings)["power_sim"]["outputs"]
     tables = {k: open(first[k], "rb").read() for k in ("rows", "summary", "mde")}
     assert len(pd.read_csv(first["rows"])) == 4
@@ -147,7 +147,7 @@ def test_the_power_sim_phase_reruns_identically_and_resumes(calibration, tmp_pat
     assert {k: open(second[k], "rb").read() for k in tables} == tables
     assert len(pd.read_csv(first["designs"], sep="\t")) == 4
     other = tmp_path / "fresh"
-    third = run_ops({**settings, "dst_root": str(other), "ops_power_sim_workers": 2})["power_sim"]["outputs"]
+    third = run_ops({**settings, "dst_root": str(other), "n_workers": 2})["power_sim"]["outputs"]
     assert {k: open(third[k], "rb").read() for k in tables} == tables
 
 
@@ -155,7 +155,7 @@ def test_the_switch_off_leaves_run_ops_on_its_image_path(tmp_path):
     from spacr.ops_engine import run_ops
     from spacr.ops_settings import ops_defaults
 
-    assert ops_defaults({})["ops_power_sim"] is False
+    assert ops_defaults({})["ops_phases"] is None
     with pytest.raises(ValueError, match="genotype_source"):
         run_ops({"dst_root": str(tmp_path), "ops_power_sim": False})
     with pytest.raises(ValueError, match="on its own"):

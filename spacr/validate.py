@@ -1196,6 +1196,29 @@ _APP_EXTRA_KEYS: Dict[str, frozenset] = {
 #: was split in two, or an empty string when there is no replacement.
 RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "ops_prefix_decoy_seed": "ops_decoy_seed",
+    "ops_scoring_workers": "n_workers",
+    "ops_cluster_search_workers": "n_workers",
+    "ops_consensus_workers": "n_workers",
+    "ops_maxproj_workers": "n_workers",
+    "ops_etest_workers": "n_workers",
+    "ops_power_sim_workers": "n_workers",
+    "cpg_painting_frame_shift": "cpg_align_source",
+    "ops_escapers": "ops_penetrance",
+    "ops_ph_shared_cell_split_cellprob": "ops_ph_shared_cell_split",
+    "ops_sbs_keep_raw": "ops_sbs_store_pixels",
+    "ops_storage": "",
+    "ops_decode_qc_split": "",
+    "ops_cluster_reference_dir": "ops_reference_dir",
+    "ops_cluster_target": "ops_cluster_target_clusters",
+    "cellpose_diameter": "ops_sbs_cellpose_diameter",
+    "ops_consensus_enabled": "ops_phases",
+    "ops_cluster_search_enabled": "ops_phases",
+    "ops_maxproj_enabled": "ops_phases",
+    "ops_voyager3_enabled": "ops_phases",
+    "ops_power_sim": "ops_phases",
+    "ops_ph_secondary_registration": "ops_ph_register_files",
+    "ops_ph_secondary_accept": "ops_ph_register_files",
+    "ops_ph_secondary_fallback": "ops_ph_register_files",
     "ops_prefix_fdr_scale": "ops_fdr_scale",
     "ops_auto_fdr_scale": "ops_fdr_scale",
     "ops_ph_batch_size": "ops_ph_tile_batch",
@@ -2186,6 +2209,19 @@ def _check_ops_revote_inputs(settings: Dict[str, Any]) -> List[Problem]:
     return []
 
 
+def _is_ops_power_sim(settings: Dict[str, Any]) -> bool:
+    """Whether OPS settings run the power simulation: ``ops_phases`` ``'power_sim'``.
+
+    A mapping with the retired ``ops_power_sim`` switch counts as the run reads it.
+    """
+    from .ops_settings import _merge_power_sim, _MergeFold, ops_phase_names
+
+    if "ops_power_sim" in settings:
+        settings = dict(settings)
+        _merge_power_sim(_MergeFold(settings, False, quiet=True))
+    return ops_phase_names(settings) == ("power_sim",)
+
+
 def _check_ops_power_inputs(settings: Dict[str, Any]) -> List[Problem]:
     """Check the calibration path and output root of a standalone OPS power simulation."""
     problems: List[Problem] = []
@@ -2373,7 +2409,7 @@ def validate_settings(settings: Dict[str, Any], app_key: str) -> List[Problem]:
             f"Use one of: {', '.join(sorted(APP_FUNCTIONS))}."))
 
     ops_map = app == "umap" and settings.get("umap_source") == "ops_profiles"
-    ops_power = app == "ops" and bool(settings.get("ops_power_sim"))
+    ops_power = app == "ops" and _is_ops_power_sim(settings)
     cpg = _is_cpg_layout(settings, app)
     ops_revote = app == "ops" and _ops_revote_only(settings)
     inventories = ([] if ops_map or cpg or ops_power or ops_revote else
@@ -2520,7 +2556,7 @@ def describe_plan(settings: Dict[str, Any], app_key: str = "") -> str:
     app = _normalize_app(app_key)
     if app == "regression":
         return _describe_regression_plan(settings)
-    if app == "ops" and settings.get("ops_power_sim"):
+    if app == "ops" and _is_ops_power_sim(settings):
         return _describe_ops_power_plan(settings)
     cpg = _is_cpg_layout(settings, app)
     srcs = [settings.get("cpg_root")] if cpg else _src_values(settings, app)

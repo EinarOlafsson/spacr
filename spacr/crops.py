@@ -4746,6 +4746,38 @@ PROJECT_CROP_SETTINGS: Dict[str, str] = {
     "out": "ops_merged_root"}
 
 
+def _crop_extent(settings: Mapping[str, Any]) -> Tuple[Optional[int], Optional[int]]:
+    """How large a crop is: ``(ops_crop_size, None)``, or ``(None, crop_margin_px)``.
+
+    ``ops_crop_size`` decides alone (item 1273): a number cuts a square of
+    that side; empty cuts the cell's box plus ``crop_margin_px``.
+
+    :raises ValueError: for a size of 0 or less, a margin below 0, or a size
+        together with a margin above 0.
+    """
+    from . import ops_engine as oe
+    from .qt.i18n import tr
+
+    size = settings.get("ops_crop_size")
+    size = None if size in (None, "") else int(oe._setting_number(size, "ops_crop_size", 96))
+    if size is not None and size <= 0:
+        raise ValueError(tr("ops_crop_size must be above 0 or empty; got {value}",
+                            value=size))
+    margin = settings.get("crop_margin_px")
+    margin = 0 if margin in (None, "") else int(oe._setting_number(margin, "crop_margin_px", 0))
+    if margin < 0:
+        raise ValueError(tr("crop_margin_px must be 0 or more; got {value}",
+                            value=margin))
+    if size is None:
+        return None, margin
+    if margin:
+        raise ValueError(
+            f"ops_crop_size is {size} and crop_margin_px is {margin}: a crop is either a square "
+            f"of ops_crop_size pixels or the cell's box plus crop_margin_px. Empty ops_crop_size, "
+            f"or set crop_margin_px to 0.")
+    return size, None
+
+
 def _project_crop_settings(project: str,
                            settings: Optional[Union[Mapping[str, Any], str, "os.PathLike[str]"]]
                            ) -> Dict[str, Any]:
@@ -4768,11 +4800,12 @@ def _project_crop_settings(project: str,
         from .cli import SettingsError, load_settings_file
 
         try:
-            return dict(load_settings_file(os.fspath(settings)))
+            loaded = dict(load_settings_file(os.fspath(settings)))
         except SettingsError as error:
             raise ValueError(str(error)) from error
+        return _merged_ops_file(loaded)
     if settings is not None:
-        return dict(settings)
+        return _merged_ops_file(dict(settings))
     runs = list((read_run_record(project) or {}).get("runs") or [])
     if not runs:
         raise ValueError(tr(
@@ -4781,6 +4814,16 @@ def _project_crop_settings(project: str,
             path=project, record=RUN_RECORD))
     cut = [run for run in runs if "ph_crops" in (run.get("phases") or [])]
     return dict((cut or runs)[-1].get("settings") or {})
+
+
+def _merged_ops_file(settings: Dict[str, Any]) -> Dict[str, Any]:
+    """``settings`` with the retired OPS settings read as their run did (item 1273)."""
+    from .ops_settings import _fold_merged_ops_settings
+    from .settings import SETTINGS_VERSION_KEY, _settings_file_version
+
+    stamp = {SETTINGS_VERSION_KEY: settings.get(SETTINGS_VERSION_KEY)}
+    version = None if stamp[SETTINGS_VERSION_KEY] is None else _settings_file_version(stamp)
+    return _fold_merged_ops_settings(settings, version)
 
 
 #: Measured peak memory of one ``ph_crops`` worker (item 1187b): Home's ``spacr crops`` of plate B
@@ -5159,8 +5202,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     options choose, plus the ``ops_crop_control_fraction`` sample (see
     :func:`spacr.ops_engine._ph_crops`). Which pixels: the cell's bounding
     box plus ``crop_margin_px`` (default 0), at its own size; the fixed
-    ``ops_crop_size`` window centred on the cell only when ``ops_crop_size``
-    is set and ``crop_margin_px`` is empty (an opt-in; settings stamped
+    ``ops_crop_size`` window centred on the cell when ``ops_crop_size``
+    is set (an opt-in, :func:`_crop_extent`; settings stamped
     before schema 1163 keep their 96-pixel window). Each crop row records
     its ``geometry``. With ``save_png`` on, the crops are written to the
     pools of ``<ops_merged_root>/crops``; with it off (the OPS default)
@@ -5190,9 +5233,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         comma-separated string; None keeps the setting.
     :param crop_size: cut a fixed square window of this side instead of the
         bounding box (``ops_crop_size``, an opt-in); given without ``margin``
-        it also clears ``crop_margin_px``. None keeps the setting.
+        it also sets ``crop_margin_px`` to 0. None keeps the setting.
     :param margin: cut the bounding box plus this margin (``crop_margin_px``);
-        it wins over a window. None keeps the setting.
+        given without ``crop_size`` it also empties ``ops_crop_size``. None
+        keeps the setting.
     :param masks: store each crop's mask (``ops_crop_masks``, on by default);
         None keeps the setting.
     :param save: write the crop pixels (``save_png``); False writes only the
@@ -5258,7 +5302,9 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         if value is not None:
             settings[PROJECT_CROP_SETTINGS[name]] = value
     if crop_size is not None and margin is None:
-        settings["crop_margin_px"] = None
+        settings["crop_margin_px"] = 0
+    elif margin is not None and crop_size is None:
+        settings["ops_crop_size"] = None
     source_root = settings.get("genotype_source")
     plate = str(plate or settings.get("plate") or (
         os.path.basename(os.path.normpath(str(source_root))) if source_root else ""))
@@ -5278,24 +5324,12 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             "ops_crop_channels names {absent}, which ops_ph_channels "
             "{channels} does not hold", absent=absent,
             channels=list(channels)))
-    size = settings.get("ops_crop_size")
-    size = None if size in (None, "") else int(oe._setting_number(size, "ops_crop_size", 96))
-    if size is not None and size <= 0:
-        raise ValueError(tr("ops_crop_size must be above 0 or empty; got {value}",
-                            value=size))
+    size, margin = _crop_extent(settings)
     cap = int(oe._setting_number(settings.get("ops_max_files_per_folder"),
                                  "ops_max_files_per_folder", 10000))
     fraction = float(oe._setting_number(settings.get("ops_crop_control_fraction"),
                                         "ops_crop_control_fraction", 0.01))
     with_masks = bool(settings.get("ops_crop_masks", True))
-    margin = settings.get("crop_margin_px")
-    if margin in (None, ""):
-        margin = None if size is not None else 0
-    else:
-        margin = int(oe._setting_number(margin, "crop_margin_px", 0))
-        if margin < 0:
-            raise ValueError(tr("crop_margin_px must be 0 or more; got {value}",
-                                value=margin))
     zero_outside = bool(settings.get("crop_zero_outside", False))
     crop_format = oe._ph_crop_format(settings)
     root = oe._ph_merged_root(settings, destination)

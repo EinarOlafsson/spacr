@@ -1,0 +1,7 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_pixel_footprint": 14.0,
+ "cellpose_diameter": 0
+}

@@ -35,7 +35,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "n_workers": 26,
     "ops_sbs_nucleus_model": "cpsam",
     "ops_cellpose_model": "cpsam_v2",
-    "cellpose_diameter": None,
     "ops_sbs_cellpose_diameter": None,
     "ops_sbs_tile_batch": 0,
     "ops_library": None,
@@ -225,7 +224,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_merge_small_nuclei_px": 0.0,
     "ops_ph_shared_cell_split": "off",
     "ops_ph_shared_cell_split_min_nucleus_px": 200.0,
-    "ops_ph_shared_cell_split_cellprob": False,
     "ops_drop_failed_fields": False,
     "ops_failed_field_links": "keep",
     "ops_drop_nonfinite_rows": False,
@@ -242,7 +240,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_benchmark_kegg": None,
     "ops_benchmark_string": None,
     "ops_reference_clusters": None,
-    "ops_cluster_target": 251,
     "ops_cluster_resolutions": "5,10,12,15,16,17,18,20,22",
     "ops_cluster_seed": 42,
     "ops_consensus_runs": 0,
@@ -276,10 +273,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "save_png": False,
     "ops_max_files_per_folder": 10000,
     "ops_ph_secondary_channels": None,
-    "ops_ph_secondary_registration": 'none',
     "ops_ph_secondary_window": 1024,
-    "ops_ph_secondary_fallback": 'well_median',
-    "ops_ph_secondary_accept": 'ncc',
     "ops_ph_secondary_min_ncc": 0.8,
     "ops_ph_register_files": 'ncc',
     "ops_ph_register_target": 'DAPI',
@@ -411,15 +405,13 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_never_error_model": "distance_2",
     "ops_decode_skip_unplaced_sites": True,
     "ops_store_field_cache": False,
-    "ops_sbs_store_pixels": True,
-    "ops_sbs_keep_raw": True,
+    "ops_sbs_store_pixels": "both",
     "ops_decode_revote": False,
     "ops_store_values_raw": False,
     "ops_read_cache_floor": 100.0,
     "ops_decode_qc": False,
     "ops_decode_qc_model": "xgboost",
     "ops_decode_qc_features": None,
-    "ops_decode_qc_split": "field",
     "ops_decode_qc_seed": 0,
     "ops_decode_qc_max_calls": 20000,
     "ops_decode_qc_bleed_panel": False,
@@ -468,11 +460,10 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cell_cycle_label_channels": None,
     "ops_cell_cycle_seed": 0,
     "ops_tvn_fit_cells": "pooled",
-    "ops_penetrance": False,
+    "ops_penetrance": "off",
     "ops_penetrance_folds": 5,
     "ops_penetrance_nt_pool": 20000,
     "ops_penetrance_lambda": 0.5,
-    "ops_escapers": False,
     "ops_escaper_dbic": 10.0,
     "ops_escaper_min_sep": 2.0,
     "ops_phase_tests": False,
@@ -532,7 +523,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_scoring_references": ["CORUM@REPORT", "STRING>=0.7@REPORT"],
     "ops_scoring_cluster_jitter": 1e-3,
     "ops_scoring_cluster_seeds": [0, 1, 2],
-    "ops_scoring_workers": 4,
     "ops_scoring_figures": True,
     "ops_scoring_metrics": None,
     "ops_scoring_corum_file": None,
@@ -578,7 +568,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_gpu_ignore_process_patterns": None,
     "ops_tables_integer_keys": False,
     "ops_tables_layout": 'compartments',
-    "ops_storage": "spacr_store",
     "ops_store_row_copy": False,
     "ops_stress_report": False,
     "ops_modules_runs": 100,
@@ -600,12 +589,10 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_seeds": [42, 1, 2],
     "ops_cluster_target_clusters": 227,
     "ops_cluster_shuffles": 1,
-    "ops_cluster_reference_dir": None,
     "ops_cluster_gene_list": None,
     "ops_cluster_published": None,
     "ops_cluster_published_controls": True,
     "ops_cluster_sweep_controls_background": False,
-    "ops_consensus_enabled": True,
     "ops_consensus_bootstraps": 20,
     "ops_consensus_seed": 100,
     "ops_consensus_draw_seed": 8000,
@@ -622,7 +609,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_consensus_space": 'hybrid',
     "ops_consensus_mode": 'profile',
     "ops_consensus_pairs_search": 'fast',
-    "ops_consensus_workers": 1,
     "ops_consensus_cells": None,
     "ops_consensus_view_columns": 50,
     "ops_bench_replicates": 20,
@@ -637,7 +623,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_bench_gate_arm": 'consensus',
     "ops_bench_half": 1,
     "ops_bench_null_permutations": 1000,
-    "ops_maxproj_enabled": False,
     "ops_maxproj_rows": None,
     "ops_maxproj_guides": None,
     "ops_maxproj_views": None,
@@ -655,8 +640,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_maxproj_k": None,
     "ops_maxproj_consensus": False,
     "ops_maxproj_save_views": True,
-    "ops_maxproj_workers": 1,
-    "ops_voyager3_enabled": False,
     "ops_voyager3_clusters": None,
     "ops_voyager3_cluster_column": "cluster",
     "ops_voyager3_cluster_ids": None,
@@ -680,21 +663,18 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_etest_holdout": 500,
     "ops_etest_mode": 'guide_null',
     "ops_etest_permutations": 1000,
-    "ops_etest_workers": 0,
     "ops_decode_read_threads": 4,
     "ops_power_cells": [10, 25, 50, 100, 200, 500, None],
     "ops_power_seeds": [0, 1, 2],
     "ops_power_retrieval": False,
     "ops_power_gene_list": None,
     "ops_power_reference_rows": None,
-    "ops_power_sim": False,
     "ops_power_calibration_run": None,
     "ops_power_mode": "empirical",
     "ops_power_grid": None,
     "ops_power_sim_seeds": [0, 1, 2],
     "ops_power_effect_types": ["mean", "variance", "subpopulation"],
     "ops_power_scorers": ["etest", "clustering", "information"],
-    "ops_power_sim_workers": 1,
     "ops_layout": "tiles",
     "cpg_root": None,
     "cpg_wells": None,
@@ -708,7 +688,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "cpg_md5": False,
     "cpg_align_source": "periscope_logged",
     "cpg_align_table": None,
-    "cpg_painting_frame_shift": "periscope_logged",
     "ops_library_mode": "barcode",
     "ops_library_sequence_col": "sgRNA",
     "ops_library_gene_col": "gene_symbol",
@@ -766,7 +745,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_read_compartment": None,
     "ops_recomb_min_quality": None,
     "ops_insitu_preset": None,
-    "ops_cluster_search_enabled": False,
     "ops_cluster_search_inputs": ["whitened", "pca99", "rescaled_whitened", "top50"],
     "ops_cluster_search_methods": ["leiden", "leiden_cpm", "louvain", "infomap", "hdbscan", "brieflow_phate"],
     "ops_cluster_search_knn": [10, 15, 30],
@@ -781,7 +759,6 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_cluster_search_whiten_epsilon": "auto",
     "ops_cluster_search_max_genes": 20000,
     "ops_cluster_search_budget_minutes": 60,
-    "ops_cluster_search_workers": 4,
     "ops_cluster_search_seed": 0,
     "ops_cluster_search_apply": False,
 }
@@ -844,7 +821,6 @@ OPS_TYPES: Dict[str, object] = {
     "plate": str,
     "ops_sbs_nucleus_model": str,
     "ops_cellpose_model": str,
-    "cellpose_diameter": (float, int, type(None)),
     "ops_sbs_cellpose_diameter": (float, int, type(None)),
     "ops_sbs_tile_batch": (int, type(None)),
     "n_workers": int,
@@ -1027,7 +1003,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_merge_small_nuclei_px": (float, int),
     "ops_ph_shared_cell_split": str,
     "ops_ph_shared_cell_split_min_nucleus_px": (float, int),
-    "ops_ph_shared_cell_split_cellprob": bool,
     "ops_drop_failed_fields": bool,
     "ops_failed_field_links": str,
     "ops_drop_nonfinite_rows": bool,
@@ -1044,7 +1019,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_benchmark_kegg": (str, type(None)),
     "ops_benchmark_string": (str, type(None)),
     "ops_reference_clusters": (str, type(None)),
-    "ops_cluster_target": int,
     "ops_cluster_resolutions": str,
     "ops_cluster_seed": int,
     "ops_consensus_runs": int,
@@ -1075,10 +1049,7 @@ OPS_TYPES: Dict[str, object] = {
     "embedder_evaluate": bool,
     "ops_max_files_per_folder": int,
     "ops_ph_secondary_channels": (str, type(None)),
-    "ops_ph_secondary_registration": str,
     "ops_ph_secondary_window": int,
-    "ops_ph_secondary_fallback": str,
-    "ops_ph_secondary_accept": str,
     "ops_ph_secondary_min_ncc": float,
     "ops_ph_register_files": str,
     "ops_ph_register_target": str,
@@ -1207,15 +1178,13 @@ OPS_TYPES: Dict[str, object] = {
     "ops_never_error_model": str,
     "ops_decode_skip_unplaced_sites": bool,
     "ops_store_field_cache": bool,
-    "ops_sbs_store_pixels": bool,
-    "ops_sbs_keep_raw": bool,
+    "ops_sbs_store_pixels": (str, bool),
     "ops_decode_revote": bool,
     "ops_store_values_raw": bool,
     "ops_read_cache_floor": (float, int),
     "ops_decode_qc": bool,
     "ops_decode_qc_model": str,
     "ops_decode_qc_features": (str, type(None)),
-    "ops_decode_qc_split": str,
     "ops_decode_qc_seed": int,
     "ops_decode_qc_max_calls": int,
     "ops_decode_qc_bleed_panel": bool,
@@ -1264,11 +1233,10 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cell_cycle_label_channels": (list, type(None)),
     "ops_cell_cycle_seed": int,
     "ops_tvn_fit_cells": str,
-    "ops_penetrance": bool,
+    "ops_penetrance": (str, bool),
     "ops_penetrance_folds": int,
     "ops_penetrance_nt_pool": int,
     "ops_penetrance_lambda": (float, int),
-    "ops_escapers": bool,
     "ops_escaper_dbic": (float, int),
     "ops_escaper_min_sep": (float, int),
     "ops_phase_tests": bool,
@@ -1328,7 +1296,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_scoring_references": list,
     "ops_scoring_cluster_jitter": float,
     "ops_scoring_cluster_seeds": list,
-    "ops_scoring_workers": int,
     "ops_scoring_figures": bool,
     "ops_scoring_metrics": (list, type(None)),
     "ops_scoring_corum_file": (str, type(None)),
@@ -1374,7 +1341,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_gpu_ignore_process_patterns": (str, type(None)),
     "ops_tables_integer_keys": bool,
     "ops_tables_layout": str,
-    "ops_storage": str,
     "ops_store_row_copy": bool,
     "ops_stress_report": bool,
     "ops_modules_runs": int,
@@ -1396,12 +1362,10 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_seeds": (list, str),
     "ops_cluster_target_clusters": int,
     "ops_cluster_shuffles": int,
-    "ops_cluster_reference_dir": (str, list, type(None)),
     "ops_cluster_gene_list": (str, type(None)),
     "ops_cluster_published": (list, str, type(None)),
     "ops_cluster_published_controls": bool,
     "ops_cluster_sweep_controls_background": bool,
-    "ops_consensus_enabled": bool,
     "ops_consensus_bootstraps": int,
     "ops_consensus_seed": int,
     "ops_consensus_draw_seed": int,
@@ -1418,7 +1382,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_consensus_space": str,
     "ops_consensus_mode": str,
     "ops_consensus_pairs_search": str,
-    "ops_consensus_workers": int,
     "ops_consensus_cells": (str, list, type(None)),
     "ops_consensus_view_columns": int,
     "ops_bench_replicates": int,
@@ -1433,7 +1396,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_bench_gate_arm": str,
     "ops_bench_half": (int, type(None)),
     "ops_bench_null_permutations": int,
-    "ops_maxproj_enabled": bool,
     "ops_maxproj_rows": (str, type(None)),
     "ops_maxproj_guides": (str, type(None)),
     "ops_maxproj_views": (str, type(None)),
@@ -1451,8 +1413,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_maxproj_k": (int, type(None)),
     "ops_maxproj_consensus": bool,
     "ops_maxproj_save_views": bool,
-    "ops_maxproj_workers": int,
-    "ops_voyager3_enabled": bool,
     "ops_voyager3_clusters": (str, type(None)),
     "ops_voyager3_cluster_column": str,
     "ops_voyager3_cluster_ids": (str, list, type(None)),
@@ -1476,21 +1436,18 @@ OPS_TYPES: Dict[str, object] = {
     "ops_etest_holdout": int,
     "ops_etest_mode": str,
     "ops_etest_permutations": int,
-    "ops_etest_workers": int,
     "ops_decode_read_threads": int,
     "ops_power_cells": (list, str),
     "ops_power_seeds": (list, str),
     "ops_power_retrieval": bool,
     "ops_power_gene_list": (str, type(None)),
     "ops_power_reference_rows": (str, type(None)),
-    "ops_power_sim": bool,
     "ops_power_calibration_run": (str, type(None)),
     "ops_power_mode": str,
     "ops_power_grid": (dict, list, str, type(None)),
     "ops_power_sim_seeds": (list, str),
     "ops_power_effect_types": (list, str),
     "ops_power_scorers": (list, str),
-    "ops_power_sim_workers": int,
     "ops_layout": str,
     "cpg_root": (str, type(None)),
     "cpg_wells": (list, str, type(None)),
@@ -1502,7 +1459,6 @@ OPS_TYPES: Dict[str, object] = {
     "cpg_sbs_resample": str,
     "cpg_align_source": str,
     "cpg_align_table": (str, type(None)),
-    "cpg_painting_frame_shift": str,
     "cpg_missing": str,
     "cpg_md5": bool,
     "ops_library_mode": str,
@@ -1562,7 +1518,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_read_compartment": (str, type(None)),
     "ops_recomb_min_quality": (float, int, type(None)),
     "ops_insitu_preset": (str, type(None)),
-    "ops_cluster_search_enabled": bool,
     "ops_cluster_search_inputs": (list, tuple),
     "ops_cluster_search_methods": (list, tuple),
     "ops_cluster_search_knn": (list, tuple),
@@ -1577,7 +1532,6 @@ OPS_TYPES: Dict[str, object] = {
     "ops_cluster_search_whiten_epsilon": (str, float, int),
     "ops_cluster_search_max_genes": int,
     "ops_cluster_search_budget_minutes": (float, int),
-    "ops_cluster_search_workers": int,
     "ops_cluster_search_seed": int,
     "ops_cluster_search_apply": bool,
 }
@@ -1645,7 +1599,6 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "cpg_root", "cpg_wells", "cpg_sites", "cpg_phenotype_channels",
         "cpg_sbs_cycles", "cpg_sbs_bases", "cpg_sbs_dapi", "cpg_sbs_resample",
         "cpg_missing", "cpg_md5", "cpg_align_source", "cpg_align_table",
-        "cpg_painting_frame_shift",
     ],
     "OPS performance": [
         "ops_gpu", "n_workers", "ops_deterministic_blas", "ops_blas_threads",
@@ -1672,7 +1625,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_placement_seed_tolerance", "ops_ph_placement_seed",
     ],
     "Nuclei segmentation": [
-        "ops_sbs_nucleus_model", "ops_cellpose_model", "cellpose_diameter",
+        "ops_sbs_nucleus_model", "ops_cellpose_model",
         "ops_sbs_cellpose_diameter", "ops_sbs_tile_batch",
         "ops_window_overlap", "ops_objects_resume", "ops_objects_keep_windows",
         "ops_objects_windows_dir", "ops_reuse_unprovenanced_objects",
@@ -1687,7 +1640,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_registration_backend", "ops_registration_refine_px",
         "ops_field_diagnostics", "ops_decode_skip_unplaced_sites",
         "ops_store_field_cache", "ops_store_values_raw", "ops_read_cache_floor",
-        "ops_sbs_store_pixels", "ops_sbs_keep_raw",
+        "ops_sbs_store_pixels",
         "ops_decode_revote",
     ],
     "Base calling": [
@@ -1749,7 +1702,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_brieflow_yield", "ops_brieflow_split_read", "ops_never_barcode_k", "ops_never_barcode_seed", "ops_never_barcode_sets",
         "ops_never_error_model",
         "ops_decode_qc", "ops_decode_qc_model", "ops_decode_qc_features",
-        "ops_decode_qc_split", "ops_decode_qc_seed", "ops_decode_qc_max_calls",
+        "ops_decode_qc_seed", "ops_decode_qc_max_calls",
         "ops_decode_qc_bleed_panel", "ops_decode_qc_depth_curve",
         "ops_decode_fdr_calibration", "ops_genotype_confidence", "ops_confidence_model",
         "ops_confidence_calibration", "ops_confidence_bins",
@@ -1829,15 +1782,14 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_merge_small_nuclei_px",
         "ops_ph_shared_cell_split",
         "ops_ph_shared_cell_split_min_nucleus_px",
-        "ops_ph_shared_cell_split_cellprob",
         "ops_store_raw_masks",
     ],
     "Phenotype acquisitions": [
         "ops_ph_sites",
         "ops_ph_acquisitions", "ops_ph_use_acquisition",
-        "ops_ph_secondary_channels", "ops_ph_secondary_registration",
-        "ops_ph_secondary_window", "ops_ph_secondary_fallback",
-        "ops_ph_secondary_accept", "ops_ph_secondary_min_ncc",
+        "ops_ph_secondary_channels",
+        "ops_ph_secondary_window",
+        "ops_ph_secondary_min_ncc",
         "ops_ph_reimage_measure",
     ],
     "Phenotype file registration": [
@@ -1896,7 +1848,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Merged images & tables": [
         "ops_merged_root", "ops_seal_store", "ops_merged_flatfield", "ops_merged_dtype",
         "ops_merged_save_sbs",
-        "ops_tables_integer_keys", "ops_tables_layout", "ops_storage",
+        "ops_tables_integer_keys", "ops_tables_layout",
         "ops_store_row_copy",
         "ome_zarr_store_registration", "ome_zarr_upgrade_link",
     ],
@@ -1971,7 +1923,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Penetrance, escapers & neighbours": [
         "ops_penetrance", "ops_penetrance_folds", "ops_penetrance_nt_pool",
-        "ops_penetrance_lambda", "ops_escapers", "ops_escaper_dbic",
+        "ops_penetrance_lambda", "ops_escaper_dbic",
         "ops_escaper_min_sep", "ops_neighbour_effects",
         "ops_neighbour_receivers", "ops_neighbour_null_reps",
         "ops_neighbour_radius_px", "ops_neighbour_grid_px",
@@ -2008,33 +1960,33 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Energy-distance test": [
         "ops_etest", "ops_etest_cells", "ops_etest_metric",
         "ops_etest_reference_cells", "ops_etest_null", "ops_etest_holdout",
-        "ops_etest_mode", "ops_etest_permutations", "ops_etest_workers",
+        "ops_etest_mode", "ops_etest_permutations",
     ],
     "OPS power curve": [
         "ops_power_cells", "ops_power_seeds", "ops_power_retrieval",
         "ops_power_gene_list", "ops_power_reference_rows",
     ],
     "Power simulation": [
-        "ops_power_sim", "ops_power_calibration_run", "ops_power_mode",
+        "ops_power_calibration_run", "ops_power_mode",
         "ops_power_grid", "ops_power_sim_seeds", "ops_power_effect_types",
-        "ops_power_scorers", "ops_power_sim_workers",
+        "ops_power_scorers",
     ],
     "Cluster benchmark": [
         "ops_cluster_benchmark", "ops_benchmark_corum", "ops_benchmark_kegg",
         "ops_benchmark_string", "ops_reference_clusters",
-        "ops_cluster_target", "ops_cluster_resolutions", "ops_cluster_seed",
+        "ops_cluster_resolutions", "ops_cluster_seed",
         "ops_consensus_runs",
     ],
     "Resolution sweep": [
         "ops_cluster_rows", "ops_cluster_graph", "ops_cluster_knn",
         "ops_cluster_sweep_resolutions", "ops_cluster_seeds",
         "ops_cluster_target_clusters", "ops_cluster_shuffles",
-        "ops_cluster_reference_dir", "ops_cluster_gene_list",
+        "ops_cluster_gene_list",
         "ops_cluster_published", "ops_cluster_published_controls",
         "ops_cluster_sweep_controls_background",
     ],
     "Consensus clustering": [
-        "ops_consensus_enabled", "ops_consensus_bootstraps",
+        "ops_consensus_bootstraps",
         "ops_consensus_seed", "ops_consensus_draw_seed", "ops_consensus_knn",
         "ops_consensus_k", "ops_consensus_k_ratio", "ops_consensus_method",
         "ops_consensus_min_cooc", "ops_consensus_force_genes",
@@ -2043,18 +1995,18 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     ],
     "Consensus inputs": [
         "ops_consensus_guides", "ops_consensus_space", "ops_consensus_mode",
-        "ops_consensus_pairs_search", "ops_consensus_workers",
+        "ops_consensus_pairs_search",
         "ops_consensus_cells", "ops_consensus_view_columns",
     ],
     "Cluster search": [
-        "ops_cluster_search_enabled", "ops_cluster_search_inputs",
+        "ops_cluster_search_inputs",
         "ops_cluster_search_methods", "ops_cluster_search_knn",
         "ops_cluster_search_resolutions", "ops_cluster_search_consensus",
         "ops_cluster_search_leaders", "ops_cluster_search_maps",
         "ops_cluster_search_references", "ops_cluster_search_compartments",
         "ops_cluster_search_max_largest", "ops_cluster_search_f1_keep",
         "ops_cluster_search_whiten_epsilon", "ops_cluster_search_max_genes",
-        "ops_cluster_search_budget_minutes", "ops_cluster_search_workers",
+        "ops_cluster_search_budget_minutes",
         "ops_cluster_search_seed", "ops_cluster_search_apply",
     ],
     "Calibrated cluster test": [
@@ -2065,14 +2017,13 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_bench_gate_arm", "ops_bench_half", "ops_bench_null_permutations",
     ],
     "Max-projection clustering": [
-        "ops_maxproj_enabled", "ops_maxproj_rows", "ops_maxproj_guides",
+        "ops_maxproj_rows", "ops_maxproj_guides",
         "ops_maxproj_views", "ops_maxproj_pca_variance", "ops_maxproj_similarity",
         "ops_maxproj_bins",
         "ops_maxproj_calibration_permutations", "ops_maxproj_null_permutations",
         "ops_maxproj_seed", "ops_maxproj_graph", "ops_maxproj_knn",
         "ops_maxproj_edge_p", "ops_maxproj_resolutions", "ops_maxproj_leiden_seeds",
         "ops_maxproj_k", "ops_maxproj_consensus", "ops_maxproj_save_views",
-        "ops_maxproj_workers",
     ],
     "Module atlas & MitoCarta": [
         "ops_modules_runs", "ops_modules_precomputed_embedding",
@@ -2080,7 +2031,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_eval_mitocarta", "ops_eval_external_modules", "ops_eval_arms",
     ],
     "Voyager3 cluster annotation": [
-        "ops_voyager3_enabled", "ops_voyager3_clusters",
+        "ops_voyager3_clusters",
         "ops_voyager3_cluster_column", "ops_voyager3_cluster_ids",
         "ops_voyager3_organism", "ops_voyager3_context",
         "ops_voyager3_provider", "ops_voyager3_model", "ops_voyager3_timeout",
@@ -2093,7 +2044,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_scoring_inputs", "ops_scoring_genes", "ops_scoring_metrics",
         "ops_scoring_null_size", "ops_scoring_min_complex",
         "ops_scoring_references", "ops_scoring_cluster_jitter",
-        "ops_scoring_cluster_seeds", "ops_scoring_workers",
+        "ops_scoring_cluster_seeds",
         "ops_scoring_figures",
     ],
     "Scoring references": [
@@ -2177,19 +2128,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "interval over genes, goes to "
         "embeddings/embedding_<embedder>_evaluation.json in the store. Costs "
         "three profile runs. Default False. Alpha.",
-    "cellpose_diameter":
-        "(float or None) - Expected nucleus diameter in pixels for the "
-        "segmentation of each stitched well. When set, each window is "
-        "rescaled so that this diameter becomes the 30 pixels the model "
-        "expects; empty segments the windows at their own scale. "
-        "Default None.",
     "ops_sbs_cellpose_diameter":
         "(float or None) - An expected nucleus diameter for the sequencing "
         "nuclei, in pixels of the full-resolution cycle DAPI, used for the "
         "stitched wells and the live spot preview. Off by default: on a "
         "whole well it adds only 0.2 % objects, mostly bright specks, and "
-        "9, 11 and 13 pixels give the same result. A set cellpose_diameter "
-        "wins. None segments at native scale and resizes nothing. Files "
+        "9, 11 and 13 pixels give the same result. "
+        "None segments at native scale and resizes nothing. Files "
         "saved at schema 973 to 979 keep 11.0. Default None.",
     "ops_sbs_tile_batch":
         "(int) - How many 256-pixel tiles Cellpose passes through the "
@@ -2242,9 +2187,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "well, channels and site. Every well found is stitched, segmented "
         "and decoded. Default None.",
     "n_workers":
-        "(int) - How many parallel workers to use. More is faster until the "
-        "disk becomes the limit; each worker holds its own tiles, so this "
-        "multiplies memory. Default is 26.",
+        "(int) - How many parallel workers to use, in the image phases and in "
+        "scoring, clustering, the E-test and the power simulation. More is "
+        "faster until the "
+        "disk becomes the limit; each worker holds its own data, so this "
+        "multiplies memory, and a phase starts fewer when they would not "
+        "fit. Default is 26.",
     "ops_base_channels":
         "(str) - Which channels carry the four bases, in the order G, T, A, "
         "C, separated by commas. These names are matched against the channel "
@@ -2527,7 +2475,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "objects,sbs_cells,decode,ph_segment,ph_measure,ph_masks,merge,aggregate'. "
         "With it, spacr-run ops runs the phenotype, merge and aggregate "
         "phases from the settings file alone, so the file reproduces the "
-        "run. A phase spaCR does not know is refused before anything runs. "
+        "run. The steps after the image phases are named here too: "
+        "'profile', 'evaluate', 'etest', 'cluster_sweep' (with the "
+        "guide-bootstrap consensus clustering, which scored 5 to 10 points "
+        "higher co-clustering excess than the sweep alone and takes about as "
+        "long again), 'cluster_sweep_only' (without it), "
+        "'cluster_consensus', 'cluster_search', 'cluster_maxproj', "
+        "'voyager3' and 'power_sim' (simulated screens instead of image "
+        "phases). A phase spaCR does not know is refused before anything runs. "
         "Empty runs stitch, phenotype, objects and decode, as before. "
         "Default None. Alpha.",
     "ops_objects_resume":
@@ -2938,11 +2893,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_cellless_grow_min_nucleus_px":
         "(float) - Smaller nuclei are left without a cell: the fewest pixels a nucleus outside every cell may have for ops_ph_cellless_nuclei 'grow' to draw a cell around it. Smaller ones are probably debris and are listed in the pairing record as too_small. Pixels are counted as for ops_ph_merge_small_nuclei_px. Only read when ops_ph_cellless_nuclei is 'grow'. Default 200. Alpha.",
     "ops_ph_shared_cell_split":
-        "(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. Other cells are not changed. Default 'off'. Alpha.",
-    "ops_ph_shared_cell_split_cellprob":
-        "(bool) - Also ask the cell model: with ops_ph_shared_cell_split 'evidence', keep the cell model's cell probability map of each field in memory and keep a cut only where that probability dips at least 1 logit below the cell's median along the cut, besides the nucleus-stain tests. Nothing is written to disk. A field paired again from stored masks has no map and uses the nucleus stain only. Only read when ops_ph_shared_cell_split is 'evidence'. Default False. Alpha.",
+        "(str) - 'watershed' splits a cell holding two or more nuclei of at least ops_ph_shared_cell_split_min_nucleus_px pixels between them (a watershed seeded by those nuclei), so each gets its own cell. 'evidence' keeps a cut only between distinct nuclei: a nucleus-stain valley between them, centroids at least the field median nuclear diameter apart, and a cut crossing no nucleus; otherwise the cell stays whole (binucleate_or_lobed_kept) and the pairing record lists each cut's values. 'evidence_cellprob' also asks the cell model: a cut stays only where its cell probability dips at least 1 logit below the cell's median along the cut; a field paired again from stored masks has no such map and uses the nucleus stain alone. Other cells are not changed. Default 'off'. Alpha.",
     "ops_ph_shared_cell_split_min_nucleus_px":
-        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is 'watershed' or 'evidence'. Default 200. Alpha.",
+        "(float) - Smaller nuclei stay in the cell without a part of their own: the fewest pixels a nucleus needs for ops_ph_shared_cell_split to give it its own cell. Smaller ones are probably fragments and are listed in the pairing record as below_min_nucleus_px. Only read when ops_ph_shared_cell_split is not 'off'. Default 200. Alpha.",
     "ops_ph_extra_nuclei":
         "(str) - What happens to a cell with several nuclei. Every mode "
         "gives one row per cell and the number of nuclei in n_nuclei. "
@@ -3058,9 +3011,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(list) - Seeds of the cluster-row noise; the cluster scores are "
         "averaged over them, so more seeds give steadier cluster mAP at more "
         "run time. Default [0, 1, 2]. Alpha.",
-    "ops_scoring_workers":
-        "(int) - copairs worker threads. More is faster and uses more "
-        "memory; the scores do not change. Default 4. Alpha.",
     "ops_scoring_figures":
         "(bool) - Draw the profile and cluster figures (bars with jittered "
         "points and Holm-corrected tests). False writes the tables only. "
@@ -3513,7 +3463,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Cluster the gene profiles and score the clusters, as "
         "Funk et al. 2022 and Brieflow do: PHATE on the leading components, "
         "then Leiden at the resolution whose cluster count is closest to "
-        "ops_cluster_target. Each clustering is scored by the share of "
+        "ops_cluster_target_clusters. Each clustering is scored by the share of "
         "clusters enriched for a CORUM complex or a KEGG pathway, by STRING "
         "precision and recall, and against shuffled-component and k-means "
         "controls. TVN profiles are used when they are made. Needs the "
@@ -3538,16 +3488,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(or gene_symbol) column and a cluster (or interphase_cluster) "
         "column. It is scored by the same code and gives the adjusted Rand "
         "index. Default None. Alpha.",
-    "ops_cluster_target":
-        "(int) - The cluster count the Leiden resolution is chosen for. "
-        "The share of clusters enriched depends on cluster size, so compare "
-        "clusterings at the same count. Default 251, Brieflow's count. "
-        "Alpha.",
     "ops_cluster_resolutions":
         "(str) - The Leiden resolutions tried, as '5,10,12'. A higher "
         "resolution splits the genes into more, smaller clusters; the one "
-        "whose cluster count is closest to ops_cluster_target is reported "
-        "first. Default '5,10,12,15,16,17,18,20,22'. Alpha.",
+        "whose cluster count is closest to ops_cluster_target_clusters "
+        "is reported first. Default '5,10,12,15,16,17,18,20,22'. Alpha.",
     "ops_cluster_seed":
         "(int) - The PHATE and Leiden seed. With the same seed and library "
         "versions the clusters are the same on every run. Default 42. "
@@ -3850,18 +3795,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "summary gives the mean, minimum and maximum over them. Default [42, "
         "1, 2]. Alpha.",
     "ops_cluster_target_clusters":
-        "(int) - The cluster count the sweep summary flags: the resolution "
-        "whose mean cluster count is nearest it, so a comparison is made at a "
-        "matched number of clusters. Default 227 (Brieflow's interphase "
+        "(int) - The cluster count at which clusterings are compared: the "
+        "sweep summary flags the resolution whose mean count is nearest it, "
+        "and ops_cluster_benchmark chooses its Leiden resolution for it. The "
+        "share of clusters enriched depends on cluster size, so compare at "
+        "the same count. Default 227 (Brieflow's interphase "
         "clusters). Alpha.",
     "ops_cluster_shuffles":
         "(int) - Shuffled-label controls per partition in the cluster_sweep "
         "phase: the scored genes' cluster labels permuted with cluster sizes "
         "kept. Default 1. Alpha.",
-    "ops_cluster_reference_dir":
-        "(str or None) - The folder holding Brieflow's CORUM, KEGG and STRING "
-        "benchmark tables that the cluster_sweep phase scores against; empty "
-        "uses ops_reference_dir. Default None. Alpha.",
     "ops_cluster_gene_list":
         "(str or None) - A table with a gene column: the genes the "
         "cluster_sweep phase scores, so arms are compared on the same genes. "
@@ -3886,16 +3829,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Count the non-targeting control rows in the background of "
         "the CORUM and KEGG shares of the sweep rows, as comparator rows do. "
         "Off by default: the background is the targeting genes only. Alpha.",
-    "ops_consensus_enabled":
-        "(bool) - Also run guide-bootstrap consensus clustering after the "
-        "cluster_sweep phase: each draw redraws every gene's guides and tunes "
-        "PHATE + Leiden to the target count k; genes that keep sharing a "
-        "cluster form the consensus. Default True, the stronger default: in "
-        "a benchmark the single-run sweep scored 5 to 10 points lower "
-        "co-clustering excess on both profile sets. Cost: on 2,640 synthetic "
-        "genes a sweep with the consensus took about 2 times as long as the "
-        "sweep alone (99 s vs 46 s, one thread). Files saved before schema "
-        "1160 keep False.",
     "ops_consensus_bootstraps":
         "(int) - Guide bootstraps (draws) the consensus clusters. Default "
         "20, a stability default, not an accuracy one: at 10, repeat runs "
@@ -3980,23 +3913,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "single precision, about 10 times faster with the same accuracy on "
         "the test plates; 'exact' searches every bootstrap fully in double "
         "precision, as the published analysis. Default 'fast'.",
-    "ops_consensus_workers":
-        "(int) - Processes for the consensus bootstraps of the 'pairs' "
-        "mode. The result does not depend on it; each process needs about "
-        "2 GB. Default 1.",
     "ops_consensus_cells":
         "(str, list or None) - The per-cell table (or tables) the 'pairs' "
         "mode builds its interphase and mitosis profiles from: one row per "
         "cell with gene, sgRNA, mitotic and the TVN columns PC_0, PC_1 and "
         "on. Default None.",
-    "ops_voyager3_enabled":
-        "(bool) - Run Voyager3 after the clustering phases: every cluster's "
-        "genes get their reviewed UniProt facts (function, GO, pathway, "
-        "location, annotation score), and the AI chosen under Preferences "
-        "names the role the cluster shares, how confident it is, the genes "
-        "that support it, those that do not fit and the poorly "
-        "characterised genes worth following up. The phase voyager3 runs it "
-        "on its own. Writes results/ops_voyager3. Default False. Alpha.",
     "ops_voyager3_clusters":
         "(str or None) - The cluster table Voyager3 annotates: a gene column "
         "and the column ops_voyager3_cluster_column names. Empty reads "
@@ -4119,12 +4040,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Carlo error left shuffled-label controls about 0.2 points below "
         "zero on complexes; the first 200 of the 1000 are the same. Settings "
         "files saved before item 954 rerun with 200. Default 1000.",
-    "ops_maxproj_enabled":
-        "(bool) - Run the cluster_maxproj phase: cluster the genes on the "
-        "strongest calibrated similarity of every gene pair over several "
-        "feature views, so a phenotype carried by a few columns is not "
-        "drowned by the rest of the profile. Needs ops_maxproj_views. Default "
-        "False. Alpha.",
     "ops_maxproj_rows":
         "(str or None) - The gene table the phase clusters, in named "
         "measurement columns with gene and n_cells. Empty uses the profile "
@@ -4193,10 +4108,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(bool) - Save every view's calibrated pair scores "
         "(per_view_scores.npz), the structure at each view. Default True. "
         "Alpha.",
-    "ops_maxproj_workers":
-        "(int) - Processes for the permutations. More processes finish sooner "
-        "and need more memory, each holding a copy of the gene and guide "
-        "tables; the results do not depend on it. Default 1. Alpha.",
     "ops_etest":
         "(bool) - Keep the per-cell aligned embedding when the profile phase "
         "runs (cells_E.npy and cells_meta.parquet in its folder), which the "
@@ -4216,10 +4127,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(int) - The non-targeting pseudo-genes, drawn from cells outside the "
         "reference at a gene's cell count, whose E-distances form the "
         "empirical null of the E-test. Default 1000. Alpha.",
-    "ops_etest_workers":
-        "(int) - Threads that score the genes of the E-test at once. 0 picks "
-        "the number from the cores and the BLAS threads, at most 4, as "
-        "before; the scores are the same for any number. Default 0. Alpha.",
     "ops_decode_read_threads":
         "(int) - Threads that read the tile planes of one field while it is "
         "decoded. More keep the decode fed from slow storage; the calls are "
@@ -4268,14 +4175,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "table of gene and numbers), such as a shipped profile, scored first "
         "in the retrieval power curve; every draw is then tested against it "
         "instead of against all cells. Default None. Alpha.",
-    "ops_power_sim":
-        "(bool) - Run the OPS power simulation instead of the image phases: "
-        "screens are simulated with planted effects, calibrated on a real "
-        "run, and scored with the same E-test, clustering and information "
-        "steps a real screen gets, so each design reports the share of real "
-        "effects found, the false-positive rate and the smallest effect found "
-        "at 80 % power. Results go to results/ops_power_sim in dst_root. "
-        "Default False. Alpha.",
     "ops_power_calibration_run":
         "(str or None) - The calibration JSON written by "
         "spacr.power_ops.calibrate_from_run, or a run folder with "
@@ -4310,11 +4209,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "needs the clustering extra) and 'information' (the information a "
         "block of new features adds about genes). Default ['etest', "
         "'clustering', 'information']. Alpha.",
-    "ops_power_sim_workers":
-        "(int) - Simulated screens run at once, each in its own process "
-        "with ops_blas_threads threads. More finish a sweep sooner but use "
-        "more memory and cores; the tables are the same either way. "
-        "Default 1. Alpha.",
     "ops_deterministic_blas":
         "(bool) - Run the profile, atlas, flat-field and score phases with "
         "the BLAS and OpenMP libraries held at ops_blas_threads threads, so "
@@ -4372,8 +4266,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "consensus atlas folder. Default None. Alpha.",
     "ops_mitotic_model":
         "(str or None) - A mitotic-cell classifier trained on labelled cells "
-        "with spacr.ops_mitotic.train_mitotic_classifier. When set it calls "
-        "mitotic cells instead of the DNA rule of ops_mitotic_dna_z. The "
+        "with spacr.ops_mitotic.train_mitotic_classifier. It calls "
+        "mitotic cells when ops_mitotic_source is 'classifier', and serves "
+        "ops_profile_cell_state and ops_mitotic_index_test. The "
         "file can run code when it is opened, so only models that were trained locally or are trusted should be used. Default None. Alpha.",
     "ops_mitotic_dna_z":
         "(float) - A cell is called mitotic when its nuclear mean DAPI "
@@ -4431,8 +4326,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(int or None) - Empty (the default) saves each cell's bounding box "
         "at its own size, plus crop_margin_px. A number cuts a fixed square "
         "window of that side instead, centred on the cell mask's centroid, "
-        "with the pixels outside the cell set to 0; it is used only when "
-        "crop_margin_px is empty, and each crop row records it. Settings "
+        "with the pixels outside the cell set to 0; crop_margin_px must then "
+        "be 0, and each crop row records the size. Settings "
         "saved before schema 1163 keep their 96-pixel windows. Default None. "
         "Alpha.",
     "ops_crop_channels":
@@ -4476,47 +4371,33 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "first also holds in a stack: the whole stack then counts as the "
         "second acquisition. Empty: the channels only a later folder of "
         "ops_ph_acquisitions holds, if any. Default None. Alpha.",
-    "ops_ph_secondary_registration":
-        "(str) - How the second acquisition is put on the first: "
-        "'phase_correlation' measures a whole-pixel shift per field on the "
-        "centre of the fields, on a channel both hold or on DAPI against "
-        "the second acquisition's first channel, and stores it in "
-        "ops_phenotype; 'none' uses no shift. Default 'none'. Alpha.",
     "ops_ph_secondary_window":
         "(int) - Side in pixels of the centre square the registration shift "
         "is measured on. Larger is slower and more robust in sparse fields. "
         "Default 1024. Alpha.",
-    "ops_ph_secondary_fallback":
-        "(str) - What replaces a field's shift that lies more than 12 px "
-        "from the median of the well's earlier fields (once five are "
-        "registered): 'well_median' uses that median; 'none' keeps the "
-        "field's own shift. Default 'well_median'. Used only with "
-        "ops_ph_secondary_accept 'running_median'. Alpha.",
-    "ops_ph_secondary_accept":
-        "(str) - 'ncc' keeps a field's own second-acquisition shift when "
-        "the normalised cross-correlation at that shift reaches "
-        "ops_ph_secondary_min_ncc; other fields take the shift of a per-well "
-        "affine model fitted to the kept ones. A pair of two different "
-        "stains, or a well with too few kept fields or a large model "
-        "residual, stops the run. 'running_median' is the rule of schema "
-        "1163 (ops_ph_secondary_fallback). Default 'ncc'; settings saved "
-        "before schema 1164 keep 'running_median'. Item 1212. Alpha.",
     "ops_ph_secondary_min_ncc":
         "(float) - Smallest normalised cross-correlation, from 0 to 1, of "
         "the registration pair at a field's own shift for that shift to be "
-        "kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct "
+        "kept under ops_ph_register_files 'shift_ncc'. On Funk plate B correct "
         "shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. "
         "Also the threshold of one-stain file pairs under "
         "ops_ph_register_files 'ncc'. Alpha.",
     "ops_ph_register_files":
-        "(str) - 'ncc' registers every phenotype file of a field to the file "
+        "(str) - How the phenotype files of a field are put on each other. "
+        "'ncc' registers every file to the file "
         "holding ops_ph_register_target: each other file by its source "
         "channel, one transform per file, kept per field when the NCC "
         "passes, else the per-well model's. Results are in the table "
         "ops_phenotype_registration; a well that fails the registration QC "
-        "stops the run. 'none' stacks the files of one acquisition as "
-        "acquired (schema 1164). Default 'ncc'; settings saved before schema "
-        "1165 keep 'none'. Item 1212. Alpha.",
+        "stops the run. 'none' stacks the files as "
+        "acquired. The other three move only the second acquisition "
+        "(ops_ph_secondary_channels), by one whole-pixel shift per field: "
+        "'shift_ncc' keeps a shift whose correlation reaches "
+        "ops_ph_secondary_min_ncc and gives the other fields the shift of a "
+        "per-well model; 'shift_running_median' replaces a shift more than "
+        "12 px from the median of the well's earlier fields by that median; "
+        "'shift_running_median_no_fallback' keeps every measured shift. "
+        "Default 'ncc'. Item 1212. Alpha.",
     "ops_ph_register_target":
         "(str) - The channel whose file every other phenotype file is "
         "registered to under ops_ph_register_files 'ncc'. Exactly one file "
@@ -5070,8 +4951,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "percentile of the field's read score. Lower calls more pixels, "
         "slower and noisier. Default 97.",
     "ops_pixel_radius":
-        "(float) - How far beyond a nucleus boundary, in pixels, a fallback "
-        "pixel may lie and still vote for that nucleus. Default 10.",
+        "(float) - The wider reach, in pixels beyond a nucleus boundary, that "
+        "ops_pixel_ownership 'read_rule' checks a pixel call against: the "
+        "pixels within it must name the same guide. Under 'nearest_nucleus' "
+        "it is how far a fallback pixel may lie and still vote. How far one "
+        "may lie otherwise is ops_pixel_footprint. Default 10.",
     "ops_pixel_ownership":
         "(str) - Which nucleus a fallback pixel votes for. 'read_rule': the one"
         " a read there would go to, at ops_pixel_footprint with the read "
@@ -5085,7 +4969,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_pixel_footprint":
         "(float or None) - Under ops_pixel_ownership 'read_rule' or "
         "'read_reach', how far beyond a nucleus boundary, in pixels, a "
-        "fallback pixel may lie and still vote for it; reads keep "
+        "fallback pixel may lie and still vote for it, at most 15; reads keep "
         "ops_footprint. Empty uses ops_footprint, as settings files saved "
         "before schema 981 do. Not read under 'nearest_nucleus'. Default 5.",
     "ops_pixel_min_pixels":
@@ -5315,15 +5199,13 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "others in the decode and FDR reports. Off stops the well with an "
         "error when a site was not placed. Default True.",
     "ops_sbs_store_pixels":
-        "(bool) - Write every SBS cycle and channel plane of each field into "
-        "the SBS image store (sbs/fov.ome.zarr, or images/sbs.ome.zarr in the "
-        "v2 layout), exactly as the tiles hold it, beside the SBS masks. "
-        "Default True.",
-    "ops_sbs_keep_raw":
-        "(bool) - Keep the SBS tiles after their planes are stored and checked. "
-        "Off deletes the tiles of each field after the well is decoded, once the "
-        "field is stored; a later decode then needs them back. "
-        "Default True.",
+        "(str) - Where the sequencing pixels are kept. 'both': every SBS cycle "
+        "and channel plane of each field is written to the SBS image store "
+        "(sbs/fov.ome.zarr, or images/sbs.ome.zarr in the v2 layout), "
+        "exactly as the tiles hold it, and the tiles stay. 'store': the tiles "
+        "of a field are deleted once the well is decoded and the stored "
+        "planes are checked; a later decode then needs them back. 'raw': the "
+        "tiles only. Default 'both'.",
     "ops_store_field_cache":
         "(bool) - Under the new decode rules, write each field's decode "
         "evidence -- every spot, its intensities, its two nearest nuclei "
@@ -5370,11 +5252,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "commas. Empty takes every per-call feature of the evidence table: "
         "read counts, matches and mismatches, read quality, per-cycle "
         "margins, spot shape, background and position. Default None. Alpha.",
-    "ops_decode_qc_split":
-        "(str) - How calls are held out from the false-call model: 'field' "
-        "holds out half the sequencing fields of each plate, so no field is "
-        "both learnt and scored. Decoys are split in halves by sequence as "
-        "well. Default 'field'. Alpha.",
     "ops_decode_qc_seed":
         "(int) - The seed of the false-call model, its SHAP sample and its "
         "bootstrap intervals. The held-out field draw keeps the study's "
@@ -5547,10 +5424,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "well on the non-mitotic cells, and the mitotic call gives M; S, G2 "
         "and >4N count as S/G2 and subG1 as G1. Default blank.",
     "ops_mitotic_source":
-        "(str) - Where the M phase of cell-cycle profiles comes from: "
-        "'rule' (the DNA rule of ops_mitotic_dna_z, or the classifier when "
-        "ops_mitotic_model is set) or 'classifier', which refuses to run "
-        "without ops_mitotic_model. Default 'rule'. Alpha.",
+        "(str) - What calls a cell mitotic: 'rule', the DNA rule of "
+        "ops_mitotic_dna_z; 'classifier', the trained model of "
+        "ops_mitotic_model, which must then be set; or 'cell_cycle', the "
+        "stage the ph_cell_cycle phase gave the cell. Default 'rule'. Alpha.",
     "ops_cell_cycle":
         "(str or None) - Call every cell's cell-cycle stage with a "
         "probability and a flag: None (off; the run is unchanged), 'DNA' (a "
@@ -5622,12 +5499,15 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "cell pooled for cell-cycle profiles with an M block. Default "
         "'pooled'. Alpha.",
     "ops_penetrance":
-        "(bool) - Estimate each gene's penetrance, the share of its cells "
+        "(str) - 'on' estimates each gene's penetrance, the share of its cells "
         "with its phenotype: a classifier cross-fitted by field scores "
         "every cell against held-out control cells, Storey's estimator "
-        "gives the share, with a field-bootstrap interval. Control pseudo- "
-        "genes and shuffled labels are run alongside. Needs TVN profiles. "
-        "Default False. Alpha.",
+        "gives the share, with a field-bootstrap interval, beside control "
+        "pseudo-genes and shuffled labels. 'escapers' also writes the genes "
+        "whose cells split into responders and unaffected escapers: a "
+        "control-plus-responder mixture beats a unimodal shift by "
+        "ops_escaper_dbic and no simulated unimodal gene makes the same call. "
+        "Needs TVN profiles. Default 'off'. Alpha.",
     "ops_penetrance_folds":
         "(int) - Fields are split into this many folds by name, and every "
         "cell is scored by a model trained on the other folds. Default 5. "
@@ -5640,11 +5520,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(float) - The control percentile below which only unaffected cells "
         "are assumed to fall in Storey's estimator; lower gives a less "
         "biased, noisier penetrance. Default 0.5. Alpha.",
-    "ops_escapers":
-        "(bool) - Write the genes whose cells split into responders and "
-        "unaffected escapers: a control-plus-responder mixture beats a "
-        "unimodal shift by ops_escaper_dbic and no simulated unimodal gene "
-        "makes the same call. Needs ops_penetrance. Default False. Alpha.",
     "ops_escaper_dbic":
         "(float) - The BIC margin by which the mixture must beat a unimodal "
         "shift for an escaper call. Default 10. Alpha.",
@@ -5840,16 +5715,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "tables; 'wide' also writes cell_wide, one row per cell with all "
         "three compartments' features, which needs no join. Default "
         "'compartments'. Alpha.",
-    "ops_storage":
-        "(str) - Where the OPS run keeps its tables: 'spacr_store', the "
-        "run's spaCR store in measurements/, the only choice. Every OPS "
-        "table goes there (geometry, phenotype, objects, reads, barcodes, "
-        "merge, cell_cycle) beside the cell, nucleus and cytoplasm tables, "
-        "and each cell's raw crop in a Zarr store per well, with the crop "
-        "pointer on the cell table. spacr.store.open reads the store "
-        "through its catalog spacr.duckdb; it also reads an older run's "
-        "measurements.db. An older settings file's 'current' runs as "
-        "'spacr_store'. Default 'spacr_store'. Alpha.",
     "ops_store_row_copy":
         "(bool) - With ops_storage 'spacr_store', also keep each well's "
         "measurements a second time, one cell after another, so that "
@@ -5907,12 +5772,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "that a run read the same bytes. Reading every file takes time on a "
         "network drive. Default False. Alpha.",
     "cpg_align_source":
-        "(str) - Where a site's painting-to-sequencing shift comes from when "
-        "ops_prefix_masks_frame is 'painting'. PERISCOPE publishes its painting "
+        "(str) - Where a site's painting-to-sequencing shift comes from. "
+        "PERISCOPE publishes its painting "
         "crops in their own frame and moves them onto Cycle01_DAPI at analysis "
         "time. 'periscope_logged' reads that shift from the site's PERISCOPE "
-        "Image.csv (Align_Yshift/Xshift_DAPI_Painting); 'register' measures it by "
-        "phase correlation of CorrDNA against Cycle01_DAPI. A site without a "
+        "Image.csv (Align_Yshift/Xshift_DAPI_Painting) or cpg_align_table; "
+        "'register' measures it by "
+        "phase correlation of CorrDNA against Cycle01_DAPI. It moves masks "
+        "drawn in the painting frame, and for masks in the sequencing frame "
+        "(ops_prefix_masks_frame 'sbs') the images cpg_measure measures. A "
+        "site without a "
         "record or an accepted registration is refused, never given a zero "
         "shift. Default 'periscope_logged'. Alpha.",
     "cpg_align_table":
@@ -5920,17 +5789,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "{plate}, {well}, {well_number} and {site} fields. Empty finds it from "
         "cpg_root in the cpg0021 layout (workspace/analysis/<batch>/"
         "<plate>-Well<N>-<site>/Image.csv). Default None. Alpha.",
-    "cpg_painting_frame_shift":
-        "(str) - How painting images are moved into the mask frame before "
-        "cpg_measure measures them. 'periscope_logged' uses the shift "
-        "PERISCOPE recorded per site (Image.csv or cpg_align_table); "
-        "'register' measures it from the images; 'none' applies no shift and "
-        "suits only masks drawn on the painting images "
-        "(ops_prefix_masks_frame 'painting'), so sequencing-frame masks with "
-        "'none', and sites with no recorded shift, are refused. Shifts are "
-        "written to painting_frame_shift_<plate>_<well>.csv; cells touching "
-        "the zero-filled band are flagged in painting_shift_border. Default "
-        "'periscope_logged'. Alpha.",
     "ops_library_mode":
         "(str) - What the library holds. 'barcode' is a separate barcode "
         "per guide, matched by the tile decode. 'spacer_prefix' reads the "
@@ -6256,15 +6114,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "a recomb segment needs to be checked against its construct, as "
         "Brieflow's recomb_q_thresh; a lower-quality segment is neither "
         "trusted nor flagged as recombined. Empty is 0. Default None. Alpha.",
-    "ops_cluster_search_enabled":
-        "(bool) - Also run the cluster search after the cluster_sweep phase "
-        "(the cluster_search phase runs it on its own). It clusters the "
-        "gene profiles many ways (Louvain, Leiden, Leiden CPM, Infomap, "
-        "HDBSCAN, Leiden on the PHATE graph, nested SBM), draws many 2-D "
-        "maps (PHATE, UMAP, densMAP, PaCMAP, TriMap, MDE), scores each on "
-        "known biology (known pairs, complexes, pathways, compartments) "
-        "and picks the best clustering and map automatically; "
-        "hyperparameter_grid.csv lists every set. Default False. Alpha.",
     "ops_cluster_search_inputs":
         "(list) - The profile versions that are clustered: 'whitened' "
         "(the PCs whitened on the control rows, Brieflow's recipe), "
@@ -6307,7 +6156,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_cluster_search_references":
         "(list) - The known-biology references the sets are scored on, by "
         "the names of ops_reference (CORUM, KEGG, STRING>=0.7, ...), read "
-        "from ops_cluster_reference_dir. Half of each is used to choose, the "
+        "from ops_reference_dir. Half of each is used to choose, the "
         "other half is only reported. Default ['CORUM', 'STRING>=0.7', "
         "'KEGG']. Alpha.",
     "ops_cluster_search_compartments":
@@ -6339,10 +6188,6 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "extra seeds, the PHATE map grid, k 30, Louvain and the third input "
         "are dropped in that order and recorded as budget in the grid. "
         "Default 60. Alpha.",
-    "ops_cluster_search_workers":
-        "(int) - Processes the cluster search runs in parallel, each limited to"
-        " one BLAS thread. More workers finish sooner and use more memory. "
-        "Default 4. Alpha.",
     "ops_cluster_search_seed":
         "(int) - The seed every search seed derives from. The same seed repeats"
         " the same partitions, maps and choice; another seed shows how stable "
@@ -6372,11 +6217,561 @@ OPS_DESCRIPTION = (
 )
 
 
-#: Retired ``ops_storage`` values and the value an older settings file that
-#: names one now runs with (item 0an). ``current`` kept the OPS tables in
-#: ``measurements.db``; they are in the spaCR store now whatever the file
-#: says, so ``spacr_store`` is the one value left.
-_OPS_STORAGE_ALIASES = {"current": "spacr_store"}
+#: The settings version from which one OPS setting decides one thing (item
+#: 1273). A file stamped below it is read by :func:`_fold_merged_ops_settings`
+#: with the precedence its run had.
+OPS_MERGE_VERSION = 1273
+
+#: The record-only key that holds what an older file asked for and the
+#: settings of today cannot say: ``{name: [value of the setting that stayed,
+#: value of the old one]}``. An entry counts only while the setting that
+#: stayed still has the value it had then, so a later edit always wins
+#: (:func:`merged_override`).
+MERGED_RECORD_KEY = "_meta_merged_ops"
+
+#: Retired OPS setting -> (the setting that took it over, its default when it
+#: was retired). The fold reads the old name; the panel, the command line
+#: help and the documentation show the new one only.
+MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "ops_scoring_workers": ("n_workers", 4),
+    "ops_cluster_search_workers": ("n_workers", 4),
+    "ops_consensus_workers": ("n_workers", 1),
+    "ops_maxproj_workers": ("n_workers", 1),
+    "ops_etest_workers": ("n_workers", 0),
+    "ops_power_sim_workers": ("n_workers", 1),
+    "cpg_painting_frame_shift": ("cpg_align_source", "periscope_logged"),
+    "ops_escapers": ("ops_penetrance", False),
+    "ops_ph_shared_cell_split_cellprob": ("ops_ph_shared_cell_split", False),
+    "ops_sbs_keep_raw": ("ops_sbs_store_pixels", True),
+    "ops_storage": ("", "spacr_store"),
+    "ops_decode_qc_split": ("", "field"),
+    "ops_cluster_reference_dir": ("ops_reference_dir", None),
+    "ops_cluster_target": ("ops_cluster_target_clusters", 251),
+    "cellpose_diameter": ("ops_sbs_cellpose_diameter", None),
+    "ops_consensus_enabled": ("ops_phases", True),
+    "ops_cluster_search_enabled": ("ops_phases", False),
+    "ops_maxproj_enabled": ("ops_phases", False),
+    "ops_voyager3_enabled": ("ops_phases", False),
+    "ops_power_sim": ("ops_phases", False),
+    "ops_ph_secondary_registration": ("ops_ph_register_files", "none"),
+    "ops_ph_secondary_accept": ("ops_ph_register_files", "ncc"),
+    "ops_ph_secondary_fallback": ("ops_ph_register_files", "well_median"),
+}
+
+
+def _is_blank(value) -> bool:
+    """Whether a stored setting value is empty."""
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _word(value) -> str:
+    """A stored word setting in lower case, blank for an empty one."""
+    return "" if value is None else str(value).strip().lower()
+
+
+def merged_override(settings, name, kept):
+    """The value an older run used where the setting ``kept`` cannot say it.
+
+    :param settings: the settings mapping.
+    :param name: the entry of :data:`MERGED_RECORD_KEY`.
+    :param kept: the setting that stayed.
+    :returns: the old value, or None when there is none or ``kept`` was
+        changed since the file was read.
+    """
+    record = settings.get(MERGED_RECORD_KEY)
+    if isinstance(record, str):
+        import ast
+
+        try:
+            record = ast.literal_eval(record)
+        except (ValueError, SyntaxError):
+            return None
+    entry = record.get(name) if isinstance(record, dict) else None
+    if not entry:
+        return None
+    then, value = entry
+    now = settings.get(kept, OPS_DEFAULTS.get(kept))
+    if then != now and not (_is_blank(then) and _is_blank(now)):
+        return None
+    return value
+
+
+def _keep_merged_override(settings, name, kept, value):
+    """Record ``value`` for :func:`merged_override`."""
+    record = dict(settings.get(MERGED_RECORD_KEY) or {})
+    record[name] = [settings.get(kept, OPS_DEFAULTS.get(kept)), value]
+    settings[MERGED_RECORD_KEY] = record
+
+
+class _MergeFold:
+    """One pass of :func:`_fold_merged_ops_settings` over one mapping.
+
+    :param settings: the mapping, edited in place.
+    :param old_run: True for a file stamped below :data:`OPS_MERGE_VERSION`:
+        a key it lacks had the default of its day.
+    :param quiet: True to log nothing.
+    """
+
+    def __init__(self, settings, old_run, quiet=False):
+        self.settings, self.old_run, self.quiet = settings, old_run, quiet
+        self.given = {key: settings[key] for key in MERGED_OPS_SETTINGS if key in settings}
+        self.changed = set()
+
+    def take(self, *names):
+        """The values of retired ``names``, removed; None when the group is not in play."""
+        if not self.old_run and not any(name in self.given for name in names):
+            return None
+        for name in names:
+            self.settings.pop(name, None)
+        return [self.given.get(name, MERGED_OPS_SETTINGS[name][1]) for name in names]
+
+    def set(self, key, value):
+        """Store ``value`` under the setting that stayed."""
+        if key not in self.settings or self.settings[key] != value:
+            self.settings[key] = value
+            self.changed.add(key)
+
+    def say(self, name, text):
+        """Log what became of ``name``; quiet for a value the file does not hold."""
+        if not self.quiet and (name in self.given or name in self.settings):
+            import logging
+
+            logging.getLogger("spacr.ops_settings").warning("%s: %s", name, text)
+
+
+def _merge_crop_size(fold):
+    """``ops_crop_size`` decides alone; an older run cut the cell's box plus ``crop_margin_px`` whenever that was set."""
+    s = fold.settings
+    if not fold.old_run or _is_blank(s.get("ops_crop_size")):
+        return
+    margin = s.get("crop_margin_px", 0)
+    if _is_blank(margin):
+        return
+    fold.say("ops_crop_size", f"{s['ops_crop_size']} had no effect in this run, because "
+             f"crop_margin_px was {margin}: each crop was the cell's box plus that margin, and it "
+             f"stays so. To cut fixed squares, set ops_crop_size again.")
+    s["ops_crop_size"] = None
+
+
+def _one_of(name, value, allowed):
+    """``value`` as a word of ``allowed``; its first word when empty."""
+    word = _word(value) or allowed[0]
+    if word not in allowed:
+        raise ValueError(f"{name} must be one of {list(allowed)}; got {value!r}")
+    return word
+
+
+def _merge_registration(fold):
+    """``ops_ph_register_files`` names the whole rule; three settings beside it acted only under ``'none'``."""
+    names = ("ops_ph_secondary_registration", "ops_ph_secondary_accept",
+             "ops_ph_secondary_fallback")
+    values = fold.take(*names)
+    if values is None:
+        return
+    mode = _one_of(names[0], values[0], ("none", "phase_correlation"))
+    accept = _one_of(names[1], values[1] or "ncc", ("ncc", "running_median"))
+    fallback = _one_of(names[2], values[2], ("well_median", "none"))
+    asked = ("none" if mode == "none" else "shift_ncc" if accept == "ncc"
+             else "shift_running_median" if fallback == "well_median"
+             else "shift_running_median_no_fallback")
+    rule = _word(fold.settings.get("ops_ph_register_files", OPS_DEFAULTS["ops_ph_register_files"]))
+    if rule == "none":
+        if asked != "none":
+            fold.set("ops_ph_register_files", asked)
+            fold.say(names[0], f"read as ops_ph_register_files={asked!r}, the one setting for it now.")
+    elif rule.startswith("shift_"):
+        if names[0] in fold.given and asked != rule:
+            raise ValueError(f"ops_ph_register_files is {rule!r}, but {', '.join(names)} ask for "
+                             f"{asked!r}. They are one setting; keep ops_ph_register_files and "
+                             f"remove the others.")
+    else:
+        for name, value in zip(names, values):
+            if _word(value) != MERGED_OPS_SETTINGS[name][1]:
+                fold.say(name, f"{value!r} had no effect, because ops_ph_register_files is "
+                         f"{rule!r}; it is left out.")
+
+
+def _merge_mitotic(fold):
+    """``ops_mitotic_source`` says who calls mitotic cells; a model used to win over ``'rule'``."""
+    s = fold.settings
+    if _is_blank(s.get("ops_mitotic_model")):
+        return
+    if not fold.old_run and not _is_blank(s.get("ops_mitotic_source")):
+        return
+    if _word(s.get("ops_mitotic_source")) in ("", "rule"):
+        fold.set("ops_mitotic_source", "classifier")
+        fold.say("ops_mitotic_source", "read as 'classifier', because ops_mitotic_model is set and "
+                 "that is what this run used. Set it to 'rule' for the DNA rule.")
+
+
+def ops_phase_names(settings):
+    """The phases ``ops_phases`` names, as a tuple; empty when it names none.
+
+    :param settings: read for ``ops_phases``: None, a list, or names joined
+        by commas or semicolons.
+    """
+    value = settings.get("ops_phases")
+    if isinstance(value, str):
+        value = value.replace(";", ",").split(",")
+    return tuple(str(part).strip() for part in (value or ()) if str(part).strip())
+
+
+#: The phases after which an older ``ops_voyager3_enabled`` started Voyager3.
+_VOYAGER3_AFTER = ("cluster_sweep", "cluster_sweep_only", "cluster_consensus", "cluster_bench_test")
+
+
+def with_sweep_phases(settings, phases):
+    """``phases`` with those that belong to ``cluster_sweep``.
+
+    ``cluster_sweep`` includes the consensus clustering (item 1189) and
+    ``cluster_sweep_only`` leaves it out. An older file that switched other
+    phases on beside the sweep keeps them (:func:`merged_override`), also
+    when the caller names the phases.
+
+    :param settings: the settings mapping.
+    :param phases: the phase names asked for.
+    :returns: the names to run, ``cluster_sweep_only`` read as
+        ``cluster_sweep``.
+    """
+    older = merged_override(settings, "sweep_phases", "ops_phases") or {"consensus": True, "also": []}
+    out = ["cluster_sweep" if name == "cluster_sweep_only" else name for name in phases]
+    if "cluster_sweep" in phases:
+        out += ["cluster_consensus"] if older["consensus"] else []
+        out += [name for name in older["also"] if name != "voyager3"]
+    if "voyager3" in older["also"] and any(name in phases for name in _VOYAGER3_AFTER):
+        out.append("voyager3")
+    return list(dict.fromkeys(out))
+
+
+def _merge_phase_switches(fold):
+    """``ops_phases`` names every phase; four switches beside it started one after the sweep."""
+    names = ("ops_consensus_enabled", "ops_cluster_search_enabled", "ops_maxproj_enabled",
+             "ops_voyager3_enabled")
+    values = fold.take(*names)
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    consensus, search, maxproj, voyager3 = [_legacy_switch_is_on(value) for value in values]
+    also = ["cluster_search"] * search + ["cluster_maxproj"] * maxproj + ["voyager3"] * voyager3
+    phases = list(ops_phase_names(fold.settings))
+    before = list(phases)
+    if "cluster_sweep" in phases:
+        if not consensus and "cluster_consensus" not in phases:
+            phases[phases.index("cluster_sweep")] = "cluster_sweep_only"
+        phases += [name for name in also if name != "voyager3" and name not in phases]
+    if voyager3 and "voyager3" not in phases and any(name in phases for name in _VOYAGER3_AFTER):
+        phases.append("voyager3")
+    if phases != before:
+        fold.set("ops_phases", phases)
+        for name, on in zip(names, (consensus, search, maxproj, voyager3)):
+            fold.say(name, f"{on}: ops_phases, the one setting for it now, is {', '.join(phases)}.")
+    for name, on, phase in zip(names, (consensus, search, maxproj, voyager3),
+                               ("cluster_consensus", "cluster_search", "cluster_maxproj", "voyager3")):
+        if not on and phase in before and name in fold.given:
+            fold.say(name, f"False did not stop {phase}, which ops_phases names; it stays named.")
+    if also or not consensus:
+        _keep_merged_override(fold.settings, "sweep_phases", "ops_phases",
+                              {"consensus": consensus, "also": also})
+
+
+def _merge_power_sim(fold):
+    """``ops_phases`` ``'power_sim'`` runs the power simulation; the switch beside it did when no phase was named."""
+    values = fold.take("ops_power_sim")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    if not _legacy_switch_is_on(values[0]):
+        return
+    named = ops_phase_names(fold.settings)
+    if not named or named == ("stitch", "phenotype", "objects", "decode"):
+        fold.set("ops_phases", ["power_sim"])
+        fold.say("ops_power_sim", "read as ops_phases='power_sim', the one setting for it now.")
+    elif named != ("power_sim",):
+        fold.say("ops_power_sim", f"True had no effect, because ops_phases names {', '.join(named)}; "
+                 f"it is left out.")
+
+
+def _merge_pixel_reach(fold):
+    """``ops_pixel_footprint`` is the reach of a fallback pixel; ``ops_pixel_radius`` used to cut it without a word.
+
+    ``ops_pixel_radius`` stays: it is the wider reach of the pixel bleed gate
+    and the reach under ``'nearest_nucleus'``.
+    """
+    s = fold.settings
+    if not fold.old_run or _word(s.get("ops_pixel_ownership")) == "nearest_nucleus":
+        return
+    radius = s.get("ops_pixel_radius")
+    radius = 10.0 if _is_blank(radius) else float(radius)
+    footprint = s.get("ops_pixel_footprint", OPS_DEFAULTS["ops_pixel_footprint"])
+    if _is_blank(footprint):
+        # The footprint follows ops_footprint, which a preset may still fill.
+        _keep_merged_override(s, "pixel_cap", "ops_pixel_footprint", radius)
+        return
+    reach = min(float(footprint), radius, 15.0)
+    if reach != float(footprint):
+        fold.say("ops_pixel_footprint", f"{footprint} had no full effect in this run, because "
+                 f"ops_pixel_radius was {radius:g}: a pixel voted up to {reach:g} px from a nucleus, "
+                 f"and ops_pixel_footprint is now {reach:g}.")
+        fold.set("ops_pixel_footprint", reach)
+
+
+def _merge_sbs_diameter(fold):
+    """``ops_sbs_cellpose_diameter`` is the sequencing nucleus diameter; a set ``cellpose_diameter`` won over it."""
+    values = fold.take("cellpose_diameter")
+    if values is None:
+        return
+    from .object import _eval_diameter
+
+    old = _eval_diameter(values[0], "cellpose_diameter")
+    if not old:
+        return
+    kept = fold.settings.get("ops_sbs_cellpose_diameter")
+    now = _eval_diameter(kept, "ops_sbs_cellpose_diameter")
+    if now and float(now) != float(old) and not fold.old_run:
+        raise ValueError(f"ops_sbs_cellpose_diameter is {kept} and cellpose_diameter is {values[0]}. "
+                         f"They are one setting, the nucleus diameter of the sequencing images; keep "
+                         f"ops_sbs_cellpose_diameter and remove cellpose_diameter.")
+    fold.set("ops_sbs_cellpose_diameter", float(old))
+    fold.say("cellpose_diameter", f"{values[0]} is applied as ops_sbs_cellpose_diameter, the one setting "
+             f"for it now" + (f"; it won over the {kept} there." if now and float(now) != float(old) else "."))
+
+
+def _merge_reference_dir(fold):
+    """``ops_reference_dir`` holds the references of every score; ``ops_cluster_reference_dir`` won for clusters."""
+    values = fold.take("ops_cluster_reference_dir")
+    if values is None or not values[0]:
+        return
+    old, kept = values[0], fold.settings.get("ops_reference_dir")
+    if not kept:
+        fold.set("ops_reference_dir", old)
+        fold.say("ops_cluster_reference_dir", "is applied as ops_reference_dir, the one setting for it now; "
+                 "the scoring phase, the E-test and the image map read it too.")
+    elif kept != old and fold.old_run:
+        _keep_merged_override(fold.settings, "cluster_reference_dir", "ops_reference_dir", old)
+        fold.say("ops_cluster_reference_dir", f"{old} is kept for the clusters of this run beside "
+                 f"ops_reference_dir {kept}; to use one folder, set ops_reference_dir again (it takes a "
+                 f"list of folders).")
+    elif kept != old:
+        raise ValueError(f"ops_reference_dir is {kept!r} and ops_cluster_reference_dir is {old!r}. They are "
+                         f"one setting; keep ops_reference_dir, which also takes a list of folders, and "
+                         f"remove ops_cluster_reference_dir.")
+
+
+def _merge_cluster_target(fold):
+    """``ops_cluster_target_clusters`` is the cluster count clusterings are compared at, also in the benchmark."""
+    values = fold.take("ops_cluster_target")
+    if values is None:
+        return
+    s = fold.settings
+    old = int(values[0] or 251)
+    kept = int(s.get("ops_cluster_target_clusters") or OPS_DEFAULTS["ops_cluster_target_clusters"])
+    if old == kept or not (fold.old_run or "ops_cluster_target" in fold.given):
+        return
+    if not s.get("ops_cluster_benchmark"):
+        return
+    _keep_merged_override(s, "benchmark_target", "ops_cluster_target_clusters", old)
+    fold.say("ops_cluster_target", f"{old} is kept for the cluster benchmark of this run; the sweep uses "
+             f"ops_cluster_target_clusters {kept}, the one setting for both now.")
+
+
+def penetrance_mode(settings) -> str:
+    """``ops_penetrance``: ``'off'``, ``'on'`` or ``'escapers'``.
+
+    :raises ValueError: for another value. True and False, as older settings
+        hold it, are ``'on'`` and ``'off'``.
+    """
+    value = settings.get("ops_penetrance")
+    word = _word(value)
+    word = {"": "off", "true": "on", "false": "off"}.get(word, word)
+    if word not in ("off", "on", "escapers"):
+        raise ValueError(f"ops_penetrance must be off, on or escapers; got {value!r}")
+    return word
+
+
+def sbs_pixel_mode(settings) -> str:
+    """``ops_sbs_store_pixels``: ``'both'``, ``'store'`` or ``'raw'``.
+
+    :raises ValueError: for another value. True and False, as older settings
+        hold it, are ``'both'`` and ``'raw'``.
+    """
+    value = settings.get("ops_sbs_store_pixels")
+    word = _word(value)
+    word = {"": "both", "true": "both", "false": "raw"}.get(word, word)
+    if word not in ("both", "store", "raw"):
+        raise ValueError(f"ops_sbs_store_pixels must be both, store or raw; got {value!r}")
+    return word
+
+
+def _merge_penetrance(fold):
+    """``ops_penetrance`` ``'escapers'`` also writes the escapers; the switch beside it needed the fit."""
+    values = fold.take("ops_escapers")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    mode = penetrance_mode(fold.settings)
+    if _legacy_switch_is_on(values[0]):
+        if mode == "off":
+            raise ValueError("ops_escapers is on and ops_penetrance is off, but the escapers are read from "
+                             "the penetrance fit. Set ops_penetrance to escapers, the one setting for both "
+                             "now, or remove ops_escapers.")
+        mode = "escapers"
+        fold.say("ops_escapers", "read as ops_penetrance='escapers', the one setting for both now.")
+    if "ops_penetrance" in fold.settings or mode != "off":
+        fold.set("ops_penetrance", mode)
+
+
+def _merge_split_cellprob(fold):
+    """``ops_ph_shared_cell_split`` ``'evidence_cellprob'`` also asks the cell model; the switch counted under ``'evidence'``."""
+    values = fold.take("ops_ph_shared_cell_split_cellprob")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    if not _legacy_switch_is_on(values[0]):
+        return
+    mode = _word(fold.settings.get("ops_ph_shared_cell_split")) or "off"
+    if mode == "evidence":
+        fold.set("ops_ph_shared_cell_split", "evidence_cellprob")
+        fold.say("ops_ph_shared_cell_split_cellprob", "read as ops_ph_shared_cell_split='evidence_cellprob', "
+                 "the one setting for both now.")
+    elif mode != "evidence_cellprob":
+        fold.say("ops_ph_shared_cell_split_cellprob", f"True had no effect, because ops_ph_shared_cell_split is "
+                 f"{mode!r}; it is left out.")
+
+
+def _merge_sbs_pixels(fold):
+    """``ops_sbs_store_pixels`` says where the sequencing pixels stay: in the store, as tiles or both."""
+    values = fold.take("ops_sbs_keep_raw")
+    if values is None:
+        return
+    from .settings import _legacy_switch_is_on
+
+    mode, keep = sbs_pixel_mode(fold.settings), _legacy_switch_is_on(values[0])
+    if mode == "both" and not keep:
+        mode = "store"
+        fold.say("ops_sbs_keep_raw", "False is read as ops_sbs_store_pixels='store', the one setting for both now.")
+    elif mode == "raw" and not keep:
+        fold.say("ops_sbs_keep_raw", "False had no effect: tiles that are not in the store are never deleted.")
+    elif mode == "store" and keep and "ops_sbs_keep_raw" in fold.given:
+        raise ValueError("ops_sbs_store_pixels is 'store', which deletes the tiles once they are stored, and "
+                         "ops_sbs_keep_raw is True, which keeps them. They are one setting; set "
+                         "ops_sbs_store_pixels to both, store or raw and remove ops_sbs_keep_raw.")
+    if "ops_sbs_store_pixels" in fold.settings or mode != "both":
+        fold.set("ops_sbs_store_pixels", mode)
+
+
+def _merge_single_choices(fold):
+    """Two settings with one legal value each are gone; another value is still refused."""
+    for name, allowed in (("ops_storage", ("", "spacr_store", "current")), ("ops_decode_qc_split", ("", "field"))):
+        values = fold.take(name)
+        if values is not None and _word(values[0]) not in allowed:
+            raise ValueError(f"{name} is no longer a setting: {allowed[1]!r} is its only value; got {values[0]!r}")
+
+
+def _merge_frame_shift(fold):
+    """``cpg_align_source`` says where the painting-to-sequencing shift comes from, for masks and for images.
+
+    Whether anything is moved follows from ``ops_prefix_masks_frame``.
+    """
+    name = "cpg_painting_frame_shift"
+    values = fold.take(name)
+    if values is None:
+        return
+    s = fold.settings
+    shift = _word(values[0]) or "none"
+    if shift not in ("periscope_logged", "register", "none"):
+        raise ValueError(f"{name} must be one of ['periscope_logged', 'register', 'none']; got {values[0]!r}")
+    source = _word(s.get("cpg_align_source", OPS_DEFAULTS["cpg_align_source"])) or "periscope_logged"
+    if (_word(s.get("ops_prefix_masks_frame")) or "sbs") == "painting":
+        if shift != "none" and name in fold.given:
+            fold.say(name, f"{shift!r} is left out: masks in the painting frame need no shift of the images.")
+    elif shift != source:
+        _keep_merged_override(s, "painting_frame_shift", "cpg_align_source", shift)
+        fold.say(name, f"{shift!r} is kept for the images of this run beside cpg_align_source {source!r}, the "
+                 f"one setting for both now.")
+
+
+def phase_workers(settings, phase) -> int:
+    """How many workers an analysis phase may start: ``n_workers`` (item 1273).
+
+    :param settings: the settings mapping.
+    :param phase: ``'scoring'``, ``'cluster_search'``, ``'consensus'``,
+        ``'maxproj'``, ``'etest'`` or ``'power_sim'``.
+    :returns: at least 1; what a file from before item 1273 gave the phase
+        while its ``n_workers`` is unchanged (0 there lets the E-test choose).
+    """
+    older = (merged_override(settings, "phase_workers", "n_workers") or {}).get(phase)
+    if older is not None:
+        return int(older)
+    return max(1, int(ops_setting(settings, "n_workers")))
+
+
+def _merge_phase_workers(fold):
+    """``n_workers`` is the worker count of every phase; six analysis phases had a count of their own."""
+    phases = ("scoring", "cluster_search", "consensus", "maxproj", "etest", "power_sim")
+    names = [f"ops_{phase}_workers" for phase in phases]
+    values = fold.take(*names)
+    if values is None:
+        return
+    if fold.old_run:
+        older = {phase: int(MERGED_OPS_SETTINGS[name][1] if _is_blank(value) else value)
+                 for phase, name, value in zip(phases, names, values)}
+    else:
+        older = {phase: int(fold.given[name]) for phase, name in zip(phases, names)
+                 if not _is_blank(fold.given.get(name))}
+    # 0, "unset", meant the default everywhere but in the E-test.
+    older = {phase: count if count > 0 or phase == "etest" else MERGED_OPS_SETTINGS[f"ops_{phase}_workers"][1]
+             for phase, count in older.items()}
+    if not older:
+        return
+    _keep_merged_override(fold.settings, "phase_workers", "n_workers", older)
+    for phase, name in zip(phases, names):
+        if fold.given.get(name) not in (None, "", MERGED_OPS_SETTINGS[name][1]):
+            fold.say(name, f"{fold.given[name]} is kept for this run; n_workers is the one setting for it now.")
+
+
+#: The merges, in the order they are applied.
+_OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic, _merge_phase_switches,
+               _merge_power_sim, _merge_pixel_reach, _merge_sbs_diameter,
+               _merge_reference_dir, _merge_cluster_target, _merge_penetrance,
+               _merge_split_cellprob, _merge_sbs_pixels, _merge_single_choices,
+               _merge_frame_shift, _merge_phase_workers)
+
+
+def _fold_merged_ops_settings(settings, version=None, quiet=False):
+    """Read the retired OPS settings of :data:`MERGED_OPS_SETTINGS` as their run did (item 1273).
+
+    Two settings used to decide one thing, and one of them won without a
+    message. The winner's value goes to the setting that stayed, each with a
+    log line. Runs after the defaults of an older version were filled in, so
+    a key that is missing had the default of its day.
+
+    :param settings: the mapping, edited in place.
+    :param version: the settings version of the file, 0 for one without a
+        stamp; None for a mapping that is not a file (its retired keys are
+        still read).
+    :param quiet: True to log nothing, for a record read many times.
+    :returns: ``settings``.
+    :raises ValueError: when a retired name and the setting that stayed ask
+        for two different things and no older run says which one counted.
+    """
+    old_run = version is not None and int(version) < OPS_MERGE_VERSION
+    if not old_run and not any(key in settings for key in (*MERGED_OPS_SETTINGS, "ops_mitotic_model")):
+        return settings
+    fold = _MergeFold(settings, old_run, quiet)
+    for merge in _OPS_MERGES:
+        merge(fold)
+    from .settings import EXPLICIT_KEYS_KEY, _explicit_record
+
+    legacy, keys = _explicit_record(settings)
+    if keys and keys & set(fold.given):
+        keys = (keys - set(fold.given)) | fold.changed
+        settings[EXPLICIT_KEYS_KEY] = (["default_equals_unset", *sorted(keys)] if legacy
+                                       else sorted(keys))
+    return settings
 
 
 def ops_defaults(settings=None):
@@ -6384,8 +6779,8 @@ def ops_defaults(settings=None):
 
     A settings file written before item 969 names the nuclei model
     ``cellpose_model``; it is moved to ``ops_sbs_nucleus_model`` first, so the
-    default does not take its place. A retired ``ops_storage`` value
-    (``'current'``, item 0an) becomes the value it runs as, ``'spacr_store'``.
+    default does not take its place. The settings of item 1273 that another one took over are read as
+    their run did (:func:`_fold_merged_ops_settings`).
 
     :param settings: caller's settings, filled in with the defaults.
     :returns: the completed settings dict.
@@ -6397,11 +6792,9 @@ def ops_defaults(settings=None):
     from .settings import record_explicit_keys
 
     record_explicit_keys(settings)
+    _fold_merged_ops_settings(settings)
     for key, value in OPS_DEFAULTS.items():
         settings.setdefault(key, value)
-    stored = str(settings.get("ops_storage") or "").strip().lower()
-    if stored in _OPS_STORAGE_ALIASES:
-        settings["ops_storage"] = _OPS_STORAGE_ALIASES[stored]
     return settings
 
 

@@ -214,7 +214,7 @@ def test_new_worker_settings_have_defaults_that_keep_todays_numbers():
     assert S.deep_spacr_defaults({})["preload_threads"] == 32
     defaults = ops_settings.ops_defaults() if callable(getattr(ops_settings, "ops_defaults", None)) else {}
     assert defaults.get("ops_decode_read_threads") == 4
-    assert defaults.get("ops_etest_workers") == 0
+    assert "ops_etest_workers" not in defaults and ops_settings.phase_workers({"n_workers": 3}, "etest") == 3
 
 
 def test_ops_n_workers_help_names_the_real_default():

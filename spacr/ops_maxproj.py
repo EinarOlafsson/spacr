@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from functools import partial
 from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -25,7 +26,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .ops_settings import ops_setting
+from .ops_settings import ops_setting, phase_workers
 from .project_layout import reports_dir as _reports_dir
 
 SIMILARITY_GRID = np.linspace(-1.0, 1.0, 4001)
@@ -337,11 +338,11 @@ def _options(settings: Mapping[str, Any]) -> SimpleNamespace:
         k=None if settings.get("ops_maxproj_k") in (None, "") else int(settings["ops_maxproj_k"]),
         consensus=bool(get("ops_maxproj_consensus", False)),
         save_views=bool(get("ops_maxproj_save_views", True)),
-        workers=max(1, int(get("ops_maxproj_workers", 1))),
+        workers=phase_workers(settings, "maxproj"),
         n_boot=int(ops_setting(settings, "ops_consensus_bootstraps")),
         prefix=str(settings.get("ops_control_prefix") or "nontargeting"))
     if not options.views:
-        raise ValueError("ops_maxproj_views is required when ops_maxproj_enabled is True")
+        raise ValueError("ops_maxproj_views is required by the cluster_maxproj phase")
     if options.graph not in MAXPROJ_GRAPHS:
         raise ValueError(f"ops_maxproj_graph must be one of {list(MAXPROJ_GRAPHS)}; "
                          f"got {options.graph!r}")
@@ -396,14 +397,32 @@ def _max_job(args):
     return _counts(projected, pb, nb, SCORE_GRID)
 
 
+#: Seconds of work a worker process must have to be started: spaCR starts its
+#: processes ten seconds apart, so more of them make a short job slower.
+_WORKER_START_SECONDS = 10.0
+
+
 def _map(job, tasks: List[tuple], workers: int) -> List[Any]:
-    """``job`` over the tasks in task order, in ``workers`` processes."""
-    if workers <= 1:
+    """``job`` over the tasks in task order, in at most ``workers`` processes.
+
+    The first task runs here and is timed; a process is added only for each
+    :data:`_WORKER_START_SECONDS` of work that is left. The results do not
+    depend on the count.
+    """
+    if workers <= 1 or len(tasks) < 2:
         return [job(t) for t in tasks]
     from .resource_log import _parallel_process_executor
 
+    started = time.perf_counter()
+    first = job(tasks[0])
+    left = (time.perf_counter() - started) * (len(tasks) - 1)
+    workers = min(int(workers), len(tasks) - 1)
+    if _WORKER_START_SECONDS > 0:
+        workers = min(workers, int(left // _WORKER_START_SECONDS))
+    if workers <= 1:
+        return [first, *(job(t) for t in tasks[1:])]
     with _parallel_process_executor(workers) as pool:
-        return list(pool.map(job, tasks))
+        return [first, *pool.map(job, tasks[1:])]
 
 
 def maxproj_scores(rows: np.ndarray, names: Sequence[str], n_cells: np.ndarray,
@@ -451,6 +470,11 @@ def maxproj_scores(rows: np.ndarray, names: Sequence[str], n_cells: np.ndarray,
     nb = bins * bins
     base = (rows, groups, guide_rows, cells, targeting, control, list(views_ix), variance,
             similarity)
+    if workers > 1:
+        from .resource_log import _guard_workers
+
+        workers = max(1, int(_guard_workers("ops_maxproj", workers, rows.nbytes + guide_rows.nbytes
+                                            + 4 * len(rows) * len(rows) * 8)))
     jobs = [(*base, seed + p, pb, nb) for p in range(calibration)]
     counts = _map(_view_job, jobs, workers)
     tables = [sum(c[v] for c in counts) for v in range(len(views_ix))]
@@ -566,8 +590,6 @@ def cluster_maxproj_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFr
         ``gene`` or ``n_cells``, or a setting is out of range.
     :raises ImportError: when the ``clustering`` extra is not installed.
     """
-    import time
-
     from .ops_clusters import (fused_phate_graph, leiden_partitions, match_resolution,
                                target_cluster_count)
     from .tabular import write_table

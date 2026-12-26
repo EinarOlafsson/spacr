@@ -1,0 +1,18 @@
+{
+ "spacr_settings_version": 1000,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_crop_size": 128,
+ "crop_margin_px": 16,
+ "ops_pixel_footprint": 5.0,
+ "ops_storage": "current",
+ "ops_mitotic_source": "rule",
+ "ops_mitotic_model": null,
+ "cellpose_diameter": null,
+ "n_workers": 10,
+ "ops_ph_secondary_registration": "phase_correlation",
+ "ops_ph_secondary_channels": [
+  "A594"
+ ],
+ "ops_ph_secondary_fallback": "well_median"
+}

@@ -5772,6 +5772,8 @@ def etest_phase(settings: Mapping[str, Any], cells_folder: str, destination: str
     if not (os.path.isfile(matrix) and os.path.isfile(meta_path)):
         raise ValueError(f"the etest phase needs cells_E.npy and cells_meta.parquet in {source}; run the "
                          "profile phase with ops_etest on, or set ops_etest_cells")
+    from .ops_settings import phase_workers
+
     metric = str(settings.get("ops_etest_metric") or "both").strip().lower()
     if metric not in ("both",) + ETEST_METRICS:
         raise ValueError(f"ops_etest_metric must be both, euclidean or sqeuclidean; got {metric!r}")
@@ -5788,7 +5790,7 @@ def etest_phase(settings: Mapping[str, Any], cells_folder: str, destination: str
                       n_ref=int(settings.get("ops_etest_reference_cells") or 2000),
                       n_null=int(settings.get("ops_etest_null") or 1000),
                       n_holdout=int(settings.get("ops_etest_holdout") or 500),
-                      workers=int(settings.get("ops_etest_workers") or 0),
+                      workers=phase_workers(settings, "etest"),
                       mode=str(settings.get("ops_etest_mode") or "guide_null"),
                       permutations=int(settings.get("ops_etest_permutations") or 1000))
     folder = os.path.join(_layout_reports_dir(destination), "ops_etest")

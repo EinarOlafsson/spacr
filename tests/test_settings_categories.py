@@ -364,7 +364,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "profile_granularity_prefilter",
     "ops_replay_cellpose_weights", "ops_reuse_unprovenanced_objects",
     "ops_replay_old_settings",
-    "ops_sbs_store_pixels", "ops_sbs_keep_raw", "ops_seal_store",
+    "ops_sbs_store_pixels", "ops_seal_store",
     # 1146b: mitotic-call condensation terms (the rule and its per-term z thresholds).
     "ops_mitotic_rule", "ops_mitotic_term_z",
     # 1033, alpha: the dataset threshold tuner (ops_decode_threshold_mode
@@ -395,7 +395,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_shared_cell_split", "ops_ph_shared_cell_split_min_nucleus_px",
     # Item 1107d (alpha): the cell model cellprob map as the 'evidence' split
     # boundary signal, in memory only; off by default.
-    "ops_ph_shared_cell_split_cellprob",
     # Item 1031, schema 971: the tile origin of every well-tile conversion.
     "ops_tile_origin",
     # Item 1025 (alpha, schema 969): SBS cell segmentation (OPS SBS cells α).
@@ -601,7 +600,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # with the rest of spaCR and it keeps its existing home; listing a
     # setting under two headings is not a display preference, because Tk
     # renders each copy and Qt drops all but the first.
-    "cellpose_diameter", "ops_sbs_nucleus_model", "dst_root", "genotype_source",
+    "ops_sbs_nucleus_model", "dst_root", "genotype_source",
     "n_workers",
     # `ops_gpu` arrived after the other 57, on 2026-09-09: OPS shipped with
     # no hardware control at all, and both its GPU-capable steps -- the tile
@@ -663,11 +662,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_crop_masks",
     "ops_max_files_per_folder",
     "ops_ph_secondary_channels",
-    "ops_ph_secondary_registration",
     "ops_ph_secondary_window",
-    "ops_ph_secondary_fallback",
-    # Second-acquisition acceptance by NCC (item 1212, schema 1164).
-    "ops_ph_secondary_accept",
+    # Second-acquisition acceptance by NCC (item 1212).
     "ops_ph_secondary_min_ncc",
     # Registration of every phenotype file (item 1212, schema 1165).
     "ops_ph_register_files",
@@ -739,7 +735,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_segment_overlap",
     "gpu_fields_in_flight",
     "ops_decode_read_threads",
-    "ops_etest_workers",
     "preload_threads",
     "ops_ph_measure_gpu_check",
     "ops_archive_root",
@@ -752,7 +747,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_gpu_ignore_process_patterns",
     "ops_tables_integer_keys",
     "ops_tables_layout",
-    "ops_storage",
     "ops_store_row_copy",
     "ops_stress_report",
     # TVN profiles for the OPS aggregate phase (item 854, 2026-11-07).
@@ -761,7 +755,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_well_statistics",
     # Cluster benchmarks and consensus clustering (item 855, 2026-11-07).
     "ops_cluster_benchmark", "ops_benchmark_corum", "ops_benchmark_kegg",
-    "ops_benchmark_string", "ops_reference_clusters", "ops_cluster_target",
+    "ops_benchmark_string", "ops_reference_clusters",
     "ops_cluster_resolutions", "ops_cluster_seed", "ops_consensus_runs",
     # A trained mitotic classifier (item 856, 2026-11-07).
     "ops_mitotic_model",
@@ -814,7 +808,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_decode_qc",
     "ops_decode_qc_model",
     "ops_decode_qc_features",
-    "ops_decode_qc_split",
     "ops_decode_qc_seed",
     "ops_decode_qc_max_calls",
     "ops_decode_qc_bleed_panel",
@@ -841,7 +834,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_guide_efficacy_emax", "ops_profile_cell_cycle",
     "ops_profile_g1_sg2_split_log2", "ops_mitotic_source",
     "ops_penetrance", "ops_penetrance_folds", "ops_penetrance_nt_pool",
-    "ops_penetrance_lambda", "ops_escapers", "ops_escaper_dbic",
+    "ops_penetrance_lambda", "ops_escaper_dbic",
     "ops_escaper_min_sep", "ops_phase_tests", "ops_phase_null",
     "ops_neighbour_effects", "ops_neighbour_receivers", "ops_neighbour_null_reps",
     "ops_neighbour_radius_px", "ops_neighbour_grid_px", "ops_neighbour_active",
@@ -874,7 +867,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_scoring_inputs", "ops_scoring_genes", "ops_scoring_null_size",
     "ops_scoring_min_complex", "ops_scoring_references",
     "ops_scoring_cluster_jitter", "ops_scoring_cluster_seeds",
-    "ops_scoring_workers", "ops_scoring_figures",
+    "ops_scoring_figures",
     # Item 923: CORUM r, STRING AUPRC and the zero-TPM hit rule (2026-11-11).
     "ops_scoring_metrics", "ops_scoring_corum_file", "ops_scoring_string_file",
     "ops_scoring_string_thresholds", "ops_scoring_corum_coverage", "ops_scoring_pca_variance",
@@ -898,7 +891,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_cluster_seeds",
     "ops_cluster_target_clusters",
     "ops_cluster_shuffles",
-    "ops_cluster_reference_dir",
     "ops_cluster_gene_list",
     "ops_cluster_published",
     # Item 941 (2026-11-13): the slow profiling families that 'profiling'
@@ -993,7 +985,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # Item 919 frame fix (2026-11-19): painting-frame labels onto the sequencing frame.
     "ops_prefix_masks_frame", "cpg_align_source", "cpg_align_table",
     # Item 998 (2026-11-20): painting images moved into the mask frame.
-    "cpg_painting_frame_shift",
     # Item 955 (2026-11-16): the matched-FDR sweep of prefix decodes.
     "ops_fdr_sweep_targets",
     "ops_fdr_sweep_max_distance",
@@ -1047,9 +1038,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_organelle_method", "ops_ph_organelle_model",
     "ops_ph_organelle_diameter", "ops_ph_organelle_min_area",
     # Item 968 (2026-11-17): the OPS power simulation.
-    "ops_power_sim", "ops_power_calibration_run", "ops_power_mode",
+    "ops_power_calibration_run", "ops_power_mode",
     "ops_power_grid", "ops_power_sim_seeds", "ops_power_effect_types",
-    "ops_power_scorers", "ops_power_sim_workers",
+    "ops_power_scorers",
     # Item 964 (2026-11-17): the feature-information screen phase.
     "ops_feature_screen_old",
     "ops_feature_screen_new",
@@ -1073,7 +1064,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_merge_min_match_fraction", "ops_merge_fallback_share",
     # Item 973 (2026-11-17): Voyager3, the clusters' biological roles from
     # UniProt facts through the user's AI provider.
-    "ops_voyager3_enabled", "ops_voyager3_clusters",
+    "ops_voyager3_clusters",
     "ops_voyager3_cluster_column", "ops_voyager3_cluster_ids",
     "ops_voyager3_organism", "ops_voyager3_context", "ops_voyager3_provider",
     "ops_voyager3_model", "ops_voyager3_timeout",
@@ -1099,7 +1090,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_align_trim_passes",
     # Items 928 and 929 (2026-11-12): guide-bootstrap consensus clustering
     # and the calibrated cluster test of OPS stage 5.
-    "ops_consensus_enabled",
     "ops_consensus_bootstraps",
     "ops_consensus_seed",
     "ops_consensus_draw_seed",
@@ -1115,11 +1105,9 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_consensus_space",
     "ops_consensus_mode",
     "ops_consensus_pairs_search",
-    "ops_consensus_workers",
     "ops_consensus_cells",
     "ops_consensus_view_columns",
     # Item 1123 (2026-12-01): the cluster_search phase, alpha, default off.
-    "ops_cluster_search_enabled",
     "ops_cluster_search_inputs",
     "ops_cluster_search_methods",
     "ops_cluster_search_knn",
@@ -1134,10 +1122,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_cluster_search_whiten_epsilon",
     "ops_cluster_search_max_genes",
     "ops_cluster_search_budget_minutes",
-    "ops_cluster_search_workers",
     "ops_cluster_search_seed",
     "ops_cluster_search_apply",
-    "ops_maxproj_enabled",
     "ops_maxproj_rows",
     "ops_maxproj_guides",
     "ops_maxproj_views",
@@ -1155,7 +1141,6 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_maxproj_k",
     "ops_maxproj_consensus",
     "ops_maxproj_save_views",
-    "ops_maxproj_workers",
     "ops_cell_cycle",
     "ops_cell_cycle_model_family",
     "ops_cell_cycle_tabular",

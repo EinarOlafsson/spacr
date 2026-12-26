@@ -54,6 +54,8 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
     :param settings: the OPS settings, defaults filled in.
     """
+    from .ops_settings import phase_workers
+
     resolutions = settings["ops_cluster_search_resolutions"]
     return {"grid": {"inputs": list(settings["ops_cluster_search_inputs"]),
                      "methods": list(settings["ops_cluster_search_methods"]),
@@ -64,7 +66,7 @@ def search_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
                      "maps": [str(m).lower() for m in settings["ops_cluster_search_maps"]],
                      "max_largest": float(settings["ops_cluster_search_max_largest"]),
                      "f1_keep": float(settings["ops_cluster_search_f1_keep"])},
-            "workers": int(settings["ops_cluster_search_workers"]), "seed": int(settings["ops_cluster_search_seed"]),
+            "workers": phase_workers(settings, "cluster_search"), "seed": int(settings["ops_cluster_search_seed"]),
             "budget_minutes": float(settings["ops_cluster_search_budget_minutes"]),
             "max_genes": int(settings["ops_cluster_search_max_genes"]),
             "apply": bool(settings["ops_cluster_search_apply"])}
@@ -551,9 +553,11 @@ def build_known_biology(names: Sequence[str], settings: Mapping[str, Any]):
     from . import ops_reference
     from .cluster_search import KnownBiology
 
-    folder = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
+    from .ops_clusters import _cluster_reference_dir
+
+    folder = _cluster_reference_dir(settings)
     if not folder:
-        raise ValueError("cluster_search needs ops_cluster_reference_dir (or ops_reference_dir), the folder holding "
+        raise ValueError("cluster_search needs ops_reference_dir, the folder holding "
                          "the CORUM, STRING and KEGG reference files (spacr-download references fetches the pinned "
                          "pack and prints its folder)")
     wanted = [str(n) for n in settings["ops_cluster_search_references"]]
@@ -674,7 +678,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     """The ``cluster_search`` phase: pick the best clustering and map on the gene profiles, scored on known biology.
 
     :param settings: the ``ops_cluster_search_*`` settings (see :mod:`spacr.ops_settings`), plus
-        ``ops_cluster_reference_dir`` (or ``ops_reference_dir``), ``ops_profile_min_cells``,
+        ``ops_reference_dir``, ``ops_profile_min_cells``,
         ``ops_control_prefix``, ``ops_cluster_target_clusters`` and ``ops_profile_run``/``plate``.
     :param genes: the profile phase's gene table.
     :param guides: the profile phase's guide table (its control guides fit the whitening).
@@ -688,7 +692,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     from . import ops_reference
 
     _umap_without_tensorflow()
-    from .ops_clusters import benchmark_rows
+    from .ops_clusters import _cluster_reference_dir, benchmark_rows
 
     from .ops_settings import ops_defaults
 
@@ -706,7 +710,7 @@ def cluster_search_phase(settings: Mapping[str, Any], genes: Optional[pd.DataFra
     kb = build_known_biology(names, settings)
     inputs, map_inputs, target, info_inputs = build_inputs(rows, features, settings, kb=kb)
     options = search_options(settings)
-    folder = settings.get("ops_cluster_reference_dir") or settings.get("ops_reference_dir")
+    folder = _cluster_reference_dir(settings)
     wanted = [str(n) for n in settings["ops_cluster_search_references"]]
     record = {"references": ops_reference.reference_record(
         [f"{n}@{h}" for n in wanted for h in ("SELECT", "REPORT") if _has(n, folder)], folder),

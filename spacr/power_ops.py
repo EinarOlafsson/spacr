@@ -1507,7 +1507,7 @@ def run_ops_power_sim(settings: Mapping[str, Any], report: Optional[Callable[[st
     from :func:`calibrate_from_run`, or a run folder calibrated on the fly),
     ``ops_power_mode``, ``ops_power_grid``, ``ops_power_sim_seeds``,
     ``ops_power_effect_types``, ``ops_power_scorers``,
-    ``ops_power_sim_workers`` and ``ops_blas_threads``. Everything goes to
+    ``n_workers`` and ``ops_blas_threads``. Everything goes to
     ``<dst_root>/results/ops_power_sim``: ``designs.tsv`` (every point and
     seed, the resume cache), ``power_rows.csv`` (the same rows, sorted),
     ``power_summary.csv``, ``power_mde.csv``, ``power_curve.png`` and
@@ -1519,7 +1519,7 @@ def run_ops_power_sim(settings: Mapping[str, Any], report: Optional[Callable[[st
     :returns: ``{"folder", "outputs"}``.
     :raises ValueError: when ``dst_root`` or the calibration is missing.
     """
-    from .ops_settings import ops_defaults
+    from .ops_settings import ops_defaults, phase_workers
     from .tabular import write_table
 
     settings = ops_defaults(dict(settings))
@@ -1541,7 +1541,7 @@ def run_ops_power_sim(settings: Mapping[str, Any], report: Optional[Callable[[st
     os.makedirs(folder, exist_ok=True)
     progress = os.path.join(folder, "designs.tsv")
     rows = scan_ops_designs(calibration, grid, seeds, effect_types=effect_types, scorers=scorers,
-                            progress_file=progress, workers=int(settings.get("ops_power_sim_workers") or 1),
+                            progress_file=progress, workers=phase_workers(settings, "power_sim"),
                             threads=int(settings.get("ops_blas_threads") or 2), report=say)
     rows = rows.drop(columns=[c for c in ("seconds", "simulate_s") if c in rows.columns])
     outputs = {"designs": progress}

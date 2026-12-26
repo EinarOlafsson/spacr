@@ -161,8 +161,7 @@ def test_run_ops_records_the_explicit_order(tmp_path, monkeypatch):
     out = ops_engine.run_ops({"ops_flatfield_build": "phases",
         "plate": "P_1", "dst_root": str(run), "phenotype_source": str(tmp_path),
         "ops_ph_acquisitions": _sorted(PLATE_B),
-        "ops_ph_secondary_registration": "phase_correlation",
-        "ops_ph_register_files": "none"},
+        "ops_ph_register_files": "shift_ncc"},
         phases=("ph_segment",))
     recorded = seen["settings"]["ops_ph_acquisitions"]
     assert recorded["order"] == ["DAPI-GFP-A594", "A594-AF750"]

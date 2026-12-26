@@ -212,7 +212,7 @@ def test_the_aggregate_benchmark_writes_every_table_it_reports(monkeypatch, tmp_
         n_cells=("n_cells", "sum"), **{c: (c, "median") for c in cols})
     paths = _benchmark_files(tmp_path, corum, kegg, string)
     settings = {f"ops_benchmark_{k}": str(v) for k, v in paths.items()}
-    settings.update(ops_cluster_resolutions="1,2", ops_cluster_target=6, ops_cluster_seed=0,
+    settings.update(ops_cluster_resolutions="1,2", ops_cluster_target_clusters=6, ops_cluster_seed=0,
                     ops_consensus_runs=2)
     if with_reference:
         ref = tmp_path / "reference.csv"

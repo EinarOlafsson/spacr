@@ -152,9 +152,9 @@ def test_t2_refusals_name_the_site_and_write_nothing(tmp_path, monkeypatch):
     for mode in ("none", None, ""):
         with pytest.raises(ValueError, match="sequencing frame but the painting images are not"):
             M.run_cpg_measure({**settings, "cpg_painting_frame_shift": mode})
-    with pytest.raises(ValueError, match="must not be moved"):
-        M.painting_frame_mode({"ops_prefix_masks_frame": "painting",
-                               "cpg_painting_frame_shift": "periscope_logged"})
+    assert M.painting_frame_mode({"ops_prefix_masks_frame": "painting",
+                                  "cpg_painting_frame_shift": "periscope_logged"}) == "none"
+    assert M.painting_frame_mode({"cpg_align_source": "register"}) == "register"
     with pytest.raises(ValueError, match="cpg_painting_frame_shift must be one of"):
         M.painting_frame_mode({"cpg_painting_frame_shift": "guess"})
     assert not os.path.isdir(results(settings))
@@ -188,7 +188,7 @@ def test_t3_default_and_tile_phases_do_not_measure(tmp_path):
     from spacr import ops_engine
     from spacr.ops_settings import OPS_DEFAULTS
 
-    assert OPS_DEFAULTS["cpg_painting_frame_shift"] == "periscope_logged"
+    assert OPS_DEFAULTS["cpg_align_source"] == "periscope_logged"
     assert "cpg_measure" in ops_engine._CPG_PHASES
     assert ops_engine._CPG_PHASES[:2] == ("cpg_index", "cpg_merged")
     settings, _ = write_run(tmp_path)

@@ -1445,7 +1445,7 @@ def score_ops_profiles(settings: Mapping[str, Any], report: Optional[Callable[[s
         ``ops_scoring_null_size``, ``ops_scoring_min_complex``,
         ``ops_scoring_references``, ``ops_scoring_cluster_jitter``,
         ``ops_scoring_cluster_seeds``, ``ops_scoring_controls`` (False
-        skips the shuffled and NT controls), ``ops_scoring_workers``,
+        skips the shuffled and NT controls), ``n_workers``,
         ``ops_scoring_figures``, ``ops_reference_dir`` and ``dst_root``.
     :param report: called with progress lines.
     :returns: ``{"folder", "outputs"}``; everything is written to
@@ -1456,7 +1456,7 @@ def score_ops_profiles(settings: Mapping[str, Any], report: Optional[Callable[[s
         ``summary_main.csv``, ``stats.json``, ``setup.json`` and two figures.
     :raises ValueError: for missing inputs, ``dst_root`` or references.
     """
-    from .ops_settings import ops_defaults
+    from .ops_settings import ops_defaults, phase_workers
     from .tabular import read_table, write_table
 
     settings = ops_defaults(dict(settings))
@@ -1486,7 +1486,7 @@ def score_ops_profiles(settings: Mapping[str, Any], report: Optional[Callable[[s
                                 for name, parts in inputs.items()}, genes)
     cache = os.path.join(folder, "copairs_null")
     null = int(settings.get("ops_scoring_null_size") or 10000)
-    workers = int(settings.get("ops_scoring_workers") or 4)
+    workers = phase_workers(settings, "scoring")
     references = list(settings.get("ops_scoring_references") or ["CORUM@REPORT", "STRING>=0.7@REPORT"])
     seeds = [int(s) for s in (settings.get("ops_scoring_cluster_seeds") or [0, 1, 2])]
     jitter = float(settings.get("ops_scoring_cluster_jitter", 1e-3))

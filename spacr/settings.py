@@ -2579,6 +2579,56 @@ SEMANTIC_FOLD_MEANINGS.update({
         "any other intercept it was not read"),
 })
 
+#: The OPS settings of item 1273 (``ops_settings.MERGED_OPS_SETTINGS``).
+SEMANTIC_FOLD_MEANINGS.update({
+    "ops_ph_secondary_registration": (
+        "it counts only where ops_ph_register_files is 'none': 'phase_correlation' becomes one of its 'shift_' rules"),
+    "ops_ph_secondary_accept": (
+        "it says which 'shift_' rule of ops_ph_register_files is meant"),
+    "ops_ph_secondary_fallback": (
+        "'none' with the running median means 'shift_running_median_no_fallback'"),
+    "ops_consensus_enabled": (
+        "false turns cluster_sweep into cluster_sweep_only, and true is what cluster_sweep does"),
+    "ops_cluster_search_enabled": (
+        "true adds cluster_search to a run that names cluster_sweep"),
+    "ops_maxproj_enabled": (
+        "true adds cluster_maxproj to a run that names cluster_sweep"),
+    "ops_voyager3_enabled": (
+        "true adds voyager3 to a run that names a clustering phase"),
+    "ops_power_sim": (
+        "true means 'power_sim' when no phase is named"),
+    "cellpose_diameter": (
+        "a diameter above 0 is used in its place"),
+    "ops_cluster_reference_dir": (
+        "it is used where ops_reference_dir is empty, and for the clusters alone where that names another folder"),
+    "ops_cluster_target": (
+        "it stays the cluster count of the cluster benchmark of the file that names it"),
+    "ops_escapers": (
+        "true means 'escapers' and false leaves ops_penetrance on or off"),
+    "ops_ph_shared_cell_split_cellprob": (
+        "true turns 'evidence' into 'evidence_cellprob' and has no effect beside another value"),
+    "ops_sbs_keep_raw": (
+        "false turns 'both' into 'store' and has no effect where nothing is stored"),
+    "ops_storage": (
+        "every OPS table goes to the spaCR store, whatever it says"),
+    "ops_decode_qc_split": (
+        "whole fields are held out, whatever it says"),
+    "cpg_painting_frame_shift": (
+        "a value that differs from cpg_align_source is kept for the images of the file that names it, and masks in the painting frame need none"),
+    "ops_scoring_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_cluster_search_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_consensus_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_maxproj_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_etest_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+    "ops_power_sim_workers": (
+        "the phase of the file that names it keeps that count while n_workers is not changed"),
+})
+
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
 #: :data:`SEMANTIC_FOLD_MEANINGS` says what each one does instead.
 #:
@@ -2993,7 +3043,8 @@ UNREAD_DECOY_SEED_KEY = '_meta_unread_decoy_seed'
 _DECOY_SEED_NAMES = frozenset({'ops_decoy_seed', 'ops_prefix_decoy_seed'})
 #: The record-only keys a form, a job or a run record carries with
 #: :data:`EXPLICIT_KEYS_KEY` so a replayed file keeps replaying.
-REPLAY_RECORD_KEYS = (PRESET_VERSION_KEY, LEGACY_PRESET_DEFAULTS_KEY, UNREAD_DECOY_SEED_KEY)
+REPLAY_RECORD_KEYS = (PRESET_VERSION_KEY, LEGACY_PRESET_DEFAULTS_KEY, UNREAD_DECOY_SEED_KEY,
+                      '_meta_merged_ops')
 
 
 def _explicit_record(settings):
@@ -4198,7 +4249,7 @@ def _fold_older_defaults(settings, version, known=None):
     crops go to the spaCR store. Before it the default was ``'current'``,
     the tables in ``measurements.db``. That backend no longer exists in the
     code, so it cannot run again; item 0an reads ``'current'`` as
-    ``'spacr_store'`` (``ops_settings._OPS_STORAGE_ALIASES``), which holds
+    ``'spacr_store'`` (item 1273 retired the setting), which holds
     the same rows (item 974 proof). The row records what the file ran with,
     and the fold names the setting and where the tables now go. 989 is item
     1061f, 990 item 1007, 1001 item 1077, 992 item 1089.
@@ -4212,6 +4263,12 @@ def _fold_older_defaults(settings, version, known=None):
     stamped below 997 get ``'crossing'``, so their phases are unchanged; the
     new S6b check still reports on them. Measure's own cell-cycle step and the
     OPS cell-cycle phase share the one fit, so both change under the setting.
+
+    Version 1273 is item 1273: one setting for each thing in OPS. No default
+    changed for its own sake; the settings that decided the same thing are
+    one (``ops_settings.MERGED_OPS_SETTINGS``), and
+    ``ops_settings._fold_merged_ops_settings`` reads the old names of a file
+    stamped before as its run did.
 
     :param settings: the file's settings under today's names, edited in
         place.
@@ -4228,6 +4285,11 @@ def _fold_older_defaults(settings, version, known=None):
         default is inserted, preserving the requested source mode.
     """
     applied = {}
+    ops = any(str(key).startswith('ops_') for key in settings) if known is None else 'ops_phases' in known
+    if ops:
+        from .ops_settings import MERGED_OPS_SETTINGS
+
+        known = None if known is None else set(known) | set(MERGED_OPS_SETTINGS)
     if int(version) < DECOY_SEED_VERSION:
         _keep_unread_decoy_seed(settings)
     if known is None or _reads_a_preset(known):
@@ -4271,6 +4333,10 @@ def _fold_older_defaults(settings, version, known=None):
     for key, (old, _changed) in applied.items():
         settings[key] = old
     _fold_changed_meanings(settings, version, known)
+    if ops:
+        from .ops_settings import _fold_merged_ops_settings
+
+        _fold_merged_ops_settings(settings, version)
     if applied:
         era = (f"{SETTINGS_VERSION_KEY} {version}" if version
                else f"no {SETTINGS_VERSION_KEY}")
@@ -8032,7 +8098,7 @@ tooltips = {
     "mask_image_format": "(str) - Where Make Masks keeps the fields Measure reads. 'ome-zarr' stores each field and the masks of every stage in fov.ome.zarr and writes no .npy. 'npy' writes the older stack/ and merged/*.npy folders in a v1 project; 'tiff' also writes merged TIFF copies. A v2 project always keeps fov.ome.zarr: 'tiff' exports its TIFF copy to reports/merged_tiff/. Older layouts still read. Default 'ome-zarr'. Alpha.",
     "crop_image_format": "(str) - The format Measure writes object crops in. 'ome-zarr' keeps each object's bounding box plus crop_margin_px at full bit depth, with every channel, every object class's labels cut to the same box and the object's ID: in crop.ome.zarr when save_png is on, streamed from fov.ome.zarr when it is off. The crop index is the spacr store table crop_index (mirrored to measurements.db table ssCell_Crops for Annotate). Intensities are not stretched. 'png' writes the legacy PNG folders. Default 'ome-zarr'; older saved settings keep their recorded format. Alpha.",
     "crops_per_shard": "(int) - How many crops go into one stored shard when crop_image_format is 'ome-zarr'. Larger values mean fewer files; each shard is held in RAM before it is written. Lowered automatically, with a log line, when free RAM is short. Default 4096. Alpha.",
-    "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in saved crops, clipped at the image edge. Default 0: the crop is the object's bounding box at its own size. In OPS, a number cuts each ph_crops crop the same way, and ops_crop_size is then not used; empty with ops_crop_size set cuts the fixed ops_crop_size window instead (an opt-in, recorded on each crop row). OPS settings saved before schema 1163 keep empty and their 96-pixel windows. Alpha.",
+    "crop_margin_px": "(int or None) - Pixels kept around each object's bounding box in saved crops, clipped at the image edge. Default 0: the crop is the object's bounding box at its own size. In OPS it applies while ops_crop_size is empty; a number in ops_crop_size cuts a fixed square instead, and this must then be 0. OPS settings saved before schema 1163 keep empty and their 96-pixel windows. Alpha.",
     "crop_zero_outside": "(bool) - Store OME-Zarr crops with every pixel outside the object set to 0. Off by default: the pixels around the object are kept, and a reader can still hide them with the stored mask. In OPS it applies to the bounding-box crops (the default); the fixed ops_crop_size window, an opt-in, always has 0 outside the cell. Alpha.",
     "export_vvvv": "(bool) - Also write every processed 2-D field for vvvv gamma, one folder per field and object type: <stem>_labels.png (16-bit labels, 0 is background), <stem>_outlines.png, <stem>_image.png, <stem>_objects.csv (label, centroid, area, bounding box and mean intensity per channel in pixel coordinates; Measure appends its own per-object measurements), manifest.json, README.txt and <stem>.vl, a vvvv gamma project that shows them. Mask Generation writes to <src>/vvvv/mask/<object>, Measure to vvvv/measure/<object> beside merged/. Images and masks are only read. Default False.",
     "save_png": "(bool) - Save crops. Off (the default): no crop pixels are saved; Annotate, Classify, the image UMAP and the crop views cut each crop on the fly from fov.ome.zarr, and training uses datasets/<name>.ome.zarr. On: Measure also saves every crop in crop.ome.zarr while the field is in memory, so repeated reads are faster and the crops stand alone. The crops are the same either way. With crop_image_format 'png', on writes one PNG per object into <crop_mode>_png/ (png_list table). External Masks saves crops by default and checks they were indexed. Default False.",
@@ -10747,7 +10813,7 @@ ALPHA_FEATURES = {
                      'ops_auto_reps', 'ops_auto_seed', 'ops_auto_min_silver'),
     },
     1123: {
-        'settings': ('ops_cluster_search_enabled', 'ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_workers', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
+        'settings': ('ops_cluster_search_inputs', 'ops_cluster_search_methods', 'ops_cluster_search_knn', 'ops_cluster_search_resolutions', 'ops_cluster_search_consensus', 'ops_cluster_search_leaders', 'ops_cluster_search_maps', 'ops_cluster_search_references', 'ops_cluster_search_compartments', 'ops_cluster_search_max_largest', 'ops_cluster_search_f1_keep', 'ops_cluster_search_whiten_epsilon', 'ops_cluster_search_max_genes', 'ops_cluster_search_budget_minutes', 'ops_cluster_search_seed', 'ops_cluster_search_apply',),
     },
     1154: {
         'settings': ('ops_consensus_resolution',),
@@ -11050,7 +11116,7 @@ ALPHA_FEATURES = {
                      'ops_tvn_whiten_epsilon', 'ops_well_statistics',
                      'ops_cluster_benchmark', 'ops_benchmark_corum',
                      'ops_benchmark_kegg', 'ops_benchmark_string',
-                     'ops_reference_clusters', 'ops_cluster_target',
+                     'ops_reference_clusters',
                      'ops_cluster_resolutions', 'ops_cluster_seed',
                      'ops_consensus_runs', 'ops_mitotic_model',
                      'ops_mitotic_dna_z', 'ops_cell_rule', 'ops_crosstalk',
@@ -11064,8 +11130,7 @@ ALPHA_FEATURES = {
                      'ops_crop_per_guide', 'ops_crop_size', 'ops_crop_channels',
                      'ops_crop_flatfield', 'ops_crop_seed',
                      'ops_max_files_per_folder', 'ops_ph_secondary_channels',
-                     'ops_ph_secondary_registration', 'ops_ph_secondary_window',
-                     'ops_ph_secondary_fallback', 'ops_ph_secondary_accept',
+                     'ops_ph_secondary_window',
                      'ops_ph_secondary_min_ncc', 'ops_ph_register_files',
                      'ops_ph_register_target', 'ops_ph_register_sources',
                      'ops_ph_register_never', 'ops_ph_register_riders',
@@ -11121,7 +11186,7 @@ ALPHA_FEATURES = {
     },
     876: {
         'settings': ('ops_decode_qc', 'ops_decode_qc_model',
-                     'ops_decode_qc_features', 'ops_decode_qc_split',
+                     'ops_decode_qc_features',
                      'ops_decode_qc_seed', 'ops_decode_qc_max_calls'),
     },
     878: {
@@ -11500,7 +11565,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_profile_shrinkage', 'ops_profile_shrinkage_prior_df'),
     },
     891: {
-        'settings': ('ops_penetrance', 'ops_penetrance_folds', 'ops_penetrance_nt_pool', 'ops_penetrance_lambda', 'ops_escapers', 'ops_escaper_dbic', 'ops_escaper_min_sep', 'ops_phase_tests', 'ops_phase_null', 'ops_neighbour_effects', 'ops_neighbour_receivers', 'ops_neighbour_null_reps', 'ops_neighbour_radius_px', 'ops_neighbour_grid_px', 'ops_neighbour_active'),
+        'settings': ('ops_penetrance', 'ops_penetrance_folds', 'ops_penetrance_nt_pool', 'ops_penetrance_lambda', 'ops_escaper_dbic', 'ops_escaper_min_sep', 'ops_phase_tests', 'ops_phase_null', 'ops_neighbour_effects', 'ops_neighbour_receivers', 'ops_neighbour_null_reps', 'ops_neighbour_radius_px', 'ops_neighbour_grid_px', 'ops_neighbour_active'),
     },
     890: {
         'settings': ('ops_profile_cell_cycle', 'ops_profile_g1_sg2_split_log2', 'ops_mitotic_source', 'ops_tvn_fit_cells'),
@@ -11544,7 +11609,6 @@ ALPHA_FEATURES = {
                      'ops_scoring_references',
                      'ops_scoring_cluster_jitter',
                      'ops_scoring_cluster_seeds',
-                     'ops_scoring_workers',
                      'ops_scoring_figures'),
     },
     912: {
@@ -11578,7 +11642,7 @@ ALPHA_FEATURES = {
         'settings': ('ops_report_read_stage', 'ops_report_overlap_zones', 'ops_report_edge_bin_px', 'ops_report_external_cells', 'ops_report_external_max_px',),
     },
     916: {
-        'settings': ('ops_cluster_rows', 'ops_cluster_graph', 'ops_cluster_knn', 'ops_cluster_sweep_resolutions', 'ops_cluster_seeds', 'ops_cluster_target_clusters', 'ops_cluster_shuffles', 'ops_cluster_reference_dir', 'ops_cluster_gene_list', 'ops_cluster_published',),
+        'settings': ('ops_cluster_rows', 'ops_cluster_graph', 'ops_cluster_knn', 'ops_cluster_sweep_resolutions', 'ops_cluster_seeds', 'ops_cluster_target_clusters', 'ops_cluster_shuffles', 'ops_cluster_gene_list', 'ops_cluster_published',),
     },
     933: {
         'settings': ('illumination_nuclear_channel', 'illumination_nuclei', 'illumination_dark_per_plate', 'illumination_block_px', 'illumination_fit', 'illumination_sigma_px', 'illumination_ridge', 'illumination_floor', 'illumination_centre_cells', 'illumination_lookup', 'illumination_map_grid', 'illumination_centre_offset', 'illumination_min_objects', 'illumination_holdout_n', 'illumination_seed', 'illumination_validate',),
@@ -11628,10 +11692,10 @@ ALPHA_FEATURES = {
         'widgets': ('AnnotateClassify',),
     },
     974: {
-        'settings': ('ops_storage', 'ops_store_row_copy'),
+        'settings': ('ops_store_row_copy',),
     },
     992: {
-        'settings': ('ops_maxproj_enabled', 'ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', 'ops_maxproj_workers',),
+        'settings': ('ops_maxproj_rows', 'ops_maxproj_guides', 'ops_maxproj_views', 'ops_maxproj_pca_variance', 'ops_maxproj_similarity', 'ops_maxproj_bins', 'ops_maxproj_calibration_permutations', 'ops_maxproj_null_permutations', 'ops_maxproj_seed', 'ops_maxproj_graph', 'ops_maxproj_knn', 'ops_maxproj_edge_p', 'ops_maxproj_resolutions', 'ops_maxproj_leiden_seeds', 'ops_maxproj_k', 'ops_maxproj_consensus', 'ops_maxproj_save_views', ),
     },
     990: {
         'settings': ('ops_cell_cycle', 'ops_cell_cycle_model_family', 'ops_cell_cycle_tabular', 'ops_cell_cycle_base_model', 'ops_cell_cycle_finetune', 'ops_cell_cycle_dna_channel', 'ops_cell_cycle_mt_channel', 'ops_cell_cycle_arrest_genes', 'ops_cell_cycle_labels', 'ops_cell_cycle_label_queue', 'ops_cell_cycle_label_channels', 'ops_cell_cycle_seed',),
@@ -11669,7 +11733,7 @@ ALPHA_FEATURES = {
             'seg_mask_vram_gb', 'seg_mask_device')},
     },
     973: {
-        'settings': ('ops_voyager3_enabled', 'ops_voyager3_clusters', 'ops_voyager3_cluster_column',
+        'settings': ('ops_voyager3_clusters', 'ops_voyager3_cluster_column',
                      'ops_voyager3_cluster_ids', 'ops_voyager3_organism', 'ops_voyager3_context',
                      'ops_voyager3_provider', 'ops_voyager3_model', 'ops_voyager3_timeout',
                      'ops_voyager3_shuffle_control', 'ops_voyager3_resume', 'ops_voyager3_answers_dir'),
@@ -11686,20 +11750,19 @@ ALPHA_FEATURES = {
         'settings': ('ops_phases',),
     },
     917: {
-        'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_etest_workers', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
+        'settings': ('ops_etest', 'ops_etest_cells', 'ops_etest_metric', 'ops_etest_reference_cells', 'ops_etest_null', 'ops_etest_holdout', 'ops_etest_mode', 'ops_etest_permutations', 'ops_power_cells', 'ops_power_seeds', 'ops_power_retrieval', 'ops_power_gene_list', 'ops_power_reference_rows',),
         'widgets': ('PowerOpsCurve',),
     },
     968: {
-        'settings': ('ops_power_sim', 'ops_power_calibration_run', 'ops_power_mode',
+        'settings': ('ops_power_calibration_run', 'ops_power_mode',
                      'ops_power_grid', 'ops_power_sim_seeds', 'ops_power_effect_types',
-                     'ops_power_scorers', 'ops_power_sim_workers'),
+                     'ops_power_scorers'),
     },
     919: {
         'settings': ('ops_layout', 'cpg_root', 'cpg_wells', 'cpg_sites',
                      'cpg_phenotype_channels', 'cpg_sbs_cycles', 'cpg_sbs_bases',
                      'cpg_sbs_dapi', 'cpg_sbs_resample', 'cpg_missing', 'cpg_md5',
-                     'cpg_align_source', 'cpg_align_table', 'ops_prefix_masks_frame',
-                     'cpg_painting_frame_shift'),
+                     'cpg_align_source', 'cpg_align_table', 'ops_prefix_masks_frame'),
     },
     920: {
         'settings': ('ops_library_mode', 'ops_library_sequence_col',

@@ -1,0 +1,13 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_phases": [
+  "cluster_consensus",
+  "cluster_sweep"
+ ],
+ "ops_consensus_enabled": false,
+ "ops_cluster_search_enabled": true,
+ "ops_cluster_reference_dir": "refs",
+ "ops_reference_dir": "other"
+}

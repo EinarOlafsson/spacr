@@ -62,7 +62,7 @@ def test_a_missing_unpublished_pack_says_where_to_put_it(tmp_path, monkeypatch):
         R.fetch_reference_pack()
     text = str(error.value)
     assert "not been published" in text and str(tmp_path / R.REFERENCE_PACK_VERSION) in text
-    assert "ops_cluster_reference_dir" in text
+    assert "ops_reference_dir" in text
 
 
 def test_the_cli_reports_a_missing_pack_without_a_traceback(tmp_path, monkeypatch, capsys):

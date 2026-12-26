@@ -4928,14 +4928,14 @@ def _limited_blas(pin: bool, threads: int):
                 os.environ[name] = value
 
 
-#: Why a cluster_sweep's implicit consensus (``ops_consensus_enabled``) was
+#: Why a cluster_sweep's implicit consensus was
 #: skipped and how to get it: the ``consensus_skipped`` record of the run
 #: summary (item 1189). The run has no guide rows to redraw.
 CONSENSUS_SKIPPED_NO_GUIDES = {
     "reason": "no ops_consensus_guides for ready rows (ops_cluster_rows) and no profile guide table; "
               "the output is the single-run sweep alone",
     "fix": "give ops_consensus_guides (a table with gene, n_cells and the rows' columns) or run the profile "
-           "phase first; ops_consensus_enabled False makes the sweep-only run explicit"}
+           "phase first; the phase cluster_sweep_only makes the sweep-only run explicit"}
 
 
 def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("profile", "evaluate"),
@@ -4969,12 +4969,10 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
         per-cell embedding as ``cells_E.npy`` and ``cells_meta.parquet``) and
         ``"cluster_sweep"`` (item 916,
         :func:`spacr.ops_clusters.cluster_sweep_phase`), ``"cluster_search"``
-        (item 1123, :func:`spacr.ops_cluster_search.cluster_search_phase`;
-        also after ``"cluster_sweep"`` when ``ops_cluster_search_enabled`` is
-        on), ``"cluster_consensus"``
+        (item 1123, :func:`spacr.ops_cluster_search.cluster_search_phase`), ``"cluster_consensus"``
         (item 928, :func:`spacr.ops_clusters.cluster_consensus_phase`; also
-        after ``"cluster_sweep"`` when ``ops_consensus_enabled`` is on, the
-        default since item 1189; that implicit consensus is skipped, with
+        after ``"cluster_sweep"``, the default since item 1189;
+        ``"cluster_sweep_only"`` leaves it out. That implicit consensus is skipped, with
         :data:`CONSENSUS_SKIPPED_NO_GUIDES` as ``consensus_skipped`` in
         ``info`` and ``runtime.json``, a progress line and a logged warning,
         when there are no guide rows, while a named
@@ -4982,12 +4980,10 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
         ``"cluster_bench_test"`` (item 929,
         :func:`spacr.ops_clusters.cluster_bench_test_phase`) and
         ``"cluster_maxproj"`` (item 992,
-        :func:`spacr.ops_maxproj.cluster_maxproj_phase`; also after
-        ``"cluster_sweep"`` when ``ops_maxproj_enabled`` is on), which run after
+        :func:`spacr.ops_maxproj.cluster_maxproj_phase`), which run after
         them under the same BLAS pin, and ``"voyager3"`` (item 973,
         :func:`spacr.voyager3.run_voyager3`, the clusters' biological roles
-        from UniProt facts through the user's AI provider; also after a
-        clustering phase when ``ops_voyager3_enabled`` is on), last.
+        from UniProt facts through the user's AI provider), last.
     :param report: called with progress lines.
     :returns: ``{"folder", "outputs", "info"}``.
     :raises ValueError: for a missing ``dst_root``, an unknown similarity,
@@ -4998,10 +4994,11 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
     import time
 
     from . import ops_reference
-    from .ops_settings import ops_defaults
+    from .ops_settings import ops_defaults, with_sweep_phases
     from .tabular import read_table, write_table
 
     settings = ops_defaults(dict(settings))
+    asked, phases = tuple(phases), with_sweep_phases(settings, phases)
     say = report or (lambda text: None)
     if not settings.get("dst_root"):
         raise ValueError("the profile phases need dst_root, the folder their results go to")
@@ -5055,8 +5052,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
             info["cluster_sweep"] = cluster_sweep_phase(settings, gene_rows, str(settings["dst_root"]),
                                                         report=say)
             outputs.update(info["cluster_sweep"]["outputs"])
-        if "cluster_search" in phases or (
-                "cluster_sweep" in phases and bool(settings.get("ops_cluster_search_enabled", False))):
+        if "cluster_search" in phases:
             from .ops_cluster_search import cluster_search_phase
 
             first = "" if states == ["interphase_rule"] else f"_{states[0]}"
@@ -5066,8 +5062,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
             info["cluster_search"] = cluster_search_phase(settings, gene_rows, guide_rows,
                                                           str(settings["dst_root"]), report=say)
             outputs.update(info["cluster_search"]["outputs"])
-        consensus = "cluster_consensus" in phases or (
-            "cluster_sweep" in phases and bool(settings["ops_consensus_enabled"]))
+        consensus = "cluster_consensus" in phases
         if consensus or "cluster_bench_test" in phases:
             from .ops_clusters import cluster_bench_test_phase, cluster_consensus_phase
 
@@ -5075,7 +5070,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
             tables = [os.path.join(folder, f"{kind}{first}.parquet") for kind in ("genes", "guides")]
             gene_rows, guide_rows = (read_table(path, canonicalise=False, report=None)
                                      if os.path.isfile(path) else None for path in tables)
-            if (consensus and "cluster_consensus" not in phases and guide_rows is None
+            if (consensus and "cluster_consensus" not in asked and guide_rows is None
                     and not settings.get("ops_consensus_guides")):
                 consensus = False
                 info["consensus_skipped"] = dict(CONSENSUS_SKIPPED_NO_GUIDES)
@@ -5089,8 +5084,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
                 if wanted:
                     info[phase] = run_phase(settings, gene_rows, guide_rows, str(settings["dst_root"]), report=say)
                     outputs.update(info[phase]["outputs"])
-        if "cluster_maxproj" in phases or (
-                "cluster_sweep" in phases and bool(settings.get("ops_maxproj_enabled", False))):
+        if "cluster_maxproj" in phases:
             from .ops_maxproj import cluster_maxproj_phase
 
             first = "" if states == ["interphase_rule"] else f"_{states[0]}"
@@ -5100,8 +5094,7 @@ def run_profile_phases(settings: Mapping[str, Any], phases: Sequence[str] = ("pr
             info["cluster_maxproj"] = cluster_maxproj_phase(settings, gene_rows, guide_rows,
                                                             str(settings["dst_root"]), report=say)
             outputs.update(info["cluster_maxproj"]["outputs"])
-        if "voyager3" in phases or (bool(settings.get("ops_voyager3_enabled", False)) and any(
-                phase in phases for phase in ("cluster_sweep", "cluster_consensus", "cluster_bench_test"))):
+        if "voyager3" in phases:
             from .voyager3 import run_voyager3
 
             info["voyager3"] = run_voyager3(settings, report=say)

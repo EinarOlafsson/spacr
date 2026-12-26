@@ -301,7 +301,7 @@ def _phase_settings(tmp_path, **extra):
     ref_names = names[block >= 0]
     return {"dst_root": str(tmp_path / "run"), "ops_cluster_rows": str(tmp_path / "rows.parquet"),
             "ops_consensus_guides": str(tmp_path / "guides.parquet"),
-            "ops_cluster_reference_dir": str(_references(tmp_path / "ref", ref_names, block[block >= 0])),
+            "ops_reference_dir": str(_references(tmp_path / "ref", ref_names, block[block >= 0])),
             "ops_consensus_bootstraps": 3, "ops_consensus_k": 4, **extra}
 
 
@@ -360,7 +360,7 @@ def test_a_gene_list_with_unknown_genes_or_missing_guides_is_refused(monkeypatch
 def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp_path):
     """Legacy identity: with the new settings at their defaults, cluster_sweep writes the same files.
 
-    ``ops_consensus_enabled`` is held False: since item 1189 its default runs the
+    ``cluster_sweep_only`` is run: since item 1189 ``cluster_sweep`` runs the
     consensus after the sweep (tests/test_consensus_default_1189.py).
     """
     from spacr.ops_settings import OPS_DEFAULTS
@@ -370,7 +370,6 @@ def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp
 
     assert 928 not in ALPHA_FEATURES and 929 not in ALPHA_FEATURES
     keys = [
-        'ops_consensus_enabled',
         'ops_consensus_bootstraps',
         'ops_consensus_seed',
         'ops_consensus_draw_seed',
@@ -397,17 +396,16 @@ def test_the_default_settings_leave_the_sweep_outputs_identical(monkeypatch, tmp
         'ops_bench_half',
         'ops_bench_null_permutations',
     ]
-    assert len(keys) == 26 and OPS_DEFAULTS["ops_consensus_enabled"] is True
+    assert len(keys) == 25
     base = _phase_settings(tmp_path, ops_cluster_knn=4, ops_cluster_seeds="42",
-                           ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4,
-                           ops_consensus_enabled=False)
+                           ops_cluster_sweep_resolutions={"knn": [1], "phate": [3]}, ops_cluster_target_clusters=4)
     for key in ("ops_consensus_bootstraps", "ops_consensus_k", "ops_consensus_guides"):
         base.pop(key)
     outputs = {}
-    defaults = {**{k: OPS_DEFAULTS[k] for k in keys}, "ops_consensus_enabled": False}
+    defaults = {k: OPS_DEFAULTS[k] for k in keys}
     for tag, extra in (("legacy", {}), ("defaults", defaults)):
         settings = {**base, **extra, "dst_root": str(tmp_path / tag)}
-        run_ops(settings, phases=["cluster_sweep"])
+        run_ops(settings, phases=["cluster_sweep_only"])
         folder = tmp_path / tag / "results" / "ops_clusters"
         # gzip headers carry the write time, so compressed files are compared by their content
         outputs[tag] = {p.name: gzip.decompress(p.read_bytes()) if p.suffix == ".gz" else p.read_bytes()
@@ -421,7 +419,7 @@ def test_the_new_settings_are_alpha_with_short_tooltips():
     from spacr.settings import ALPHA_FEATURES
 
     assert 928 not in ALPHA_FEATURES and 929 not in ALPHA_FEATURES
-    for key in ("ops_consensus_enabled", "ops_consensus_bootstraps", "ops_consensus_space",
+    for key in ("ops_consensus_bootstraps", "ops_consensus_space",
                 "ops_bench_replicates", "ops_bench_gate_alpha", "ops_bench_half"):
         assert key in OPS_DEFAULTS and len(OPS_TOOLTIPS[key]) <= 600 and "Alpha" not in OPS_TOOLTIPS[key]
     assert OPS_DEFAULTS["ops_bench_replicates"] == oc.GATED_REPLICATES == 20

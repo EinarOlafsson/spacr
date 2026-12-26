@@ -2185,6 +2185,9 @@ def _nucleus_pairing_options(settings=None, prefix=''):
             if value is None or value == '':
                 value = default
             value = str(value).strip().lower()
+            if prefix == 'ops_ph_' and name == 'shared_cell_split' and value == 'evidence_cellprob':
+                # The cell model's map is the OPS engine's part (_ph_wants_split_cellprob).
+                value = 'evidence'
         elif name in _NUCLEUS_PAIRING_OFFABLE and (
                 (value is None and prefix + name in settings)
                 or (isinstance(value, str)

@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from spacr import batch, cli, ops_decode, ops_engine, ops_tvn
-from spacr.ops_settings import OPS_DEFAULTS
+from spacr.ops_settings import MERGED_OPS_SETTINGS, OPS_DEFAULTS
 from spacr.settings import (DEFAULT_CHANGES, EXPLICIT_KEYS_KEY, LEGACY_EXPLICIT,
                             PRESET_VALUE_CHANGES, PRESET_VERSION_KEY,
                             SETTINGS_SCHEMA_VERSION, SETTINGS_VERSION_KEY)
@@ -283,7 +283,11 @@ def test_the_file_of_a_production_plate_resolves_as_before(shape, stamp, route, 
             want = {key: want[key] for key in TABLE["keys"][selector]}
         want["ops_decoy_seed"] = want.pop("ops_prefix_decoy_seed", 1)
         assert set(record) <= set(got[part][EXPLICIT_KEYS_KEY])
-        for skipped in ("ops_replay_old_settings", SETTINGS_VERSION_KEY, EXPLICIT_KEYS_KEY):
+        # Item 1273 merged settings; what the engine reads of them for this plate is
+        # compared in tests/test_ops_one_setting_1273.py.
+        for skipped in ("ops_replay_old_settings", SETTINGS_VERSION_KEY, EXPLICIT_KEYS_KEY,
+                        *MERGED_OPS_SETTINGS, "ops_crop_size", "ops_penetrance",
+                        "ops_sbs_store_pixels", "ops_phases", "ops_ph_register_files"):
             want.pop(skipped, None)
         have = json.loads(json.dumps({key: got[part].get(key) for key in want}, default=str))
         assert have == want

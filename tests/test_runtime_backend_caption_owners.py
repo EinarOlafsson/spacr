@@ -824,16 +824,16 @@ class Other:
 
 
 def test_cpg_painting_frame_messages_resolve_module_constants(extract_backend_sources):
-    """All eight real painting-frame messages reach the normal static extractor."""
+    """All seven real painting-frame messages reach the normal static extractor."""
     path = Path(__file__).resolve().parents[1] / "spacr" / "cpg_measure.py"
     source = path.read_text(encoding="utf-8")
-    names = {"_NO_RECORD", "_GUARD", "_PAINTING_MASKS", "_UNKNOWN_MODE",
+    names = {"_NO_RECORD", "_GUARD", "_UNKNOWN_MODE",
              "_UNKNOWN_FRAME", "_NO_MASKS", "_SHAPES", "_NO_DESTINATION"}
     captions = {node.value.value for node in ast.parse(source).body
                 if isinstance(node, ast.Assign) and len(node.targets) == 1
                 and isinstance(node.targets[0], ast.Name)
                 and node.targets[0].id in names}
-    assert len(captions) == 8
+    assert len(captions) == 7
     assert extract_backend_sources("cpg_measure.py", source) == captions
 
 
@@ -919,7 +919,7 @@ def test_cell_cycle_engine_refusals_have_exact_scopes(extract_backend_sources):
         "    local = lambda: tr('ops_mitotic_source cell_cycle needs lambda exclusion')",
         "    class Local:",
         "        note = tr('ops_mitotic_source cell_cycle needs class exclusion')",
-        "def _ph_profile_options():",
+        "def _ph_mitotic_source():",
         f"    raise ValueError(tr({captions[1]!r}, value='other'))",
         "    tr('Unrelated profile refusal.')",
         "    tr('ops_mitotic_source cell_cycle needs the other owner')",
@@ -931,7 +931,7 @@ def test_cell_cycle_engine_refusals_have_exact_scopes(extract_backend_sources):
         "    def _ph_aggregate():",
         "        return tr('ops_mitotic_source cell_cycle needs nested-owner exclusion')",
         "class Other:",
-        "    def _ph_profile_options(self):",
+        "    def _ph_mitotic_source(self):",
         "        return tr('ops_mitotic_source must be excluded from a method')",
     ))
     assert extract_backend_sources('ops_engine.py', source) == set(captions)

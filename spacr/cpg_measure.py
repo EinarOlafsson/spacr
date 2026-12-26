@@ -9,13 +9,13 @@ site's ``Image.csv``; 3-77 px on CP186A Well 1). Painting features measured
 through those masks without that shift read the wrong pixels.
 
 The ``cpg_measure`` phase reads each site's painting planes, moves every plane
-into the mask frame by the site's shift (``cpg_painting_frame_shift``),
+into the mask frame by the site's shift (``cpg_align_source``),
 measures it with :func:`spacr.ops_sample.measure_phenotype_field`, flags the
 cells that touch the zero-filled band the shift leaves at the field border
 (``painting_shift_border``) and records every applied shift in
 ``painting_frame_shift_<plate>_<well>.csv``.
 
-``cpg_painting_frame_shift``:
+``cpg_align_source``:
 
 * ``'periscope_logged'`` (default) takes the shift PERISCOPE recorded
   (:func:`spacr.cpg_cropped.painting_to_sbs_shift`, ``cpg_align_table``).
@@ -36,7 +36,7 @@ Typical use::
     run_cpg_measure({"ops_layout": "cpg_cropped", "cpg_root": ".../CP186A_Well1",
                      "dst_root": "/tmp/run", "ops_prefix_masks": ".../{site}_cells.tiff",
                      "ops_prefix_nuclei_masks": ".../{site}_nuclei.tiff",
-                     "cpg_painting_frame_shift": "periscope_logged"})
+                     "cpg_align_source": "periscope_logged"})
 """
 from __future__ import annotations
 
@@ -53,8 +53,8 @@ from .measurement_schema import _resolve_feature_definitions
 from .qt.i18n import tr
 from .project_layout import reports_dir as _reports_dir
 
-#: How ``cpg_painting_frame_shift`` moves the painting images into the frame
-#: of the masks; the first is the default.
+#: How the painting images are moved into the frame of the masks
+#: (:func:`painting_frame_mode`); the first is the default.
 PAINTING_FRAME_SHIFTS = ("periscope_logged", "register", "none")
 
 #: The columns of ``painting_frame_shift_<plate>_<well>.csv``, in order.
@@ -63,7 +63,7 @@ SHIFT_TABLE_COLUMNS = ("plate", "well", "site", "mode", "dy", "dx", "source",
 
 #: The settings the phase reads besides the cropped-site reader's, stamped
 #: into ``cpg_measure_settings.json``.
-MEASURE_SETTING_KEYS = ("cpg_painting_frame_shift", "cpg_align_table",
+MEASURE_SETTING_KEYS = ("cpg_align_source", "cpg_align_table",
                         "ops_prefix_masks", "ops_prefix_nuclei_masks",
                         "ops_prefix_masks_frame", "ops_ph_texture", "ops_ph_funk_features",
                         "ops_ph_zernike", "ops_ph_profile_features",
@@ -75,10 +75,8 @@ MEASURE_SETTING_KEYS = ("cpg_painting_frame_shift", "cpg_align_table",
 _NO_RECORD = ("No recorded Align shift for site {site} of {plate} {well}; the painting "
               "images cannot be matched to the masks. Set cpg_align_table or use Register.")
 _GUARD = ("These masks are in the sequencing frame but the painting images are not "
-          "moved. Set cpg_painting_frame_shift to \"periscope_logged\" or \"register\".")
-_PAINTING_MASKS = ("These masks are in the painting frame, so the painting images must "
-                   "not be moved. Set cpg_painting_frame_shift to \"none\".")
-_UNKNOWN_MODE = "cpg_painting_frame_shift must be one of {choices}; got {value}."
+          "moved. Set cpg_align_source to \"periscope_logged\" or \"register\".")
+_UNKNOWN_MODE = "cpg_align_source must be one of {choices}; got {value}."
 _UNKNOWN_FRAME = "ops_prefix_masks_frame must be one of {choices}; got {value}."
 _NO_MASKS = ("No cell or nucleus labels for site {site} of {plate} {well}. Set "
              "ops_prefix_masks and ops_prefix_nuclei_masks.")
@@ -88,29 +86,37 @@ _NO_DESTINATION = "The cpg_measure phase needs dst_root."
 
 
 def painting_frame_mode(settings: Mapping[str, Any]) -> str:
-    """The ``cpg_painting_frame_shift`` a measurement may use, after the frame guard.
+    """How the painting images are moved before they are measured, after the frame guard.
 
-    :param settings: read for ``cpg_painting_frame_shift`` and
+    Masks in the painting frame need no shift. Masks in the sequencing frame
+    need the shift ``cpg_align_source`` names (item 1273).
+
+    :param settings: read for ``cpg_align_source`` and
         ``ops_prefix_masks_frame`` (``'sbs'`` when empty, as item 919 reads it).
+        The older ``cpg_painting_frame_shift``, which a stamped settings file
+        of this phase still records, is read too.
     :returns: ``'periscope_logged'``, ``'register'`` or ``'none'``.
-    :raises ValueError: for an unknown mode or frame; for sequencing-frame
-        masks while the shift is ``'none'`` or unset; for painting-frame masks
-        while the shift is anything but ``'none'``.
+    :raises ValueError: for an unknown mode or frame, and for sequencing-frame
+        masks with an older shift of ``'none'``.
     """
+    from .ops_settings import _fold_merged_ops_settings, merged_override
     from .ops_prefix import MASK_FRAMES
 
-    raw = settings.get("cpg_painting_frame_shift")
-    mode = "" if raw is None else str(raw).strip().lower()
-    if mode and mode not in PAINTING_FRAME_SHIFTS:
+    if "cpg_painting_frame_shift" in settings:
+        settings = _fold_merged_ops_settings(dict(settings), quiet=True)
+    raw = (merged_override(settings, "painting_frame_shift", "cpg_align_source")
+           or settings.get("cpg_align_source"))
+    mode = str(raw or PAINTING_FRAME_SHIFTS[0]).strip().lower()
+    if mode not in PAINTING_FRAME_SHIFTS:
         raise ValueError(tr(_UNKNOWN_MODE, choices=list(PAINTING_FRAME_SHIFTS), value=raw))
     raw_frame = settings.get("ops_prefix_masks_frame")
     frame = str(raw_frame or MASK_FRAMES[0]).strip().lower()
     if frame not in MASK_FRAMES:
         raise ValueError(tr(_UNKNOWN_FRAME, choices=list(MASK_FRAMES), value=raw_frame))
-    if frame == "sbs" and mode in ("", "none"):
+    if frame == "painting":
+        return "none"
+    if mode == "none":
         raise ValueError(tr(_GUARD))
-    if frame == "painting" and mode != "none":
-        raise ValueError(tr(_PAINTING_MASKS))
     return mode
 
 
@@ -318,7 +324,7 @@ def run_cpg_measure(settings: Mapping[str, Any],
     (:func:`measure_settings`).
 
     :param settings: the OPS settings of a cropped-site run: ``dst_root``,
-        the ``cpg_*`` reader settings, ``cpg_painting_frame_shift``,
+        the ``cpg_*`` reader settings, ``cpg_align_source``,
         ``cpg_align_table``, ``ops_prefix_masks`` and ``ops_prefix_nuclei_masks`` (path templates,
         or the merged site files' ``cells`` and ``nuclei``),
         ``ops_prefix_masks_frame`` and the ``ops_ph_*`` measurement options.

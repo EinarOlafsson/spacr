@@ -1046,6 +1046,21 @@ def _field_context(engine, job: Mapping[str, Any], cache: Dict[str, Any], plate:
         **({"transforms": transforms} if rescued else {}))
 
 
+def _under_todays_ops_names(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """The recorded OPS settings of a run with the names item 1273 retired read as the run did.
+
+    A recompute measures with today's code, which reads today's names only.
+    :func:`_measure` runs the commit that wrote the values and gets the
+    settings as recorded.
+    """
+    from .ops_settings import OPS_MERGE_VERSION, _fold_merged_ops_settings
+    from .settings import SETTINGS_VERSION_KEY, _settings_file_version
+
+    version = (OPS_MERGE_VERSION - 1 if settings.get(SETTINGS_VERSION_KEY) is None
+               else _settings_file_version(settings))
+    return _fold_merged_ops_settings(dict(settings), version, quiet=True)
+
+
 def _acquisitions_in_order(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The run settings with ``ops_ph_acquisitions`` given in acquisition order, for the measuring commit (item 1201h S1).
 
@@ -3253,7 +3268,8 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
     kind = ("ops" if any(k.startswith("ops_ph_") for s in settings.values() for k in s)
             else "classic")
     if kind == "ops":
-        settings = {r: _acquisitions_in_order(s) for r, s in settings.items()}
+        settings = {r: _acquisitions_in_order(_under_todays_ops_names(s))
+                    for r, s in settings.items()}
     asked = {r: s.get(_DEFINITION_SETTINGS[kind]) for r, s in settings.items()}
     settings = {r: {k: v for k, v in s.items() if k != _DEFINITION_SETTINGS[kind]}
                 for r, s in settings.items()}

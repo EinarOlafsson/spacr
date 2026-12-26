@@ -1,0 +1,10 @@
+{
+ "spacr_settings_version": 1184,
+ "plate": "plate1",
+ "dst_root": "run",
+ "ops_ph_register_files": "none",
+ "ops_ph_secondary_registration": "phase_correlation",
+ "ops_ph_secondary_accept": "running_median",
+ "ops_ph_secondary_fallback": "none",
+ "ops_mitotic_model": "mitotic.json"
+}

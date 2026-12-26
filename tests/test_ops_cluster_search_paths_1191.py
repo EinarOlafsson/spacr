@@ -34,15 +34,14 @@ def test_gene_symbols_map_to_their_row_positions():
 
 def test_known_biology_needs_a_reference_folder():
     settings = ops_defaults({})
-    settings["ops_cluster_reference_dir"] = None
     settings["ops_reference_dir"] = None
-    with pytest.raises(ValueError, match="needs ops_cluster_reference_dir"):
+    with pytest.raises(ValueError, match="needs ops_reference_dir"):
         oc.build_known_biology(["A", "B"], settings)
 
 
 def test_known_biology_without_reference_files_names_what_is_missing(tmp_path):
     settings = ops_defaults({})
-    settings["ops_cluster_reference_dir"] = str(tmp_path)
+    settings["ops_reference_dir"] = str(tmp_path)
     settings["ops_cluster_search_compartments"] = pd.DataFrame(
         {"gene": ["A", "B", "C"], "compartment": ["nucleus", "nucleus", "lone"]})
     with pytest.raises(ValueError, match="needs known biology on the screened genes") as raised:

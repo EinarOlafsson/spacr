@@ -1,0 +1,1160 @@
+{
+ "crop_before_1163.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    96,
+    null
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "none"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "crop_size_alone_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "crop_size_before_1163.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    64,
+    null
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "none"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "frames_differ_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "register"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "frames_painting_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "none",
+    "register"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "funk_a_988.json": {
+  "barcode_decoy_k": 0,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    16
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "none"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "funk_b_1000.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    16
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "accept": "running_median",
+    "channels": [
+     "A594"
+    ],
+    "fallback": "well_median",
+    "min_ncc": 0.8,
+    "registration": "phase_correlation",
+    "route": "shift",
+    "window": 1024
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "funk_plate_a_1177.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    16
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "merge",
+    "objects",
+    "ph_crops",
+    "ph_flatfield",
+    "ph_masks",
+    "ph_measure",
+    "ph_ownership",
+    "ph_segment",
+    "ph_tables",
+    "phenotype",
+    "report",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {
+   "ops_prefix_decoy_k": 4,
+   "ops_prefix_fdr_target_pct": 1.0,
+   "ops_prefix_threshold_tuning": "per_well_decoy"
+  }
+ },
+ "ncc_with_ignored_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "cell_cycle",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "periscope_1183.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "aggregate",
+    "ph_crops",
+    "ph_tables",
+    "report"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "none"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {
+   "ops_prefix_decoy_k": 4,
+   "ops_prefix_fdr_target_pct": 1.0,
+   "ops_prefix_threshold_tuning": "none"
+  }
+ },
+ "pixels_follow_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 2.0,
+    "reach": 2.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "pixels_nearest_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "reach": 7.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {
+    "diameter": 14.0
+   },
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "pixels_wide_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 10.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "power_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "power_sim"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 3,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "shift_ncc_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "classifier",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "accept": "ncc",
+    "channels": [
+     "A594"
+    ],
+    "min_ncc": 0.8,
+    "registration": "phase_correlation",
+    "route": "shift",
+    "window": 1024
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "shift_no_fallback_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "classifier",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "accept": "running_median",
+    "channels": [
+     "A594"
+    ],
+    "fallback": "none",
+    "min_ncc": 0.8,
+    "registration": "phase_correlation",
+    "route": "shift",
+    "window": 1024
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "sweep_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": 251,
+    "cluster_dir": "refs",
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "cluster_consensus",
+    "cluster_maxproj",
+    "cluster_sweep",
+    "profile",
+    "voyager3"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_maxproj",
+    "cluster_sweep",
+    "voyager3"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 2
+   }
+  },
+  "prefix": {}
+ },
+ "sweep_off_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    ""
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": "refs",
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "cluster_consensus",
+    "cluster_search",
+    "cluster_sweep"
+   ],
+   "phases_sweep": [
+    "cluster_search",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "off",
+    "sbs_pixels": "both",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "switches_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    "concat",
+    "measure_fc"
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "escapers",
+    "sbs_pixels": "store",
+    "split": "evidence",
+    "split_cellprob": true
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ },
+ "switches_b_1184.json": {
+  "barcode_decoy_k": 4,
+  "effective": {
+   "cell_cycle": [
+    null,
+    "measure_fc"
+   ],
+   "clusters": {
+    "benchmark_target": null,
+    "cluster_dir": null,
+    "sweep_target": 227
+   },
+   "crop": [
+    null,
+    0
+   ],
+   "frame": [
+    "periscope_logged",
+    "periscope_logged"
+   ],
+   "mitotic": "rule",
+   "phases": [
+    "decode",
+    "objects",
+    "phenotype",
+    "stitch"
+   ],
+   "phases_sweep": [
+    "cluster_consensus",
+    "cluster_sweep"
+   ],
+   "pixels": {
+    "gate": 10.0,
+    "reach": 5.0
+   },
+   "registration": {
+    "route": "ncc"
+   },
+   "sbs_diameter": {},
+   "switches": {
+    "penetrance": "on",
+    "sbs_pixels": "raw",
+    "split": "off",
+    "split_cellprob": false
+   },
+   "workers": {
+    "cluster_search": 4,
+    "consensus": 1,
+    "etest": 0,
+    "maxproj": 1,
+    "power_sim": 1,
+    "scoring": 4
+   }
+  },
+  "prefix": {}
+ }
+}

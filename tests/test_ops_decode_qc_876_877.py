@@ -237,10 +237,9 @@ def test_the_decode_qc_phase_writes_its_reports_and_the_confidence_column(tmp_pa
         ops_decode.run_decode_qc(db, "P", ["B9"], settings, ["GUIDE"])
     with pytest.raises(ValueError, match="field evidence"):
         ops_decode.run_decode_qc(db, "P", ["A1"], {"ops_decode_qc": True}, ["GUIDE"])
+    from spacr.ops_settings import ops_defaults
     with pytest.raises(ValueError, match="ops_decode_qc_split"):
-        ops_decode.run_decode_qc(db, "P", ["A1"], {"ops_decode_qc": True,
-                                                   "ops_decode_qc_split": "random"},
-                                 ["GUIDE"])
+        ops_defaults({"ops_decode_qc_split": "random"})
     assert ops_decode.run_decode_qc(db, "P", ["A1"], {}, ["GUIDE"]) == {}
 
 

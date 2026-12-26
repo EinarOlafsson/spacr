@@ -205,12 +205,12 @@ def test_the_aggregate_phase_calls_mitotic_cells_with_a_saved_model(tmp_path):
                                       cells.site.astype(str), n_splits=3, shuffled_control=False)
     path = om.save_mitotic_classifier(out, str(tmp_path / "m.joblib"))
     report = ops_engine._ph_aggregate(db, PLATE, wells, _settings(
-        tmp_path, ops_bootstrap=0, ops_mitotic_model=path), str(tmp_path))
+        tmp_path, ops_bootstrap=0, ops_mitotic_model=path, ops_mitotic_source="classifier"), str(tmp_path))
     guides, _genes = _tables(report)
     assert report["mitotic_rule"]["classifier"] == path
     assert report["mitotic_rule"]["features"] == 2
     assert guides.mitotic_cells.sum() > 0
-    bad = _settings(tmp_path, ops_bootstrap=0, ops_mitotic_model=path)
+    bad = _settings(tmp_path, ops_bootstrap=0, ops_mitotic_model=path, ops_mitotic_source="classifier")
     out["features"] = ["nucleus_missing_column"]
     om.save_mitotic_classifier(out, str(tmp_path / "bad.joblib"))
     bad["ops_mitotic_model"] = str(tmp_path / "bad.joblib")

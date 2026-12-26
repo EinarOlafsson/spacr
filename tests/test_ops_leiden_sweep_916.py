@@ -227,7 +227,7 @@ def _sweep_settings(tmp_path, names, rows, block, **extra):
     table.insert(1, "n_cells", 50)
     table.to_parquet(tmp_path / "rows.parquet", index=False)
     return {"dst_root": str(tmp_path / "run"), "ops_cluster_rows": str(tmp_path / "rows.parquet"),
-            "ops_cluster_reference_dir": str(_references(tmp_path / "ref", names, block)),
+            "ops_reference_dir": str(_references(tmp_path / "ref", names, block)),
             "ops_cluster_knn": 4, "ops_cluster_seeds": "42,1",
             "ops_cluster_sweep_resolutions": {"knn": [1, 2], "phate": [3]},
             "ops_cluster_target_clusters": 8, "ops_consensus_enabled": False, **extra}
@@ -257,8 +257,7 @@ def test_the_phase_embeds_the_profile_phases_gene_rows(monkeypatch, tmp_path):
     _install(monkeypatch)
     names, rows, block = _blocks(n_blocks=4, size=12, dims=6)
     settings = _sweep_settings(tmp_path, names, rows, block, ops_cluster_rows=None,
-                               ops_cluster_graph="knn", ops_cluster_seeds=[3],
-                               ops_reference_dir=None)
+                               ops_cluster_graph="knn", ops_cluster_seeds=[3])
     genes = pd.DataFrame(rows, columns=[f"PC_{j}" for j in range(rows.shape[1])])
     genes.insert(0, "gene", names)
     genes.insert(1, "n_cells", [50] * (len(names) - 1) + [5])
@@ -276,8 +275,8 @@ def test_the_phase_refuses_what_it_cannot_run(monkeypatch, tmp_path):
     settings = _sweep_settings(tmp_path, names, rows, block)
     with pytest.raises(ValueError, match="phate and/or knn"):
         oc.cluster_sweep_phase({**settings, "ops_cluster_graph": ["tsne"]}, None, str(tmp_path))
-    with pytest.raises(ValueError, match="ops_cluster_reference_dir"):
-        oc.cluster_sweep_phase({**settings, "ops_cluster_reference_dir": None}, None, str(tmp_path))
+    with pytest.raises(ValueError, match="ops_reference_dir"):
+        oc.cluster_sweep_phase({**settings, "ops_reference_dir": None}, None, str(tmp_path))
     with pytest.raises(ValueError, match="needs gene rows"):
         oc.cluster_sweep_phase({**settings, "ops_cluster_rows": None}, None, str(tmp_path))
 

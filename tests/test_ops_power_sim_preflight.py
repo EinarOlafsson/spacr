@@ -91,5 +91,5 @@ def test_cli_accepts_a_standalone_simulation_settings_file(
     assert len(calls) == (0 if dry_run else 1)
     assert "power_sim" in output
     if calls:
-        assert calls[0]["ops_power_sim"] is True
+        assert calls[0]["ops_phases"] == ["power_sim"]
         assert calls[0]["ops_power_calibration_run"] == simulation_settings["ops_power_calibration_run"]

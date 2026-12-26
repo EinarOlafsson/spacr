@@ -4863,7 +4863,7 @@ def _ops_cell_cycle_runtime_sources() -> set[str]:
         return set()
     prefixes = {
         "_ph_aggregate": "ops_mitotic_source cell_cycle needs ",
-        "_ph_profile_options": "ops_mitotic_source must be ",
+        "_ph_mitotic_source": "ops_mitotic_source must be ",
     }
     found: set[str] = set()
     for owner in tree.body:
@@ -4916,8 +4916,7 @@ def _flatfield_fit_runtime_sources(tree: ast.Module, owners: set[str]) -> set[st
 def _cpg_measure_runtime_sources(tree: ast.Module) -> set[str]:
     """Return painting-frame messages from their module constants and owners."""
     owners = {
-        "painting_frame_mode": {"_UNKNOWN_MODE", "_UNKNOWN_FRAME", "_GUARD",
-                                "_PAINTING_MASKS"},
+        "painting_frame_mode": {"_UNKNOWN_MODE", "_UNKNOWN_FRAME", "_GUARD"},
         "site_painting_shift": {"_NO_RECORD"},
         "_site_masks": {"_NO_MASKS"},
         "run_cpg_measure": {"_NO_DESTINATION", "_SHAPES"},

@@ -540,16 +540,10 @@ def test_unit_named_settings_keep_their_units_in_the_tooltip():
     # the census was stale.
     from spacr.organelle_types import MAX_ORGANELLES
 
-    base_unit_settings = 7          # cell/nucleus/pathogen/seg_qc diameters,
-                                    # bare `diameter`, spatial_neighbor_radius,
-                                    # and cellpose_diameter -- the OPS
-                                    # alignment's nucleus size, which entered
-                                    # this census on 2026-09-06 when the OPS
-                                    # settings gained tooltips. It is a
-                                    # genuine seventh base setting rather than
-                                    # a per-organelle one, and its tooltip
-                                    # does say pixels, so only the census
-                                    # moved.
+    # cell/nucleus/pathogen/seg_qc diameters, bare `diameter` and
+    # spatial_neighbor_radius; cellpose_diameter, the seventh since
+    # 2026-09-06, folded into ops_sbs_cellpose_diameter (item 1273).
+    base_unit_settings = 6
     per_organelle_unit_settings = 4
     # +2 on 2026-09-25 (item 508): enhance_background_radius and
     # enhance_sharpen_radius, the Make Masks chain's two radii as Mask

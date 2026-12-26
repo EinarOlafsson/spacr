@@ -36,7 +36,8 @@ from .checkpoint import _atomic_json
 from .raw_integrity import guarded_read
 from .gpu_determinism import gpu_deterministic_on
 from .resource_log import _parallel_thread_executor as ThreadPoolExecutor
-from .ops_settings import OPS_DEFAULTS, ops_defaults, ops_setting
+from .ops_settings import (MERGED_RECORD_KEY, OPS_DEFAULTS, ops_defaults, ops_setting,
+                           penetrance_mode, sbs_pixel_mode)
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
 from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
@@ -321,7 +322,7 @@ _PH_PLATE_PHASES = ("ph_flatfield", "ph_flatfield_objects", "ph_cell_cycle", "ag
 #: sweep (item 916) and the per-gene E-test (item 917). Needs no image step
 #: and no database.
 _PROFILE_PHASES = ("profile", "evaluate", "modules", "mitocarta",
-                   "cluster_sweep", "cluster_search", "etest", "cluster_consensus",
+                   "cluster_sweep", "cluster_sweep_only", "cluster_search", "etest", "cluster_consensus",
                    "cluster_bench_test", "cluster_maxproj", "voyager3")
 
 #: The nuclear-median flat-field path (alpha, item 912): per-plate maps from
@@ -483,6 +484,8 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     passed to :func:`run_ops` and :func:`code_stamp`. The last 50 runs are
     kept; a field refill reads the latest that ran its phases.
     """
+    from .settings import SETTINGS_SCHEMA_VERSION
+
     path = _run_file(destination, RUN_RECORD)
     plain = json.loads(json.dumps(dict(settings), default=str))
     if library is not None and not isinstance(library, (str, os.PathLike)):
@@ -490,6 +493,7 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "phases": list(phases),
              "wells": None if wells is None else [str(w) for w in wells],
              "settings": plain,
+             "settings_version": SETTINGS_SCHEMA_VERSION,
              "library": None if library is None else (
                  str(library) if isinstance(library, (str, os.PathLike)) else library),
              "code_stamp": code_stamp()}
@@ -501,12 +505,23 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
 
 
 def read_run_record(destination: str) -> Optional[Dict[str, Any]]:
-    """The run record of a run folder, or None when it has none (item 1143d)."""
+    """The run record of a run folder, or None when it has none (item 1143d).
+
+    The settings of a run from before item 1273 are given under today's
+    names, with ``settings_version`` added to that run.
+    """
     path = _run_file(destination, RUN_RECORD)
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
+        record = json.load(handle)
+    from .ops_settings import OPS_MERGE_VERSION, _fold_merged_ops_settings
+
+    for run in record.get("runs") or []:
+        if isinstance(run.get("settings"), dict) and run.get("settings_version") is None:
+            _fold_merged_ops_settings(run["settings"], OPS_MERGE_VERSION - 1, quiet=True)
+            run["settings_version"] = OPS_MERGE_VERSION
+    return record
 
 
 def _say(message: str) -> None:
@@ -3504,6 +3519,8 @@ def _run_provenance(settings: Mapping[str, Any],
 _MASK_COMMON_KEYS = ("ops_cellpose_model",)
 
 #: Per role, the settings besides the common ones that change its mask.
+#: ``cellpose_diameter`` is retired (item 1273) and always empty; it stays in
+#: the key so that the masks of earlier runs are found again.
 _MASK_ROLE_KEYS = {
     "sbs_nuclei": ("ops_sbs_nucleus_model", "cellpose_diameter",
                    "ops_sbs_cellpose_diameter", "ops_compose_blend"),
@@ -3952,17 +3969,12 @@ def _sbs_diameter(settings):
 
     The stitched-well windows and the live spot preview both segment the
     cycle DAPI at full resolution, so the diameter is used as given, in
-    pixels of that image. A ``cellpose_diameter`` the file sets wins;
-    otherwise ``ops_sbs_cellpose_diameter`` (item 1036, default 11.0;
-    settings files stamped before schema 973 get None and segment at
-    native scale, as before).
+    pixels of that image: ``ops_sbs_cellpose_diameter`` (item 1036); None
+    segments at native scale.
 
     :param settings: the run settings.
     :returns: ``{"diameter": pixels}`` or ``{}``.
     """
-    shared = _ops_diameter(settings.get("cellpose_diameter"), "cellpose")
-    if shared:
-        return shared
     return _ops_diameter(settings.get("ops_sbs_cellpose_diameter"),
                          "ops_sbs_cellpose_diameter")
 
@@ -5390,7 +5402,7 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
     channels named ``c<cycle>_<channel>``, every plane stored exactly as the
     tile holds it (values and dtype) with its sha256 recorded and checked
     after the write. A field already stored with the same channels is not
-    read again. The tiles are kept; with ``ops_sbs_keep_raw`` False the run
+    read again. The tiles are kept; with ``ops_sbs_store_pixels`` ``'store'`` the run
     deletes them after the well's decode (:func:`_sbs_release_raw`).
 
     :param db: the run's measurements database.
@@ -5399,14 +5411,14 @@ def _sbs_store_fields(db: str, plate: str, well: str, cycle_files: Mapping[int, 
     :param cycle_files: ``cycle -> site -> {channel token: path}``.
     :param settings: read for ``ops_sbs_store_pixels``.
     :returns: ``store``, ``written``, ``skipped``, ``unreadable``; empty
-        when ``ops_sbs_store_pixels`` is off.
+        when ``ops_sbs_store_pixels`` is ``'raw'``.
     :raises ValueError: when a written field does not match its checksums.
     """
     from .image_store import (_merged_store_path, _stack_writer, _write_stack_field,
                               field_key, verify_store)
     from .qt.i18n import tr
 
-    if not bool(ops_setting(settings, "ops_sbs_store_pixels")):
+    if sbs_pixel_mode(settings) == "raw":
         return {}
     project = _sbs_cells_folder(db)
     writer = _stack_writer(project, plate)
@@ -5445,7 +5457,7 @@ def _sbs_release_raw(db: str, plate: str, well: str, cycle_files: Mapping[int, A
                      settings: Mapping[str, Any]) -> int:
     """Delete the SBS tiles of a decoded well whose fields the SBS store holds whole.
 
-    Only with ``ops_sbs_store_pixels`` on and ``ops_sbs_keep_raw`` off, and
+    Only with ``ops_sbs_store_pixels`` ``'store'``, and
     only for a field whose stored planes match their recorded checksums and
     whose channels are the tiles' channels; a later decode of the well then
     needs the tiles again.
@@ -5454,8 +5466,7 @@ def _sbs_release_raw(db: str, plate: str, well: str, cycle_files: Mapping[int, A
     """
     from .image_store import _merged_store_path, _stack_writer, field_key, verify_store
 
-    if (not bool(ops_setting(settings, "ops_sbs_store_pixels"))
-            or bool(ops_setting(settings, "ops_sbs_keep_raw"))):
+    if sbs_pixel_mode(settings) != "store":
         return 0
     project = _sbs_cells_folder(db)
     writer = _stack_writer(project, plate)
@@ -5507,7 +5518,7 @@ def sbs_to_zarr(project: str, *, wells: Optional[Sequence[str]] = None,
             raise ValueError(tr("{path} has no {record}; pass the run settings",
                                 path=project, record=RUN_RECORD))
         settings = dict(runs[-1].get("settings") or {})
-    settings = {**dict(settings), "ops_sbs_store_pixels": True, "ops_sbs_keep_raw": True}
+    settings = {**dict(settings), "ops_sbs_store_pixels": "both"}
     root = settings.get("genotype_source")
     if not root or not os.path.isdir(str(root)):
         raise ValueError(tr("genotype_source of {path} is not a folder: {root}",
@@ -9212,12 +9223,10 @@ def _ph_segment_field(stack: np.ndarray, channels: Sequence[str], models,
 def _ph_wants_split_cellprob(settings: Mapping[str, Any]) -> bool:
     """Whether a field keeps its cell cellprob map for the split (item 1107d).
 
-    True only with ``ops_ph_shared_cell_split_cellprob`` on and
-    ``ops_ph_shared_cell_split`` ``'evidence'``, the one reader of the map;
+    True only with ``ops_ph_shared_cell_split`` ``'evidence_cellprob'``, the one reader of the map;
     otherwise nothing is kept and the run is unchanged.
     """
-    mode = str(settings.get("ops_ph_shared_cell_split") or "").strip().lower()
-    return bool(settings.get("ops_ph_shared_cell_split_cellprob")) and mode == "evidence"
+    return str(settings.get("ops_ph_shared_cell_split") or "").strip().lower() == "evidence_cellprob"
 
 
 def _ph_split_cellprob(flows, input_shape, factor: int, shape) -> Optional[np.ndarray]:
@@ -15718,7 +15727,7 @@ _PH_PROFILE_SWITCHES: Tuple[str, ...] = (
     "ops_profile_cell_cycle", "ops_profile_shrinkage",
     "ops_profile_generic_axes", "ops_profile_weighting",
     "ops_guide_efficacy", "ops_profile_similarity", "ops_penetrance",
-    "ops_escapers", "ops_phase_tests", "ops_profile_space",
+    "ops_phase_tests", "ops_profile_space",
     "ops_neighbour_effects",
 )
 
@@ -16095,7 +16104,8 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
     """The columns the mitotic call reads from the phenotype cell tables (item 1136).
 
     :param columns: the cell tables' columns.
-    :param settings: read for ``ops_ph_channels`` and ``ops_mitotic_model``.
+    :param settings: read for ``ops_ph_channels``, ``ops_mitotic_source`` and
+        ``ops_mitotic_model``.
     :returns: ``(dna_column, inputs, model)``: the nuclear mean DNA column
         (the first channel's, else the first ``nucleus_*mean_intensity``;
         ``""`` when there is none), every column to read beside ``well``,
@@ -16117,7 +16127,7 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
         inputs += list(mitotic_term_columns(dna_column, list(columns),
                                             terms).values())
     model = None
-    if settings.get("ops_mitotic_model"):
+    if _ph_mitotic_source(settings) == "classifier":
         from .ops_mitotic import load_mitotic_classifier
         model = load_mitotic_classifier(str(settings["ops_mitotic_model"]))
         needed = [*model["features"], model.get("normalise_by")]
@@ -16132,6 +16142,26 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
     return dna_column, inputs, model
 
 
+def _ph_mitotic_source(settings: Mapping[str, Any]) -> str:
+    """``ops_mitotic_source``, checked: the one setting that says who calls mitotic cells (item 1273).
+
+    :returns: ``'rule'``, ``'classifier'`` or ``'cell_cycle'``.
+    :raises ValueError: for another value, or ``'classifier'`` without
+        ``ops_mitotic_model``.
+    """
+    from .qt.i18n import tr
+
+    source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
+    if source not in ("rule", "classifier", "cell_cycle"):
+        raise ValueError(tr("ops_mitotic_source must be rule, classifier or cell_cycle; "
+                            "got {value}", value=source))
+    if source == "classifier" and not settings.get("ops_mitotic_model"):
+        raise ValueError(tr(
+            "ops_mitotic_source classifier needs ops_mitotic_model, a "
+            "trained mitotic classifier"))
+    return source
+
+
 def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
                 wells: Sequence[str], dna_column: str, model=None,
                 flat_offsets: Optional[Mapping[str, float]] = None,
@@ -16142,9 +16172,9 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
     The aggregate phase and the store's tables (``ph_tables``) both call
     this, so a cell's ``mitotic`` is the same in both. By
     ``ops_mitotic_source``: ``cell_cycle`` reads the stage the
-    ``ph_cell_cycle`` phase gave the cell; else a trained classifier
+    ``ph_cell_cycle`` phase gave the cell; ``classifier`` a trained classifier
     (``ops_mitotic_model``, :func:`spacr.ops_mitotic.predict_mitotic`);
-    else the DNA rule
+    ``rule`` the DNA rule
     :func:`spacr.gene_measurement_compare.mitotic_calls`
     (``ops_mitotic_dna_z``, with the condensation terms of
     ``ops_mitotic_rule``). With the analytic flat field the DNA (or the
@@ -16188,7 +16218,7 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
     from .gene_measurement_compare import mitotic_calls
     from .qt.i18n import tr
 
-    if str(ops_setting(settings, "ops_mitotic_source")).strip().lower() == "cell_cycle":
+    if _ph_mitotic_source(settings) == "cell_cycle":
         from .ops_cell_cycle import MITOTIC_STAGES
 
         staged = _rows_for_wells(db, "ops_cell_cycle", plate, list(wells))
@@ -16833,12 +16863,13 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         outputs[f"{name}_csv"] = target
     tvn_report = None
     profile_report = None
-    wants_profiles = any(settings.get(key) for key in _PH_PROFILE_SWITCHES)
+    switches = {**settings, "ops_penetrance": penetrance_mode(settings) != "off"}
+    wants_profiles = any(switches.get(key) for key in _PH_PROFILE_SWITCHES)
     if wants_profiles and normalisation != "tvn":
         raise ValueError(tr(
             "the gene-profile options {keys} work on TVN profiles; set "
             "ops_profile_normalisation to tvn", keys=[
-                key for key in _PH_PROFILE_SWITCHES if settings.get(key)]))
+                key for key in _PH_PROFILE_SWITCHES if switches.get(key)]))
     if normalisation == "tvn":
         from .ops_tvn import _aggregate_tvn, measure_tvn_settings
         tvn_settings = measure_tvn_settings(settings)
@@ -16896,7 +16927,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         from .ops_clusters import _aggregate_benchmark
         benchmark_settings = {key: settings.get(key) for key in (
             "ops_benchmark_corum", "ops_benchmark_kegg", "ops_benchmark_string",
-            "ops_reference_clusters", "ops_cluster_target",
+            "ops_reference_clusters", "ops_cluster_target_clusters", MERGED_RECORD_KEY,
             "ops_cluster_resolutions", "ops_cluster_seed",
             "ops_consensus_runs")}
         if tvn_report is not None:
@@ -16977,22 +17008,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
 #: one-array-per-field ``.npy`` layout the Measure module writes.
 _PH_MERGED_LAYOUT = "ops_merged_v1"
 
-#: The registration modes ``ops_ph_secondary_registration`` may name.
-_PH_SECONDARY_MODES = ("none", "phase_correlation")
-
 #: A field's phase-correlation shift that lies further than this, in
 #: pixels, from the well's running median is replaced by that median, once
 #: five fields have been registered; the reference plates' acquisitions are
 #: offset by about 20 to 35 px, and a field that registers 12 px away from
 #: its neighbours has registered on noise.
 _PH_SECONDARY_MAX_DEVIATION = 12.0
-
-#: The acceptance rules ``ops_ph_secondary_accept`` may name (item 1212):
-#: ``'running_median'`` is the rule of settings stamped before schema 1164
-#: (:data:`_PH_SECONDARY_MAX_DEVIATION`); ``'ncc'`` accepts a field's own
-#: shift when the normalised cross-correlation of the registration pair at
-#: that shift reaches ``ops_ph_secondary_min_ncc``.
-_PH_SECONDARY_ACCEPT_RULES = ("ncc", "running_median")
 
 #: Upsampling factor of the phase correlation under the ``'ncc'`` rule: the
 #: raw shift is estimated to 0.1 px before it is rounded and fitted.
@@ -17022,31 +17043,19 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The second-acquisition settings, or None when the plate has one.
 
     :param settings: read for ``ops_ph_secondary_channels``,
-        ``ops_ph_secondary_registration``, ``ops_ph_secondary_window`` and
-        ``ops_ph_secondary_fallback``.
+        ``ops_ph_register_files`` and ``ops_ph_secondary_window``.
     :returns: ``{"channels", "registration", "window", "fallback"}``. The
         measure options and part markers record this mapping; the
         acceptance rule of item 1212 is read by
         :func:`_ph_secondary_acceptance` and is not part of it.
-    :raises ValueError: on an unknown registration or fallback mode.
+    :raises ValueError: on an unknown registration rule.
     """
-    from .qt.i18n import tr
-
     channels = _ph_secondary_names(settings)
     if not channels:
         return None
-    mode = str(settings.get("ops_ph_secondary_registration")
-               or "none").strip().lower()
-    if mode not in _PH_SECONDARY_MODES:
-        raise ValueError(tr(
-            "ops_ph_secondary_registration must be one of {modes}; got "
-            "{value}", modes=list(_PH_SECONDARY_MODES), value=mode))
-    fallback = str(settings.get("ops_ph_secondary_fallback")
-                   or "well_median").strip().lower()
-    if fallback not in ("well_median", "none"):
-        raise ValueError(tr(
-            "ops_ph_secondary_fallback must be well_median or none; got "
-            "{value}", value=fallback))
+    rule = _ph_register_files(settings)
+    mode = "phase_correlation" if rule in _PH_SHIFT_RULES else "none"
+    fallback = "none" if rule == "shift_running_median_no_fallback" else "well_median"
     window = int(_setting_number(settings.get("ops_ph_secondary_window"),
                                  "ops_ph_secondary_window", 1024))
     return {"channels": channels, "registration": mode, "window": window,
@@ -17056,19 +17065,16 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
 def _ph_secondary_acceptance(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The per-field acceptance rule of the second-acquisition shifts (item 1212).
 
-    :param settings: read for ``ops_ph_secondary_accept`` and
+    :param settings: read for ``ops_ph_register_files`` and
         ``ops_ph_secondary_min_ncc``.
     :returns: ``{"accept", "min_ncc"}``.
-    :raises ValueError: on an unknown rule, or a ``ops_ph_secondary_min_ncc``
+    :raises ValueError: on an unknown rule, or an ``ops_ph_secondary_min_ncc``
         outside (0, 1].
     """
     from .qt.i18n import tr
 
-    accept = str(ops_setting(settings, "ops_ph_secondary_accept")).strip().lower()
-    if accept not in _PH_SECONDARY_ACCEPT_RULES:
-        raise ValueError(tr(
-            "ops_ph_secondary_accept must be one of {rules}; got {value}",
-            rules=list(_PH_SECONDARY_ACCEPT_RULES), value=accept))
+    accept = ("running_median" if _ph_register_files(settings).startswith("shift_running_median")
+              else "ncc")
     min_ncc = float(_setting_number(ops_setting(settings, "ops_ph_secondary_min_ncc"),
                                     "ops_ph_secondary_min_ncc", 0.8))
     if not 0.0 < min_ncc <= 1.0:
@@ -17436,7 +17442,7 @@ def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any],
             "ops_ph_secondary_min_ncc. The per-field secondary_ncc, "
             "secondary_fit_residual and secondary_fallback columns of ops_phenotype "
             "hold the values. A lower ops_ph_secondary_min_ncc accepts more fields; "
-            "ops_ph_secondary_accept 'running_median' restores the rule of schema "
+            "ops_ph_register_files 'shift_running_median' restores the rule of schema "
             "1163", plate=plate, well=well, reasons="; ".join(qc["reasons"]),
             accepted=qc["accepted"], registered=qc["registered"]), report)
 
@@ -17504,7 +17510,7 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     those is replaced by it. A well whose rows already carry the shifts is
     not registered again.
 
-    Under ``ops_ph_secondary_accept`` ``'ncc'`` (the default from settings
+    Under ``ops_ph_register_files`` ``'shift_ncc'`` (the default from settings
     schema 1164, item 1212) a field keeps its own shift when
     ``secondary_ncc``, the normalised cross-correlation of the registration
     pair at that shift (:func:`_ph_shift_ncc`), reaches
@@ -17563,8 +17569,8 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
                 "channel in common, and the registration pair {pair} compares two "
                 "stains. Registration on band-passed structure is not implemented "
                 "(item 1212). A channel imaged in both acquisitions, declared with "
-                "ops_ph_acquisitions register_on, is required; ops_ph_secondary_accept "
-                "'running_median' restores the rule of schema 1163",
+                "ops_ph_acquisitions register_on, is required; ops_ph_register_files "
+                "'shift_running_median' restores the rule of schema 1163",
                 plate=plate, well=well, pair=shift.get("pair")))
         used = False
         if (not by_ncc and spec["fallback"] == "well_median"
@@ -17626,7 +17632,7 @@ _PH_WARP_MODES = ("affine", "translation")
 
 
 def _ph_register_files(settings: Mapping[str, Any]) -> str:
-    """``ops_ph_register_files`` read and checked: ``'none'`` replays the shifts of the ``secondary_*`` columns.
+    """``ops_ph_register_files``, checked: the one setting that says how phenotype files are registered.
 
     :raises ValueError: for a rule not in :data:`_PH_REGISTER_FILES_RULES`.
     """
@@ -17724,7 +17730,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
     :raises ValueError: when a row of ``ops_phenotype_registration`` holds
         a non-finite value.
 
-    With ``ops_ph_register_files`` ``'none'`` (stamps before schema 1165),
+    With any other ``ops_ph_register_files`` than ``'ncc'`` (stamps before schema 1165),
     or without ``ops_phenotype_registration`` rows for the well, the
     transforms are the whole-pixel ``secondary_dy``/``secondary_dx`` of
     ``ops_phenotype``, applied to the ``ops_ph_secondary_channels`` (token
@@ -17739,7 +17745,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
     from .qt.i18n import tr
 
     spec = _ph_secondary(settings)
-    rows = (None if _ph_register_files(settings) == "none"
+    rows = (None if _ph_register_files(settings) != "ncc"
             else _ph_registration_rows(db, plate, well))
     out: Dict[int, Dict[str, Any]] = {}
     if rows is None:
@@ -17883,7 +17889,16 @@ def _ph_secondary_by_site(db: str, plate: str, well: str,
 #: before schema 1165, under which only the second acquisition is registered
 #: (:func:`_ph_secondary_shifts`) and the files of one acquisition are
 #: stacked as acquired.
-_PH_REGISTER_FILES_RULES = ("ncc", "none")
+#: The ``'shift_*'`` rules register only a second acquisition, by one
+#: whole-pixel shift per field: ``'shift_ncc'`` accepts a shift by its
+#: correlation (``ops_ph_secondary_min_ncc``), ``'shift_running_median'``
+#: replaces one far from the well's running median by it (the rule of
+#: settings stamped before schema 1164), and
+#: ``'shift_running_median_no_fallback'`` keeps every measured shift. They
+#: took over ``ops_ph_secondary_registration``, ``_accept`` and
+#: ``_fallback`` (item 1273).
+_PH_SHIFT_RULES = ("shift_ncc", "shift_running_median", "shift_running_median_no_fallback")
+_PH_REGISTER_FILES_RULES = ("ncc", "none", *_PH_SHIFT_RULES)
 
 #: The table of the per-field, per-file transforms (item 1212, the
 #: contract of ``evidence/1212_interface.md``).
@@ -19370,7 +19385,7 @@ def _ph_registration_wanted(settings: Mapping[str, Any]) -> bool:
     """Whether the run registers phenotype files before it reads them (item 1212).
 
     True under ``ops_ph_register_files`` ``'ncc'``; under ``'none'`` only
-    when a second acquisition is registered (``ops_ph_secondary_*``).
+    when a second acquisition is registered (the ``'shift_*'`` rules).
     """
     if _ph_register_spec(settings)["rule"] == "ncc":
         return True
@@ -19519,7 +19534,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
 
     started = time.perf_counter()
     spec = _ph_register_spec(settings)
-    if spec["rule"] == "none":
+    if spec["rule"] != "ncc":
         secondary = _ph_secondary(settings)
         if secondary and secondary["registration"] != "none":
             return _ph_secondary_shifts(db, plate, well, phenotype_files, settings)
@@ -23368,27 +23383,6 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
 
     return cut_project_crops(destination, wells=wells, plate=plate, settings=settings,
                              db=db, phenotype_index=phenotype_index, tables=tables)
-
-
-#: The values ``ops_storage`` may take, the first the default (item 974).
-#: Item 0an made the spaCR store the only target: every OPS table is
-#: written there (:mod:`spacr.ops_store`), so ``spacr_store`` is the one
-#: value left.
-_OPS_STORAGES = ("spacr_store",)
-
-
-
-def _ops_storage(settings: Mapping[str, Any]) -> str:
-    """``ops_storage``, checked: ``spacr_store``, or a retired value's alias."""
-    from .ops_settings import _OPS_STORAGE_ALIASES
-    from .qt.i18n import tr
-
-    value = str(settings.get("ops_storage") or _OPS_STORAGES[0]).strip().lower()
-    value = _OPS_STORAGE_ALIASES.get(value, value)
-    if value not in _OPS_STORAGES:
-        raise ValueError(tr("ops_storage must be one of {values}; got {value}",
-                            values=list(_OPS_STORAGES), value=value))
-    return value
 
 
 class _ShardCrops:
@@ -29580,14 +29574,7 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
         genes = genes.assign(n_guides=genes["gene"].map(guides.groupby("gene").size())
                              .fillna(0).astype(int).to_numpy())
     profile_guides, profile_genes = guides, genes
-    source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
-    if source not in ("rule", "classifier", "cell_cycle"):
-        raise ValueError(tr("ops_mitotic_source must be rule, classifier or cell_cycle; "
-                            "got {value}", value=source))
-    if source == "classifier" and not settings.get("ops_mitotic_model"):
-        raise ValueError(tr(
-            "ops_mitotic_source classifier needs ops_mitotic_model, a "
-            "trained mitotic classifier"))
+    source = _ph_mitotic_source(settings)
     axes_asked = _ph_names(settings.get("ops_profile_generic_axes"))
     needs_phases = bool(cycle) or bool(settings.get("ops_phase_tests")) or any(
         str(a).startswith("shift_") for a in axes_asked)
@@ -29773,10 +29760,8 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
                            label, outputs)
         report["responders"] = {"alpha": alpha, "genes": int(len(result["summary"]))}
 
-    if settings.get("ops_escapers") and not settings.get("ops_penetrance"):
-        raise ValueError(tr("ops_escapers reads the penetrance fit; set "
-                            "ops_penetrance too"))
-    if settings.get("ops_penetrance"):
+    penetrance = penetrance_mode(settings)
+    if penetrance != "off":
         frame = pd.concat([cells[["well", "site", "sgRNA", "gene"]].reset_index(drop=True),
                            pd.DataFrame(embedding, columns=pcs)], axis=1)
         tested = sorted(g for g in pd.unique(frame["gene"].astype(str))
@@ -29798,7 +29783,7 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
                                label, outputs)
         report["penetrance"] = {"genes": int(len(result["genes"])),
                                 "controls": int(len(result["controls"]))}
-        if settings.get("ops_escapers") and len(result["genes"]):
+        if penetrance == "escapers" and len(result["genes"]):
             escapers = result["genes"][result["genes"]["escaper"]]
             _ph_profile_tables("penetrance_escapers", escapers, destination,
                                label, outputs)
@@ -30026,7 +30011,7 @@ def run_ops(settings: Mapping[str, Any], *,
         value skips; ``dst_root``, where the run's spaCR store
         (``measurements/``) and the per-well reports go, the source folder when empty; ``plate``, the source
         folder's name when empty; ``ops_gpu``; ``n_workers``, how many fields
-        decode at once; ``cellpose_model`` and ``cellpose_diameter``;
+        decode at once; ``ops_sbs_nucleus_model`` and ``ops_sbs_cellpose_diameter``;
         ``ops_library``, a guide library CSV the ``library`` keyword
         overrides; and the five measured numbers ``ops_base_channels``,
         ``ops_read_threshold``, ``ops_raster_overlap``,
@@ -30066,7 +30051,7 @@ def run_ops(settings: Mapping[str, Any], *,
         overlapping fields (:func:`_ph_cross_field_ownership`).
         ``"report"``, last, writes the yield funnel and the counts against
         a published table to ``results/ops_report/`` (:func:`_ph_report`). With
-        ``ops_ph_secondary_registration`` set, each well's second phenotype
+        a ``'shift_*'`` rule in ``ops_ph_register_files``, each well's second phenotype
         acquisition is registered before its fields are read
         (:func:`_ph_secondary_shifts`). The alpha
         ``decode_qc`` phase (items 876 and 877) fits the false-call model
@@ -30166,8 +30151,8 @@ def run_ops(settings: Mapping[str, Any], *,
     if settings.get("ops_ph_acquisitions"):
         settings["ops_ph_acquisitions"] = _ph_acquisitions_setting(
             _ph_acquisitions(settings))
-    if "power_sim" in phases or (settings.get("ops_power_sim") and tuple(phases) == _PHASES):
-        if any(phase != "power_sim" for phase in phases) and tuple(phases) != _PHASES:
+    if "power_sim" in phases:
+        if any(phase != "power_sim" for phase in phases):
             raise ValueError("the power_sim phase runs on its own")
         from .power_ops import run_ops_power_sim
         from .ops_tvn import _blas_threads, _pinned_blas
@@ -30189,7 +30174,8 @@ def run_ops(settings: Mapping[str, Any], *,
         from .ops_tvn import _blas_threads, _pinned_blas, run_profile_phases
 
         profile = [phase for phase in phases
-                   if phase in ("profile", "evaluate", "cluster_sweep", "etest",
+                   if phase in ("profile", "evaluate", "cluster_sweep",
+                                "cluster_sweep_only", "cluster_search", "etest",
                                 "cluster_consensus", "cluster_bench_test", "cluster_maxproj",
                                 "voyager3")]
         result = run_profile_phases(settings, profile, report=_say) if profile else {}
@@ -30741,7 +30727,7 @@ def run_ops(settings: Mapping[str, Any], *,
         out["ph_crops"] = _ph_crops(db, plate, chosen, registered_index,
                                     settings, destination,
                                     tables=out.get("ph_tables"))
-    if (_ops_storage(settings) == "spacr_store" and not only_qc
+    if (not only_qc
             and "stopped_before" not in out
             and any(p in phases for p in ("decode", "ph_tables", "ph_crops"))):
         out["store"] = _ops_store_write(
@@ -30903,10 +30889,9 @@ def _run_phases(settings: Mapping[str, Any],
     """
     if phases is not None:
         return _expand_rebuild(tuple(phases))
-    value = settings.get("ops_phases")
-    if isinstance(value, str):
-        value = [part.strip() for part in value.replace(";", ",").split(",")]
-    names = tuple(str(part).strip() for part in (value or ()) if str(part).strip())
+    from .ops_settings import ops_phase_names
+
+    names = ops_phase_names(settings)
     if not names:
         return _PHASES
     unknown = [name for name in names
@@ -33962,8 +33947,10 @@ def _recover_rule(settings: Mapping[str, Any], columns: Sequence[str]) -> Dict[s
     """The run's mitotic rule as data: source, method, terms, thresholds, columns."""
     from .gene_measurement_compare import mitotic_term_columns
 
+    # The recorded settings carry no version: with a model set, a run from before
+    # item 1273 used the classifier although the source says 'rule'.
     source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
-    if source == "cell_cycle" or settings.get("ops_mitotic_model"):
+    if source != "rule" or settings.get("ops_mitotic_model"):
         raise MitoticRecoveryError(
             "the run calls mitotic from the cell-cycle table or a classifier; "
             "this recovery applies the DNA rule only")

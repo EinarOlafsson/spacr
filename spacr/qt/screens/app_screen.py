@@ -4226,7 +4226,7 @@ class AppScreen(QWidget):
         yield
         from .settings_model import has_section_explainer
 
-        if self.app_key == "ops" and any(key == "ops_voyager3_enabled" for key, _label, _widget in declared):
+        if self.app_key == "ops" and any(key == "ops_voyager3_clusters" for key, _label, _widget in declared):
             self._install_voyager3_controls(section)
         if depth == 0 and has_section_explainer(self.app_key, title):
             self._install_section_explainer(section, title)
@@ -6023,7 +6023,7 @@ class AppScreen(QWidget):
     def _install_voyager3_controls(self, section) -> None:
         """Add the Voyager3 button, bar and status line to OPS's section that holds its settings (item 973).
 
-        :param section: the section holding ``ops_voyager3_enabled``.
+        :param section: the section holding ``ops_voyager3_clusters``.
         """
         try:
             from ..voyager3_panel import install_voyager3_controls
@@ -14083,6 +14083,10 @@ class AppScreen(QWidget):
 
         if settings.get(SETTINGS_VERSION_KEY) is not None:
             settings = self._in_its_own_era(dict(settings), replay=True)
+        elif self.app_key == "ops":
+            from ...ops_settings import _fold_merged_ops_settings
+
+            settings = _fold_merged_ops_settings(dict(settings))
         carried = {key: settings[key] for key in (EXPLICIT_KEYS_KEY, *REPLAY_RECORD_KEYS)
                    if settings.get(key) is not None}
         if carried:
