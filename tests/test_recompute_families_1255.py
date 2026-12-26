@@ -81,7 +81,9 @@ def _same(before, after, changed=()):
                       and not old[column].isna().all())
             assert nulled or old[column].dtype == new[column].dtype, (name, column)
         for column in old.columns:
-            if not old[column].equals(new[column]):
+            if changed and column == "feature_definitions":
+                assert set(new[column]) == {2}, name
+            elif not old[column].equals(new[column]):
                 differ.add(column)
     assert all(any(c.endswith(e) for e in changed) for c in differ), sorted(differ)
     return differ

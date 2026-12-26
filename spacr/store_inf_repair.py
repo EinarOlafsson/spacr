@@ -3228,7 +3228,9 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
         nulled = {t: [c for names in held[t].values() for c in names
                       if _touched_since(c, lowest, "REMOVED")] for t in held}
         columns = {t: c + [n for n in nulled[t] if n not in c] for t, c in columns.items()}
-    columns = {t: c for t, c in columns.items() if c}
+    # A table without a changed column that names its definitions gets the new number too.
+    named = {p["table_name"] for p in parts.parts if step and _DEFINITIONS in p["schema"].names}
+    columns = {t: c for t, c in columns.items() if c or t in named}
     runs = _run_settings(project)
     well_run: Dict[str, str] = {}
     settings: Dict[str, Any] = {}
@@ -3880,7 +3882,9 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
         if twice:
             return [f"{plate}/{well}: {twice} row(s) of {table} share {' and '.join(keys)} with "
                     "another row"]
-        if job["kind"] == "ops":
+        if not columns:
+            runs = []
+        elif job["kind"] == "ops":
             runs = _site_runs(*_ops_cells(held), new)
         else:
             frame = new.table(table)

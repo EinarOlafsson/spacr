@@ -88,8 +88,9 @@ def test_a_run_with_a_rescued_cell_is_brought_to_the_current_definitions(tmp_pat
         assert len(got) == len(want) == len(before[name])
         for column in want.columns:
             if column.startswith(f"{name}_") and pd.api.types.is_numeric_dtype(want[column]):
+                # the store keeps some features in half precision
                 np.testing.assert_allclose(got[column].astype(float), want[column].astype(float),
-                                           rtol=1e-6, equal_nan=True, err_msg=column)
+                                           rtol=1e-3, equal_nan=True, err_msg=column)
         for column in set(got.columns) - set(want.columns):
             assert got[column].isna().all(), column
         differ |= {c for c in want.columns if c in before[name]
