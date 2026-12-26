@@ -23,7 +23,7 @@ minimum_cell_count,0
 remove_low_variance_features,True
 remove_highly_correlated_features,True
 prune_features,False
-cross_validation,False
+cross_validation_enabled,False
 verbose,True
 n_jobs,28
 annotation_column,

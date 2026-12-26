@@ -143,7 +143,7 @@ def main() -> int:
         "n_estimators": 500,
         "learning_rate": 0.01,
         "test_size": 0.2,
-        "cross_validation": True,
+        "cross_validation_enabled": True,
         "reg_alpha": 0.1,
         "reg_lambda": 1.0,
         "prune_features": True,

@@ -9527,7 +9527,7 @@ def generate_ml_scores(settings):
           ``n_estimators``, ``n_jobs``.
         - ``remove_low_variance_features``,
           ``remove_highly_correlated_features``, ``prune_features``,
-          ``cross_validation``, ``verbose``.
+          ``cross_validation_enabled``, ``verbose``.
 
     :returns: The two-element list ``[output, plate_heatmap]``, where
         ``output`` is the 10-element result list of :func:`ml_analysis`
@@ -9703,9 +9703,11 @@ def generate_ml_scores(settings):
             
         if (settings['positive_control_id'] is None and settings['negative_control_id'] is None
                 and _class_arms(settings.get('ml_classes')) is None):
-            settings['positive_control_id'] = str(unique_values[0])
-            settings['negative_control_id'] = str(unique_values[1])
-            print(f"Automatically set positive control to {settings['positive_control_id']} and negative control to {settings['negative_control_id']} based on unique values in annotation column.")
+            negative, positive = _default_control_classes(unique_values)
+            settings['positive_control_id'] = str(positive)
+            settings['negative_control_id'] = str(negative)
+            print(f"No control names given: the positive class is {positive!s} (the highest value in "
+                  f"{settings['annotation_column']!r}) and the negative class is {negative!s}.")
     
     _flowview_advance("dataset")
 
@@ -9748,7 +9750,7 @@ def generate_ml_scores(settings):
                                settings['remove_low_variance_features'],
                                settings['remove_highly_correlated_features'],
                                settings['prune_features'],
-                               settings['cross_validation'],
+                               settings['cross_validation_enabled'],
                                settings['verbose'],
                                split_by=settings.get('cv_group_by', 'well'),
                                holdout_plate=settings.get('holdout_plate'),
@@ -10332,6 +10334,21 @@ def _multiclass_frames(df, location_column, arms, matches, verbose=False):
             f"{location_column!r}, so they cannot be trained.\n"
             f"  {location_column!r} contains: {shown}")
     return frames
+
+
+def _default_control_classes(values):
+    """The negative and positive class of a label column without named controls.
+
+    Sorted, so the choice does not depend on the order of the rows.
+
+    :param values: the distinct labels, two or more, without missing values.
+    :returns: ``(lowest, highest)``; the highest value is the positive class.
+    """
+    try:
+        ordered = sorted(values)
+    except TypeError:
+        ordered = sorted(values, key=str)
+    return ordered[0], ordered[-1]
 
 
 def _single_holdout(cross_validation, held):

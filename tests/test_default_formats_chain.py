@@ -127,7 +127,7 @@ def test_ml_on_annotations_scores_every_crop(annotated):
               "positive_control_id": None, "negative_control_id": None,
               "model_type_ml": "logistic_regression", "n_repeats": 2,
               "heatmap_feature": "predictions", "n_jobs": 1,
-              "verbose": False, "cross_validation": False, "plot": False})
+              "verbose": False, "cross_validation_enabled": False, "plot": False})
     scores = _score_table(annotated["db"], "predictions")
     assert len(scores) == N_CELLS
     assert scores["predictions"].notna().all()
