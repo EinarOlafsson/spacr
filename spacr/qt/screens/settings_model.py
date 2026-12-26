@@ -1207,7 +1207,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Input Data", (
             "src", "tables", "crop_source", "filter_by", "row_limit",
             "exclude", "exclude_rows", "remove_highly_correlated",
-            "log_data", "resnet_features", "umap_source", "ops_umap_profiles",
+            "log_data", "umap_source", "ops_umap_profiles",
             "ops_umap_guide_profiles", "ops_umap_cell_embedding",
             "ops_umap_partition", "ops_umap_reference_dir",
         )),

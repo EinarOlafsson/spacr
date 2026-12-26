@@ -136,7 +136,7 @@ KEYS_BEFORE_REGROUP = frozenset({
     "remove_border_cells", "remove_border_nuclei", "remove_border_organelles",
     "remove_border_pathogens", "remove_cluster_noise", "remove_highly_correlated",
     "remove_highly_correlated_features", "remove_image_canvas", "remove_low_variance_features",
-    "resample", "rescale", "resize", "resnet_features", "reuse_existing_measurements",
+    "resample", "rescale", "resize", "reuse_existing_measurements",
     "row_csv", "row_limit", "sample", "save", "save_arrays", "save_figure", "save_h5",
     "save_measurements", "save_png", "save_to_db", "schedule", "score_data", "score_threshold",
     "seconds_per_frame", "seg_qc", "seg_qc_border_fraction", "seg_qc_count_ratio",

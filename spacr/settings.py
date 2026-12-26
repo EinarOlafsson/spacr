@@ -1973,7 +1973,6 @@ def set_default_umap_image_settings(settings=None):
     settings.setdefault('batch_min_samples', 3)
     settings.setdefault('batch_missing_control', 'error')
     settings.setdefault('analyze_clusters', False)
-    settings.setdefault('resnet_features', False)
     settings.setdefault('verbose',True)
     settings.setdefault('crop_source', 'ome-zarr')
     return settings
@@ -4698,6 +4697,8 @@ def _fold_replication_area(settings, quiet=False):
 #: (item 1273). Dropped with a log line; the run is what it was.
 DROPPED_SETTINGS = {
     'max_failure_rate': "no run was ever stopped by it",
+    'shap_approximate': "the SHAP explainer never took it",
+    'resnet_features': "the UMAP embeds the measured features",
 }
 
 
@@ -4705,6 +4706,12 @@ def _fold_dropped_settings(settings, quiet=False):
     """Drop the settings nothing read (:data:`DROPPED_SETTINGS`)."""
     for key, why in DROPPED_SETTINGS.items():
         if key in settings:
+            if (key == 'resnet_features' and _legacy_switch_is_on(settings[key])
+                    and not _legacy_switch_is_on(settings.get('embedding_by_controls', False))):
+                raise ValueError(
+                    "resnet_features=True asks for an embedding of the raw crops with "
+                    "ResNet features, which spaCR does not have. Remove resnet_features "
+                    "to embed the measured features.")
             given = settings.pop(key)
             if not quiet:
                 LOG.info("%s=%r is dropped: %s.", key, given, why)
@@ -4730,7 +4737,8 @@ def _fold_merged_settings(settings, quiet=False):
     :param settings: the settings mapping, edited in place.
     :param quiet: say nothing.
     :returns: the same mapping, for chaining.
-    :raises ValueError: for two old names that contradict each other.
+    :raises ValueError: for a setting that asked for something spaCR does not
+        do (``resnet_features``).
     """
     if not isinstance(settings, dict):
         return settings
@@ -6211,7 +6219,6 @@ expected_types = {
     "save_figure": bool,
     "color_by": (str, type(None)),
     "analyze_clusters": bool,
-    "resnet_features": bool,
     "test_nr": int,
     "radial_dist": bool,
     "bystander_measurements": bool,
@@ -7904,7 +7911,6 @@ tooltips = {
     "random_row_column_effects": "(bool) - Fit plate, row and column as random effects instead of fixed ones: True overrides regression_type to 'mixed' and fits a MixedLM grouped by plateID with rowID and columnID variance components, dropping them from the fixed-effect formula. Use it when edge or row artefacts differ between plates; it is slower and may fail to converge. Default False.",
     "resample": "(bool) - Passed to Cellpose model.eval: run the mask-tracking dynamics at full image resolution instead of on the downsampled network grid. Enabling it gives smoother, better-fitting object outlines at the cost of time and memory, and helps most when objects differ a lot from the model's training diameter. Default False; the object pipeline sets True for cell/nucleus and False for pathogen.",
     "rescale": "(bool) - Let Cellpose rescale each image by 30/diameter before segmenting, so objects arrive at the size the model expects. Turn off only when the diameter is already correct for the model. Default False.",
-    "resnet_features": "(bool) - Placeholder for embedding raw crops with ResNet features instead of the measured feature table. Not implemented: when it is True, generate_image_umap raises NotImplementedError before embedding. Leave it False. Default False.",
     "row_limit": "(int) - Randomly subsample the joined measurement table down to this many objects (fixed seed 42) before dimensionality reduction, keeping UMAP and clustering tractable. Raise it for a more faithful map at higher memory and runtime cost, or set to None to use every row. Must not exceed the available row count. Default 1000.",
     "save_arrays": "(bool) - Also save each object as a raw .npy array - all channels, cropped to its bounding box, unnormalised - under a region_array/ folder. Enable for full bit depth or channels beyond png_dims in custom analysis; it uses far more disk than PNGs. Requires save_png to be True as well. Default False.",
     "save_figure": "(bool) - Write the embedding, plus the cluster grid when plot_cluster_grids is on, as vector PDFs to <src>/results/<METHOD>_embedding.pdf and <METHOD>_grid.pdf. Enable it to keep the figure for a paper or a record of the run; the plots are displayed on screen either way. Default False.",
@@ -8601,7 +8607,7 @@ categories = {
 
     "Machine Learning Model and Features": ["model_type_ml", "n_estimators", "test_size", "reg_lambda", "reg_alpha", "prune_features", "top_features", "n_repeats", "ml_eval_report", "ml_eval_split", "ml_eval_controls", "ml_eval_shuffle_seed", "ml_eval_shuffle_repeats", "ml_model_type", "ml_label_column", "ml_eval_classes", "ml_eval_features", "ml_eval_features_table", "ml_eval_join_column", "ml_eval_random_folds", "annotate_sample_n", "annotate_sample_seed", "annotate_sample_strata"],
 
-    "Embedding & Clustering": ["reduction_method", "n_neighbors", "min_dist", "metric", "tsne_perplexity", "tsne_learning_rate", "tsne_early_exaggeration", "tsne_max_iter", "pca_whiten", "pca_svd_solver", "isomap_n_neighbors", "isomap_path_method", "spectral_affinity", "spectral_n_neighbors", "log_data", "embedding_by_controls", "col_to_compare", "resnet_features", "clustering", "eps", "min_samples", "remove_cluster_noise", "analyze_clusters", "umap_source", "ops_umap_profiles", "ops_umap_guide_profiles", "ops_umap_guides", "ops_umap_graph", "ops_umap_knn", "ops_umap_resolution", "ops_umap_leiden_seed", "ops_umap_partition", "ops_umap_hierarchy_method", "ops_umap_hierarchy_levels", "ops_umap_label_sources", "ops_umap_reference_dir", "ops_umap_enrichment_test", "ops_umap_label_q", "ops_umap_cell_embedding", "ops_umap_crop_level", "ops_umap_cells_per_cluster", "ops_umap_crop_px", "ops_umap_crop_channels", "ops_umap_display_percentiles", "ops_umap_display_range", "ops_umap_min_cell_px", "ops_umap_stability_seeds", "ops_umap_shuffle_seed", "ops_umap_dst"],
+    "Embedding & Clustering": ["reduction_method", "n_neighbors", "min_dist", "metric", "tsne_perplexity", "tsne_learning_rate", "tsne_early_exaggeration", "tsne_max_iter", "pca_whiten", "pca_svd_solver", "isomap_n_neighbors", "isomap_path_method", "spectral_affinity", "spectral_n_neighbors", "log_data", "embedding_by_controls", "col_to_compare", "clustering", "eps", "min_samples", "remove_cluster_noise", "analyze_clusters", "umap_source", "ops_umap_profiles", "ops_umap_guide_profiles", "ops_umap_guides", "ops_umap_graph", "ops_umap_knn", "ops_umap_resolution", "ops_umap_leiden_seed", "ops_umap_partition", "ops_umap_hierarchy_method", "ops_umap_hierarchy_levels", "ops_umap_label_sources", "ops_umap_reference_dir", "ops_umap_enrichment_test", "ops_umap_label_q", "ops_umap_cell_embedding", "ops_umap_crop_level", "ops_umap_cells_per_cluster", "ops_umap_crop_px", "ops_umap_crop_channels", "ops_umap_display_percentiles", "ops_umap_display_range", "ops_umap_min_cell_px", "ops_umap_stability_seeds", "ops_umap_shuffle_seed", "ops_umap_dst"],
 
     "Regression: Response": [
         "screen_type", "drug_data", "drug_table", "treatment_map",
@@ -9973,7 +9979,6 @@ def set_interpret_vision_model_defaults(settings):
     settings.setdefault('shap_sample',True)
     settings.setdefault('n_jobs',-1)
     settings.setdefault('ram_guard', True)
-    settings.setdefault('shap_approximate',True)
     settings.setdefault('score_column','cv_predictions')
     return settings
 

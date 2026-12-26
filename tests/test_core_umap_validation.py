@@ -292,7 +292,7 @@ def test_resnet_features_reports_that_it_is_unimplemented(umap_src):
     """BUG (fixed): the resnet_features branch was an empty `pass`, so the
     run continued and died on an unbound 'embedding' inside plot_embedding."""
     from spacr.core import generate_image_umap
-    with pytest.raises(NotImplementedError) as ei:
+    with pytest.raises(ValueError) as ei:
         generate_image_umap(_umap_settings(umap_src, resnet_features=True))
     assert "resnet_features" in str(ei.value)
 

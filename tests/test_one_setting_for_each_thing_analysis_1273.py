@@ -295,7 +295,8 @@ def test_replication_has_one_largest_area(tmp_path, caplog, monkeypatch):
         assert ran[-1][old] == limit
 
 
-DROPPED = {"max_failure_rate": ("mask", "measure", "classify", "regression")}
+DROPPED = {"max_failure_rate": ("mask", "measure", "classify", "regression"),
+           "shap_approximate": ("explain_cv",)}
 
 
 @pytest.mark.parametrize("name", sorted(DROPPED))
@@ -309,3 +310,14 @@ def test_a_setting_nothing_read_is_dropped_and_named(name, tmp_path, caplog):
         assert run == _resolve(tmp_path, module, {})
         caplog.clear()
     assert _form({name: True}) == {}
+
+
+def test_resnet_features_is_dropped_when_off_and_refused_when_on(tmp_path):
+    _gone("resnet_features")
+    plain = _resolve(tmp_path, "umap", {})
+    assert _resolve(tmp_path, "umap", {"resnet_features": False}) == plain
+    with pytest.raises(cli.SettingsError, match="does not have"):
+        _resolve(tmp_path, "umap", {"resnet_features": True})
+    controls = {"embedding_by_controls": True}
+    assert (_resolve(tmp_path, "umap", {"resnet_features": True, **controls})
+            == _resolve(tmp_path, "umap", controls)), "it was not read on that path"
