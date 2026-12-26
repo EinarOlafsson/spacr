@@ -3490,15 +3490,16 @@ def _watch_merge_store(field_project, combined, key):
         names = [t for t in tables(os.path.join(field_project, 'measurements.db'))
                  if t != 'spacr_watch_fields']
         frames = {name: opened.query(table=name) for name in names}
-    for name, frame in frames.items():
-        frame = frame.drop(columns=[c for c in ('crop_store', 'crop_index')
-                                    if c in frame.columns
-                                    and frame[c].isna().all()])
-        if len(frame):
-            write_rows(combined, name, frame, register=False)
-    write_rows(combined, 'spacr_watch_fields', pd.DataFrame(
-        [{'field': str(key), 'merged_at': time.time()}]), register=False)
-    store.register(combined)
+    with store._collecting() as parts:
+        for name, frame in frames.items():
+            frame = frame.drop(columns=[c for c in ('crop_store', 'crop_index')
+                                        if c in frame.columns
+                                        and frame[c].isna().all()])
+            if len(frame):
+                write_rows(combined, name, frame, register=False)
+        write_rows(combined, 'spacr_watch_fields', pd.DataFrame(
+            [{'field': str(key), 'merged_at': time.time()}]), register=False)
+    store._register_parts(combined, parts)
     return True
 
 

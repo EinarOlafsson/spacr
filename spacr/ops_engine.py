@@ -484,20 +484,20 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     kept; a field refill reads the latest that ran its phases.
     """
     path = _run_file(destination, RUN_RECORD)
-    record = read_run_record(destination) or {}
-    runs = list(record.get("runs") or [])
     plain = json.loads(json.dumps(dict(settings), default=str))
     if library is not None and not isinstance(library, (str, os.PathLike)):
         library = [str(code) for code in library]
-    runs.append({"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "phases": list(phases),
-                 "wells": None if wells is None else [str(w) for w in wells],
-                 "settings": plain,
-                 "library": None if library is None else (
-                     str(library) if isinstance(library, (str, os.PathLike)) else library),
-                 "code_stamp": code_stamp()})
-    record["runs"] = runs[-50:]
-    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
-                 normalize=False, ensure_ascii=True, newline=False)
+    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "phases": list(phases),
+             "wells": None if wells is None else [str(w) for w in wells],
+             "settings": plain,
+             "library": None if library is None else (
+                 str(library) if isinstance(library, (str, os.PathLike)) else library),
+             "code_stamp": code_stamp()}
+    with _file_lock(path):
+        record = read_run_record(destination) or {}
+        record["runs"] = [*(record.get("runs") or []), entry][-50:]
+        _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                     normalize=False, ensure_ascii=True, newline=False)
 
 
 def read_run_record(destination: str) -> Optional[Dict[str, Any]]:
@@ -11377,6 +11377,15 @@ def _report_lock(path: str, waiting: Optional[str] = None):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def _file_lock(path: str):
+    """:func:`_report_lock` of one result file, for its read, change and write (item 1258).
+
+    :param path: the file; the lock is ``.<name>.lock`` beside it.
+    """
+    return _report_lock(os.path.join(os.path.dirname(os.path.abspath(path)),
+                                     f".{os.path.basename(path)}.lock"))
+
+
 #: The append-only provenance record beside each well's ``ops_report.json``
 #: (item 1228): one JSON line per change of a segmentation role's weights
 #: record (``cellpose_models``, with md5 and settings digest) or of
@@ -14558,14 +14567,15 @@ def _write_merge_report(destination: str, row: Mapping[str, Any]) -> str:
 
     path = _merge_report_path(destination)
     frame = pd.DataFrame([dict(row)])
-    if os.path.isfile(path):
-        old = read_table(path, canonicalise=False)
-        keep = ~((old["plate"].astype(str) == str(row["plate"]))
-                 & (old["well"].astype(str) == str(row["well"])))
-        frame = pd.concat([old[keep], frame], ignore_index=True)
-    frame = frame.sort_values(["plate", "well"], kind="stable")
     os.makedirs(destination, exist_ok=True)
-    write_table(frame, path, canonicalise=False)
+    with _file_lock(path):
+        if os.path.isfile(path):
+            old = read_table(path, canonicalise=False)
+            keep = ~((old["plate"].astype(str) == str(row["plate"]))
+                     & (old["well"].astype(str) == str(row["well"])))
+            frame = pd.concat([old[keep], frame], ignore_index=True)
+        frame = frame.sort_values(["plate", "well"], kind="stable")
+        write_table(frame, path, canonicalise=False)
     return path
 
 
@@ -15069,6 +15079,10 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
     return report
 
 
+class _NoGuideCalls(ValueError):
+    """The run has no ``ops_barcodes`` table yet; any other error of :func:`_ph_called_guides` is one."""
+
+
 def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
                       settings: Mapping[str, Any]):
     """The guide called for each sequencing nucleus, and the design it maps to.
@@ -15095,7 +15109,7 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
     else:
         barcodes = _rows_for_wells(db, "ops_barcodes", plate, wells)
         if barcodes is None:
-            raise ValueError(tr(
+            raise _NoGuideCalls(tr(
                 "aggregate needs ops_merge and ops_barcodes; run the merge "
                 "and decode phases first"))
         if "call_source" not in barcodes.columns:
@@ -15138,7 +15152,7 @@ def _ph_link_genotypes(db: str, plate: str, wells: Sequence[str], links,
     try:
         called, design, _ambiguous = _ph_called_guides(db, plate, wells,
                                                        settings)
-    except ValueError:
+    except _NoGuideCalls:
         return None
     joined = links[["well", "site", "label", "object_id"]].merge(
         called, on=["well", "object_id"], how="inner",
@@ -21005,7 +21019,7 @@ def _ph_prior_values(project: str, plate: str, well: str
                 "SELECT table_name, path FROM spacr_files WHERE plate = ? AND "
                 "well = ? AND kind = 'parquet'", [str(plate), str(well)]
             ).fetchall()
-        except Exception:
+        except store._require("duckdb").CatalogException:
             return {}
     finally:
         conn.close()
@@ -21277,7 +21291,8 @@ def _ph_stream_well(plate: str, well: str, destination: str,
     return {"rows": rows, "owned": int(owned.sum()), **left_out,
             "source": source, "dtypes": dict(sorted(counts.items())),
             "promoted": promoted, "mitotic": mitotic_note,
-            "all_null_keys": {t: c for t, c in all_null.items() if c}}
+            "all_null_keys": {t: c for t, c in all_null.items() if c},
+            "manifests": [part.manifest for part in opened.values()]}
 
 
 def _ph_tables(db: str, plate: str, wells: Sequence[str],
@@ -21383,6 +21398,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
     counts: Dict[str, int] = {}
     wells_report: Dict[str, Any] = {}
     null_keys: Dict[str, Dict[str, List[str]]] = {}
+    written: List[Mapping[str, Any]] = []
     total = copies = 0
     from .measure import _IMAGE_KEY_COLUMNS, _image_sql_value, _image_table_keys
 
@@ -21394,6 +21410,7 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                                    prior=prior.get(well),
                                    plan=plans.get(well))
         _record_refill_mitotic(destination, well, streamed["mitotic"])
+        written += streamed["manifests"]
         for table in layouts:
             counts[table] = counts.get(table, 0) + streamed["rows"]
         total += streamed["owned"]
@@ -21430,12 +21447,12 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                 **{str(k): _image_sql_value(v) for k, v in record.items()
                    if k not in _IMAGE_KEY_COLUMNS}})
         if image_rows:
-            store.write_table(folder, "image", pd.DataFrame(image_rows),
-                              plate=plate, well=well, run_id=run_id,
-                              sort_by=(),
-                              key_columns=("file_name", "prcf"))
+            written.append(store.write_table(
+                folder, "image", pd.DataFrame(image_rows), plate=plate,
+                well=well, run_id=run_id, sort_by=(),
+                key_columns=("file_name", "prcf")))
             counts["image"] = counts.get("image", 0) + len(image_rows)
-    registered = store.register(folder, run={
+    registered = store._register_parts(folder, written, run={
         "run_id": run_id, "settings": _ph_mitotic_stamp(
             settings, {w: r["mitotic"] for w, r in wells_report.items()},
             run_id)})
@@ -22746,7 +22763,7 @@ def _ph_store_owned_cells(tables: Optional[Mapping[str, Any]], plate: str,
 
     try:
         opened = store.open(tables["store"], verify="none")
-    except store.StoreError:
+    except store._StoreAbsent:
         return None
     try:
         if "cell" not in opened.tables():
@@ -26361,7 +26378,7 @@ def _ph_reown_store(db: str, plate: str, well: str, destination: str,
         plan=_ph_mitotic_writeback_plan(destination, plate, well, folder))
     _record_refill_mitotic(destination, well, streamed["mitotic"])
     _reown_phase("store_register")
-    registered = store.register(folder, run={
+    registered = store._register_parts(folder, streamed["manifests"], run={
         "run_id": run_id, "settings": _ph_mitotic_stamp(
             chosen, {well: streamed["mitotic"]}, run_id)})
     return {"store": folder, "tables": sorted(layouts),

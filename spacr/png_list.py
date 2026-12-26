@@ -103,7 +103,7 @@ def _attach_object_crop_paths(db_path, frame, object_type):
     opened = store.shared(Path(db_path).resolve())
     try:
         columns = {name for name, _ in store._relation_columns(opened, 'png_list')}
-    except store.StoreError:
+    except store._StoreAbsent:
         return frame
     required = identity + [id_column, 'png_path']
     if not set(required).issubset(columns):

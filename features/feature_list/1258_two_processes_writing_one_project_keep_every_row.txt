@@ -1,0 +1,34 @@
+1258 — TWO PROCESSES WRITING ONE PROJECT KEEP EVERY ROW
+=======================================================
+Lifecycle: new
+Status: in progress
+Owner: WS train 1658 (for 1.6.0.3)
+Related: 1072 (register lock), 1133 and 1163 (roll-back of waiting parts), 1170 (widening), 1261 (found by the row check).
+
+Request (maintainer via master, 2026-12-25): the measurement store loses data, or gives up, when two
+processes write one project. Confirm each finding, fix it for 1.6.0.3, and check whether PERISCOPE is hit.
+
+PERISCOPE: not hit. No two commands ran at once on one project, one ops command registers from its main
+process only, and the rows of 104 wells equal what their phases reported (6 wells of CP186B to follow).
+
+What changed.
+- C1 lock. A waiter waits as long as the holder lives, with a log line every 120 s; it gave up after 120 s.
+  The lock file names process id, start time and computer. A dead holder's lock is taken over at once; it
+  took 600 s. A holder on another computer touches its file every 30 s and counts as gone after 600 s without
+  a touch. An open of the catalog also waits while another process registers. More than 64 MB of registered
+  parts to widen are widened beside the old ones with the lock released, and renamed into place under it.
+- C2 lost wells. A register took in every waiting part of every process, and a failed commit deleted them all;
+  their owner then registered nothing and returned normally. A part now names its writer. A process registers
+  and rolls back its own parts and those of its pool workers. The parts of a running other process are left
+  alone. Those of a process that is gone are registered in a transaction of their own, unless their well was
+  registered again since; what cannot be registered keeps its files, and its manifest moves to _pending/aborted/.
+  OPS tables, ph_tables, Measure's compaction, the crop index and sets, plate merges and the watch store check
+  that the catalog holds the rows they wrote, and raise otherwise. Two writers of one well never get one part name.
+- A register killed while it brought its new part to the table's schema left a part refused as changed; the
+  next register now takes it. A first register that failed left its parts waiting; they are removed.
+- C3 errors read as empty data. "Nothing there" is now its own error; a locked or damaged store is raised.
+  ph_tables wrote wells without guides on a lock timeout.
+- C4 the plate decode summary leaves out a field_stats file removed meanwhile and lists it in field_stats_gone.
+- C5 ops_run_record.json and merge_strategy_report.csv are changed under a file lock.
+
+Single writer: the same parts, byte for byte, and the same time (48 wells, 11.8 s before and after).

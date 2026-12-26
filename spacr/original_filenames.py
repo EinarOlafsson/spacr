@@ -54,7 +54,7 @@ def discover_maps(db_path) -> list[Path]:
                 exists = "conversion_map" in opened.tables()
             if exists:
                 found.append(path)
-        except (sqlite3.Error, store.StoreError):
+        except (sqlite3.Error, store._StoreAbsent):
             pass
     return found
 

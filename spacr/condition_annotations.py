@@ -975,6 +975,8 @@ def _has_png_list(path):
     except ValueError:
         try:
             return "png_list" in store.shared(path).tables()
+        except store._StoreBusy:
+            return True
         except (store.StoreError, FileNotFoundError, OSError):
             return False
 
@@ -1349,7 +1351,7 @@ def saved_png_list_annotation(path, name=None, merge_definition=None, frame=None
                         continue
                     rows = store._select_rows(opened, PROVENANCE_TABLE, ["payload_json"],
                                               where={"table_name": _receipt_key(source)}, limit=1)
-            except (store.StoreError, FileNotFoundError, OSError):
+            except (store._StoreAbsent, FileNotFoundError):
                 continue
             row = rows[0] if rows else None
         if row:

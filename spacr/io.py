@@ -5984,7 +5984,7 @@ def _read_and_join_tables(db_path, table_names=None,
         for table_name in table_names:
             try:
                 dataframes[table_name] = _store._table_frame(opened, table_name)
-            except _store.StoreError as e:
+            except _store._StoreAbsent as e:
                 print(f"Table {table_name} not found in the database.")
                 print(e)
     if 'png_list' in dataframes:
@@ -6193,7 +6193,7 @@ def read_settings_history(db_path):
             else:
                 rows = _store._select_rows(
                     opened, SETTINGS_HISTORY_TABLE, SETTINGS_HISTORY_COLUMNS)
-    except (sqlite3.Error, _store.StoreError):
+    except (sqlite3.Error, _store._StoreAbsent):
         rows = []
     runs = []
     index = {}
@@ -8662,7 +8662,7 @@ def crop_rows_from_object_table(db_path, object_type='cell', verbose=True):
 
     try:
         opened = _store.open(_store.locate(db_path), verify="none")
-    except (_store.StoreError, FileNotFoundError, sqlite3.Error):
+    except (_store._StoreAbsent, FileNotFoundError, sqlite3.Error):
         return pd.DataFrame()
     with opened:
         columns = [c.strip() for c in select.split(',')]
@@ -9097,6 +9097,8 @@ def _dataset_crop_refs(db_path, source, settings, object_type, verbose=True):
         try:
             with _store.open(_store.locate(db_path), verify="none") as opened:
                 png_df = _store._table_frame(opened, 'png_list')
+        except _store._StoreBusy:
+            raise
         except Exception:
             png_df = None
 
@@ -10503,7 +10505,7 @@ def _no_training_crops_error(src, db_path, object_type, png_type):
             for name in ('png_list', object_type):
                 if name in names:
                     counts[name] = _store._count_rows(opened, name)
-    except (sqlite3.Error, _store.StoreError, OSError):
+    except (sqlite3.Error, _store._StoreAbsent, OSError):
         names = []
 
     said = [f"'{name}' has {counts[name]} row(s)" if name in counts

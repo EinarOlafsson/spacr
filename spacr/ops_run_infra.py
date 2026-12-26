@@ -816,7 +816,7 @@ def stress_rows(destination: str, plate: str, wells: Sequence[str],
 
         try:
             opened = store.open(project, verify="none")
-        except store.StoreError:
+        except store._StoreAbsent:
             opened = None
     rows: List[Dict[str, Any]] = []
     index = crop_index(crop_root, plate)
@@ -1569,11 +1569,12 @@ def record_refill_mitotic(destination: str, well: str,
         return False
 
     path = _run_file(destination, engine.RUN_RECORD)
-    record = engine.read_run_record(destination) or {}
-    if not stamp(record.get("refills")):
-        return
-    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
-                 normalize=False, ensure_ascii=True, newline=False)
+    with engine._file_lock(path):
+        record = engine.read_run_record(destination) or {}
+        if not stamp(record.get("refills")):
+            return
+        _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                     normalize=False, ensure_ascii=True, newline=False)
     report_path = _paths(destination, well)["report"]
     if os.path.isfile(report_path):
         with open(report_path, encoding="utf-8") as handle:
@@ -1632,10 +1633,11 @@ def _record_refill(destination: str, result: Mapping[str, Any]) -> None:
     entry["mitotic_scale"] = result.get("mitotic_scale", "none")
     entry["allow_code_mismatch_used"] = bool(result["code_mismatch"])
     path = _run_file(destination, engine.RUN_RECORD)
-    record = engine.read_run_record(destination) or {}
-    record.setdefault("refills", []).append(entry)
-    _atomic_json(path, record, indent=1, sort_keys=False, default=str,
-                 normalize=False, ensure_ascii=True, newline=False)
+    with engine._file_lock(path):
+        record = engine.read_run_record(destination) or {}
+        record.setdefault("refills", []).append(entry)
+        _atomic_json(path, record, indent=1, sort_keys=False, default=str,
+                     normalize=False, ensure_ascii=True, newline=False)
     report_path = _paths(destination, result["well"])["report"]
     if os.path.isfile(report_path):
         with open(report_path, encoding="utf-8") as handle:

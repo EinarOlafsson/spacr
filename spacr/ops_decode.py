@@ -4481,18 +4481,30 @@ def plate_fdr_summary(folder: str, *, plate: str, k: int, scale: float,
 
     names = sorted(name for name in os.listdir(folder)
                    if name.startswith("field_stats_") and name.endswith(".csv"))
-    if not names:
-        return {"plate": plate, "wells": {}}
-    stats = pd.concat([read_table(os.path.join(folder, name), canonicalise=False,
-                                  report=None) for name in names], ignore_index=True)
+    held, gone = [], []
+    for name in names:
+        try:
+            held.append(read_table(os.path.join(folder, name), canonicalise=False,
+                                   report=None))
+        except FileNotFoundError:
+            gone.append(name)
+    if gone:
+        _LOG.warning("plate %s: %s went away while the plate summary was made; "
+                     "the summary leaves them out", plate, ", ".join(gone))
+    left_out = {"field_stats_gone": gone} if gone else {}
+    if not held:
+        return {"plate": plate, "wells": {}, **left_out}
+    stats = pd.concat(held, ignore_index=True)
     real = stats["assigned_real"].to_numpy()
     decoy = stats["assigned_decoy"].to_numpy()
     records = {}
     for well in stats['well'].astype(str).unique():
         report_path = os.path.join(folder, f'decode_fdr_{well}.json')
-        if os.path.isfile(report_path):
+        try:
             with open(report_path, encoding='utf-8') as handle:
                 records[well] = json.load(handle)
+        except FileNotFoundError:
+            continue
     calibrated = any(record.get('calibration') for record in records.values())
     scales = np.array([max(float(records.get(str(well), {}).get('fdr_scale', scale)), 1.0)
                        for well in stats['well']]) if calibrated else None
@@ -4510,6 +4522,7 @@ def plate_fdr_summary(folder: str, *, plate: str, k: int, scale: float,
         "fdr_ci95": ([round(float(np.percentile(boot, 2.5)), 3),
                       round(float(np.percentile(boot, 97.5)), 3)] if boot else None),
         "per_well": {},
+        **left_out,
     }
     for well, group in stats.groupby("well"):
         record = records.get(str(well), {})

@@ -1552,7 +1552,7 @@ def _crop_index_of(folder: Any, plate: Optional[str], well: str) -> Optional[pd.
     where = {"well": str(well)} if plate is None else {"plate": str(plate), "well": str(well)}
     try:
         frame = spacr_store.read_frame(os.fspath(folder), table="crop_index", where=where)
-    except (spacr_store.StoreError, OSError, ValueError):
+    except (spacr_store._StoreAbsent, FileNotFoundError):
         return None
     return frame if len(frame) else None
 
