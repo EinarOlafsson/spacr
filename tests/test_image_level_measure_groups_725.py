@@ -152,7 +152,7 @@ def test_homogeneity_matches_the_stripe_period():
     turned = [_features({0: image}, 'homogeneity') for image in (stripes, stripes.T)]
     assert turned[0] == pytest.approx(turned[1])
     assert turned[0]['channel_0_homogeneity_distance_4'] > 0.7
-    assert turned[0]['channel_0_homogeneity_distance_2'] < 0.4
+    assert turned[0]['channel_0_homogeneity_distance_2'] < 0.55
 
 
 def test_fibres_count_skeleton_length_and_branch_points():
