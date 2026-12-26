@@ -188,6 +188,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where one unreadable series or empty field stopped the fields after it.
 - Fixed a problem where an organelle mask was read as the pathogen mask. In Motility, when there is no nucleus mask.
 - Fixed a problem where a repaired or added frame replaced the frames of the series that were already stored.
+- Fixed a problem where btrack without an internet connection was reported as not installed. btrack downloads its cell motion model on first use. The download now starts only when there is something to track, and the error names a failed download.
 
 #### Classify
 

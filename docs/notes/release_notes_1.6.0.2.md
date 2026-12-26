@@ -123,6 +123,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where Motility reused stored measurements after the images or channels had changed.
 - Fixed a problem where objects under 50 pixels were removed from the first frame.
 - Fixed a problem where objects that Trackastra linked to nothing were erased.
+- Fixed a problem where btrack without an internet connection was reported as not installed.
 - Fixed a problem where frames named t9, t10 were left out or put in the wrong order.
 - Fixed a problem where one calcium threshold was used for movies of different length.
 - Fixed a problem where calcium summaries mixed wells of different plates.
