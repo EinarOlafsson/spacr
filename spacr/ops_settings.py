@@ -4081,8 +4081,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the number from the cores and the BLAS threads, at most 4, as "
         "before; the scores are the same for any number. Default 0. Alpha.",
     "ops_decode_read_threads":
-        "(int) - Threads that read the tile planes of one field while it is "
-        "decoded. More keep the decode fed from slow storage; the calls are "
+        "(int) - Threads that read sequencing files: by the check before the "
+        "run, and the tiles of one field while it is decoded. More keep the decode fed from slow storage; the calls are "
         "the same for any number. Default 4.",
     "ops_etest_holdout":
         "(int) - Further non-targeting pseudo-genes scored against the null: "
@@ -5585,9 +5585,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "the local space used is at most this many field projections. "
         "Default 48. Alpha.",
     "ops_ph_stage_threads":
-        "(int) - How many phenotype fields are read into ops_ph_stage_dir "
-        "at once. More threads keep the measurement fed from slow storage "
-        "but load the disk and network harder. Default 4. Alpha.",
+        "(int) - How many phenotype files or fields are read at once: by the "
+        "check before the run, ahead of ph_segment, and into "
+        "ops_ph_stage_dir. More threads keep the run fed from slow storage "
+        "but load the disk and network harder and hold more fields in "
+        "memory. Default 4. Alpha.",
     "ops_ph_segment_overlap":
         "(bool) - On the GPU, keep the card busy during ph_segment: the next "
         "field is read ahead on a helper thread, the mask tracing of each "
