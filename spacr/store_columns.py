@@ -188,6 +188,13 @@ ROOT_COLUMNS: Dict[str, Dict[str, str]] = {
         "sbs_nuclei_under_field": "int64", "chance_rate": "double",
         "refined": "int64", "refined_inliers": "int64",
         "link_over_chance": "double", "dropped": "bool", "reason": "string"},
+    "ops_field_rates": {
+        "plate": "string", "well": "string", "site": "int64", "cells": "int64",
+        "linked": "int64", "link_rate": "double", "chance_rate": "double",
+        "genotyped": "int64", "genotype_rate": "double",
+        "distance_median_px": "double", "distance_q95_px": "double",
+        "refined": "int64", "alignment_failed": "bool", "interior": "bool",
+        "link_rate_outlier": "bool", "genotype_rate_outlier": "bool"},
     "ops_owner_link_conflicts": {
         "plate": "string", "well": "string", "site": "int64", "label": "int64",
         "object_id": "int64", "distance": "double", "refined": "int64",
@@ -256,6 +263,8 @@ ROOT_WRITERS: Dict[str, Tuple[str, ...]] = {
     "spacr.ops_engine:_ph_fields": ("ops_phenotype_cells",),
     "spacr.ops_engine:_ph_merge": ("ops_fieldcheck", "ops_owner_link_conflicts",
                                    "ops_ownership"),
+    "spacr.ops_engine:_ph_failed_sites": ("ops_fieldcheck",),
+    "spacr.ops_engine:_ph_write_field_rates": ("ops_field_rates",),
     "spacr.ops_engine:_ph_aggregate": ("ops_guides_tvn", "ops_genes_tvn"),
     "spacr.ops_engine:_ph_drop_embedded_rescues": ("ops_phenotype_cells",),
     "spacr.ops_engine:_ph_append_rescued_maskpass": ("ops_maskpass",),

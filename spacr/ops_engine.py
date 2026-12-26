@@ -6943,6 +6943,11 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
          f"({fdr['pct']} % of {fdr['nuclei']} nuclei), FDR "
          f"{fdr['fdr_per_100']} per 100, {len(decoded)} fields, "
          f"{report['total_seconds']} s")
+    if report["containment_below_gate"]:
+        _say(tr("{well} decode: WARNING {share} % of the spots are assigned to "
+                "an object, below the {gate} % gate", well=well,
+                share=f"{100 * containment:.1f}",
+                gate=f"{100 * _MIN_CONTAINMENT:.0f}"))
     split = fdr["split_read_concordance"]["min_reads_1"]
     if split["pct"] is not None:
         _say(tr("{well} decode: split-read concordance {pct} % of {nuclei} nuclei "
@@ -10134,6 +10139,14 @@ _PH_FIELDCHECK_COLUMNS = (
     "plate", "well", "site", "cells", "matched", "link_rate",
     "sbs_nuclei_under_field", "chance_rate", "refined", "refined_inliers",
     "link_over_chance", "dropped", "reason")
+
+#: The columns of ``ops_field_rates_<well>.parquet``
+#: (:func:`_ph_write_field_rates`).
+_PH_FIELD_RATE_COLUMNS = (
+    "plate", "well", "site", "cells", "linked", "link_rate", "chance_rate",
+    "genotyped", "genotype_rate", "distance_median_px", "distance_q95_px",
+    "refined", "alignment_failed", "interior", "link_rate_outlier",
+    "genotype_rate_outlier")
 
 #: The columns of ``ops_owner_link_conflicts_<well>.parquet``: the merge's
 #: link rows of the conflicting cells with their ``component`` and
@@ -14046,7 +14059,8 @@ def _ph_field_check(plate: str, well: str, cells, candidates, refined_rows,
 
     refined = {int(r["site"]): r for r in refined_rows}
     cell_counts = cells.groupby("site").size()
-    link_counts = candidates.groupby("site").size()
+    link_counts = candidates.groupby(
+        candidates["site"].astype(np.int64)).size()
     rows = []
     for site in sorted(refined):
         record = by_site[site]
@@ -14658,6 +14672,407 @@ def _ph_merge_nulled(placed, written, owned) -> List[str]:
                   and placed[c].notna().any() and not written[c].notna().any())
 
 
+#: The values of ``ops_failed_field_links``, the first being the default.
+_PH_FAILED_FIELD_LINKS = ("keep", "drop")
+
+
+def _ph_failed_field_links(settings: Mapping[str, Any]) -> str:
+    """The checked ``ops_failed_field_links`` (item 1254).
+
+    :returns: ``'keep'`` (a field whose alignment failed keeps its links and
+        its cells, as before the setting) or ``'drop'``.
+    :raises ValueError: for any other value.
+    """
+    from .qt.i18n import tr
+
+    value = str(settings.get("ops_failed_field_links")
+                or _PH_FAILED_FIELD_LINKS[0]).strip().lower()
+    if value not in _PH_FAILED_FIELD_LINKS:
+        raise ValueError(tr(
+            "ops_failed_field_links must be one of {choices}; got {value}",
+            choices=list(_PH_FAILED_FIELD_LINKS), value=value))
+    return value
+
+
+def _ph_failed_alignment_report(well: str, gone) -> Dict[str, Any]:
+    """The report block of the fields left without links, and its line (item 1254).
+
+    :param well: the well name.
+    :param gone: the dropped rows of :func:`_ph_field_check`.
+    :returns: ``cells``, ``links_removed`` (candidate links, before an overlap
+        keeps one copy) and ``fields``, one record per field with ``site``,
+        ``cells``, ``links_removed``, ``link_rate``, ``chance_rate`` and
+        ``reason``.
+    """
+    from .qt.i18n import tr
+
+    records = [{"site": int(r.site), "cells": int(r.cells),
+                "links_removed": int(r.matched),
+                "link_rate": round(float(r.link_rate), 4),
+                "chance_rate": round(float(r.chance_rate), 4),
+                "reason": str(r.reason)} for r in gone.itertuples()]
+    cells = sum(r["cells"] for r in records)
+    links = sum(r["links_removed"] for r in records)
+    if records:
+        _say(tr("well {well}: the alignment of fields {fields} failed; their "
+                "{cells} cells get no link ({links} links removed) and own no "
+                "cell", well=well, fields=[r["site"] for r in records][:10],
+                cells=cells, links=links))
+    return {"cells": cells, "links_removed": links, "fields": records}
+
+
+def _ph_failed_sites(db: str, plate: str, well: str,
+                     settings: Mapping[str, Any], destination: str,
+                     placed, *, gpu: bool = False, stage_files=None,
+                     stored: bool = False) -> Tuple[int, ...]:
+    """The fields that own no cell because their alignment failed (item 1254).
+
+    The ownership phase runs before the merge, so it aligns the fields the
+    way the merge will (:func:`_ph_align_fields`) and applies the merge
+    test (:func:`_ph_field_check`).
+
+    :param db: the measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: read for ``ops_failed_field_links`` and as
+        :func:`_ph_merge` reads them.
+    :param destination: the run folder.
+    :param placed: the well's ``ops_phenotype`` rows.
+    :param gpu: let the nearest-neighbour search use the card.
+    :param stage_files: as :func:`_ph_merge` takes it.
+    :param stored: use ``ops_fieldcheck_<well>.parquet`` when an earlier
+        phase wrote it, in place of aligning again.
+    :returns: the sorted failed fields; empty with ``'keep'`` and for a
+        cropped-site layout, whose cells are their own sequencing objects.
+    :raises ValueError: when the well has no sequencing nuclei.
+    """
+    import pandas as pd
+
+    from .qt.i18n import tr
+
+    if _ph_failed_field_links(settings) != "drop":
+        return ()
+    if "transform_source" in placed and placed["transform_source"].astype(
+            str).str.startswith("cpg_cropped").all():
+        return ()
+    path = _ph_fieldcheck_path(destination, well)
+    if stored and os.path.isfile(path):
+        check = pd.read_parquet(path, columns=["site", "dropped"])
+    else:
+        objects = _well_rows(db, "ops_objects", plate, well)
+        if objects is None or objects.empty:
+            raise ValueError(tr(
+                "well {well} has no ops_objects rows; run the objects phase "
+                "first", well=well))
+        cells = _ph_read_cell_parts([_ph_cells_path(destination, well)], [
+            "site", "label", "centroid_row", "centroid_col"])
+        records = _ph_transforms(db, plate, well, destination)
+        aligned = _ph_align_fields(
+            db, plate, well, settings, cells, records,
+            objects[["centroid_y", "centroid_x"]].to_numpy(float),
+            objects["object_id"].to_numpy(np.int64), gpu,
+            stage_files=stage_files)
+        check = _ph_field_check(
+            plate, well, cells, aligned["frame"], aligned["refined_rows"],
+            records, aligned["target"], aligned["by_site"],
+            aligned["threshold"])
+        _ph_write_root("ops_fieldcheck", check, path, _PH_FIELDCHECK_COLUMNS)
+    return tuple(sorted(int(s) for s in check.loc[
+        check["dropped"].astype(bool), "site"]))
+
+
+#: The fewest cells a field needs to be compared in the field rates.
+_PH_FIELD_RATE_MIN_CELLS = 20
+
+
+def _ph_write_field_rates(db: str, plate: str, well: str,
+                          settings: Mapping[str, Any], destination: str,
+                          check, links, placed) -> Dict[str, Any]:
+    """Write the link and genotype rate of every field and flag low ones (item 1254).
+
+    Writes ``ops_field_rates_<well>.parquet``, one row per field, in the
+    merge phase, so a bad field shows without the aggregate phase. Nothing
+    else reads or changes with it.
+
+    :param db: the measurements database, read for the guide calls.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: read for ``ops_genotype_table``.
+    :param destination: the run folder.
+    :param check: :func:`_ph_field_check` of the well, or None for a
+        cropped-site layout, whose cells are their own sequencing objects:
+        its chance rate is null and ``alignment_failed`` names the fields
+        placed without a checked shift.
+    :param links: every candidate link (``site``, ``object_id``,
+        ``distance``), before an overlap keeps one copy.
+    :param placed: the well's ``ops_phenotype`` rows.
+    :returns: ``table``, ``fields``, ``interior_fields``, the medians over
+        the interior fields (``link_rate_median``, ``genotype_rate_median``;
+        None when unknown), ``link_rate_outliers`` and
+        ``genotype_rate_outliers`` (interior fields),
+        ``alignment_failed`` and ``fields_without_genotype`` (fields with
+        links and no called guide, None when the well has no calls);
+        ``genotype_rates_skipped`` holds the reason when the calls could not
+        be read.
+
+    ``link_rate`` is the share of the field's cells within the merge distance
+    of a sequencing nucleus; ``genotype_rate`` the share of those links whose
+    nucleus has a called guide. A rate is an outlier when it lies more than
+    5 robust standard deviations and at least 0.1 below the median of the
+    well's interior fields (:func:`spacr.ops_merge.low_rate_outliers`,
+    :func:`spacr.ops_merge.interior_fields`). A field at the well edge has
+    few sequencing nuclei under it and is never flagged. The rates do not
+    depend on ``ops_failed_field_links``.
+    """
+    import pandas as pd
+
+    from .ops_merge import field_to_well, interior_fields, low_rate_outliers
+    from .qt.i18n import tr
+
+    if check is None:
+        failed = set(_ph_unchecked_sites(placed, placed["site"]))
+        counts = links.groupby("site").size()
+        check = pd.DataFrame({"site": counts.index.astype(np.int64),
+                              "cells": counts.to_numpy(np.int64),
+                              "matched": counts.to_numpy(np.int64),
+                              "link_rate": 1.0, "chance_rate": np.nan,
+                              "refined": 0})
+        check["dropped"] = check["site"].isin(failed)
+    rates = check[["site", "cells", "matched", "link_rate", "chance_rate",
+                   "refined"]].rename(columns={"matched": "linked"})
+    rates["alignment_failed"] = check["dropped"].astype(bool)
+    sites = rates["site"].to_numpy(np.int64)
+    by_site = links["distance"].astype(float).groupby(
+        links["site"].astype(np.int64))
+    rates["distance_median_px"] = by_site.median().reindex(sites).to_numpy(
+        float)
+    rates["distance_q95_px"] = by_site.quantile(0.95).reindex(
+        sites).to_numpy(float)
+    refused = None
+    try:
+        called = _ph_calls(db, plate, [well], settings)
+    except ValueError as exc:
+        called, refused = None, str(exc)
+    if called is None or called.empty:
+        rates["genotyped"] = pd.array([pd.NA] * len(rates), dtype="Int64")
+        rates["genotype_rate"] = np.nan
+    else:
+        hit = links["object_id"].isin(called["object_id"])
+        rates["genotyped"] = links[hit].groupby("site").size().reindex(
+            sites, fill_value=0).to_numpy(np.int64)
+        rates["genotype_rate"] = (rates["genotyped"]
+                                  / rates["linked"].where(rates["linked"] > 0))
+    centres = {}
+    for r in placed.to_dict("records"):
+        scale, rotation, offset = _ph_owner_transform(r)
+        centres[int(r["site"])] = field_to_well(
+            [[float(r["field_height"]) / 2.0, float(r["field_width"]) / 2.0]],
+            (scale, rotation, offset))[0]
+    order = sorted(centres)
+    inside = dict(zip(order, interior_fields([centres[s] for s in order])))
+    rates["interior"] = [bool(inside.get(int(s), False)) for s in sites]
+    taking = (rates["interior"]
+              & (rates["cells"] >= _PH_FIELD_RATE_MIN_CELLS)).to_numpy(bool)
+    rates["link_rate_outlier"] = low_rate_outliers(rates["link_rate"], taking)
+    rates["genotype_rate_outlier"] = low_rate_outliers(
+        rates["genotype_rate"], taking
+        & (rates["linked"] >= _PH_FIELD_RATE_MIN_CELLS).to_numpy(bool))
+    rates.insert(0, "well", well)
+    rates.insert(0, "plate", plate)
+    path = _run_file(destination, f"ops_field_rates_{well}.parquet")
+    _ph_write_root("ops_field_rates", rates[list(_PH_FIELD_RATE_COLUMNS)],
+                   path, _PH_FIELD_RATE_COLUMNS)
+
+    def named(flag) -> List[int]:
+        """The fields a flag holds for."""
+        return [int(s) for s in sites[np.asarray(flag, bool)]]
+
+    def middle(column: str) -> Optional[float]:
+        """The median of a rate over the compared fields."""
+        values = rates.loc[taking, column].dropna()
+        return round(float(values.median()), 4) if len(values) else None
+
+    known = called is not None and not called.empty
+    report = {
+        "table": path, "fields": int(len(rates)),
+        "interior_fields": int(rates["interior"].sum()),
+        "link_rate_median": middle("link_rate"),
+        "genotype_rate_median": middle("genotype_rate"),
+        "link_rate_outliers": named(rates["link_rate_outlier"]),
+        "genotype_rate_outliers": named(rates["genotype_rate_outlier"]),
+        "alignment_failed": named(rates["alignment_failed"]),
+        "fields_without_genotype": (named(
+            (rates["linked"] > 0) & (rates["genotyped"] == 0))
+            if known else None),
+        **({"genotype_rates_skipped": refused} if refused else {})}
+    flagged = sorted({*report["link_rate_outliers"],
+                      *report["genotype_rate_outliers"],
+                      *report["alignment_failed"],
+                      *(report["fields_without_genotype"] or [])})
+    if flagged:
+        _say(tr("well {well}: {count} fields have a low link or genotype "
+                "rate, a failed alignment or no called cell: {fields}; see "
+                "{path}", well=well, count=len(flagged), fields=flagged[:10],
+                path=path))
+    return report
+
+
+def _ph_align_fields(db: str, plate: str, well: str,
+                     settings: Mapping[str, Any], cells, placed, target,
+                     object_ids, gpu: bool, *, stage_files=None,
+                     keep_fields: bool = False) -> Dict[str, Any]:
+    """Align every field of a well to the sequencing nuclei and pair its cells.
+
+    The one alignment both the merge phase (:func:`_ph_merge`) and the
+    failed-field test of the ownership phase (:func:`_ph_failed_sites`) run,
+    so both judge a field by the same links.
+
+    :param db: the measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: as :func:`_ph_merge` reads them.
+    :param cells: ``site, label, centroid_row, centroid_col`` per cell copy.
+    :param placed: the well's ``ops_phenotype`` rows.
+    :param target: the sequencing nuclei, ``(y, x)`` in well pixels.
+    :param object_ids: the ``object_id`` of each sequencing nucleus.
+    :param gpu: let the nearest-neighbour search use the card.
+    :param stage_files: as :func:`_ph_merge` takes it.
+    :param keep_fields: also return per field what the ``'a1'`` and
+        ``'a1b'`` ownership rules read (``fields``) in place of the moved
+        centroids (``positions``).
+    :returns: ``frame`` (every candidate link), ``refined_rows`` (per field,
+        the re-solved transform), ``positions``, ``fields``, ``by_site``,
+        ``target`` (in the frame of the route), ``routed``
+        (:func:`_merge_route`, or None), ``threshold`` and
+        ``align_seconds``.
+    """
+    import pandas as pd
+
+    from .ops_merge import (field_to_well, merge_field,
+                            refine_field_transform, tile_affine_to_well,
+                            tile_affine_transform)
+
+    align_model, tile_min, match_radius, trim_passes = _ph_align_options(
+        settings)
+    tiled = align_model == "tile_affine"
+    threshold = float(_setting_number(settings.get("ops_merge_threshold"),
+                                      "ops_merge_threshold", 4.0))
+    options = _merge_strategy_options(settings)
+    routed = None
+    if options["strategy"] != "current":
+        routed = _merge_route(db, plate, well, settings, cells,
+                              {int(r.site): r for r in placed.itertuples()},
+                              target, options, threshold, stage_files)
+        target = routed["target"]
+    align_seconds = 0.0
+    if tiled:
+        tile_centres, tile_sites = _ph_tile_centres(
+            db, plate, well,
+            tile_origin_rule(ops_setting(settings, "ops_tile_origin")))
+        identity = (1.0, np.eye(2), np.zeros(2))
+    rows = []
+    refined_rows = []
+    fields = {}
+    positions = []
+    by_site = {int(r.site): r for r in placed.itertuples()}
+    for site, group in cells.groupby("site", sort=True):
+        record = by_site.get(int(site))
+        if record is None:
+            continue
+        seed = (float(record.scale), np.array(
+            [[np.cos(np.radians(record.rotation_deg)),
+              -np.sin(np.radians(record.rotation_deg))],
+             [np.sin(np.radians(record.rotation_deg)),
+              np.cos(np.radians(record.rotation_deg))]]),
+            np.array([float(record.offset_y), float(record.offset_x)]))
+        points = group[["centroid_row", "centroid_col"]].to_numpy(float)
+        if routed is None:
+            corners = field_to_well(np.array(
+                [[0, 0], [0, record.field_width], [record.field_height, 0],
+                 [record.field_height, record.field_width]], float), seed)
+            pad = 4.0 * threshold + 20.0
+            low, high = corners.min(axis=0) - pad, corners.max(axis=0) + pad
+            near = np.flatnonzero((target[:, 0] >= low[0]) & (target[:, 0] <= high[0])
+                                  & (target[:, 1] >= low[1]) & (target[:, 1] <= high[1]))
+            transform, inliers, residual, refined = refine_field_transform(
+                points, target[near], seed, radius=min(3.0, threshold))
+        else:
+            found = routed["transforms"].get(int(site))
+            if found is None:
+                continue
+            transform, inliers, residual, refined = found
+            near = _merge_near(target, transform, record,
+                               4.0 * threshold + 20.0)
+        refined_rows.append({
+            "site": int(site), "refined": int(refined),
+            "refined_inliers": int(inliers),
+            "refined_residual_px": residual,
+            "refined_scale": float(transform[0]),
+            "refined_rotation_deg": float(np.degrees(np.arctan2(
+                transform[1][1, 0], transform[1][0, 0]))),
+            "refined_offset_y": float(transform[2][0]),
+            "refined_offset_x": float(transform[2][1]),
+            "refined_shift_px": float(np.hypot(
+                *(field_to_well(np.array([[record.field_height / 2.0,
+                                          record.field_width / 2.0]]),
+                                transform)
+                  - field_to_well(np.array([[record.field_height / 2.0,
+                                             record.field_width / 2.0]]),
+                                  seed))[0])),
+        })
+        if tiled:
+            clock = time.perf_counter()
+            affine, tiles = tile_affine_transform(
+                points, target[near], transform, seed, tile_centres,
+                refined=bool(refined), min_nuclei=tile_min,
+                radius=match_radius, passes=trim_passes)
+            moved = tile_affine_to_well(points, affine, tiles, tile_centres)
+            align_seconds += time.perf_counter() - clock
+            (a11, a12), (a21, a22) = affine[1]
+            refined_rows[-1].update({
+                "align_model": "tile_affine", "align_device": "cpu",
+                "align_a11": float(a11), "align_a12": float(a12),
+                "align_a21": float(a21), "align_a22": float(a22),
+                "align_ty": float(affine[2][0]),
+                "align_tx": float(affine[2][1]),
+                "align_tile_groups": int(len(tiles)),
+                "align_tile_transforms": json.dumps([
+                    [int(tile_sites[tile]), int(t[3]),
+                     *(float(v) for v in np.asarray(t[1]).ravel()),
+                     float(t[2][0]), float(t[2][1])]
+                    for tile, t in sorted(tiles.items())]),
+            })
+            pairs = merge_field(moved, target[near], identity,
+                                threshold=threshold, gpu=gpu)
+            footprint = affine
+        else:
+            pairs = merge_field(points, target[near], transform,
+                                threshold=threshold, gpu=gpu)
+            footprint = transform
+        labels = group["label"].to_numpy(np.int64)
+        if not keep_fields:
+            placed_points = (moved if tiled
+                             else field_to_well(points, transform))
+            positions.append(pd.DataFrame({
+                "site": int(site), "label": labels,
+                "well_y": placed_points[:, 0], "well_x": placed_points[:, 1]}))
+        for i, j, distance in pairs:
+            rows.append((plate, well, int(site), int(labels[int(i)]),
+                         int(object_ids[near[int(j)]]), float(distance),
+                         int(refined)))
+        if keep_fields:
+            fields[int(site)] = (footprint, points, labels, pairs, near,
+                                 (float(record.field_height),
+                                  float(record.field_width)),
+                                 moved if tiled else None)
+    frame = pd.DataFrame(rows, columns=["plate", "well", "site", "label",
+                                        "object_id", "distance", "refined"])
+    return {"frame": frame, "refined_rows": refined_rows,
+            "positions": positions, "fields": fields, "by_site": by_site,
+            "target": target, "routed": routed, "threshold": threshold,
+            "align_seconds": align_seconds}
+
+
 def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
               destination: str, gpu: bool,
               stage_files=None) -> Dict[str, Any]:
@@ -14736,9 +15151,7 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
 
     from .ops_merge import (deduplicate_matches, deepest_field_matches,
                             field_footprint, field_to_well, footprint_depth,
-                            merge_field, overlapping_fields,
-                            refine_field_transform, tile_affine_to_well,
-                            tile_affine_transform)
+                            overlapping_fields)
     from .qt.i18n import tr
 
     started = time.perf_counter()
@@ -14761,124 +15174,33 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
             "first", well=well))
     target = objects[["centroid_y", "centroid_x"]].to_numpy(float)
     object_ids = objects["object_id"].to_numpy(np.int64)
-    threshold = float(_setting_number(settings.get("ops_merge_threshold"),
-                                      "ops_merge_threshold", 4.0))
-    options = _merge_strategy_options(settings)
-    routed = None
-    if options["strategy"] != "current":
-        routed = _merge_route(db, plate, well, settings, cells,
-                              {int(r.site): r for r in placed.itertuples()},
-                              target, options, threshold, stage_files)
-        target = routed["target"]
-    if tiled:
-        tile_centres, tile_sites = _ph_tile_centres(
-            db, plate, well,
-            tile_origin_rule(ops_setting(settings, "ops_tile_origin")))
-        identity = (1.0, np.eye(2), np.zeros(2))
-        align_seconds = 0.0
-    rows = []
-    refined_rows = []
-    fields = {}
+    aligned = _ph_align_fields(
+        db, plate, well, settings, cells, placed, target, object_ids, gpu,
+        stage_files=stage_files, keep_fields=ownership != "closer_match")
+    target, routed, threshold = (aligned[k] for k in (
+        "target", "routed", "threshold"))
+    refined_rows, fields, by_site, align_seconds = (aligned[k] for k in (
+        "refined_rows", "fields", "by_site", "align_seconds"))
+    frame, positions = aligned["frame"], aligned["positions"]
     nearest_links = (ownership == "closer_match"
                      and _ph_owner_link_mode(settings) == "inherit_nn")
-    positions = []
-    by_site = {int(r.site): r for r in placed.itertuples()}
-    for site, group in cells.groupby("site", sort=True):
-        record = by_site.get(int(site))
-        if record is None:
-            continue
-        seed = (float(record.scale), np.array(
-            [[np.cos(np.radians(record.rotation_deg)),
-              -np.sin(np.radians(record.rotation_deg))],
-             [np.sin(np.radians(record.rotation_deg)),
-              np.cos(np.radians(record.rotation_deg))]]),
-            np.array([float(record.offset_y), float(record.offset_x)]))
-        points = group[["centroid_row", "centroid_col"]].to_numpy(float)
-        if routed is None:
-            corners = field_to_well(np.array(
-                [[0, 0], [0, record.field_width], [record.field_height, 0],
-                 [record.field_height, record.field_width]], float), seed)
-            pad = 4.0 * threshold + 20.0
-            low, high = corners.min(axis=0) - pad, corners.max(axis=0) + pad
-            near = np.flatnonzero((target[:, 0] >= low[0]) & (target[:, 0] <= high[0])
-                                  & (target[:, 1] >= low[1]) & (target[:, 1] <= high[1]))
-            transform, inliers, residual, refined = refine_field_transform(
-                points, target[near], seed, radius=min(3.0, threshold))
-        else:
-            found = routed["transforms"].get(int(site))
-            if found is None:
-                continue
-            transform, inliers, residual, refined = found
-            near = _merge_near(target, transform, record,
-                               4.0 * threshold + 20.0)
-        refined_rows.append({
-            "site": int(site), "refined": int(refined),
-            "refined_inliers": int(inliers),
-            "refined_residual_px": residual,
-            "refined_scale": float(transform[0]),
-            "refined_rotation_deg": float(np.degrees(np.arctan2(
-                transform[1][1, 0], transform[1][0, 0]))),
-            "refined_offset_y": float(transform[2][0]),
-            "refined_offset_x": float(transform[2][1]),
-            "refined_shift_px": float(np.hypot(
-                *(field_to_well(np.array([[record.field_height / 2.0,
-                                          record.field_width / 2.0]]),
-                                transform)
-                  - field_to_well(np.array([[record.field_height / 2.0,
-                                             record.field_width / 2.0]]),
-                                  seed))[0])),
-        })
-        if tiled:
-            clock = time.perf_counter()
-            affine, tiles = tile_affine_transform(
-                points, target[near], transform, seed, tile_centres,
-                refined=bool(refined), min_nuclei=tile_min,
-                radius=match_radius, passes=trim_passes)
-            moved = tile_affine_to_well(points, affine, tiles, tile_centres)
-            align_seconds += time.perf_counter() - clock
-            (a11, a12), (a21, a22) = affine[1]
-            refined_rows[-1].update({
-                "align_model": "tile_affine", "align_device": "cpu",
-                "align_a11": float(a11), "align_a12": float(a12),
-                "align_a21": float(a21), "align_a22": float(a22),
-                "align_ty": float(affine[2][0]),
-                "align_tx": float(affine[2][1]),
-                "align_tile_groups": int(len(tiles)),
-                "align_tile_transforms": json.dumps([
-                    [int(tile_sites[tile]), int(t[3]),
-                     *(float(v) for v in np.asarray(t[1]).ravel()),
-                     float(t[2][0]), float(t[2][1])]
-                    for tile, t in sorted(tiles.items())]),
-            })
-            pairs = merge_field(moved, target[near], identity,
-                                threshold=threshold, gpu=gpu)
-            footprint = affine
-        else:
-            pairs = merge_field(points, target[near], transform,
-                                threshold=threshold, gpu=gpu)
-            footprint = transform
-        labels = group["label"].to_numpy(np.int64)
-        if nearest_links:
-            placed_points = (moved if tiled
-                             else field_to_well(points, transform))
-            positions.append(pd.DataFrame({
-                "site": int(site), "label": labels,
-                "well_y": placed_points[:, 0], "well_x": placed_points[:, 1]}))
-        for i, j, distance in pairs:
-            rows.append((plate, well, int(site), int(labels[int(i)]),
-                         int(object_ids[near[int(j)]]), float(distance),
-                         int(refined)))
-        if ownership != "closer_match":
-            fields[int(site)] = (footprint, points, labels, pairs, near,
-                                 (float(record.field_height),
-                                  float(record.field_width)),
-                                 moved if tiled else None)
-    frame = pd.DataFrame(rows, columns=["plate", "well", "site", "label",
-                                        "object_id", "distance", "refined"])
+    check = _ph_field_check(plate, well, cells, frame, refined_rows,
+                            placed, target, by_site, threshold)
+    field_rates = _ph_write_field_rates(db, plate, well, settings,
+                                        destination, check, frame, placed)
+    without_links = _ph_failed_field_links(settings) == "drop"
+    failed_alignment = None
+    shut = {}
+    if without_links:
+        gone = check[check["dropped"]]
+        failed = gone["site"].astype(int).tolist()
+        failed_alignment = _ph_failed_alignment_report(well, gone)
+        frame = frame[~frame["site"].isin(failed)].reset_index(drop=True)
+        positions = [p for p in positions
+                     if int(p["site"].iloc[0]) not in set(failed)]
+        shut = {site: fields.pop(site) for site in failed if site in fields}
     check_report = None
-    if bool(settings.get("ops_drop_failed_fields", False)):
-        check = _ph_field_check(plate, well, cells, frame, refined_rows,
-                                placed, target, by_site, threshold)
+    if bool(settings.get("ops_drop_failed_fields", False)) or without_links:
         _ph_write_root("ops_fieldcheck", check,
                        _ph_fieldcheck_path(destination, well),
                        _PH_FIELDCHECK_COLUMNS)
@@ -14973,6 +15295,16 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
             frame[["site", "label"]]))
         owner["owned"] = np.where(owner["any_match"], owner["owned_link"],
                                   ~owner["in_overlap_margin"])
+        for site, (transform, points, labels, _pairs, _near, _shape,
+                   tile_moved) in shut.items():
+            moved = (field_to_well(points, transform) if tile_moved is None
+                     else tile_moved)
+            owner = pd.concat([owner, pd.DataFrame({
+                "site": site, "label": labels, "well_y": moved[:, 0],
+                "well_x": moved[:, 1], "own_depth": np.nan,
+                "best_other_depth": np.nan, "in_overlap_margin": False,
+                "any_match": False, "owned_link": False, "owned": False})],
+                ignore_index=True)
         owner.insert(0, "well", well)
         owner.insert(0, "plate", plate)
         owner["ownership_rule"] = ownership
@@ -15047,6 +15379,9 @@ def _ph_merge(db: str, plate: str, well: str, settings: Mapping[str, Any],
            else {}),
         **({"seam_gap": seam_gap} if seam_gap is not None else {}),
         "field_check": check_report,
+        "field_rates": field_rates,
+        **({"failed_alignment": failed_alignment}
+           if failed_alignment is not None else {}),
         **({"refined_nulled": nulled} if nulled else {}),
         **({"align": {
             "model": "tile_affine", "device": "cpu",
@@ -15083,6 +15418,33 @@ class _NoGuideCalls(ValueError):
     """The run has no ``ops_barcodes`` table yet; any other error of :func:`_ph_called_guides` is one."""
 
 
+def _ph_calls(db: str, plate: str, wells: Sequence[str],
+              settings: Mapping[str, Any]):
+    """The sequencing nuclei with a called guide, or None without a decode.
+
+    :param db: the measurements database.
+    :param plate: the plate name.
+    :param wells: the wells.
+    :param settings: read for ``ops_genotype_table``.
+    :returns: ``well, object_id, mapped_guide, call_source``, from
+        ``ops_genotype_table`` when set, else the non-empty ``ops_barcodes``
+        calls; None when the wells have no ``ops_barcodes`` rows.
+    """
+    genotype_path = settings.get("ops_genotype_table") or None
+    if genotype_path:
+        return _ph_genotype_table(str(genotype_path), plate, wells)
+    barcodes = _rows_for_wells(db, "ops_barcodes", plate, wells)
+    if barcodes is None:
+        return None
+    if "call_source" not in barcodes.columns:
+        barcodes = barcodes.assign(call_source=None)
+    called = barcodes.loc[
+        barcodes["mapped_guide"].fillna("").astype(str) != "",
+        ["well", "object_id", "mapped_guide", "call_source"]]
+    _ph_one_call_per_nucleus(called, "ops_barcodes")
+    return called
+
+
 def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
                       settings: Mapping[str, Any]):
     """The guide called for each sequencing nucleus, and the design it maps to.
@@ -15103,21 +15465,11 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
     """
     from .qt.i18n import tr
 
-    genotype_path = settings.get("ops_genotype_table") or None
-    if genotype_path:
-        called = _ph_genotype_table(str(genotype_path), plate, wells)
-    else:
-        barcodes = _rows_for_wells(db, "ops_barcodes", plate, wells)
-        if barcodes is None:
-            raise _NoGuideCalls(tr(
-                "aggregate needs ops_merge and ops_barcodes; run the merge "
-                "and decode phases first"))
-        if "call_source" not in barcodes.columns:
-            barcodes = barcodes.assign(call_source=None)
-        called = barcodes.loc[
-            barcodes["mapped_guide"].fillna("").astype(str) != "",
-            ["well", "object_id", "mapped_guide", "call_source"]]
-        _ph_one_call_per_nucleus(called, "ops_barcodes")
+    called = _ph_calls(db, plate, wells, settings)
+    if called is None:
+        raise _NoGuideCalls(tr(
+            "aggregate needs ops_merge and ops_barcodes; run the merge "
+            "and decode phases first"))
     design_path = settings.get("ops_design")
     if not design_path:
         raise ValueError(tr(
@@ -23360,7 +23712,8 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
                            rule: str = "nearest_centre",
                            radius: float = 24.0, load=None, log=None,
                            centroid: str = "nucleus_linked",
-                           unplaced: Sequence[int] = ()):
+                           unplaced: Sequence[int] = (),
+                           failed: Sequence[int] = ()):
     """Cross-field ownership over a set of fields.
 
     :param fields: ``{site: record}``; each record holds ``"transform"``,
@@ -23387,6 +23740,9 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
         (:func:`_ph_unchecked_sites`), whose copies own a cell only when it has
         no checked copy; kept
         in ``attrs["unplaced_sites"]`` for the rescue.
+    :param failed: the fields whose alignment failed
+        (:func:`_ph_failed_sites`), whose copies own no cell; kept in
+        ``attrs["unplaced_sites"]`` too.
     :returns: ``(cells, edges, pairs)``: the table of
         :func:`spacr.ops_merge._assign_field_owners`, the edges
         (``site_a, site_b, label_a, label_b`` and ``inter, score`` or
@@ -23472,9 +23828,11 @@ def _ph_cross_field_fields(fields: Mapping[int, Mapping[str, Any]], *,
     centres = {s: _field_centre(fields[s]["transform"], fields[s]["shape"])
                for s in sites}
     owned = _assign_field_owners(cells, edges, rule=rule, centres=centres,
-                                 centroid=centroid, unplaced=unplaced)
-    if unplaced:
-        owned.attrs["unplaced_sites"] = sorted(int(s) for s in unplaced)
+                                 centroid=centroid, unplaced=unplaced,
+                                 failed=failed)
+    if unplaced or failed:
+        owned.attrs["unplaced_sites"] = sorted(
+            {int(s) for s in (*unplaced, *failed)})
     return owned, edges, len(pairs)
 
 
@@ -23571,6 +23929,8 @@ def _ph_cross_field_stamp(options: Optional[Mapping[str, Any]]
                       "cut_radius_px": 1.5 * radius, "rule": options["rule"],
                       "owner_centroid": options["centroid"],
                       "whole_margin_px": int(options.get("whole_margin_px", 0))})
+        if options.get("failed_fields", "keep") != "keep":
+            stamp["failed_fields"] = options["failed_fields"]
     return stamp
 
 
@@ -23633,6 +23993,11 @@ def _ph_stale_cross_field(path: str,
                     "whole_margin_px"):
             if key in stamp and stamp[key] != current[key]:
                 differ[key] = {"table": stamp[key], "run": current[key]}
+    if options:
+        was, now = (found.get("failed_fields", "keep")
+                    for found in (stamp, options))
+        if was != now:
+            differ["failed_fields"] = {"table": was, "run": now}
     return {"missing_required": missing_required,
             "missing_optional": missing_optional,
             "schema_version": version,
@@ -26066,7 +26431,8 @@ def _ph_apply_relinks(cells, links, reassign):
 
 def _ph_reassigner(base, edges, centres, options, destination: str,
                    plate: str, well: str, transforms, settings, labels=None,
-                   unplaced: Sequence[int] = ()):
+                   unplaced: Sequence[int] = (),
+                   failed: Sequence[int] = ()):
     """``reassign(extra_edges)`` for :func:`_ph_rescue_and_check`.
 
     The owners of ``base`` named again by
@@ -26076,7 +26442,8 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
     re-own command name owners, so both relink alike. ``labels`` is the
     well's label reader (:func:`_ph_label_reader`), shared with the rescue.
     ``unplaced``: the fields whose copies own a cell only without a checked copy
-    (:func:`_ph_unchecked_sites`).
+    (:func:`_ph_unchecked_sites`). ``failed``: the fields whose copies own
+    no cell (:func:`_ph_failed_sites`).
     """
     import pandas as pd
 
@@ -26094,9 +26461,10 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
         owned = _assign_field_owners(base, both, rule=options["rule"],
                                      centres=centres,
                                      centroid=options["centroid"],
-                                     unplaced=unplaced)
-        if unplaced:
-            owned.attrs["unplaced_sites"] = sorted(int(s) for s in unplaced)
+                                     unplaced=unplaced, failed=failed)
+        if unplaced or failed:
+            owned.attrs["unplaced_sites"] = sorted(
+                {int(s) for s in (*unplaced, *failed)})
         _ph_flag_cellless_nearest(owned, destination, plate, well, options,
                                   transforms, settings, labels=labels)
         return owned
@@ -26549,12 +26917,14 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         centres = {site: _field_centre(transforms[site], shapes[site])
                    for site in sites}
         unplaced = _ph_unchecked_sites(placed, sites)
+        failed = _ph_failed_sites(db, plate, well, run_settings, destination,
+                                  placed, stored=True)
         owned = _assign_field_owners(copies, edges, rule=options["rule"],
                                      centres=centres,
                                      centroid=options["centroid"],
-                                     unplaced=unplaced)
-        if unplaced:
-            owned.attrs["unplaced_sites"] = list(unplaced)
+                                     unplaced=unplaced, failed=failed)
+        if unplaced or failed:
+            owned.attrs["unplaced_sites"] = sorted({*unplaced, *failed})
         _ph_unplaced_owner_counts(well, owned, unplaced)
         labels = _ph_label_reader(destination, plate, well, run_settings)
         try:
@@ -26578,7 +26948,7 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
                 reassign=_ph_reassigner(
                     owned, edges, centres, options, destination, plate, well,
                     transforms, run_settings, labels=labels,
-                    unplaced=unplaced))
+                    unplaced=unplaced, failed=failed))
         finally:
             labels.close()
         table = _ph_cross_field_table(
@@ -26646,7 +27016,8 @@ def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The checked ``ops_cross_field_*`` settings of a ph_ownership pass.
 
     :returns: ``metric``, ``min_overlap``, ``rule``, ``centroid``,
-        ``radius``, ``policy`` and ``whole_margin_px`` (item 1209,
+        ``radius``, ``policy``, ``failed_fields``
+        (:func:`_ph_failed_field_links`) and ``whole_margin_px`` (item 1209,
         ``ops_cross_field_whole_margin_px``, a whole number of field pixels,
         0 when empty).
     :raises ValueError: naming the setting that is out of range.
@@ -26684,7 +27055,8 @@ def _ph_cross_field_options(settings: Mapping[str, Any]) -> Dict[str, Any]:
             "rule": _field_owner_rule(settings.get("ops_cross_field_rule")),
             "centroid": _field_owner_centroid(
                 settings.get("ops_cross_field_owner_centroid")),
-            "policy": _ph_cross_field_policy(settings)}
+            "policy": _ph_cross_field_policy(settings),
+            "failed_fields": _ph_failed_field_links(settings)}
 
 
 def _ph_owner_placements_path(destination: str, well: str) -> str:
@@ -27199,8 +27571,9 @@ def _ph_refill_ownership_plan(destination: str, well: str, records, fields,
 
 
 def _ph_cross_field_ownership(db: str, plate: str, well: str,
-                              settings: Mapping[str, Any], destination: str
-                              ) -> Dict[str, Any]:
+                              settings: Mapping[str, Any], destination: str,
+                              gpu: bool = False, stage_files=None,
+                              stored_check: bool = False) -> Dict[str, Any]:
     """Name one owner field for every cell that overlapping fields imaged; the ``ph_ownership`` phase.
 
     :param db: the measurements database (``ops_phenotype`` is read, never
@@ -27210,7 +27583,13 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
     :param settings: read for the ``ops_cross_field_*`` settings
         (:func:`_ph_cross_field_options`).
     :param destination: the run folder.
-    :returns: the report.
+    :param gpu: as :func:`_ph_failed_sites` takes it.
+    :param stage_files: as :func:`_ph_failed_sites` takes it.
+    :param stored_check: as ``stored`` of :func:`_ph_failed_sites`.
+    :returns: the report. With ``ops_failed_field_links`` ``'drop'`` it holds
+        ``failed_alignment_fields`` and
+        ``cells_not_owned_on_failed_fields`` (the cells those fields would
+        own otherwise).
 
     Neighbouring fields overlap (by about 430 px on Funk et al. plates), so
     a cell there is segmented in two fields or more, often whole in one
@@ -27354,12 +27733,20 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
         for site, field in fields.items():
             field["transform"] = transforms[site]
     unplaced = _ph_unchecked_sites(placed, fields)
+    failed = _ph_failed_sites(db, plate, well, settings, destination, placed,
+                              gpu=gpu, stage_files=stage_files,
+                              stored=stored_check)
     cells, edges, pairs = _ph_cross_field_fields(
         fields, metric=options["metric"], min_overlap=options["min_overlap"],
         rule=options["rule"], radius=options["radius"], load=load, log=log,
-        centroid=options["centroid"], unplaced=unplaced)
+        centroid=options["centroid"], unplaced=unplaced, failed=failed)
     refused_edges = cells.attrs.get("refused_edges")
     unplaced_counts = _ph_unplaced_owner_counts(well, cells, unplaced)
+    if options["failed_fields"] == "drop":
+        unplaced_counts.update(
+            failed_alignment_fields=list(failed),
+            cells_not_owned_on_failed_fields=int(
+                cells.attrs.get("failed_field_owners", 0)))
     from .ops_merge import _field_centre
 
     centres = {s: _field_centre(f["transform"], f["shape"])
@@ -27384,7 +27771,8 @@ def _ph_cross_field_ownership(db: str, plate: str, well: str,
             options["radius"], labels=labels, centres=centres,
             centroid=options["centroid"], reassign=_ph_reassigner(
                 cells, edges, centres, options, destination, plate, well,
-                transforms, settings, labels=labels, unplaced=unplaced))
+                transforms, settings, labels=labels, unplaced=unplaced,
+                failed=failed))
     finally:
         labels.close()
     cells = _ph_cross_field_table(cells, plate, well, options["rule"])
@@ -27580,7 +27968,7 @@ def _ph_ownership_before_tables(db: str, plate: str, wells: Sequence[str],
                     destination, well, settings).get("rebuild")):
             continue
         out[well] = _ph_cross_field_ownership(db, plate, well, settings,
-                                              destination)
+                                              destination, stored_check=True)
     return out
 
 
@@ -30044,7 +30432,9 @@ def run_ops(settings: Mapping[str, Any], *,
         if "ph_ownership" in phases or _ph_ownership_with_merge(
                 settings, phases, destination, well):
             report["ph_ownership"] = _ph_cross_field_ownership(
-                db, plate, well, settings, destination)
+                db, plate, well, settings, destination, gpu=gpu,
+                stage_files=(None if cropped else _merge_stage_files(
+                    index.get(well), phenotype_index.get(well))))
         if "merge" in phases and cropped:
             report["merge"] = cropped.merge(db, well, settings, destination)
         elif "merge" in phases:

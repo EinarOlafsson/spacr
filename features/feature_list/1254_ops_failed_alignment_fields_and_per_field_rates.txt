@@ -1,0 +1,34 @@
+1254: a phenotype field whose alignment failed can be kept from linking and owning cells; the merge writes link and genotype rates per field
+
+Lifecycle: new
+Status: implemented on branch 1654-failed-align, not landed
+Owner: WS train 1654
+Related: 861 (ops_drop_failed_fields), 1172 (seed placement), 1240 (unchecked placement), 1241 (refused CPG sites).
+
+Request (external review of 2026-12-25, L1 and L2; N1 and N3 of the Brieflow comparison).
+L1. refine_field_transform returns the predicted position when the re-solve fails, and _ph_merge
+links the field within ops_merge_threshold anyway. In the known failed field 12.4 % of the nuclei
+lay within 4 px of a sequencing nucleus, 12.0 % at shifted positions; 1,137 owned cells held a wrong
+well position. ops_drop_failed_fields acts in the aggregate phase only.
+L2. No phase tested the rates per field.
+
+Now:
+- ops_failed_field_links: 'keep' (default, links and ownership as before) or 'drop'. The field test is the
+  one ops_drop_failed_fields uses (_ph_field_check). The ownership phase runs before the merge, so
+  it aligns the fields with the merge code (_ph_align_fields) and names the failed fields
+  (_ph_failed_sites). Ownership extends the item 1240 route: _assign_field_owners(failed=...)
+  uses no copy edge to such a field, never names it nearest_field and gives it no owner
+  (owner_status 'failed_field'). The merge removes its links. ph_tables, crops and the aggregate
+  follow, since they read the links and the owners. Reports: failed_alignment (merge),
+  failed_alignment_fields and cells_not_owned_on_failed_fields (ph_ownership).
+- An ownership table made with the other value is made again (ownership_stamp, only written for 'drop').
+- ops_field_rates_<well>.parquet and field_rates in the merge report, always, also for the cropped
+  layout: rates, link distance, interior, outlier flags, alignment_failed, fields_without_genotype.
+  Outliers: interior fields more than 5 robust SD and at least 0.1 below the interior median.
+- The decode under the shared rules logs a containment below the gate, as the other decode does.
+
+Proposed for new runs: 'drop', with a DEFAULT_CHANGES row 'keep'. Open: maintainer decision.
+
+PERISCOPE (2026-12-25, read only): not affected by L1; the cropped layout links each cell to its own
+object. Found there: 14 edge fields placed but never decoded, because _drop_unusable_sites is applied
+twice (the second median is taken after the small sites are gone). Not fixed here: it changes output.
