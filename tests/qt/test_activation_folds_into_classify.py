@@ -230,7 +230,7 @@ def test_the_attribution_settings_arrive_and_the_host_never_had_them(
         assert sha256(help_text[key].encode()).hexdigest() == help_sha256
         assert key in categories["Activation Maps"]
         assert key in ALPHA_FEATURES[564]["settings"]
-    assert len(only_here - published.keys()) == 25
+    assert len(only_here - published.keys()) == 24
     assert page._btn_run is not None, "the page cannot run anything"
 
 

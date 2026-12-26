@@ -43,9 +43,9 @@ def test_the_activation_rows_follow_the_switch(qtbot, prefs):
         screen._refresh_alpha_visibility()
         assert not any(screen.setting_row_is_visible(k) for k in KEYS)
         assert screen._alpha_hidden_sections()
-        assert screen._settings_model.set_value_for_key(KEYS[0], True)
-        assert screen._settings_model.set_value_for_key(KEYS[2], 5)
-        assert screen._settings_model.set_value_for_key(KEYS[4], "hit")
+        assert screen._settings_model.set_value_for_key(KEYS[0], 40)
+        assert screen._settings_model.set_value_for_key(KEYS[1], 5)
+        assert screen._settings_model.set_value_for_key(KEYS[3], "hit")
 
         prefs._set_show_alpha_features(True)
         screen._refresh_alpha_visibility()
@@ -55,9 +55,9 @@ def test_the_activation_rows_follow_the_switch(qtbot, prefs):
         screen._refresh_alpha_visibility()
         assert not any(screen.setting_row_is_visible(k) for k in KEYS)
         collected = screen._settings_model.collect()
-        assert collected[KEYS[0]] is True
-        assert collected[KEYS[2]] == 5
-        assert collected[KEYS[4]] == "hit"
+        assert collected[KEYS[0]] == 40
+        assert collected[KEYS[1]] == 5
+        assert collected[KEYS[3]] == "hit"
     finally:
         retire_pyqtgraph_menus(screen)
         screen.close()

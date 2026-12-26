@@ -1654,7 +1654,7 @@ if app_key == "mask":
     for app, key in flight_1628:
         assert resolve_default_settings(app)[key] == "auto"
     recognized_arrivals |= flight_1628
-    assert comparisons - len(recognized_arrivals) == 1005
+    assert comparisons - len(recognized_arrivals) == 975  # 1005 before item 1273 merged and retired settings
     census_508 = json.loads((Path(__file__).parent / 'data' / 'release_contracts' /
                              '508_default_claim_census_2026-09-25.json').read_text(encoding="utf-8"))
     assert census_508['comparisons_before'] == 716
@@ -1838,7 +1838,7 @@ def test_repaired_tooltips_state_each_module_value_and_behavior():
     # that moved only one of them would be a change nobody had understood.
     # 22 -> 21 on 2026-09-26, item 588: ("analyze_plaques", "fill_in"),
     # the same one entry as the variant count and the class count above.
-    assert len(REPAIRED_TOOLTIP_FACTS) == 20
+    assert len(REPAIRED_TOOLTIP_FACTS) == 19
     assert set(REPAIRED_TOOLTIP_FACTS) == repaired
 
     defaults_by_app = {}
@@ -1904,7 +1904,8 @@ def test_inapplicable_real_defaults_always_explain_which_setting_gated_them():
     # and External Masks, and every reason names both.
     # 132 -> 135 on 2026-12-13, item 1179: illumination_min_objects is gated
     # with the other nuclear-median settings in the same three modules.
-    assert len(witnessed) == 135
+    # 136 (item 1273): the two hit cuts of the parametric fits joined, intercept_value left.
+    assert len(witnessed) == 136
     # 35 -> 34 with it: `load_path_regex` was witnessed in exactly one app,
     # so the pair count and the distinct-key count fall by one together.
     # 34 -> 35 with it: bleach_correction is one new distinct key.
