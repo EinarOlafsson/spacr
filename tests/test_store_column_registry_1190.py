@@ -235,7 +235,7 @@ def test_the_crop_index_refill_through_the_index_stream(tmp_path):
 
 
 _ALIASES = {"store", "_store", "spacr_store", "_spacr_store"}
-_CALLS = {"register", "write_table", "writer", "WellWriter"}
+_CALLS = {"register", "_register_parts", "write_table", "writer", "WellWriter"}
 
 
 def _scanned_writers():
