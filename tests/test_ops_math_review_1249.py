@@ -192,7 +192,7 @@ def test_the_error_model_setting_is_recorded_only_when_it_is_not_the_default():
     base = {"ops_library": "Barcodes.csv"}
     assert OPS_DEFAULTS["ops_never_error_model"] == "distance_2"
     assert "ops_never_error_model" not in prefix_settings(base)
-    assert "error_model" not in threshold_settings(OPS_DEFAULTS, decode_rule(OPS_DEFAULTS))
+    assert "error_model" not in threshold_settings(dict(OPS_DEFAULTS), decode_rule(dict(OPS_DEFAULTS)))
     changed = {"ops_never_error_model": "shells_background"}
     assert prefix_settings({**base, **changed})["ops_never_error_model"] == "shells_background"
     changed = {**OPS_DEFAULTS, **changed}

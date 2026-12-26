@@ -1915,6 +1915,8 @@ def _revote_backup(destination: str, db: str, plate: str, well: str, plan, stamp
 
     :returns: ``(folder, saved)``, ``saved`` as :func:`_restore` takes it.
     """
+    from .tabular import _write_parquet
+
     folder = os.path.join(destination, f"genotype_backup_{stamp}", well)
     os.makedirs(folder)
     saved: Dict[str, Optional[str]] = {}
@@ -1923,9 +1925,11 @@ def _revote_backup(destination: str, db: str, plate: str, well: str, plan, stamp
         if os.path.isfile(path):
             saved[path] = os.path.join(folder, os.path.basename(path))
             shutil.copy2(path, saved[path])
-    plan["barcodes"].to_parquet(os.path.join(folder, "ops_barcodes.parquet"), index=False)
+    _write_parquet(plan["barcodes"], os.path.join(folder, "ops_barcodes.parquet"),
+                   canonicalise=False)
     for table, frame in plan["stored"].items():
-        frame.to_parquet(os.path.join(folder, f"{table}_genotype.parquet"), index=False)
+        _write_parquet(frame, os.path.join(folder, f"{table}_genotype.parquet"),
+                       canonicalise=False)
     return folder, saved
 
 
