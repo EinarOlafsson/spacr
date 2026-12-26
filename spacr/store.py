@@ -1912,7 +1912,9 @@ def _patched_rows(data, patches, start: int, path: str):
     """``data`` (the part rows from ``start``) with the ``patches`` that fall in it put in place.
 
     :param data: one row group of a part, an Arrow table.
-    :param patches: ``column -> (rows, values)``, part rows and values.
+    :param patches: ``column -> (rows, values)``, part rows and values; rows
+        None replaces the whole column by ``values``, a float64 Arrow array
+        of the part's length (:func:`_replaced_column`, item 1255).
     :param start: the part row of ``data``'s first row.
     :param path: the part, for the message.
     :raises StoreError: when a patched column is neither a float nor a text
@@ -1922,6 +1924,9 @@ def _patched_rows(data, patches, start: int, path: str):
     """
     pa = _require("pyarrow")
     for name, (rows, values) in patches.items():
+        if rows is None:
+            data = _replaced_column(data, name, values.slice(start, data.num_rows), path)
+            continue
         rows = np.asarray(rows, dtype=np.int64)
         here = (rows >= start) & (rows < start + data.num_rows)
         if not here.any():
@@ -1961,6 +1966,46 @@ def _patched_rows(data, patches, start: int, path: str):
                                data.schema.field(name), pa.array(
                                    array.astype(target), kind, mask=nulls))
     return data
+
+
+def _replaced_column(data, name: str, values, path: str):
+    """``data`` with the numeric column ``name`` replaced by ``values``, in the column's own type (item 1255).
+
+    :param data: one row group of a part, an Arrow table.
+    :param name: a float, integer or boolean column of ``data``.
+    :param values: float64 Arrow array of ``data.num_rows`` values, null
+        where there is none.
+    :param path: the part, for the message.
+    :raises StoreError: when the column is missing or not numeric, or a value
+        does not fit its type.
+    """
+    pa = _require("pyarrow")
+    kind = data.schema.field(name).type if name in data.column_names else None
+    if kind is None or not (pa.types.is_floating(kind) or pa.types.is_integer(kind)
+                            or pa.types.is_boolean(kind)):
+        raise StoreError(f"{path}: {name} is not a numeric column of the part; "
+                         "only numeric columns are replaced")
+    if len(values) != data.num_rows:
+        raise StoreError(f"{path}: {len(values)} new values of {name} for "
+                         f"{data.num_rows} rows")
+    nulls = np.asarray(values.is_null())
+    new = np.where(nulls, 0.0, np.asarray(values.fill_null(0.0).to_numpy(
+        zero_copy_only=False), dtype="float64"))
+    finite = new[np.isfinite(new)]
+    if not pa.types.is_floating(kind) and finite.size and np.max(np.abs(finite)) > 2 ** 53:
+        raise StoreError(f"{path}: {name} holds integers beyond 2**53, which are not replaced")
+    target = np.dtype(bool) if pa.types.is_boolean(kind) else np.dtype(kind.to_pandas_dtype())
+    if pa.types.is_floating(kind):
+        fits = not finite.size or np.max(np.abs(finite)) <= float(np.finfo(target).max)
+    else:
+        low, high = ((0, 1) if target == bool else
+                     (np.iinfo(target).min, np.iinfo(target).max))
+        fits = bool(finite.size == new.size and (new == np.rint(new)).all()
+                    and (new >= low).all() and (new <= high).all())
+    if not fits:
+        raise StoreError(f"{path}: a new value of {name} does not fit its type {kind}")
+    return data.set_column(data.schema.get_field_index(name), data.schema.field(name),
+                           pa.array(new.astype(target), kind, mask=nulls))
 
 
 def _columns_rows(table: str, schema, version) -> List[tuple]:
@@ -3790,6 +3835,29 @@ class _SealedHold:
             self.cursor = None
 
 
+#: The unfinished recomputes already named in the log of this process.
+_WARNED_RECOMPUTE: set = set()
+
+
+def _warn_recompute(conn, project: str) -> None:
+    """Log, once per process, that a store's feature recompute is not complete (item 1255).
+
+    :param conn: the open catalog.
+    :param project: the store folder.
+    """
+    try:
+        rows = conn.execute("SELECT run_id, families, wells_done, wells_total FROM "
+                            "spacr_recompute_runs WHERE state NOT IN ('complete', 'restored')").fetchall()
+    except Exception:
+        return
+    for run_id, families, done, total in rows:
+        if (project, run_id) not in _WARNED_RECOMPUTE:
+            _WARNED_RECOMPUTE.add((project, run_id))
+            _log.warning("store %s: recompute of %s is not complete (%s of %s wells hold the "
+                         "new values); run spacr store recompute-features again, or with "
+                         "--restore", project, families, done, total)
+
+
 class Store:
     """An open spaCR store, or an older SQLite project, made by :func:`open`.
 
@@ -3900,6 +3968,7 @@ class Store:
                 ).fetchall()
             except Exception:
                 self._column_rows = []
+            _warn_recompute(source, self.project)
             try:
                 self._active = source.execute(
                     "SELECT kind, table_name, target FROM "
@@ -11171,16 +11240,45 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
         part changed after the snapshot (``store changed during scan:
         <part>``); nothing is then changed.
     """
+    return _patch_parts(project, patches, widen=widen, snapshot=snapshot, wells=wells)
+
+
+def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
+                 widen: Optional[Mapping[str, Mapping[str, str]]] = None,
+                 snapshot: Optional[Mapping[str, tuple]] = None,
+                 wells: Sequence[str] = (), tables: Optional[Sequence[str]] = None,
+                 record=None, verify: bool = False,
+                 add: Optional[Mapping[str, Mapping[str, str]]] = None) -> Dict[str, Any]:
+    """:func:`patch_values`, also for whole columns, with a record in the same transaction (item 1255).
+
+    :param project: as for :func:`patch_values`.
+    :param patches: as for :func:`patch_values`; part rows None replaces the
+        whole column (:func:`_patched_rows`).
+    :param widen: as for :func:`patch_values`.
+    :param snapshot: as for :func:`patch_values`.
+    :param wells: as for :func:`patch_values`.
+    :param tables: the sealed tables put back as parts first; every sealed
+        table when None.
+    :param record: ``record(conn)``, called inside the catalog transaction
+        before it commits, so its rows and the new values commit together.
+    :param verify: compare every rewritten part with its old copy before the
+        commit; a value changed outside the patched columns, or a type changed
+        outside ``widen``, refuses and nothing is changed.
+    :param add: table -> ``{column: Arrow type name}`` of columns every part
+        of the table gets, null but for the parts ``patches`` gives values.
+    :returns: as :func:`patch_values`.
+    """
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
     project = _store_root(project)
     widen = {t: dict(k) for t, k in (widen or {}).items() if k}
     done: Dict[str, Any] = {"patched": [], "widened": [], "row_copies": [],
                             "pending_conform": []}
+    add = dict(add or {})
     with _register_lock(project):
         from .store_seal import unseal_locked
 
-        unseal_locked(project)
+        unseal_locked(project, tables)
         _restore_widened(project)
         live = _part_index(project)
         missing = sorted(set(patches) - set(live))
@@ -11209,10 +11307,21 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
                          and pa.types.is_floating(schema.field(n).type)
                          and schema.field(n).type.bit_width
                          < _arrow_float(k).bit_width}
-                if rel not in patches and not kinds:
+                lacks = {n: k for n, k in (add.get(table) or {}).items()
+                         if n not in schema.names}
+                if rel not in patches and not kinds and not lacks:
                     continue
-                target = pa.schema([f.with_type(kinds[f.name])
-                                    if f.name in kinds else f for f in schema])
+                target = pa.schema([*(f.with_type(kinds[f.name])
+                                      if f.name in kinds else f for f in schema),
+                                    *(pa.field(n, pa.type_for_alias(k))
+                                      for n, k in lacks.items())])
+                if lacks:
+                    version = conn.execute(
+                        "SELECT max(dtype_map_version) FROM spacr_columns WHERE table_name = ?",
+                        [table]).fetchone()[0]
+                    conn.execute("DELETE FROM spacr_columns WHERE table_name = ?", [table])
+                    conn.executemany("INSERT INTO spacr_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                     _columns_rows(table, target, version))
                 _widen_registered(conn, project, rel, target, table, backups,
                                   retypes=list(kinds),
                                   patches=dict(patches.get(rel) or {}))
@@ -11249,6 +11358,14 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
                 conn, project, widen, wells)
             _rebuild_views(conn, project, sorted(
                 {live[r][0] for r in done["patched"] + done["widened"]}))
+            if verify:
+                for full, backup in backups:
+                    rel = os.path.relpath(full, project).replace(os.sep, "/")
+                    _refuse_other_changes(backup, full, patches.get(rel) or {},
+                                          widen.get(live[rel][0]) or {},
+                                          add.get(live[rel][0]) or {})
+            if record is not None:
+                record(conn)
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -11265,6 +11382,39 @@ def patch_values(project, patches: Mapping[str, Mapping[str, tuple]], *,
         for _full, aside in copies:
             _remove(aside)
     return done
+
+
+def _refuse_other_changes(before: str, after: str, patched, widened, added=()) -> None:
+    """Refuse a rewritten part that differs from its old copy outside the patched columns (item 1255).
+
+    :param before: the old copy.
+    :param after: the rewritten part.
+    :param patched: the columns whose values were replaced.
+    :param widened: the columns given a wider type, whose values must cast
+        back exactly.
+    :param added: the columns the part may have got.
+    :raises StoreError: naming the first column that differs.
+    """
+    pa = _require("pyarrow")
+    pc = _require("pyarrow.compute")
+    pq = _require("pyarrow.parquet")
+    first, second = pq.ParquetFile(before), pq.ParquetFile(after)
+    old, new = first.schema_arrow, second.schema_arrow
+    changed = [n for n in old.names if n in new.names and n not in widened
+               and old.field(n).type != new.field(n).type]
+    if old.names != [n for n in new.names if n in old.names or n not in added] or changed or first.metadata.num_rows != second.metadata.num_rows:
+        raise StoreError(f"{after}: its rows, columns or types ({', '.join(changed)}) are "
+                         "not those of the old part; nothing was changed")
+    keep = [n for n in old.names if n not in patched]
+    for left, right in _aligned_chunks(first.iter_batches(batch_size=_COMPARE_ROWS, columns=keep),
+                                       second.iter_batches(batch_size=_COMPARE_ROWS, columns=keep),
+                                       _COMPARE_ROWS):
+        for name in keep:
+            a, b = left.column(name), right.column(name)
+            if a.type != b.type:
+                a = pa.chunked_array([pc.cast(a.combine_chunks(), b.type)])
+            if _unequal(a, b):
+                raise StoreError(f"{after}: column {name} would change; nothing was changed")
 
 
 #: The catalog table of the columns a ``--well`` repair widened while other
