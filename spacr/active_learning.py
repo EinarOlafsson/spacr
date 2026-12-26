@@ -2794,8 +2794,7 @@ def round_features(db_path: str, table: str = PNG_TABLE,
                    nuclei_limit: Optional[int] = 10,
                    pathogen_limit: Optional[int] = 10, *,
                    channels: Optional[Sequence[str]] = None,
-                   families: Optional[Sequence[str]] = None,
-                   keep: Optional[Iterable[Any]] = None) -> pd.DataFrame:
+                   families: Optional[Sequence[str]] = None) -> pd.DataFrame:
     """The measurement features for every crop, indexed by ``png_path``.
 
     The feature matrix an in-screen retrain fits on. Measurement features
@@ -2826,13 +2825,27 @@ def round_features(db_path: str, table: str = PNG_TABLE,
     :param families: keep only these feature families, as named in
         :data:`spacr.feature_dict.FEATURE_FAMILIES` (``intensity``,
         ``morphology``, ``texture`` and so on); ``None`` keeps every family.
-    :param keep: crop keys that must be in the matrix when an OPS project is
-        too large to be read whole and some of its cells are read.
     :returns: numeric features indexed by ``png_path``.
     :raises ValueError: when none of the object tables can be read, when
         the channel and family selection leaves no feature column, or when
         crops and measured objects exist and not one crop matches an object;
         the last names a crop key and an object key.
+    """
+    return _round_features(db_path, table, key, tables, nuclei_limit,
+                           pathogen_limit, channels, families)
+
+
+def _round_features(db_path: str, table: str, key: str,
+                    tables: Optional[Sequence[str]] = DEFAULT_FEATURE_TABLES,
+                    nuclei_limit: Optional[int] = 10,
+                    pathogen_limit: Optional[int] = 10,
+                    channels: Optional[Sequence[str]] = None,
+                    families: Optional[Sequence[str]] = None,
+                    keep: Optional[Iterable[Any]] = None) -> pd.DataFrame:
+    """:func:`round_features`, with the crops a large OPS project must keep.
+
+    :param keep: crop keys that must be in the matrix when an OPS project is
+        too large to be read whole and some of its cells are read.
     """
     from .io import _read_db
 
@@ -3763,9 +3776,8 @@ def retrain_round(db_path: str, annotation_column: str = "annotate", *,
     crops = crops.loc[~crops.index.duplicated(keep="first")]
 
     if features is None:
-        features = round_features(
-            db_path, table=table, key=key,
-            keep=list(crops.index[crops[annotation_column].notna()]))
+        labelled = crops.index[crops[annotation_column].notna()]
+        features = _round_features(db_path, table, key, keep=list(labelled))
     features = features.select_dtypes(include=[np.number])
     features = features.loc[~features.index.duplicated(keep="first")]
     shared = crops.index.intersection(features.index)

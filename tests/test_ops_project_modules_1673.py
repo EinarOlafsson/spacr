@@ -312,7 +312,7 @@ def test_retrain_keeps_the_labelled_crops_when_memory_is_short(project, monkeypa
     keep = [key for key in labels if "_f0_" in key]
     width = sum(len(_stored(project, table).columns) + 1 for table in TABLES)
     monkeypatch.setattr(resource_log, "_ram_snapshot", lambda *_: (int(30.5 * width * 64), 1 << 40))
-    features = active_learning.round_features(_db(project), keep=keep)
+    features = active_learning._round_features(_db(project), "ssCell_Crops", "object_id", keep=keep)
     assert set(keep) <= set(features.index) and len(features) < N
 
 

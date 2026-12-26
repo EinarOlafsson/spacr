@@ -14,13 +14,10 @@ import threading
 
 import numpy as np
 
-#: ``{entry point: text of its error}`` on an OPS project: these readers ask
-#: for the keys of a classic project (planned for 1.6.0.3).
+#: ``{entry point: text of its error}``: a queue needs a prediction column,
+#: which these projects do not have yet.
 NOT_FROM_SEALING = {
     "ops": {
-        "Classify ML: merge object tables": "prcf",
-        "Image UMAP: merge cells": "prcf",
-        "Recruitment: field density": "plateID",
         "Active learning: build_queue": "has no prediction column",
     },
     "classic": {

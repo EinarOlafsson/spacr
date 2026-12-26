@@ -9939,7 +9939,7 @@ def _ops_ml_reading(database, tables, settings):
     selection = feature_selection(settings.get('channel_of_interest'))
     named = {str(value) for value in settings.values() if isinstance(value, str)}
 
-    def columns(table, names):
+    def _columns(table, names):
         """The key and fact columns of ``table`` and the measurements of the chosen channels."""
         if selection is None:
             return list(names)
@@ -9948,8 +9948,8 @@ def _ops_ml_reading(database, tables, settings):
                 or name.endswith('_mean_intensity') or not name.startswith(f'{table}_')]
 
     objects = [name for name in tables if name in _OPS_TABLES]
-    limit = _rows_that_fit(database, objects, columns)
-    out = {'columns': columns}
+    limit = _rows_that_fit(database, objects, _columns)
+    out = {'columns': _columns}
     if limit is not None:
         rows = _sampled_rows(database, limit, first)
         out['where'] = lambda _loc: rows
