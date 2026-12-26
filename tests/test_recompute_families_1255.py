@@ -76,7 +76,10 @@ def _same(before, after, changed=()):
         assert changed or not added or new[added[0]].isna().all(), name
         new = new[[c for c in new.columns if c not in added]]
         assert list(old.columns) == list(new.columns), name
-        assert old.dtypes.tolist() == new.dtypes.tolist(), name
+        for column in old.columns:
+            nulled = (any(column.endswith(e) for e in changed) and new[column].isna().all()
+                      and not old[column].isna().all())
+            assert nulled or old[column].dtype == new[column].dtype, (name, column)
         for column in old.columns:
             if not old[column].equals(new[column]):
                 differ.add(column)
@@ -216,6 +219,10 @@ def test_definitions_that_changed_together_are_replaced_together(ops, monkeypatc
     after = _tables(ops)
     _same(before, after, ("_entropy_intensity", "_enclosed", *(
         c for c in before["cytoplasm"].columns if "_outside_" in c)))
+    stored = {f.name: f.type for f in next(
+        p for p in sir._Parts(os.path.join(ops, "measurements")).parts
+        if p["table_name"] == "cytoplasm")["schema"]}
+    assert stored["cytoplasm_enclosed"] == pa.uint8()
     gone = [c for c in before["cytoplasm"].columns
             if any(fnmatch.fnmatch(c, p) for p in removed)]
     assert len(gone) > 4 and after["cytoplasm"][gone].isna().all().all()
@@ -376,7 +383,7 @@ def test_a_missing_shift_or_another_shift_is_refused(ops):
     ops_engine._replace_well_rows(run_db_path(ops), "ops_phenotype", moved, run_v2.PLATE, "A1")
     with pytest.raises(store.StoreError, match="cell_af750_|registration digest"):
         _run(ops, ["intensity_entropy"])
-    lost = rows.assign(secondary_dy=np.nan)
+    lost = rows.assign(secondary_dy=rows["secondary_dy"].astype(float).where(rows["site"] == 0))
     ops_engine._replace_well_rows(run_db_path(ops), "ops_phenotype", lost, run_v2.PLATE, "A1")
     with pytest.raises(store.StoreError, match="has no stored secondary shift"):
         _run(ops, ["intensity_entropy"])
