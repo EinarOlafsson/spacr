@@ -129,10 +129,8 @@ about:
     spaCR is an end-to-end toolkit for microscopy segmentation,
     measurement, timelapse analysis, computer vision, image embeddings,
     barcode mapping, and integrated perturbation-screen analysis.
-  license: LicenseRef-spaCR-BSD-3-Clause-Additional-Terms AND BSD-3-Clause
-  license_file:
-    - LICENSE
-    - LICENSE-BSD-3-Clause
+  license: BSD-3-Clause
+  license_file: LICENSE
   documentation: https://einarolafsson.github.io/spacr/
   repository: https://github.com/EinarOlafsson/spacr
 

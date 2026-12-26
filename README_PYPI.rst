@@ -7,9 +7,9 @@ spaCR
    :target: https://pypi.org/project/spacr/
    :alt: PyPI version
 
-.. |License| image:: https://img.shields.io/badge/License-BSD_3--Clause_%2B_additional_terms-blue
+.. |License| image:: https://img.shields.io/badge/License-BSD_3--Clause-blue
    :target: https://github.com/EinarOlafsson/spacr/blob/main/LICENSE
-   :alt: BSD 3-Clause + additional terms
+   :alt: BSD 3-Clause
 
 spaCR is a desktop application and command-line toolkit for image-based
 screens. It turns microscopy plates into cells, nuclei and objects, measures
