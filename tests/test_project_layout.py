@@ -184,6 +184,7 @@ def test_move_plan_places_every_entry_and_moves_nothing(tmp_path):
     assert "fov.ome.zarr -> images/fov.ome.zarr" in text
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     from spacr.cli_store import main
 
@@ -212,6 +213,7 @@ def test_reorganize_cli_dry_run_then_move(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["moved"] == 0
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_reorganize_refuses_to_overwrite_and_moves_nothing(tmp_path):
     root = _v1_ops_run(tmp_path / "run")
     (root / "images" / "crops.ome.zarr").mkdir(parents=True)
@@ -239,7 +241,7 @@ LAYOUT_JOIN_ALLOWLIST = {
     'spacr/hyperparam.py': 1,
     'spacr/io.py': 2,
     'spacr/measure.py': 5,
-    'spacr/ml.py': 7,
+    'spacr/ml.py': 6,
     'spacr/moa_benchmark.py': 1,
     'spacr/ops_auto_genotype.py': 1,
     'spacr/ops_cluster_search.py': 2,
@@ -319,6 +321,7 @@ def test_merged_folder_is_images_merged_in_v2_and_read_in_place_in_old_projects(
     assert pl.merged_dir(str(v2)) == os.path.join(str(v2), "merged")
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_reorganize_moves_merged_under_images(tmp_path):
     from spacr import project_layout as pl
 

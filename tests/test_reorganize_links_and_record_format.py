@@ -47,6 +47,7 @@ def _changed_lines(before, after):
             if line[:1] in "+-"]
 
 
+@pytest.mark.usefixtures("project_moves_on")
 @pytest.mark.parametrize("call_with", ["real", "link"])
 def test_records_written_through_a_link_are_rewritten_either_way(tmp_path, call_with):
     real = _project(tmp_path / "mnt3" / "CP257K")
@@ -64,6 +65,7 @@ def test_records_written_through_a_link_are_rewritten_either_way(tmp_path, call_
     assert report["dst_root"] == str(link)
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_path_under_an_unknown_root_refuses_the_move(tmp_path):
     """Item 1259: listed by the dry run; the move stops before it starts."""
     real = _project(tmp_path / "CP257K")
@@ -76,6 +78,7 @@ def test_path_under_an_unknown_root_refuses_the_move(tmp_path):
     assert (real / "fov.ome.zarr").is_dir() and not (real / "images").exists()
 
 
+@pytest.mark.usefixtures("project_moves_on")
 @pytest.mark.parametrize("writer", ["ops_engine", "crop_store"])
 def test_rewritten_record_differs_only_in_path_strings(tmp_path, writer):
     real = _project(tmp_path / "run")

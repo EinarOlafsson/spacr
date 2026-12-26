@@ -227,10 +227,10 @@ _MODULE_LIST: Tuple[Module, ...] = (
                 "and the later phases' tables",
                 "<dst_root>/<well>/ops_report.json \u2014 counts, unreadable "
                 "files and timings per phase"),
-        note="ALPHA. Validated on one plate (screenA 20200202_6W-LaC024A, "
-             "372 PART 14-M). It does not place the phenotype acquisition, "
-             "and the base channels, read threshold and raster overlap are "
-             "that plate's.",
+        note="ALPHA. It places the phenotype acquisition on the sequencing "
+             "wells and links its cells to their barcodes. Run on the plates "
+             "of Funk et al. 2022 and on 110 PERISCOPE wells. Check the base "
+             "channels, read threshold and tile overlap for other plates.",
     ),
     Module(
         key="ops_large_sites",

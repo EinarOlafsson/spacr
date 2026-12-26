@@ -96,6 +96,7 @@ def test_v2_mask_folders_belong_to_the_project_store(tmp_path):
     assert _mask_project_store(old / "masks" / "cell_mask_stack") == old / "fov.ome.zarr"
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_a_reorganized_v1_project_reads_images_merged(tmp_path):
     """merged/*.npy moved to images/merged by reorganize is still where readers look."""
     from spacr import project_layout as pl

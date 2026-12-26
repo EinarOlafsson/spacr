@@ -56,3 +56,13 @@ sealed catalog; a refresh waits for the reads of other threads (_Gate). Five thr
 pause while a sixth writes a well: 31,000 read errors before, none after. Under that load a write to a
 SEALED store of the same process waits until the readers pause, as on nightly, where it mostly failed.
 Labels go to the journal and do not wait.
+
+Review of 1.6.0.2 (train 1675, 2026-12-26). Decision for 1.6.0.2: "spacr store reorganize --apply" and
+reorganize(dry_run=False) refuse and change nothing; the dry run stays. Tests of the move turn it on with
+the fixture project_moves_on (project_layout._MOVE_SWITCHED_ON). To do in 1.6.0.3 before it is switched on
+again, each an expected failure in tests/test_store_layout_review_1675.py:
+- labels of PNG crops are keyed by png_path and keep the old path, so they are lost from view;
+- a move stopped after the renames is not finished by the second call, which reports success;
+- png_path in an unconverted measurements.db is not rewritten, and the report does not list it.
+B2 above is corrected and stays covered by the reader tests with a reorganized OPS project.
+Also for 1.6.0.3: store_diff, find_inf and snapshot_parts put the tables of a sealed store back as parts.
