@@ -64,6 +64,7 @@ import csv
 import contextlib
 import hashlib
 import json
+import logging
 import math
 import os
 from ..project_layout import classic_dir as _layout_dir
@@ -80,6 +81,8 @@ import numpy as np
 from ..curation import LOG_SUFFIX, CurationLog
 from ..curation_queue import SEG_SUFFIX
 from ..tiff_io import TIFF_READ_ERRORS, write_tiff
+
+LOG = logging.getLogger(__name__)
 
 MAX_MASK_LABEL = 2**32 - 1
 LINEAGE_SCHEMA = "spacr.lineage/v1"
@@ -3538,6 +3541,33 @@ def _export_vvvv(root: str, image_name: str, labels: np.ndarray,
     return folder
 
 
+def _set_aside_unread_curation(path: str) -> Optional[str]:
+    """Keep a curation CSV that holds lines no verdict could be read from.
+
+    A CSV saved again by a spreadsheet can come back with another separator
+    or encoding, and :func:`read_curation` then reads no verdict. The next
+    verdict rewrites the file, so the unread one is renamed first.
+
+    :param path: the curation CSV.
+    :returns: the new path, or None when the file is missing or holds at
+        most its header line.
+    """
+    try:
+        with open(path, "rb") as handle:
+            lines = [line for line in handle.read().splitlines() if line.strip()]
+    except FileNotFoundError:
+        return None
+    if len(lines) < 2:
+        return None
+    target, counter = f"{path}.unread", 1
+    while os.path.exists(target):
+        target = f"{path}.unread.{counter}"
+        counter += 1
+    os.replace(path, target)
+    LOG.warning("No verdict could be read from %s; it is kept as %s.", path, target)
+    return target
+
+
 def record_curation(folder: str, image_path: str, mask_path: str,
                     object_count: int, keep: bool) -> str:
     """Record one verdict, replacing any the field already had.
@@ -3559,6 +3589,8 @@ def record_curation(folder: str, image_path: str, mask_path: str,
     :returns: the CSV's path.
     """
     rows = read_curation(folder)
+    if not rows:
+        _set_aside_unread_curation(curation_csv_path(folder))
     rows[os.fspath(image_path)] = {
         CURATION_COLUMNS[0]: os.fspath(image_path),
         CURATION_COLUMNS[1]: os.fspath(mask_path),

@@ -57,7 +57,7 @@ from torchvision import transforms
 
 pyczi = None
 
-from .errors import RunLedger
+from .errors import RunLedger, raise_if_strict
 from .checkpoint import _atomic_json
 from .image_colors import read_image_rgb
 from .classification_pixels import DECLARED_UINT8, read_classification_image, validate_policy
@@ -1712,6 +1712,7 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
         groups[identity].append(stem)
     files_processed = 0
     time_ls = []
+    misplaced = {}
     for _identity, stems in groups.items():
         start = time.time()
         stems.sort(key=lambda st: _time_order(field_keys[st][0][4]))
@@ -1741,6 +1742,9 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
                     print(f"Warning: FOV {stem}.tif is missing channel {channel}")
             if not present:
                 print(f"No valid channels to merge for file {stem}.tif")
+                continue
+            if present != list(sorted_channels[:len(present)]):
+                misplaced[stem] = present
                 continue
             frames.append((stem, present, [by_channel[c] for c in present]))
         if not frames:
@@ -1782,7 +1786,31 @@ def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
                        batch_size=sum(len(image_paths_by_key[k]) for st in stems
                                       for k in field_keys[st]),
                        operation_type='Preprocessing filenames')
+    _report_misplaced_channels(misplaced, sorted_channels)
     return files_processed
+
+
+def _report_misplaced_channels(misplaced, sorted_channels):
+    """Report the fields left out because an earlier channel of theirs has no image.
+
+    A field stack is read by position: plane 0 is the first channel of the
+    plate. A field without one of the earlier channels would put every later
+    channel one place too low, so another stain would be segmented and
+    measured under its name. A field that only lacks the last channels keeps
+    its places and is not reported here.
+
+    :param misplaced: ``{field stem: [channel ids it has]}``.
+    :param sorted_channels: the channel ids of the plate, in stack order.
+    """
+    if not misplaced:
+        return
+    ledger = RunLedger('field_stacks')
+    for stem, present in misplaced.items():
+        absent = [str(channel) for channel in sorted_channels if channel not in present]
+        ledger.record_failure(stem, stage='missing_channel', exc=(
+            f'no image of channel {", ".join(absent)}; its other channels would take the '
+            f'wrong places, so the field gets no stack and no masks'))
+    ledger.finalize()
 
 
 def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='', img_format='.tif', timelapse=False, save_original_images=True, metadata_well_map=None, source_plate=None, defer_originals=False, store_fields=False, pixel_size_um=None):
@@ -1905,6 +1933,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
         writer = _stack_writer(src, plate, pixel_size_um=pixel_size_um)
     files_to_process = sum(len(image_paths_by_key[key]) for key in pending_keys)
     time_ls = []
+    misplaced = {}
     if writer is not None:
         files_processed = _store_field_series(
             writer, field_keys, image_paths_by_key, sorted_channels, channels_seen,
@@ -1955,6 +1984,12 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                 continue
             planes.append(np.expand_dims(mip, axis=2))
             plane_channels.append(channel)
+        if plane_channels != list(sorted_channels[:len(plane_channels)]):
+            misplaced[stem] = plane_channels
+            planes.clear()
+            chan_mips.clear()
+            mip = None
+            continue
         if planes and writer is not None:
             checkpoint()
             from .image_store import _write_stack_field
@@ -1975,6 +2010,7 @@ def _rename_and_organize_image_files(src, regex, batch_size=100, metadata_type='
                        batch_size=sum(len(image_paths_by_key[key]) for key in keys),
                        operation_type='Preprocessing filenames')
 
+    _report_misplaced_channels(misplaced, sorted_channels)
     stacked = _stack_field_stems(stack_path)
     if defer_originals:
         pass
@@ -4090,6 +4126,40 @@ def _report_unrebuilt_stacks(stack_path, src):
     return missing
 
 
+def _report_stopped_ingest(settings, src, stack_path, error, regex, source_plate):
+    """Report that reading the raw images stopped before every field had its stack.
+
+    The run goes on with the fields that were stacked. The raw images that
+    were not reached stay in place, so a later run reads them. With
+    ``strict_errors`` the run stops instead.
+
+    :param settings: the preprocessing settings.
+    :param src: the plate folder.
+    :param stack_path: the ``stack/`` path of the project.
+    :param error: the exception that stopped the reading.
+    :param regex: the filename pattern the raw images are read with.
+    :param source_plate: the plate name of images whose names hold none.
+    """
+    held = _stack_field_stems(stack_path)
+    try:
+        keys = _raw_images_by_key(
+            src, re.compile(regex), settings['metadata_type'], list(_RAW_IMAGE_SUFFIXES),
+            metadata_well_map=settings.get('metadata_well_map'), source_plate=source_plate)
+        waiting = sorted({_escaped_field_stem(key[0], key[1], key[2], key[4])
+                          for key in keys} - held)
+        absent = f'{len(waiting)} do not' + (f' ({_name_list(waiting)})' if waiting else '')
+    except Exception as exc:
+        absent = f'the others could not be listed ({type(exc).__name__}: {exc})'
+    message = (f'reading the raw images stopped at an error; {len(held)} field(s) have a '
+               f'stack and {absent}. Correct the cause and run again to add the missing '
+               f'fields')
+    ledger = RunLedger('field_stacks')
+    ledger.record_failure(src, stage='read_raw_images',
+                          exc=f'{type(error).__name__}: {error}; {message}')
+    ledger.finalize()
+    raise_if_strict(f'{src}: {message}', exc=error, settings=settings)
+
+
 def _check_normalized_archives(masks_path):
     """Check every ``masks/*.npz`` before it is reused, and set the damaged ones aside.
 
@@ -5416,6 +5486,7 @@ def preprocess_img_data(settings):
     raw_waiting = bool(_raw_image_names(src) or
                        _raw_image_names(_layout_dir(src, 'orig')))
     if not resuming or raw_waiting:
+        from .cancellation import PipelineCancelled
         stacks_before = len(_stack_field_stems(stack_path))
         try:
             img_format = ['.tif', '.tiff', '.png', '.jpg', '.jpeg', '.bmp', '.nd2', '.czi', '.lif']
@@ -5434,6 +5505,12 @@ def preprocess_img_data(settings):
                     os.path.normpath(requested_src)))
 
             all_imgs = len(_stack_names(stack_path))
+            if nr_channel_folders and len(settings['channels']) != nr_channel_folders:
+                print(f"Number of channels does not match number of channel folders. channels: {settings['channels']} channel folders: {nr_channel_folders}")
+                new_channels = list(range(nr_channel_folders))
+                print(f"Changing channels from {settings['channels']} to {new_channels}")
+                settings['channels'] = new_channels
+
             if resuming and all_imgs == stacks_before:
                 print(f'Nothing was added to stack/; resuming from the '
                       f'{all_imgs} field stack(s) it holds.')
@@ -5449,12 +5526,6 @@ def preprocess_img_data(settings):
                         print(f"all images: {all_imgs},  full batch: {full_batches}, last batch: {last_batch_size}")
                         print("Warning: Last batch of size 1 detected. Adjust the batch size.")
 
-                if nr_channel_folders and len(settings['channels']) != nr_channel_folders:
-                    print(f"Number of channels does not match number of channel folders. channels: {settings['channels']} channel folders: {nr_channel_folders}")
-                    new_channels = list(range(nr_channel_folders))
-                    print(f"Changing channels from {settings['channels']} to {new_channels}")
-                    settings['channels'] = new_channels
-
                 if settings['timelapse']:
                     _create_movies_from_npy_per_channel(stack_path, fps=settings['fps'])
 
@@ -5463,8 +5534,12 @@ def preprocess_img_data(settings):
                     plot_arrays(stack_path, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=settings['normalize'])
 
 
+        except PipelineCancelled:
+            raise
         except Exception as e:
             print(f"Error: {e}")
+            _report_stopped_ingest(settings, src, stack_path, e, regex,
+                                   os.path.basename(os.path.normpath(requested_src)))
 
     _report_unrebuilt_stacks(stack_path, src)
     stacked = _stack_names(stack_path)
@@ -6626,7 +6701,7 @@ def _load_and_concatenate_arrays(
         src, channels, cell_chann_dim, nucleus_chann_dim,
         pathogen_chann_dim, organelle_chann_dim, resume=False,
         organelle_chann_dims=None, mask_folders=None, cell_source=None,
-        image_format='npy'):
+        image_format='npy', only_fields=None):
     """
     Load and concatenate arrays from multiple folders.
 
@@ -6670,6 +6745,8 @@ def _load_and_concatenate_arrays(
             as ``cell_source`` in the plane-layout sidecar when given (for
             example ``'nucleus_territory'``, cells grown from nuclei); None
             writes the sidecar as before.
+        only_fields (set or None): merge only these field file names, and
+            keep every other merged field; None merges every field.
         image_format (str): ``'npy'`` (``merged/*.npy``, the default here)
             or ``'ome-zarr'`` (the merged store, see above). ``'tiff'``
             merges to ``.npy``; the TIFF copy is exported afterwards.
@@ -6689,6 +6766,7 @@ def _load_and_concatenate_arrays(
             raise ValueError(f'Mask folder override for {role} is not a directory: {folder}')
     folder_paths = [_layout_dir(src, 'stack')]
     mask_roles = []
+    on_disk_only = []
 
     _mask_stacks = set(_mask_folders(_layout_dir(src, 'masks')))
 
@@ -6707,6 +6785,9 @@ def _load_and_concatenate_arrays(
         if enabled is not None or role in overrides or f'{role}_mask_stack' in _mask_stacks:
             folder_paths.append(folder)
             mask_roles.append(role)
+            if (enabled is None and role not in overrides
+                    and not (role == 'cell' and cell_source is not None)):
+                on_disk_only.append((role, folder))
 
     add_mask_folder('cell', cell_chann_dim)
     add_mask_folder('nucleus', nucleus_chann_dim)
@@ -6725,7 +6806,17 @@ def _load_and_concatenate_arrays(
     stacks_in_store = not _listdir_npy(reference_folder) and bool(reference_files)
     from .image_quality import excluded_fields
     rejected_quality = excluded_fields(src)
-    reference_files = [name for name in reference_files if name not in rejected_quality]
+    reference_files = [name for name in reference_files if name not in rejected_quality
+                       and (only_fields is None or name in only_fields)]
+    for role, folder in on_disk_only:
+        held = sum(_mask_variant_path(folder, name) is not None
+                   for name in reference_files if name.endswith('.npy'))
+        if held < len([name for name in reference_files if name.endswith('.npy')]):
+            print(f'{folder} holds {role} masks of {held} of the {len(reference_files)} '
+                  f'field(s), and this run has no {role} channel: the {role} plane is left '
+                  f'out, so that every field is merged.')
+            index = folder_paths.index(folder)
+            del folder_paths[index], mask_roles[index - 1]
     from .image_store import _merged_format
     image_format = _merged_format(src, image_format or 'npy')
     first_npy = next((n for n in reference_files if n.endswith('.npy')), None)
@@ -6782,20 +6873,25 @@ def _load_and_concatenate_arrays(
             from .image_store import _merged_store_path, _merged_writer, _store_layout
             store_path = _merged_store_path(src)
             existing = _store_layout(store_path) if os.path.isdir(store_path) else None
-            if resume and existing is not None and existing != intended_layout:
+            from .image_store import _store_entries
+            adding = resume or (only_fields is not None
+                                and bool(set(_store_entries(store_path)) - set(reference_files)))
+            if adding and existing is not None and existing != intended_layout:
                 raise ValueError(
                     'Cannot resume merged fields with a different plane '
                     f'layout. Existing: {existing!r}; requested: '
                     f'{intended_layout!r}. Start a non-resume merge into a '
                     'clean destination so every field uses one layout.')
-            if not resume and os.path.isdir(store_path) and not stacks_in_store:
+            if not adding and os.path.isdir(store_path) and not stacks_in_store:
                 shutil.rmtree(store_path)
             elif not resume and stacks_in_store:
                 from .image_store import _update_store_spacr_attrs
                 _update_store_spacr_attrs(store_path, {'merged_layout': intended_layout})
             store_writer = _merged_writer(src, to_store, intended_layout)
             store_layout = intended_layout
-        elif resume and os.path.isfile(manifest_path):
+        elif ((resume or (only_fields is not None
+                          and set(_listdir_npy(output_folder)) - set(reference_files)))
+              and os.path.isfile(manifest_path)):
             try:
                 with open(manifest_path, 'r', encoding='utf-8') as handle:
                     existing_layout = json.load(handle)
@@ -6838,6 +6934,7 @@ def _load_and_concatenate_arrays(
                                         reasons=rejected, enabled=True,
                                         src=output_folder)))
 
+    unmerged = {}
     for idx, filename in enumerate(reference_files):
         start = time.time()
         stack_ls = []
@@ -6848,6 +6945,9 @@ def _load_and_concatenate_arrays(
                 _mask_variant_path(folder, filename) is not None
                 for folder in folder_paths[1:])
 
+            if not exists_in_all_folders:
+                unmerged[filename] = [role for role, folder in zip(mask_roles, folder_paths[1:])
+                                      if _mask_variant_path(folder, filename) is None]
             if exists_in_all_folders:
                 ref_array_path = os.path.join(reference_folder, filename)
                 concatenated_array = _read_stack(ref_array_path)
@@ -6961,6 +7061,13 @@ def _load_and_concatenate_arrays(
         from .image_store import _write_merged_series
         _write_merged_series(store_writer, list(held), list(held.values()), store_layout)
 
+    if unmerged:
+        ledger = RunLedger('merged_fields')
+        for filename, roles in unmerged.items():
+            ledger.record_failure(filename, stage='merge_masks', exc=(
+                f'no {" or ".join(roles)} mask, so the field was not merged and is '
+                f'not measured'))
+        ledger.finalize()
     return
         
 def _refuse_npy_merge_in_v2(src):
@@ -11529,7 +11636,11 @@ def convert_separate_files_to_yokogawa(folder, regex):
                 img = tifffile.imread(os.path.join(folder, filename))
                 images.append(img)
 
-            if len(unique_slices) > 1:
+            if len(images) > 1:
+                if len(unique_slices) < 2:
+                    print(f"{len(images)} files are the same plate, well, field, time and "
+                          f"channel by the regex, which names no slice; their maximum "
+                          f"projection is saved as {new_filename}: {original_files}")
                 img_to_save = np.max(np.stack(images), axis=0)
             else:
                 img_to_save = images[0]

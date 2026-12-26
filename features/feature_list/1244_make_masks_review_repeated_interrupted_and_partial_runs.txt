@@ -1,0 +1,44 @@
+1244: independent review of Make Masks: repeated, interrupted and partial runs
+
+Lifecycle: new
+Status: done
+Owner: WS train 1644
+Related: 237 (P3, the `fields` setting), 910 (cells grown from nuclei), 0aj (fov.ome.zarr), 987b (batch plan).
+
+Request (spacr master, 2026-12-25): read the Make Masks code with fresh eyes for wrong or lost
+results, confirm each suspect with a failing synthetic test, fix the confirmed ones.
+
+Fixed:
+- `fields` was read and checked but every field was segmented. The other fields are now left as
+  they are; the named ones lose their working masks (unless `resume`) and are drawn and merged again.
+  Normalisation still uses the whole batch, so the masks equal those of a full run.
+- v2 projects: image_store._mask_folders looked in the wrong folder and found no masks in
+  fov.ome.zarr. Cells grown from nuclei were missing from the merged fields, and masks made from
+  superseded illumination or PSF inputs were not removed. v1 projects were right.
+- organelle_mask_within_cells looked for the cell masks beside masks/, never found them and
+  segmented the whole field. It now reads masks/cell_mask_stack; a field without a cell mask is named.
+- An error while the raw images were read was printed and the run ended as complete with fewer
+  fields. It is now a recorded failure (RUN INCOMPLETE); strict_errors stops the run.
+- A field without one of its first channels stacked the others one place too low, so another stain
+  was segmented and measured under its name. It gets no stack and is a recorded failure. A field
+  that lacks only the last channels keeps its places, as before.
+- `channels` was widened to all acquired channels in the first run only; a second run merged fewer
+  planes. Both now do the same.
+- A mask left by a role this run does not have (keep_intermediate) dropped every field without
+  that mask from the merge, silently. The plane is left out when any field lacks it. A field that
+  lacks a mask this run did make is a recorded failure.
+- An interrupted run finished with other settings kept the masks already made, so one role held
+  masks of two settings. mask_role_settings.json (in the run record folder) holds the settings per
+  role; when they differ after an interruption those masks are drawn again. Masks a finished run
+  kept are reused as documented, with a warning that names the changed settings.
+- consolidate: two images with one consolidated name overwrote each other; refused before copying.
+- metadata_type auto with custom_regex: slices the regex does not name were reduced to the first
+  file; they are projected, as the direct ingest does.
+- Mask editor: a curation CSV that could not be read (saved with ; or another encoding) was
+  overwritten by the next verdict. It is kept as <name>.unread.
+
+Reported, not changed (see the train report): labels above 65,535 wrap in merge_split_filter_masks
+(shared with OPS); a segmentation QC or real-object CSV of a partial run replaces the full one.
+
+Tests: tests/test_make_masks_review_1244.py; tests/test_object_organelle_masks.py now puts the cell
+masks where Make Masks writes them.

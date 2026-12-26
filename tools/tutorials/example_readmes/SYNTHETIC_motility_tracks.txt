@@ -1,0 +1,29 @@
+SYNTHETIC MOTILITY TRACKS - NOT AN ACQUIRED EXPERIMENT
+
+A v2 spaCR project written by the Timelapse module (spacr-run timelapse) of spaCR 1.6.0.1
+from the synthetic movie of Help > Demos > Timelapse demo: one field (plate1, well A01),
+eight frames, two channels (0 nucleus intensity, 1 cell intensity). The original frames are in
+images/orig, the stored images and the tracked cell and nucleus masks are in images/fov.ome.zarr,
+the tables are in measurements/spacr.duckdb, the settings and the log of the run are in settings/
+and logs/. Computed masks are NOT ground truth. Sixteen cell IDs persist across eight frames; there
+is no pathogen plane and no acquired physical calibration. No data of an earlier project layout is
+included.
+
+Extract into a NEW folder. Open Measure > Time > Motility Assay and choose the extracted
+SYNTHETIC_motility_tracks folder for Source. Do not substitute an ordinary static test plate.
+
+Live preview: cell; intensity channels 2; tracked mask plane 2; pathogen mask plane -1 (none);
+frames 8; minimum length 3; max displacement 50; Drop over-straight tracks off; Pixels per um 0
+and Seconds per frame 0 (unknown). Leave Propagate settings OFF. The preview reads 128 points
+and 16 tracks; the mean speed is about 1.40 px/frame. Minimum length 9 excludes all 16 tracks from
+the usable summary; 3 restores them. The label uninfected means that no pathogen plane was
+supplied, not a validated negative group.
+
+Unit exercise ONLY: 2 pixels/um with interval 0 stays px/frame; adding 60 seconds per frame
+gives about 0.70 um/min. These two values are HYPOTHETICAL, not acquisition metadata. Return both
+to 0 for unknown units. The trajectory axes remain in pixels.
+
+Command line, in a copy of the folder: spacr-run motility --settings motility_settings.csv with
+src set to the folder, channels [0, 1], nucleus_channel 0, cell_channel 1, pathogen_channel empty,
+timelapse_displacement 50, n_jobs 1. The run writes 128 frame observations and a 16-track summary.
+API: spacr.timelapse.automated_motility_assay. No AI service is needed for this example.

@@ -11563,6 +11563,16 @@ def copy_images_to_consolidated(image_path_map, root_folder):
         root_folder (str): The root directory where the 'consolidated' folder will be created.
     """
     
+    sources = defaultdict(list)
+    for original_path, new_path in image_path_map.items():
+        sources[os.path.basename(new_path)].append(str(original_path))
+    clashes = sorted(paths for paths in sources.values() if len(paths) > 1)
+    if clashes:
+        raise ValueError(
+            f"{len(clashes)} consolidated file name(s) would each hold several images, "
+            f"for example {' and '.join(clashes[0])}. No image was copied. Rename the "
+            f"folders or the images so that folder names joined with '_' stay unique.")
+
     consolidated_folder = _layout_dir(root_folder, "consolidated")
     os.makedirs(consolidated_folder, exist_ok=True)
     files_processed = 0

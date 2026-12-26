@@ -2952,6 +2952,38 @@ def _remove_mask_folder(folder: Any) -> bool:
     return removed
 
 
+def _remove_masks(folder: Any, names: Optional[Iterable[str]] = None) -> int:
+    """Remove the working masks of a mask folder, so the next run draws them again (item 1244).
+
+    A mask file is deleted. A label in fov.ome.zarr is deleted from its field,
+    and a merged field leaves the merged fields until it is merged again.
+    Merged labels that no longer count as working masks are not touched.
+
+    :param folder: ``<project>/masks/<class>_mask_stack`` (it need not exist).
+    :param names: only these field file names; every working mask when None.
+    :returns: the number of masks removed.
+    """
+    wanted = None if names is None else {os.path.splitext(str(n))[0] for n in names}
+    removed = 0
+    for name in _mask_names(folder):
+        if wanted is not None and os.path.splitext(name)[0] not in wanted:
+            continue
+        path = os.path.join(os.fspath(folder), name)
+        if os.path.isfile(path):
+            os.remove(path)
+            removed += 1
+            continue
+        found = _mask_location(path)
+        if found is None:
+            continue
+        store, entry, _label = found
+        shutil.rmtree(_mask_label_dir(*found))
+        if "shape" in entry:
+            _reopen_merged_field(_label_writer(store, entry), store, entry)
+        removed += 1
+    return removed
+
+
 def _mask_folders(masks_dir: Any) -> Dict[str, str]:
     """``{folder name: path}`` of every ``*_mask_stack`` of a ``masks`` folder (item 0aj P2).
 
@@ -2967,7 +2999,9 @@ def _mask_folders(masks_dir: Any) -> Dict[str, str]:
                 found[name] = path
     except OSError:
         pass
-    store = _merged_store_path(Path(masks_dir).parent)
+    from .project_layout import classic_project
+
+    store = _merged_store_path(classic_project(masks_dir))
     if Path(masks_dir).name == "masks" and (store / _LEDGER).is_file():
         for entry in _field_mask_entries(_image_entries(store)).values():
             labels = Path(store) / entry["key"] / "labels"
