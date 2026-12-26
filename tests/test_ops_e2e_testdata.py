@@ -48,7 +48,9 @@ decodes with today's values, such as 4 decoys (the file says 0, the plain
 default of its day). The decode test pins four settings, named there. A rebuild of the calls
 reference writes what moved, setting by setting, to ``CALLS_CHANGE.json``.
 The calls reference went from 12256 to 12280 nuclei with per-plane cycle
-registration (schema 1168): 419 gained, 395 lost, 5 with another guide.
+registration (schema 1168): 419 gained, 395 lost, 5 with another guide. They
+went to 12362 with the read border of the filled pixels (schema 1271): 123
+gained, 41 lost, none with another guide.
 
 Two stitches (item 1214, commit 81134782e4, schema 1172). The shipped
 placements come from the whole-pixel stitch, and ``ops_stitch_subpixel`` False
