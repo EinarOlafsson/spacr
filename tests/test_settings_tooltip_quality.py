@@ -1727,7 +1727,9 @@ if app_key == "mask":
     assert census['comparisons_after'] == census_508['comparisons_before']
     assert census['removed_pairs'] == []
     assert len(census['added_pairs']) == 43
-    assert {tuple(pair) for pair in census['added_pairs']} <= compared_pairs
+    # Item 1273 folded Replication's max_area into max_parasite_area.
+    assert ({tuple(pair) for pair in census['added_pairs']} - compared_pairs
+            == {("replication", "max_area")})
     assert ("regression", "Toxoplasma") not in compared_pairs
     for key in ("plaque_mode", "figure_detector", "figure_imgsz",
                 "figure_confidence", "figure_read_text",
