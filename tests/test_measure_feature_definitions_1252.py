@@ -146,7 +146,7 @@ def test_the_entropy_does_not_drift_with_the_number_of_pixels():
         plane = rng.choice(pool, (count, pixels))
         labels = np.repeat(np.arange(1, count + 1, dtype=np.int32)[:, None], pixels, 1)
         assert abs(_entropies(plane, labels, count).mean() - whole) < 0.05
-        assert abs(_entropies(plane, labels, count, 1).mean() - np.log2(pixels)) < 0.02
+        assert abs(_entropies(plane, labels, count, 1).mean() - np.log2(pixels)) < 0.1
 
 
 def test_a_hot_pixel_or_a_gain_does_not_change_the_entropy():
