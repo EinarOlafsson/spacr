@@ -279,6 +279,7 @@ def convert_settings_dict_for_gui(settings):
         'ops_decode_threshold_mode': ('combo', ['manual', 'auto', 'dataset'], 'auto'),
         'spanning_merge': ('combo', ['best_parent', 'merge', 'merge_safe'], 'best_parent'),
         'ops_ph_spanning_merge': ('combo', ['best_parent', 'merge', 'merge_safe'], 'best_parent'),
+        'ops_mitotic_source': ('combo', ['rule', 'classifier', 'cell_cycle'], 'rule'),
         'ops_ph_register_files': ('combo', ['ncc', 'none', 'shift_ncc', 'shift_running_median', 'shift_running_median_no_fallback'], 'ncc'),
         'ops_ph_extra_nuclei': ('combo', ['drop_exclude', 'merge', 'keep_all', 'drop'], 'drop_exclude'),
         'extra_nuclei': ('combo', ['drop_exclude', 'merge', 'keep_all', 'drop'], 'drop_exclude'),

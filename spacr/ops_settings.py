@@ -4226,8 +4226,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "consensus atlas folder. Default None. Alpha.",
     "ops_mitotic_model":
         "(str or None) - A mitotic-cell classifier trained on labelled cells "
-        "with spacr.ops_mitotic.train_mitotic_classifier. When set it calls "
-        "mitotic cells instead of the DNA rule of ops_mitotic_dna_z. The "
+        "with spacr.ops_mitotic.train_mitotic_classifier. It calls "
+        "mitotic cells when ops_mitotic_source is 'classifier', and serves "
+        "ops_profile_cell_state and ops_mitotic_index_test. The "
         "file can run code when it is opened, so only models that were trained locally or are trusted should be used. Default None. Alpha.",
     "ops_mitotic_dna_z":
         "(float) - A cell is called mitotic when its nuclear mean DAPI "
@@ -5346,10 +5347,10 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "well on the non-mitotic cells, and the mitotic call gives M; S, G2 "
         "and >4N count as S/G2 and subG1 as G1. Default blank.",
     "ops_mitotic_source":
-        "(str) - Where the M phase of cell-cycle profiles comes from: "
-        "'rule' (the DNA rule of ops_mitotic_dna_z, or the classifier when "
-        "ops_mitotic_model is set) or 'classifier', which refuses to run "
-        "without ops_mitotic_model. Default 'rule'. Alpha.",
+        "(str) - What calls a cell mitotic: 'rule', the DNA rule of "
+        "ops_mitotic_dna_z; 'classifier', the trained model of "
+        "ops_mitotic_model, which must then be set; or 'cell_cycle', the "
+        "stage the ph_cell_cycle phase gave the cell. Default 'rule'. Alpha.",
     "ops_cell_cycle":
         "(str or None) - Call every cell's cell-cycle stage with a "
         "probability and a flag: None (off; the run is unchanged), 'DNA' (a "
@@ -6332,8 +6333,21 @@ def _merge_registration(fold):
                          f"{rule!r}; it is left out.")
 
 
+def _merge_mitotic(fold):
+    """``ops_mitotic_source`` says who calls mitotic cells; a model used to win over ``'rule'``."""
+    s = fold.settings
+    if _is_blank(s.get("ops_mitotic_model")):
+        return
+    if not fold.old_run and not _is_blank(s.get("ops_mitotic_source")):
+        return
+    if _word(s.get("ops_mitotic_source")) in ("", "rule"):
+        fold.set("ops_mitotic_source", "classifier")
+        fold.say("ops_mitotic_source", "read as 'classifier', because ops_mitotic_model is set and "
+                 "that is what this run used. Set it to 'rule' for the DNA rule.")
+
+
 #: The merges, in the order they are applied.
-_OPS_MERGES = (_merge_crop_size, _merge_registration)
+_OPS_MERGES = (_merge_crop_size, _merge_registration, _merge_mitotic)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):
@@ -6354,7 +6368,7 @@ def _fold_merged_ops_settings(settings, version=None, quiet=False):
         for two different things and no older run says which one counted.
     """
     old_run = version is not None and int(version) < OPS_MERGE_VERSION
-    if not old_run and not any(key in settings for key in MERGED_OPS_SETTINGS):
+    if not old_run and not any(key in settings for key in (*MERGED_OPS_SETTINGS, "ops_mitotic_model")):
         return settings
     fold = _MergeFold(settings, old_run, quiet)
     for merge in _OPS_MERGES:

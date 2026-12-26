@@ -94,3 +94,21 @@ def test_one_setting_names_the_registration_rule(tmp_path, caplog):
     new = _new(tmp_path, ops_ph_register_files="shift_running_median", ops_ph_secondary_channels="AF750")
     assert oe._ph_secondary(new)["registration"] == "phase_correlation"
     assert oe._ph_secondary_acceptance(new)["accept"] == "running_median"
+
+
+def test_the_mitotic_source_decides_alone(tmp_path, monkeypatch, caplog):
+    """'rule' beside a model runs the rule now; an old file keeps the classifier its run used and says so."""
+    from spacr import ops_engine as oe
+    from spacr import ops_mitotic
+
+    monkeypatch.setattr(ops_mitotic, "load_mitotic_classifier",
+                        lambda path: {"features": ["nucleus_area"], "normalise_by": None})
+    both = {"ops_mitotic_source": "rule", "ops_mitotic_model": "model.joblib"}
+    assert oe._ph_mitotic_inputs(["nucleus_area"], _new(tmp_path, **both))[2] is None
+    with caplog.at_level(logging.WARNING):
+        old = _old(tmp_path, **both)
+    assert "ops_mitotic_source: read as 'classifier'" in caplog.text
+    assert oe._ph_mitotic_inputs(["nucleus_area"], old)[2]["features"] == ["nucleus_area"]
+    assert _new(tmp_path, ops_mitotic_model="model.joblib")["ops_mitotic_source"] == "classifier"
+    assert _old(tmp_path, ops_mitotic_source="rule")["ops_mitotic_source"] == "rule"
+    assert _old(tmp_path, ops_mitotic_source="cell_cycle", ops_mitotic_model="m")["ops_mitotic_source"] == "cell_cycle"

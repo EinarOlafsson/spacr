@@ -15197,7 +15197,8 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
     """The columns the mitotic call reads from the phenotype cell tables (item 1136).
 
     :param columns: the cell tables' columns.
-    :param settings: read for ``ops_ph_channels`` and ``ops_mitotic_model``.
+    :param settings: read for ``ops_ph_channels``, ``ops_mitotic_source`` and
+        ``ops_mitotic_model``.
     :returns: ``(dna_column, inputs, model)``: the nuclear mean DNA column
         (the first channel's, else the first ``nucleus_*mean_intensity``;
         ``""`` when there is none), every column to read beside ``well``,
@@ -15219,7 +15220,7 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
         inputs += list(mitotic_term_columns(dna_column, list(columns),
                                             terms).values())
     model = None
-    if settings.get("ops_mitotic_model"):
+    if _ph_mitotic_source(settings) == "classifier":
         from .ops_mitotic import load_mitotic_classifier
         model = load_mitotic_classifier(str(settings["ops_mitotic_model"]))
         needed = [*model["features"], model.get("normalise_by")]
@@ -15234,6 +15235,26 @@ def _ph_mitotic_inputs(columns: Sequence[str], settings: Mapping[str, Any]):
     return dna_column, inputs, model
 
 
+def _ph_mitotic_source(settings: Mapping[str, Any]) -> str:
+    """``ops_mitotic_source``, checked: the one setting that says who calls mitotic cells (item 1273).
+
+    :returns: ``'rule'``, ``'classifier'`` or ``'cell_cycle'``.
+    :raises ValueError: for another value, or ``'classifier'`` without
+        ``ops_mitotic_model``.
+    """
+    from .qt.i18n import tr
+
+    source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
+    if source not in ("rule", "classifier", "cell_cycle"):
+        raise ValueError(tr("ops_mitotic_source must be rule, classifier or cell_cycle; "
+                            "got {value}", value=source))
+    if source == "classifier" and not settings.get("ops_mitotic_model"):
+        raise ValueError(tr(
+            "ops_mitotic_source classifier needs ops_mitotic_model, a "
+            "trained mitotic classifier"))
+    return source
+
+
 def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
                 wells: Sequence[str], dna_column: str, model=None,
                 flat_offsets: Optional[Mapping[str, float]] = None,
@@ -15244,9 +15265,9 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
     The aggregate phase and the store's tables (``ph_tables``) both call
     this, so a cell's ``mitotic`` is the same in both. By
     ``ops_mitotic_source``: ``cell_cycle`` reads the stage the
-    ``ph_cell_cycle`` phase gave the cell; else a trained classifier
+    ``ph_cell_cycle`` phase gave the cell; ``classifier`` a trained classifier
     (``ops_mitotic_model``, :func:`spacr.ops_mitotic.predict_mitotic`);
-    else the DNA rule
+    ``rule`` the DNA rule
     :func:`spacr.gene_measurement_compare.mitotic_calls`
     (``ops_mitotic_dna_z``, with the condensation terms of
     ``ops_mitotic_rule``). With the analytic flat field the DNA (or the
@@ -15290,7 +15311,7 @@ def _ph_mitotic(cells, settings: Mapping[str, Any], *, db: str, plate: str,
     from .gene_measurement_compare import mitotic_calls
     from .qt.i18n import tr
 
-    if str(ops_setting(settings, "ops_mitotic_source")).strip().lower() == "cell_cycle":
+    if _ph_mitotic_source(settings) == "cell_cycle":
         from .ops_cell_cycle import MITOTIC_STAGES
 
         staged = _rows_for_wells(db, "ops_cell_cycle", plate, list(wells))
@@ -28254,14 +28275,7 @@ def _ph_profile_options(settings: Mapping[str, Any], cells, embedding,
         genes = genes.assign(n_guides=genes["gene"].map(guides.groupby("gene").size())
                              .fillna(0).astype(int).to_numpy())
     profile_guides, profile_genes = guides, genes
-    source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
-    if source not in ("rule", "classifier", "cell_cycle"):
-        raise ValueError(tr("ops_mitotic_source must be rule, classifier or cell_cycle; "
-                            "got {value}", value=source))
-    if source == "classifier" and not settings.get("ops_mitotic_model"):
-        raise ValueError(tr(
-            "ops_mitotic_source classifier needs ops_mitotic_model, a "
-            "trained mitotic classifier"))
+    source = _ph_mitotic_source(settings)
     axes_asked = _ph_names(settings.get("ops_profile_generic_axes"))
     needs_phases = bool(cycle) or bool(settings.get("ops_phase_tests")) or any(
         str(a).startswith("shift_") for a in axes_asked)
@@ -32634,8 +32648,10 @@ def _recover_rule(settings: Mapping[str, Any], columns: Sequence[str]) -> Dict[s
     """The run's mitotic rule as data: source, method, terms, thresholds, columns."""
     from .gene_measurement_compare import mitotic_term_columns
 
+    # The recorded settings carry no version: with a model set, a run from before
+    # item 1273 used the classifier although the source says 'rule'.
     source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
-    if source == "cell_cycle" or settings.get("ops_mitotic_model"):
+    if source != "rule" or settings.get("ops_mitotic_model"):
         raise MitoticRecoveryError(
             "the run calls mitotic from the cell-cycle table or a classifier; "
             "this recovery applies the DNA rule only")
