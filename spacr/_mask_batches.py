@@ -1201,7 +1201,7 @@ _ROLE_SETTINGS_NAME = 'mask_role_settings.json'
 
 #: Settings that change the masks of every role, beside the ones named after the role.
 _SHARED_MASK_SETTINGS = (
-    'magnification', 'pixel_size_um', 'segmentation_backend', 'merge_pathogens',
+    'magnification', 'pixel_size_um', 'segmentation_backend',
     'background', 'Signal_to_noise', 'remove_background', 'lower_percentile',
     'illumination_correction', 'z_stack', 'z_segmentation_mode', 'z_projection',
     'z_stitch_threshold', 'timelapse_mode')
@@ -1271,6 +1271,7 @@ def _match_role_settings(masks_dir, settings, roles, *, redraw=True):
     """
     from .image_store import _mask_folder_exists, _mask_names, _remove_masks
     from .utils import _read_adjusted_cells
+    from .validate import RETIRED_SETTINGS
 
     record = _read_role_settings(masks_dir)
     folders = {role: os.path.join(os.fspath(masks_dir), f'{role}_mask_stack') for role in roles}
@@ -1283,7 +1284,8 @@ def _match_role_settings(masks_dir, settings, roles, *, redraw=True):
             if not held or role not in record:
                 record[role] = {'settings': current[role], 'finished': False}
             continue
-        before = earlier.get('settings') or {}
+        before = {key: value for key, value in (earlier.get('settings') or {}).items()
+                  if key not in RETIRED_SETTINGS}
         changed = sorted(key for key in {*before, *current[role]}
                          if before.get(key) != current[role].get(key))
         if not changed:

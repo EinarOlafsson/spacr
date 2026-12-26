@@ -3024,7 +3024,7 @@ def generate_cellpose_masks(src, settings, object_type):
                     mask_stack = _masks_to_masks_stack(masks)
             else:
                 _save_object_counts_to_database(masks, object_type, batch_filenames, count_loc, added_string='_before_filtration')
-                if object_settings['merge'] and not settings['filter']:
+                if object_settings['merge']:
                     mask_stack = _filter_cp_masks(masks=masks,
                                                 flows=[flows],
                                                 filter_size=False,
@@ -3036,23 +3036,7 @@ def generate_cellpose_masks(src, settings, object_type):
                                                 batch=batch,
                                                 plot=settings['plot'],
                                                 figuresize=figuresize)
-
-                if settings['filter']:
-                    mask_stack = _filter_cp_masks(masks=masks,
-                                                flows=[flows],
-                                                filter_size=object_settings['filter_size'],
-                                                filter_intensity=object_settings['filter_intensity'],
-                                                minimum_size=object_settings['minimum_size'],
-                                                maximum_size=object_settings['maximum_size'],
-                                                remove_border_objects=object_settings['remove_border_objects'],
-                                                merge=object_settings['merge'],
-                                                batch=batch,
-                                                plot=settings['plot'],
-                                                figuresize=figuresize,
-                                                size_filter_inclusive=settings.get('size_filter_inclusive', True))
-                    
-                    _save_object_counts_to_database(mask_stack, object_type, batch_filenames, count_loc, added_string='_after_filtration')
-                elif not object_settings['merge']:
+                else:
                     mask_stack = _masks_to_masks_stack(masks)
         
             if not np.any(mask_stack):

@@ -173,19 +173,19 @@ def _object_settings_expected(diam, **extra):
 
 def test_get_object_settings_derives_bounds_from_diameter_per_object_type(subtests, capsys):
     """Size bounds follow the diameter; each type sets its own keys; bad types refuse."""
-    seg = dict(filter_size=False, filter_intensity=False, restore_type=None)
+    seg = dict(filter_size=False, filter_intensity=False)
     cases = [
         ("cell without nucleus", "cell",
-         {"magnification": 20, "verbose": False, "merge_pathogens": False, "nucleus_channel": None},
+         {"magnification": 20, "verbose": False, "nucleus_channel": None},
          _object_settings_expected(120, **seg), None),
         ("cell with nucleus", "cell",
-         {"magnification": 20, "verbose": False, "merge_pathogens": False, "nucleus_channel": 1},
+         {"magnification": 20, "verbose": False, "nucleus_channel": 1},
          _object_settings_expected(120, **seg), None),
         ("nucleus verbose", "nucleus",
-         {"magnification": 20, "verbose": True, "merge_pathogens": True, "nucleus_channel": 0},
+         {"magnification": 20, "verbose": True, "nucleus_channel": 0},
          _object_settings_expected(60, **seg), "'diameter': 60"),
         ("pathogen merges", "pathogen",
-         {"magnification": 20, "verbose": True, "merge_pathogens": True, "nucleus_channel": 0},
+         {"magnification": 20, "verbose": True, "nucleus_channel": 0},
          _object_settings_expected(20, **{**seg, "resample": False, "merge": True}), "'merge': True"),
         ("cell_large is unsupported", "cell_large",
          {"magnification": 20, "verbose": False},
@@ -200,7 +200,7 @@ def test_get_object_settings_derives_bounds_from_diameter_per_object_type(subtes
             if printed:
                 assert printed in text
             if obj == "cell_large":
-                for key in ("filter_size", "filter_intensity", "restore_type"):
+                for key in ("filter_size", "filter_intensity"):
                     assert key not in out
     with subtests.test(case="unknown type raises before settings"):
         with pytest.raises(ValueError, match="unsupported object type"):

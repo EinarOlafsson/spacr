@@ -521,20 +521,13 @@ def test_get_object_settings_uses_the_magnification_when_no_diameter_is_set():
         20, obj="cell")
 
 
-def test_get_object_settings_pathogen_does_not_resample_and_can_merge():
-    s = _mask_settings(merge_pathogens=True, verbose=False)
+def test_get_object_settings_pathogen_does_not_resample_and_merges():
+    s = _mask_settings(verbose=False)
     got = S._get_object_settings("pathogen", s)
     assert got["resample"] is False      # pathogens only
     assert got["merge"] is True
     assert S._get_object_settings("cell", s)["resample"] is True
     assert S._get_object_settings("cell", s)["merge"] is False
-
-
-def test_get_object_settings_carries_the_restore_type_through():
-    s = _mask_settings(cell_restore_type="denoise", verbose=False)
-    assert S._get_object_settings("cell", s)["restore_type"] == "denoise"
-    assert S._get_object_settings(
-        "nucleus", _mask_settings(verbose=False))["restore_type"] is None
 
 
 def test_get_object_settings_maps_a_legacy_model_name_forward(

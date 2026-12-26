@@ -122,3 +122,44 @@ def test_calculate_diameters_off_with_a_blank_diameter_is_said():
                   {"calculate_diameters": False, "cell_channel": 0, "cell_diameter": 60},
                   {"calculate_diameters": False, "cell_channel": None, "cell_diameter": None}):
         assert _blank_diameter_note(quiet) == ""
+
+
+# --- settings that nothing read ---------------------------------------------
+
+DEAD = {"filter": True, "merge_pathogens": False, "cell_restore_type": "denoise",
+        "nucleus_restore_type": "denoise", "pathogen_restore_type": "deblur"}
+
+
+@pytest.mark.parametrize("key", [*DEAD, "save_dtype"])
+def test_a_setting_nothing_read_is_gone_everywhere(key):
+    from spacr import validate
+    from spacr.qt.screens.settings_model import resolve_default_settings
+
+    assert key not in S.expected_types and key not in S.descriptions
+    assert all(key not in keys for keys in S.categories.values())
+    for app in ("mask", "timelapse"):
+        assert key not in resolve_default_settings(app)
+    assert key not in S.set_default_settings_preprocess_img_data({})
+    assert [p.setting for p in validate._check_retired_keys({key: 1})] == [key]
+
+
+def test_an_old_file_with_dead_settings_loads_and_each_is_named(said):
+    old = {**DEAD, "size_filter_inclusive": False}
+    assert _mask(**old) == _mask()
+    for key in old:
+        assert f"{key}=" in said()
+
+
+def test_masks_of_an_older_run_are_reused_when_only_dead_settings_differ(tmp_path, capsys):
+    """The record beside the masks names the settings they were made with."""
+    from spacr import _mask_batches as B
+
+    masks = tmp_path / "masks"
+    (masks / "pathogen_mask_stack").mkdir(parents=True)
+    np.save(masks / "pathogen_mask_stack" / "f1.npy", np.ones((4, 4), np.uint16))
+    settings = _mask(pathogen_channel=0)
+    before = {**B._mask_role_settings(settings, "pathogen"),
+              "merge_pathogens": True, "pathogen_restore_type": None}
+    B._write_role_settings(str(masks), {"pathogen": {"settings": before, "finished": False}})
+    B._match_role_settings(str(masks), settings, ["pathogen"])
+    assert (masks / "pathogen_mask_stack" / "f1.npy").exists()

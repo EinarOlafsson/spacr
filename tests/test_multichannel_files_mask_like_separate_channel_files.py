@@ -122,7 +122,7 @@ def _settings(root, metadata_type, n, tmp_path):
         organelle_channel=None, channels=list(range(n)), number_of_organelles=0,
         randomize=False, timelapse=False, plot=False, save=True, verbose=False,
         n_jobs=1, batch_size=1, resume=False, save_original_images=True,
-        adjust_cells=False, merge_pathogens=False, seg_qc=False,
+        adjust_cells=False, seg_qc=False,
         **{role + '_model_name': checkpoints[role] for role in ROLES}))
 
 

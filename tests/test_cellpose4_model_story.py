@@ -398,7 +398,7 @@ def test_a_legacy_settings_file_segments_with_cpsam(tmp_path, sam_pipeline,
 
 def test_object_settings_default_to_cpsam_when_the_key_is_absent():
     """Hand-built settings dicts predating these keys must still work."""
-    base = {"magnification": 20, "verbose": False, "merge_pathogens": False,
+    base = {"magnification": 20, "verbose": False, 
             "nucleus_channel": None}
     assert U._get_object_settings("cell", base)["model_name"] == "cpsam"
 

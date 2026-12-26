@@ -126,7 +126,7 @@ def test_exact_cluster_raw_cellvoyager_shared_channel_outputs_keep_all_role_asso
         channels=[0, 1, 2, 3], number_of_organelles=0,
         randomize=False, timelapse=False, plot=False, save=True, verbose=False,
         n_jobs=1, batch_size=1, resume=False, save_original_images=True,
-        adjust_cells=True, merge_pathogens=False, seg_qc=False,
+        adjust_cells=True, seg_qc=False,
         **{role + '_model_name': checkpoints[role] for role in roles}))
     settings, source = preprocess_img_data(settings)
     fields = sorted((root / 'stack').glob('*.npy'))
@@ -399,7 +399,7 @@ def test_rerun_with_new_channels_never_segments_planes_archived_for_an_earlier_r
             organelle_channel=None, number_of_organelles=0, channels=[0, 1, 2, 3],
             randomize=False, timelapse=False, plot=False, save=True, verbose=False,
             n_jobs=1, batch_size=2, resume=False, preprocess=True, seg_qc=False,
-            adjust_cells=False, merge_pathogens=False, test_mode=False,
+            adjust_cells=False, test_mode=False,
             **{role + '_model_name': checkpoints[role] for role in roles}, **updates))
         preprocess_generate_masks(json.loads(json.dumps(settings, default=str)))
 

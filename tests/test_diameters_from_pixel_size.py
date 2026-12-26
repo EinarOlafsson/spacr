@@ -61,7 +61,7 @@ def test_object_settings_use_the_pixel_size_and_keep_a_typed_diameter():
     from spacr.settings import _get_object_settings
 
     base = {'magnification': 20, 'pixel_size_um': 0.325, 'verbose': False,
-            'merge_pathogens': False, 'cell_model_name': 'cpsam',
+            'cell_model_name': 'cpsam',
             'nucleus_model_name': 'cpsam', 'pathogen_model_name': 'cpsam'}
     cell = _get_object_settings('cell', {**base, 'cell_diameter': None})
     assert cell['diameter'] == 55

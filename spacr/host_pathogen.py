@@ -643,8 +643,8 @@ def _titration_objects(config):
     From ``titration_object_tables`` (a folder with cells.csv and
     vacuoles.csv) or, with ``vacuole_from_parasites``, from the merged
     arrays in ``titration_merged_folder`` (channel 1 parasite signal, mask
-    channels 3 cells and 5 parasites, as Make Masks writes them with
-    merge_pathogens off). Without either, from the vacuole and vacuole_host
+    channels 3 cells and 5 parasites, as Make Masks writes
+    them). Without either, from the vacuole and vacuole_host
     tables Measure wrote to ``<src>/measurements/measurements.db`` with
     ``vacuole_from_parasites``.
     """

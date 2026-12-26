@@ -3514,19 +3514,16 @@ def _get_object_settings(object_type, settings):
     if object_type == 'cell':
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
-        object_settings['restore_type'] = settings.get('cell_restore_type', None)
 
     elif object_type == 'nucleus':
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
-        object_settings['restore_type'] = settings.get('nucleus_restore_type', None)
 
     elif object_type == 'pathogen':
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
         object_settings['resample'] = False
-        object_settings['restore_type'] = settings.get('pathogen_restore_type', None)
-        object_settings['merge'] = settings['merge_pathogens']
+        object_settings['merge'] = True
         
     else:
         print(f'Object type: {object_type} not supported. Supported object types are : cell, nucleus and pathogen')

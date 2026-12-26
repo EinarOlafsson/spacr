@@ -115,4 +115,4 @@ def test_old_settings_fold_to_the_strict_rule():
     old = {}
     S._fold_older_defaults(old, 959)
     assert old['size_filter_inclusive'] is False
-    assert S.set_default_settings_preprocess_generate_masks({})['size_filter_inclusive'] is True
+    assert 'size_filter_inclusive' not in S.set_default_settings_preprocess_generate_masks(old)

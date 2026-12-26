@@ -1343,9 +1343,6 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     settings.setdefault('examples_to_plot', 1)
 
     settings.setdefault('pathogen_model', None)
-    settings.setdefault('merge_pathogens', True)
-    settings.setdefault('filter', False)
-    settings.setdefault('size_filter_inclusive', True)
     settings.setdefault('lower_percentile', 2)
 
     settings.setdefault('timelapse', False)
@@ -1586,7 +1583,6 @@ def set_default_settings_preprocess_img_data(settings):
     settings.setdefault('cmap', 'inferno')
     settings.setdefault('figuresize', 10)
     settings.setdefault('normalize', True)
-    settings.setdefault('save_dtype', 'uint16')
     settings.setdefault('test_mode', False)
     settings.setdefault('test_images', 10)
     settings.setdefault('random_test', True)
@@ -1862,14 +1858,12 @@ def _get_object_settings(object_type, settings):
         object_settings['min_size'] = object_filter_area_floor(settings, 'cell')
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
-        object_settings['restore_type'] = settings.get('cell_restore_type', None)
         _own_diameter(object_settings, settings, 'cell')
 
     elif object_type == 'nucleus':
         object_settings['min_size'] = object_filter_area_floor(settings, 'nucleus')
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
-        object_settings['restore_type'] = settings.get('nucleus_restore_type', None)
         
         _own_diameter(object_settings, settings, 'nucleus')
 
@@ -1878,8 +1872,7 @@ def _get_object_settings(object_type, settings):
         object_settings['filter_size'] = False
         object_settings['filter_intensity'] = False
         object_settings['resample'] = False
-        object_settings['restore_type'] = settings.get('pathogen_restore_type', None)
-        object_settings['merge'] = settings['merge_pathogens']
+        object_settings['merge'] = True
         
         _own_diameter(object_settings, settings, 'pathogen')
 
@@ -4457,6 +4450,17 @@ def _fold_object_bounds(settings, quiet=False):
     return settings
 
 
+#: The settings no Make Masks run read, and what acts in their place
+#: (item 1273). :func:`_fold_mask_settings` removes them from an old file.
+_MASK_UNREAD_SETTINGS = {
+    'filter': "object_filters holds the size and intensity bounds.",
+    'merge_pathogens': "pathogen_perimeter_fraction joins touching pathogens.",
+    'size_filter_inclusive': "an object at a bound of object_filters is kept.",
+    **{f'{obj}_restore_type': "Cellpose 4 has no restoration models."
+       for obj in ('cell', 'nucleus', 'pathogen')},
+}
+
+
 def _fold_mask_settings(settings):
     """Remove the settings a Make Masks run does not read, and say so.
 
@@ -4471,6 +4475,9 @@ def _fold_mask_settings(settings):
         if value is not True:
             LOG.info("save=%r is not used: Make Masks writes the masks of every "
                      "object, because the later steps read them.", value)
+    for key, reason in _MASK_UNREAD_SETTINGS.items():
+        if key in settings:
+            LOG.info("%s=%r is not used: %s", key, settings.pop(key), reason)
     limits = settings.get('timelapse_frame_limits')
     if isinstance(limits, list) and len(limits) == 1:
         settings['timelapse_frame_limits'] = None
@@ -5766,7 +5773,6 @@ expected_types = {
     "timelapse_events_video_device": str,
     "fps": int,
     "lower_percentile": (int, float),
-    "merge_pathogens": bool,
     "z_stack": bool,
     "z_segmentation_mode": str,
     "z_axis": (int, type(None)),
@@ -5884,7 +5890,6 @@ expected_types = {
     "outline_color": str,
     "overlay_chans": list,
     "normalization_percentiles": list,
-    "filter": bool,
     "size_filter_inclusive": bool,
     "fill_in":bool,
     "adjust_cells": bool,
@@ -6703,7 +6708,6 @@ expected_types = {
     'FT': (int, float),
     'circularize': bool,
     'nr': int,
-    'save_dtype': str,
 
     'folders': (list, type(None)),
     'csv_name': (str, type(None)),
@@ -7186,7 +7190,6 @@ tooltips = {
     "min_area_bin": "(int) - Width of the smallest area bin in the endodyogeny histogram, and therefore the resolution at which small parasites are distinguished from one another. Expressed in the same unit as max_area, so it follows um_per_px when a scale is set. Too small a value produces sparse noisy bins; too large merges real division states. Default 500.",
     "nr": "(int) - Number of example fields shown in a preprocessing diagnostic figure. It does not affect arrays written to disk; increasing it only adds plotting time. Use one field on large plates when a preliminary validation view is sufficient. Default 1.",
     "plateID": "(str) - Plate name stamped onto count and score rows that carry no plate of their own, and used as the first field of the plate_row_column key that joins the two tables. It is ignored with a warning when the input already contains more than one distinct plate, so it matters only for single-plate inputs. Default 'plate1'.",
-    "save_dtype": "(str) - NumPy data type used to write preprocessed image arrays. 'uint16' preserves the full range of a typical microscope camera; conversion to 'uint8' reduces storage by approximately 75% but permanently discards intensity resolution used by downstream measurements. Conversion of integer input to a floating-point type increases storage without preserving additional source information. Default 'uint16'.",
     "size": "(int) - Edge length in pixels of each square crop written into the generated training dataset. It must match the classifier input at training time, and increasing it later cannot recover detail discarded during cropping. Select a size that preserves the smallest relevant object. Default 224.",
     "target_size": "(int) - Edge length in pixels to which training images and masks are resized before Cellpose fine-tuning, applied to both axes to produce square input. Larger values preserve finer boundary detail while increasing VRAM use and computation approximately quadratically; smaller values reduce computation but may blur segmentation boundaries. Default 1000.",
     "test_split": "(float) - Fraction of the generated crops held out as the test set, between 0 and 1. The split respects the grouping level chosen elsewhere, so crops from one well do not straddle it and the score is not inflated by the model recognising the well. Raising it buys a steadier estimate and costs training data. Default 0.1.",
@@ -7199,7 +7202,6 @@ tooltips = {
     "cytoplasm": "(bool) - Derive a cytoplasm object per cell (cell mask with nucleus, pathogen and organelle pixels removed) and write it to its own cytoplasm table, which recruitment ratios such as pathogen/cytoplasm intensity are computed from. Requires a cell mask; measure_crop switches it on automatically whenever cell_mask_dim is set, so an entered value is usually overridden. Default True.",
     "diameter": "(float) - Expected object diameter in pixels. Plaque Assay starts at 0, which uses the model's own scale; positive values are measured in original input-image pixels and adjusted when wells are resized. Legacy mask-finetune and check_cellpose_models pass it to model.eval(diameter=...). Prefer per-object diameter settings in other modules. Default 30 for mask-finetune; check_cellpose_models starts at 40.",
     "size_filter_inclusive": "(bool) - Whether an object whose size equals a size bound is kept. True keeps an object of exactly the minimum or maximum size, the rule Measure and the Make Masks window use; False drops it (min < size < max), the rule the legacy post-Cellpose size filter and the plot filter used before schema 961. Settings saved before schema 961 retain False to reproduce their masks. Default True.",
-    "filter": "(bool) - Legacy switch for the old post-Cellpose cleanup pass, which re-ran size/intensity/border filtering and logged '_after_filtration' object counts to the database. The current Cellpose-SAM segmentation path never reads it, so toggling it changes nothing; use the per-object <object>_min_area, <object>_max_area and <object>_perimeter_fraction settings instead. Default False.",
     "magnification": "(int) - Objective magnification, used only to derive expected object sizes: pixel diameter is 2*mag+80 for cells, 0.75*mag+45 for nuclei and mag for pathogens, with min/max area limits of diameter^2/4 and diameter^2*10. A blank cell_diameter, nucleus_diameter or pathogen_diameter is segmented at that default diameter with every model, Cellpose-SAM included; an explicit number or 'auto' overrides it. When pixel_size_um is set, the blank diameters come from the pixel size instead. Set this to the acquisition objective magnification (10, 20, 40 or 60). Default 40.",
     "pixel_size_um": "(float or None) - Image pixel size in micrometres per pixel, for example 0.325 for a 6.5 um camera pixel behind a 20x objective. When set, a blank cell_diameter, nucleus_diameter or pathogen_diameter is the typical object size over the pixel size (18 um cells, 10 um nuclei, 6.5 um pathogens: 55, 31 and 20 px at 0.325 um/px), with area limits diameter^2/4 to diameter^2*10, and Measure scales the default cell_min_size, nucleus_min_size and pathogen_min_size. An entered diameter is used unchanged. None uses the magnification default (120 and 60 px at 20x). Default None.",
     "estimate_diameters_per_image": "(bool) - When True, a cell, nucleus or pathogen diameter left blank, 0 or auto is estimated on each 2-D image. A Cellpose 3 model uses its size model. Cellpose-SAM has none, so each image is segmented first at native scale, the median object diameter of those masks is measured with cellpose.utils.diameters, and the image is segmented again at that diameter; an image with no object is segmented at the blank default. Each image is segmented twice, so the run is slower. An entered diameter is always used unchanged. Z-stack and timelapse runs keep the single diameter. Default False.",
@@ -7261,7 +7263,6 @@ tooltips = {
     "save": '(bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module.',
     "reduction_method": "(str) - Dimensionality reduction run before clustering and plotting: 'umap' preserves more global structure and can be fitted on controls then applied to all data, 'tsne' emphasises local neighbourhoods and cannot reuse a fitted model. With 'tsne', min_dist is ignored and n_neighbors is used as perplexity. Anything else raises ValueError. Default 'umap'.",
     "test_size": "(float) - Fraction of labelled single-object rows reserved as the test split for the tabular machine-learning classifier; the remainder trains the model. Increasing the value reduces uncertainty in the accuracy estimate but leaves fewer labelled rows for training. Valid range 0-1; default 0.2 (20% test).",
-    "merge_pathogens": "(bool) - Legacy option that merged two touching pathogen labels into one when their shared boundary exceeded 66% of the smaller object's perimeter, so a single PV split by Cellpose counted once. The current Cellpose-SAM path ignores it - use pathogen_perimeter_fraction instead. Default True.",
     "resize": "(bool or float) - Resize every image to target_height x target_width before running Cellpose, then scale the returned mask back to the original dimensions with nearest-neighbour interpolation so measurements remain in original pixels. Enable this setting to match oversized fields to the model's training scale or reduce GPU memory use. Requires target_height and target_width. Default False (True for plaque analysis).",
     "embedding_by_controls": "(bool) - Fit the reducer only on control wells - rows whose col_to_compare value equals pos or neg - and then project every object into that space. Use it when the axes should be defined by the control phenotypes so treatments are read relative to them; False fits on all objects. Default False.",
     "cam_type": "(str) - Which attribution map is computed. 'gradcam' weights target_layer feature maps by their pooled gradients; 'saliency_image' and 'saliency_channel' map the input gradient, summed or per stain. Also selectable: 'torchcam_gradcam'/'torchcam_gradcam_pp', 'hirescam', 'ablation_cam', 'gradient_shap'/'deeplift_shap', 'saliency' (SmoothGrad) and 'chefer' (ViT relevance). Methods that do not fit model_type are greyed with the reason. Default 'gradcam'.",
@@ -8477,7 +8478,7 @@ categories = {
         "qc_plot_max_panels",
     ],
 
-    "Advanced": ["resume", "strict_errors", "max_failure_rate", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "filter", "size_filter_inclusive", "merge_pathogens", "consolidate", ],
+    "Advanced": ["resume", "strict_errors", "max_failure_rate", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "size_filter_inclusive", "consolidate", ],
 
     "3D Settings (Beta)": [
         "z_stack", "z_segmentation_mode", "z_axis", "z_projection",

@@ -1586,13 +1586,6 @@ if app_key == "mask":
     for app, key in item_0aj:
         assert resolve_default_settings(app)[key] is (key == "keep_original_images")
     recognized_arrivals |= item_0aj
-    # Merge 4 (one size filter, schema 961): size_filter_inclusive
-    # ("Default True."), resolved by Mask; the claim is the resolved default.
-    merge4 = {("mask", "size_filter_inclusive")}
-    assert merge4 <= compared_pairs
-    assert not merge4 & recognized_arrivals
-    assert resolve_default_settings("mask")["size_filter_inclusive"] is True
-    recognized_arrivals |= merge4
     # OPS/Measure audit (schema 965): profile_outside_rule ("Default 'object'."),
     # resolved by Measure and External Masks; the claim is the resolved default.
     outside_965 = {("measure", "profile_outside_rule"),

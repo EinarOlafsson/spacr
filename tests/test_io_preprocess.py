@@ -436,8 +436,7 @@ def test_preprocess_img_data_end_to_end_on_cellvoyager_tiffs(
     assert (data.shape, data.dtype) == ((1, 128, 128, 2), np.float32)
     assert 0.0 == float(data.min()) < float(data.max()) <= 1.0
     assert len(names) == 1 and str(names[0]).endswith(".npy")
-    assert (out["cellpose_nucleus_channel"], out["cellpose_cell_channel"],
-            out["save_dtype"]) == (0, 1, "uint16")
+    assert (out["cellpose_nucleus_channel"], out["cellpose_cell_channel"]) == (0, 1)
 
 
 # ---------------------------------------------------------------------------

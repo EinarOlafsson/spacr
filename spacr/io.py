@@ -5315,7 +5315,7 @@ def preprocess_img_data(settings):
           ``_organelle`` and each object's ``*_background`` and
           ``*_signal_to_noise`` values. Every organelle slot the run
           enables uses its own pair, e.g. ``organelleb_background``.
-        - ``normalize``, ``lower_percentile``, ``save_dtype``.
+        - ``normalize``, ``lower_percentile``.
         - ``batch_size``, ``randomize``, ``test_mode``, ``test_images``,
           ``plot``, ``cmap``, ``figuresize``.
 
