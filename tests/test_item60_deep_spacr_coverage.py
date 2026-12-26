@@ -58,7 +58,7 @@ def test_apply_model_multiclass_columns(tmp_path, monkeypatch):
     monkeypatch.setattr(ds, "_empty_device_cache", lambda: None)
     model_path = tmp_path / "three-class.pth"
 
-    frame = ds.apply_model(["a.png", "b.png"], str(model_path), n_jobs=0)
+    frame = ds.apply_model(str(tmp_path / "crops"), str(model_path), n_jobs=0)
 
     assert list(frame["predicted_label"]) == [0, 2]
     assert {"prob_class_0", "prob_class_1", "prob_class_2"} <= set(frame)

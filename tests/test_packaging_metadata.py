@@ -335,7 +335,7 @@ def test_the_in_app_policy_keeps_commercial_permission_and_existing_rights_expli
     assert "Commercial use requires separate written permission" in clauses["2.3"]
     assert "commercial advantage or monetary compensation" in clauses["2.3"]
     assert "Organizational status alone creates no exception" in clauses["2.3"]
-    assert "olafsson@med.umich.com" in clauses["2.3"]
+    assert "olafsson@med.umich.edu" in clauses["2.3"]
     assert "including commercial permissions" in clauses["2.4"]
     assert "does not withdraw earlier grants" in clauses["2.4"]
     assert "Third-party" in clauses["2.5"] and "their own licences" in clauses["2.5"]
