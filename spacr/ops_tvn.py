@@ -67,8 +67,9 @@ import shutil
 import tempfile
 import warnings
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from functools import partial
+from functools import partial, wraps
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -3695,6 +3696,35 @@ def _cell_tables(value: Any, plate: str, wells: Optional[Sequence[str]]) -> List
     return out
 
 
+#: The thread count the enclosing :func:`_pinned_blas` chose, as ``(count or None,)``; None outside of one (item 1275).
+_BLAS_CHOICE: ContextVar[Optional[Tuple[Optional[int]]]] = ContextVar("spacr_blas_choice", default=None)
+
+
+def _at_a_fixed_thread_count(function):
+    """Run ``function`` at the caller's thread count, or at the OPS default when the caller chose none (item 1275).
+
+    A PCA changes in its last bits with the number of BLAS threads, and a
+    component can change its sign. The profile phases hold the number; a
+    direct call did not. The number is ``info["blas_threads"]`` of the
+    result, None when the caller asked for no limit.
+    """
+    @wraps(function)
+    def call(*args, **kwargs):
+        """Hold the thread count while ``function`` runs, and record it."""
+        chosen = _BLAS_CHOICE.get()
+        if chosen is not None:
+            result = function(*args, **kwargs)
+        else:
+            chosen = (_blas_threads({}),)
+            with _pinned_blas(True, chosen[0]):
+                result = function(*args, **kwargs)
+        result[2]["blas_threads"] = chosen[0]
+        return result
+
+    return call
+
+
+@_at_a_fixed_thread_count
 def cells_to_profiles(values: List[np.ndarray], metas: List[pd.DataFrame], recipe: Mapping[str, Any], *,
                       whiten_epsilon: float, control_prefix: str = "nontargeting",
                       control_guides: Sequence[str] = (), min_cells: int = 10, universe: Any = None,
@@ -4862,6 +4892,17 @@ def _pinned_blas(pin: bool, threads: int = 1):
     :returns: a context manager that yields ``"threadpoolctl"``,
         ``"environment"`` or None (nothing pinned).
     """
+    held = _BLAS_CHOICE.set((int(threads) if pin else None,))
+    try:
+        with _limited_blas(pin, threads) as how:
+            yield how
+    finally:
+        _BLAS_CHOICE.reset(held)
+
+
+@contextmanager
+def _limited_blas(pin: bool, threads: int):
+    """The limits of :func:`_pinned_blas`, without the record of the choice."""
     if not pin:
         yield None
         return
