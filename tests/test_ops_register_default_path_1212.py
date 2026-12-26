@@ -133,7 +133,7 @@ def test_the_default_registration_places_masks_and_features_at_the_known_shifts(
     db, cells, masks = _run(tmp_path / "shifted", True, {})
     _db, reference, reference_masks = _run(
         tmp_path / "aligned", False,
-        {"ops_ph_register_files": "none", "ops_ph_secondary_registration": "none"})
+        {"ops_ph_register_files": "none"})
 
     table = read_table(db, "ops_phenotype_registration")
     rows = table.set_index(["site", "token"])
@@ -149,7 +149,7 @@ def test_the_default_registration_places_masks_and_features_at_the_known_shifts(
 
     _db, control, control_masks = _run(
         tmp_path / "unregistered", True,
-        {"ops_ph_register_files": "none", "ops_ph_secondary_registration": "none"})
+        {"ops_ph_register_files": "none"})
     assert any(not np.array_equal(control_masks[name]["cells"], reference_masks[name]["cells"])
                for name in reference_masks)
 

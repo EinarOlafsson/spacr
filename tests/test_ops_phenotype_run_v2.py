@@ -388,8 +388,7 @@ def test_shifts_are_stored_and_an_outlier_takes_the_well_median(tmp_path,
             "pair": "A594/A594"})
     index = {1: {s: {"site": s} for s in range(8)}}
     settings = {"ops_ph_secondary_channels": "AF750",
-                "ops_ph_secondary_registration": "phase_correlation",
-                "ops_ph_secondary_accept": "running_median"}
+                "ops_ph_register_files": "shift_running_median"}
     report = ops_engine._ph_secondary_shifts(db, PLATE, "A1", index, settings)
     assert report["registered"] == 8 and report["fallbacks"] == 1
     rows = read_table(db, "ops_phenotype").set_index("site")
@@ -404,12 +403,9 @@ def test_shifts_are_stored_and_an_outlier_takes_the_well_median(tmp_path,
     assert ops_engine._ph_secondary_shifts(
         db, PLATE, "A1", index, {"ops_ph_secondary_channels": "AF750"}) == {
         "skipped": "no second acquisition to register"}
-    with pytest.raises(ValueError, match="phase_correlation"):
+    with pytest.raises(ValueError, match="shift_running_median"):
         ops_engine._ph_secondary({"ops_ph_secondary_channels": "AF750",
-                                  "ops_ph_secondary_registration": "x"})
-    with pytest.raises(ValueError, match="well_median"):
-        ops_engine._ph_secondary({"ops_ph_secondary_channels": "AF750",
-                                  "ops_ph_secondary_fallback": "x"})
+                                  "ops_ph_register_files": "x"})
 
 
 def test_crop_channels_must_be_measured_channels(measured):

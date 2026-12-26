@@ -657,11 +657,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_crop_masks",
     "ops_max_files_per_folder",
     "ops_ph_secondary_channels",
-    "ops_ph_secondary_registration",
     "ops_ph_secondary_window",
-    "ops_ph_secondary_fallback",
-    # Second-acquisition acceptance by NCC (item 1212, schema 1164).
-    "ops_ph_secondary_accept",
+    # Second-acquisition acceptance by NCC (item 1212).
     "ops_ph_secondary_min_ncc",
     # Registration of every phenotype file (item 1212, schema 1165).
     "ops_ph_register_files",

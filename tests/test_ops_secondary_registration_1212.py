@@ -32,7 +32,7 @@ TRANSLATION = np.array([-15.0, 18.5])
 ROTATION = np.array([[np.cos(THETA), -np.sin(THETA)],
                      [np.sin(THETA), np.cos(THETA)]])
 SETTINGS = {"ops_ph_secondary_channels": "AF750",
-            "ops_ph_secondary_registration": "phase_correlation",
+            "ops_ph_register_files": "shift_ncc",
             "ops_ph_secondary_window": WINDOW}
 
 
@@ -148,9 +148,10 @@ def test_a_rejected_field_takes_the_model_shift_not_the_well_median(tmp_path):
 
 def test_the_old_rule_replays_for_a_file_stamped_before_1164(tmp_path):
     assert DEFAULT_CHANGES[1164] == {"ops_ph_secondary_accept": "running_median"}
-    old = dict(SETTINGS)
+    old = {**SETTINGS, "ops_ph_register_files": "none",
+           "ops_ph_secondary_registration": "phase_correlation"}
     _fold_older_defaults(old, 1163)
-    assert old["ops_ph_secondary_accept"] == "running_median"
+    assert old["ops_ph_register_files"] == "shift_running_median"
     db, index = _well(tmp_path)
     report = ops_engine._ph_secondary_shifts(db, PLATE, "A1", index, old)
     rows = _rows(db)
@@ -179,13 +180,13 @@ def test_a_pair_of_two_stains_is_refused_not_registered_to_zero(tmp_path):
     assert ops_engine._ph_secondary_pair(index[1][0], ["A594", "AF750"]) == ("DAPI", "A594")
     with pytest.raises(ValueError, match="no channel in common"):
         ops_engine._ph_secondary_shifts(db, PLATE, "A1", index, plate_c)
-    old = dict(plate_c, ops_ph_secondary_accept="running_median")
+    old = dict(plate_c, ops_ph_register_files="shift_running_median")
     assert ops_engine._ph_secondary_shifts(db, PLATE, "A1", index, old)["registered"] == 25
 
 
 def test_the_acceptance_settings_are_checked():
-    with pytest.raises(ValueError, match="ops_ph_secondary_accept"):
-        ops_engine._ph_secondary_acceptance(dict(SETTINGS, ops_ph_secondary_accept="x"))
+    with pytest.raises(ValueError, match="ops_ph_register_files"):
+        ops_engine._ph_secondary_acceptance(dict(SETTINGS, ops_ph_register_files="x"))
     with pytest.raises(ValueError, match="ops_ph_secondary_min_ncc"):
         ops_engine._ph_secondary_acceptance(dict(SETTINGS, ops_ph_secondary_min_ncc=1.5))
     assert ops_engine._ph_secondary_acceptance(SETTINGS) == {"accept": "ncc", "min_ncc": 0.8}

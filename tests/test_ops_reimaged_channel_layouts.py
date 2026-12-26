@@ -196,10 +196,9 @@ def test_the_shift_columns_hold_the_file_the_channel_is_measured_from(monkeypatc
 
 
 def test_the_older_registration_puts_a_measured_reimage_on_the_stack(tmp_path, models):  # noqa: F811
-    """``ops_ph_register_files 'none'`` with a phase correlation: GFP against GFP, at the known shift."""
+    """``ops_ph_register_files 'shift_ncc'``: GFP against GFP, at the known shift."""
     cells = _run(tmp_path, RE_IMAGED[1], ops_ph_secondary_channels="GFP",
-                 ops_ph_register_files="none", ops_ph_secondary_window=SIZE,
-                 ops_ph_secondary_registration="phase_correlation")
+                 ops_ph_register_files="shift_ncc", ops_ph_secondary_window=SIZE)
     assert _gains(cells) == _expected(RE_IMAGED[1])
     rows = read_table(str(tmp_path / "run" / "measurements.db"), "ops_phenotype")
     assert set(zip(rows["secondary_dy"], rows["secondary_dx"])) == {SHIFTS[1]}

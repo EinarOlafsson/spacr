@@ -263,10 +263,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "save_png": False,
     "ops_max_files_per_folder": 10000,
     "ops_ph_secondary_channels": None,
-    "ops_ph_secondary_registration": 'none',
     "ops_ph_secondary_window": 1024,
-    "ops_ph_secondary_fallback": 'well_median',
-    "ops_ph_secondary_accept": 'ncc',
     "ops_ph_secondary_min_ncc": 0.8,
     "ops_ph_register_files": 'ncc',
     "ops_ph_register_target": 'DAPI',
@@ -1037,10 +1034,7 @@ OPS_TYPES: Dict[str, object] = {
     "embedder_evaluate": bool,
     "ops_max_files_per_folder": int,
     "ops_ph_secondary_channels": (str, type(None)),
-    "ops_ph_secondary_registration": str,
     "ops_ph_secondary_window": int,
-    "ops_ph_secondary_fallback": str,
-    "ops_ph_secondary_accept": str,
     "ops_ph_secondary_min_ncc": float,
     "ops_ph_register_files": str,
     "ops_ph_register_target": str,
@@ -1778,9 +1772,9 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Phenotype acquisitions": [
         "ops_ph_sites",
         "ops_ph_acquisitions", "ops_ph_use_acquisition",
-        "ops_ph_secondary_channels", "ops_ph_secondary_registration",
-        "ops_ph_secondary_window", "ops_ph_secondary_fallback",
-        "ops_ph_secondary_accept", "ops_ph_secondary_min_ncc",
+        "ops_ph_secondary_channels",
+        "ops_ph_secondary_window",
+        "ops_ph_secondary_min_ncc",
         "ops_ph_reimage_measure",
     ],
     "Phenotype file registration": [
@@ -4336,47 +4330,33 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "first also holds in a stack: the whole stack then counts as the "
         "second acquisition. Empty: the channels only a later folder of "
         "ops_ph_acquisitions holds, if any. Default None. Alpha.",
-    "ops_ph_secondary_registration":
-        "(str) - How the second acquisition is put on the first: "
-        "'phase_correlation' measures a whole-pixel shift per field on the "
-        "centre of the fields, on a channel both hold or on DAPI against "
-        "the second acquisition's first channel, and stores it in "
-        "ops_phenotype; 'none' uses no shift. Default 'none'. Alpha.",
     "ops_ph_secondary_window":
         "(int) - Side in pixels of the centre square the registration shift "
         "is measured on. Larger is slower and more robust in sparse fields. "
         "Default 1024. Alpha.",
-    "ops_ph_secondary_fallback":
-        "(str) - What replaces a field's shift that lies more than 12 px "
-        "from the median of the well's earlier fields (once five are "
-        "registered): 'well_median' uses that median; 'none' keeps the "
-        "field's own shift. Default 'well_median'. Used only with "
-        "ops_ph_secondary_accept 'running_median'. Alpha.",
-    "ops_ph_secondary_accept":
-        "(str) - 'ncc' keeps a field's own second-acquisition shift when "
-        "the normalised cross-correlation at that shift reaches "
-        "ops_ph_secondary_min_ncc; other fields take the shift of a per-well "
-        "affine model fitted to the kept ones. A pair of two different "
-        "stains, or a well with too few kept fields or a large model "
-        "residual, stops the run. 'running_median' is the rule of schema "
-        "1163 (ops_ph_secondary_fallback). Default 'ncc'; settings saved "
-        "before schema 1164 keep 'running_median'. Item 1212. Alpha.",
     "ops_ph_secondary_min_ncc":
         "(float) - Smallest normalised cross-correlation, from 0 to 1, of "
         "the registration pair at a field's own shift for that shift to be "
-        "kept under ops_ph_secondary_accept 'ncc'. On Funk plate B correct "
+        "kept under ops_ph_register_files 'shift_ncc'. On Funk plate B correct "
         "shifts give 0.96 to 0.99 and wrong ones 0.23 or less. Default 0.8. "
         "Also the threshold of one-stain file pairs under "
         "ops_ph_register_files 'ncc'. Alpha.",
     "ops_ph_register_files":
-        "(str) - 'ncc' registers every phenotype file of a field to the file "
+        "(str) - How the phenotype files of a field are put on each other. "
+        "'ncc' registers every file to the file "
         "holding ops_ph_register_target: each other file by its source "
         "channel, one transform per file, kept per field when the NCC "
         "passes, else the per-well model's. Results are in the table "
         "ops_phenotype_registration; a well that fails the registration QC "
-        "stops the run. 'none' stacks the files of one acquisition as "
-        "acquired (schema 1164). Default 'ncc'; settings saved before schema "
-        "1165 keep 'none'. Item 1212. Alpha.",
+        "stops the run. 'none' stacks the files as "
+        "acquired. The other three move only the second acquisition "
+        "(ops_ph_secondary_channels), by one whole-pixel shift per field: "
+        "'shift_ncc' keeps a shift whose correlation reaches "
+        "ops_ph_secondary_min_ncc and gives the other fields the shift of a "
+        "per-well model; 'shift_running_median' replaces a shift more than "
+        "12 px from the median of the well's earlier fields by that median; "
+        "'shift_running_median_no_fallback' keeps every measured shift. "
+        "Default 'ncc'. Item 1212. Alpha.",
     "ops_ph_register_target":
         "(str) - The channel whose file every other phenotype file is "
         "registered to under ops_ph_register_files 'ncc'. Exactly one file "
@@ -6214,6 +6194,9 @@ MERGED_RECORD_KEY = "_meta_merged_ops"
 #: was retired). The fold reads the old name; the panel, the command line
 #: help and the documentation show the new one only.
 MERGED_OPS_SETTINGS: Dict[str, Tuple[str, Any]] = {
+    "ops_ph_secondary_registration": ("ops_ph_register_files", "none"),
+    "ops_ph_secondary_accept": ("ops_ph_register_files", "ncc"),
+    "ops_ph_secondary_fallback": ("ops_ph_register_files", "well_median"),
 }
 
 
@@ -6311,8 +6294,46 @@ def _merge_crop_size(fold):
     s["ops_crop_size"] = None
 
 
+def _one_of(name, value, allowed):
+    """``value`` as a word of ``allowed``; its first word when empty."""
+    word = _word(value) or allowed[0]
+    if word not in allowed:
+        raise ValueError(f"{name} must be one of {list(allowed)}; got {value!r}")
+    return word
+
+
+def _merge_registration(fold):
+    """``ops_ph_register_files`` names the whole rule; three settings beside it acted only under ``'none'``."""
+    names = ("ops_ph_secondary_registration", "ops_ph_secondary_accept",
+             "ops_ph_secondary_fallback")
+    values = fold.take(*names)
+    if values is None:
+        return
+    mode = _one_of(names[0], values[0], ("none", "phase_correlation"))
+    accept = _one_of(names[1], values[1] or "ncc", ("ncc", "running_median"))
+    fallback = _one_of(names[2], values[2], ("well_median", "none"))
+    asked = ("none" if mode == "none" else "shift_ncc" if accept == "ncc"
+             else "shift_running_median" if fallback == "well_median"
+             else "shift_running_median_no_fallback")
+    rule = _word(fold.settings.get("ops_ph_register_files", OPS_DEFAULTS["ops_ph_register_files"]))
+    if rule == "none":
+        if asked != "none":
+            fold.set("ops_ph_register_files", asked)
+            fold.say(names[0], f"read as ops_ph_register_files={asked!r}, the one setting for it now.")
+    elif rule.startswith("shift_"):
+        if names[0] in fold.given and asked != rule:
+            raise ValueError(f"ops_ph_register_files is {rule!r}, but {', '.join(names)} ask for "
+                             f"{asked!r}. They are one setting; keep ops_ph_register_files and "
+                             f"remove the others.")
+    else:
+        for name, value in zip(names, values):
+            if _word(value) != MERGED_OPS_SETTINGS[name][1]:
+                fold.say(name, f"{value!r} had no effect, because ops_ph_register_files is "
+                         f"{rule!r}; it is left out.")
+
+
 #: The merges, in the order they are applied.
-_OPS_MERGES = (_merge_crop_size,)
+_OPS_MERGES = (_merge_crop_size, _merge_registration)
 
 
 def _fold_merged_ops_settings(settings, version=None, quiet=False):

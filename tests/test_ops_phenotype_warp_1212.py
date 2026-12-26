@@ -317,7 +317,7 @@ def test_ph_measure_refuses_masks_segmented_with_other_shifts(tmp_path, monkeypa
     frame["secondary_dy"] = [2, -1]
     frame["secondary_dx"] = [-3, 4]
     write_table(db, "ops_phenotype", frame)
-    extra = {"ops_ph_secondary_channels": "AF750", "ops_ph_secondary_registration": "none"}
+    extra = {"ops_ph_secondary_channels": "AF750"}
     v2._run(tmp_path, ("ph_segment",), **extra)
     digests = json.loads((run / "A1" / "phenotype_masks" / "registration_digest.json").read_text())
     assert sorted(digests) == ["0", "1"]

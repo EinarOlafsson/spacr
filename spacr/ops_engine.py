@@ -16041,22 +16041,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
 #: one-array-per-field ``.npy`` layout the Measure module writes.
 _PH_MERGED_LAYOUT = "ops_merged_v1"
 
-#: The registration modes ``ops_ph_secondary_registration`` may name.
-_PH_SECONDARY_MODES = ("none", "phase_correlation")
-
 #: A field's phase-correlation shift that lies further than this, in
 #: pixels, from the well's running median is replaced by that median, once
 #: five fields have been registered; the reference plates' acquisitions are
 #: offset by about 20 to 35 px, and a field that registers 12 px away from
 #: its neighbours has registered on noise.
 _PH_SECONDARY_MAX_DEVIATION = 12.0
-
-#: The acceptance rules ``ops_ph_secondary_accept`` may name (item 1212):
-#: ``'running_median'`` is the rule of settings stamped before schema 1164
-#: (:data:`_PH_SECONDARY_MAX_DEVIATION`); ``'ncc'`` accepts a field's own
-#: shift when the normalised cross-correlation of the registration pair at
-#: that shift reaches ``ops_ph_secondary_min_ncc``.
-_PH_SECONDARY_ACCEPT_RULES = ("ncc", "running_median")
 
 #: Upsampling factor of the phase correlation under the ``'ncc'`` rule: the
 #: raw shift is estimated to 0.1 px before it is rounded and fitted.
@@ -16086,31 +16076,19 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The second-acquisition settings, or None when the plate has one.
 
     :param settings: read for ``ops_ph_secondary_channels``,
-        ``ops_ph_secondary_registration``, ``ops_ph_secondary_window`` and
-        ``ops_ph_secondary_fallback``.
+        ``ops_ph_register_files`` and ``ops_ph_secondary_window``.
     :returns: ``{"channels", "registration", "window", "fallback"}``. The
         measure options and part markers record this mapping; the
         acceptance rule of item 1212 is read by
         :func:`_ph_secondary_acceptance` and is not part of it.
-    :raises ValueError: on an unknown registration or fallback mode.
+    :raises ValueError: on an unknown registration rule.
     """
-    from .qt.i18n import tr
-
     channels = _ph_secondary_names(settings)
     if not channels:
         return None
-    mode = str(settings.get("ops_ph_secondary_registration")
-               or "none").strip().lower()
-    if mode not in _PH_SECONDARY_MODES:
-        raise ValueError(tr(
-            "ops_ph_secondary_registration must be one of {modes}; got "
-            "{value}", modes=list(_PH_SECONDARY_MODES), value=mode))
-    fallback = str(settings.get("ops_ph_secondary_fallback")
-                   or "well_median").strip().lower()
-    if fallback not in ("well_median", "none"):
-        raise ValueError(tr(
-            "ops_ph_secondary_fallback must be well_median or none; got "
-            "{value}", value=fallback))
+    rule = _ph_register_files(settings)
+    mode = "phase_correlation" if rule in _PH_SHIFT_RULES else "none"
+    fallback = "none" if rule == "shift_running_median_no_fallback" else "well_median"
     window = int(_setting_number(settings.get("ops_ph_secondary_window"),
                                  "ops_ph_secondary_window", 1024))
     return {"channels": channels, "registration": mode, "window": window,
@@ -16120,19 +16098,16 @@ def _ph_secondary(settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
 def _ph_secondary_acceptance(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The per-field acceptance rule of the second-acquisition shifts (item 1212).
 
-    :param settings: read for ``ops_ph_secondary_accept`` and
+    :param settings: read for ``ops_ph_register_files`` and
         ``ops_ph_secondary_min_ncc``.
     :returns: ``{"accept", "min_ncc"}``.
-    :raises ValueError: on an unknown rule, or a ``ops_ph_secondary_min_ncc``
+    :raises ValueError: on an unknown rule, or an ``ops_ph_secondary_min_ncc``
         outside (0, 1].
     """
     from .qt.i18n import tr
 
-    accept = str(ops_setting(settings, "ops_ph_secondary_accept")).strip().lower()
-    if accept not in _PH_SECONDARY_ACCEPT_RULES:
-        raise ValueError(tr(
-            "ops_ph_secondary_accept must be one of {rules}; got {value}",
-            rules=list(_PH_SECONDARY_ACCEPT_RULES), value=accept))
+    accept = ("running_median" if _ph_register_files(settings).startswith("shift_running_median")
+              else "ncc")
     min_ncc = float(_setting_number(ops_setting(settings, "ops_ph_secondary_min_ncc"),
                                     "ops_ph_secondary_min_ncc", 0.8))
     if not 0.0 < min_ncc <= 1.0:
@@ -16500,7 +16475,7 @@ def _ph_secondary_refuse(plate: str, well: str, qc: Mapping[str, Any],
             "ops_ph_secondary_min_ncc. The per-field secondary_ncc, "
             "secondary_fit_residual and secondary_fallback columns of ops_phenotype "
             "hold the values. A lower ops_ph_secondary_min_ncc accepts more fields; "
-            "ops_ph_secondary_accept 'running_median' restores the rule of schema "
+            "ops_ph_register_files 'shift_running_median' restores the rule of schema "
             "1163", plate=plate, well=well, reasons="; ".join(qc["reasons"]),
             accepted=qc["accepted"], registered=qc["registered"]), report)
 
@@ -16568,7 +16543,7 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     those is replaced by it. A well whose rows already carry the shifts is
     not registered again.
 
-    Under ``ops_ph_secondary_accept`` ``'ncc'`` (the default from settings
+    Under ``ops_ph_register_files`` ``'shift_ncc'`` (the default from settings
     schema 1164, item 1212) a field keeps its own shift when
     ``secondary_ncc``, the normalised cross-correlation of the registration
     pair at that shift (:func:`_ph_shift_ncc`), reaches
@@ -16627,8 +16602,8 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
                 "channel in common, and the registration pair {pair} compares two "
                 "stains. Registration on band-passed structure is not implemented "
                 "(item 1212). A channel imaged in both acquisitions, declared with "
-                "ops_ph_acquisitions register_on, is required; ops_ph_secondary_accept "
-                "'running_median' restores the rule of schema 1163",
+                "ops_ph_acquisitions register_on, is required; ops_ph_register_files "
+                "'shift_running_median' restores the rule of schema 1163",
                 plate=plate, well=well, pair=shift.get("pair")))
         used = False
         if (not by_ncc and spec["fallback"] == "well_median"
@@ -16690,7 +16665,7 @@ _PH_WARP_MODES = ("affine", "translation")
 
 
 def _ph_register_files(settings: Mapping[str, Any]) -> str:
-    """``ops_ph_register_files`` read and checked: ``'none'`` replays the shifts of the ``secondary_*`` columns.
+    """``ops_ph_register_files``, checked: the one setting that says how phenotype files are registered.
 
     :raises ValueError: for a rule not in :data:`_PH_REGISTER_FILES_RULES`.
     """
@@ -16788,7 +16763,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
     :raises ValueError: when a row of ``ops_phenotype_registration`` holds
         a non-finite value.
 
-    With ``ops_ph_register_files`` ``'none'`` (stamps before schema 1165),
+    With any other ``ops_ph_register_files`` than ``'ncc'`` (stamps before schema 1165),
     or without ``ops_phenotype_registration`` rows for the well, the
     transforms are the whole-pixel ``secondary_dy``/``secondary_dx`` of
     ``ops_phenotype``, applied to the ``ops_ph_secondary_channels`` (token
@@ -16803,7 +16778,7 @@ def _ph_field_transforms(db: str, plate: str, well: str,
     from .qt.i18n import tr
 
     spec = _ph_secondary(settings)
-    rows = (None if _ph_register_files(settings) == "none"
+    rows = (None if _ph_register_files(settings) != "ncc"
             else _ph_registration_rows(db, plate, well))
     out: Dict[int, Dict[str, Any]] = {}
     if rows is None:
@@ -16947,7 +16922,16 @@ def _ph_secondary_by_site(db: str, plate: str, well: str,
 #: before schema 1165, under which only the second acquisition is registered
 #: (:func:`_ph_secondary_shifts`) and the files of one acquisition are
 #: stacked as acquired.
-_PH_REGISTER_FILES_RULES = ("ncc", "none")
+#: The ``'shift_*'`` rules register only a second acquisition, by one
+#: whole-pixel shift per field: ``'shift_ncc'`` accepts a shift by its
+#: correlation (``ops_ph_secondary_min_ncc``), ``'shift_running_median'``
+#: replaces one far from the well's running median by it (the rule of
+#: settings stamped before schema 1164), and
+#: ``'shift_running_median_no_fallback'`` keeps every measured shift. They
+#: took over ``ops_ph_secondary_registration``, ``_accept`` and
+#: ``_fallback`` (item 1273).
+_PH_SHIFT_RULES = ("shift_ncc", "shift_running_median", "shift_running_median_no_fallback")
+_PH_REGISTER_FILES_RULES = ("ncc", "none", *_PH_SHIFT_RULES)
 
 #: The table of the per-field, per-file transforms (item 1212, the
 #: contract of ``evidence/1212_interface.md``).
@@ -18434,7 +18418,7 @@ def _ph_registration_wanted(settings: Mapping[str, Any]) -> bool:
     """Whether the run registers phenotype files before it reads them (item 1212).
 
     True under ``ops_ph_register_files`` ``'ncc'``; under ``'none'`` only
-    when a second acquisition is registered (``ops_ph_secondary_*``).
+    when a second acquisition is registered (the ``'shift_*'`` rules).
     """
     if _ph_register_spec(settings)["rule"] == "ncc":
         return True
@@ -18583,7 +18567,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
 
     started = time.perf_counter()
     spec = _ph_register_spec(settings)
-    if spec["rule"] == "none":
+    if spec["rule"] != "ncc":
         secondary = _ph_secondary(settings)
         if secondary and secondary["registration"] != "none":
             return _ph_secondary_shifts(db, plate, well, phenotype_files, settings)
@@ -28756,7 +28740,7 @@ def run_ops(settings: Mapping[str, Any], *,
         overlapping fields (:func:`_ph_cross_field_ownership`).
         ``"report"``, last, writes the yield funnel and the counts against
         a published table to ``results/ops_report/`` (:func:`_ph_report`). With
-        ``ops_ph_secondary_registration`` set, each well's second phenotype
+        a ``'shift_*'`` rule in ``ops_ph_register_files``, each well's second phenotype
         acquisition is registered before its fields are read
         (:func:`_ph_secondary_shifts`). The alpha
         ``decode_qc`` phase (items 876 and 877) fits the false-call model

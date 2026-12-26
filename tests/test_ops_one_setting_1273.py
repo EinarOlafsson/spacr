@@ -72,3 +72,25 @@ def test_crop_size_is_not_hidden_by_the_margin(tmp_path, caplog):
     assert "ops_crop_size: 128 had no effect" in caplog.text
     with pytest.raises(ValueError, match="crop_margin_px is 16"):
         _crop_extent(_new(tmp_path, ops_crop_size=128, crop_margin_px=16))
+
+
+def test_one_setting_names_the_registration_rule(tmp_path, caplog):
+    """The three settings beside ops_ph_register_files are read where they counted, named where they did not."""
+    from spacr import ops_engine as oe
+    from spacr.ops_settings import ops_defaults
+
+    old = {"ops_ph_register_files": "none", "ops_ph_secondary_registration": "phase_correlation"}
+    assert _old(tmp_path, **old)["ops_ph_register_files"] == "shift_ncc"
+    found = _old(tmp_path, **old, ops_ph_secondary_accept="running_median", ops_ph_secondary_fallback="none")
+    assert found["ops_ph_register_files"] == "shift_running_median_no_fallback"
+    assert "ops_ph_secondary_registration" not in found
+    with caplog.at_level(logging.WARNING):
+        assert _old(tmp_path, ops_ph_secondary_registration="phase_correlation")["ops_ph_register_files"] == "ncc"
+    assert "ops_ph_secondary_registration: 'phase_correlation' had no effect" in caplog.text
+    same = ops_defaults({"ops_ph_register_files": "shift_ncc", "ops_ph_secondary_registration": "phase_correlation"})
+    assert same["ops_ph_register_files"] == "shift_ncc"
+    with pytest.raises(ValueError, match="They are one setting"):
+        ops_defaults({"ops_ph_register_files": "shift_ncc", "ops_ph_secondary_registration": "none"})
+    new = _new(tmp_path, ops_ph_register_files="shift_running_median", ops_ph_secondary_channels="AF750")
+    assert oe._ph_secondary(new)["registration"] == "phase_correlation"
+    assert oe._ph_secondary_acceptance(new)["accept"] == "running_median"

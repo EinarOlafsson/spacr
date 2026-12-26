@@ -2541,6 +2541,16 @@ SEMANTIC_FOLD_MEANINGS.update({
     for key, (obj, bound) in RETIRED_OBJECT_BOUNDS.items()
 })
 
+#: The OPS settings of item 1273 (``ops_settings.MERGED_OPS_SETTINGS``).
+SEMANTIC_FOLD_MEANINGS.update({
+    "ops_ph_secondary_registration": (
+        "it counts only where ops_ph_register_files is 'none': 'phase_correlation' becomes one of its 'shift_' rules"),
+    "ops_ph_secondary_accept": (
+        "it says which 'shift_' rule of ops_ph_register_files is meant"),
+    "ops_ph_secondary_fallback": (
+        "'none' with the running median means 'shift_running_median_no_fallback'"),
+})
+
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
 #: :data:`SEMANTIC_FOLD_MEANINGS` says what each one does instead.
 #:
@@ -10743,8 +10753,7 @@ ALPHA_FEATURES = {
                      'ops_crop_per_guide', 'ops_crop_size', 'ops_crop_channels',
                      'ops_crop_flatfield', 'ops_crop_seed',
                      'ops_max_files_per_folder', 'ops_ph_secondary_channels',
-                     'ops_ph_secondary_registration', 'ops_ph_secondary_window',
-                     'ops_ph_secondary_fallback', 'ops_ph_secondary_accept',
+                     'ops_ph_secondary_window',
                      'ops_ph_secondary_min_ncc', 'ops_ph_register_files',
                      'ops_ph_register_target', 'ops_ph_register_sources',
                      'ops_ph_register_never', 'ops_ph_register_riders',

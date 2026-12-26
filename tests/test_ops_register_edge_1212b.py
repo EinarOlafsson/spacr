@@ -307,7 +307,7 @@ def test_the_periscope_layout_runs_end_to_end_with_the_edge_transform(tmp_path, 
     table = read_table(db, TABLE)
     assert len(table) == 8 and (table["method"] == "edge").all()
     assert np.hypot(table["dy"] - E2E_OFFSET[0], table["dx"] - E2E_OFFSET[1]).max() <= 0.3
-    off = {"ops_ph_register_files": "none", "ops_ph_secondary_registration": "none"}
+    off = {"ops_ph_register_files": "none"}
     _db, aligned = _run_periscope(tmp_path / "aligned", (0.0, 0.0), off, every=E2E_OFFSET)
     _db, unregistered = _run_periscope(tmp_path / "unregistered", E2E_OFFSET, off)
     keys = ["site", "label"]

@@ -1196,6 +1196,9 @@ _APP_EXTRA_KEYS: Dict[str, frozenset] = {
 #: was split in two, or an empty string when there is no replacement.
 RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "ops_prefix_decoy_seed": "ops_decoy_seed",
+    "ops_ph_secondary_registration": "ops_ph_register_files",
+    "ops_ph_secondary_accept": "ops_ph_register_files",
+    "ops_ph_secondary_fallback": "ops_ph_register_files",
     "ops_prefix_fdr_scale": "ops_fdr_scale",
     "ops_auto_fdr_scale": "ops_fdr_scale",
     "ops_ph_batch_size": "ops_ph_tile_batch",
