@@ -10,6 +10,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 - **OPS cell numbers**: In OPS projects of 1.6.0.0 and 1.6.0.1, `object_key` is not unique from well E12 on. Run the phase `ph_tables` again before joining tables on it. The number was rounded to a multiple of 2 from well E12, of 4 from J24 and of 8 from T48. `parent_cell_key` has the same fault. Measurements, guides and genes are on the right rows, and `object_id` and `prcfo` are exact. The phase needs the files `ops_phenotype_cells`; it writes the keys again and measures nothing. Joins on a shared number now stop with an error that names this phase. Labels and predictions stored by `object_key` in these wells must be made again; annotations of crops are not affected.
 - **Measure runs that were stopped and resumed, or run more than once, with 1.6.0.0 or 1.6.0.1**: Measure again with `resume` off. Such a project can hold object rows twice, fields without crops, or tables and crops of an earlier run. Two rows with the same `prcfo` in the cell table of a project without movies are a sign. Rows written before 1.6.0.2 carry no record of their image files, so a resume cannot tell whether a mask changed since.
 - **Projects converted with `spacr migrate` in 1.6.0.1**: Run `spacr migrate` again, and keep `measurements.db` until then. The conversion took only object tables with a `prcfo` column and left out their `plateID`; the other tables and the annotations then no longer showed. The second run writes what is missing from the kept `measurements.db`.
+- **Movies segmented again in 1.6.0.0 or 1.6.0.1 after a frame was added or repaired**: The stored series can hold only that frame. Run Make Masks on the raw images again.
 - **Movies with gaps**: Run Motility again. A gap is a missing file, or a frame in which a track was not found. The step over it counted as one frame, so the speed was too high, and the displacement limit removed such tracks.
 - **Calcium summaries**: Run them again when they cover several plates or movies of different length. Wells of the same name on different plates were pooled, and one threshold for transient tracks was used for all fields.
 - **Scores of control cells**: Do not compare the scores in the results of the feature-based classifier with those of earlier versions when cross-validation is on. The scores of control cells now come from a model that had not seen the cell; they were too high before. `data_usage` is `test` for these cells. The Mahalanobis similarity to the controls now uses scaled features for the cells as well as for the spread, so it is not comparable either.
@@ -142,6 +143,10 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where `custom_regex` without a slice kept only the first slice of a stack. With `metadata_type` `auto`. The slices are now projected.
 - Fixed a problem where the mask editor overwrote a curation file it could not read. The file is kept as `<name>.unread`.
 - Fixed a problem where Cellpose fine-tuning wrote masks of the target size when `resize` was off and both target sizes were set.
+- Fixed a problem where the raw images of a field that was left out were deleted at the end of a run with `keep_original_images` off.
+- Fixed a problem where raw images sorted into numbered channel folders were deleted at the end of a run although `keep_original_images` was on.
+- Fixed a problem where a repeated run with `keep_original_images` off did not add new or repaired fields, or stored a field that lacked a channel as complete.
+- Fixed a problem where one field without its last channel stopped the whole run.
 
 #### Measure
 
@@ -158,6 +163,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where the per-cell export stopped when a cell had several nuclei and `extra_nuclei` was `keep_all`.
 - Fixed a problem where tracking by nucleus wrote rescaled intensities into the merged files. The merged files now receive only the new cell numbers.
 - Fixed a problem where plates of the same name in different folders were mixed. The later plate is renamed, for example `plate1-2`.
+- Fixed a problem where a cell joined through a shared pathogen kept several nucleus rows and a summed nucleus area.
 
 #### Timelapse
 
@@ -173,6 +179,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where calcium summaries mixed wells of different plates.
 - Fixed a problem where one unreadable series or empty field stopped the fields after it.
 - Fixed a problem where an organelle mask was read as the pathogen mask. In Motility, when there is no nucleus mask.
+- Fixed a problem where a repaired or added frame replaced the frames of the series that were already stored.
 
 #### Classify
 
