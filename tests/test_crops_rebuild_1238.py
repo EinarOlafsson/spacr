@@ -62,3 +62,13 @@ def test_rebuild_names_the_chosen_cells_whose_field_has_no_mask(built, monkeypat
     clean = crops_module.cut_project_crops(root / "run", rebuild=True)
     assert "uncut_cells" not in clean["wells"]["A1"]
     assert crops_module.crops_main([str(root / "run"), "--rebuild"]) == 0
+
+
+def test_a_rebuild_that_cuts_no_well_ends_with_an_error(built, monkeypatch, capsys):
+    """A rebuild with channel names the project does not hold skipped every well and returned 0."""
+    root, settings, crop_root, rows, pixels = built
+    monkeypatch.setattr(crops_module, "cut_project_crops", lambda *a, **k: {
+        "wells": {"A1": {"skipped": "no cell table or no tiles"}}})
+    assert crops_module.crops_main([str(root / "run"), "--rebuild"]) == 2
+    assert "not cut again" in capsys.readouterr().err
+    assert crops_module.crops_main([str(root / "run")]) == 0

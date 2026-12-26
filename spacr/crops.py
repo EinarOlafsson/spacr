@@ -5581,10 +5581,11 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
     except ValueError as error:
         print(f"spacr crops: {error}", file=sys.stderr)
         return 2
-    failed = False
+    failed, uncut = False, []
     for well, entry in report["wells"].items():
         if entry.get("skipped"):
             print(f"{well}: skipped ({entry['skipped']})")
+            uncut.append(well)
         elif entry.get("resumed"):
             print(f"{well}: {entry.get('crops')} crops, already cut with these options")
         else:
@@ -5594,4 +5595,9 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"{well}: {entry['uncut_cells']} chosen cells in fields "
                   f"{entry['uncut_fields'][:20]} got no crop: the field has no "
                   f"stored image or no mask", file=sys.stderr)
+    if args.rebuild and uncut:
+        print(f"spacr crops: not cut again, the earlier crops stay: "
+              f"{', '.join(uncut)}. Check ops_ph_channels against the channel "
+              f"names stored in the project.", file=sys.stderr)
+        return 2
     return 1 if failed else 0
