@@ -1005,7 +1005,17 @@
   "spacr.well_relocation.resolve_well_path": "Where a file or folder of one well is: in the run folder, else where its move put it.\n\nThe one resolver every reader of a well's tables and masks calls (item\n1187d). ``path`` is the run-folder path a reader would read, such as\n``<run>/ops_phenotype_cells_<well>.parquet`` or\n``<run>/<well>/phenotype_masks``.\n\n1. When ``path`` is a file, or a folder holding a file\n   (:func:`_present`), it is returned.\n2. Else, when the well has a relocation record (:func:`read_record`)\n   and the record's ``root`` holds the path (:func:`moved_path`), that\n   is returned.\n3. Else ``path`` is returned unchanged (the caller finds it missing,\n   as before), or, with ``required``, a ``ValueError`` names both places.\n\n:param destination: the run folder.\n:param well: the well name.\n:param path: the path in the run folder, absolute or relative to it.\n:param required: refuse when neither place holds the path.\n:returns: the path to read.\n:raises ValueError: with ``required`` when the path is in neither place,\n    or when the well's record is not valid.",
   "spacr.well_relocation.write_record": "Write ``<run>/<well>.relocated.json`` (replacing an older record of the well).\n\n:param destination: the run folder; it must exist.\n:param well: the well name.\n:param root: the folder now holding the moved files (see the module text).\n:param mode: ``'plate'`` or ``'per_well'``.\n:param plate: the plate name; the run folder name when None.\n:param files: how many files moved.\n:param n_bytes: how many bytes moved.\n:param verified_at: when the copy was verified (ISO 8601); a record\n    without it says ``verified: false``.\n:returns: the record written.\n:raises ValueError: when the run folder or the root is not a folder, or\n    the mode is unknown.",
   "spacr.io._refuse_a_shortened_series.field_of": "``(plate, well, field)`` of a stem, or None when it names no field.",
-  "spacr.io._store_field_series.read_frame": "``({channel: [planes]}, files read, whether the frame is left out)``."
+  "spacr.io._store_field_series.read_frame": "``({channel: [planes]}, files read, whether the frame is left out)``.",
+  "spacr.ops_decode.decoy_rates_of_run": "The false-call rate of a finished run with and without the decoys near the scaffold (item 1267).\n\nNothing is decoded again and nothing is written. A barcode run is read from\n``calls_<well>.parquet`` and ``decode_fdr_<well>.json``, a spacer-prefix run\nfrom ``cells_<plate>_<well>.csv`` and ``fdr_<plate>_<well>.json``.\n\n:param destination: the run folder.\n:param settings: the settings of the run, with its ``spacr_settings_version``\n    stamp, which gives the decoys it was made with.\n:param library: the guide barcodes of a barcode run; not read for a\n    spacer-prefix run, whose ``ops_library`` names them.\n:returns: one row per well: ``plate``, ``well``, ``assigned`` and the keys of\n    :func:`_decoy_call_report`.",
+  "spacr.ops_engine._ph_write_field_rates.middle": "The median of a rate over the compared fields.",
+  "spacr.ops_engine._ph_write_field_rates.named": "The fields a flag holds for.",
+  "spacr.ops_merge.interior_fields": "Which fields of a well have imaged area on all four sides.\n\n:param centres: ``(N, 2)`` well-frame ``(y, x)`` field centres.\n:returns: ``(N,)`` bool: True where the four points 0.8 field pitches\n    above, below, left and right of the centre lie inside the convex hull\n    of all centres. The pitch is the median distance of a centre to its\n    nearest other one. A field beside a missing field stays interior.\n    All False for fewer than four fields or fields on one line.",
+  "spacr.ops_merge.low_rate_outliers": "The fields whose rate lies far below that of the well's other fields.\n\n:param rates: ``(N,)`` one rate per field, NaN where unknown.\n:param taking: ``(N,)`` bool: the fields compared; the others are never\n    flagged and do not enter the median.\n:param spreads: how many robust standard deviations\n    (:func:`spacr.sp_stats.mad`) below the median a rate must lie.\n:param least: the smallest distance below the median that is flagged.\n:returns: ``(N,)`` bool.",
+  "spacr.store_inf_repair.family_of": "The feature family a measured column belongs to, or None.\n\n:param column: a column of an object table, e.g. ``cell_dapi_mode_intensity``.",
+  "spacr.store_inf_repair.feature_families": "The feature families, with the columns a project stores of each.\n\n:param project: a project folder or its store; None lists the families\n    without columns.\n:returns: one entry per family: ``family``, ``what`` and, with a project,\n    ``columns`` (``table -> [columns]``, empty for a family the project\n    does not hold), ``changed`` (the columns whose current definition is\n    not the stored one) and ``computed_at`` (of its latest recompute, or\n    None).",
+  "spacr.store_inf_repair.recompute_families": "Measure named feature families of a finished project again and replace only their columns (item 1255).\n\nThe fields are measured from the project's own images and labels\nwith the settings, flat field and registration shifts the project\nrecords, by the code the project was measured with: the OPS\n``ph_measure`` field worker, or Measure's. Four steps:\n\n1. the recorded inputs are looked for; a missing or changed one refuses,\n   naming it, and so does a disk without room (:func:`_disk_needed`);\n2. a sample of fields is measured with the definitions they are stored\n   with, and every column, those to be replaced included, has to equal its\n   stored value, a channel intensity of every channel among them; measured\n   with only the blocks the families need, they have to give the same;\n3. every field is measured and its new columns are staged in the work\n   folder, each field checked the same way against its stored rows,\n   matched by object key;\n4. well by well, the staged columns replace the stored ones in one\n   catalog transaction, with the record of what they were made from. A\n   well with a row missing on either side, or a value not reproduced, is\n   left as it was. The old values are kept in the work folder.\n\nDefinitions that changed together (:mod:`spacr.measurement_schema`) are\nreplaced together: naming one of their families without the others\nrefuses. The rows then name the new number in ``feature_definitions``, and\nthe columns the new definitions no longer write are set to null.\n\nA stopped call goes on where it stopped when made again. Until every\nwell is replaced the store records the recompute as not complete, and\nopening the store logs it.\n\n:param project: the project folder or its store.\n:param families: family or group names (:func:`feature_families`);\n    ``'changed'`` is every family whose definition changed since the\n    project was measured.\n:param wells: only these wells (as stored, ``A1`` or ``r1c1``); every\n    well when empty. The recompute is complete when every well is done.\n:param dry_run: stop after step 2; the store is only read.\n:param workers: fields measured at once; the recorded worker setting of\n    the project's module when None (:func:`_recompute_workers`).\n:param sample: how many fields step 2 measures.\n:param tolerance: the relative difference allowed in the columns whose\n    definition is unchanged; 0 asks for equality in the stored type.\n:param work: the work folder; ``<store>.recompute`` when None.\n:param say: called with each progress line.\n:returns: ``run_id``, ``state`` (``'dry run'``, ``'complete'`` or\n    ``'incomplete'``), ``columns``, ``disk``, ``check`` (step 2),\n    ``wells`` (``replaced``, ``refused`` with reasons and ``to_do``),\n    ``changed_rows`` (``well -> {table: {family: rows}}``, the stored rows\n    whose value changed),\n    ``estimate`` (``fields``, ``workers``, ``hours``), ``outdated``\n    (:func:`recompute_status`), ``notes`` and ``work``.\n:raises spacr.store.StoreError: when an input is missing or changed, a family is not\n    in the project, the disk is too small or the sample is not reproduced;\n    nothing in the store is changed.",
+  "spacr.store_inf_repair.recompute_status": "The feature recomputes a store records, and what they left out of date.\n\n:param project: the project folder or its store.\n:returns: ``runs`` (each recompute with its ``state``: ``complete``,\n    ``incomplete``, ``running`` or ``restored``), ``recomputed`` (one row per\n    table, well and family now in the store: definition number, commit,\n    image and label source, flat field, registration, time) and\n    ``outdated`` (the tables and report files not written again since).",
+  "spacr.store_inf_repair.restore_families": "Put back the values a recompute replaced, from the old values in its work folder.\n\n:param project: the project folder or its store.\n:param run_id: the recompute; the one that is not complete, else the\n    latest, when None.\n:param work: the work folder, when the recompute was given one.\n:param say: called with each progress line.\n:returns: ``run_id``, ``wells`` put back and ``outdated``.\n:raises spacr.store.StoreError: when there is no such recompute, its old values are\n    gone, a later recompute replaced the same columns, or a well's rows\n    changed since."
  },
  "provenance": {
   "spacr._fields_in_flight": {
@@ -5015,6 +5025,46 @@
   "spacr.io._store_field_series.read_frame": {
    "commit": "b6d537c47c",
    "item": "WIP train 1679: raw images stay until their field is merged;"
+  },
+  "spacr.ops_decode.decoy_rates_of_run": {
+   "commit": "003ae750a5",
+   "item": "1267"
+  },
+  "spacr.ops_engine._ph_write_field_rates.middle": {
+   "commit": "1c72436be4",
+   "item": "1254"
+  },
+  "spacr.ops_engine._ph_write_field_rates.named": {
+   "commit": "1c72436be4",
+   "item": "1254"
+  },
+  "spacr.ops_merge.interior_fields": {
+   "commit": "1c72436be4",
+   "item": "1254"
+  },
+  "spacr.ops_merge.low_rate_outliers": {
+   "commit": "1c72436be4",
+   "item": "1254"
+  },
+  "spacr.store_inf_repair.family_of": {
+   "commit": "1a6274fed3",
+   "item": "1255"
+  },
+  "spacr.store_inf_repair.feature_families": {
+   "commit": "1a6274fed3",
+   "item": "1255"
+  },
+  "spacr.store_inf_repair.recompute_families": {
+   "commit": "1a6274fed3",
+   "item": "1255"
+  },
+  "spacr.store_inf_repair.recompute_status": {
+   "commit": "1a6274fed3",
+   "item": "1255"
+  },
+  "spacr.store_inf_repair.restore_families": {
+   "commit": "1a6274fed3",
+   "item": "1255"
   }
  },
  "retired": [

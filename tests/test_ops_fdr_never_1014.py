@@ -536,6 +536,8 @@ def _validated_never_arrivals(callables):
     path = Path(__file__).resolve().parent / 'data/release_contracts/1014_never_api_arrivals_2026-11-22.json'
     entries = json.loads(path.read_text())
     entries = _current_never_api(entries)
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert set(entries) == {'spacr.ops_sbs.never_barcodes', 'spacr.ops_decode.never_scale'}
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys()

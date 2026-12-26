@@ -3801,6 +3801,8 @@ def _validated_spacr_store_974_callables(callables):
     root = pathlib.Path(__file__).resolve().parents[1]
     entries = json.loads((root / "tests/data/release_contracts"
         / "974_spacr_store_api_arrivals_2026-11-17.json").read_text(encoding="utf-8"))
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert len(entries) == 16 and "spacr.store.Store.query" in entries
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys() - {
@@ -5964,7 +5966,11 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # spacr.ops_clusters.gene_graph, `n_iterations` of leiden_partitions and
     # `zero_sd` of spacr.ops_tvn.batch_mean_sd (merges 6, 10 and B19), and
     # `mmap` of spacr.ops_run_infra.FieldStager.load (ph_segment streaming).
-    assert sum(len(item.parameters) for item in callables) == 20226
+    # 20,226 -> 20,232 on 2026-12-26 (train 1670, items 1249 and 1271), all defaulted: `plane_boxes`
+    # of spacr.ops_cycles.AlignedField, `interpolation` of align_field, `robust` and `rejected` of
+    # spacr.ops_solve.solve_placements, `rejected_edges` of spacr.ops_stitch.StitchedWell and
+    # `robust` of stitch_well.
+    assert sum(len(item.parameters) for item in callables) == 20232
     # 8,665 -> 8,666: `db_path` has no default, so the one new parameter is
     # also a required one and both parameter sums move by the same one.
     # 8,669 -> 8,755, +86, all of it from the new callables: `barcode_set`
@@ -6347,7 +6353,9 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # of spacr.ops_clusters.gene_graph, `n_iterations` of leiden_partitions,
     # `zero_sd` of spacr.ops_tvn.batch_mean_sd and `mmap` of
     # spacr.ops_run_infra.FieldStager.load.
-) == 'b692a28262d225d84af172e6d23d0d2c9723c8c269f431df700319d88950eff1'
+    # Moved 2026-12-26 for train 1670 (was b692a282...): the rows of the five callables named
+    # at the parameter total above; no other row changed, none added or removed.
+) == 'b9d72159841f027b89baadaec1a81b96d1ca90cbd3c88488e4707ba94f7b2a21'
     # Moved 2026-09-15 for `SearchThresholds` and `thresholds`, proved by
     # subtraction on the full inventory on top of origin/nightly df1216b3f.
     # Dropping the one new symbol alone is NOT enough, because two existing
