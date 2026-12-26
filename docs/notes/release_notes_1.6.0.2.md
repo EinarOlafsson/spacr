@@ -36,7 +36,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 
 ### New
 
-- `spacr store reorganize <project>` shows how an old project moves to the new layout. Add `--apply` to move it.
+- `spacr store reorganize <project>` shows how an old project would move to the new layout. It only shows the plan.
 - `spacr store repair-types <store>` converts the counts of an older store to integers.
 - `spacr convert sbs-to-zarr <project>` stores the sequencing images of a finished OPS run.
 - `gpu_fields_in_flight` in Make Masks runs several batches on the GPU at once. The default is `'auto'`; the masks do not change.
@@ -205,6 +205,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 
 ### Known limitations
 
+- Moving an old project to the new layout is switched off: `spacr store reorganize --apply` refuses and changes nothing, because a move can lose sight of labels. The project keeps working in its old layout.
 - `gpu_fields_in_flight` in Make Masks has been tested on simulated cards only.
 - Make Masks and Measure have no limit on the share of damaged fields that are left out.
 - Make Masks with `metadata_type` `auto` and a `custom_regex` stops at a damaged file. Remove or replace the file and run again.

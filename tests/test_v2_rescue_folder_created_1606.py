@@ -12,6 +12,7 @@ from __future__ import annotations
 import warnings
 
 import pandas as pd
+import pytest
 
 from spacr import ops_engine as oe
 from spacr import project_layout as pl
@@ -33,6 +34,7 @@ def test_rescue_measure_writes_into_a_missing_v2_folder(tmp_path, monkeypatch):
     assert (folder / "site-3.parquet").is_file()
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_reorganize_places_v1_rescue_tables_with_no_unmapped_warning(tmp_path):
     root = tmp_path / "run"
     for rel in ("fov.ome.zarr/zarr.json", "A1/phenotype_rescue/rescue.ome.zarr/zarr.json",

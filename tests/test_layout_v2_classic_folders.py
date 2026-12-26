@@ -14,6 +14,7 @@ from spacr import project_layout as pl
 ALL = sorted(set(pl.CLASSIC_FOLDERS) | set(pl.ROUTED_OUTPUTS))
 
 
+@pytest.mark.usefixtures("project_moves_on")
 @pytest.mark.parametrize("name", ALL)
 def test_reorganize_moves_each_routed_name_to_its_v2_place(tmp_path, name):
     project = tmp_path / "p"
@@ -45,6 +46,7 @@ def test_classic_file_makes_the_folder_in_a_v2_project(tmp_path):
     assert os.path.isdir(os.path.dirname(path))
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_an_older_crop_root_stays_where_the_readers_look(tmp_path):
     project = tmp_path / "p"
     (project / "crops" / "plate=P1").mkdir(parents=True)

@@ -64,6 +64,7 @@ def _measure(project, **over):
     measure_crop(settings)
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_v1_reorganized_and_native_v2_measure_are_identical(tmp_path):
     from spacr import project_layout as pl
     from spacr.project_layout import classic_dir
@@ -90,6 +91,7 @@ def test_v1_reorganized_and_native_v2_measure_are_identical(tmp_path):
     assert os.listdir(classic_dir(one, "data"))
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_v1_reorganized_and_native_v2_stored_crops_are_identical(tmp_path):
     """The crops Measure saves to its crop store: same index rows, same pixels and masks."""
     from spacr import project_layout as pl

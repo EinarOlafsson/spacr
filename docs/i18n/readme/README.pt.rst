@@ -36,9 +36,9 @@
    :target: https://github.com/EinarOlafsson/spacr/issues
    :alt: Problemas no GitHub
 
-.. |License| image:: https://img.shields.io/badge/License-BSD_3--Clause-blue
+.. |License| image:: https://img.shields.io/badge/License-BSD_3--Clause_%2B_additional_terms-blue
    :target: https://github.com/EinarOlafsson/spacr/blob/nightly/LICENSE
-   :alt: BSD 3-Clause
+   :alt: BSD 3-Clause + additional terms
 
 .. |Preprint| image:: https://img.shields.io/badge/bioRxiv-BF2636
    :target: https://www.biorxiv.org/content/10.64898/2026.07.08.737057v1

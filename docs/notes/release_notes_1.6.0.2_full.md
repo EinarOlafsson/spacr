@@ -59,7 +59,7 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 - `settings/` and `logs/` hold the settings and the log of each run. `reports/` replaces `results/`. `cache/` holds working files and is removed after a successful run.
 - A folder with `fov.ome.zarr`, `crop.ome.zarr`, `decode_cache.zarr`, `sbs/`, `sbs_masks/`, `flatfield/` or `results/` at its root keeps the old layout. A folder from before 1.6.0.0 that holds none of these counts as new.
 - Native time volumes are stored as one field with the axes `t, c, z, y, x`. Folder watching keeps `.npy` files only in the private staging folders of time-lapse, z-stack and volume fields.
-- `spacr store reorganize <project> --apply` checks every file with an MD5 before and after the move and records it in `logs/reorganize/<UTC time>.json`. It moves nothing when a destination exists.
+- `spacr store reorganize <project>` lists the plan of a move with the MD5 of each file and the destinations that exist already. `--apply` is switched off in this version.
 
 ### Details of the changed behaviour
 
@@ -86,7 +86,7 @@ One default changed since 1.6.0.1. Older rows are in `release_notes_1.6.0.0_full
 
 ### New
 
-- `spacr store reorganize <project>` shows how an old project moves to the new layout. Add `--apply` to move it.
+- `spacr store reorganize <project>` shows how an old project would move to the new layout. It only shows the plan.
 - `spacr store repair-types <store>` converts the counts of an older store to integers.
 - `spacr convert sbs-to-zarr <project>` stores the sequencing images of a finished OPS run.
 - `gpu_fields_in_flight` in Make Masks runs several batches on the GPU at once. The default is `'auto'`; the masks do not change.
@@ -257,6 +257,8 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 
 ### Known limitations
 
+- Moving an old project to the new layout is switched off: `spacr store reorganize --apply` refuses and changes nothing, because a move can lose sight of labels. The project keeps working in its old layout.
+- `store_diff`, `find_inf` and `snapshot_parts` (`spacr store-diff`, `spacr store repair-inf`) put the tables of a sealed store back as Parquet files before they read it. The rows do not change. The next OPS run seals the store again.
 - `gpu_fields_in_flight` in Make Masks has been tested on simulated cards only.
 - Make Masks and Measure have no limit on the share of damaged fields that are left out.
 - Make Masks with `metadata_type` `auto` and a `custom_regex` stops at a damaged file. Remove or replace the file and run again.

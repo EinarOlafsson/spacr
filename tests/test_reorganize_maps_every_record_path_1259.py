@@ -48,6 +48,7 @@ def run(tmp_path):
     return root
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_relative_paths_name_the_new_place_and_words_stay(run):
     done = pl.reorganize(run, dry_run=False)
     assert done["unmapped"] == []
@@ -67,6 +68,7 @@ def test_relative_paths_name_the_new_place_and_words_stay(run):
             (str(run / "images" / "fov.ome.zarr"), "merged"), ("/another/disk/x.csv", "masks")]
 
 
+@pytest.mark.usefixtures("project_moves_on")
 @pytest.mark.parametrize("name, text", [
     ("crop.ome.zarr/plate=P/well=A1/cell/rows.jsonl", '{"file": "/old/disk/run/fov.ome.zarr/A"}\n'),
     ("ops_store_P.json", '{"file": "/old/disk/run/fov.ome.zarr/A"}')])
@@ -85,6 +87,7 @@ def test_a_path_that_cannot_be_mapped_is_listed_and_nothing_moves(run, name, tex
     assert _tree(run) == before
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_a_text_column_of_the_store_keeps_ordinary_words(run):
     """``merged`` and ``masks`` in a table are words, ``fov.ome.zarr`` is the store."""
     import pandas as pd

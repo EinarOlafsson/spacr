@@ -927,6 +927,14 @@ def qapp(qapp):
 _PENDING_GUI_SCALE = None
 
 
+@pytest.fixture
+def project_moves_on(monkeypatch):
+    """Let ``spacr store reorganize --apply`` move a project; it is switched off in 1.6.0.2."""
+    from spacr import project_layout
+
+    monkeypatch.setattr(project_layout, "_MOVE_SWITCHED_ON", True)
+
+
 @pytest.fixture(autouse=True)
 def _the_gui_scale_is_left_as_it_was_found():
     """Put the live GUI scale back the way the test found it, for every test.

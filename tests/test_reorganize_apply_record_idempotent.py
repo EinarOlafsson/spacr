@@ -74,7 +74,7 @@ def test_cli_moves_nothing_without_apply(tmp_path, capsys):
     before = _tree(root)
     assert main(["reorganize", str(root)]) == 0
     out = capsys.readouterr().out
-    assert "dry run: nothing was moved" in out and "--apply" in out
+    assert "dry run: nothing was moved; moving is switched off in this version" in out
     assert main(["reorganize", str(root), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] and payload["conflicts"] == []
@@ -84,6 +84,7 @@ def test_cli_moves_nothing_without_apply(tmp_path, capsys):
     assert _tree(root) == before
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_dry_run_lists_conflicts_and_apply_refuses_with_nothing_moved(tmp_path, capsys):
     from spacr.cli_store import main
 
@@ -103,6 +104,7 @@ def test_dry_run_lists_conflicts_and_apply_refuses_with_nothing_moved(tmp_path, 
     assert not (root / "logs").exists()
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_apply_records_every_file_it_moved(tmp_path):
     root = _v1_project(tmp_path / "run")
     before = _tree(root)
@@ -131,6 +133,7 @@ def test_apply_records_every_file_it_moved(tmp_path):
     assert {e["source"] for e in record["entries"]} >= {"fov.ome.zarr", "masks", "merged"}
 
 
+@pytest.mark.usefixtures("project_moves_on")
 def test_a_second_apply_changes_nothing_and_records_nothing(tmp_path, capsys):
     from spacr.cli_store import main
 

@@ -11380,7 +11380,9 @@ def _figure_folder(src, save):
     global _EPHEMERAL_FIGURES
 
     if save:
-        folder = os.path.join(str(src), 'results')
+        from .project_layout import reports_dir
+
+        folder = reports_dir(str(src))
         os.makedirs(folder, exist_ok=True)
         return folder
     if _EPHEMERAL_FIGURES is None:
