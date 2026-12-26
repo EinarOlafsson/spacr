@@ -179,6 +179,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where a new well with larger numbers than the stored ones stopped the write.
 - Fixed a problem where replication by size and class proportions stopped on new projects.
 - Fixed a problem where the AnnData export stopped on new projects.
+- Fixed a problem where figures of the regression and machine-learning modules made a `results/` folder in a new project, and later reports went there.
 
 #### Application
 
