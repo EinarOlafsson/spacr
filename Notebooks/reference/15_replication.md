@@ -186,7 +186,7 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Assay Output
 
 - **`cmap`** *(optional)* — (str) - Matplotlib colormap applied to single-channel image previews and plate heatmaps. Perceptually uniform maps ('viridis', 'inferno', 'magma') preserve the relative visibility of intensity differences; 'gray' resembles the raw single-channel microscope image. Any registered matplotlib name is accepted, with an '_r' suffix to reverse it. Default 'inferno' for image plots and 'viridis' for plate heatmaps. Default: `'viridis'`.
-- **`save`** *(optional)* — (bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module. Default: `True`.
+- **`save`** *(optional)* — (bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module. Default: `True`.
 
 </details>
 

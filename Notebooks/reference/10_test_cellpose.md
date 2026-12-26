@@ -71,8 +71,8 @@ This linked reference contains the full generated setting descriptions. Return t
 
 #### Advanced
 
-- **`batch_size`** *(optional)* — (int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training. Default: `50`.
-- **`save`** *(optional)* — (bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module. Default: `True`.
+- **`batch_size`** *(optional)* — (int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. The streaming engine loads this many fields into RAM per batch, and 8 for 'auto_vram'. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training. Default: `50`.
+- **`save`** *(optional)* — (bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module. Default: `True`.
 
 </details>
 

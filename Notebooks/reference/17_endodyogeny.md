@@ -96,7 +96,7 @@ This linked reference contains the full generated setting descriptions. Return t
 #### Advanced
 
 - **`verbose`** *(optional)* — (bool) - Print the resolved settings table, channel and model choices per object type, row counts per table, and object counts after each filter. It only adds console output; enable it to identify which stage produced an unexpected object count. The default is True for mask, UMAP, screen analysis, barcode mapping and Cellpose training, and False for measure, plotting helpers and regression. Invasion and Replication also start with console detail disabled. Default: `False`.
-- **`save`** *(optional)* — (bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module. Default: `False`.
+- **`save`** *(optional)* — (bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module. Default: `False`.
 
 </details>
 
