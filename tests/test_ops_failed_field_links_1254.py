@@ -19,7 +19,7 @@ pytest.importorskip("pyarrow")
 from spacr import ops_engine
 from spacr.ops_merge import (_assign_field_owners, field_transform,
                              interior_fields, low_rate_outliers)
-from spacr.ops_sample import mask_pass
+from spacr.ops_flatfield import mask_pass
 from spacr.ops_store import write_table
 
 PLATE, WELL, SIDE, STEP = "P1", "A1", 240, 200

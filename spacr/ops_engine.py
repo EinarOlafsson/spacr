@@ -13630,7 +13630,8 @@ def _ph_field_check(plate: str, well: str, cells, candidates, refined_rows,
 
     refined = {int(r["site"]): r for r in refined_rows}
     cell_counts = cells.groupby("site").size()
-    link_counts = candidates.groupby("site").size()
+    link_counts = candidates.groupby(
+        candidates["site"].astype(np.int64)).size()
     rows = []
     for site in sorted(refined):
         record = by_site[site]
