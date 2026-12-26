@@ -1329,6 +1329,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_brieflow_yield',
     'ops_calibration_min_labels',
     'ops_calibration_passes',
+    'ops_call_rule',
     'ops_call_sort',
     'ops_cell_cycle',
     'ops_cell_cycle_arrest_genes',

@@ -158,7 +158,7 @@ This linked reference contains the full generated setting descriptions. Return t
 
 #### Output & Runtime
 
-- **`save`** *(optional)* — (bool or list of bool) - Controls whether the current module writes its optional disk artifacts, such as masks, figures or result tables. Mask accepts a three-item list for [cell, nucleus, pathogen] independently; other modules use one boolean. Default varies by module. Default: `True`.
+- **`save`** *(optional)* — (bool) - Controls whether the current module writes its optional disk artifacts, such as figures or result tables. Default varies by module. Default: `True`.
 
 </details>
 
