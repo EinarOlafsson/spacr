@@ -4779,6 +4779,8 @@ cell_mask_dim
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_import_label_images_for_measure`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+|     ``_fields_without_objects`` **-- reads it**
+|     ``_joins_cells`` **-- reads it**
 |     ``_record_organelle_caveats``
 |         :py:func:`~spacr.settings.organelle_measurement_caveats` **-- reads it**
 |     ``_resolve_confluency_source`` **-- reads it**
@@ -4835,7 +4837,7 @@ cell_mask_dim
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_intensity_measurements``, ``_measure_crop_core``, ``_measure_field_confluency``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_resolve_confluency_source``, ``_vacuole_planes``, ``_wound_plane``, ``_wound_settings_check``, ``measure_crop``, ``plot_merged``, ``_confluency_preview_settings``, ``_wound_preview_settings``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_intensity_measurements``, ``_joins_cells``, ``_measure_crop_core``, ``_measure_field_confluency``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_resolve_confluency_source``, ``_vacuole_planes``, ``_wound_plane``, ``_wound_settings_check``, ``measure_crop``, ``plot_merged``, ``_confluency_preview_settings``, ``_wound_preview_settings``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-cell_max_area:
 
@@ -6319,8 +6321,9 @@ channels
 |     ``_cellpose_training_arrays`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
+|     ``_motility_source_stamp`` **-- reads it**
 
-Read by ``v2_channels_from_settings``, ``_geometry``, ``_cf_load_checkpoint``, ``_watch_measure_settings``, ``_watch_source_channels``, ``_watch_validate_map_channels``, ``_watch_vendor_channels``, ``preprocess_generate_masks``, ``record_measure_field_crops``, ``_ome_zarr_crop_source``, ``apply_model_to_tar``, ``generate_activation_map``, ``_import_label_images_for_measure``, ``run_import``, ``load_activation_data``, ``illumination_settings``, ``prepare_illumination_model``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``preprocess_img_data``, ``_cell_cycle_channel``, ``_classify_viability``, ``_confluency_channel``, ``_field_tables_for_check``, ``_measure_crop_core``, ``_measure_field_confluency``, ``_measured_channel_column``, ``_measurement_channel_names``, ``_morphological_measurements``, ``_record_ragged_crops``, ``_with_distances``, ``_wound_plane``, ``measure_crop``, ``_preflight_plate_partitions``, ``_run_partitioned_v2``, ``plot_region``, ``_stack_channels``, ``_prepare_measure_unmixing``, ``_segment_multi``, ``_compute_checked_crops``, ``_confluency_preview_settings``, ``_unmixed_crop_source``, ``_wound_preview_settings``, ``apply_settings``, ``set_import``, ``__init__``, ``get_analyze_plaque_settings``, ``get_default_generate_activation_map_settings``, ``get_measure_crop_settings``, ``set_annotate_default_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_cellpose_training_arrays``, ``interpret_vision_model``, ``automated_motility_assay``, ``_check_app_specific``, ``_check_channels``, ``describe_plan``.
+Read by ``v2_channels_from_settings``, ``_geometry``, ``_cf_load_checkpoint``, ``_watch_measure_settings``, ``_watch_source_channels``, ``_watch_validate_map_channels``, ``_watch_vendor_channels``, ``preprocess_generate_masks``, ``record_measure_field_crops``, ``_ome_zarr_crop_source``, ``apply_model_to_tar``, ``generate_activation_map``, ``_import_label_images_for_measure``, ``run_import``, ``load_activation_data``, ``illumination_settings``, ``prepare_illumination_model``, ``_preprocess_mapped_volume_series``, ``_preprocess_volume_tiffs``, ``preprocess_img_data``, ``_cell_cycle_channel``, ``_classify_viability``, ``_confluency_channel``, ``_field_tables_for_check``, ``_measure_crop_core``, ``_measure_field_confluency``, ``_measured_channel_column``, ``_measurement_channel_names``, ``_morphological_measurements``, ``_record_ragged_crops``, ``_with_distances``, ``_wound_plane``, ``measure_crop``, ``_preflight_plate_partitions``, ``_run_partitioned_v2``, ``plot_region``, ``_stack_channels``, ``_prepare_measure_unmixing``, ``_segment_multi``, ``_compute_checked_crops``, ``_confluency_preview_settings``, ``_unmixed_crop_source``, ``_wound_preview_settings``, ``apply_settings``, ``set_import``, ``__init__``, ``get_analyze_plaque_settings``, ``get_default_generate_activation_map_settings``, ``get_measure_crop_settings``, ``set_annotate_default_settings``, ``check_cellpose_models``, ``identify_masks_finetune``, ``_cellpose_training_arrays``, ``interpret_vision_model``, ``_motility_source_stamp``, ``automated_motility_assay``, ``_check_app_specific``, ``_check_channels``, ``describe_plan``.
 
 .. _setting-flow-channels_for_cellpose:
 
@@ -10785,6 +10788,8 @@ crop_image_format
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_crop_image_format`` **-- reads it**
+|     :py:func:`~spacr.resume.plan_measure_resume`
+|         ``_fields_without_crops`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
@@ -10796,7 +10801,7 @@ crop_image_format
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_crop_image_format``, ``get_measure_crop_settings``.
+Read by ``_crop_image_format``, ``_fields_without_crops``, ``get_measure_crop_settings``.
 
 .. _setting-flow-crop_intensity:
 
@@ -10972,6 +10977,8 @@ crop_mode
 |     ``_measure_crop_core`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
+|     :py:func:`~spacr.resume.plan_measure_resume`
+|         ``_fields_without_crops`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``run_preflight``
 |         ``describe_plan`` **-- reads it**
@@ -11002,7 +11009,7 @@ crop_mode
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``crop_spec_from_settings``, ``_crop_shape_overrides``, ``_measure_crop_core``, ``measure_crop``, ``_legacy_png_role_value``, ``apply_settings``, ``get_measure_crop_settings``, ``_check_app_specific``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
+Read by ``crop_spec_from_settings``, ``_crop_shape_overrides``, ``_measure_crop_core``, ``measure_crop``, ``_legacy_png_role_value``, ``apply_settings``, ``_fields_without_crops``, ``get_measure_crop_settings``, ``_check_app_specific``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
 
 .. _setting-flow-crop_scale_clip:
 
@@ -12323,9 +12330,10 @@ cytoplasm_mask_dim
 |         ``_record_measured_masks`` **-- reads it**
 |         ``_record_ragged_crops`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| :py:func:`~spacr.measure.measure_crop`
+| :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_import_label_images_for_measure`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+|     ``_fields_without_objects`` **-- reads it**
 |     ``_record_organelle_caveats``
 |         :py:func:`~spacr.settings.organelle_measurement_caveats` **-- reads it**
 |     ``_run_cellprofiler_step``
@@ -12363,7 +12371,7 @@ cytoplasm_mask_dim
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``measure_crop``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-cytoplasm_max_area:
 
@@ -18962,8 +18970,10 @@ frame_interval_s
 |     ``_run_division_step``
 |         ``_movie_calibration`` **-- reads it**
 |     ``_run_lineage_step(...)  [UNRESOLVED]``
+| :py:func:`~spacr.timelapse.automated_motility_assay`
+|     ``_motility_calibration`` **-- reads it**
 
-Read by ``_measured_lineage_options``, ``_run_lineage_step``, ``_movie_calibration``, ``plan_4d_from_settings``.
+Read by ``_measured_lineage_options``, ``_run_lineage_step``, ``_movie_calibration``, ``_motility_calibration``, ``plan_4d_from_settings``.
 
 .. _setting-flow-freeze_encoder:
 
@@ -21322,7 +21332,7 @@ guide_nuisance_columns
 | ``_perform_regression``
 |     :py:func:`~spacr.ml.perform_regression`
 |         ``_perform_regression``
-|             ``_run_guide_permutation_analysis`` **-- reads it**
+|             ``_run_guide_permutation_analysis``
 |                 ``_report_exchangeability``
 |                     ``_usable_nuisance_columns`` **-- reads it**
 |                 ``_usable_nuisance_columns`` **-- reads it**
@@ -21330,7 +21340,7 @@ guide_nuisance_columns
 |             ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.run_recommendations.recommend` **-- reads it**
 
-Read by ``_run_guide_permutation_analysis``, ``_usable_nuisance_columns``, ``recommend``.
+Read by ``_usable_nuisance_columns``, ``recommend``.
 
 .. _setting-flow-guide_permutation_batch_size:
 
@@ -23740,12 +23750,15 @@ infection_intensity_qc_scope
 
 (str) - Whether infection QC is fitted once or per group: 'combined'/'global'/'all' fits one model on everything, 'plate'/'per_plate' one per plateID, 'well'/'per_well' one per plate-well, and 'none'/'off' skips QC; an unrecognised string falls back to combined behaviour with a warning. Per-well fitting absorbs staining and exposure differences but needs enough cells per well; every group still writes its own QC plot, only the QC payload embedded in the summary panel is taken from the first processed group. Default 'per_well'.
 
+| ``_infection_qc_pca_clustering`` **-- reads it**
+|     ``_search_umap(...)  [UNRESOLVED]``
+|     ``_search_tsne(...)  [UNRESOLVED]``
 | :py:func:`~spacr.timelapse.automated_motility_assay`
 |     ``_apply_infection_intensity_qc`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``qc_func(...)  [UNRESOLVED]``
 
-Read by ``_apply_infection_intensity_qc``.
+Read by ``_apply_infection_intensity_qc``, ``_infection_qc_pca_clustering``.
 
 .. _setting-flow-infection_intensity_strategy:
 
@@ -32532,6 +32545,8 @@ nucleus_mask_dim
 |             ``_estimate_from_settings`` **-- reads it**
 |             ``isinstance(...)  [UNRESOLVED]``
 |             ``dict(...)  [UNRESOLVED]``
+|     ``_fields_without_objects`` **-- reads it**
+|     ``_joins_cells`` **-- reads it**
 |     ``_record_organelle_caveats``
 |         :py:func:`~spacr.settings.organelle_measurement_caveats` **-- reads it**
 |     ``_run_cell_cycle_step``
@@ -32575,7 +32590,7 @@ nucleus_mask_dim
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_estimate_from_settings``, ``validate_illumination``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_intensity_measurements``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_write_nucleus_crops``, ``measure_crop``, ``plot_merged``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_estimate_from_settings``, ``validate_illumination``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_intensity_measurements``, ``_joins_cells``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_write_nucleus_crops``, ``measure_crop``, ``plot_merged``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-nucleus_max_area:
 
@@ -100079,9 +100094,10 @@ organelle_mask_dim
 |         ``_record_measured_masks`` **-- reads it**
 |         ``_record_ragged_crops`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| :py:func:`~spacr.measure.measure_crop`
+| :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_import_label_images_for_measure`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+|     ``_fields_without_objects`` **-- reads it**
 |     ``_record_organelle_caveats``
 |         :py:func:`~spacr.settings.organelle_measurement_caveats` **-- reads it**
 |     ``_run_cellprofiler_step``
@@ -100119,7 +100135,7 @@ organelle_mask_dim
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``measure_crop``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-organelle_mask_within_cells:
 
@@ -102314,6 +102330,7 @@ pathogen_mask_dim
 | :py:func:`~spacr.measure.measure_crop` **-- reads it**
 |     ``_import_label_images_for_measure`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+|     ``_fields_without_objects`` **-- reads it**
 |     ``_record_organelle_caveats``
 |         :py:func:`~spacr.settings.organelle_measurement_caveats` **-- reads it**
 |     ``_run_cellprofiler_step``
@@ -102353,7 +102370,7 @@ pathogen_mask_dim
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_intensity_measurements``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_vacuole_planes``, ``measure_crop``, ``plot_merged``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
+Read by ``mask_dims_from_settings``, ``_import_label_images_for_measure``, ``_crop_shape_overrides``, ``_cellprofiler_roles``, ``_export_vvvv_measured_field``, ``_field_tables_for_check``, ``_fields_without_objects``, ``_intensity_measurements``, ``_measure_crop_core``, ``_measure_field_objects``, ``_measure_intensity_distance``, ``_morphological_measurements``, ``_record_measured_masks``, ``_record_ragged_crops``, ``_vacuole_planes``, ``measure_crop``, ``plot_merged``, ``get_measure_crop_settings``, ``organelle_measurement_caveats``, ``_describe_objects``.
 
 .. _setting-flow-pathogen_max_area:
 
@@ -103587,9 +103604,11 @@ pixel_size_um
 |             ``_derived_measure_min_size`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
+| :py:func:`~spacr.timelapse.automated_motility_assay`
+|     ``_motility_calibration`` **-- reads it**
 | ``_get_object_settings`` **-- reads it**
 
-Read by ``_movie_calibration``, ``_stage_volumes_in_store``, ``preprocess_img_data``, ``_blank_diameters_held_still``, ``_default_diameter_of``, ``_diameter_used_by``, ``_ph_fields``, ``_backend_mask_settings``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_derived_measure_min_size``, ``_get_object_settings``, ``get_measure_crop_settings``, ``_get_object_settings``, ``_describe_objects``.
+Read by ``_movie_calibration``, ``_stage_volumes_in_store``, ``preprocess_img_data``, ``_blank_diameters_held_still``, ``_default_diameter_of``, ``_diameter_used_by``, ``_ph_fields``, ``_backend_mask_settings``, ``_seed_the_diameter``, ``_seed_the_diameter``, ``_robustness_grid``, ``_derived_measure_min_size``, ``_get_object_settings``, ``get_measure_crop_settings``, ``_motility_calibration``, ``_get_object_settings``, ``_describe_objects``.
 
 .. _setting-flow-pixels_per_um:
 
@@ -103599,9 +103618,10 @@ pixels_per_um
 (float) - Image scale in pixels per micrometre. Track coordinates are divided by it, so plots switch from px to um, and together with seconds_per_frame it converts velocity from px/frame to um/min. Take it from the objective and camera pixel size rather than tuning it - it rescales every reported velocity. Default 1.78.
 
 | :py:func:`~spacr.qt.widgets.motility_preview.apply_settings` **-- reads it**
-| :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
+| :py:func:`~spacr.timelapse.automated_motility_assay`
+|     ``_motility_calibration`` **-- reads it**
 
-Read by ``apply_settings``, ``automated_motility_assay``.
+Read by ``apply_settings``, ``_motility_calibration``.
 
 .. _setting-flow-planarconfig:
 
@@ -108663,8 +108683,11 @@ save_measurements
 |     ``_archive_measure_store`` **-- reads it**
 |     ``_archive_measurement_run``
 |         ``_measurement_run_archive_plan`` **-- reads it**
+|     ``_fields_without_objects`` **-- reads it**
 |     ``_measurement_run_archive_plan`` **-- reads it**
 |     ``_measurement_store_archive_plan`` **-- reads it**
+|     :py:func:`~spacr.resume.plan_measure_resume`
+|         ``_fields_without_crops`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
@@ -108678,7 +108701,7 @@ save_measurements
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``run_import``, ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``get_measure_crop_settings``.
+Read by ``run_import``, ``_archive_measure_store``, ``_fields_without_objects``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``_fields_without_crops``, ``get_measure_crop_settings``.
 
 .. _setting-flow-save_original_images:
 
@@ -108740,6 +108763,8 @@ save_png
 |         ``_measurement_run_archive_plan`` **-- reads it**
 |     ``_measurement_run_archive_plan`` **-- reads it**
 |     ``_measurement_store_archive_plan`` **-- reads it**
+|     :py:func:`~spacr.resume.plan_measure_resume`
+|         ``_fields_without_crops`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``run_preflight``
 |         ``describe_plan`` **-- reads it**
@@ -108833,7 +108858,7 @@ save_png
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``cut_project_crops``, ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``measure_crop``, ``ops_defaults``, ``get_measure_crop_settings``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
+Read by ``cut_project_crops``, ``_archive_measure_store``, ``_measure_crop_core``, ``_measurement_run_archive_plan``, ``_measurement_store_archive_plan``, ``measure_crop``, ``ops_defaults``, ``_fields_without_crops``, ``get_measure_crop_settings``, ``_describe_outputs``, ``describe_plan``, ``describe_resources``.
 
 .. _setting-flow-save_stack:
 
@@ -109198,9 +109223,10 @@ seconds_per_frame
 |         ``deepcopy(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.qt.widgets.motility_preview.apply_settings` **-- reads it**
-| :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
+| :py:func:`~spacr.timelapse.automated_motility_assay`
+|     ``_motility_calibration`` **-- reads it**
 
-Read by ``apply_settings``, ``automated_motility_assay``, ``plan_4d_from_settings``.
+Read by ``apply_settings``, ``_motility_calibration``, ``plan_4d_from_settings``.
 
 .. _setting-flow-seed:
 
@@ -110816,6 +110842,7 @@ spanning_merge
 |     ``_measure_crop_core`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.measure.measure_crop`
+|     ``_joins_cells`` **-- reads it**
 |     :py:func:`~spacr.settings.get_measure_crop_settings` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
@@ -110827,7 +110854,7 @@ spanning_merge
 |     ``dict(...)  [UNRESOLVED]``
 |     ``run(...)  [UNRESOLVED]``
 
-Read by ``_measure_crop_core``, ``get_measure_crop_settings``.
+Read by ``_joins_cells``, ``_measure_crop_core``, ``get_measure_crop_settings``.
 
 .. _setting-flow-spatial_anndata:
 
