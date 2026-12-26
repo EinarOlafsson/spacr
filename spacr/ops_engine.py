@@ -19850,7 +19850,7 @@ def _exact_numbers(values):
     """
     import pandas as pd
 
-    missing = pd.isna(values).to_numpy(dtype=bool)
+    missing = np.array(pd.isna(values), dtype=bool)
     held = pd.to_numeric(values[~missing], errors="coerce")
     whole = pd.api.types.is_integer_dtype(held.dtype)
     found = held.to_numpy(dtype=np.int64 if whole else float)
