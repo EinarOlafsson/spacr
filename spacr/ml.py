@@ -10000,6 +10000,7 @@ class _RefitTrained:
     """
 
     def __init__(self, trained):
+        """Copy the type and parameters of ``trained``, not its fit."""
         from sklearn.base import clone
 
         self._model = clone(trained)
