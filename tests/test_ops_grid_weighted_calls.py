@@ -88,7 +88,7 @@ def test_grid_weighted_calls_match_the_decode_settings(monkeypatch, extra, best)
         reads[["y", "x"]].to_numpy(), np.full(len(reads), 100), np.zeros((len(reads), 1, 4)))))
     monkeypatch.setattr(prefix, "_site_tuning_reads", matched_reads)
     monkeypatch.setattr(prefix, "_shuffle_frame", shuffled_reads)
-    monkeypatch.setattr(grid, "_LIBRARIES", {"matching": None, "control": None,
+    monkeypatch.setattr(grid, "_LIBRARIES", {"matching": Mock(summary={}), "control": None,
                                             "shuffles": [object()]})
     result = grid._score_tile({"settings": settings, "index": pd.DataFrame(), "plate": "P",
                                "well": "WellW", "well_id": "W", "site": 1, "points": [point],

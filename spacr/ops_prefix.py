@@ -2162,7 +2162,8 @@ def decode_cached_prefix_well(cache_folder: str, settings: Mapping[str, Any], *,
             reads, plate=plate, well_id=well_id, site=site, chosen=chosen, method=method,
             class_names=class_names, labelled="cell_labels" in evidence,
             n_labelled=int(len(evidence["owned_ids"])) if "cell_labels" in evidence else None,
-            decoy_k=_counted_k(matching, chosen), nearmiss_k=chosen["ops_prefix_nearmiss_decoy_k"],
+            decoy_k=_counted_k(matching, chosen),
+            nearmiss_k=_counted_k(matching, chosen, nearmiss=True),
             scale=chosen["ops_fdr_scale"], shuffled=None)
         reads_all.append(reads)
         cells_all.append(cells)
