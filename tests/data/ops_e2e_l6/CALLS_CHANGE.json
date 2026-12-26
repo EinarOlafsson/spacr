@@ -1,25 +1,58 @@
 {
  "what": "ops_barcodes of this store against the calls it replaced; the replaced calls were first reproduced exactly with the 'from' values",
- "reason": "ops_read_edge_margin 'valid_pixels' is the default since item 1271 (schema 1271, provisional). Funk LaC024F B3, 100 raw fields: called nuclei 228,037 to 228,270 at 575 decoy calls in both. Funk plate A, well A1, 24 raw fields: 58,364 to 58,490, decoy calls 78 to 80",
+ "reason": "Decoys and never-barcode controls near the guide scaffold are not used and k counts the decoys used (item 1267, schema 1267); rebuilt after items 1267 and 1271 were joined (train 1670)",
  "steps": [
   {
-   "setting": "ops_read_edge_margin",
-   "from": "largest_shift",
+   "setting": "ops_guide_scaffolds",
+   "from": [],
    "to": "today's default",
-   "old": 12280,
-   "new": 12362,
-   "gained": 123,
-   "lost": 41,
+   "old": 12362,
+   "new": 12367,
+   "gained": 5,
+   "lost": 0,
    "other_guide": 0,
-   "other_read_count": 72
+   "other_read_count": 0
+  },
+  {
+   "setting": "ops_guide_upstream",
+   "from": "",
+   "to": "today's default",
+   "old": 12367,
+   "new": 12367,
+   "gained": 0,
+   "lost": 0,
+   "other_guide": 0,
+   "other_read_count": 0
+  },
+  {
+   "setting": "ops_decoy_max_run",
+   "from": 0,
+   "to": "today's default",
+   "old": 12367,
+   "new": 12369,
+   "gained": 2,
+   "lost": 0,
+   "other_guide": 0,
+   "other_read_count": 0
+  },
+  {
+   "setting": "ops_decoy_multiplicity",
+   "from": "asked",
+   "to": "today's default",
+   "old": 12369,
+   "new": 12369,
+   "gained": 0,
+   "lost": 0,
+   "other_guide": 0,
+   "other_read_count": 0
   }
  ],
  "total": {
-  "old": 12280,
-  "new": 12362,
-  "gained": 123,
-  "lost": 41,
+  "old": 12362,
+  "new": 12369,
+  "gained": 7,
+  "lost": 0,
   "other_guide": 0,
-  "other_read_count": 72
+  "other_read_count": 0
  }
 }
