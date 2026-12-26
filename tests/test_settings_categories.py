@@ -1429,7 +1429,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "save_original_images",
     # Landed alongside the regroup: the fail-loud policy (spacr.errors) and
     # the on-demand crop source (spacr.crops).
-    "strict_errors", "max_failure_rate", "crop_source",
+    "strict_errors", "crop_source",
     # and general UMAP row exclusions, replacing lab-specific c1/c2/c3
     # controls in the settings UI.
     "exclude_rows",

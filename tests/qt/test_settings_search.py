@@ -230,9 +230,9 @@ def test_a_match_under_a_heading_of_only_sub_headings_is_on_screen(qtbot):
     bar = install(screen)
     assert bar is not None
     bar.set_level(ALL)
-    bar.set_query("max_failure_rate")
+    bar.set_query("strict_errors")
 
-    key = "max_failure_rate"
+    key = "strict_errors"
     assert bar.visible_keys() == [key]
 
     sections = {id(s) for s in screen._settings_sections}

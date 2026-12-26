@@ -398,8 +398,7 @@ def test_the_generated_family_rule_wins_when_the_spec_declares_the_family():
 # F. runtime and reliability is not a regression question
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("key", ["strict_errors", "max_failure_rate",
-                                 "verbose", "random_seed"])
+@pytest.mark.parametrize("key", ["strict_errors", "verbose", "random_seed"])
 def test_the_run_controls_are_filed_outside_the_regression_categories(key):
     """Instruction 135: "Runtime and reliability should be removed and go to
     prefgerences/general". In the SHARED map they already are -- the heading
@@ -418,7 +417,6 @@ def test_the_run_controls_are_still_supplied_to_the_run():
     settings = defaults()
     assert settings["verbose"] is False
     assert settings["strict_errors"] is None
-    assert settings["max_failure_rate"] is None
 
 
 # ---------------------------------------------------------------------------

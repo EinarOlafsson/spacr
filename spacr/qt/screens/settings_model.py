@@ -336,7 +336,7 @@ _APP_HIDDEN_KEYS: Dict[str, set] = {
         "regression_panel_manifest",
         "regression_qc", "guide_permutation_plot",
         "log_x", "log_y", "x_lim", "y_lims", "split_axis_lims",
-        "strict_errors", "max_failure_rate", "on_error",
+        "strict_errors", "on_error",
         "on_error_attempts", "on_error_backoff", "random_seed", "verbose",
         "analysis_excluded_wells",
         "cell_area_outlier_mads", "nucleus_area_outlier_mads",
@@ -1382,7 +1382,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "keep_original_images", "save_original_images",
             "split_plates", "mask_image_format",
             "filter", "merge_pathogens",
-            "strict_errors", "max_failure_rate", "on_error",
+            "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "verbose", "n_jobs", "ram_guard",
             "batch_size", "pipeline_style", "diameter_estimate_n_fields",
             "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "gpu_fields_in_flight",
@@ -1507,7 +1507,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "anisotropy", "voxel_size_z_um", "voxel_size_xy_um",
         )),
         ("Runtime & Reliability", (
-            "resume", "strict_errors", "max_failure_rate", "on_error",
+            "resume", "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "dry_run",
             "verbose", "n_jobs", "ram_guard",
         )),
@@ -1646,7 +1646,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         )),
         ("Runtime & Reliability", (
             "preprocess", "masks", "test_mode", "test_images", "resume",
-            "strict_errors", "max_failure_rate", "on_error",
+            "strict_errors", "on_error",
             "on_error_attempts", "on_error_backoff", "random_seed", "dry_run", "verbose",
             "n_jobs", "ram_guard", "batch_size", "pipeline_style",
             "diameter_estimate_n_fields",
@@ -2916,7 +2916,7 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
 
             "Runtime & Reliability": [
                 "random_seed", "n_jobs", "ram_guard", "pin_memory", "preload_threads", "verbose",
-                "strict_errors", "max_failure_rate"],
+                "strict_errors"],
 
             "GPU Memory α": [
                 "gpu_memory_fraction", "gpu_memory_margin_gb",

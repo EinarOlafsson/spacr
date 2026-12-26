@@ -1240,6 +1240,7 @@ def set_default_settings_preprocess_generate_masks(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('pipeline_style', 'v1')
     _set_psf_defaults(settings)
     settings.setdefault('psf_objective', 'auto')
@@ -1503,7 +1504,6 @@ def set_default_settings_preprocess_generate_masks(settings=None):
 
 
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     settings.setdefault('resume', False)
     from .illumination import illumination_settings
     for _key, _value in illumination_settings({}).items():
@@ -1902,6 +1902,7 @@ def set_default_umap_image_settings(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     from .ops_image_umap import OPS_UMAP_DEFAULTS, OPS_UMAP_LAYOUT_DEFAULTS
     if settings.get('umap_source') == 'ops_profiles':
         for key, value in OPS_UMAP_LAYOUT_DEFAULTS.items():
@@ -2078,6 +2079,7 @@ def get_measure_crop_settings(settings=None):
     if settings is None:
         settings = {}
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     _set_psf_defaults(settings)
     settings.setdefault('psf_measurement_source', 'original')
     _set_unmix_defaults(settings)
@@ -2318,7 +2320,6 @@ def get_measure_crop_settings(settings=None):
         print(f'Test mode enabled with {test_imgs} images, plotting set to True')
 
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     settings.setdefault('resume', False)
     settings.setdefault('summarize_organelles_by', 'cell')
 
@@ -2346,6 +2347,7 @@ def set_default_classify(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('classifier_family', 'cv')
     settings.setdefault('cross_validation_enabled', False)
     set_default_analyze_screen(settings)
@@ -2363,6 +2365,7 @@ def set_default_analyze_screen(settings):
     :returns: the settings dict with defaults applied.
     """
     _fold_renamed_settings(settings)
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     from .training_basis import resolve_basis
     if not settings.get('dataset_mode'):
@@ -4691,6 +4694,22 @@ def _fold_replication_area(settings, quiet=False):
                  "not read max_parasite_area=%r.", given, settings['max_parasite_area'], held)
 
 
+#: Settings no code read, and what an old file that holds one is told
+#: (item 1273). Dropped with a log line; the run is what it was.
+DROPPED_SETTINGS = {
+    'max_failure_rate': "no run was ever stopped by it",
+}
+
+
+def _fold_dropped_settings(settings, quiet=False):
+    """Drop the settings nothing read (:data:`DROPPED_SETTINGS`)."""
+    for key, why in DROPPED_SETTINGS.items():
+        if key in settings:
+            given = settings.pop(key)
+            if not quiet:
+                LOG.info("%s=%r is dropped: %s.", key, given, why)
+
+
 def _merged_setting_names():
     """``old name -> (the settings it is mapped to, whether it decides them
     alone)``, for ``--set``: a default of the module does not stand beside an
@@ -4720,6 +4739,7 @@ def _fold_merged_settings(settings, quiet=False):
     _fold_calibrated_threshold(settings, quiet)
     _fold_parasite_table(settings, quiet)
     _fold_replication_area(settings, quiet)
+    _fold_dropped_settings(settings, quiet)
     return settings
 
 
@@ -4729,6 +4749,7 @@ def set_default_train_test_model(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.pop('custom_model', None)
     cores = _default_worker_count(reserve=2)
 
@@ -4779,7 +4800,6 @@ def set_default_train_test_model(settings):
     settings.setdefault('holdout_plate', None)
     _set_classifier_evaluation_defaults(settings)
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     settings.setdefault('crop_source', 'ome-zarr')
     return settings
 
@@ -4819,6 +4839,7 @@ def deep_spacr_defaults(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.pop('custom_model', None)
 
     if settings.get('extract_channels') and not settings.get(
@@ -4919,7 +4940,6 @@ def deep_spacr_defaults(settings):
     settings.setdefault('bounding_box', True)
     settings.setdefault('crop_shape', 'bounding_box')
     settings.setdefault('strict_errors',None)
-    settings.setdefault('max_failure_rate',None)
     settings.setdefault('class_balance','none')
     settings.setdefault('cross_validation_folds',0)
     settings.setdefault('cross_validation_enabled',False)
@@ -4934,6 +4954,7 @@ def get_train_test_model_settings(settings):
      :param settings: dict to fill in place.
      :returns: the settings dict with defaults applied.
      """
+     _fold_merged_settings(settings)
      settings.pop('custom_model', None)
      settings.setdefault('src', 'path')
      settings.setdefault('train', True)
@@ -5605,7 +5626,6 @@ def get_perform_regression_default_settings(settings):
         settings['transform'] = None
 
     settings.setdefault('strict_errors', None)
-    settings.setdefault('max_failure_rate', None)
     _reject_a_threshold_that_cannot_mean_what_it_says(settings)
     return settings
 
@@ -5615,6 +5635,7 @@ def get_check_cellpose_models_default_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', '')
     settings.setdefault('batch_size', 10)
     settings.setdefault('CP_prob', 0)
@@ -5642,6 +5663,7 @@ def get_identify_masks_finetune_default_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('model_name', 'cpsam')
     settings.setdefault('custom_model', None)
@@ -6804,7 +6826,6 @@ expected_types = {
     'early_stopping_patience':int,
     'class_balance':str,
     'strict_errors':(bool, type(None)),
-    'max_failure_rate':(float, type(None)),
     'queue_by_uncertainty':bool,
     'queue_measure':str,
     'queue_diversity':str,
@@ -8290,7 +8311,6 @@ tooltips = {
     'smoothgrad_samples': "(int) - Number of noise-perturbed image copies averaged into one attribution map. Using 8-50 samples reduces local gradient variability and improves between-image comparability. A value of 0, the default, evaluates the method once and minimizes computation during method selection. Applies to every method, including the CAM family, where maps are averaged explicitly rather than through Captum.",
     'smoothgrad_sigma': "(float) - Standard deviation of the noise added by SmoothGrad, expressed as a fraction of the image intensity range. Values that are too small produce nearly identical samples and little averaging effect; values that are too large move samples outside the training distribution, causing the average to characterize responses to noise rather than the experimental images. Values of 0.1-0.2 are typical. Ignored when smoothgrad_samples is 0. Default 0.15.",
     'strict_errors': "(bool or None) - Error-handling policy for recoverable steps. Off records failures in the run ledger and final summary while continuing with successful items. On raises immediately for setup or configuration errors such as unreadable paths, missing columns or inaccessible databases, preventing partial batch results from invalid inputs. Per-item failures such as one corrupt image remain recoverable under either policy. None defers to $SPACR_STRICT_ERRORS. Default None.",
-    'max_failure_rate': "(float or None) - Fraction of failed items above which the run aborts. For example, 0.2 aborts after more than 20% of items fail. The failure ledger is written to the artifact before the abort. None disables rate-based abortion; failures remain counted and reported, and incomplete artifacts are marked partial. Default None.",
     'queue_by_uncertainty': "(bool) - Order the Annotate grid by increasing classifier confidence rather than database order. Samples near the decision boundary generally provide more information for active learning than samples assigned 99% confidence. Requires model scores in png_list; when none are available, the grid uses page order and reports the fallback. Previously annotated crops are excluded. Default False.",
     'queue_measure': "(str) - Method used to score uncertainty for the annotation queue. 'entropy' incorporates all classes and is the preferred default for three or more classes; 'least_confidence' ranks samples by the highest class score; 'margin' ranks them by the difference between the two highest scores. With exactly two classes, margin and least_confidence produce identical rankings, including ties, and diverge only with three or more classes. These values are uncertainty scores rather than calibrated probabilities. Default 'entropy'.",
     'queue_diversity': "(str) - Metadata level across which the annotation queue is distributed. Ranking solely by uncertainty can concentrate the highest-ranked crops in one or two wells, repeatedly sampling the same source of ambiguity. Distribution across wells or plates increases experimental coverage at a modest cost in per-item uncertainty. Default 'well'.",
@@ -8653,7 +8673,7 @@ categories = {
         "qc_plot_max_panels",
     ],
 
-    "Advanced": ["resume", "strict_errors", "max_failure_rate", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "filter", "size_filter_inclusive", "merge_pathogens", "consolidate", ],
+    "Advanced": ["resume", "strict_errors", "queue_by_uncertainty", "queue_measure", "queue_diversity", "queue_limit", "annotation_counts", "dry_run", "watch_folder", "watch_pipeline", "watch_normalization_pool", "watch_measure_settings", "watch_classify_settings", "watch_settle_seconds", "watch_poll_seconds", "watch_idle_minutes", "microscope_feedback", "microscope_driver", "microscope_simulated_folder", "microscope_positions", "microscope_stage_transform", "microscope_event_table", "microscope_event_query", "microscope_max_events", "microscope_timepoints", "microscope_interval_seconds", "cloud_anonymous", "cloud_profile", "cloud_endpoint", "cloud_cache", "cloud_wells", "cloud_fields", "cloud_level", "cloud_results", "verbose", "n_jobs", "ram_guard", "gpu", "mask_parallel", "mask_gpu_indices", "mask_workers_per_gpu", "mask_inference_precision", "gpu_deterministic", "mask_eval_batch_size", "illumination_for_later_masks", "batch_size", "test_images", "random_test", "test_nr", "preprocess", "masks", "remove_background", "background", "backgrounds", "lower_percentile", "randomize", "batch_fields", "pipeline_style", "keep_intermediate", "keep_original_images", "split_plates", "save_original_images", "diameter_estimate_n_fields", "shuffle", "save", "filter", "size_filter_inclusive", "merge_pathogens", "consolidate", ],
 
     "3D Settings (Beta)": [
         "z_stack", "z_segmentation_mode", "z_axis", "z_projection",
@@ -9826,6 +9846,7 @@ def get_analyze_plaque_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('masks', True)
     settings.setdefault('plaque_model', 'toxoplasma_plaque_v9')
@@ -9938,6 +9959,7 @@ def set_interpret_vision_model_defaults(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src','path')
     settings.setdefault('scores','path')
     settings.setdefault('tables',['cell', 'nucleus', 'pathogen','cytoplasm'])

@@ -293,3 +293,19 @@ def test_replication_has_one_largest_area(tmp_path, caplog, monkeypatch):
         with pytest.raises(RuntimeError, match="read enough"):
             submodules.analyze_replication({"src": str(tmp_path), **proxy, **given})
         assert ran[-1][old] == limit
+
+
+DROPPED = {"max_failure_rate": ("mask", "measure", "classify", "regression")}
+
+
+@pytest.mark.parametrize("name", sorted(DROPPED))
+def test_a_setting_nothing_read_is_dropped_and_named(name, tmp_path, caplog):
+    assert name in S.DROPPED_SETTINGS
+    _gone(name)
+    for module in DROPPED[name]:
+        with caplog.at_level(logging.INFO, logger=S.LOG.name):
+            run = _resolve(tmp_path, module, {name: True})
+        assert name not in run and f"{name}=True is dropped" in caplog.text
+        assert run == _resolve(tmp_path, module, {})
+        caplog.clear()
+    assert _form({name: True}) == {}
