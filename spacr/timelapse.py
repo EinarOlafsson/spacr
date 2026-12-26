@@ -1568,6 +1568,28 @@ def _btrack_unavailable_error():
     )
 
 
+def _btrack_cell_config():
+    """The path of btrack's cell motion model, which btrack downloads on first use.
+
+    ``btrack.datasets`` fetches its file list when it is imported and the
+    model when it is asked for, then keeps both, so only the first run needs
+    a connection.
+
+    :returns: the path of the configuration file.
+    :raises RuntimeError: the files are not here yet and could not be fetched.
+    """
+    try:
+        from btrack import datasets
+
+        return datasets.cell_config()
+    except OSError as exc:
+        raise RuntimeError(
+            "btrack downloads its cell motion model on first use, and the "
+            f"download failed ({exc}). Run again with an internet connection, "
+            "or select trackpy, Trackastra, or IoU tracking instead."
+        ) from exc
+
+
 def _new_btrack_tracker(btrack):
     """Construct a btrack BayesianTracker, reporting a broken native library clearly.
 
@@ -1630,7 +1652,6 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     import pandas as pd
     try:
         import btrack
-        from btrack import datasets as btrack_datasets
         from btrack.constants import BayesianUpdates
     except (ImportError, OSError) as exc:
         raise _btrack_unavailable_error() from exc
@@ -1746,7 +1767,7 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
             )
         return _masks_to_masks_stack(masks)
 
-    CONFIG_FILE = btrack_datasets.cell_config()
+    CONFIG_FILE = _btrack_cell_config()
 
     with _new_btrack_tracker(btrack) as tracker:
         tracker.configure(CONFIG_FILE)

@@ -127,12 +127,16 @@ def _copy_review_scope_blocks(cached, *args, **kwargs):
 
 
 def _review_scope_api_memoizers(builder):
-    """Reuse bounded exact-text derivations without caching record admission."""
+    """Reuse exact-text derivations without caching record admission.
+
+    The nine languages read the same texts in the same order, so a cache
+    smaller than the texts (over 10,000) would never answer from memory.
+    """
     return {
         "translatable_blocks": partial(
-            _copy_review_scope_blocks, lru_cache(maxsize=256)(builder.translatable_blocks)),
-        "_api_translation_source": lru_cache(maxsize=8192)(builder._api_translation_source),
-        "_reviewed_api_block_valid": lru_cache(maxsize=8192)(builder._reviewed_api_block_valid),
+            _copy_review_scope_blocks, lru_cache(maxsize=None)(builder.translatable_blocks)),
+        "_api_translation_source": lru_cache(maxsize=None)(builder._api_translation_source),
+        "_reviewed_api_block_valid": lru_cache(maxsize=None)(builder._reviewed_api_block_valid),
     }
 
 

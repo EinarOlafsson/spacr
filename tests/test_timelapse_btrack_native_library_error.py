@@ -7,7 +7,8 @@ whose ``__cause__`` is that OSError. These tests drive
 run whether or not btrack (or its native library) works on this machine.
 """
 
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -68,3 +69,24 @@ def test_a_working_tracker_is_returned_unentered():
     sentinel = object()
     fake = SimpleNamespace(BayesianTracker=lambda: sentinel)
     assert timelapse._new_btrack_tracker(fake) is sentinel
+
+
+def _datasets(monkeypatch, cell_config):
+    """Put a stand-in ``btrack.datasets`` in place."""
+    package, datasets = ModuleType("btrack"), ModuleType("btrack.datasets")
+    datasets.cell_config = cell_config
+    package.datasets = datasets
+    monkeypatch.setitem(sys.modules, "btrack", package)
+    monkeypatch.setitem(sys.modules, "btrack.datasets", datasets)
+
+
+def test_a_failed_download_is_not_reported_as_a_missing_package(monkeypatch):
+    def offline():
+        raise OSError("503 Server Error")
+
+    _datasets(monkeypatch, offline)
+    with pytest.raises(RuntimeError, match="internet connection") as info:
+        timelapse._btrack_cell_config()
+    assert "503" in str(info.value) and "pip install" not in str(info.value)
+    _datasets(monkeypatch, lambda: "/cache/cell_config.json")
+    assert timelapse._btrack_cell_config() == "/cache/cell_config.json"

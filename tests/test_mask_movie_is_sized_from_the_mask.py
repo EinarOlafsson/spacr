@@ -197,7 +197,7 @@ def _gif_written_under(root):
         for f in files if f.endswith(".gif"))
 
 
-def test_btrack_with_nothing_to_track_still_writes_its_movie(tmp_path):
+def test_btrack_with_nothing_to_track_still_writes_its_movie(tmp_path, monkeypatch):
     """The empty-segmentation early return has its own visualiser call.
 
     It is the branch that runs when a field segmented to nothing, which is
@@ -211,7 +211,13 @@ def test_btrack_with_nothing_to_track_still_writes_its_movie(tmp_path):
     would turn a real fault into an excuse.
     """
     pytest.importorskip("btrack")
+    from spacr import timelapse
     from spacr.timelapse import _btrack_track_cells
+
+    def download():
+        raise AssertionError("nothing to track needs no motion model")
+
+    monkeypatch.setattr(timelapse, "_btrack_cell_config", download)
 
     src = tmp_path / "masks"
     src.mkdir()
