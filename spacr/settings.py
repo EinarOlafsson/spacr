@@ -2477,7 +2477,13 @@ RENAMED_SETTINGS = {
     "complevel": "comp_level",
     "cellpose_model": "ops_sbs_nucleus_model",
     "cross_validation": "cross_validation_enabled",
+    "FT": "flow_threshold",
+    "CP_probability": "CP_prob",
 }
+
+#: Renamed settings whose two names never stood in one file spaCR wrote: both
+#: at once, with different values, is a contradiction and is refused.
+_RENAMES_THAT_REFUSE_BOTH = ("FT", "CP_probability")
 
 #: What each SEMANTIC fold does with an old value, in the words the doctor
 #: uses when an old settings file names it.
@@ -4347,6 +4353,13 @@ def _fold_renamed_settings(settings):
     if not isinstance(settings, dict):
         return settings
     _refuse_two_decoy_seeds(settings)
+    for old in _RENAMES_THAT_REFUSE_BOTH:
+        new = RENAMED_SETTINGS[old]
+        if (settings.get(old) not in (None, '') and settings.get(new) not in (None, '')
+                and float(settings[old]) != float(settings[new])):
+            raise ValueError(
+                f"{new} is {settings[new]} and {old} is {settings[old]}. They are one "
+                f"setting; keep {new} and remove {old}.")
     moves = []
     for old in list(settings):
         if not isinstance(old, str):
@@ -5017,14 +5030,13 @@ def get_default_test_cellpose_model_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_renamed_settings(settings)
     settings.setdefault('src','path')
     settings.setdefault('model_path','path')
     settings.setdefault('save',True)
     settings.setdefault('normalize',True)
     settings.setdefault('percentiles',(2,98))
     settings.setdefault('batch_size',50)
-    settings.setdefault('CP_probability',0)
-    settings.setdefault('FT',0.4)
     settings.setdefault('target_size',1000)
     return settings
 
@@ -5034,14 +5046,13 @@ def get_default_apply_cellpose_model_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_renamed_settings(settings)
     settings.setdefault('src','path')
     settings.setdefault('model_path','path')
     settings.setdefault('save',True)
     settings.setdefault('normalize',True)
     settings.setdefault('percentiles',(2,98))
     settings.setdefault('batch_size',50)
-    settings.setdefault('CP_probability',0)
-    settings.setdefault('FT',0.4)
     settings.setdefault('circularize',False)
     settings.setdefault('target_size',1000)
     return settings
@@ -6832,8 +6843,6 @@ expected_types = {
     'plateID': str,
     'random_test': bool,
     'target_size': int,
-    'CP_probability': int,
-    'FT': (int, float),
     'circularize': bool,
     'nr': int,
     'save_dtype': str,
@@ -7303,8 +7312,6 @@ tooltips = {
     "batch_size": "(int or str) - How many images are processed together: fields during mask generation and OPS, or crops per classifier step. For Mask Generation and OPS, 'auto_vram' measures GPU memory on the run data, then divides fields into batches whose sizes differ by at most one. Resident field arrays count toward the memory budget. Use 0 or 'whole' for the earlier largest-fitting-batch estimate, or a positive number to request a field count; it is reduced with a warning if the fields do not fit in memory. Defaults: 'auto_vram' for Mask Generation and OPS, 64 for training.",
     "pipeline_style": "(str) - Which Mask engine runs. 'v1' is the standard engine: every object class, timelapse, z stacks and watch mode; fields go to fov.ome.zarr (NGFF 0.6, masks as label images), tables to the spaCR store (Parquet + spacr.duckdb). mask_image_format='npy' selects the legacy stack/, masks/ and merged/*.npy folders. 'streaming_experimental' is a single-object streaming engine that segments the cell class only and writes merged/stack_<field>.npy with the mask planes appended; it does not write fov.ome.zarr. The value 'v2' is retired and refused; it is now 'streaming_experimental'. Default 'v1'.",
     "batch_fields": "(int) - Streaming engine only (pipeline_style='streaming_experimental'): how many whole field stacks are loaded into RAM before one Cellpose batch is segmented. Larger values keep the GPU busier and cut the number of read passes over the plate, at a memory cost of roughly one full field stack each. Ignored by the standard 'v1' engine. Default 8.",
-    "CP_probability": "(int) - Cellpose cellprob_threshold used by the standalone apply/test-model submodules, where it carries this name instead of the per-object <object>_cellprob_threshold used by the Mask module. Only pixels whose predicted cell probability exceeds it join a mask, so raising it shrinks outlines and drops faint objects while lowering it grows them and recovers dim ones. Default 0.",
-    "FT": "(float) - Cellpose flow_threshold for the standalone apply/test-model submodules, the counterpart of the Mask module's per-object <object>_flow_threshold. Masks whose recomputed flows disagree with the network's prediction by more than this are discarded, so a low value strips ragged or implausible objects and also loses real ones. Typical range 0 to 3; above 3 practically every candidate is kept. Default 0.4, Cellpose's own default.",
     "circularize": "(bool) - Replace each detected mask with an equal-area circle centred on its centroid before measurement. This can reduce boundary variation for approximately circular objects with noisy segmentation outlines. Do not enable it when shape is an outcome, because circularization removes elongation and other morphological differences. Default False.",
     "class_column": "(str) - Column containing the per-object class label used by class-proportion analysis. Missing values are filled with 0 rather than dropping the corresponding rows; selecting an incorrect column can therefore assign class zero to every object without raising an error. The value is also appended to the condition when group_by_class is enabled. Default 'test'. Replication starts with the predictions column instead.",
     "class_metadata": "(list of lists) - One inner list per training class, holding the metadata values that select that class's objects, for example [['c1'],['c2']] for a two-class run keyed on column. Order fixes the class indices the model learns, so reordering the inner lists relabels the whole training set. Values that occur in no row make the generator select nothing and stop. Default [['c1'], ['c2']].",

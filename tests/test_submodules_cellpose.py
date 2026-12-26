@@ -377,7 +377,7 @@ def _test_settings(folder, **over):
     checkpoint = folder / "custom_model.CP_model"
     checkpoint.write_bytes(b"recording model; never loaded")
     s = {"src": str(folder), "model_path": str(checkpoint), "save": False, "normalize": True,
-         "percentiles": (2, 98), "batch_size": 50, "CP_probability": 0.5, "FT": 0.6,
+         "percentiles": (2, 98), "batch_size": 50, "CP_prob": 0.5, "flow_threshold": 0.6,
          "target_size": 32}
     s.update(over)
     return s
@@ -402,8 +402,8 @@ def test_test_cellpose_model_scores_each_image_against_its_mask(subtests, tmp_pa
         ("unpaired files are not scored", [_label(32, ONE)] * 2, "truth", {},
          {"extra_image_only": ("only_image.tif",), "extra_mask_only": ("only_mask.tif",),
           "junk": "readme.png"}, [PERFECT_ONE, PERFECT_ONE]),
-        ("eval gets FT and CP_probability", [_label(32, ONE)], "truth",
-         {"FT": 0.25, "CP_probability": -1.5}, {}, [PERFECT_ONE]),
+        ("eval gets flow_threshold and CP_prob", [_label(32, ONE)], "truth",
+         {"flow_threshold": 0.25, "CP_prob": -1.5}, {}, [PERFECT_ONE]),
         ("four images in batches of two, saved", [_label(32, [(1, (2 + i, 10 + i, 2, 10))])
                                                  for i in range(4)], "truth",
          {"save": True, "batch_size": 2}, {}, [PERFECT_ONE] * 4),
@@ -455,7 +455,7 @@ def test_test_cellpose_model_scores_each_image_against_its_mask(subtests, tmp_pa
             for call, configured in zip(rec["eval_calls"], rec["eval_configured"]):
                 assert not set(configured) & set(DEPRECATED_EVAL_ARGUMENTS)
                 assert (call["flow_threshold"], call["cellprob_threshold"]) == (
-                    settings["FT"], settings["CP_probability"])
+                    settings["flow_threshold"], settings["CP_prob"])
                 assert (call["normalize"], call["diameter"], call["rescale"], call["resample"],
                         call["anisotropy"], call["min_size"], call["augment"],
                         call["tile_overlap"], call["bsize"]) == (
@@ -477,9 +477,9 @@ def test_test_cellpose_model_scores_each_image_against_its_mask(subtests, tmp_pa
             if over == "defaults":
                 values = dict(zip(*pd.read_csv(folder / "settings" / "test_cellpose_model.csv")[
                     ["Key", "Value"]].values.T))
-                assert (values["model_path"], values["FT"], values["normalize"]) == (
+                assert (values["model_path"], values["flow_threshold"], values["normalize"]) == (
                     settings["model_path"], "0.4", "True")
-                assert settings["CP_probability"] == 0
+                assert settings["CP_prob"] == 0
                 assert Path(settings["model_path"]).read_bytes() == (
                     b"settings snapshot checkpoint; never decoded")
             assert {p: Path(p).read_bytes() for p in inputs} == inputs
@@ -532,7 +532,7 @@ def test_apply_cellpose_model_measures_and_summarises_each_image(subtests, tmp_p
             checkpoint = folder / "cyto_fake.pt"
             checkpoint.write_bytes(b"never decoded")
             settings = {"src": str(src), "model_path": str(checkpoint), "batch_size": 2,
-                        "FT": 0.4, "CP_probability": 0.5, "circularize": False, "save": False,
+                        "flow_threshold": 0.4, "CP_prob": 0.5, "circularize": False, "save": False,
                         "normalize": True, "percentiles": (2, 98), "target_size": 64}
             settings.update(over)
             masks = iter(seq) if seq else None

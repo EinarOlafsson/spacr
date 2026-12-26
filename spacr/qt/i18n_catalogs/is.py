@@ -10,8 +10,6 @@ SECONDARY_LICENSE = 'Apache-2.0'
 
 SETTING_LABELS = {
     'CP_prob': 'Frumulíkur (CP)',
-    'CP_probability': 'Frumulíkur (CP)',
-    'FT': 'Flæðisþröskuldur (FT)',
     'Signal_to_noise': 'Hlutfall merkis og suðs',
     'activation': 'Virkjun',
     'adjust_cells': 'Aðlaga frumur',
@@ -3080,8 +3078,6 @@ SETTING_LABELS = {
 
 SETTING_TOOLTIPS = {
     'CP_prob': 'Cellpose cellprob_threshold: viðmiðunarmörk frumulíkinda sem beitt er á úttak netsins þegar ákveðið er hvaða pixlar tilheyra hlut. Lækkaðu (yfirleitt í átt að -6) til að ná daufum eða að hluta greindum hlutum og stækka fyrirliggjandi grímur; hækkaðu (í átt að 6) til að sleppa daufum fölskum jákvæðum og minnka grímur. Sjálfgefið 0.',
-    'CP_probability': 'Cellpose cellprob_threshold sem sjálfstæðu undireiningarnar fyrir beitingu/prófun líkans nota, þar sem hann ber þetta heiti í stað <object>_cellprob_threshold fyrir hvern hlut sem Mask-einingin notar. Aðeins pixlar þar sem spáð frumulíkindi fara yfir hann tilheyra grímu, svo hækkun minnkar útlínur og sleppir daufum hlutum en lækkun stækkar þær og nær daufum hlutum. Sjálfgefið 0.',
-    'FT': 'Cellpose flow_threshold fyrir sjálfstæðu undireiningarnar til að beita/prófa líkan, hliðstæða <object>_flow_threshold fyrir hvern hlut í Grímur-einingunni. Grímum þar sem endurreiknað flæði víkur meira en þetta frá spá netsins er fleygt, svo lágt gildi fjarlægir tætta eða ósennilega hluti en tapar einnig raunverulegum. Dæmigert bil 0 til 3; yfir 3 er nánast öllum kandídötum haldið. Sjálfgefið 0.4, eigið sjálfgildi Cellpose.',
     'Signal_to_noise': 'Bakgrunnsmargfaldari notaður sem stöðlunarþröskuldur Cellpose (background * Signal_to_noise). Fyrir hverja rás velur spaCR fyrsta hundraðshlutamarkið af 98., 99., 99.9., 99.99. og 99.999. sem er yfir honum og endurkvarðar að því gildi. Hærri gildi minnka klippingu og gera úttakið daufara; lægri gildi sýna dauft merki en geta mettað bjarta hluti. Ef ekkert hundraðshlutamark uppfyllir skilyrðið fellur bilið saman að 2. hundraðshlutamarki, sem bendir til þess að þetta gildi sé of hátt. Hunsað þegar percentiles er stillt. Sjálfgefið 10 (5 í check_cellpose_models).',
     'activation': 'Búa til eignunarkort fyrir þjálfaðan myndflokkara með aðferðum á borð við Grad-CAM, SmoothGrad, hulningu eða samþætta stigla. Þessi kort lýsa næmi líkansins og staðfesta ein og sér ekki líffræðilegan gangvirkja.',
     'adjust_cells': 'Eftir bútun eru sameinuð frumumerki sem skipta einum sýkli eða kjarna, og kjarnalaus frumubútur er innlimaður í það nágrannamerki sem hann deilir lengstu ummáli með. Krefst rása fyrir frumu, kjarna og sýkil og er sleppt í tímaraðarkeyrslum. Virkjaðu þegar stórar sýktar frumur eru kerfisbundið brotnar upp í bútun. Sjálfgefið True.',
@@ -18369,8 +18365,6 @@ SOURCE_HASHES = {
     ('MODULE_SUMMARIES', 'virus'): '00edbc38f177ed9778ef0f7f50d8dc661a47170a85bf820245f56586b2e373f3',
     ('MODULE_SUMMARIES', 'volcano_explorer'): 'bd4fc6569a2911b3ea1effb584210c39a9171efa8b3c0ce46a1037dfc69c6aa8',
     ('SETTING_LABELS', 'CP_prob'): '6d59e59e9c354efa42230a4cdc4dc97b1508542061499fcad7d8f9b66acac7b2',
-    ('SETTING_LABELS', 'CP_probability'): 'b5773316d7060f066c9e6d90be47d207b10c13a06e9be270901e4c35fbd6f108',
-    ('SETTING_LABELS', 'FT'): '02865293eebe1d3b2cce0655bdcce3557fa678264947269436f356cf3e11afeb',
     ('SETTING_LABELS', 'Signal_to_noise'): '3fcbdee01a05d55388b7a54814918967973d70fabdf54f5a6eccfaa183cd09ae',
     ('SETTING_LABELS', 'activation'): '5d939d40080b779bb839248229f1b944ce8f70e067ff9061f6fc8f1982db9b2a',
     ('SETTING_LABELS', 'adjust_cells'): '4dcbef0d8cb9734149360fffdb03b8a1177e18ca8def2afda7051de7745969ce',
@@ -21436,8 +21430,6 @@ SOURCE_HASHES = {
     ('SETTING_LABELS', 'z_stack'): '0f7cc6d698e058b572617751692f448951e082bff0fb589322c5201b0af1ad22',
     ('SETTING_LABELS', 'zernike'): '821a7018893851e458f24fd8f3acf4d0a639b742c4b9afbae37ad8df7d014f63',
     ('SETTING_TOOLTIPS', 'CP_prob'): '0d91cb1c3b0a43004b00707fd88f8de63b0bd7469bb414c4bc52e9a0d63d28fa',
-    ('SETTING_TOOLTIPS', 'CP_probability'): 'b3848ff5f13a70d05d4b0bb0edf661c198641cb2e1656f4903852ae879d9e4f7',
-    ('SETTING_TOOLTIPS', 'FT'): '7090700222ddcbc4b3821636ae3f290efdd28d22bfda92e3cb69a06002f3da90',
     ('SETTING_TOOLTIPS', 'Signal_to_noise'): '3b205b5ed55854e0df93b5537172d51edd6cbdf66bb61d6f9ebdb540305bf4a0',
     ('SETTING_TOOLTIPS', 'activation'): 'aadb73e83ed703b886912443db370f3b050eb4e88644c0e46ad5ca09a6b88c68',
     ('SETTING_TOOLTIPS', 'adjust_cells'): '286fb2cd5d9c33cb6e24b90f46a65f8e356a0b4bbca0f2d0ae99c456f6432a59',

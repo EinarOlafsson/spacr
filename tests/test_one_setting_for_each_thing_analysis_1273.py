@@ -215,3 +215,21 @@ def test_the_calibration_is_a_value_of_the_threshold(tmp_path, caplog):
     assert _fraction_threshold_choice("0.01") == (False, 0.01)
     with pytest.raises(ValueError, match="fraction_threshold='often'"):
         _fraction_threshold_choice("often")
+
+
+def test_the_cellpose_test_and_apply_steps_use_the_shared_names(caplog):
+    _gone("FT", "CP_probability")
+    for defaults in (S.get_default_test_cellpose_model_settings,
+                     S.get_default_apply_cellpose_model_settings):
+        plain = defaults({})
+        assert (plain["flow_threshold"], plain["CP_prob"]) == (0.4, 0)
+        with caplog.at_level(logging.INFO, logger=S.LOG.name):
+            old = defaults({"FT": 0.7, "CP_probability": -1})
+        assert "FT=0.7 is applied as flow_threshold" in caplog.text
+        assert (old["flow_threshold"], old["CP_prob"]) == (0.7, -1)
+        assert not {"FT", "CP_probability"} & set(old)
+        assert defaults({"FT": 0.7, "flow_threshold": 0.7})["flow_threshold"] == 0.7
+        assert defaults({"flow_threshold": 0.7})["flow_threshold"] == 0.7
+        for old_name, new_name in (("FT", "flow_threshold"), ("CP_probability", "CP_prob")):
+            with pytest.raises(ValueError, match=f"keep {new_name} and remove {old_name}"):
+                defaults({old_name: 0.7, new_name: 0.2})

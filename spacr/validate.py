@@ -1203,6 +1203,8 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "expected_end": "window_length",
     "min_n": "min_observations_per_hit",
     "cross_validation": "cross_validation_enabled",
+    "FT": "flow_threshold",
+    "CP_probability": "CP_prob",
     "min_cell_count": "min_cells_per_well",
     "positive_control": "positive_control_id",
     "negative_control": "negative_control_id",
@@ -1638,13 +1640,13 @@ def _check_numeric_sanity(settings: Dict[str, Any], app: str = "") -> List[Probl
                     ERROR, key, f"{key}={value} is not a percentile (0-100).",
                     f"Set {key} between 0 and 100."))
 
-        if number is not None and (key.endswith("_cellprob_threshold") or key in ("CP_prob", "CP_probability")):
+        if number is not None and (key.endswith("_cellprob_threshold") or key == "CP_prob"):
             if not -6 <= number <= 6:
                 problems.append(Problem(
                     WARNING, key, f"{key}={value} is outside Cellpose's usable -6 to 6 range.",
                     "Lower it toward -6 to grow masks and keep faint objects; raise it toward 6 to shrink them."))
 
-        if number is not None and (key.endswith("_flow_threshold") or key in ("FT", "flow_threshold")):
+        if number is not None and (key.endswith("_flow_threshold") or key == "flow_threshold"):
             problems.extend(_flow_threshold_problems(key, value, number))
 
         if number is not None and key in ("val_split", "test_split", "dropout_rate",

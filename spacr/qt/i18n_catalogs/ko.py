@@ -10,8 +10,6 @@ SECONDARY_LICENSE = 'Apache-2.0'
 
 SETTING_LABELS = {
     'CP_prob': '세포 확률(CP)',
-    'CP_probability': '세포 확률(CP)',
-    'FT': '흐름 임계값(FT)',
     'Signal_to_noise': '신호 대 잡음비',
     'activation': '활성화',
     'adjust_cells': '세포 조정',
@@ -3080,8 +3078,6 @@ SETTING_LABELS = {
 
 SETTING_TOOLTIPS = {
     'CP_prob': 'Cellpose cellprob_threshold: 어떤 픽셀이 객체에 속하는지 결정할 때 네트워크 출력에 적용하는 세포 확률 기준값입니다. 희미하거나 일부만 검출된 객체를 복구하고 기존 마스크를 키우려면 낮추고(보통 -6 방향), 희미한 위양성을 제외하고 마스크를 줄이려면 높이십시오(6 방향). 기본값 0.',
-    'CP_probability': '독립 실행형 apply/test-model 하위 모듈에서 사용하는 Cellpose cellprob_threshold로, Mask 모듈이 사용하는 객체별 <object>_cellprob_threshold 대신 이 이름을 씁니다. 예측된 세포 확률이 이 값을 넘는 픽셀만 마스크에 포함되므로, 값을 높이면 윤곽이 줄고 희미한 객체가 빠지며, 낮추면 윤곽이 커지고 희미한 객체가 복구됩니다. 기본값 0.',
-    'FT': '독립 실행형 모델 적용/테스트 하위 모듈의 Cellpose flow_threshold로, Mask 모듈에서 객체별로 지정하는 <object>_flow_threshold에 해당합니다. 마스크에서 다시 계산한 흐름과 신경망 예측의 차이가 이 값을 넘으면 해당 마스크를 제외합니다. 따라서 값을 낮추면 경계가 거칠거나 부자연스러운 객체가 제거되지만 실제 객체도 잃을 수 있습니다. 일반적인 범위는 0~3이며, 3을 넘으면 거의 모든 후보를 유지합니다. 기본값은 Cellpose 자체 기본값인 0.4입니다.',
     'Signal_to_noise': 'Cellpose 정규화 임계값(background * Signal_to_noise)으로 사용되는 배경 배수입니다. spaCR은 채널마다 98, 99, 99.9, 99.99, 99.999번째 백분위수 중 이 값보다 큰 첫 번째 값을 선택하여 그 값으로 다시 스케일링합니다. 값이 높을수록 잘림이 줄고 출력이 어두워지며, 낮을수록 희미한 신호가 드러나지만 밝은 객체가 포화될 수 있습니다. 조건을 만족하는 백분위수가 없으면 범위가 2번째 백분위수로 축소되며, 이는 이 값이 너무 높다는 뜻입니다. percentiles가 설정되면 무시됩니다. 기본값 10(check_cellpose_models에서는 5).',
     'activation': '훈련된 이미지 분류기에 대해 Grad-CAM, SmoothGrad, occlusion, integrated gradients 등의 방법으로 기여도 지도를 생성합니다. 이 지도는 모델의 민감도를 나타내며, 그 자체로 생물학적 기전을 입증하지는 않습니다.',
     'adjust_cells': '분할 후, 하나의 병원체나 핵을 나누는 세포 레이블을 병합하고, 핵이 없는 세포 조각을 가장 긴 경계를 공유하는 이웃 레이블에 흡수시킵니다. 세포, 핵 및 병원체 채널이 필요하며 타임랩스 실행에서는 건너뜁니다. 큰 감염 세포가 분할 과정에서 체계적으로 조각날 때 활성화하십시오. 기본값 True.',
@@ -18369,8 +18365,6 @@ SOURCE_HASHES = {
     ('MODULE_SUMMARIES', 'virus'): '00edbc38f177ed9778ef0f7f50d8dc661a47170a85bf820245f56586b2e373f3',
     ('MODULE_SUMMARIES', 'volcano_explorer'): 'bd4fc6569a2911b3ea1effb584210c39a9171efa8b3c0ce46a1037dfc69c6aa8',
     ('SETTING_LABELS', 'CP_prob'): '6d59e59e9c354efa42230a4cdc4dc97b1508542061499fcad7d8f9b66acac7b2',
-    ('SETTING_LABELS', 'CP_probability'): 'b5773316d7060f066c9e6d90be47d207b10c13a06e9be270901e4c35fbd6f108',
-    ('SETTING_LABELS', 'FT'): '02865293eebe1d3b2cce0655bdcce3557fa678264947269436f356cf3e11afeb',
     ('SETTING_LABELS', 'Signal_to_noise'): '3fcbdee01a05d55388b7a54814918967973d70fabdf54f5a6eccfaa183cd09ae',
     ('SETTING_LABELS', 'activation'): '5d939d40080b779bb839248229f1b944ce8f70e067ff9061f6fc8f1982db9b2a',
     ('SETTING_LABELS', 'adjust_cells'): '4dcbef0d8cb9734149360fffdb03b8a1177e18ca8def2afda7051de7745969ce',
@@ -21436,8 +21430,6 @@ SOURCE_HASHES = {
     ('SETTING_LABELS', 'z_stack'): '0f7cc6d698e058b572617751692f448951e082bff0fb589322c5201b0af1ad22',
     ('SETTING_LABELS', 'zernike'): '821a7018893851e458f24fd8f3acf4d0a639b742c4b9afbae37ad8df7d014f63',
     ('SETTING_TOOLTIPS', 'CP_prob'): '0d91cb1c3b0a43004b00707fd88f8de63b0bd7469bb414c4bc52e9a0d63d28fa',
-    ('SETTING_TOOLTIPS', 'CP_probability'): 'b3848ff5f13a70d05d4b0bb0edf661c198641cb2e1656f4903852ae879d9e4f7',
-    ('SETTING_TOOLTIPS', 'FT'): '7090700222ddcbc4b3821636ae3f290efdd28d22bfda92e3cb69a06002f3da90',
     ('SETTING_TOOLTIPS', 'Signal_to_noise'): '3b205b5ed55854e0df93b5537172d51edd6cbdf66bb61d6f9ebdb540305bf4a0',
     ('SETTING_TOOLTIPS', 'activation'): 'aadb73e83ed703b886912443db370f3b050eb4e88644c0e46ad5ca09a6b88c68',
     ('SETTING_TOOLTIPS', 'adjust_cells'): '286fb2cd5d9c33cb6e24b90f46a65f8e356a0b4bbca0f2d0ae99c456f6432a59',

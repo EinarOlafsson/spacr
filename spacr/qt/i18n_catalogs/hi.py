@@ -10,8 +10,6 @@ SECONDARY_LICENSE = 'Apache-2.0'
 
 SETTING_LABELS = {
     'CP_prob': 'कोशिका प्रायिकता (CP)',
-    'CP_probability': 'कोशिका प्रायिकता (CP)',
-    'FT': 'फ्लो थ्रेशोल्ड (FT)',
     'Signal_to_noise': 'सिग्नल-से-शोर अनुपात',
     'activation': 'सक्रियण',
     'adjust_cells': 'कोशिकाएँ समायोजित करें',
@@ -3080,8 +3078,6 @@ SETTING_LABELS = {
 
 SETTING_TOOLTIPS = {
     'CP_prob': 'Cellpose cellprob_threshold: यह तय करते समय कि कौन से पिक्सेल किसी ऑब्जेक्ट के हैं, नेटवर्क आउटपुट पर लागू कोशिका-प्रायिकता सीमा। धुंधले या आंशिक रूप से पहचाने गए ऑब्जेक्ट वापस लाने और मौजूदा मास्क बढ़ाने के लिए कम मान (सामान्यतः -6 की ओर) का उपयोग करें; हल्के फ़ॉल्स पॉज़िटिव हटाने और मास्क सिकोड़ने के लिए अधिक मान (6 की ओर) का उपयोग करें। डिफ़ॉल्ट 0।',
-    'CP_probability': 'स्टैंडअलोन apply/test-model सबमॉड्यूल द्वारा उपयोग किया जाने वाला Cellpose cellprob_threshold, जहाँ यह Mask मॉड्यूल के प्रति-ऑब्जेक्ट <object>_cellprob_threshold के बजाय यही नाम रखता है। केवल वे पिक्सेल मास्क में शामिल होते हैं जिनकी अनुमानित कोशिका प्रायिकता इससे अधिक है, इसलिए अधिक मान आउटलाइन सिकोड़ता है और हल्के ऑब्जेक्ट हटाता है, जबकि कम मान उन्हें बढ़ाता है और धुंधले ऑब्जेक्ट वापस लाता है। डिफ़ॉल्ट 0।',
-    'FT': 'स्वतंत्र apply/test-model उप-मॉड्यूल के लिए Cellpose flow_threshold, जो मास्क मॉड्यूल के प्रति-ऑब्जेक्ट <object>_flow_threshold का समकक्ष है। जिन मास्क के पुनर्गणित फ़्लो नेटवर्क के पूर्वानुमान से इससे अधिक असहमत हों, वे हटा दिए जाते हैं, इसलिए कम मान दांतेदार या असंभाव्य ऑब्जेक्ट हटाता है और असली भी खो देता है। सामान्य परास 0 से 3; 3 से ऊपर व्यावहारिक रूप से हर उम्मीदवार रखा जाता है। डिफ़ॉल्ट 0.4, Cellpose का अपना डिफ़ॉल्ट।',
     'Signal_to_noise': 'Cellpose सामान्यीकरण सीमा के रूप में उपयोग किया जाने वाला पृष्ठभूमि गुणक (background * Signal_to_noise)। प्रति चैनल, spaCR इसके ऊपर 98वें, 99वें, 99.9वें, 99.99वें और 99.999वें पर्सेंटाइल में से पहला चुनता है और उस मान पर पुनः स्केल करता है। अधिक मान क्लिपिंग घटाते हैं और आउटपुट को धुंधला बनाते हैं; कम मान हल्का सिग्नल दिखाते हैं लेकिन चमकीले ऑब्जेक्ट को संतृप्त कर सकते हैं। यदि कोई पर्सेंटाइल योग्य नहीं होता, तो रेंज 2वें पर्सेंटाइल पर सिमट जाती है, जो दर्शाता है कि यह मान बहुत अधिक है। percentiles सेट होने पर अनदेखा किया जाता है। डिफ़ॉल्ट 10 (check_cellpose_models में 5)।',
     'activation': 'Grad-CAM, SmoothGrad, occlusion या integrated gradients जैसी विधियों का उपयोग करके प्रशिक्षित छवि वर्गीकारक के लिए एट्रिब्यूशन मानचित्र बनाएँ। ये मानचित्र मॉडल संवेदनशीलता का वर्णन करते हैं और अपने आप में कोई जैविक तंत्र स्थापित नहीं करते।',
     'adjust_cells': 'सेगमेंटेशन के बाद, उन कोशिका लेबल को मर्ज करें जो एक ही रोगजनक या नाभिक को विभाजित करते हैं, और नाभिक-रहित कोशिका खंड को उस पड़ोसी लेबल में मिला दें जिसके साथ वह सबसे बड़ी परिधि साझा करता है। कोशिका, नाभिक और रोगजनक चैनल आवश्यक हैं और टाइमलैप्स रन के लिए छोड़ दिया जाता है। तब सक्षम करें जब बड़ी संक्रमित कोशिकाएँ सेगमेंटेशन द्वारा व्यवस्थित रूप से खंडित होती हैं। डिफ़ॉल्ट True।',
@@ -18369,8 +18365,6 @@ SOURCE_HASHES = {
     ('MODULE_SUMMARIES', 'virus'): '00edbc38f177ed9778ef0f7f50d8dc661a47170a85bf820245f56586b2e373f3',
     ('MODULE_SUMMARIES', 'volcano_explorer'): 'bd4fc6569a2911b3ea1effb584210c39a9171efa8b3c0ce46a1037dfc69c6aa8',
     ('SETTING_LABELS', 'CP_prob'): '6d59e59e9c354efa42230a4cdc4dc97b1508542061499fcad7d8f9b66acac7b2',
-    ('SETTING_LABELS', 'CP_probability'): 'b5773316d7060f066c9e6d90be47d207b10c13a06e9be270901e4c35fbd6f108',
-    ('SETTING_LABELS', 'FT'): '02865293eebe1d3b2cce0655bdcce3557fa678264947269436f356cf3e11afeb',
     ('SETTING_LABELS', 'Signal_to_noise'): '3fcbdee01a05d55388b7a54814918967973d70fabdf54f5a6eccfaa183cd09ae',
     ('SETTING_LABELS', 'activation'): '5d939d40080b779bb839248229f1b944ce8f70e067ff9061f6fc8f1982db9b2a',
     ('SETTING_LABELS', 'adjust_cells'): '4dcbef0d8cb9734149360fffdb03b8a1177e18ca8def2afda7051de7745969ce',
@@ -21436,8 +21430,6 @@ SOURCE_HASHES = {
     ('SETTING_LABELS', 'z_stack'): '0f7cc6d698e058b572617751692f448951e082bff0fb589322c5201b0af1ad22',
     ('SETTING_LABELS', 'zernike'): '821a7018893851e458f24fd8f3acf4d0a639b742c4b9afbae37ad8df7d014f63',
     ('SETTING_TOOLTIPS', 'CP_prob'): '0d91cb1c3b0a43004b00707fd88f8de63b0bd7469bb414c4bc52e9a0d63d28fa',
-    ('SETTING_TOOLTIPS', 'CP_probability'): 'b3848ff5f13a70d05d4b0bb0edf661c198641cb2e1656f4903852ae879d9e4f7',
-    ('SETTING_TOOLTIPS', 'FT'): '7090700222ddcbc4b3821636ae3f290efdd28d22bfda92e3cb69a06002f3da90',
     ('SETTING_TOOLTIPS', 'Signal_to_noise'): '3b205b5ed55854e0df93b5537172d51edd6cbdf66bb61d6f9ebdb540305bf4a0',
     ('SETTING_TOOLTIPS', 'activation'): 'aadb73e83ed703b886912443db370f3b050eb4e88644c0e46ad5ca09a6b88c68',
     ('SETTING_TOOLTIPS', 'adjust_cells'): '286fb2cd5d9c33cb6e24b90f46a65f8e356a0b4bbca0f2d0ae99c456f6432a59',

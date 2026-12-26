@@ -10,8 +10,6 @@ SECONDARY_LICENSE = 'Apache-2.0'
 
 SETTING_LABELS = {
     'CP_prob': 'Probabilité cellulaire (CP)',
-    'CP_probability': 'Probabilité cellulaire (CP)',
-    'FT': 'Seuil de flux (FT)',
     'Signal_to_noise': 'Rapport signal/bruit',
     'activation': 'Cartes d’activation',
     'adjust_cells': 'Ajuster les cellules',
@@ -3080,8 +3078,6 @@ SETTING_LABELS = {
 
 SETTING_TOOLTIPS = {
     'CP_prob': 'cellprob_threshold de Cellpose : le seuil de probabilité de cellule appliqué à la sortie du réseau pour décider quels pixels appartiennent à un objet. Abaissez-le (généralement vers -6) pour récupérer des objets faibles ou partiellement détectés et agrandir les masques existants ; augmentez-le (vers 6) pour écarter les faux positifs faibles et rétrécir les masques. Valeur par défaut : 0.',
-    'CP_probability': 'cellprob_threshold de Cellpose utilisé par les sous-modules autonomes d’application et de test de modèle, où il porte ce nom au lieu du <object>_cellprob_threshold par objet utilisé par le module Mask. Seuls les pixels dont la probabilité de cellule prédite le dépasse rejoignent un masque : l’augmenter rétrécit les contours et écarte les objets faibles, tandis que l’abaisser les agrandit et récupère les objets peu lumineux. Valeur par défaut : 0.',
-    'FT': 'Paramètre Cellpose flow_threshold des sous-modules autonomes apply/test-model, équivalent au paramètre <object>_flow_threshold propre à chaque objet du module Mask. Les masques sont écartés lorsque leurs flux recalculés diffèrent de la prédiction du réseau au-delà de ce seuil. Une valeur faible élimine donc les objets aux contours irréguliers ou peu plausibles, mais peut aussi supprimer des objets réels. Plage habituelle : 0 à 3 ; au-dessus de 3, pratiquement tous les candidats sont conservés. Valeur par défaut : 0.4, celle de Cellpose.',
     'Signal_to_noise': 'Multiplicateur du fond utilisé comme seuil de normalisation de Cellpose (background * Signal_to_noise). Pour chaque canal, spaCR choisit le premier des percentiles 98, 99, 99.9, 99.99 et 99.999 situé au-dessus et remet l’échelle à cette valeur. Des valeurs plus élevées réduisent l’écrêtage et assombrissent la sortie ; des valeurs plus basses révèlent un signal faible mais peuvent saturer les objets brillants. Si aucun percentile ne convient, la plage se réduit au 2e percentile, signe que cette valeur est trop élevée. Ignoré lorsque percentiles est défini. Valeur par défaut : 10 (5 dans check_cellpose_models).',
     'activation': 'Génère des cartes d’attribution pour un classificateur d’images entraîné à l’aide de méthodes comme Grad-CAM, SmoothGrad, l’occlusion ou les gradients intégrés. Ces cartes décrivent la sensibilité du modèle et n’établissent pas à elles seules un mécanisme biologique.',
     'adjust_cells': 'Après la segmentation, fusionne les étiquettes cellulaires qui coupent en deux un même pathogène ou noyau, et absorbe un fragment cellulaire sans noyau dans l’étiquette voisine avec laquelle il partage le plus long périmètre. Nécessite des canaux cellule, noyau et pathogène, et est ignoré pour les exécutions timelapse. Activez-le lorsque la segmentation fragmente systématiquement les grandes cellules infectées. Valeur par défaut : True.',
@@ -18369,8 +18365,6 @@ SOURCE_HASHES = {
     ('MODULE_SUMMARIES', 'virus'): '00edbc38f177ed9778ef0f7f50d8dc661a47170a85bf820245f56586b2e373f3',
     ('MODULE_SUMMARIES', 'volcano_explorer'): 'bd4fc6569a2911b3ea1effb584210c39a9171efa8b3c0ce46a1037dfc69c6aa8',
     ('SETTING_LABELS', 'CP_prob'): '6d59e59e9c354efa42230a4cdc4dc97b1508542061499fcad7d8f9b66acac7b2',
-    ('SETTING_LABELS', 'CP_probability'): 'b5773316d7060f066c9e6d90be47d207b10c13a06e9be270901e4c35fbd6f108',
-    ('SETTING_LABELS', 'FT'): '02865293eebe1d3b2cce0655bdcce3557fa678264947269436f356cf3e11afeb',
     ('SETTING_LABELS', 'Signal_to_noise'): '3fcbdee01a05d55388b7a54814918967973d70fabdf54f5a6eccfaa183cd09ae',
     ('SETTING_LABELS', 'activation'): '5d939d40080b779bb839248229f1b944ce8f70e067ff9061f6fc8f1982db9b2a',
     ('SETTING_LABELS', 'adjust_cells'): '4dcbef0d8cb9734149360fffdb03b8a1177e18ca8def2afda7051de7745969ce',
@@ -21436,8 +21430,6 @@ SOURCE_HASHES = {
     ('SETTING_LABELS', 'z_stack'): '0f7cc6d698e058b572617751692f448951e082bff0fb589322c5201b0af1ad22',
     ('SETTING_LABELS', 'zernike'): '821a7018893851e458f24fd8f3acf4d0a639b742c4b9afbae37ad8df7d014f63',
     ('SETTING_TOOLTIPS', 'CP_prob'): '0d91cb1c3b0a43004b00707fd88f8de63b0bd7469bb414c4bc52e9a0d63d28fa',
-    ('SETTING_TOOLTIPS', 'CP_probability'): 'b3848ff5f13a70d05d4b0bb0edf661c198641cb2e1656f4903852ae879d9e4f7',
-    ('SETTING_TOOLTIPS', 'FT'): '7090700222ddcbc4b3821636ae3f290efdd28d22bfda92e3cb69a06002f3da90',
     ('SETTING_TOOLTIPS', 'Signal_to_noise'): '3b205b5ed55854e0df93b5537172d51edd6cbdf66bb61d6f9ebdb540305bf4a0',
     ('SETTING_TOOLTIPS', 'activation'): 'aadb73e83ed703b886912443db370f3b050eb4e88644c0e46ad5ca09a6b88c68',
     ('SETTING_TOOLTIPS', 'adjust_cells'): '286fb2cd5d9c33cb6e24b90f46a65f8e356a0b4bbca0f2d0ae99c456f6432a59',

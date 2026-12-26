@@ -655,7 +655,7 @@ def test_cellpose_model(settings):
 
     :param settings: dict of test settings; see
         ``get_default_test_cellpose_model_settings`` for keys including
-        ``src``, ``model_path``, ``batch_size``, ``FT``, ``CP_probability``,
+        ``src``, ``model_path``, ``batch_size``, ``flow_threshold``, ``CP_prob``,
         and ``save``.
     :returns: None. Writes ``test_results.csv`` in ``<src>/results`` when ``save`` is set.
     """
@@ -773,8 +773,8 @@ def test_cellpose_model(settings):
         masks_pred, flows, _ = model.eval(x=list(images),
                                           normalize=False,
                                           diameter=30,
-                                          flow_threshold=settings['FT'],
-                                          cellprob_threshold=settings['CP_probability'],
+                                          flow_threshold=settings['flow_threshold'],
+                                          cellprob_threshold=settings['CP_prob'],
                                           rescale=None,
                                           resample=True,
                                           anisotropy=None,
@@ -875,7 +875,7 @@ def apply_cellpose_model(settings):
 
     :param settings: dict of inference settings; see
         ``get_default_apply_cellpose_model_settings`` for keys including
-        ``src``, ``model_path``, ``batch_size``, ``FT``, ``CP_probability``,
+        ``src``, ``model_path``, ``batch_size``, ``flow_threshold``, ``CP_prob``,
         ``circularize`` and ``save``.
     :returns: None. Writes result CSVs under ``<src>/results``.
     """
@@ -970,12 +970,12 @@ def apply_cellpose_model(settings):
         
         X = list(images)
         
-        print(settings['CP_probability'])
+        print(settings['CP_prob'])
         masks_pred, flows, _ = model.eval(x=list(images),
                                           normalize=False,
                                           diameter=30,
-                                          flow_threshold=settings['FT'],
-                                          cellprob_threshold=settings['CP_probability'],
+                                          flow_threshold=settings['flow_threshold'],
+                                          cellprob_threshold=settings['CP_prob'],
                                           rescale=None,
                                           resample=True,
                                           anisotropy=None,

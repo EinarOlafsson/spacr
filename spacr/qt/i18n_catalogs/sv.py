@@ -10,8 +10,6 @@ SECONDARY_LICENSE = 'Apache-2.0'
 
 SETTING_LABELS = {
     'CP_prob': 'Cellsannolikhet (CP)',
-    'CP_probability': 'Cellsannolikhet (CP)',
-    'FT': 'Flödeströskel (FT)',
     'Signal_to_noise': 'Signal-brusförhållande',
     'activation': 'Aktivering',
     'adjust_cells': 'Justera celler',
@@ -3080,8 +3078,6 @@ SETTING_LABELS = {
 
 SETTING_TOOLTIPS = {
     'CP_prob': 'Cellpose cellprob_threshold: gränsen för cellsannolikhet som tillämpas på nätverkets utdata när det avgörs vilka pixlar som tillhör ett objekt. Sänk den (vanligtvis mot -6) för att fånga svaga eller delvis upptäckta objekt och förstora befintliga masker; höj den (mot 6) för att tappa svaga falska positiva och krympa maskerna. Standard 0.',
-    'CP_probability': 'Cellpose cellprob_threshold som används av de fristående undermodulerna för att tillämpa/testa modeller, där den har detta namn i stället för <object>_cellprob_threshold per objekt som används av Mask-modulen. Bara pixlar vars predikterade cellsannolikhet överstiger den ingår i en mask, så ett högre värde krymper konturerna och tappar svaga objekt, medan ett lägre värde förstorar dem och fångar svaga. Standard 0.',
-    'FT': 'Cellpose flow_threshold för de fristående delmodulerna för att tillämpa eller testa modeller; motsvarar Mask-modulens objektspecifika <object>_flow_threshold. Masker tas bort när deras omberäknade flöden avviker från nätverkets förutsägelse med mer än detta värde. Ett lågt värde tar därför bort ojämna eller orimliga objekt, men kan också förlora verkliga objekt. Typiskt intervall 0 till 3; över 3 behålls i praktiken varje kandidat. Standard 0.4, Cellpose-modellens eget standardvärde.',
     'Signal_to_noise': 'Bakgrundsmultiplikator som används som normaliseringströskel för Cellpose (background * Signal_to_noise). För varje kanal väljer spaCR den första av 98:e, 99:e, 99.9:e, 99.99:e och 99.999:e percentilen som ligger över den och skalar om till det värdet. Högre värden minskar klippning och gör utdata mörkare; lägre värden lyfter fram svag signal men kan mätta ljusa objekt. Om ingen percentil uppfyller villkoret kollapsar intervallet till 2:a percentilen, vilket tyder på att värdet är för högt. Ignoreras när percentiles är angivet. Standard 10 (5 i check_cellpose_models).',
     'activation': 'Skapa attributionskartor för en tränad bildklassificerare med metoder som Grad-CAM, SmoothGrad, ocklusion eller integrerade gradienter. Kartorna beskriver modellens känslighet och fastställer inte i sig någon biologisk mekanism.',
     'adjust_cells': 'Efter segmentering, slå samman celletiketter som delar en enda patogen eller kärna, och slå ihop ett kärnlöst cellfragment med den angränsande etikett som det delar störst omkrets med. Kräver cell-, kärn- och patogenkanaler och hoppas över för tidsseriekörningar. Aktivera när stora infekterade celler systematiskt fragmenteras av segmenteringen. Standard True.',
@@ -18369,8 +18365,6 @@ SOURCE_HASHES = {
     ('MODULE_SUMMARIES', 'virus'): '00edbc38f177ed9778ef0f7f50d8dc661a47170a85bf820245f56586b2e373f3',
     ('MODULE_SUMMARIES', 'volcano_explorer'): 'bd4fc6569a2911b3ea1effb584210c39a9171efa8b3c0ce46a1037dfc69c6aa8',
     ('SETTING_LABELS', 'CP_prob'): '6d59e59e9c354efa42230a4cdc4dc97b1508542061499fcad7d8f9b66acac7b2',
-    ('SETTING_LABELS', 'CP_probability'): 'b5773316d7060f066c9e6d90be47d207b10c13a06e9be270901e4c35fbd6f108',
-    ('SETTING_LABELS', 'FT'): '02865293eebe1d3b2cce0655bdcce3557fa678264947269436f356cf3e11afeb',
     ('SETTING_LABELS', 'Signal_to_noise'): '3fcbdee01a05d55388b7a54814918967973d70fabdf54f5a6eccfaa183cd09ae',
     ('SETTING_LABELS', 'activation'): '5d939d40080b779bb839248229f1b944ce8f70e067ff9061f6fc8f1982db9b2a',
     ('SETTING_LABELS', 'adjust_cells'): '4dcbef0d8cb9734149360fffdb03b8a1177e18ca8def2afda7051de7745969ce',
@@ -21436,8 +21430,6 @@ SOURCE_HASHES = {
     ('SETTING_LABELS', 'z_stack'): '0f7cc6d698e058b572617751692f448951e082bff0fb589322c5201b0af1ad22',
     ('SETTING_LABELS', 'zernike'): '821a7018893851e458f24fd8f3acf4d0a639b742c4b9afbae37ad8df7d014f63',
     ('SETTING_TOOLTIPS', 'CP_prob'): '0d91cb1c3b0a43004b00707fd88f8de63b0bd7469bb414c4bc52e9a0d63d28fa',
-    ('SETTING_TOOLTIPS', 'CP_probability'): 'b3848ff5f13a70d05d4b0bb0edf661c198641cb2e1656f4903852ae879d9e4f7',
-    ('SETTING_TOOLTIPS', 'FT'): '7090700222ddcbc4b3821636ae3f290efdd28d22bfda92e3cb69a06002f3da90',
     ('SETTING_TOOLTIPS', 'Signal_to_noise'): '3b205b5ed55854e0df93b5537172d51edd6cbdf66bb61d6f9ebdb540305bf4a0',
     ('SETTING_TOOLTIPS', 'activation'): 'aadb73e83ed703b886912443db370f3b050eb4e88644c0e46ad5ca09a6b88c68',
     ('SETTING_TOOLTIPS', 'adjust_cells'): '286fb2cd5d9c33cb6e24b90f46a65f8e356a0b4bbca0f2d0ae99c456f6432a59',
