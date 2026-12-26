@@ -2336,11 +2336,9 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "gives each side its own width: a read is called where every cycle "
         "and channel has pixels, less the 6 px that the spot filters reach. "
         "'largest_shift' uses one width on all four sides, 5 px plus the "
-        "largest single cycle or channel shift. On 124 fields of two Funk et "
-        "al. 2022 wells, 'valid_pixels' called about 0.1 % more nuclei at "
-        "the same decoy rate. ops_decode_revote keeps the border of the "
+        "largest single cycle or channel shift. ops_decode_revote keeps the border of the "
         "stored field caches. Default 'valid_pixels'; settings files saved "
-        "before schema 1271 keep 'largest_shift'. Item 1271.",
+        "before schema 1271 keep 'largest_shift'.",
     "ops_registration_precision":
         "(str) - The precision of the Fourier transforms that register the "
         "sequencing channels and cycles and, on the CPU, the stitch's tile "
@@ -2788,7 +2786,7 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "Measure does with mahotas. They describe the shape of each object "
         "and slow measurement. Needs spacr[zernike]. Default False. Alpha.",
     "ops_ph_profile_features":
-        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (bright ridges of the cell in ops_ph_cytoskeleton_channels, not a filament length) and foci (number, area share and contrast of bright spots per channel). Empty measures exactly as before. Default None. Alpha.",
+        "(str, list or None) - Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (bright ridges in ops_ph_cytoskeleton_channels, not filament length) and foci (count, area share and contrast of bright spots). Empty measures exactly as before. Default None. Alpha.",
     "ops_ph_cytoskeleton_channels":
         "(str, list or None) - Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features, which no preset selects. The block marks bright ridges: it misses most stress fibres and does not resolve single microtubules at 20X, so skeleton_length is not a filament length. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.",
     "ops_ph_profile_optional_families":
@@ -2979,8 +2977,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "or when its link rate is below 2 times the chance rate. 'keep': its "
         "cells are linked to the nuclei within ops_merge_threshold of the "
         "predicted position and may own a cell. 'drop': its cells get no "
-        "link and own no cell; a copy in another field can own the cell. "
-        "The merge report lists the fields, the counts and the reason under "
+        "link and own no cell; a copy in another field can own it. "
+        "The merge report lists the fields, counts and reasons under "
         "failed_alignment. Not applied with ops_layout 'cpg_cropped'. "
         "Default 'keep'. Alpha.",
     "ops_drop_nonfinite_rows":
@@ -5123,16 +5121,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "schema 1178 the barcode decode always used seed 1. Default 1.",
     "ops_guide_scaffolds":
         "(list) - The constant sequences that follow the spacer in the guide "
-        "construct, as DNA read from the first base after the spacer. A decoy "
-        "barcode, near-miss decoy or never-barcode control is not used when it "
+        "construct, as DNA from the first base after it. A decoy "
+        "or never-barcode control is not used when it "
         "is one substitution or less from any stretch of ops_guide_upstream "
-        "joined to one of these sequences: reads that miss the spacer are "
-        "called as such a decoy, and the reported false-call rate is then too "
-        "high. Barcodes under 8 bases are not compared. An empty list compares "
+        "joined to one of these sequences: reads that miss the spacer "
+        "match such decoys and raise the reported false-call rate. Barcodes under 8 bases are not compared. An empty list compares "
         "with ops_guide_upstream only. Default: "
-        "the original SpCas9 scaffold and two scaffolds with the longer hairpin "
-        "(GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema "
-        "1267 replay an empty list. Item 1267.",
+        "the SpCas9 scaffold and two with the longer hairpin (GTTTAAGAGCTA, "
+        "GTTTCAGAGCTA). Settings saved before schema 1267 replay an empty list.",
     "ops_guide_upstream":
         "(str) - The vector sequence that ends at the base before the spacer, as "
         "DNA. It is compared with the decoys as ops_guide_scaffolds is. Empty "
@@ -5309,11 +5305,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "wrong calls, in both decodes. 'distance_2' multiplies the call rate of the "
         "distance-two controls by the library guides two substitutions away. "
         "'shells_background' also counts guides three substitutions away and calls that do "
-        "not depend on distance, from the decoy and the distance-two control calls. On "
-        "simulated reads of the Funk et al. 2022 library with known errors, 'distance_2' was "
+        "not depend on distance, from the decoy and distance-two calls. On "
+        "simulated reads 'distance_2' was "
         "7 to 32 % low and 'shells_background' between 18 % low and 11 % high. The value "
-        "changes fdr_cal_pct and the FDR scale, and under auto thresholds the scale can "
-        "change calls. Default 'distance_2'. Item 1249. Alpha.",
+        "changes fdr_cal_pct and the FDR scale, and can change calls under auto thresholds. "
+        "Default 'distance_2'. Alpha.",
     "ops_decode_skip_unplaced_sites":
         "(bool) - Decode only the sites the stitch placed and list the "
         "others in the decode and FDR reports. Off stops the well with an "

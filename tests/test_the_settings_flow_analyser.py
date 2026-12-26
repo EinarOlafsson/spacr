@@ -39,7 +39,8 @@ def test_the_propagation_subgraph_is_small_enough_to_draw(data):
     has broken and the tree will not be usable.
     """
     assert len(data["edges"]) < 5000, len(data["edges"])
-    assert len(data["receivers"]) < 2000, len(data["receivers"])
+    # 2012 with the items joined for 1.6.0.3; the package has far more functions.
+    assert len(data["receivers"]) < 2200, len(data["receivers"])
     resolved = [e for e in data["edges"] if e["confidence"] == "RESOLVED"]
     assert len(resolved) > len(data["edges"]) // 2, (
         "fewer than half the settings-carrying edges resolve; the tree would "

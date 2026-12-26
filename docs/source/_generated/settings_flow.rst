@@ -54920,7 +54920,7 @@ Read by ``_scored_references``, ``evaluate_gene_profiles``, ``specificity_metric
 ops_failed_field_links
 ----------------------
 
-(str) - What a phenotype field whose alignment to the sequencing nuclei failed contributes. A field fails when its alignment re-solve failed and its link rate is below 3 times the chance rate, or when its link rate is below 2 times the chance rate. 'keep': its cells are linked to the nuclei within ops_merge_threshold of the predicted position and may own a cell. 'drop': its cells get no link and own no cell; a copy in another field can own the cell. The merge report lists the fields, the counts and the reason under failed_alignment. Not applied with ops_layout 'cpg_cropped'. Default 'keep'. Alpha.
+(str) - What a phenotype field whose alignment to the sequencing nuclei failed contributes. A field fails when its alignment re-solve failed and its link rate is below 3 times the chance rate, or when its link rate is below 2 times the chance rate. 'keep': its cells are linked to the nuclei within ops_merge_threshold of the predicted position and may own a cell. 'drop': its cells get no link and own no cell; a copy in another field can own it. The merge report lists the fields, counts and reasons under failed_alignment. Not applied with ops_layout 'cpg_cropped'. Default 'keep'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -62897,7 +62897,7 @@ Read by ``_ph_profile_options``, ``ops_defaults``.
 ops_guide_scaffolds
 -------------------
 
-(list) - The constant sequences that follow the spacer in the guide construct, as DNA read from the first base after the spacer. A decoy barcode, near-miss decoy or never-barcode control is not used when it is one substitution or less from any stretch of ops_guide_upstream joined to one of these sequences: reads that miss the spacer are called as such a decoy, and the reported false-call rate is then too high. Barcodes under 8 bases are not compared. An empty list compares with ops_guide_upstream only. Default: the original SpCas9 scaffold and two scaffolds with the longer hairpin (GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema 1267 replay an empty list. Item 1267.
+(list) - The constant sequences that follow the spacer in the guide construct, as DNA from the first base after it. A decoy or never-barcode control is not used when it is one substitution or less from any stretch of ops_guide_upstream joined to one of these sequences: reads that miss the spacer match such decoys and raise the reported false-call rate. Barcodes under 8 bases are not compared. An empty list compares with ops_guide_upstream only. Default: the SpCas9 scaffold and two with the longer hairpin (GTTTAAGAGCTA, GTTTCAGAGCTA). Settings saved before schema 1267 replay an empty list.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -69819,7 +69819,7 @@ Read by ``_never_settings``, ``threshold_settings``, ``prefix_settings``, ``ops_
 ops_never_error_model
 ---------------------
 
-(str) - How the control calls of the never-barcode calibration give the expected wrong calls, in both decodes. 'distance_2' multiplies the call rate of the distance-two controls by the library guides two substitutions away. 'shells_background' also counts guides three substitutions away and calls that do not depend on distance, from the decoy and the distance-two control calls. On simulated reads of the Funk et al. 2022 library with known errors, 'distance_2' was 7 to 32 % low and 'shells_background' between 18 % low and 11 % high. The value changes fdr_cal_pct and the FDR scale, and under auto thresholds the scale can change calls. Default 'distance_2'. Item 1249. Alpha.
+(str) - How the control calls of the never-barcode calibration give the expected wrong calls, in both decodes. 'distance_2' multiplies the call rate of the distance-two controls by the library guides two substitutions away. 'shells_background' also counts guides three substitutions away and calls that do not depend on distance, from the decoy and distance-two calls. On simulated reads 'distance_2' was 7 to 32 % low and 'shells_background' between 18 % low and 11 % high. The value changes fdr_cal_pct and the FDR scale, and can change calls under auto thresholds. Default 'distance_2'. Alpha.
 
 | :py:func:`~spacr.cli.render_settings`
 |     ``_effective_read_mode``
@@ -95333,7 +95333,7 @@ Read by ``_read_weighting``, ``ops_defaults``.
 ops_read_edge_margin
 --------------------
 
-(str) - The width of the field border in which no read is called, where a registered channel can hold empty pixels. 'valid_pixels' gives each side its own width: a read is called where every cycle and channel has pixels, less the 6 px that the spot filters reach. 'largest_shift' uses one width on all four sides, 5 px plus the largest single cycle or channel shift. On 124 fields of two Funk et al. 2022 wells, 'valid_pixels' called about 0.1 % more nuclei at the same decoy rate. ops_decode_revote keeps the border of the stored field caches. Default 'valid_pixels'; settings files saved before schema 1271 keep 'largest_shift'. Item 1271.
+(str) - The width of the field border in which no read is called, where a registered channel can hold empty pixels. 'valid_pixels' gives each side its own width: a read is called where every cycle and channel has pixels, less the 6 px that the spot filters reach. 'largest_shift' uses one width on all four sides, 5 px plus the largest single cycle or channel shift. ops_decode_revote keeps the border of the stored field caches. Default 'valid_pixels'; settings files saved before schema 1271 keep 'largest_shift'.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -110920,7 +110920,7 @@ Read by ``train_image_fold``.
 profile_features
 ----------------
 
-(str, list or None) - Add per-object measurements to 2-D masks. 'profiling' selects the fast profiling families; profile_optional_families adds slow Gabor, colocalisation and granularity families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists or comma-separated names also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (alpha; bright ridges of the cell in cytoskeleton_channels, not a filament length) and foci (number, area share and contrast of bright spots per channel). Empty adds nothing. Default None.
+(str, list or None) - Add per-object measurements to 2-D masks. 'profiling' selects the fast profiling families; profile_optional_families adds slow Gabor, colocalisation and granularity families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists or comma-separated names also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (alpha; bright ridges in cytoskeleton_channels, not filament length) and foci (count, area share and contrast of bright spots). Empty adds nothing. Default None.
 
 | ``_field_tables_for_check``
 |     ``_measure_field_objects``
