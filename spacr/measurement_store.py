@@ -1315,7 +1315,9 @@ def _report_genotypes(frame, what: str = 'cells') -> int:
     """
     if not {'gene', 'sgRNA'} <= set(frame.columns) or not len(frame):
         return 0
+
     def named(column):
+        """Which rows have a value in ``column``."""
         return frame[column].notna() & frame[column].astype(str).str.strip().ne('')
     without = int((~(named('gene') & named('sgRNA'))).sum())
     if without:
