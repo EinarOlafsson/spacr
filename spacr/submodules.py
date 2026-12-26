@@ -1944,9 +1944,9 @@ def _recruitment_tile_config(df, settings, channels=None):
 
 
 def _panel_crop_grids(df, specs, names, panels, panels_dir, settings):
-    """Representative crops next to every user panel (``representative_crops``)."""
+    """Representative crops next to every user panel (``representative_crops_n``)."""
     from .assay_report import build_tiles, panel_folder_name
-    if not settings.get('representative_crops'):
+    if not int(settings.get('representative_crops_n') or 0):
         return {}
     cfg = _recruitment_tile_config(df, settings)
     if cfg is None:
@@ -2049,7 +2049,8 @@ def _recruitment_report_impl(df_unfiltered, df, settings, results_dir, filter_lo
         intro=intro, name='recruitment_report', layout=settings.get('report_layout') or 'compact',
         db_path=os.path.join(settings['src'], 'measurements', 'measurements.db'),
         well_qc=well_qc,
-        crops=dict(n=int(settings['representative_crops_n'])) if settings.get('representative_crops') else None,
+        crops=(dict(n=int(settings['representative_crops_n']))
+               if int(settings.get('representative_crops_n') or 0) else None),
         parts=parts, x_axis_style=settings.get('x_axis_style') or 'auto',
         factor_order=settings.get('factor_order'),
         bracket_pairs=settings.get('bracket_pairs') or 'one_factor',
@@ -2477,7 +2478,8 @@ def _replication_report_impl(settings, unfiltered, filtered, group_column, bin_c
         title=f"spaCR replication report: {os.path.basename(os.path.normpath(src))}", intro=intro,
         name='replication_report', layout=settings.get('report_layout') or 'compact',
         db_path=os.path.join(src, 'measurements', 'measurements.db'), well_qc=well_qc,
-        crops=dict(n=int(settings.get('representative_crops_n', 5))) if settings.get('representative_crops') else None,
+        crops=(dict(n=int(settings['representative_crops_n']))
+               if int(settings.get('representative_crops_n') or 0) else None),
         parts=parts, x_axis_style=settings.get('x_axis_style') or 'auto',
         factor_order=settings.get('factor_order'), bracket_pairs=settings.get('bracket_pairs') or 'one_factor',
         filter_steps=_report_filter_steps(filter_log, frames['unfiltered'], group), extra_specs=extra,

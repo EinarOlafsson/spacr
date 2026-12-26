@@ -478,7 +478,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed",
     "report_tile_channels", "report_max_conditions_per_row", "report_layout",
     "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group",
-    "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs",
+    "outlier_points_method", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs",
     "max_area_quantile", "bin_labels", "field_qc_min_objects",
     # Measure: raw or stretched crop intensities (2026-11-07).
     "crop_intensity",

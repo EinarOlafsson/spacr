@@ -1259,6 +1259,7 @@ RETIRED_SETTINGS: Dict[str, Union[str, Tuple[str, ...]]] = {
     "cellpose_model": "ops_sbs_nucleus_model",
     "ops_tables_parquet_threshold": "",
     "outlier_points": "outlier_points_method",
+    "representative_crops": 'representative_crops_n',
     "ops_ph_store_layout": "",
     **{f"{obj}_{bound}": "object_filters"
        for obj in ("cell", "nucleus", "pathogen")

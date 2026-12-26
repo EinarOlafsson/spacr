@@ -1815,7 +1815,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "report_max_conditions_per_row", "well_qc", "well_qc_mad",
             "well_qc_measures", "object_qc", "object_qc_mad",
             "object_qc_measures", "qc_group",
-            "outlier_points_method", "representative_crops",
+            "outlier_points_method",
             "representative_crops_n",
         )),
         ("Plots & Diagnostics", (
@@ -2025,7 +2025,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "report", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc",
             "object_qc_mad", "object_qc_measures", "qc_group",
             "outlier_points_method",
-            "representative_crops", "representative_crops_n",
+            "representative_crops_n",
         )),
         ("Assay Output", ("cmap", "save")),
         ("Runtime & Reliability", ("verbose",)),

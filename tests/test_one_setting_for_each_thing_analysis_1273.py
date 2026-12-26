@@ -57,6 +57,7 @@ def _gone(*names):
 
 SWITCHES = {
     "outlier_points": (("recruitment", "replication"), "outlier_points_method", "none", "mad", "iqr"),
+    "representative_crops": (("recruitment", "replication"), "representative_crops_n", 0, 5, 3),
 }
 
 
