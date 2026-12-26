@@ -132,6 +132,19 @@ def _with_groups(plan_path, plan):
     return {**json.loads(plan_path.read_text(encoding='utf-8')), 'groups': plan['groups']}
 
 
+def _close_groups(plan_path, plan, groups):
+    """Set the field count of groups whose fields are all read, and write the plan.
+
+    :param plan_path: the plan file, or None.
+    :param plan: the grouping record in memory, updated.
+    :param groups: groups of ``plan`` with an ``absent`` list.
+    """
+    for group in groups:
+        group['fields'] = len(group['records']) - len(group.pop('absent'))
+    if groups and plan_path is not None:
+        _write_plan(plan_path, _with_groups(plan_path, plan))
+
+
 def _write_plan(plan_path, plan):
     """Write the plan by rename.
 
@@ -183,13 +196,6 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
     """
     plan_path, plan = _batch_plan(plan_path, settings)
     known = {name: group for group in plan['groups'] for name in group['records']}
-    left = {str(name) for name in records}
-    unclosed = [group for group in plan['groups']
-                if 'absent' in group and left.isdisjoint(group['records'])]
-    for group in unclosed:
-        group['fields'] = len(group['records']) - len(group.pop('absent'))
-    if unclosed:
-        _write_plan(plan_path, plan)
     position = 0
     even = None
     auto_vram = batches._batch_size_request(settings.get('batch_size', 0)) == batches._AUTO_VRAM
@@ -199,6 +205,9 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
         image, metadata = load(record)
         position += 1
         if image is None:
+            group = known.get(str(record)) or {}
+            if str(record) not in group.get('absent', [str(record)]):
+                group['absent'].append(str(record))
             yield record, None, metadata, 1
             continue
         saved_group = known.get(str(record))
@@ -284,9 +293,7 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
                 yield name, other, metadata, group['fields']
                 del other
             if 'absent' in group:
-                group['fields'] = len(group['records']) - len(group.pop('absent'))
-                if plan_path is not None:
-                    _write_plan(plan_path, _with_groups(plan_path, plan))
+                _close_groups(plan_path, plan, [group])
             continue
         entries = [(record, image.shape, image.dtype, metadata, image.nbytes)]
         images = [image]
@@ -333,6 +340,7 @@ def _iter_array_batches(records, load, settings, gpu, plan_path, max_fields, str
                 offset += size
         finally:
             resident.free()
+    _close_groups(plan_path, plan, [group for group in plan['groups'] if 'absent' in group])
 
 
 @contextmanager

@@ -233,7 +233,8 @@ def test_ph_segment_starts_before_the_well_is_read_and_gives_the_same(tmp_path, 
             if name == "eager":
                 patch.setattr(ops_engine, "_ops_tile_batch", lambda settings, site, count: (
                     count if count < 3 else real(settings, site, count)))
-            runs[name] = _segment(tmp_path / name, index, patch, ops_ph_stage_threads=threads)
+            runs[name] = _segment(tmp_path / name, index, patch, ops_ph_stage_threads=threads,
+                                  mask_eval_batch_size="auto_vram")
     assert runs["eager"][1] == 2 * len(SITES)
     assert runs["one"][1] <= 2 * 3 and runs["three"][1] <= 2 * 5
     assert runs["three"][2].most >= 2
