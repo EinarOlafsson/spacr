@@ -7627,8 +7627,10 @@ def _rename_plates(frame, renamed, other):
     """
     from .schema import KEY_SEPARATOR, escape_filename_component
 
-    def keys(values):
-        """The keys of one column under the new plate names."""
+    columns = [name for name in ('prc', 'prcf', 'prcfo') if name in frame.columns]
+    for column in columns + [None] * (frame.index.name == 'prcfo'):
+        values = (pd.Series(frame.index.to_numpy(), dtype=object)
+                  if column is None else frame[column])
         old = values.astype(str)
         new = f'{other}{KEY_SEPARATOR}' + old
         for name, name_now in renamed.items():
@@ -7637,14 +7639,11 @@ def _rename_plates(frame, renamed, other):
                 new = new.where(
                     ~old.str.startswith(head),
                     spelled(name_now) + KEY_SEPARATOR + old.str[len(head):])
-        return new.where(values.notna(), values)
-
-    for column in ('prc', 'prcf', 'prcfo'):
-        if column in frame.columns:
-            frame[column] = keys(frame[column])
-    if frame.index.name == 'prcfo':
-        named = pd.Series(frame.index.to_numpy(), dtype=object)
-        frame.index = pd.Index(keys(named).to_numpy(), name='prcfo')
+        new = new.where(values.notna(), values)
+        if column is None:
+            frame.index = pd.Index(new.to_numpy(), name='prcfo')
+        else:
+            frame[column] = new
     if 'plateID' in frame.columns:
         frame['plateID'] = (frame['plateID'].astype(str).map(renamed)
                             .fillna(other))
