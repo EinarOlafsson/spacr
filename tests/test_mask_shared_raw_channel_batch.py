@@ -217,7 +217,7 @@ def test_swapped_archive_channels_fail_before_loading_any_role_model(
 
 
 def _exhaustive_four_channel_role_routing_across_uneven_archives_case(
-        tmp_path, monkeypatch, raw_channels, archive_counts=(2, 3, 1), batch_size=2, save=False):
+        tmp_path, monkeypatch, raw_channels, archive_counts=(2, 3, 1), batch_size=2):
     """One case of :func:`test_exhaustive_four_channel_role_routing_across_uneven_archives`."""
     import types
 
@@ -234,7 +234,7 @@ def _exhaustive_four_channel_role_routing_across_uneven_archives_case(
     settings = set_default_settings_preprocess_generate_masks(dict(
         src=str(tmp_path), cell_channel=raw_channels[0], nucleus_channel=raw_channels[1],
         pathogen_channel=raw_channels[2], organelle_channel=None, number_of_organelles=0,
-        batch_size=batch_size, randomize=False, timelapse=False, plot=False, save=save,
+        batch_size=batch_size, randomize=False, timelapse=False, plot=False,
         verbose=False, n_jobs=1, resume=False, seg_qc=False,
         **{role + '_model_name': checkpoints[role] for role in roles}))
     selected = list(dict.fromkeys(settings[key] for key in MASK_CHANNEL_ROLE_ORDER
@@ -305,7 +305,7 @@ def _exhaustive_four_channel_role_routing_across_uneven_archives_case(
     monkeypatch.setattr(io, '_create_database', lambda *args, **kwargs: None)
     monkeypatch.setattr(io, '_save_object_counts_to_database', lambda *args, **kwargs: None)
     for stale in (False, True):
-        if save and stale:
+        if stale:
             for role in roles:
                 for output in (folder / (role + '_mask_stack')).glob('*.npy'):
                     output.unlink()
@@ -323,12 +323,11 @@ def _exhaustive_four_channel_role_routing_across_uneven_archives_case(
             assert seen[(stale, role)] == filenames
             assert active['eval_lengths'] == [min(batch_size, count - offset)
                 for count in archive_counts for offset in range(0, count, batch_size)]
-            if save:
-                for index, name in enumerate(filenames):
-                    mask = np.load(folder / (role + '_mask_stack') / name, allow_pickle=False)
-                    label = 1000 * (roles.index(role) + 1) + index + 1
-                    assert mask[2, 2] == label
-                    np.testing.assert_array_equal(np.unique(mask[mask > 0]), [label])
+            for index, name in enumerate(filenames):
+                mask = np.load(folder / (role + '_mask_stack') / name, allow_pickle=False)
+                label = 1000 * (roles.index(role) + 1) + index + 1
+                assert mask[2, 2] == label
+                np.testing.assert_array_equal(np.unique(mask[mask > 0]), [label])
     assert all(Path(path).read_bytes() == contents for path, contents in original.items())
 
 
@@ -342,7 +341,7 @@ def test_exhaustive_four_channel_role_routing_across_uneven_archives(subtests, t
 
 def test_single_archive_103_fields_keeps_mask_names_across_50_image_offsets(tmp_path, monkeypatch):
     _exhaustive_four_channel_role_routing_across_uneven_archives_case(
-        tmp_path, monkeypatch, (0, 0, 1), archive_counts=(103,), batch_size=50, save=True)
+        tmp_path, monkeypatch, (0, 0, 1), archive_counts=(103,), batch_size=50)
 
 
 def test_rerun_with_new_channels_never_segments_planes_archived_for_an_earlier_run(
