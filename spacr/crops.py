@@ -4973,6 +4973,25 @@ def _selection_digest(chosen: Mapping[int, Mapping[int, Tuple[str, Any]]]) -> st
     return hashlib.sha256(json.dumps(rows).encode("utf-8")).hexdigest()
 
 
+def _counted_crops(fields: Iterable[Mapping[str, Any]], counts: Dict[int, int]):
+    """The field results as they come; ``counts`` gets the number of crops of each field."""
+    for result in fields:
+        counts[int(result["site"])] = len(result.get("lines") or result["members"])
+        yield result
+
+
+def _uncut_cells(entry: Mapping[str, Any]) -> int:
+    """The chosen cells of a well's cut that got no crop, from its report or done record.
+
+    ``uncut_cells`` where the cut recorded it; an earlier record is counted
+    as the cells of ``reasons`` less its ``crops``, and one that lists
+    ``unreadable`` inputs has at least one.
+    """
+    chosen = sum(int(n) for n in (entry.get("reasons") or {}).values())
+    return max(int(entry.get("uncut_cells") or 0), chosen - int(entry.get("crops") or 0),
+               int(bool(entry.get("unreadable"))))
+
+
 def _selection_changed(done: Mapping[str, Any], chosen, index_store: str, plate: str,
                        well: str) -> bool:
     """Whether the cells a cut would crop now are not the cells a well's done record was cut from (item 1239).
@@ -5315,7 +5334,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     for well in wells:
         done_path = os.path.join(_layout_dir(root, "data"), "cell", str(plate), str(well),
                                  "CROPS_DONE.json")
-        native_commit = None
+        native_commit, uncut_before = None, {}
         if crop_format == "ome-zarr":
             from .crop_store import class_dir
 
@@ -5325,7 +5344,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         if os.path.isfile(done_path) and not rebuild:
             with open(done_path, encoding="utf-8") as handle:
                 done = json.load(handle)
-            if (done.get("options") == json.loads(json.dumps(options))
+            if _uncut_cells(done):
+                uncut_before = {"uncut_cells": _uncut_cells(done),
+                                "uncut_fields": list(done.get("uncut_fields") or [])}
+            elif (done.get("options") == json.loads(json.dumps(options))
                     and (crop_format == "tiff-tar" or (
                         native_commit is not None
                         and native_commit["n_rows"] == done.get("crops")
@@ -5349,7 +5371,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                 destination, well, oe._ph_cells_path(destination, well),
                 required=read_record(destination, well) is not None)
         except ValueError as error:
-            report["wells"][well] = {"skipped": str(error)}
+            report["wells"][well] = {"skipped": str(error), **uncut_before}
             continue
         if os.path.isfile(cell_path):
             oe._ph_require_cross_field_table(destination, well, settings)
@@ -5362,7 +5384,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         if sites_wanted is not None:
             files = {site: files[site] for site in files if int(site) in sites_wanted}
         if not os.path.isfile(cell_path) or not files:
-            report["wells"][well] = {"skipped": "no cell table or no tiles"}
+            report["wells"][well] = {"skipped": "no cell table or no tiles", **uncut_before}
             continue
         if selection is None:
             selection = _crop_selection(destination, db, plate, well, settings, tables,
@@ -5436,6 +5458,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             results = (ordered_results() if crop_format == "ome-zarr"
                        else pool.map(oe._ph_crop_field, tasks))
         shard, pending, crops, unreadable = 0, [], 0, []
+        cut_labels: Dict[int, int] = {}
+        results = _counted_crops(results, cut_labels)
         try:
             if crop_format == "ome-zarr":
                 crops, shard, unreadable = oe._ph_write_crop_pool(
@@ -5469,9 +5493,9 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                        "reasons": dict(reasons), "unreadable": unreadable,
                        "owned_cells": int(len(cells)),
                        "counts_scope": "well" if sites_wanted is None else "cut"}
-        cut_sites = {task["site"] for task in tasks}
-        uncut = {int(site): len(labels) for site, labels in chosen.items()
-                 if site not in cut_sites}
+        uncut = {int(site): len(labels) - cut_labels.get(int(site), 0)
+                 for site, labels in chosen.items()
+                 if len(labels) > cut_labels.get(int(site), 0)}
         if uncut:
             well_report["uncut_cells"] = int(sum(uncut.values()))
             well_report["uncut_fields"] = sorted(uncut)
@@ -5594,7 +5618,7 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             failed = True
             print(f"{well}: {entry['uncut_cells']} chosen cells in fields "
                   f"{entry['uncut_fields'][:20]} got no crop: the field has no "
-                  f"stored image or no mask", file=sys.stderr)
+                  f"stored image or no mask, or cannot be read", file=sys.stderr)
     if args.rebuild and uncut:
         print(f"spacr crops: not cut again, the earlier crops stay: "
               f"{', '.join(uncut)}. Check ops_ph_channels against the channel "

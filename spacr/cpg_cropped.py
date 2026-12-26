@@ -255,6 +255,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
     keep_sites = None if keep_sites is None else set(keep_sites)
     rows: List[Dict[str, Any]] = []
     skipped_wells: List[str] = []
+    highest: Dict[str, int] = {}
     for folder in _well_folders(root):
         well = parse_well_folder(os.path.basename(folder))
         if keep_wells is not None and well["well"] not in keep_wells:
@@ -275,6 +276,8 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                         f"{channel} folder but names channel "
                         f"{found.group('channel')}")
                 site = int(found.group("site"))
+                named = f"{well['plate']}_{well['well']}"
+                highest[named] = max(site, highest.get(named, 0))
                 if keep_sites is not None and site not in keep_sites:
                     continue
                 path = os.path.join(channel_dir, name)
@@ -309,6 +312,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
     if md5:
         frame["md5"] = [file_hash(path, "md5") for path in frame["path"]]
     frame.attrs["skipped_wells"] = list(skipped_wells)
+    frame.attrs["highest_site"] = highest
     return frame
 
 
@@ -709,7 +713,8 @@ def crop_grid(index: pd.DataFrame, plate: str, well: str) -> Dict[str, Any]:
         raise ValueError(f"{plate} {well}: the crops are not of one size ({sorted(shapes)}); "
                          "they cannot be tiles of one well image")
     sites = sorted({int(s) for s in rows["site"]})
-    side = int(np.ceil(np.sqrt(max(sites))))
+    highest = (index.attrs.get("highest_site") or {}).get(f"{plate}_{well_name}", 0)
+    side = int(np.ceil(np.sqrt(max(int(highest), *sites))))
     return {"rows": side, "columns": side, "pitch": next(iter(shapes)), "order": CROP_ORDER,
             "sites": sites}
 
@@ -1574,6 +1579,7 @@ def _store_cpg_tables(destination: str, index: pd.DataFrame, missing: pd.DataFra
         if table == "ops_cpg_missing" and not len(frame):
             continue
         frame = frame.reset_index(drop=True)
+        frame.attrs.pop("highest_site", None)
         for (plate, well), part in frame.groupby(["plate", "well"], sort=True):
             _write_well(db, table, part.reset_index(drop=True), str(plate), str(well))
 
