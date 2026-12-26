@@ -2541,6 +2541,19 @@ SEMANTIC_FOLD_MEANINGS.update({
     for key, (obj, bound) in RETIRED_OBJECT_BOUNDS.items()
 })
 
+#: On/off switches folded into the value beside them (item 1273):
+#: ``switch -> (the setting that stays, its value for off, its value when the
+#: switch is on and the setting is not named)``. :func:`_fold_merged_settings`
+#: applies them.
+MERGED_SWITCHES = {
+    'outlier_points': ('outlier_points_method', 'none', 'mad'),
+}
+
+SEMANTIC_FOLD_MEANINGS.update({
+    switch: f"false means {name} {off!r}, and true leaves {name} as it is"
+    for switch, (name, off, _on) in MERGED_SWITCHES.items()
+})
+
 #: Retired names whose migration is SEMANTIC and must not be a plain move.
 #: :data:`SEMANTIC_FOLD_MEANINGS` says what each one does instead.
 #:
@@ -4507,6 +4520,53 @@ def _fold_overview_original_on_open(settings):
     return settings
 
 
+def _fold_merged_switches(settings, quiet=False):
+    """Fold each on/off switch of :data:`MERGED_SWITCHES` into its value.
+
+    The switch decided whether the value was read at all, so off gives the
+    off value whatever the file holds beside it. An older file holds both
+    keys, and the value it does not use is only a default.
+    """
+    for switch, (name, off, on) in MERGED_SWITCHES.items():
+        if switch not in settings:
+            continue
+        given = settings.pop(switch)
+        held = settings.get(name)
+        if _legacy_switch_is_on(given):
+            settings.setdefault(name, on)
+        else:
+            settings[name] = off
+        if not quiet:
+            unused = ("" if held is None or held == settings[name]
+                      else f"; {name}={held!r} was not used and is dropped")
+            LOG.info("%s=%r is applied as %s=%r%s.", switch, given, name,
+                     settings[name], unused)
+
+
+def _merged_setting_names():
+    """``old name -> the settings it is mapped to``, for ``--set``."""
+    return {switch: (name,) for switch, (name, _off, _on) in MERGED_SWITCHES.items()}
+
+
+def _fold_merged_settings(settings, quiet=False):
+    """Read the settings that item 1273 merged, before defaults fill in.
+
+    Each one was a second setting for something another setting decides. The
+    old name is read, mapped to what the run did with it, and named in the
+    log. Every way in calls this: a settings file, the form, ``--set`` and
+    the defaults function of a module.
+
+    :param settings: the settings mapping, edited in place.
+    :param quiet: say nothing.
+    :returns: the same mapping, for chaining.
+    :raises ValueError: for two old names that contradict each other.
+    """
+    if not isinstance(settings, dict):
+        return settings
+    _fold_merged_switches(settings, quiet)
+    return settings
+
+
 def set_default_train_test_model(settings):
     """Populate default settings for the train/test classifier training pipeline.
 
@@ -4780,6 +4840,7 @@ def get_analyze_recruitment_default_settings(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('src', 'path')
     settings.setdefault('target','protein')
     settings.setdefault('cell_types',['HeLa'])
@@ -4842,7 +4903,6 @@ def get_analyze_recruitment_default_settings(settings):
     settings.setdefault('object_qc_mad',3.5)
     settings.setdefault('object_qc_measures',None)
     settings.setdefault('qc_group','condition')
-    settings.setdefault('outlier_points',True)
     settings.setdefault('outlier_points_method','mad')
     settings.setdefault('representative_crops',True)
     settings.setdefault('representative_crops_n',5)
@@ -6147,7 +6207,6 @@ expected_types = {
     "object_qc_mad": float,
     "object_qc_measures": (list, type(None)),
     "qc_group": (str, type(None)),
-    "outlier_points": bool,
     "outlier_points_method": str,
     "representative_crops": bool,
     "representative_crops_n": int,
@@ -7728,8 +7787,7 @@ tooltips = {
     "object_qc_mad": '(float) - Recruitment and replication object_qc: robust standard deviations of the log values beyond which an object is dropped. Default 3.5.',
     "object_qc_measures": "(list) - Recruitment and replication object_qc: measures checked per object, any of 'area' and 'intensity'. None uses both. Default None.",
     "qc_group": "(str) - Recruitment and replication well_qc and object_qc: column whose groups are compared separately, so wells and objects are judged against those of the same condition and real differences between conditions are kept. 'condition' uses the condition without the replicate when the replicate is part of the condition name. A group with fewer than 8 wells (well_qc) or 30 objects (object_qc) on a plate is compared with the whole plate. None compares every well and object with its whole plate. Default 'condition'.",
-    "outlier_points": '(bool) - Recruitment and replication panels: leave points beyond a robust fence of their group out of every bar panel and its test; they stay in the data CSV marked outlier = True and are counted per group in the statistics. Default True.',
-    "outlier_points_method": "(str) - Recruitment and replication panels: fence used by outlier_points, 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence. Default 'mad'.",
+    "outlier_points_method": "(str) - Recruitment and replication panels: points beyond a robust fence of their group are left out of every bar panel and its test. They stay in the data CSV marked outlier = True and are counted per group in the statistics table. 'mad' (median +- 3.5 x 1.4826 x MAD) or 'iqr' (1.5 x IQR beyond the quartiles); 'mad:3' or 'iqr:2' set another fence; 'none' keeps every point. Default 'mad'.",
     "representative_crops": '(bool) - Recruitment and replication: write representative crops from the merged arrays: one crop per condition closest to the condition median of the main readout, and under every main graph a grid of the objects nearest each condition median, from the same data version as the graph. Saved as raw uint16 TIFF and as 16-bit PNG scaled to the 1st and 99th percentile of the crops of each figure. Default True.',
     "representative_crops_n": '(int) - Recruitment and replication representative_crops: number of crops per condition in the grid under each graph. Default 5.',
     "x_axis_style": "(str) - Recruitment and replication graphs: how conditions are named under the x axis. 'auto' writes plain labels of the one variable that differs between the conditions of a graph, and a +/- matrix (one row per factor, + under the conditions that carry it) when two or more variables differ; 'matrix' always uses the matrix, 'labels' the full condition names. Factors shared by every condition of a graph are named in the figure legend instead. Default 'auto'.",
@@ -8343,7 +8401,7 @@ categories = {
 
     "Timelapse": timelapse_settings,
 
-    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
+    "Measurements": ["save_measurements", "calculate_correlation", "profile_features", "cytoskeleton_channels", "profile_optional_families", "profile_granularity_subsample", "profile_outside_rule", "nucleus_fragment_merge", "nucleus_fragment_max_gap_px", "nucleus_fragment_min_solidity", "nucleus_fragment_max_dip", "nucleus_fragment_min_contact_px", "nucleus_fragment_max_valley_dip", "nucleus_fragment_max_area_rel", "cellless_nuclei", "cellless_nucleus_max_distance_px", "cellless_grow_min_nucleus_px", "extra_nuclei", "merge_small_nuclei_px", "shared_cell_split", "shared_cell_split_min_nucleus_px", "funk_object_features", "zernike", "channel_names", "measure_gpu_check", "measure_gpu_check_rtol", "cell_cycle_field_centre", "cell_cycle_field_min_cells", "cell_cycle_fit_group", "cell_cycle_mitotic_column", "cell_cycle_s_g2_gate", "spatial_measurements", "spatial_neighbor_radius", "bystander_measurements", "bystander_reach_in_diameters", "homogeneity", "homogeneity_distances", "radial_dist", "distance_gaussian_sigma", "tables", "parasite_table", "compartment", "channel_of_interest", "measurement", "filter_by", "exclude", "cell_min_size", "cytoplasm_min_size", "nucleus_min_size", "pathogen_min_size", "cell_max_size", "nucleus_max_size", "pathogen_max_size", "object_distances", "object_distance_maxima", "object_distance_intensity", "merge_edge_pathogen_cells", "spanning_merge", "cell_size_range", "cell_intensity_range", "nucleus_size_range", "nucleus_intensity_range", "pathogen_size_range", "pathogen_intensity_range", "cells_per_well", "target_intensity_min", "field_qc", "field_qc_mad", "field_qc_min_cells", "field_qc_min_objects", "max_vacuoles_per_cell", "control_color_by", "background_mask_channel", "merged_dir", "min_solidity", "background_filters", "exclude_edge_objects", "confounder_filter", "report", "report_tiles_per_condition", "report_tile_size", "report_tile_seed", "report_tile_channels", "report_max_conditions_per_row", "report_layout", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc", "object_qc_mad", "object_qc_measures", "qc_group", "outlier_points_method", "representative_crops", "representative_crops_n", "x_axis_style", "condition_factors", "factor_order", "bracket_pairs", "max_area_quantile", "bin_labels", "field_qc_max_pathogens_per_cell", "field_qc_columns", "confounder_covariates", "adjust_covariates", "adjust_log_outcome", "nuclei_limit", "pathogen_limit", "remove_highly_correlated", "remove_highly_correlated_features", "remove_low_variance_features"],
 
     "Illumination Correction": ["illumination_correction", "illumination_model", "illumination_estimator", "illumination_degree", "illumination_dark", "illumination_per_plate", "illumination_max_fields", "illumination_qc", "illumination_on_missing", "illumination_vendor_profile", "illumination_vendor_channel_map", "illumination_nuclear_channel", "illumination_nuclei", "illumination_dark_per_plate", "illumination_block_px", "illumination_fit", "illumination_sigma_px", "illumination_ridge", "illumination_floor", "illumination_centre_cells", "illumination_lookup", "illumination_map_grid", "illumination_centre_offset", "illumination_min_objects", "illumination_holdout_n", "illumination_seed", "illumination_validate"],
 
@@ -9827,6 +9885,7 @@ def set_analyze_replication_defaults(settings):
     :param settings: dict to fill in place.
     :returns: the settings dict with defaults applied.
     """
+    _fold_merged_settings(settings)
     settings.setdefault('replication_method', 'direct_count')
     for key, value in set_analyze_endodyogeny_defaults({}).items():
         if key in ('tables', 'min_area_bin', 'max_area', 'max_bins', 'um_per_px',
@@ -9864,7 +9923,6 @@ def set_analyze_replication_defaults(settings):
     settings.setdefault('object_qc_mad', 3.5)
     settings.setdefault('object_qc_measures', None)
     settings.setdefault('qc_group', 'condition')
-    settings.setdefault('outlier_points', True)
     settings.setdefault('outlier_points_method', 'mad')
     settings.setdefault('report', False)
     settings.setdefault('representative_crops', True)

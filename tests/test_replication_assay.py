@@ -1226,7 +1226,7 @@ def test_method_selector_dispatches_size_proxy_without_reinterpreting_counts(mon
     assert len(seen) == 1 and seen[0] is not settings
     assert {k: seen[0][k] for k in settings} == settings
     assert set(seen[0]) - set(settings) <= {'well_qc', 'well_qc_mad', 'well_qc_measures', 'object_qc',
-                                            'object_qc_mad', 'object_qc_measures', 'outlier_points',
+                                            'object_qc_mad', 'object_qc_measures',
                                             'outlier_points_method'}
 
 

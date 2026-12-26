@@ -1599,10 +1599,9 @@ def _well_density_columns_needed(settings):
 
 
 def _outlier_points_method(settings):
-    """The outlier-point method of the panels: None when outlier_points is off."""
-    if not settings.get('outlier_points'):
-        return None
-    return settings.get('outlier_points_method') or 'mad'
+    """The outlier-point method of the panels, or None for 'none'."""
+    method = str(settings.get('outlier_points_method', 'none') or 'mad')
+    return None if method.strip().lower() == 'none' else method
 
 
 def _qc_group_column(df, settings):
@@ -5597,6 +5596,9 @@ def analyze_replication(settings):
         :func:`analyze_endodyogeny` — the size-proxy version, for fused
         rosettes that cannot be resolved into single parasites.
     """
+    from .settings import _fold_merged_settings
+
+    settings = _fold_merged_settings(settings)
     method = settings.get('replication_method', 'direct_count')
     if method == 'deep_learning_coming_soon':
         raise NotImplementedError(
@@ -5612,8 +5614,7 @@ def analyze_replication(settings):
         from . import settings as _settings_module
         _proxy_defaults = {k: v for k, v in _settings_module.set_analyze_replication_defaults({}).items()
                            if k in ('well_qc', 'well_qc_mad', 'well_qc_measures', 'object_qc',
-                                    'object_qc_mad', 'object_qc_measures', 'outlier_points',
-                                    'outlier_points_method')}
+                                    'object_qc_mad', 'object_qc_measures', 'outlier_points_method')}
         settings = dict(_proxy_defaults, **settings)
         output = analyze_endodyogeny(dict(settings))
         output['replication_method'] = method

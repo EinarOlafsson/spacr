@@ -987,11 +987,11 @@ _APP_COMBO_OPTIONS: Dict[str, Dict[str, List[Any]]] = {
     "recruitment": {
         "x_axis_style": ["auto", "matrix", "labels"],
         "report_layout": ["compact", "spacious"],
-        "outlier_points_method": ["mad", "iqr"],
+        "outlier_points_method": ["mad", "iqr", "none"],
     },
     "replication": {
         "x_axis_style": ["auto", "matrix", "labels"],
-        "outlier_points_method": ["mad", "iqr"],
+        "outlier_points_method": ["mad", "iqr", "none"],
     },
     "external_masks": {
         "layout": ["auto", "flat", "well", "plate_well"],
@@ -1814,7 +1814,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
             "report_tile_size", "report_tile_seed", "report_tile_channels",
             "report_max_conditions_per_row", "well_qc", "well_qc_mad",
             "well_qc_measures", "object_qc", "object_qc_mad",
-            "object_qc_measures", "qc_group", "outlier_points",
+            "object_qc_measures", "qc_group",
             "outlier_points_method", "representative_crops",
             "representative_crops_n",
         )),
@@ -2024,7 +2024,7 @@ _APP_CATEGORY_SPECS: Dict[str, Tuple[Tuple[str, Tuple[str, ...]], ...]] = {
         ("Panel QC", (
             "report", "well_qc", "well_qc_mad", "well_qc_measures", "object_qc",
             "object_qc_mad", "object_qc_measures", "qc_group",
-            "outlier_points", "outlier_points_method",
+            "outlier_points_method",
             "representative_crops", "representative_crops_n",
         )),
         ("Assay Output", ("cmap", "save")),
