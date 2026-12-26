@@ -1669,10 +1669,10 @@ def _fold_max(planes):
 
 def _time_order(token):
     """Sort key of a time-point token: numeric when it is a number (item 0aj P3)."""
-    try:
-        return (0, int(str(token)))
-    except (TypeError, ValueError):
-        return (1, str(token))
+    from .schema import parse_int_token
+
+    number = parse_int_token(token)
+    return (1, str(token)) if number is None else (0, number)
 
 
 def _store_field_series(writer, field_keys, image_paths_by_key, sorted_channels,
@@ -2063,15 +2063,16 @@ def _generate_time_lists(file_list):
         list: A list of sorted file lists, where each file list contains filenames
               belonging to the same plate, well, and field, sorted by timepoint.
     """
+    from .schema import parse_int_token
+
     file_dict = defaultdict(list)
     for filename in file_list:
         if filename.endswith('.npy'):
             parts = filename.split('_')
             if len(parts) >= 4:
                 plate, well, field = parts[:3]
-                try:
-                    timepoint = int(parts[3].split('.')[0])
-                except ValueError:
+                timepoint = parse_int_token(parts[3].split('.')[0])
+                if timepoint is None:
                     continue
                 key = (plate, well, field)
                 file_dict[key].append((timepoint, filename))
@@ -3231,6 +3232,7 @@ def _concatenate_and_normalize_impl(
 
     if settings['timelapse']:
         os.makedirs(archive_output_fldr, exist_ok=True)
+        from .cancellation import PipelineCancelled
         try:
             from .image_store import _read_stack, _stack_names
             source_npy_names = _stack_names(src)
@@ -3244,52 +3246,67 @@ def _concatenate_and_normalize_impl(
                 raise ValueError(
                     'illumination correction could not group every source '
                     f'NPY as plate_well_field_time: {missing}')
+            for filename in sorted(set(source_npy_names) - set(grouped_names)):
+                ledger.record_failure(
+                    filename, stage='group_series',
+                    exc='the name is not plate_well_field_time with a numbered time')
             intended_fields = [
                 os.path.splitext(os.path.basename(str(filename)))[0]
                 for group in time_stack_path_lists for filename in group
             ]
             for i, time_stack_list in enumerate(time_stack_path_lists):
-                start = time.time()
-                stack_region = []
-                filenames_region = []
-                for idx, file in enumerate(time_stack_list):
-                    path = os.path.join(src, file)
-                    if idx == 0:
-                        parts = file.split('_')
-                        name = parts[0] + '_' + parts[1] + '_' + parts[2]
-                    array = _read_stack(path)
-                    stack_region.append(array)
-                    filenames_region.append(os.path.basename(path))
-                stop = time.time()
-                duration = stop - start
-                time_ls.append(duration)
-                files_processed = i+1
-                files_to_process = len(time_stack_path_lists)
-                print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="Concatinating")
-                stack = np.stack(stack_region)
-                stack, _field_ids = _correct_v1_segmentation_batch(
-                    stack, filenames_region, channels, settings,
-                    illumination_session, psf_session)
+                try:
+                    start = time.time()
+                    stack_region = []
+                    filenames_region = []
+                    for idx, file in enumerate(time_stack_list):
+                        path = os.path.join(src, file)
+                        if idx == 0:
+                            parts = file.split('_')
+                            name = parts[0] + '_' + parts[1] + '_' + parts[2]
+                        array = _read_stack(path)
+                        stack_region.append(array)
+                        filenames_region.append(os.path.basename(path))
+                    stop = time.time()
+                    duration = stop - start
+                    time_ls.append(duration)
+                    files_processed = i+1
+                    files_to_process = len(time_stack_path_lists)
+                    print_progress(files_processed, files_to_process, n_jobs=1, time_ls=time_ls, batch_size=None, operation_type="Concatinating")
+                    stack = np.stack(stack_region)
+                    stack, _field_ids = _correct_v1_segmentation_batch(
+                        stack, filenames_region, channels, settings,
+                        illumination_session, psf_session)
 
-                normalized_stack = _normalize_img_batch(
-                    stack=stack, channels=channels, save_dtype=save_dtype,
-                    settings=settings,
-                    progress=_normalizing_reporter(i, len(time_stack_path_lists)))
+                    normalized_stack = _normalize_img_batch(
+                        stack=stack, channels=channels, save_dtype=save_dtype,
+                        settings=settings,
+                        progress=_normalizing_reporter(i, len(time_stack_path_lists)))
                 
-                normalized_stack = normalized_stack[..., channels]
+                    normalized_stack = normalized_stack[..., channels]
                 
-                save_loc = os.path.join(
-                    archive_output_fldr, f'{name}_norm_timelapse.npz')
-                arrays = dict(data=normalized_stack,
-                              filenames=filenames_region,
-                              source_channels=np.asarray(channels, dtype=np.int64))
-                _save_npz_atomic(save_loc, **arrays)
+                    save_loc = os.path.join(
+                        archive_output_fldr, f'{name}_norm_timelapse.npz')
+                    arrays = dict(data=normalized_stack,
+                                  filenames=filenames_region,
+                                  source_channels=np.asarray(channels, dtype=np.int64))
+                    _save_npz_atomic(save_loc, **arrays)
                 
-                if i == 0 and settings.get('plot'):
-                    plot_arrays(save_loc, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=False)
+                    if i == 0 and settings.get('plot'):
+                        plot_arrays(save_loc, settings['figuresize'], settings['cmap'], nr=settings['nr'], normalize=False)
                 
-                print(save_loc)
-                del stack, normalized_stack
+                    print(save_loc)
+                    del stack, normalized_stack
+                except PipelineCancelled:
+                    raise
+                except Exception as e:
+                    if illumination_session is not None or psf_session is not None:
+                        raise
+                    ledger.record_failure(name, stage='concatenate_series', exc=e)
+                    print("Error processing files, make sure filenames metadata is structured plate_well_field_time.npy")
+                    print(f"Error: {name}: {e}")
+        except PipelineCancelled:
+            raise
         except Exception as e:
             print(f"Error processing files, make sure filenames metadata is structured plate_well_field_time.npy")
             print(f"Error: {e}")
@@ -3680,16 +3697,17 @@ def _create_movies_from_npy_per_channel(src, fps=10):
     save_path = os.path.join(master_path,'movies')
     os.makedirs(save_path, exist_ok=True)
     from .image_store import _read_stack, _stack_names
+    from .schema import parse_int_token
     files = _stack_names(src)
     organized_files = {}
     for f in files:
-        match = re.match(r'(\w+)_(\w+)_(\w+)_(\d+)\.npy', f)
+        match = re.match(r'(\w+)_(\w+)_(\w+)_([A-Za-z]{0,2}\d+)\.npy', f)
         if match:
             plate, well, field, time = match.groups()
             key = (plate, well, field)
             if key not in organized_files:
                 organized_files[key] = []
-            organized_files[key].append((int(time), os.path.join(src, f)))
+            organized_files[key].append((parse_int_token(time), os.path.join(src, f)))
     for key, file_list in organized_files.items():
         plate, well, field = key
         file_list.sort(key=lambda x: x[0])
@@ -6809,6 +6827,13 @@ def _load_and_concatenate_arrays(
         rejected = {}
         already_done = completed_fields_in_merged(
             output_folder, reasons=rejected, fields=candidates)
+        for stem in sorted(already_done):
+            merged_at = os.path.getmtime(os.path.join(output_folder, stem + '.npy'))
+            masks = [_mask_variant_path(folder, stem + '.npy') for folder in folder_paths[1:]]
+            if any(path and os.path.isfile(path) and os.path.getmtime(path) > merged_at
+                   for path in masks):
+                already_done.discard(stem)
+                rejected[stem] = 'its masks were written after it was merged'
         print(format_resume(plan_resume(candidates, already_done,
                                         reasons=rejected, enabled=True,
                                         src=output_folder)))

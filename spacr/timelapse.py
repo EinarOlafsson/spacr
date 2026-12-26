@@ -534,13 +534,21 @@ def _trackpy_track_cells(src, name, batch_filenames, object_type, masks, timelap
 
         masks = np.asarray(masks)
 
+        if not masks.any():
+            print(f'No {object_type} objects in any frame of {name}; nothing to track.')
+            tracks_path = os.path.join(_layout_project(src), 'tracks')
+            os.makedirs(tracks_path, exist_ok=True)
+            pd.DataFrame(columns=['frame', 'y', 'x', 'original_label', 'track_id']).to_csv(
+                os.path.join(tracks_path, f'trackpy_tracks_{object_type}_{name}.csv'), index=False)
+            return _masks_to_masks_stack(masks)
+
         if timelapse_displacement is None:
             features = _prepare_for_tracking(masks)
             timelapse_displacement = _find_optimal_search_range(features, initial_search_range=500, increment=10, max_attempts=49, memory=3)
             if timelapse_displacement is None:
                 timelapse_displacement = 50
 
-        masks, features, tracks_df = _facilitate_trackin_with_adaptive_removal(masks, search_range=timelapse_displacement, max_attempts=100, memory=timelapse_memory, track_by_iou=track_by_iou)
+        masks, features, tracks_df = _facilitate_trackin_with_adaptive_removal(masks, search_range=timelapse_displacement, max_attempts=100, memory=timelapse_memory, min_mass=0, track_by_iou=track_by_iou)
 
         if 'particle' not in tracks_df.columns:
             tracks_df = tracks_df.rename(columns={'track_id': 'particle'})
@@ -564,6 +572,43 @@ def _trackpy_track_cells(src, name, batch_filenames, object_type, masks, timelap
 
         mask_stack = _masks_to_masks_stack(masks)
         return mask_stack
+
+def _object_channel(images):
+    """The object's own plane of an image stack, ``(T, Y, X)``.
+
+    Make Masks hands every tracker ``(T, Y, X, C)`` with the channel the
+    object was segmented on first; a stack without channels is returned as is.
+    """
+    images = np.asarray(images)
+    return images[..., 0] if images.ndim == 4 else images
+
+
+def _trackastra_graph(result):
+    """The track graph of ``Trackastra.track``, which later 0.5 releases return with the masks."""
+    return result[0] if isinstance(result, tuple) else result
+
+
+def _keep_unlinked_objects(masks, tracked):
+    """Give each object Trackastra linked to nothing a one-frame track of its own.
+
+    Its solution holds linked objects only, so an object seen in one frame,
+    or linked to no other, would otherwise be erased from the masks.
+
+    :param masks: the ``(T, Y, X)`` labels that were tracked.
+    :param tracked: the same objects relabelled by track id.
+    :returns: ``(tracked, new_ids)``.
+    """
+    tracked = np.array(tracked, dtype=np.int32)
+    new_ids = []
+    next_id = int(tracked.max()) + 1 if tracked.size else 1
+    for frame, labels in enumerate(np.asarray(masks)):
+        left = (labels > 0) & (tracked[frame] == 0)
+        for label in np.unique(labels[left]):
+            tracked[frame][left & (labels == label)] = next_id
+            new_ids.append(next_id)
+            next_id += 1
+    return tracked, new_ids
+
 
 def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, images=None,
                             timelapse_remove_transient=False, plot=False, save=False,
@@ -618,19 +663,21 @@ def _trackastra_track_cells(src, name, batch_filenames, object_type, masks, imag
         print(f"Trackastra: only {masks.shape[0]} frame(s) for {object_type}; nothing to link.")
         return _masks_to_masks_stack(masks)
 
-    imgs = np.asarray(images) if images is not None else masks.astype(np.float32)
+    imgs = _object_channel(images) if images is not None else masks.astype(np.float32)
     if imgs.shape != masks.shape:
         raise ValueError(
             f"images shape {imgs.shape} does not match masks shape {masks.shape}")
 
     model = Trackastra.from_pretrained(model_name, device=device)
-    track_graph = model.track(imgs, masks, mode=linking_mode)
+    track_graph = _trackastra_graph(model.track(imgs, masks, mode=linking_mode))
 
     ctc_df, masks_tracked = graph_to_ctc(track_graph, masks, outdir=None)
+    masks_tracked, unlinked = _keep_unlinked_objects(masks, masks_tracked)
 
     tracks_df = _trackastra_graph_to_tracks_df(track_graph, masks_tracked)
     if isinstance(ctc_df, pd.DataFrame) and {'label', 'parent'} <= set(ctc_df.columns):
         mothers = dict(zip(ctc_df['label'].astype(int), ctc_df['parent'].astype(int)))
+        mothers.update(dict.fromkeys(unlinked, 0))
         tracks_df = _native_lineage_columns(tracks_df, mothers, 'trackastra')
 
     if timelapse_remove_transient:
@@ -1160,6 +1207,38 @@ def _ultrack_set(section, attr, value, setting_name):
     setattr(section, attr, value)
 
 
+def _ultrack_convert_on_cpu(fn, module, *args, **kwargs):
+    """Run Ultrack's converter with NumPy, SciPy and scikit-image."""
+    import importlib
+
+    kept = module.xp, module.import_module
+    module.xp = np
+    module.import_module = lambda package, part, arr=None: importlib.import_module(
+        f'{package}.{part}')
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        module.xp, module.import_module = kept
+
+
+def _ultrack_cpu_converter(fn):
+    """Ultrack's converter, kept on the CPU when CuPy is installed without cuCIM.
+
+    Ultrack puts the labels on the GPU as soon as CuPy imports, and then falls
+    back to scikit-image, which refuses GPU arrays, when cuCIM is missing.
+    """
+    import functools
+    import importlib.util
+    import sys
+
+    module = sys.modules.get('ultrack.utils.edge')
+    if (module is None or getattr(module, 'xp', np) is np
+            or importlib.util.find_spec('cucim') is not None):
+        return fn
+
+    return functools.partial(_ultrack_convert_on_cpu, fn, module)
+
+
 def _ultrack_labels_to_contours(ultrack_utils):
     """Return the installed Ultrack's labels -> (foreground, contours) converter.
 
@@ -1175,7 +1254,7 @@ def _ultrack_labels_to_contours(ultrack_utils):
     for attr in ('labels_to_contours', 'labels_to_edges'):
         fn = getattr(ultrack_utils, attr, None)
         if fn is not None:
-            return fn
+            return _ultrack_cpu_converter(fn)
     raise RuntimeError(
         "the installed ultrack exposes neither ultrack.utils.labels_to_contours "
         "nor ultrack.utils.labels_to_edges, so spaCR cannot turn the Cellpose "
@@ -1308,7 +1387,7 @@ def _ultrack_track_cells(src, name, batch_filenames, object_type, masks, images=
     if masks.ndim != 3:
         raise ValueError(f"masks must be a (T, Y, X) stack, got shape {masks.shape}")
 
-    imgs = np.asarray(images) if images is not None else None
+    imgs = _object_channel(images) if images is not None else None
     if imgs is not None and imgs.shape != masks.shape:
         raise ValueError(
             f"images shape {imgs.shape} does not match masks shape {masks.shape}")
@@ -1399,6 +1478,15 @@ def _filter_short_tracks(df, min_length=5):
 #: name at all. It does not raise, so the identity columns of the track table
 #: carry this string and ``wellID`` has to agree with them.
 _UNPARSED_KEY = 'error'
+
+
+def _track_field_stem(name):
+    """The field stem of a track batch name, without the archive suffix.
+
+    Make Masks names a time-lapse batch ``<field stem>_norm_timelapse``; only
+    the part before that suffix is a field name.
+    """
+    return str(name).removesuffix('_norm_timelapse')
 
 
 def _track_well_ids(row_ids, column_ids, name, logger):
@@ -1790,6 +1878,13 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     logger.debug("merged_df shape: %s", merged_df.shape)
 
     final_df = merged_df[["track_id", "frame", "x", "y", "original_label"]].copy()
+    linked = len(final_df.drop_duplicates(["frame", "original_label"]))
+    if not timelapse_remove_transient and linked < len(objects_df):
+        print(f'btrack put {len(objects_df) - linked} of {len(objects_df)} {object_type} '
+              f'objects of {name} in no track; they are left out of the saved masks.')
+    if timelapse_remove_transient and not final_df.empty:
+        final_df = _filter_short_tracks(
+            final_df.drop_duplicates(["track_id", "frame"]), min_length=n_frames).copy()
     final_df = _native_lineage_columns(final_df, native_parents, 'btrack')
 
     if final_df.empty:
@@ -1802,7 +1897,7 @@ def _btrack_track_cells(src, name, batch_filenames, object_type, plot, save, mas
     else:
         try:
             final_df['file_name'] = name
-            final_df[['plateID', 'rowID', 'columnID', 'fieldID', 'prcf']] = (final_df['file_name'].apply(lambda fname: pd.Series(_map_wells(fname, timelapse=False))))
+            final_df[['plateID', 'rowID', 'columnID', 'fieldID', 'prcf']] = (final_df['file_name'].apply(lambda fname: pd.Series(_map_wells(_track_field_stem(fname), timelapse=False))))
             final_df['wellID'] = _track_well_ids(
                 final_df['rowID'], final_df['columnID'], name, logger)
 
@@ -2703,7 +2798,10 @@ def _event_timing(tables, events, conditions=None):
     spans = []
     for field, table in tables.items():
         try:
-            key = schema.parse_prcf(field)
+            try:
+                key = schema.parse_prcf(field)
+            except schema.SchemaError:
+                key = schema.parse_field_stem(_track_field_stem(field))
             ids = (key.plateID, key.rowID, key.columnID, key.fieldID)
         except Exception:
             ids = (field, 'r0', 'c0', 'f0')
@@ -3485,15 +3583,8 @@ def plot_data(measurement, group, ax, label, marker='o', linestyle='-'):
     """
     ax.plot(group['time'], group['delta_' + measurement], marker=marker, linestyle=linestyle, label=label)
 
-def infected_vs_noninfected(result_df, measurement):
-    """Plot per-well mean ``delta_<measurement>`` for infected vs uninfected cell groups.
-
-    :param result_df: per-cell/time DataFrame keyed by the composed
-        ``plate_row_column_field_object`` column, with ``time``,
-        ``parasite_count`` and the ``delta_<measurement>`` column.
-    :param measurement: base measurement column name to plot (the ``delta_`` variant is drawn).
-    :returns: None.
-    """
+def _infected_vs_noninfected_figure(result_df, measurement):
+    """Draw :func:`infected_vs_noninfected` and return its figure."""
     infected_cells_df = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') > 0]
     uninfected_cells_df = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') == 0]
 
@@ -3521,6 +3612,19 @@ def infected_vs_noninfected(result_df, measurement):
 
     plt.tight_layout()
     _show_if_interactive()
+    return fig
+
+
+def infected_vs_noninfected(result_df, measurement):
+    """Plot per-well mean ``delta_<measurement>`` for infected vs uninfected cell groups.
+
+    :param result_df: per-cell/time DataFrame keyed by the composed
+        ``plate_row_column_field_object`` column, with ``time``,
+        ``parasite_count`` and the ``delta_<measurement>`` column.
+    :param measurement: base measurement column name to plot (the ``delta_`` variant is drawn).
+    :returns: None.
+    """
+    _infected_vs_noninfected_figure(result_df, measurement)
 
 def save_figure(fig, src, figure_number):
     """Save ``fig`` as ``figure_<figure_number>`` inside a sibling ``results`` folder.
@@ -3647,7 +3751,7 @@ def summarize_per_well(peak_details_df):
 
     numeric_cols = filtered_df.select_dtypes(include=['number']).columns
 
-    summary_df = filtered_df.groupby('well_ID').agg(
+    summary_df = filtered_df.groupby(['plateID', 'well_ID']).agg(
         peaks_per_well=('ID', 'size'),
         unique_IDs_with_amplitude=('ID', 'nunique'),
         **{col: (col, 'mean') for col in numeric_cols}
@@ -3656,11 +3760,11 @@ def summarize_per_well(peak_details_df):
     peak_details_df['_field_object'] = (
         peak_details_df['fieldID'].astype(str) + '_'
         + peak_details_df['object_number'].astype(str))
-    summary_df_2 = peak_details_df.groupby('well_ID').agg(
+    summary_df_2 = peak_details_df.groupby(['plateID', 'well_ID']).agg(
         cells_per_well=('_field_object', 'nunique'),
     ).reset_index()
 
-    summary_df = summary_df.merge(summary_df_2, on='well_ID', how='left',
+    summary_df = summary_df.merge(summary_df_2, on=['plateID', 'well_ID'], how='left',
                                   validate='one_to_one')
     summary_df['peaks_per_cell'] = summary_df['peaks_per_well'] / summary_df['cells_per_well']
     
@@ -3690,9 +3794,9 @@ def summarize_per_well_inf_non_inf(peak_details_df):
     peak_details_df['_field_object'] = (
         peak_details_df['fieldID'].astype(str) + '_'
         + peak_details_df['object_number'].astype(str))
-    summary_df = peak_details_df.groupby(['well_ID', 'infected_status']).agg(
+    summary_df = peak_details_df.groupby(['plateID', 'well_ID', 'infected_status']).agg(
         cells_per_well=('_field_object', 'nunique'),
-        peaks_per_well=('ID', 'size'),
+        peaks_per_well=('amplitude', 'count'),
         **{col: (col, 'mean') for col in numeric_cols}
     ).reset_index()
 
@@ -3889,7 +3993,7 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
     
     corrected_dfs = []
     peak_details_list = []
-    total_timepoints = df['time'].nunique()
+    field_timepoints = df.groupby(_OBJECT_WELL_KEYS, dropna=False)['time'].nunique().to_dict()
     field_time_positions = {}
     if bleach_correction != 'legacy':
         for key, field in df.groupby(_OBJECT_WELL_KEYS, sort=False, dropna=False):
@@ -3902,13 +4006,14 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
     for unique_id, group in df.groupby('plate_row_column_field_object'):
         group = group.sort_values('time')
         if remove_transient:
-
+            total_timepoints = field_timepoints[
+                tuple(group[key].iloc[0] for key in _OBJECT_WELL_KEYS)]
             threshold = int(transience_threshold * total_timepoints)
 
             if verbose:
                 print(f'Group length: {len(group)} Timelapse length: {total_timepoints}, threshold:{threshold}')
 
-            if len(group) <= threshold:
+            if len(group) <= threshold and len(group) < total_timepoints:
                 transience_removed += 1
                 if verbose:
                     print(f'removed group {unique_id} due to transience')
@@ -4037,14 +4142,15 @@ def analyze_calcium_oscillations(db_loc, measurement='cell_channel_1_mean_intens
     save_figure(fig, src=db_loc, figure_number=1)
     
     if pathogen:
-        infected_vs_noninfected(result_df, measurement)
-        save_figure(fig, src=db_loc, figure_number=2)
+        save_figure(_infected_vs_noninfected_figure(result_df, measurement),
+                    src=db_loc, figure_number=2)
 
         infected_cells = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') > 0]['plate_row_column_field_object'].unique()
         noninfected_cells = result_df[result_df.groupby('plate_row_column_field_object')['parasite_count'].transform('max') == 0]['plate_row_column_field_object'].unique()
 
-        infected_peaks = peak_details_df[peak_details_df['ID'].isin(infected_cells)]
-        noninfected_peaks = peak_details_df[peak_details_df['ID'].isin(noninfected_cells)]
+        found_peaks = peak_details_df[peak_details_df['amplitude'].notna()]
+        infected_peaks = found_peaks[found_peaks['ID'].isin(infected_cells)]
+        noninfected_peaks = found_peaks[found_peaks['ID'].isin(noninfected_cells)]
 
         avg_inf_peaks_per_cell = len(infected_peaks) / len(infected_cells) if len(infected_cells) > 0 else 0
         avg_non_inf_peaks_per_cell = len(noninfected_peaks) / len(noninfected_cells) if len(noninfected_cells) > 0 else 0
@@ -5207,7 +5313,7 @@ def _load_masks_from_merged(
             elif nucleus_chan is not None and pathogen_chan is not None:
                 nucleus_masks[t] = arr[n_channels + 1].astype(dtype)
 
-        if n_masks >= 3 and pathogen_chan is not None:
+        if n_masks >= 3 and nucleus_chan is not None and pathogen_chan is not None:
             pathogen_masks[t] = arr[n_channels + 2].astype(dtype)
 
     return cell_masks, nucleus_masks, pathogen_masks
@@ -5916,6 +6022,9 @@ def _smooth_tracks_and_features(df, max_displacement=50.0, track_outlier_zscore=
         if col in df.columns and not pd.api.types.is_float_dtype(df[col]):
             df[col] = df[col].astype(float)
 
+    from ._merged_names import _elapsed_frames, _time_steps
+
+    field_steps = _time_steps(df)
     grouped = df.groupby(["plateID", "wellID", "fieldID", "cellID"], sort=False)
 
     n_tracks_processed = 0
@@ -5964,10 +6073,11 @@ def _smooth_tracks_and_features(df, max_displacement=50.0, track_outlier_zscore=
                     updates.setdefault(col, {})[idx[i_local]] = s_new
 
             drop_track = False
+            elapsed = _elapsed_frames(g, field_steps.get((plateID, wellID, fieldID)))
             for i_local in range(1, n):
                 d = np.hypot(y[i_local] - y[i_local - 1], x[i_local] - x[i_local - 1])
                 if (
-                    d > max_displacement
+                    d > max_displacement * elapsed[i_local - 1]
                     and i_local not in glitch_frames
                     and (i_local - 1) not in glitch_frames
                 ):
@@ -6938,8 +7048,11 @@ def _infection_qc_pca_clustering(
             ax.set_title(title)
             ax.legend(fontsize=7, loc="best")
 
+            scope = str(settings.get("infection_intensity_qc_scope") or "").lower()
+            tag = (f"_{_infer_plate_well_meta_tag(cell_level)}"
+                   if scope in {"plate", "per_plate", "plateid", "well", "per_well"} else "")
             out_png = os.path.join(
-                motility_dir, f"infection_{embed_method}_qc_embedding.png"
+                motility_dir, f"infection_{embed_method}_qc_embedding{tag}.png"
             )
             out_png = save_figure_to_path(fig, out_png, bbox_inches="tight")
             plt.close(fig)
@@ -7237,6 +7350,9 @@ def _compute_velocities_and_well_summary(
         )
         return track_df, per_well_tracks, well_summary_df, vel_unit
 
+    from ._merged_names import _elapsed_frames, _time_steps
+
+    field_steps = _time_steps(all_df)
     gtracks = all_df.groupby(["plateID", "wellID", "fieldID", "cellID"])
     track_records = []
 
@@ -7253,7 +7369,8 @@ def _compute_velocities_and_well_summary(
         if d.size == 0 or not np.isfinite(d).any():
             continue
 
-        v_px = float(np.nanmean(d))
+        v_px = float(np.nanmean(d / _elapsed_frames(
+            g, field_steps.get((plateID, wellID, fieldID)))))
         path_length = float(np.nansum(d))
         net_dx = float(x_px[-1] - x_px[0])
         net_dy = float(y_px[-1] - y_px[0])
@@ -9217,6 +9334,67 @@ def _infection_qc_xgboost(all_df, settings, infection_col, pathogen_chan, motili
 
     return all_df, infection_col
 
+def _motility_calibration(settings):
+    """``(pixels_per_um, seconds_per_frame)`` of the motility assay.
+
+    ``pixel_size_um`` and ``frame_interval_s``, which describe the acquisition,
+    win over ``pixels_per_um`` and ``seconds_per_frame``, which have defaults.
+
+    :raises ValueError: an acquisition value is not a positive number.
+    """
+    from .division_analysis import _calibration_value
+
+    scale, seconds = settings.get('pixels_per_um'), settings.get('seconds_per_frame')
+    size = _calibration_value(settings.get('pixel_size_um'), 'pixel_size_um')
+    interval = _calibration_value(settings.get('frame_interval_s'), 'frame_interval_s')
+    if size:
+        scale = 1.0 / size
+    if interval:
+        seconds = interval
+    if size or interval:
+        print(f'Motility units: {scale} px per um, {seconds} s per frame '
+              '(pixel_size_um and frame_interval_s are used when set).')
+    return scale, seconds
+
+
+def _motility_source_stamp(merged_dir, settings):
+    """What cached motility measurements were extracted from.
+
+    :param merged_dir: the merged fields, a folder or a store.
+    :param settings: the assay settings; the channels and mask roles decide
+        which columns are extracted.
+    :returns: the file count, total bytes and newest modification time under
+        ``merged_dir``, with the channel settings.
+    """
+    files = total = newest = 0
+    for folder, _folders, names in os.walk(merged_dir):
+        for name in names:
+            stat = os.stat(os.path.join(folder, name))
+            files += 1
+            total += stat.st_size
+            newest = max(newest, stat.st_mtime_ns)
+    return {'files': files, 'bytes': total, 'newest_ns': newest,
+            'channels': [str(c) for c in settings.get('channels') or []],
+            **{key: settings.get(key) for key in
+               ('cell_channel', 'nucleus_channel', 'pathogen_channel')}}
+
+
+def _motility_cache_is_stale(stamp_path, stamp):
+    """Whether cached motility measurements came from other merged fields or channels.
+
+    A cache without a stamp, written before stamps existed, is not stale.
+    """
+    import json
+
+    if not os.path.isfile(stamp_path):
+        return False
+    try:
+        with open(stamp_path, encoding='utf-8') as handle:
+            return json.load(handle) != stamp
+    except (OSError, ValueError):
+        return True
+
+
 def automated_motility_assay(settings):
     """End-to-end merged-npy pipeline for cell/pathogen motility and infection QC.
 
@@ -9296,6 +9474,13 @@ def automated_motility_assay(settings):
 
     all_df = None
     loaded_from_db = False
+    from .image_store import merged_source
+    stamp_path = os.path.join(measurements_dir, f'{db_table_name}_source.json')
+    stamp = _motility_source_stamp(merged_source(src), settings)
+    if reuse_existing and _motility_cache_is_stale(stamp_path, stamp):
+        print("[summarise_tracks_from_merged] The merged fields or channel settings "
+              "changed since the stored measurements were made; recomputing them.")
+        reuse_existing = False
 
     from .measurement_store import exists as _measurements_exist
     if reuse_existing and _measurements_exist(db_path):
@@ -9377,8 +9562,7 @@ def automated_motility_assay(settings):
 
     channels_list = settings.get("channels", [])
 
-    pixels_per_um = settings.get("pixels_per_um", None)
-    seconds_per_frame = settings.get("seconds_per_frame", None)
+    pixels_per_um, seconds_per_frame = _motility_calibration(settings)
 
     n_channels = len(channels_list) if isinstance(channels_list, (list, tuple)) else None
     if n_channels is None or n_channels <= 0:
@@ -9706,6 +9890,9 @@ def automated_motility_assay(settings):
         src=src,
         db_table_name=db_table_name,
     )
+    if not loaded_from_db:
+        from ._lineage_measurements import _atomic_json
+        _atomic_json(stamp_path, stamp)
 
     _feature_velocity_correlations(all_df, track_df, measurements_dir)
 

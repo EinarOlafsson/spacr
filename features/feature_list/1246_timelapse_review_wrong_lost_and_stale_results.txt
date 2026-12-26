@@ -1,0 +1,40 @@
+1246: timelapse results that were wrong, lost or stale (independent review)
+
+Lifecycle: new
+Status: fixes on branch ws-1646-timelapse-review, not landed (release freeze)
+Owner: WS train 1646
+
+Second round (2026-12-25), from real runs of Make Masks on a small movie with the installed trackers:
+- Trackastra 0.5.6 returns the graph with the masks, which stopped the run after the shape fix; both forms are
+  read. Objects it links to nothing were erased from the masks; each keeps a one-frame track.
+- Ultrack stopped when CuPy is installed without cuCIM; its contour step then runs on the CPU.
+- resume=True merges a field again when its masks are newer than its merged .npy array.
+- The calcium transience threshold counts the timepoints of each field, not of the whole database.
+- btrack leaves objects out of every track and image quality control leaves frames out; both are now said.
+
+Separate commits, to take or leave: Motility uses frame_interval_s and pixel_size_um when set; trackpy and IoU
+runs no longer erase objects under 50 px from the first frame.
+Open: wells without any calcium peak are missing from well_results; tracks from a series shortened by image
+quality control number the remaining frames; btrack objects in no track are left out of the masks.
+
+Request (Einar, 2026-12-25): review the timelapse code with fresh eyes: frame order, gaps, time units,
+track ids, tracking, relabelling, per-track measurements, movies, GUI and CLI entry points.
+
+Fixed (tests/test_timelapse_review_1246.py):
+- trackastra (the default) and ultrack refused the (T, Y, X, C) stack Make Masks hands them; they now
+  take the channel the object was segmented on.
+- A series with masks for some frames was tracked on the missing frames alone and reused track ids; it is
+  now segmented and tracked whole.
+- Speed counted a step over a gap or missing file as one frame; it is divided by the frames elapsed,
+  and max_displacement is read per elapsed frame (a track with a gap was dropped).
+- Frames named t9, t10 were left out of the series without a message, or ordered as text; they are numbers now,
+  and a frame whose time cannot be read is recorded as a failure.
+- Without a nucleus mask, the motility assay read an organelle mask as the pathogen mask.
+- Stored motility measurements are recomputed when the merged fields or the channel settings changed
+  (<db_table_name>_source.json beside the database); a table without that file is reused as before.
+- Calcium well summaries keep plates apart (plateID column), cells without a peak add no peak to the
+  infected / non-infected table, transience_threshold 1 keeps full tracks, figure_2 is the infection figure.
+- btrack tables and event timing name the well of <field>_norm_timelapse batches.
+- timelapse_remove_transient drops a btrack track whose gap the tracker filled, as the setting says.
+- A field without objects no longer stops a trackpy / iou run; one unreadable series no longer loses the
+  fields after it; each plate or well keeps its own embedding QC figure.

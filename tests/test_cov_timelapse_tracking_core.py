@@ -677,7 +677,7 @@ def _case_trackpy_track_cells_falls_back_to_50_when_search_range_is_none(monkeyp
 
     seen = {}
 
-    def fake_facilitate(masks, search_range, max_attempts, memory, track_by_iou):
+    def fake_facilitate(masks, search_range, max_attempts, memory, min_mass, track_by_iou):
         seen["search_range"] = search_range
         seen["max_attempts"] = max_attempts
         seen["memory"] = memory
