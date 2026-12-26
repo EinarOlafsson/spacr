@@ -18177,7 +18177,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 3752,
+    "line": 3753,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "run_prefix_decode"
@@ -18186,7 +18186,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "dst_root",
-    "line": 5205,
+    "line": 5206,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "_run_fdr_sweep_phase"
@@ -46764,7 +46764,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_cycle_mask",
-    "line": 2595,
+    "line": 2596,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -46884,7 +46884,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_decode_auto_seed",
-    "line": 3936,
+    "line": 3937,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "run_prefix_decode"
@@ -46893,7 +46893,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_decode_auto_seed",
-    "line": 4493,
+    "line": 4494,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "_calibrate_fixed"
@@ -46942,7 +46942,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_decode_auto_tune_fraction",
-    "line": 3935,
+    "line": 3936,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "run_prefix_decode"
@@ -46951,7 +46951,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_decode_auto_tune_fraction",
-    "line": 4492,
+    "line": 4493,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "_calibrate_fixed"
@@ -48467,7 +48467,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_fdr_sweep_inputs",
-    "line": 5112,
+    "line": 5113,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "_sweep_inputs"
@@ -50851,7 +50851,7 @@
     "form": "helper-key",
     "function_depth": 1,
     "key": "ops_keep_multi_guide_cells",
-    "line": 2651,
+    "line": 2652,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -51001,7 +51001,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_library",
-    "line": 2591,
+    "line": 2592,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -52179,7 +52179,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_never_barcode_k",
-    "line": 2659,
+    "line": 2660,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -52217,7 +52217,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_never_barcode_seed",
-    "line": 2660,
+    "line": 2661,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -52255,7 +52255,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_never_barcode_sets",
-    "line": 2661,
+    "line": 2662,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -56884,7 +56884,7 @@
     "form": "helper-key",
     "function_depth": 1,
     "key": "ops_prefix_bleed_in_recipe",
-    "line": 2648,
+    "line": 2649,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -56990,7 +56990,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_prefix_fdr_calibration",
-    "line": 2631,
+    "line": 2632,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -57155,7 +57155,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_prefix_metric",
-    "line": 4668,
+    "line": 4669,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "_sweep_settings"
@@ -57320,7 +57320,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_prefix_threshold_tuning",
-    "line": 2625,
+    "line": 2626,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -57391,7 +57391,7 @@
     "form": "helper-key",
     "function_depth": 1,
     "key": "ops_prefix_weighted_quality",
-    "line": 2642,
+    "line": 2643,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "prefix_settings"
@@ -58864,7 +58864,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "ops_read_mode",
-    "line": 4281,
+    "line": 4282,
     "module": "spacr.ops_prefix",
     "nested": false,
     "qualname": "_prefix_read_mode"
