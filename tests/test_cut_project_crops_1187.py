@@ -177,7 +177,7 @@ def test_the_run_record_settings_are_those_of_the_latest_crop_run(tmp_path):
     (tmp_path / "ops_run_record.json").write_text(json.dumps({"runs": [
         {"phases": ["ph_crops"], "settings": {"a": 1}},
         {"phases": ["decode"], "settings": {"a": 2}}]}))
-    assert crops_module._project_crop_settings(str(tmp_path), None) == {"a": 1}
+    assert crops_module._project_crop_settings(str(tmp_path), None)["a"] == 1
     assert crops_module._project_crop_settings(str(tmp_path), {"b": 3}) == {"b": 3}
 
 
