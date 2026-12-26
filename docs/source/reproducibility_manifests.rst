@@ -367,6 +367,15 @@ default after a higher-numbered item takes the next free number:
   Files stamped before replay 1 and give the values they had. Rows measured
   with 2 carry ``feature_definitions``; rows of two definitions are not
   merged.
+- 1267 (item 1267, decoys near the guide scaffold): decoys and never-barcode
+  controls one substitution or less from the constant sequence around the
+  spacer (``ops_guide_scaffolds``, ``ops_guide_upstream``), or with a run of
+  more than ``ops_decoy_max_run`` equal letters, are not used, and the k of
+  the false-call rate counts the decoys used (``ops_decoy_multiplicity``
+  ``'built'``). The reported rate changes, and the calls where thresholds are
+  chosen from decoys. Files stamped before replay ``[]``, an empty value, 0 and
+  ``'asked'``: the same decoys, k and calls. Their report adds
+  ``decoy_calls``, with the rate without the decoys the rule leaves out.
 - 1182 (item 1180): ``ops_flatfield_final_map`` ``'all_masks'`` fits the maps
   that correct the intensities on the masks of the whole plate. The plate is
   segmented once, with the maps of a sample of fields. ``flat_info.json``

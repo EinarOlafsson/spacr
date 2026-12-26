@@ -87,6 +87,8 @@ _ID_KEYS = ("ops_library", "ops_library_sequence_col", "ops_library_gene_col",
             "ops_quality_min_reads", "ops_prefix_quality_method",
             "ops_random_barcode_control", "ops_control_seed", "ops_prefix_masks",
             "ops_read_threshold", "ops_prefix_decoy_k", "ops_prefix_decoy_seed",
+            "ops_guide_scaffolds", "ops_guide_upstream", "ops_decoy_max_run",
+            "ops_decoy_multiplicity",
             "ops_fdr_scale", "ops_prefix_min_read_quality",
             "ops_prefix_threshold_tuning", "ops_prefix_fdr_target_pct",
             "ops_prefix_tuning_grid", "ops_prefix_nearmiss_decoy_k",
@@ -382,8 +384,8 @@ def _default_points(settings: Mapping[str, Any], tiles: Sequence[Tuple[str, str,
 def _libraries(settings: Mapping[str, Any]) -> Dict[str, Any]:
     """The whitelist with its decoys, the control and the shuffled whitelists, as the decode builds them."""
     from .ops_decode import SHUFFLE_SEEDS
-    from .ops_prefix import (prefix_decoy_library, prefix_nearmiss_decoys, prefix_settings,
-                             shuffled_library, spacer_prefix_library, _prefix_never_context)
+    from .ops_prefix import (prefix_settings, shuffled_library, spacer_prefix_library,
+                             _prefix_never_context, _with_decoys)
 
     chosen = prefix_settings(settings)
     library = spacer_prefix_library(
@@ -391,12 +393,7 @@ def _libraries(settings: Mapping[str, Any]) -> Dict[str, Any]:
         gene_col=chosen["ops_library_gene_col"], prefix_length=chosen["ops_prefix_length"],
         n_cycles=chosen["ops_sbs_cycles"], cycle_mask=chosen["ops_cycle_mask"],
         collision=chosen["ops_prefix_collision"])
-    matching = (prefix_decoy_library(library, chosen["ops_prefix_decoy_k"],
-                                     chosen["ops_prefix_decoy_seed"])
-                if chosen["ops_prefix_decoy_k"] > 0 else library)
-    if chosen["ops_prefix_nearmiss_decoy_k"] > 0:
-        matching = prefix_nearmiss_decoys(matching, chosen["ops_prefix_nearmiss_decoy_k"],
-                                          chosen["ops_prefix_decoy_seed"])
+    matching = _with_decoys(library, chosen)
     control = (shuffled_library(library, chosen["ops_control_seed"])
                if chosen["ops_random_barcode_control"] else None)
     shuffles = [shuffled_library(library, chosen["ops_control_seed"] + s)
@@ -431,7 +428,7 @@ def _score_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
                              RECIPE_SIMPLE_CLASSES, WEIGHTED_CLASSES, WEIGHT_GRID_KEYS,
                              _at_setting, _labelled_cells, _neighbour_table, _raw_candidates,
                              _setting_counts, _shuffle_frame, _site_geometry, _site_row, _prefix_never_counts,
-                             _site_tuning_reads, _spot_candidates, match_prefix_reads,
+                             _site_tuning_reads, _spot_candidates, match_prefix_reads, _counted_k,
                              _weight_arguments, _weight_plan, prefix_settings, site_labels)
 
     settings = task["settings"]
@@ -534,7 +531,8 @@ def _score_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             reads, plate=plate, well_id=well_id, site=site, chosen=here, method=method,
             class_names=class_names, labelled=labelled,
             n_labelled=n_labelled_of[point["ops_read_compartment"]],
-            decoy_k=chosen["ops_prefix_decoy_k"], nearmiss_k=chosen["ops_prefix_nearmiss_decoy_k"],
+            decoy_k=_counted_k(matching, chosen),
+            nearmiss_k=_counted_k(matching, chosen, nearmiss=True),
             scale=chosen["ops_fdr_scale"],
             shuffled=shuffled if chosen["ops_prefix_fdr_calibration"] != "none" else None,
             sort=None if point["ops_call_sort"] == "none" else point["ops_call_sort"],
@@ -678,7 +676,7 @@ def _run_grid_search(settings: Mapping[str, Any], *, settings_path: Optional[str
     from concurrent.futures import ProcessPoolExecutor
 
     from .cpg_cropped import cpg_site_index
-    from .ops_prefix import prefix_settings
+    from .ops_prefix import _counted_k, prefix_settings
 
     say = report or (lambda text: None)
     started = time.perf_counter()
@@ -739,7 +737,7 @@ def _run_grid_search(settings: Mapping[str, Any], *, settings_path: Optional[str
                                  initargs=(libraries,),
                                  mp_context=multiprocessing.get_context("spawn")) as pool:
             scored = list(pool.map(_score_tile, tasks))
-    k, scale = chosen["ops_prefix_decoy_k"], chosen["ops_fdr_scale"]
+    k, scale = _counted_k(libraries["matching"], chosen), chosen["ops_fdr_scale"]
     n_points = 1 + sum(1 for p in _grid_points(grid) if p)
     grid_keys = list(_GRID_KEYS)
     lines, timing, pooled = [], [], []

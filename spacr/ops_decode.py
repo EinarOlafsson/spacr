@@ -31,6 +31,7 @@ import warnings
 from functools import lru_cache
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .ops_settings import OPS_DEFAULTS, ops_setting
+from .ops_sbs import BASES, NO_DECOY_RULE, _DecoyRule
 
 import numpy as np
 
@@ -115,6 +116,15 @@ DEFAULT_DECOY_LIBRARY_K = OPS_DEFAULTS["ops_decoy_library_k"]
 #: A run reads its own with :func:`spacr.settings.decoy_seed`.
 DECOY_SEED = OPS_DEFAULTS["ops_decoy_seed"]
 
+#: What a decoy counts for in the false-call rate (``ops_decoy_multiplicity``,
+#: item 1267), the first being the default.
+DECOY_MULTIPLICITIES = ("built", "asked")
+
+#: The share of a well's decoy calls one decoy may hold before the report warns
+#: (item 1267), and the calls it must have.
+DECOY_SHARE_WARN_PCT = 5.0
+DECOY_SHARE_WARN_CALLS = 5
+
 #: The decode keys this module reads. The value of each is the one in
 #: ``spacr.ops_settings.OPS_DEFAULTS`` (item 1115: one default per setting);
 #: nothing is defined here, so the two cannot differ.
@@ -144,6 +154,10 @@ _DEFAULT_KEYS = (
     "ops_pixel_ownership",
     "ops_pixel_footprint",
     "ops_decoy_library_k",
+    "ops_guide_scaffolds",
+    "ops_guide_upstream",
+    "ops_decoy_max_run",
+    "ops_decoy_multiplicity",
     "ops_fdr_scale",
     "ops_decode_skip_unplaced_sites",
     "ops_store_field_cache",
@@ -419,6 +433,9 @@ def decode_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
         raise ValueError(tr("ops_read_cache_floor must be 0 or more; got {value}",
                             value=rule["cache_floor"]))
+    left_out = _decoy_rule(settings)
+    if rule["decoy_k"] > 0 and left_out != NO_DECOY_RULE:
+        rule["decoy_rule"] = left_out._asdict()
     if settings.get("ops_report_read_stage") not in (None, "") \
             and _flag(settings, "ops_report_read_stage"):
         rule["read_stage"] = True
@@ -2952,6 +2969,196 @@ def _field_shuffle_counts(evidence: Mapping[str, np.ndarray], rule: Mapping[str,
     return out / max(len(seeds), 1)
 
 
+def _decoy_rule(settings: Mapping[str, Any]) -> _DecoyRule:
+    """The rule of a run for decoys near the guide scaffold and for k (item 1267).
+
+    :param settings: read for ``ops_guide_scaffolds``, ``ops_guide_upstream``,
+        ``ops_decoy_max_run`` and ``ops_decoy_multiplicity``; an absent key
+        takes its default. A settings file stamped before schema 1267 replays
+        the empty rule.
+    :returns: the :class:`spacr.ops_sbs._DecoyRule`.
+    :raises ValueError: for a sequence with letters outside A/C/G/T, a
+        negative run length or an unknown multiplicity.
+    """
+    given = {key: settings[key] if settings.get(key) is not None else OPS_DEFAULTS[key]
+             for key in ("ops_guide_scaffolds", "ops_guide_upstream", "ops_decoy_max_run",
+                         "ops_decoy_multiplicity")}
+    scaffolds = given["ops_guide_scaffolds"]
+    if isinstance(scaffolds, str):
+        scaffolds = [part.strip(" []'\"") for part in scaffolds.replace(";", ",").split(",")]
+    scaffolds = tuple(str(part).strip().upper() for part in scaffolds if str(part).strip())
+    upstream = str(given["ops_guide_upstream"]).strip().upper()
+    for key, text in (("ops_guide_scaffolds", "".join(scaffolds)), ("ops_guide_upstream", upstream)):
+        if set(text) - set("ACGT"):
+            raise ValueError(f"{key} must hold DNA sequences of A, C, G and T; got {given[key]!r}")
+    run = int(given["ops_decoy_max_run"])
+    multiplicity = str(given["ops_decoy_multiplicity"]).strip().lower()
+    if run < 0:
+        raise ValueError("ops_decoy_max_run must be 0 or more (0 = off)")
+    if multiplicity not in DECOY_MULTIPLICITIES:
+        raise ValueError(f"ops_decoy_multiplicity must be one of {list(DECOY_MULTIPLICITIES)}; "
+                         f"got {multiplicity!r}")
+    return _DecoyRule(scaffolds, upstream, run, multiplicity)
+
+
+def _rule_decoys(rule: Dict[str, Any], library: Sequence[str]) -> List[str]:
+    """The decoys a decode rule matches; the one draw of the barcode decode (item 1267).
+
+    :param rule: from :func:`decode_rule`, which stores the :func:`_decoy_rule` of
+        the run as ``decoy_rule`` when it leaves decoys out or counts those
+        built. It gets ``decoy_multiplicity``, the k
+        of the false-call rate, and ``decoys_left_out``, their number, when
+        ``decoy_rule`` is in it.
+    :param library: the guide barcodes.
+    :returns: the decoys, empty with ``decoy_k`` 0.
+    """
+    from .ops_sbs import _matched_decoys
+
+    if int(rule["decoy_k"]) < 1:
+        return []
+    chosen = _DecoyRule(**rule["decoy_rule"]) if rule.get("decoy_rule") else NO_DECOY_RULE
+    decoys, left_out, multiplicity = _matched_decoys(
+        library, int(rule["decoy_k"]), rule["decoy_seed"], chosen)
+    if chosen != NO_DECOY_RULE:
+        rule.update(decoy_multiplicity=multiplicity, decoys_left_out=len(left_out))
+    return decoys
+
+
+def _decoy_multiplicity(rule: Mapping[str, Any]):
+    """The k of the false-call rate of a rule after :func:`_rule_decoys` (item 1267).
+
+    :param rule: from :func:`decode_rule`.
+    :returns: ``decoy_multiplicity``, or ``decoy_k`` when the rule has none.
+    """
+    return rule.get("decoy_multiplicity", int(rule["decoy_k"]))
+
+
+def _decoy_call_report(calls: Mapping[str, int], *, real: int, k, scale: float,
+                      decoys: Sequence[str], rule: _DecoyRule,
+                      positions: Optional[Sequence[int]] = None,
+                      calibrated: bool = False) -> Dict[str, Any]:
+    """Which decoys a well called, and its false-call rate without the ones near the scaffold (item 1267).
+
+    :param calls: decoy barcode to the cells called as it.
+    :param real: the well's real calls.
+    :param k: decoys per guide the rate was reported with.
+    :param scale: the FDR scale the rate was reported with.
+    :param decoys: every decoy of the run.
+    :param rule: the rule the second rate is made under. A run whose own rule
+        leaves nothing out is judged by the default rule.
+    :param positions: see :func:`spacr.ops_sbs._barcodes_left_out`.
+    :param calibrated: whether ``scale`` was measured against these decoy
+        calls (never-barcode calibration). It then grows as decoys are left
+        out, so the calibrated rate stays and only the plain rate falls.
+    :returns: ``called``, ``most_frequent``, its ``most_frequent_calls`` and
+        ``most_frequent_share_pct``, ``one_decoy_dominates`` (above
+        :data:`DECOY_SHARE_WARN_PCT` with :data:`DECOY_SHARE_WARN_CALLS` calls
+        or more), and for the decoys the rule leaves out ``left_out_decoys``,
+        ``left_out_calls`` and ``left_out_share_pct``; ``fdr_per_100`` with
+        and ``fdr_per_100_without`` without them. The second rate counts the
+        calls as they were made; a new decode can also call the cells these
+        decoys took.
+    """
+    from .ops_sbs import _barcodes_left_out
+
+    judged = rule if rule.filters else _DecoyRule()
+    total = int(sum(calls.values()))
+    top = min(calls, key=lambda name: (-calls[name], name)) if total else None
+    share = 100.0 * calls[top] / total if total else 0.0
+    left_out = set(_barcodes_left_out(decoys, judged, positions))
+    gone = int(sum(count for name, count in calls.items() if name in left_out))
+    kept_k = float(k) * (len(decoys) - len(left_out)) / len(decoys) if decoys else 0.0
+    with_all = fdr(real, total, k, scale)
+    without = fdr(real, total - gone, kept_k, 1.0 if calibrated else scale)
+    if calibrated and float(scale) > 1.0:
+        without = max(without, with_all)
+    return {"called": total, "most_frequent": top,
+            "most_frequent_calls": int(calls[top]) if total else 0,
+            "most_frequent_share_pct": round(share, 2),
+            "one_decoy_dominates": bool(share > DECOY_SHARE_WARN_PCT
+                                        and calls[top] >= DECOY_SHARE_WARN_CALLS) if total else False,
+            "left_out_decoys": len(left_out), "left_out_calls": gone,
+            "left_out_share_pct": round(100.0 * gone / total, 2) if total else 0.0,
+            "fdr_per_100": round(with_all, 3) if k else None,
+            "fdr_per_100_without": round(without, 3) if kept_k else None}
+
+
+def decoy_rates_of_run(destination: str, settings: Mapping[str, Any],
+                       library: Optional[Sequence[str]] = None):
+    """The false-call rate of a finished run with and without the decoys near the scaffold (item 1267).
+
+    Nothing is decoded again and nothing is written. A barcode run is read from
+    ``calls_<well>.parquet`` and ``decode_fdr_<well>.json``, a spacer-prefix run
+    from ``cells_<plate>_<well>.csv`` and ``fdr_<plate>_<well>.json``.
+
+    :param destination: the run folder.
+    :param settings: the settings of the run, with its ``spacr_settings_version``
+        stamp, which gives the decoys it was made with.
+    :param library: the guide barcodes of a barcode run; not read for a
+        spacer-prefix run, whose ``ops_library`` names them.
+    :returns: one row per well: ``plate``, ``well``, ``assigned`` and the keys of
+        :func:`_decoy_call_report`.
+    """
+    import glob
+
+    import pandas as pd
+
+    from .ops_settings import ops_defaults
+    from .tabular import read_table_columns
+
+    given = _replay_settings(settings)
+    prefix = str(given.get("ops_library_mode") or "") == "spacer_prefix"
+    folder = os.path.join(_reports_dir(str(destination)), "ops_prefix" if prefix else "ops_decode")
+    rows = []
+    if prefix:
+        from .ops_prefix import (_chosen_decoy_rule, _counted_k, _prefix_decoy_calls,
+                                 _prefix_library_of, prefix_settings)
+
+        chosen = prefix_settings(ops_defaults(given))
+        matching = _prefix_library_of(chosen)[1]
+        k, rule = _counted_k(matching, chosen), _chosen_decoy_rule(chosen)
+        stem, table = "fdr_", "cells_{name}.csv"
+    else:
+        found = decode_rule(given)
+        decoys = _rule_decoys(found, sorted(set(library or ())))
+        k = _decoy_multiplicity(found)
+        rule = _DecoyRule(**found["decoy_rule"]) if found.get("decoy_rule") else NO_DECOY_RULE
+        stem, table = "decode_fdr_", "calls_{name}.parquet"
+    for path in sorted(glob.glob(os.path.join(folder, stem + "*.json"))):
+        name = os.path.basename(path)[len(stem):-len(".json")]
+        source = os.path.join(folder, table.format(name=name))
+        if not os.path.isfile(source):
+            continue
+        with open(path, encoding="utf-8") as handle:
+            report = json.load(handle)
+        options = dict(real=int(report["assigned"]), k=k, scale=float(report["fdr_scale"]), rule=rule,
+                       calibrated=str(report.get("fdr_calibration", "")).startswith("never"))
+        if prefix:
+            cells = read_table_columns(source, ["prefix", "gene", "decoy", "quality"])
+            found_calls = _prefix_decoy_calls(cells, matching, **options)
+        else:
+            calls = read_table_columns(source, ["mapped_guide", "is_decoy"])
+            hit = calls.loc[calls["is_decoy"].astype(bool), "mapped_guide"].value_counts()
+            found_calls = _decoy_call_report({str(n): int(c) for n, c in hit.items()},
+                                            decoys=decoys, **options)
+        rows.append({"plate": report.get("plate"), "well": report.get("well"),
+                     "assigned": int(report["assigned"]), **found_calls})
+    return pd.DataFrame(rows)
+
+
+def _warn_one_decoy(well: str, found: Mapping[str, Any]) -> None:
+    """Name in the log the decoy that holds too many of a well's decoy calls (item 1267)."""
+    from .qt.i18n import tr
+
+    if found["one_decoy_dominates"]:
+        _LOG.warning("%s", tr(
+            "{well}: the decoy {decoy} holds {share} % of the {calls} decoy calls (above {limit} %). "
+            "It may resemble a constant sequence of the construct, and the reported false-call rate "
+            "is then too high; check ops_guide_scaffolds and ops_guide_upstream",
+            well=well, decoy=found["most_frequent"], share=f"{found['most_frequent_share_pct']:.1f}",
+            calls=found["called"], limit=f"{DECOY_SHARE_WARN_PCT:g}"))
+
+
 def _never_settings(settings):
     """Validate the shared substitution-control settings for either decode.
 
@@ -2994,7 +3201,8 @@ def _never_error_model(settings) -> str:
 
 
 @lru_cache(maxsize=2)
-def _never_context(library: tuple, decoys: tuple, k: int, seed: int, sets: str):
+def _never_context(library: tuple, decoys: tuple, k: int, seed: int, sets: str,
+                   rule: _DecoyRule = NO_DECOY_RULE, positions: Optional[tuple] = None):
     """Build independent controls and aligned opportunity profiles once per library.
 
     :param library: sorted production guide sequences, after any cycle mask.
@@ -3002,12 +3210,14 @@ def _never_context(library: tuple, decoys: tuple, k: int, seed: int, sets: str):
     :param k: attempted controls per guide in each requested set.
     :param seed: deterministic substitution seed.
     :param sets: ``n1_n2`` or ``n2``; the latter skips the report-only pass.
+    :param rule: the rule that leaves controls out, as it does decoys (item 1267).
+    :param positions: the cycles the barcodes are read from; None for consecutive ones.
     :returns: controls, guide profiles and serializable run metadata shared
         by both decode paths. No production calls are replaced.
     """
-    from .ops_sbs import never_barcodes, _barcode_distance_profiles
+    from .ops_sbs import _barcode_distance_profiles, _ruled_never_barcodes
 
-    controls = {name: never_barcodes(library, distance=distance, k=k, seed=seed)
+    controls = {name: _ruled_never_barcodes(library, distance, k, seed, rule, positions)
                 for name, distance in ((('N1', 1), ('N2', 2)) if sets == 'n1_n2'
                                        else (('N2', 2),))}
     profiles = {'guides': library,
@@ -3021,6 +3231,8 @@ def _never_context(library: tuple, decoys: tuple, k: int, seed: int, sets: str):
                 'mean_m_d': {name: np.asarray(values).mean(axis=0).tolist()
                              if len(library) else [0.0, 0.0, 0.0]
                              for name, values in profiles.items() if name != 'guides'}}
+    if rule.filters:
+        metadata['left_out'] = {name: data['left_out'] for name, data in controls.items()}
     return {'controls': controls, 'profiles': profiles, 'never_sets': metadata,
             'library_size': len(library)}
 
@@ -3514,8 +3726,8 @@ def tune_thresholds(counts, nuclei, sites, axes: Sequence[Tuple[str, Sequence[fl
             or len(nuclei) != len(counts) or len(sites) != len(counts):
         raise ValueError("counts must be (fields, *axis lengths, 2) with one "
                          "cell count and site per field")
-    if int(k) < 1:
-        raise ValueError("choosing thresholds needs decoys (k of 1 or more)")
+    if not float(k) > 0:
+        raise ValueError("choosing thresholds needs decoys (k above 0)")
     order = [i for i in np.argsort(sites, kind="stable") if nuclei[i] > 0]
     tune, report = _tune_report_split(order, tune_fraction, seed)
     chosen = tuple(len(v) - 1 for v in values)
@@ -4084,6 +4296,238 @@ def write_tuning_curve(choice: Mapping[str, Any], folder: str, name: str,
     return paths
 
 
+#: The limits of the cycle check (item 1268), in percent of the reads. A cycle
+#: is near chance when fewer reads than ``CYCLE_NEAR_CHANCE_PCT`` hold the base
+#: the other cycles give (chance is 25), repeats the cycle before it when more
+#: than ``CYCLE_REPEAT_PCT`` hold the same base in both (25 in a random library),
+#: and is low when it lies ``CYCLE_BELOW_WELLS_PCT`` points under the median of the
+#: same cycle in ``CYCLE_MIN_WELLS`` or more other wells. A well with fewer reads
+#: than ``CYCLE_MIN_READS`` to judge a cycle by gets no warning for it.
+CYCLE_NEAR_CHANCE_PCT = 40.0
+CYCLE_REPEAT_PCT = 60.0
+CYCLE_BELOW_WELLS_PCT = 10.0
+CYCLE_MIN_WELLS = 2
+CYCLE_MIN_READS = 500
+
+#: The most reads of one field the cycle check uses, and the fewest that take
+#: a cycle out of the comparison of the others.
+_CYCLE_CHECK_READS = 50_000
+_CYCLE_FIELD_READS = 30
+
+
+@lru_cache(maxsize=64)
+def _bases_without_cycle(library: Tuple[str, ...], cycle: int, used: Tuple[int, ...]):
+    """The library keyed by the bases of ``used`` without ``cycle``, and the base each key gives there.
+
+    :param library: barcodes of one length.
+    :param cycle: the position left out, from 0.
+    :param used: the positions compared, ``cycle`` among them.
+    :returns: ``(keys, bases)``: sorted keys and the base code 0 to 3 at
+        ``cycle``, for the keys that give one base only.
+    """
+    codes = _base_codes(library)
+    keys = _packed_bases(codes, [c for c in used if c != cycle])
+    pairs = np.unique(np.stack([keys, codes[:, cycle].astype(np.uint64)]), axis=1)
+    single = np.concatenate([pairs[0][1:] != pairs[0][:-1], [True]]) \
+        & np.concatenate([[True], pairs[0][1:] != pairs[0][:-1]])
+    return pairs[0][single], pairs[1][single].astype(np.int8)
+
+
+def _base_codes(entries: Sequence[str]) -> np.ndarray:
+    """``(entries, length)`` int8: A, C, G, T as 0 to 3 and any other letter as -1."""
+    table = np.full(256, -1, np.int8)
+    table[[65, 67, 71, 84]] = [0, 1, 2, 3]
+    letters = np.frombuffer("".join(entries).encode("ascii"), np.uint8)
+    return table[letters].reshape(len(entries), -1)
+
+
+def _packed_bases(codes: np.ndarray, positions: Sequence[int]) -> np.ndarray:
+    """The bases at ``positions`` as one integer per row, two bits a base."""
+    out = np.zeros(len(codes), np.uint64)
+    for position in positions:
+        out = (out << np.uint64(2)) | codes[:, position].astype(np.uint64)
+    return out
+
+
+def _cycle_information(reads: Sequence[str], values, library: Sequence[str]) -> Optional[Dict[str, Any]]:
+    """What each sequencing cycle of one field tells about the guide (item 1268).
+
+    A read is compared with the library on every cycle but one; when the other
+    bases match one library base at the cycle left out, the read's own base
+    there is right or wrong. A cycle without information is right in 25 % of
+    the reads. The worst cycle is taken out and the others are judged again as
+    long as it is near chance, so a failed cycle does not lower the others.
+
+    :param reads: the called reads, one letter per cycle, before any match.
+        ``N`` is a base not measured.
+    :param values: ``(reads, cycles, channels)`` spot intensities of the same
+        field, for the similarity of a cycle to the one before it; None for none.
+    :param library: the guide sequences, at least as long as a read.
+    :returns: arrays with one entry per cycle: ``judged`` and ``right`` (reads),
+        ``paired`` and ``same`` (reads with a base in this cycle and the one
+        before, and with the same base in both), and ``similarity``
+        ``(cycles, channels)``, the correlation of the spot intensities with
+        those of the cycle before in the same channel. None without reads or a
+        library, or for more than 32 cycles.
+    """
+    if not len(reads) or not len(library):
+        return None
+    step = max(1, -(-len(reads) // _CYCLE_CHECK_READS))
+    codes = _base_codes(list(reads)[::step])
+    n = codes.shape[1]
+    guides = tuple(sorted({str(entry)[:n] for entry in library if len(str(entry)) >= n}))
+    if not guides or n > 32 or n < 2:
+        return None
+    out = {name: np.zeros(n, np.int64) for name in ("judged", "right", "paired", "same")}
+    used = tuple(c for c in range(n) if (codes[:, c] >= 0).mean() > 0.5)
+    judge = used
+    while len(judge) > 2:
+        whole = codes[(codes[:, list(judge)] >= 0).all(1)]
+        for cycle in judge:
+            keys, bases = _bases_without_cycle(guides, cycle, judge)
+            asked = _packed_bases(whole, [c for c in judge if c != cycle])
+            at = np.minimum(np.searchsorted(keys, asked), max(len(keys) - 1, 0))
+            hit = keys[at] == asked if len(keys) else np.zeros(len(asked), bool)
+            out["judged"][cycle] = int(hit.sum())
+            out["right"][cycle] = int((bases[at[hit]] == whole[hit, cycle]).sum())
+        share = {c: out["right"][c] / out["judged"][c] for c in judge
+                 if out["judged"][c] >= _CYCLE_FIELD_READS}
+        worst = min(share, key=share.get) if share else None
+        if worst is None or 100.0 * share[worst] >= CYCLE_NEAR_CHANCE_PCT:
+            break
+        judge = tuple(c for c in judge if c != worst)
+    both = (codes[:, 1:] >= 0) & (codes[:, :-1] >= 0)
+    out["paired"][1:] = both.sum(0)
+    out["same"][1:] = (both & (codes[:, 1:] == codes[:, :-1])).sum(0)
+    if values is not None and len(values) > 2:
+        spots = np.asarray(values, np.float64)
+        spots = spots[np.isfinite(spots).all((1, 2))] if not np.isfinite(spots).all() else spots
+        similarity = np.full(spots.shape[1:], np.nan)
+        if len(spots) > 2:
+            spots = spots - spots.mean(0)
+            norm = np.sqrt((spots ** 2).sum(0))
+            scale = norm[1:] * norm[:-1]
+            np.divide((spots[:, 1:] * spots[:, :-1]).sum(0), scale, out=similarity[1:],
+                      where=scale > 0)
+        out["similarity"] = similarity
+    return out
+
+
+def _write_cycle_report(folder: str, plate: str, well: str, fields: Mapping[int, Any], *,
+                       stem: str, channels: Sequence[str], masks: bool,
+                       log=None) -> Optional[Dict[str, Any]]:
+    """Write the cycle check of a well and warn about a cycle without information (item 1268).
+
+    Writes ``cycle_information_<stem>.csv``, one row per field and cycle, and
+    ``cycle_information_<stem>.json``, one entry per cycle of the well.
+
+    :param folder: the report folder of the decode.
+    :param plate: the plate.
+    :param well: the well.
+    :param fields: site to :func:`_cycle_information` of its reads.
+    :param stem: the name of the well in the file names. The other wells of the
+        plate are read from the files of the same folder.
+    :param channels: the base of each channel, in order.
+    :param masks: whether the decode reads ``ops_cycle_mask``, which the
+        warning then proposes.
+    :param log: called with each warning; None logs them.
+    :returns: ``cycles`` (per cycle ``cycle``, ``reads``, ``right_pct``,
+        ``same_as_previous_pct``, ``similarity`` and ``problems``), ``warnings``
+        and ``paths``; None when no field was judged.
+    """
+    import glob
+
+    import pandas as pd
+
+    from .qt.i18n import tr
+    from .tabular import write_table
+
+    fields = {int(site): found for site, found in fields.items() if found is not None}
+    if not fields:
+        return None
+    n = max(len(found["judged"]) for found in fields.values())
+    fields = {site: found for site, found in fields.items() if len(found["judged"]) == n}
+
+    def share(part, whole):
+        """A percentage to two decimals, or None without reads."""
+        return round(100.0 * float(part) / float(whole), 2) if whole else None
+
+    rows = []
+    for site, found in sorted(fields.items()):
+        for c in range(n):
+            alike = found["similarity"][c] if "similarity" in found else [np.nan] * len(channels)
+            rows.append({"plate": plate, "well": well, "site": site, "cycle": c + 1,
+                         "reads": int(found["judged"][c]),
+                         "right_pct": share(found["right"][c], found["judged"][c]),
+                         "same_as_previous_pct": share(found["same"][c], found["paired"][c]),
+                         **{f"similarity_{base}": float(r) for base, r in zip(channels, alike)}})
+    table = pd.DataFrame(rows)
+    others: Dict[int, List[float]] = {}
+    own = f"cycle_information_{stem}.json"
+    for path in sorted(glob.glob(os.path.join(folder, "cycle_information_*.json"))):
+        if os.path.basename(path) == own:
+            continue
+        with open(path, encoding="utf-8") as handle:
+            held = json.load(handle)
+        if held.get("plate") == plate:
+            for entry in held["cycles"]:
+                if entry["right_pct"] is not None and not entry["problems"]:
+                    others.setdefault(int(entry["cycle"]), []).append(float(entry["right_pct"]))
+    cycles, bad, warnings_ = [], [], []
+    for c in range(n):
+        total = {name: sum(int(found[name][c]) for found in fields.values())
+                 for name in ("judged", "right", "paired", "same")}
+        right, same = share(total["right"], total["judged"]), share(total["same"], total["paired"])
+        here = table[table["cycle"] == c + 1]
+        alike = {}
+        for base in channels:
+            middle = here[f"similarity_{base}"].median()
+            alike[base] = None if pd.isna(middle) else round(float(middle), 3)
+        entry = {"cycle": c + 1, "reads": total["judged"], "right_pct": right,
+                 "same_as_previous_pct": same, "similarity": alike, "problems": []}
+        judged = total["judged"] >= CYCLE_MIN_READS and right is not None
+        around = others.get(c + 1, [])
+        if judged and right < CYCLE_NEAR_CHANCE_PCT:
+            entry["problems"].append("near_chance")
+            warnings_.append(tr(
+                "{well}: sequencing cycle {cycle} holds the right base in {right} % of the reads "
+                "(chance is 25 %)", well=well, cycle=c + 1, right=f"{right:.1f}"))
+        elif judged and len(around) >= CYCLE_MIN_WELLS \
+                and right < float(np.median(around)) - CYCLE_BELOW_WELLS_PCT:
+            entry["problems"].append("below_other_wells")
+            warnings_.append(tr(
+                "{well}: sequencing cycle {cycle} holds the right base in {right} % of the reads, "
+                "against {others} % in the other wells of the plate", well=well, cycle=c + 1,
+                right=f"{right:.1f}", others=f"{float(np.median(around)):.1f}"))
+        if total["paired"] >= CYCLE_MIN_READS and same > CYCLE_REPEAT_PCT:
+            entry["problems"].append("repeats_previous")
+            warnings_.append(tr(
+                "{well}: sequencing cycle {cycle} repeats cycle {previous}: {same} % of the reads "
+                "hold the same base in both", well=well, cycle=c + 1, previous=c,
+                same=f"{same:.1f}"))
+        if entry["problems"]:
+            bad.append(c + 1)
+        cycles.append(entry)
+    if bad:
+        warnings_.append(
+            tr("{well}: ops_cycle_mask {cycles} leaves out the cycles named", well=well,
+               cycles=bad) if masks else
+            tr("{well}: the barcode decode leaves out cycle {cycles} when its image files are not "
+               "under genotype_source", well=well, cycles=", ".join(map(str, bad))))
+    paths = {"fields": os.path.join(folder, f"cycle_information_{stem}.csv"),
+             "well": os.path.join(folder, own)}
+    write_table(table, paths["fields"], canonicalise=False)
+    report = {"plate": plate, "well": well, "cycles": cycles, "warnings": warnings_}
+    _atomic_json(paths["well"], report, indent=1, sort_keys=False, normalize=False,
+                 ensure_ascii=True, newline=False)
+    for message in warnings_:
+        if log is None:
+            _LOG.warning("%s", message)
+        else:
+            log(message)
+    return {"cycles": cycles, "warnings": warnings_, "paths": paths}
+
+
 def _write_calibration_report(folder, plate, well, calibration, *, csv=True, log=print):
     """Write and describe one never-control calibration for either decode path.
 
@@ -4352,6 +4796,23 @@ def fdr(real: int, decoy: int, k: float, scale: float) -> float:
     if not k:
         return float("nan")
     return 100.0 * max(float(scale), 1.0) / float(k) * decoy / max(int(real), 1)
+
+
+def _report_multiplicity(report: Dict[str, Any], asked: int, k: float) -> None:
+    """Name in a :func:`fdr_report` the decoys asked for and the k its rate divides by (item 1267).
+
+    :param report: the report, made with ``k``; ``decoy_library_k`` becomes
+        ``asked``, ``decoy_multiplicity`` is ``k``, and the per-100 factor and
+        ``fdr_measurable`` follow it.
+    :param asked: the decoys asked for per guide.
+    :param k: the decoys used per guide.
+    """
+    report.update(decoy_library_k=int(asked), decoy_multiplicity=round(float(k), 6))
+    derivation = report.get("fdr_scale_derivation")
+    if derivation and "factor" in derivation:
+        derivation.update(k=round(float(k), 6), factor=float(derivation["scale"]) / float(k))
+    report.pop("fdr_unmeasurable_reason", None)
+    report.update(_fdr_measurability(report))
 
 
 def _fdr_by_source(field_stats, real: int, decoy: int, k: int,
@@ -4802,7 +5263,6 @@ def _cached_rule(resolved: Mapping[str, Any], library: Sequence[str], *,
         decoy barcodes and the unmixing method.
     """
     from .ops_engine import _cell_rule
-    from .ops_sbs import decoy_library
 
     rule = decode_rule(resolved)
     _, mismatches, _, min_fraction = _cell_rule(resolved, library)
@@ -4812,8 +5272,7 @@ def _cached_rule(resolved: Mapping[str, Any], library: Sequence[str], *,
                  "single_read_quality": float(single_read_quality),
                  "pixel_quality": float(pixel_quality)})
     library = sorted(set(library))
-    decoys = (decoy_library(library, k=int(rule["decoy_k"]), seed=rule["decoy_seed"])
-              if rule["decoy_k"] > 0 else [])
+    decoys = _rule_decoys(rule, library)
     crosstalk = str(resolved.get("ops_crosstalk") or "none")
     return rule, library, decoys, crosstalk
 
@@ -5968,8 +6427,8 @@ def tune_dataset_thresholds(caches: Mapping[str, str], settings: Mapping[str, An
         resolved, library, read_threshold=manual["ops_read_threshold"],
         single_read_quality=manual["ops_single_read_quality"],
         pixel_quality=manual["ops_pixel_quality"])
-    k, scale = int(rule["decoy_k"]), float(rule["fdr_scale"])
-    if k < 1:
+    k, scale = _decoy_multiplicity(rule), float(rule["fdr_scale"])
+    if int(rule["decoy_k"]) < 1:
         raise ValueError("ops_decode_threshold_mode 'dataset' chooses thresholds from "
                          "decoy calls; set ops_decoy_library_k to 1 or more")
     weights = config["weights"]
@@ -6215,6 +6674,26 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
         ``shuffle_call_rate_pct``, ``shuffle_ci95``, ``shuffle_limit_pct``
         (1.5 times the calibrated FDR) and ``shuffle_le_limit``.
     """
+    return _write_well_reports(db, plate, well, decoded, rule, skipped_sites)
+
+
+def _write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping[str, Any]],
+                        rule: Mapping[str, Any], skipped_sites: Sequence[int],
+                        decoys: Sequence[str] = ()) -> Dict[str, Any]:
+    """:func:`write_well_reports` with the decoys the well was matched against (item 1267).
+
+    :param db: the measurements database.
+    :param plate: the plate.
+    :param well: the well.
+    :param decoded: the decoded fields.
+    :param rule: the decode rule.
+    :param skipped_sites: the unplaced sites.
+    :param decoys: the decoys; the report then holds ``decoy_calls``
+        (:func:`_decoy_call_report`).
+    :returns: the FDR report.
+    """
+    from collections import Counter
+
     import pandas as pd
 
     from .tabular import write_table
@@ -6265,10 +6744,21 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
     stats_path = os.path.join(folder, f"field_stats_{well}.csv")
     write_table(stats, stats_path, canonicalise=False)
     calibration = (rule.get('threshold_choice') or {}).get('calibration')
-    report = fdr_report(stats, plate=plate, well=well, k=int(rule['decoy_k']),
+    k = _decoy_multiplicity(rule)
+    report = fdr_report(stats, plate=plate, well=well, k=k,
                         scale=float(rule['fdr_scale']), skipped_sites=skipped_sites,
                         calibration=calibration,
                         derivation=rule.get('fdr_scale_derivation'))
+    if "decoy_multiplicity" in rule:
+        _report_multiplicity(report, int(rule["decoy_k"]), k)
+    if decoys:
+        report["decoy_calls"] = _decoy_call_report(
+            Counter(hit["guide"] for r in decoded for hit in (r["rule_a"].get("calls") or {}).values()
+                    if hit["decoy"]),
+            real=report["assigned"], k=k, scale=float(rule["fdr_scale"]), decoys=decoys,
+            rule=_DecoyRule(**rule["decoy_rule"]) if rule.get("decoy_rule") else NO_DECOY_RULE,
+            calibrated=str((calibration or {}).get("method", "")).startswith("never"))
+        _warn_one_decoy(well, report["decoy_calls"])
     report["split_read_concordance"] = _well_split_concordance(decoded, rule)
     cap = (rule.get("threshold_choice") or {}).get("fdr_max",
                                                      OPS_DEFAULTS["ops_decode_fdr_max"])
@@ -6282,6 +6772,11 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
             "ops_decoy_library_k to 1 or more (4 is the default) to measure it; "
             "decode_fdr_%s.json records fdr_measurable false.",
             well, report.get("fdr_unmeasurable_reason"), well)
+    checked = _write_cycle_report(
+        folder, plate, well, {int(r["site"]): r.get("cycle_information") for r in decoded},
+        stem=well, channels=BASES, masks=False)
+    if checked is not None:
+        report["cycle_information"] = checked
     calibration_paths = {}
     if calibration and (str(calibration['method']).startswith('never')
                         or str(calibration.get('requested_method', '')).startswith('never')):
@@ -6289,7 +6784,7 @@ def write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mapping
     report_path = os.path.join(folder, f"decode_fdr_{well}.json")
     _atomic_json(report_path, report, indent=1, sort_keys=False,
                  normalize=False, ensure_ascii=True, newline=False)
-    summary = plate_fdr_summary(folder, plate=plate, k=int(rule["decoy_k"]),
+    summary = plate_fdr_summary(folder, plate=plate, k=k,
                                 scale=float(rule["fdr_scale"]))
     summary_path = os.path.join(folder, f"decode_fdr_{plate}.json")
     _atomic_json(summary_path, summary, indent=1, sort_keys=False,
@@ -7567,8 +8062,6 @@ def _false_call_phase(db: str, plate: str, wells: Sequence[str], settings: Mappi
     :raises ValueError: naming each well of the run whose cache cannot be used
         (:func:`_qc_cache_problem`).
     """
-    from .ops_sbs import decoy_library
-
     destination = os.path.dirname(os.path.abspath(db))
     decoded = _qc_decoded_sites(db, plate)
     run_wells = sorted({str(w) for w in wells})
@@ -7580,7 +8073,7 @@ def _false_call_phase(db: str, plate: str, wells: Sequence[str], settings: Mappi
             "ops_decode_qc on, for every well it runs on; "
             + "; ".join(f"well {w}: {why}" for w, why in bad.items())
             + ". Decode those wells again with ops_decode_qc on")
-    decoys = decoy_library(library, k=max(rule["decoy_k"], 1), seed=rule["decoy_seed"])
+    decoys = _rule_decoys({**rule, "decoy_k": max(rule["decoy_k"], 1)}, library)
     out: Dict[str, Any] = {"superseded": _set_aside_flat_false_call(folder)}
     out["wells"] = {w: _false_call_fit(_cached_fields(destination, plate, [w]), library,
                                        decoys, settings, _false_call_folder(folder, plate, w),
@@ -7651,12 +8144,15 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
                              f"ops_decode_preset rule_a_s2 first")
         present = list(names.values())
         calls = pd.concat([read_table(n, canonicalise=False, report=None) for n in present], ignore_index=True)
+        counted = {**rule, "decoy_k": max(rule["decoy_k"], 1)}
+        if counted.get("decoy_rule"):
+            _rule_decoys(counted, library)
         result = genotype_confidence(
             calls, model=str(settings.get("ops_confidence_model") or "hist_gbm"),
             calibration=str(settings.get("ops_confidence_calibration") or "target_decoy"),
             bins=_qc_number(settings, "ops_confidence_bins", 10, int),
             seed=_qc_number(settings, "ops_confidence_seed", CONFIDENCE_SEED, int),
-            fdr_scale=rule["fdr_scale"], decoy_k=max(rule["decoy_k"], 1))
+            fdr_scale=rule["fdr_scale"], decoy_k=_decoy_multiplicity(counted))
         metrics = confidence_outputs(result, folder)
         metrics["ops_barcodes"] = _with_confidence(
             db, plate, result["table"],
@@ -8307,7 +8803,6 @@ def run_compare_calls(db: str, plate: str, wells: Sequence[str],
 
     from .ops_compose import (tile_centres, tile_origin_rule, tile_origins,
                               well_to_tile)
-    from .ops_sbs import decoy_library
     from .ops_store import read_table as read_ops_table
     from .tabular import read_table
 
@@ -8318,7 +8813,8 @@ def run_compare_calls(db: str, plate: str, wells: Sequence[str],
     origin_rule = tile_origin_rule(ops_setting(settings, "ops_tile_origin"))
     paths = _compare_tables_setting(settings.get("ops_compare_tables"))
     max_px = _qc_number(settings, "ops_compare_match_px", COMPARE_MATCH_PX)
-    decoys = set(decoy_library(library, k=max(rule["decoy_k"], 1), seed=rule["decoy_seed"]))
+    counted = {**rule, "decoy_k": max(rule["decoy_k"], 1)}
+    decoys = set(_rule_decoys(counted, library))
     external = {}
     for name, path in paths.items():
         frame = read_table(path, canonicalise=False, report=None)
@@ -8394,7 +8890,7 @@ def run_compare_calls(db: str, plate: str, wells: Sequence[str],
     folder = results_folder(db, "ops_compare")
     if frame.empty:
         return {"units": 0, "fields": len(fields)}
-    categories, per_table = compare_summary(frame, names, decoy_k=max(rule["decoy_k"], 1),
+    categories, per_table = compare_summary(frame, names, decoy_k=_decoy_multiplicity(counted),
                                             fdr_scale=rule["fdr_scale"])
     out = {"units": int(len(frame)), "fields": len(fields),
            "paths": {"units": _write(frame, os.path.join(folder, "units.parquet")),

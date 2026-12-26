@@ -1106,7 +1106,7 @@ def test_comparison_phase_reads_the_report_and_preserves_legacy_scale(_compariso
     write_table(calls,file,canonicalise=False)
     monkeypatch.setattr(S,'decoy_library',lambda *args,**kwargs:['DECOY'])
     settings={'ops_compare_tables':{'X':path},'ops_decoy_library_k':4,'ops_fdr_scale':8,
-              'ops_decode_fdr_calibration':'never'}
+              'ops_decoy_multiplicity':'asked','ops_decode_fdr_calibration':'never'}
     result=D.run_compare_calls(db,'P',['A1'],settings,['GUIDE1','GUIDE2','GUIDE3'])
     units=read_table(result['paths']['units'],canonicalise=False,report=None)
     assert units['fdr_scale'].eq(2).all()

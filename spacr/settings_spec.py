@@ -292,6 +292,7 @@ def convert_settings_dict_for_gui(settings):
         'ops_prefix_threshold_tuning': ('combo', ['none', 'per_well_decoy'], 'per_well_decoy'),
         'ops_prefix_fdr_calibration': ('combo', ['none', 'shuffle', 'never', 'never+shuffle'], 'never'),
         'ops_decode_fdr_calibration': ('combo', ['none', 'shuffle', 'never', 'never+shuffle'], 'never'),
+        'ops_decoy_multiplicity': ('combo', ['built', 'asked'], 'built'),
         'ops_never_barcode_sets': ('combo', ['n1_n2', 'n2'], 'n1_n2'),
         'ops_never_error_model': ('combo', ['distance_2', 'shells_background'], 'distance_2'),
         'ops_read_mode': ('combo', ['log', 'raw', 'auto', None], None),

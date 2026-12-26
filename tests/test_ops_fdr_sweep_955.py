@@ -18,7 +18,7 @@ import pytest
 from spacr import ops_prefix as P
 from tests.test_ops_spacer_prefix_decode_920 import SPACERS, library_table
 
-SETTINGS = {"ops_prefix_decoy_k": 4, "ops_prefix_decoy_seed": 1,
+SETTINGS = {"ops_decoy_multiplicity": "asked", "ops_prefix_decoy_k": 4, "ops_prefix_decoy_seed": 1,
             "ops_fdr_sweep_targets": [1.0, 50.0], "ops_fdr_sweep_max_distance": [0],
             "ops_fdr_sweep_min_reads": [1], "ops_fdr_sweep_rules": ["maxcount"],
             "ops_fdr_sweep_bootstrap": 50, "ops_fdr_sweep_shuffle_seeds": [0, 1]}

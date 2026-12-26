@@ -6554,7 +6554,32 @@ def _rule_a_from_evidence(task: Mapping[str, Any], rule: Mapping[str, Any],
     if rule["store_cache"] and task.get("cache_folder"):
         out["cache"] = save_field_cache(task["cache_folder"], task["site"],
                                         evidence, objects=task)
+    out["cycle_information"] = _field_cycle_information(evidence, rule, task)
     return out
+
+
+def _field_cycle_information(evidence: Mapping[str, Any], rule: Mapping[str, Any],
+                             task: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """:func:`spacr.ops_decode._cycle_information` of one barcode field (item 1268).
+
+    The spots above the read threshold are called without the library
+    calibration, so the library does not decide the bases it is compared with.
+
+    :param evidence: the field evidence.
+    :param rule: the rule of the field.
+    :param task: the field task, read for ``crosstalk``.
+    :returns: the record, or None without reads.
+    """
+    from .ops_decode import _CYCLE_CHECK_READS, _call, _cycle_information
+
+    spots = np.flatnonzero(np.asarray(evidence["strength"]) > float(rule["threshold"]))
+    spots = spots[::max(1, -(-len(spots) // _CYCLE_CHECK_READS))]
+    if not len(spots):
+        return None
+    values = np.asarray(evidence["values"])[spots]
+    reads = _call(values, {**rule, "calibration": False, "read_mode": "log"}, (),
+                  str(task.get("crosstalk") or "none"))[1]
+    return _cycle_information(reads, values, tuple(_LIBRARY))
 
 
 def _pixel_votes(calls: Mapping[str, Any], spots) -> Dict[float, Dict[int, dict]]:
@@ -6856,7 +6881,7 @@ def _rule_a_flag(settings: Mapping[str, Any], key: str) -> bool:
 def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                           decoded, skipped_sites, placements, owner_site,
                           cycles, channels, store_reads, detector, crosstalk,
-                          channel_mode, workers, started) -> Dict[str, Any]:
+                          channel_mode, workers, started, decoys=()) -> Dict[str, Any]:
     """Store a well decoded under the item-873 rules and report it.
 
     :param db: the measurements database.
@@ -6878,11 +6903,12 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
     :param channel_mode: the channel registration.
     :param workers: how many fields decoded at once.
     :param started: when the decode started.
+    :param decoys: the decoys the fields were matched against.
     :returns: the decode report, with the FDR report under ``fdr``.
     """
     import pandas as pd
 
-    from .ops_decode import barcode_rows, write_well_calls, write_well_reports
+    from .ops_decode import barcode_rows, write_well_calls, _write_well_reports
     from .qt.i18n import tr
 
     columns = ["plate", "well", "object_id", "barcode", "quality", "n_reads",
@@ -6890,7 +6916,7 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                "call_source"]
     frame = pd.DataFrame(barcode_rows(plate, well, decoded), columns=columns)
     _replace_well_rows(db, "ops_barcodes", frame, plate, well)
-    fdr = write_well_reports(db, plate, well, decoded, rule_a, skipped_sites)
+    fdr = _write_well_reports(db, plate, well, decoded, rule_a, skipped_sites, decoys)
     calls_path = write_well_calls(db, well, decoded)
     spots = sum(r["spots"] for r in decoded)
     inside = sum(r["attributed"] + r["ambiguous"] for r in decoded)
@@ -7033,6 +7059,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
         ``threshold_choice``.
     """
     from .ops_decode import (_candidate_calls, calibrate_fdr_scale, choose_well_thresholds,
+                             _decoy_multiplicity,
                              tune_thresholds, write_tuning_curve, _write_threshold_report,
                              results_folder)
 
@@ -7066,7 +7093,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
                    ("single_read_quality", auto["floors"]),
                    ("pixel_quality", auto["pixel_qualities"])])
         tune_args = dict(
-            k=int(rule_a["decoy_k"]), scale=float(rule_a["fdr_scale"]),
+            k=_decoy_multiplicity(rule_a), scale=float(rule_a["fdr_scale"]),
             objective=thresholds["objective"], fdr_max=thresholds["fdr_max"],
             f_beta=thresholds["f_beta"], unreachable=thresholds["unreachable"],
             ci=thresholds["ci"], tune_fraction=thresholds["tune_fraction"],
@@ -7115,7 +7142,7 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
                             if fields else np.zeros((0,) + grid_shape + (2,), np.int64))
         choice = choose_well_thresholds(
             counts, nuclei, sites, auto["floors"], auto["pixel_qualities"],
-            k=int(rule_a["decoy_k"]), scale=float(rule_a["fdr_scale"]),
+            k=_decoy_multiplicity(rule_a), scale=float(rule_a["fdr_scale"]),
             fdr_max=thresholds["fdr_max"], ci=thresholds["ci"],
             tune_fraction=thresholds["tune_fraction"], seed=thresholds["seed"],
             pixel_counts=pixel_counts)
@@ -7335,7 +7362,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                              "ops_decode_preset rule_a_s2 and ops_decoy_library_k above "
                              "0), or choose 'log' or 'raw'")
         if rule_a["active"] and rule == "mapped":
-            from .ops_sbs import decoy_library
+            from .ops_decode import _rule_decoys
 
             rule_a.update({
                 "threshold": threshold, "footprint": footprint,
@@ -7346,7 +7373,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 "features": rule_a["features"],
             })
             if rule_a["decoy_k"] > 0:
-                decoys = decoy_library(library, k=rule_a["decoy_k"], seed=rule_a["decoy_seed"])
+                decoys = _rule_decoys(rule_a, library)
             if thresholds["mode"] == "auto" or (thresholds.get("fdr_calibration", "none").startswith("never")
                                                   and not thresholds.get("no_decoys")):
                 if not decoys:
@@ -7357,13 +7384,15 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                                   "pixel_qualities": thresholds["pixel_qualities"],
                                   "spot_thresholds": thresholds["spot_thresholds"]}
                 if thresholds.get("fdr_calibration", "none").startswith("never"):
-                    from .ops_decode import _never_settings
+                    from .ops_decode import _never_settings, _decoy_rule
 
+                    left_out = _decoy_rule(settings)
                     control_settings = _never_settings(settings)
                     rule_a["auto"]["never"] = {
                         "k": control_settings["ops_never_barcode_k"],
                         "seed": control_settings["ops_never_barcode_seed"],
-                        "sets": control_settings["ops_never_barcode_sets"]}
+                        "sets": control_settings["ops_never_barcode_sets"],
+                        **({"rule": left_out} if left_out.filters else {})}
                 if thresholds.get("fdr_calibration") in ("shuffle", "never+shuffle"):
                     from .ops_decode import SHUFFLE_SEEDS
 
@@ -7538,7 +7567,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         report = _decode_rule_a_report(
             db, plate, well, settings, rule_a, tasks, results, decoded,
             skipped_sites, placements, owner_site, cycles, channels,
-            store_reads, detector, crosstalk, channel_mode, workers, started)
+            store_reads, detector, crosstalk, channel_mode, workers, started, decoys)
         if sbs_report is not None:
             report["sbs_cells"] = sbs_report
         if revote:
@@ -11408,6 +11437,18 @@ PROVENANCE_LOG = "provenance_log.jsonl"
 
 _ABSENT = object()
 
+#: The blocks of a well's ``ops_report.json`` that one phase of a run writes
+#: (item 1269). A run that starts the report afresh keeps the ones of the
+#: phases it did not run.
+_REPORT_PHASE_BLOCKS = (
+    "stitch", "phenotype", "objects", "sbs_cells", "decode", "decode_refill",
+    "ph_secondary", "ph_fields", "prefix_decode", "ph_masks", "ph_ownership",
+    "merge", "ph_merged", "ph_flatfield", "flatfield_maps", "archive")
+
+#: The key of ``ops_report.json`` that says when each phase block was made and
+#: with which code: ``{block: {"time", "spacr", "git"}}`` (item 1269).
+BLOCK_RECORDS = "block_records"
+
 
 def _merge_three(base: Any, new: Any, disk: Any) -> Any:
     """``new`` laid over ``disk``, keeping what this writer did not change (item 1228).
@@ -11443,7 +11484,9 @@ def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
     :param base: the report as this writer read it before its work, or None.
     :param merge: lay ``report`` over ``disk`` (a phenotype or plate phase);
         without it the blocks of ``report`` replace the file, as a
-        sequencing run writes its report afresh.
+        sequencing run writes its report afresh, and only the phase blocks
+        ``report`` does not hold (:data:`_REPORT_PHASE_BLOCKS`) and the
+        ``refills`` record are kept from ``disk`` (item 1269).
     :returns: the report to write. With ``merge`` a top-level block the
         writer did not change from ``base`` keeps the disk copy, so a block
         another process wrote meanwhile is kept, and a block the writer
@@ -11451,7 +11494,9 @@ def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
         merged key by key (:func:`_merge_three`): a role record or other
         provenance key the writer did not produce anew keeps the disk value,
         and ``ph_fields.provenance`` is carried forward when this writer's
-        ``ph_fields`` has none.
+        ``ph_fields`` has none. :data:`BLOCK_RECORDS` gets the time and the
+        code of every phase block that differs from ``disk``; a kept block
+        keeps its record, and a block written before item 1269 has none.
     """
     before = dict(base or {})
     if merge:
@@ -11460,7 +11505,18 @@ def _merged_well_report(disk: Mapping[str, Any], report: Mapping[str, Any],
         merged.update({key: value for key, value in disk.items()
                        if key not in report and key not in before})
     else:
-        merged = dict(report)
+        merged = {**report, **{key: disk[key] for key in (*_REPORT_PHASE_BLOCKS, "refills")
+                               if key in disk and key not in report
+                               and not (key == "decode_refill" and "decode" in report)}}
+    records = {key: record for key, record in (disk.get(BLOCK_RECORDS) or {}).items()
+               if key in merged}
+    made = [key for key in _REPORT_PHASE_BLOCKS if key in merged and (
+        key not in disk or json.loads(json.dumps(merged[key], default=str)) != disk[key])]
+    if made:
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        records.update({key: {"time": now, **code_stamp()} for key in made})
+    if records:
+        merged[BLOCK_RECORDS] = records
     if isinstance(disk.get("provenance"), Mapping) and "provenance" in merged:
         merged["provenance"] = _merge_three(before.get("provenance", _ABSENT),
                                             merged["provenance"], disk["provenance"])
@@ -15458,8 +15514,9 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
         ``ops_genotype_table`` when set, else the non-empty ``ops_barcodes``
         calls; ``call_source`` is missing where the table has no such
         column), the design of
-        :func:`_ph_design` at the prefix length of the calls, and how many
-        prefixes it dropped as ambiguous. The aggregate and ph_tables both
+        :func:`_ph_design` at every barcode length among the calls, so a well
+        decoded at another length than the rest of the plate keeps its calls
+        (item 1268), and how many prefixes it dropped as ambiguous. The aggregate and ph_tables both
         map a link to its guide and gene through this one function.
     :raises ValueError: when the calls or the design table are missing.
     """
@@ -15475,9 +15532,53 @@ def _ph_called_guides(db: str, plate: str, wells: Sequence[str],
         raise ValueError(tr(
             "ops_design must be the guide design table with sgRNA and "
             "gene_symbol columns; got {path}", path=design_path))
-    length = int(called["mapped_guide"].str.len().mode().iloc[0]) if len(called) else 11
-    design, ambiguous = _ph_design(str(design_path), length)
+    design, ambiguous = _ph_design_of_calls(str(design_path), called["mapped_guide"], settings)
+    absent = called[~called["mapped_guide"].isin(design["prefix"])]
+    if len(absent):
+        counts = absent.groupby("well").size()
+        _say(tr("{plate}: calls whose barcode names no single gene of {path}, left without a "
+                "guide: {wells}", plate=plate, path=design_path,
+                wells=", ".join(f"{well} {int(n)}" for well, n in counts.items())))
     return called, design, ambiguous
+
+
+def _ph_design_of_calls(path: str, called, settings: Mapping[str, Any]):
+    """The design table at every barcode length among some calls (item 1268).
+
+    :param path: the guide design table.
+    :param called: the called barcodes, a series of strings.
+    :param settings: see :func:`_ph_design_cycles`.
+    :returns: :func:`_ph_design`'s ``(frame, ambiguous)``, the rows of every
+        length in one frame and the ambiguous prefixes summed.
+    """
+    import pandas as pd
+
+    lengths = sorted(called.str.len().unique()) if len(called) else [11]
+    cycles = _ph_design_cycles(settings)
+    found = [_ph_design(path, int(length), cycles.get(int(length))) for length in lengths]
+    if len(found) == 1:
+        return found[0]
+    return (pd.concat([part for part, _ in found], ignore_index=True),
+            sum(count for _, count in found))
+
+
+def _ph_design_cycles(settings: Mapping[str, Any]) -> Dict[int, Tuple[int, ...]]:
+    """Barcode length to the cycles a masked spacer-prefix decode read it from (item 1268).
+
+    :param settings: read for ``ops_library_mode``, ``ops_prefix_length`` and
+        ``ops_cycle_mask``.
+    :returns: one entry with ``ops_cycle_mask`` set, else none: a barcode is
+        then the first bases of its guide.
+    """
+    mask = settings.get("ops_cycle_mask") or []
+    if isinstance(mask, str):
+        mask = [part for part in mask.strip(" []").replace(";", ",").split(",") if part.strip()]
+    if not mask or str(settings.get("ops_library_mode") or "") != "spacer_prefix":
+        return {}
+    from .ops_prefix import prefix_positions
+
+    cycles = prefix_positions(int(ops_setting(settings, "ops_prefix_length")), [int(c) for c in mask])
+    return {len(cycles): cycles}
 
 
 def _ph_link_genotypes(db: str, plate: str, wells: Sequence[str], links,
@@ -15516,12 +15617,14 @@ def _ph_link_genotypes(db: str, plate: str, wells: Sequence[str], links,
                           call_source=joined["call_source"].to_numpy())
 
 
-def _ph_design(path: str, prefix_length: int):
+def _ph_design(path: str, prefix_length: int, cycles: Optional[Sequence[int]] = None):
     """``prefix -> (guide, gene)`` from a guide design table.
 
     :param path: a CSV/TSV/XLSX with ``sgRNA`` and ``gene_symbol`` (or
         ``gene``) columns.
     :param prefix_length: how many leading bases the decoded barcodes keep.
+    :param cycles: the cycles, from 1, a barcode was read from when a cycle is
+        masked; None for the leading bases.
     :returns: ``(frame, ambiguous)``: one row per unambiguous prefix with
         ``prefix``, ``sgRNA`` and ``gene``, and how many prefixes were
         dropped because two genes share them. A prefix two guides of one
@@ -15544,7 +15647,9 @@ def _ph_design(path: str, prefix_length: int):
             columns=list(design.columns)[:20]))
     table = design[[guide, gene]].dropna().astype(str)
     table.columns = ["sgRNA", "gene"]
-    table["prefix"] = table["sgRNA"].str.upper().str[:int(prefix_length)]
+    guides = table["sgRNA"].str.upper()
+    table["prefix"] = (guides.str[:int(prefix_length)] if cycles is None else
+                       guides.map(lambda guide: "".join(guide[c - 1:c] for c in cycles)))
     genes = table.groupby("prefix")["gene"].nunique()
     ambiguous = set(genes[genes > 1].index)
     table = table[~table["prefix"].isin(ambiguous)]
@@ -19844,6 +19949,19 @@ def _ph_read_merged(path: str) -> Dict[str, Any]:
     return out
 
 
+def _ph_merged_meta(path: str) -> Dict[str, Any]:
+    """The metadata of one exported merged field, without its images.
+
+    :param path: the field group, holding ``ops_field.json``, or its ``.npz`` file.
+    :returns: the ``meta`` mapping: plate, well, site, transform and ``image``.
+    """
+    if os.path.isdir(path):
+        with open(os.path.join(path, "ops_field.json"), encoding="utf-8") as handle:
+            return json.load(handle)["meta"]
+    with np.load(path) as saved:
+        return json.loads(str(saved["meta"]))
+
+
 def _ph_merged_layout(root: str) -> Optional[Dict[str, Any]]:
     """The ``merged/LAYOUT.json`` record under ``root``, or None.
 
@@ -20045,7 +20163,13 @@ def _ph_merged(db: str, plate: str, well: str, phenotype_files,
     unreadable = [item for r in results for item in r["unreadable"]]
     registered = 0
     if plate_layout:
-        _ph_write_image_rows(db, plate, well, image_rows)
+        stored = _ph_read_image_rows(db, plate, well) or {}
+        kept = {site: row for site, row in stored.items() if site in mask_paths}
+        kept.update({site: _ph_merged_meta(path).get("image") or {}
+                     for site, path in completed.items()
+                     if site in mask_paths and site not in kept})
+        if image_rows or set(kept) != set(stored):
+            _ph_write_image_rows(db, plate, well, {**kept, **image_rows})
         if settings.get("ome_zarr_store_registration"):
             from .image_store import PlateWriter
 
@@ -21780,17 +21904,9 @@ def _ph_tables(db: str, plate: str, wells: Sequence[str],
                      for site, row in sorted(stored_rows.items(),
                                              key=lambda item: f"{item[0]}.npz")]
         else:
-            metas = []
-            for _site, field_path in sorted(_ph_merged_paths(
-                    merged_root, plate, well, settings).items(),
-                    key=lambda item: f"{item[0]}.npz"):
-                if os.path.isdir(field_path):
-                    with open(os.path.join(field_path, "ops_field.json"),
-                              encoding="utf-8") as handle:
-                        metas.append(json.load(handle)["meta"])
-                else:
-                    with np.load(field_path) as saved:
-                        metas.append(json.loads(str(saved["meta"])))
+            metas = [_ph_merged_meta(field_path) for _site, field_path in sorted(
+                _ph_merged_paths(merged_root, plate, well, settings).items(),
+                key=lambda item: f"{item[0]}.npz")]
         for meta in metas:
             record = _ph_image_record(plate, well, int(meta["site"]),
                                       meta.get("image") or {})
@@ -29118,11 +29234,11 @@ def _ph_report(db: str, plate: str, wells: Sequence[str],
                 called = called[called["mapped_guide"].fillna("").astype(str)
                                 != ""]
             counts = called.groupby("mapped_guide").size()
-            length = int(pd.Series(counts.index).str.len().mode().iloc[0]) \
-                if len(counts) else 11
-            guides = reference.assign(
-                spacr=reference["guide"].astype(str).str.upper().str[:length]
-                .map(counts).fillna(0).astype(float))
+            spacers = reference["guide"].astype(str).str.upper()
+            guides = reference.assign(spacr=sum(
+                (spacers.str[:int(length)].map(counts).fillna(0).astype(float)
+                 for length in sorted({len(name) for name in counts.index})),
+                pd.Series(0.0, index=reference.index)))
             genes = guides.groupby("gene")[["count", "spacr"]].sum().reset_index()
         else:
             from .ops_store import _read_rows
@@ -30693,7 +30809,8 @@ def _well_provenance(settings: Mapping[str, Any], phases: Sequence[str],
              **((report.get("objects") or {}).get("tile_batch") or {})}
     if tiles:
         block["tile_batch"] = tiles
-    cells = report.get("sbs_cells") or (report.get("decode") or {}).get("sbs_cells")
+    cells = (report.get("sbs_cells") or (report.get("decode") or {}).get("sbs_cells")
+             if {"decode", "sbs_cells"} & set(phases) else None)
     made = [p for p in phases if p not in ("ph_segment", "decode", "sbs_cells")]
     if cells and not cells.get("reused"):
         made.append("sbs_cells")

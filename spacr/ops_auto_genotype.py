@@ -504,6 +504,8 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
     reps = int(ops_setting(settings, "ops_auto_reps"))
     seed = int(ops_setting(settings, "ops_auto_seed"))
     k = int(rule.get("decoy_k") or 0)
+    counted_k = (library.summary.get("decoy_multiplicity", k) if prefix
+                 else rule.get("decoy_multiplicity", k))
     from .ops_decode import fdr_scale_resolution
 
     derivation = fdr_scale_resolution(settings, "prefix" if prefix else "barcode", k)
@@ -587,7 +589,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
     for e in on:
         if e not in own:
             notes[e] = f"report only: its setting {names[axis_of[e]]} is unavailable ({why.get(names[axis_of[e]], '')})"
-    stats = _intervals(arms, list(arms.data), k=k, scale=scale, reps=reps, seed=seed, measured=measured)
+    stats = _intervals(arms, list(arms.data), k=counted_k, scale=scale, reps=reps, seed=seed, measured=measured)
     knees = error_knees(stats, default, own, axis_of)
     stage2: Dict[str, List[float]] = {}
     for p in names:
@@ -603,7 +605,7 @@ def run_auto_genotype(paths: Sequence[str], rule: Mapping[str, Any], library: An
             stage2[p] = [default[i]]
     sweep_axes(stage2, "stage 2, joint grid")
     _finish_split(arms)
-    stats = _intervals(arms, list(arms.data), k=k, scale=scale, reps=reps, seed=seed, measured=measured)
+    stats = _intervals(arms, list(arms.data), k=counted_k, scale=scale, reps=reps, seed=seed, measured=measured)
     knees = error_knees(stats, default, own, axis_of)
     cap = caps(stats, default, knees, own)
     choice = choose(stats, default, cap, on)

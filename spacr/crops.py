@@ -4944,8 +4944,7 @@ def _crop_selection(destination: str, db: str, plate: str, well: str,
                       pd.DataFrame(columns=["object_id", "mapped_guide"]))
         guides = called["mapped_guide"].dropna().astype(str)
         guides = guides[guides != ""]
-        length = int(guides.str.len().mode().iloc[0]) if len(guides) else 11
-        design = oe._ph_design(str(design_path), length)[0]
+        design = oe._ph_design_of_calls(str(design_path), guides, settings)[0]
         targets = oe._ph_crop_targets(plate, well, called, design, settings)
     chosen: Dict[int, Dict[int, Tuple[str, Any]]] = {}
     for site, label in zip(cells["site"].astype(int),

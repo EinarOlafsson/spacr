@@ -3065,6 +3065,10 @@ batch_size
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
 |         ``_mask_eval`` **-- reads it**
@@ -4421,6 +4425,10 @@ cell_cycle_s_g2_gate
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -5655,6 +5663,10 @@ Expected nucleus diameter in pixels for the segmentation of each stitched well. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -8469,6 +8481,10 @@ Where a site's painting-to-sequencing shift comes from when ops_prefix_masks_fra
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -8686,6 +8702,10 @@ The PERISCOPE Image.csv of each site, as a path with {plate}, {well}, {well_numb
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -8929,6 +8949,10 @@ Add each file's md5 to cpg_index.csv, which proves later that a run read the sam
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -9103,6 +9127,10 @@ What to do when a site lacks a pinned channel or cycle. 'error' stops and names 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -9234,6 +9262,10 @@ How painting images are moved into the mask frame before cpg_measure measures th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -9356,6 +9388,10 @@ The painting channel folders, in the order they are stacked into each site's phe
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -9531,6 +9567,10 @@ The images_corrected_cropped folder, or one <plate>_Well<N> folder inside it. Th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -9704,6 +9744,10 @@ The base of each sequencing plane per cycle, in the order they are stacked; the 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -9879,6 +9923,10 @@ How many sequencing cycles each site holds; every site must have Cycle01 to this
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -10052,6 +10100,10 @@ The sequencing nuclear channel, read on cycle 1 only. Empty skips it. Default 'C
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -10227,6 +10279,10 @@ What to do when a site's sequencing grid differs from its painting grid. 'none' 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -10401,6 +10457,10 @@ Which sites to read, as a list or a string such as '1-10,45'. Empty reads every 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -10574,6 +10634,10 @@ Which wells of cpg_root to read, as Well1, W1 or CP186A_Well1. Empty reads every
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -10850,6 +10914,10 @@ crop_margin_px
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -11202,6 +11270,10 @@ crop_zero_outside
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -14098,6 +14170,10 @@ Where measurements.db and each well's ops_report.json are written. Empty writes 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_score_tile`` **-- reads it**
 | ``_aggregation_inputs`` **-- reads it**
 | ``_decode_options`` **-- reads it**
@@ -14406,6 +14482,10 @@ The model that turns every cell crop into a vector once the crops are cut: none 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -14488,6 +14568,10 @@ Crops encoded per forward pass. Larger batches run faster on a GPU and need more
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -14572,6 +14656,10 @@ The crop channels the embedder reads, by index and in the model's stain order, f
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -14655,6 +14743,10 @@ The torch device the embedder runs on, for example cuda, cuda:1 or cpu. Empty us
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -14737,6 +14829,10 @@ After the embedding, profile the plate three ways from the same cells (measured 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -14816,6 +14912,10 @@ The arithmetic of the embedder's forward pass: float32, or bfloat16 or float16 o
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -14900,6 +15000,10 @@ The stain names of embedder_channels, in the same order, for example DNA, tubuli
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -14982,6 +15086,10 @@ Which version of the embedder: dinov3 vits16, vits16plus, vitb16, vitl16 or vith
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -15066,6 +15174,10 @@ A local weights file for the embedder. cell_dino and spacrem need one (a trained
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -15148,6 +15260,10 @@ The SHA-256 digest of embedder_weights, 64 hexadecimal characters. A file whose 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -19348,6 +19464,10 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.sbs_to_zarr` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_context`` **-- reads it**
@@ -19792,6 +19912,10 @@ gpu_deterministic
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
 |         ``_mask_eval``
@@ -20157,6 +20281,10 @@ gpu_fields_in_flight
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``fields_in_flight_setting`` **-- reads it**
@@ -20512,6 +20640,10 @@ gpu_memory_margin_gb
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
 |         ``_mask_eval``
@@ -20811,6 +20943,10 @@ gpu_vram_budget_gb
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
@@ -25981,6 +26117,10 @@ mask_batch_seed
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ops_array_batches``
@@ -26223,6 +26363,10 @@ mask_eval_batch_cap
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
@@ -26546,6 +26690,10 @@ mask_eval_batch_size
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_object_eval``
 |     ``_ops_mask_eval``
@@ -27075,6 +27223,10 @@ mask_inference_precision
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_probe_input``
 |     ``_ph_model_pair``
@@ -30165,6 +30317,14 @@ model_metadata
 |                 ``list(...)  [UNRESOLVED]``
 |                 ``isinstance(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults``
+|             ``_fold_renamed_settings``
+|                 ``_fold_renamed_model_record`` **-- reads it**
+|                 ``list(...)  [UNRESOLVED]``
+|                 ``isinstance(...)  [UNRESOLVED]``
+|         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.run_spatial_masks`
 |     ``_resolve_pinned_model_file``
 |         ``_validate_model_metadata``
@@ -31073,6 +31233,10 @@ How many parallel workers to use. More is faster until the disk becomes the limi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_writers`` **-- reads it**
 | ``_ph_segment_sample``
@@ -33796,6 +33960,10 @@ The OME-Zarr version of the phenotype plate stores, the merged field images and 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``_ph_ngff_version`` **-- reads it**
@@ -33923,6 +34091,10 @@ Store the applied phenotype-to-SBS placement, secondary channel shifts and tile 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -33996,6 +34168,10 @@ How the OME-Zarr 0.5 to 0.6 converter (Convert, Upgrade OME-Zarr) puts the pixel
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -34156,6 +34332,10 @@ How a gene profile is reduced from its cells. 'guides' takes the median of the g
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_profile_genes`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -34229,6 +34409,10 @@ How close, in sequencing pixels, a moved phenotype nucleus and a sequencing nucl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -34304,6 +34488,10 @@ How the merge phase aligns each phenotype field to the sequencing nuclei. 'tile_
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -34377,6 +34565,10 @@ The fewest phenotype nuclei a field must have in one sequencing tile for that ti
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -34452,6 +34644,10 @@ How many times the 'tile_affine' model pairs the nuclei, drops pairs further apa
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -34525,6 +34721,10 @@ Delete a well's local files once its archive copy is verified and marked done. L
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -34612,6 +34812,10 @@ After each well, copy its outputs to this archive folder (under the plate's name
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_preview_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
@@ -34697,6 +34901,10 @@ How each archive copy is checked: 'md5' compares size and MD5 digest with the lo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -34773,6 +34981,10 @@ Give a read that lies almost equally close to two nuclei to the nearer one inste
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -34859,6 +35071,10 @@ The fewest silver cells auto-genotyping needs to measure the silver k0 error; be
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -34927,6 +35143,10 @@ Bootstrap replicates behind the 95 % intervals of auto-genotyping, resampling fi
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -34994,6 +35214,10 @@ Seed of the auto-genotyping bootstrap. The same seed gives the same intervals an
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -35068,6 +35292,10 @@ single reads one barcode per spot (the guide prefix). combinatorial reads severa
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -35170,6 +35398,10 @@ The combinatorial layout: a CSV or JSON with one row per segment: segment, start
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35265,6 +35497,10 @@ Which channels carry the four bases, in the order G, T, A, C, separated by comma
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35339,6 +35575,10 @@ Replicate r of the calibrated test clusters with seed c + r, the same in both ar
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35406,6 +35646,10 @@ The level of the calibrated test, of its gate and of the Holm-corrected calls. D
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -35475,6 +35719,10 @@ The clustering whose jitter copies are gated: 'consensus' or 'phate_leiden'. Gat
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35542,6 +35790,10 @@ Jitter copies of the calibration gate: each copy adds tiny row noise and is test
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -35611,6 +35863,10 @@ The largest false-positive share of the gate that passes (complexes and STRING p
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35678,6 +35934,10 @@ The gate's row noise, relative to each row's norm. Changing it needs a new gate.
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -35750,6 +36010,10 @@ A saved calibration_gate.csv to reuse instead of running the gate; it must match
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35821,6 +36085,10 @@ The reference half the calibrated test scores: 0 for SELECT (used for choices) o
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -35888,6 +36156,10 @@ When the gate fails, an effect is called only if it also exceeds this quantile o
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -35957,6 +36229,10 @@ Label permutations of the size-matched null, cluster sizes kept, that every metr
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36024,6 +36300,10 @@ Replicate r of the calibrated test draws its guides with seed s + r. Default 700
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -36093,6 +36373,10 @@ Paired replicates R of the calibrated cluster test: each a guide bootstrap plus 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36160,6 +36444,10 @@ The CORUM complex table for the cluster benchmark, tab-separated with gene_name 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -36229,6 +36517,10 @@ The KEGG pathway table for the cluster benchmark, tab-separated with gene_name a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36297,6 +36589,10 @@ The STRING gene pair table for the cluster benchmark, tab-separated with gene_na
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36364,6 +36660,10 @@ How many threads the BLAS and OpenMP libraries get while ops_deterministic_blas 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -36454,6 +36754,10 @@ Replicates for each gene's P value against non-targeting guides of the same size
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36524,6 +36828,10 @@ The fair decoy FDR of the Brieflow call rule on the same reads, in false calls p
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -36602,6 +36910,10 @@ Optional reference split-read disagreement of the Brieflow call rule, such as 0.
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36670,6 +36982,10 @@ The reference yield of the Brieflow call rule on the same reads: the share of th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -36737,6 +37053,10 @@ The fewest labelled reads each base needs in a cycle for the library calibration
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -36822,6 +37142,10 @@ How many times the library calibration re-labels the reads from its own last cal
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -36913,6 +37237,10 @@ How a cell's barcodes are ranked: count (reads), quality (mean read quality) or 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -37011,6 +37339,10 @@ Call every cell's cell-cycle stage with a probability and a flag: None (off; the
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -37100,6 +37432,10 @@ Knockouts with a known mitotic arrest, for the knockout self-check when the libr
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -37173,6 +37509,10 @@ The base checkpoint folder the model starts from, written by spacr.ops_cell_cycl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -37248,6 +37588,10 @@ The DNA stain's channel name in the cell tables. Empty uses nucleus_channel. Def
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -37321,6 +37665,10 @@ How the user's labels refit the model: 'screen' (every plate's labels pooled; ea
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -37396,6 +37744,10 @@ Up to two crop channel indices for stage labelling, starting at 0. Select DNA fi
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase` **-- reads it**
@@ -37467,6 +37819,10 @@ How many cells the run queues for labelling, the most uncertain with every stage
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase` **-- reads it**
@@ -37537,6 +37893,10 @@ The user's labels: a CSV with plate, well, site, label and stage. With labels th
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -37612,6 +37972,10 @@ The model family: 'tabular' runs on the cell tables. 'cnn' and 'transformer' are
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -37685,6 +38049,10 @@ The microtubule (tubulin) stain's channel name; required for 'DNA+MT', where its
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -37760,6 +38128,10 @@ The seed of every random draw of the option: folds, shuffles, the learner and th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -37834,6 +38206,10 @@ The tabular learner: 'hgb' (HistGradientBoosting) or 'xgboost'. Changing it chan
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -37907,6 +38283,10 @@ How a nucleus's reads become its guide. 'mapped' matches every read to the guide
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_cell_rule`` **-- reads it**
@@ -37998,6 +38378,10 @@ Which stock Cellpose-SAM weights segment OPS phenotype nuclei and cells and sequ
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_probe_input``
 |     ``_ph_model_pair``
@@ -38257,6 +38641,10 @@ How each base channel is placed onto the reference cycle. 'spots' registers the 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
 | ``_run_align`` **-- reads it**
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -38328,6 +38716,10 @@ Cluster the gene profiles and score the clusters, as Funk et al. 2022 and Briefl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -38406,6 +38798,10 @@ A table with a gene column: the genes the cluster_sweep phase scores, so arms ar
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -38486,6 +38882,10 @@ The graphs the cluster_sweep phase clusters: 'phate', PHATE's symmetrised diffus
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -38568,6 +38968,10 @@ How many nearest neighbours each gene is linked to in the 'knn' graph of the clu
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -38649,6 +39053,10 @@ Published gene clusterings, such as Brieflow's or Funk et al.'s, scored in the c
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -38728,6 +39136,10 @@ Keep each published comparator's own control rows (non-targeting guides) with th
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -38810,6 +39222,10 @@ The folder holding Brieflow's CORUM, KEGG and STRING benchmark tables that the c
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -38901,6 +39317,10 @@ The Leiden resolutions tried, as '5,10,12'. A higher resolution splits the genes
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -38976,6 +39396,10 @@ A table of ready gene-profile rows (gene plus numeric columns, used as given) fo
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -39056,6 +39480,10 @@ Let the later cluster phases use the chosen method, graph size and resolution in
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -39143,6 +39571,10 @@ Wall-clock budget: if the projected time is longer, extra seeds, the PHATE map g
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -39228,6 +39660,10 @@ Optional table with a gene column and a compartment (or pathway) column; each cl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -39315,6 +39751,10 @@ How many seeds each leading set is clustered with before the runs are merged int
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -39401,6 +39841,10 @@ Also run the cluster search after the cluster_sweep phase (the cluster_search ph
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -39477,6 +39921,10 @@ Guard: a set whose development F1 is below this share of the default set's canno
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -39564,6 +40012,10 @@ The profile versions that are clustered: 'whitened' (the PCs whitened on the con
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -39649,6 +40101,10 @@ The sizes of the cosine nearest-neighbour graph the clusterings run on. Default 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -39736,6 +40192,10 @@ How many of the best sets that pass the guard are re-run with the full multi-see
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -39821,6 +40281,10 @@ The 2-D map methods tried: phate, umap, densmap, pacmap, trimap, mde. A map whos
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -39908,6 +40372,10 @@ Above this many genes the search runs on a sample (genes with known partners fir
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -39993,6 +40461,10 @@ Guard: a set whose largest cluster holds more than this share of the genes canno
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -40080,6 +40552,10 @@ The clustering methods tried: leiden, leiden_cpm, louvain, infomap, hdbscan, bri
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -40165,6 +40641,10 @@ The known-biology references the sets are scored on, by the names of ops_referen
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -40252,6 +40732,10 @@ The resolutions tried per method, {method: [values]}. Empty uses the built-in gr
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -40337,6 +40821,10 @@ The seed every search seed derives from. The same seed repeats the same partitio
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -40445,6 +40933,10 @@ Added to the control variances when the gene profiles are whitened for the searc
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -40512,6 +41004,10 @@ Processes the cluster search runs in parallel, each limited to one BLAS thread. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -40600,6 +41096,10 @@ The PHATE and Leiden seed. With the same seed and library versions the clusters 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -40668,6 +41168,10 @@ The PHATE and Leiden seeds of the cluster_sweep phase; the summary gives the mea
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -40750,6 +41254,10 @@ Shuffled-label controls per partition in the cluster_sweep phase: the scored gen
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -40830,6 +41338,10 @@ Count the non-targeting control rows in the background of the CORUM and KEGG sha
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -40909,6 +41421,10 @@ Leiden resolutions per graph for the cluster_sweep phase, such as {'phate': [5, 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -40991,6 +41507,10 @@ The cluster count the Leiden resolution is chosen for. The share of clusters enr
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -41058,6 +41578,10 @@ The cluster count the sweep summary flags: the resolution whose mean cluster cou
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -41145,6 +41669,10 @@ Which columns of the reference call table hold the site key, the cell's mask lab
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -41215,6 +41743,10 @@ Seed of the control that shuffles reference calls among the cells of each site, 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -41287,6 +41819,10 @@ ops_compare_edge_policy
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -41357,6 +41893,10 @@ Which fields to compare, as well:site pairs separated by commas. Empty compares 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -41435,6 +41975,10 @@ The overlap (IoU) two objects need to count as the same cell for F1 and for carr
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -41506,6 +42050,10 @@ Whole-number factor that enlarges spaCR's masks to the reference grid when the t
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -41576,6 +42124,10 @@ How compare_calls pairs spaCR's cells with another pipeline's. 'centroid' pairs 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -41660,6 +42212,10 @@ How far apart, in pixels, two pipelines' nuclei may lie and still be matched as 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_calls` **-- reads it**
@@ -41734,6 +42290,10 @@ The reference pipeline's per-cell call table, such as PERISCOPE's single-cell me
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -41804,6 +42364,10 @@ Path template of the reference pipeline's label masks, with {plate}, {well}, {si
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -41876,6 +42440,10 @@ The objects compared, as the reference names them ({object} in the templates); C
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -41946,6 +42514,10 @@ spaCR's per-cell call table (well, site, label, sgRNA, gene), or 'reference' to 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -42018,6 +42590,10 @@ Path template of spaCR's label masks, as above; a .npz file is a spaCR phenotype
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_masks` **-- reads it**
@@ -42088,6 +42664,10 @@ Other pipelines' per-cell genotype calls to compare with spaCR's, as name=path p
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -42175,6 +42755,10 @@ How overlapping sequencing tiles are blended into the stitched nuclear image tha
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42255,6 +42839,10 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
@@ -42322,6 +42910,10 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -42391,6 +42983,10 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
@@ -42459,6 +43055,10 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
@@ -42526,6 +43126,10 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -42601,6 +43205,10 @@ Guide bootstraps (draws) the consensus clusters. Default 20, a stability default
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -42693,6 +43301,10 @@ The per-cell table (or tables) the 'pairs' mode builds its interphase and mitosi
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42768,6 +43380,10 @@ The guide-draw seed of the consensus: bootstrap b redraws the guides with seed d
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42835,6 +43451,10 @@ Also run guide-bootstrap consensus clustering after the cluster_sweep phase: eac
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -42920,6 +43540,10 @@ Give every gene a cluster. False makes each gene whose mean co-clustering with i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -42994,6 +43618,10 @@ The guide rows of ops_cluster_rows (gene, n_cells and the same numeric columns),
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -43079,6 +43707,10 @@ The cluster count of every bootstrap and of the consensus partition, over the ta
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43153,6 +43785,10 @@ ops_consensus_k_ratio
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -43229,6 +43865,10 @@ Nearest neighbours of the PHATE graph of every consensus bootstrap (cosine). Def
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43303,6 +43943,10 @@ Split or merge the consensus partition to exactly the target count when it is mo
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -43379,6 +44023,10 @@ How the co-clustering matrix is cut: 'average', average linkage on 1 - co-cluste
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43453,6 +44101,10 @@ With ops_consensus_method 'leiden', only gene pairs that share a cluster in more
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -43529,6 +44181,10 @@ The stability below which a gene is left unassigned when ops_consensus_force_gen
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43603,6 +44259,10 @@ What each guide bootstrap clusters: 'profile', the gene profile with PHATE and L
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -43679,6 +44339,10 @@ The cluster search of the 'pairs' mode: 'fast' searches the Leiden resolution on
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43754,6 +44418,10 @@ A fixed Leiden resolution for every consensus bootstrap (profile mode). Empty (d
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43822,6 +44490,10 @@ Repeat the clustering this many times, each on 90 percent of the genes, with eac
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -43898,6 +44570,10 @@ The consensus clustering seed s: bootstrap b builds its PHATE graph and Leiden p
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -43972,6 +44648,10 @@ The space cluster_consensus and cluster_bench_test cluster the profile phase's o
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -44048,6 +44728,10 @@ How many TVN columns of ops_consensus_cells (PC_0 on) the interphase and mitosis
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -44123,6 +44807,10 @@ Processes for the consensus bootstraps of the 'pairs' mode. The result does not 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -44197,6 +44885,10 @@ Genes whose name starts with this are the non-targeting controls every feature i
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_targets`` **-- reads it**
 | ``_profile_genes`` **-- reads it**
@@ -44388,6 +45080,10 @@ Seed of the shuffled-whitelist control. Another seed draws another shuffled whit
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -44513,6 +45209,10 @@ With ops_crop_per_guide set, still cut every non-targeting cell, the control set
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_targets`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -44594,6 +45294,10 @@ Which phenotype channels the crops hold, comma-separated, in that order. Empty k
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -44673,6 +45377,10 @@ Also cut this share of all owned, whole cells, linked or not, chosen by a stable
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -44754,6 +45462,10 @@ Scale each flat-field map to a mean of 1 over the field before the crops are cor
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -44833,6 +45545,10 @@ Correct each field with the plate's flat-field maps before cutting its crops, so
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -44914,6 +45630,10 @@ Format for phenotype cell crops. ome-zarr keeps native pixels and optional cell/
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_format`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -44982,6 +45702,10 @@ Store each crop's mask with it (1 = the cell, 2 = its nucleus) as a separate mas
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -45062,6 +45786,10 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_targets`` **-- reads it**
 | ``_run_align``
@@ -45144,6 +45872,10 @@ Seed of the random choice of cells per guide (ops_crop_per_guide). The same seed
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_targets`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -45225,6 +45957,10 @@ Empty (the default) saves each cell's bounding box at its own size, plus crop_ma
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -45304,6 +46040,10 @@ How the copies of one cell are found: 'centroid' pairs whole copies whose nucleu
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -45403,6 +46143,10 @@ Smallest score, in (0, 1], at which two masks of overlapping fields count as the
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -45500,6 +46244,10 @@ Which field owns a cell seen in two or more fields, for 'nearest_centre'. 'nucle
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -45602,6 +46350,10 @@ Give every cell that overlapping phenotype fields both imaged exactly one owner 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -45819,6 +46571,10 @@ What the aggregate does with the copies: 'owner_only' keeps the owner copy of ea
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -46089,6 +46845,10 @@ Largest distance, in phenotype pixels, between the nucleus centroids of two whol
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -46186,6 +46946,10 @@ Which copy owns the cell: 'nearest_centre', the copy from the field whose centre
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -46294,6 +47058,10 @@ How many field pixels a cell copy must keep clear of its field's edge to count a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -46391,6 +47159,10 @@ How the base caller undoes dye bleed-through between the four channels, after ea
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
 | ``_run_align``
@@ -46551,8 +47323,16 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -46570,6 +47350,10 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_default_points``
@@ -46590,6 +47374,10 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``run_cell_cycle_phase``
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -46607,6 +47395,10 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_default_points``
@@ -46627,6 +47419,10 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``run_cell_cycle_phase``
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -46644,6 +47440,10 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_default_points``
@@ -46663,7 +47463,7 @@ Cycles, counted from 1, that are not read (for example a failed cycle). They are
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``prefix_settings``, ``ops_defaults``.
+Read by ``_ph_design_cycles``, ``prefix_settings``, ``ops_defaults``.
 
 .. _setting-flow-ops_cycle_subpixel:
 
@@ -46675,6 +47475,10 @@ How each base channel is placed onto the reference cycle below one pixel. 'per_p
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_registration_settings`` **-- reads it**
@@ -46755,6 +47559,10 @@ Judge each auto setting by the upper end of its FDR's 95 % interval (1,000 field
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -46855,6 +47663,10 @@ The weight of recall against precision in the 'f_score' objective: 1 weighs them
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -46950,6 +47762,10 @@ The values auto thresholds try, as {'ops_single_read_quality': [...], 'ops_pixel
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47027,6 +47843,10 @@ What auto thresholds maximise, in the OPS decode and in the spacer-prefix decode
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -47127,6 +47947,10 @@ The seed of the random split of each well's fields for auto thresholds; the same
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47219,6 +48043,10 @@ The read thresholds (ops_read_threshold, the spot strength a read needs) that au
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47296,6 +48124,10 @@ The share of a well's fields, drawn at random, that auto thresholds choose on; t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -47393,6 +48225,10 @@ What auto thresholds use when no setting meets the FDR target. 'lowest_fdr' take
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47488,6 +48324,10 @@ How the dataset tuner chooses. 'beat_reference': among settings not beaten on bo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47565,6 +48405,10 @@ The weight of each error share in the dataset tuner, as {'split': 1.0, 'decoy': 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47641,6 +48485,10 @@ How rule (a) sets the FDR scale. 'never' measures error calls on substitution-bu
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
 | ``_run_align``
@@ -47720,6 +48568,10 @@ The highest decoy-estimated false calls per 100 real calls that auto thresholds 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47794,6 +48646,10 @@ Under ops_decode_threshold_mode 'auto', judge the pixel-fallback calls against o
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -47867,6 +48723,10 @@ Let a base from a cycle that could not be measured, written N, match any base of
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -47953,6 +48813,10 @@ Learn each cycle's four base axes from the reads the guide library names on thei
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -48038,6 +48902,10 @@ For a nucleus no read assigned, call the brightest pixels near it like reads and
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -48122,6 +48990,10 @@ A named set of decode settings applied to every decode key this settings file le
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
@@ -48209,6 +49081,10 @@ After the decode, train a model of what makes a genotype call a decoy: gradient 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -48293,6 +49169,10 @@ After the decode, write the bleed panel of the stored field cache: among the rea
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -48379,6 +49259,10 @@ After the decode, write the depth-recovery curve of the stored field cache: cell
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -48464,6 +49348,10 @@ The false-call model's features, separated by commas. Empty takes every per-call
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -48538,6 +49426,10 @@ How many held-out calls the SHAP ranking of the false-call model is taken over, 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -48611,6 +49503,10 @@ The false-call model: 'xgboost', the model of the decode-yield study, needs the 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -48687,6 +49583,10 @@ The seed of the false-call model, its SHAP sample and its bootstrap intervals. T
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -48761,6 +49661,10 @@ How calls are held out from the false-call model: 'field' holds out half the seq
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
@@ -48828,6 +49732,10 @@ Weight each read's vote by its base-call quality, so a clean read outvotes a dou
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -48913,6 +49821,10 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -49002,6 +49914,10 @@ Call a decoded well again from its stored field caches (<well>/decode_cache, wri
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -49075,6 +49991,10 @@ Let a read one base from a guide count for it when the mismatched cycle was an u
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -49161,6 +50081,10 @@ Decode only the sites the stitch placed and list the others in the decode and FD
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -49228,6 +50152,10 @@ How many points the split-read disagreement (calls that disagree with an indepen
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -49306,6 +50234,10 @@ Optional hard cap, in decoy-estimated false calls per 100 real calls, for the da
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -49383,6 +50315,10 @@ ops_decode_target_fdr_reference
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -49459,6 +50395,10 @@ How the rule (a) decode's thresholds are set. 'manual' uses the entered values. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -49558,6 +50498,10 @@ How many base-shuffled decoy barcodes per guide are matched alongside the librar
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -49634,6 +50578,150 @@ How many base-shuffled decoy barcodes per guide are matched alongside the librar
 |         ``merge(...)  [UNRESOLVED]``
 
 Read by ``decode_rule``, ``_require_decoys``, ``ops_defaults``.
+
+.. _setting-flow-ops_decoy_max_run:
+
+ops_decoy_max_run
+-----------------
+
+(int) - The longest run of one letter a decoy barcode, near-miss decoy or never-barcode control may hold. Cycles without signal are read as one letter, so a decoy with a longer run collects calls from them. 0 allows any run. Default 4. Settings files saved before schema 1267 replay 0. Item 1267.
+
+| :py:func:`~spacr.ops_decode.decode_cached_well`
+|     ``_replay_settings``
+|         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| ``_run_align``
+|     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
+|                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_merge``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_voyager3_phase``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+
+Read by ``ops_defaults``.
+
+.. _setting-flow-ops_decoy_multiplicity:
+
+ops_decoy_multiplicity
+----------------------
+
+(str) - The k of the false-call rate, 100 x decoy calls / (k x real calls). 'built' counts the decoys used per guide: those that could be built, without the ones ops_guide_scaffolds, ops_guide_upstream and ops_decoy_max_run leave out. 'asked' takes ops_decoy_library_k or ops_prefix_decoy_k, reduced by the share left out. The two differ when the library is dense: of 314,084 decoys asked for at 10 bases, 47,932 could be built. Default 'built'. Settings files saved before schema 1267 replay 'asked'. Item 1267.
+
+| :py:func:`~spacr.ops_decode.decode_cached_well`
+|     ``_replay_settings``
+|         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| ``_run_align``
+|     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
+|                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_merge``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_voyager3_phase``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_decoy_seed:
 
@@ -49763,6 +50851,18 @@ Seed of the decoys: the decoy barcodes of the barcode decode (ops_decoy_library_
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|             ``_fold_renamed_settings``
+|                 ``_refuse_two_decoy_seeds`` **-- reads it**
+|                 ``list(...)  [UNRESOLVED]``
+|                 ``isinstance(...)  [UNRESOLVED]``
+|         ``_replay_stamped_settings``
+|             ``_fold_older_defaults``
+|                 ``_keep_unread_decoy_seed`` **-- reads it**
+|                     ``_refuse_two_decoy_seeds`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |             ``_fold_renamed_settings``
 |                 ``_refuse_two_decoy_seeds`` **-- reads it**
 |                 ``list(...)  [UNRESOLVED]``
@@ -50071,6 +51171,10 @@ Allow a decode with ops_decoy_library_k 0. Without decoys the false-call rate (F
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50141,6 +51245,10 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -50268,6 +51376,10 @@ Run the profile, atlas, flat-field and score phases with the BLAS and OpenMP lib
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50360,6 +51472,10 @@ Leave out the cells of fields that did not register. The merge phase compares ea
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50434,6 +51550,10 @@ Leave out cells with more than 1 % of their features missing or infinite, as Bri
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50505,6 +51625,10 @@ Auto-genotyping measures and caps the decoy FDR (100 x ops_fdr_scale / k x decoy
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50572,6 +51696,10 @@ Auto-genotyping measures the silver k0 error, the share of silver cells called a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -50641,6 +51769,10 @@ Auto-genotyping measures and caps the split-read disagreement (needs tile overla
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50708,6 +51840,10 @@ The BIC margin by which the mixture must beat a unimodal shift for an escaper ca
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -50783,6 +51919,10 @@ The responder mode's least distance from the controls, in control standard devia
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50857,6 +51997,10 @@ Write the genes whose cells split into responders and unaffected escapers: a con
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50930,6 +52074,10 @@ Keep the per-cell aligned embedding when the profile phase runs (cells_E.npy and
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -51023,6 +52171,10 @@ A folder holding cells_E.npy and cells_meta.parquet (gene_symbol_0, cell_barcode
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -51104,6 +52256,10 @@ Further non-targeting pseudo-genes scored against the null: their share at p < 0
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -51183,6 +52339,10 @@ The E-distance the etest phase writes: 'euclidean' (energy distance), 'sqeuclide
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -51264,6 +52424,10 @@ How each gene's E-test null is built. 'guide_null' compares each gene with pseud
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -51343,6 +52507,10 @@ The non-targeting pseudo-genes, drawn from cells outside the reference at a gene
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -51424,6 +52592,10 @@ Label permutations per gene when ops_etest_mode is 'permutation'. More permutati
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -51503,6 +52675,10 @@ The non-targeting cells drawn once as the reference every gene's E-distance is m
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -51584,6 +52760,10 @@ Threads that score the genes of the E-test at once. 0 picks the number from the 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -51664,6 +52844,10 @@ The clusterings the mitocarta phase scores, in report order: a list, or a JSON f
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_clusters.run_mitocarta_benchmark` **-- reads it**
@@ -51734,6 +52918,10 @@ A table with gene and cells_per_guide columns, the fitness that decoy partners a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -51824,6 +53012,10 @@ Fitness-matched non-partners drawn per partner (and per hidden complex member) i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -51893,6 +53085,10 @@ A JSON file naming the published tables the mitocarta phase compares with: an ex
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -51965,6 +53161,10 @@ Folds in which a CORUM complex's members are hidden and scored against the rest 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -52033,6 +53233,10 @@ The MitoCarta 3.0 table (Human.MitoCarta3.0.xls) the mitocarta phase scores clus
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52104,6 +53308,10 @@ Random rankings per list shape behind each gene's p value; the smallest p value 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52182,6 +53390,10 @@ The references gene profiles are scored against: any of CORUM, STRING>=0.7, STRI
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52270,6 +53482,10 @@ ops_eval_split
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -52338,6 +53554,10 @@ Also score the references known in 2022 and the gene pairs added since: tests wh
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52428,6 +53648,10 @@ The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (d
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
@@ -52572,6 +53796,10 @@ Site-bootstrap resamples of the prefix_fdr_sweep phase's 95 % intervals: the gen
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -52639,6 +53867,10 @@ The reads the prefix_fdr_sweep phase scores, as {'methods': {name: read file, gl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52717,6 +53949,10 @@ The largest read distances the prefix_fdr_sweep phase tries: 0 keeps exact match
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -52784,6 +54020,10 @@ The fewest reads of a cell's top barcode that the prefix_fdr_sweep phase tries. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52853,6 +54093,10 @@ The read-quality cuts the prefix_fdr_sweep phase tries for a method whose reads 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -52920,6 +54164,10 @@ The cell rules the prefix_fdr_sweep phase tries. 'maxcount' calls the barcode wi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -52989,6 +54237,10 @@ Seed of the prefix_fdr_sweep phase's site bootstrap. The same seed gives the sam
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53056,6 +54308,10 @@ Seeds of the shuffled whitelists the prefix_fdr_sweep phase matches every read a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53125,6 +54381,10 @@ The decoy FDR targets, in %, of the prefix_fdr_sweep phase. For each target, eve
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53192,6 +54452,10 @@ Leave out the features whose robust z is undefined in every well, because their 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53264,6 +54528,10 @@ With ops_feature_qc, also leave out a feature whose control spread is zero or be
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53334,6 +54602,10 @@ A per-cell table with the gene, guide, well and site of each cell, when the feat
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53406,6 +54678,10 @@ Where the screen runs: 'auto' uses the graphics card when there is one, 'cpu' th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53476,6 +54752,10 @@ The folder for feature_information.csv, its chart and its summary. Empty writes 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53548,6 +54828,10 @@ Families of new columns screened together as blocks: a dict, a JSON file of fami
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53618,6 +54902,10 @@ Greedy selection adds families, or columns, while the next one adds more than th
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53690,6 +54978,10 @@ The column naming each cell's guide, used for the guide-replicated estimate: a c
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53760,6 +55052,10 @@ The columns that identify a cell in every table, comma separated, such as 'plate
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53832,6 +55128,10 @@ The column naming each cell's gene. Every gene that starts with ops_control_pref
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -53902,6 +55202,10 @@ Also train a small network to predict the gene from the old features and from ol
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -53974,6 +55278,10 @@ The per-cell table of the candidate features, normalised the same way as the old
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54044,6 +55352,10 @@ The per-cell table of the existing features for the ops_feature_screen phase, pa
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -54116,6 +55428,10 @@ What the null shuffles: 'guide' moves whole guides between genes within a well, 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54186,6 +55502,10 @@ How many times the gene labels are shuffled within each well for the null. The c
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -54258,6 +55578,10 @@ A small value added to the diagonal of every conditioning block, times the mean 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54328,6 +55652,10 @@ The seed of the permutations and of the guide null, so a rerun gives the same ta
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -54400,6 +55728,10 @@ Also write each sequencing field's diagnostics to <well>/decode_diagnostics/: in
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54470,6 +55802,10 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -54636,6 +55972,10 @@ Field pixels per map cell. Each cell takes the median of the nuclei whose centro
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54713,6 +56053,10 @@ Bootstraps over held-out fields for the 95 % intervals of the radial table. 0 sk
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54787,6 +56131,10 @@ Seed of the field bootstraps of the radial intervals; it moves the interval ends
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -54860,6 +56208,10 @@ Who builds the flat-field maps when ops_flatfield_maps is empty. 'auto': a run t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -55031,6 +56383,10 @@ The edge, in map cells, of the central square the map is scaled to 1 on. Default
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55108,6 +56464,10 @@ Field-pixel offset of a block's centre from its first pixel: 8 is the convention
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55184,6 +56544,10 @@ The flat-field fit of each phenotype channel, as {channel: fit}: 'nuclear_median
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -55268,6 +56632,10 @@ More maps to check beside the new and the earlier one, as {name: path to .npy}, 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55341,6 +56709,10 @@ The camera offset b of the DNA channel, or {plate: offset}. It is subtracted bef
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -55478,6 +56850,10 @@ A JSON file of [well, site] pairs to build the maps from instead of a random dra
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55554,6 +56930,10 @@ Field size in pixels along each axis. Empty takes the image size for maps a run 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -55632,6 +57012,10 @@ How many random fields (seed 0) the ph_flatfield phase builds the maps from. Few
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55708,6 +57092,10 @@ The fields of each well that the maps a run builds itself are fitted on: 'all', 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -55813,6 +57201,10 @@ What the maps that correct the intensities are fitted on when a run builds its o
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55914,6 +57306,10 @@ How the cell medians become a smooth map. 'local_quadratic_log' fits a weighted 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -55991,6 +57387,10 @@ The smallest map value, so no pixel is multiplied by more than 1/floor. Default 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -56067,6 +57467,10 @@ Fields left out of the map and used to check it, as well:site, or {plate: list}.
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -56178,6 +57582,10 @@ Folder, or {plate: folder}, of the held-out fields' raw images of the DNA channe
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -56252,6 +57660,10 @@ The run folder holding <well>/phenotype_masks/site-<n>.npz of the held-out field
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -56325,6 +57737,10 @@ How many fields to hold out when none are listed, split evenly over the wells. M
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -56436,6 +57852,10 @@ How the map is read at field pixels, recorded with it. 'block_centre' puts each 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -56513,6 +57933,10 @@ Where the fit is evaluated. 'block_centre' at each cell's centre. 'lookup' at th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -56589,6 +58013,10 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -56915,6 +58343,10 @@ Rings with fewer held-out nuclei are left out of the largest-deviation score. De
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -56988,6 +58420,10 @@ The objects a block of a map must rest on. A block with fewer takes the value of
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57066,6 +58502,10 @@ The DNA channel the nuclear-median flat-field map corrects, as named in ops_ph_c
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -57139,6 +58579,10 @@ Where the nuclear maps are written, one new folder per plate holding the map, it
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57216,6 +58660,10 @@ Channels other than DNA that stain the nucleus, such as a nuclear antibody; thei
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57300,6 +58748,10 @@ A per-nucleus table (well, site, label, nucleus_cy, nucleus_cx and the nuclear m
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -57376,6 +58828,10 @@ The fields the nuclear- and cytoplasm-median maps are built from: 'all', every s
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57505,6 +58961,10 @@ Ring edges, in pixels from the field centre, of the held-out radial table. Defau
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -57578,6 +59038,10 @@ Added to each local fit's equations so empty corners stay solvable. Empty takes 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57655,6 +59119,10 @@ Seed of the held-out field draw and of the fields per well of maps a run builds 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57769,6 +59237,10 @@ Width, in field pixels, of the Gaussian weight of the local fit. Wider is smooth
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -57845,6 +59317,10 @@ Wells left out of the fit of the flat-field maps a run builds itself, such as a 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -57929,6 +59405,10 @@ How far beyond the boundary of a nucleus a read may lie and still be counted as 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -58000,6 +59480,10 @@ The blocks of a fusion profile, in order: 'meas' (the TVN measurement profile) a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -58074,6 +59558,10 @@ Capped auto-genotyping (item 1109). After the decode, vote the stored field cach
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -58160,6 +59648,10 @@ After the decode, give every genotype call a calibrated probability of being cor
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
@@ -58227,6 +59719,10 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -58356,6 +59852,10 @@ Let this run use the graphics card where spaCR finds a usable one: the tile regi
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_model`` **-- reads it**
 | ``_ph_masks`` **-- reads it**
 | ``_run_align`` **-- reads it**
@@ -58441,6 +59941,10 @@ Wait for the GPU to be free before the run starts: ops_gpu_idle_checks samples i
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -58559,6 +60063,10 @@ How many idle GPU samples in a row, ten seconds apart, ops_gpu_admission waits f
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_workers``
@@ -58653,6 +60161,10 @@ More processes ops_gpu_admission ignores, comma- separated, besides browsers, ed
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -58749,6 +60261,10 @@ A GPU compute process using more card memory than this, in MiB, keeps ops_gpu_ad
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_workers``
@@ -58843,6 +60359,10 @@ With ops_gpu_admission and ops_ph_measure_gpu on, halve the measurement workers 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -58954,6 +60474,10 @@ How many tiles the grid search picks. More tiles give steadier pooled rates and 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -59031,6 +60555,10 @@ The grid: each setting with the values to try, as ops_read_threshold=40,80,160; 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -59111,6 +60639,10 @@ The grid search run whose point was applied to these settings; written by Apply 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -59178,6 +60710,10 @@ Before a full spacer-prefix run, score a grid of spot and decode settings on a f
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -59249,6 +60785,10 @@ The random seed of the grid search's tile pick. Another seed picks other tiles, 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -59330,6 +60870,10 @@ How the grid search picks its tiles: stratified (the wells in turn, a seeded ran
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -59407,6 +60951,10 @@ The grid search's tiles, as plate:well:site, comma-separated (W1:29 or 29 when t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -59492,6 +61040,10 @@ ops_guide_efficacy
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -59604,6 +61156,10 @@ The cap on a guide's efficacy before the gene's efficacies are rescaled so the b
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -59715,6 +61271,10 @@ The most alternations of the guide-efficacy fit per gene; it also stops when no 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -59816,6 +61376,10 @@ Random guide-set pairs per pair of guide counts in the guide-level null; P value
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -59879,6 +61443,150 @@ Random guide-set pairs per pair of guide counts in the guide-level null; P value
 
 Read by ``_ph_profile_options``, ``ops_defaults``.
 
+.. _setting-flow-ops_guide_scaffolds:
+
+ops_guide_scaffolds
+-------------------
+
+(list) - The constant sequences that follow the spacer in the guide construct, as DNA read from the first base after the spacer. A decoy barcode, near-miss decoy or never-barcode control is not used when it is one substitution or less from any stretch of ops_guide_upstream joined to one of these sequences: reads that miss the spacer are called as such a decoy, and the reported false-call rate is then too high. Barcodes under 8 bases are not compared. An empty list compares with ops_guide_upstream only. Default: the original SpCas9 scaffold and two scaffolds with the longer hairpin (GTTTAAGAGCTA and GTTTCAGAGCTA). Settings files saved before schema 1267 replay an empty list. Item 1267.
+
+| :py:func:`~spacr.ops_decode.decode_cached_well`
+|     ``_replay_settings``
+|         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| ``_run_align``
+|     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
+|                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_merge``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_voyager3_phase``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+
+Read by ``ops_defaults``.
+
+.. _setting-flow-ops_guide_upstream:
+
+ops_guide_upstream
+------------------
+
+(str) - The vector sequence that ends at the base before the spacer, as DNA. It is compared with the decoys as ops_guide_scaffolds is. Empty compares with the scaffolds only. Default: the last 35 bases of the human U6 promoter. Settings files saved before schema 1267 replay an empty value. Item 1267.
+
+| :py:func:`~spacr.ops_decode.decode_cached_well`
+|     ``_replay_settings``
+|         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| ``_run_align``
+|     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
+|                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_merge``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+| ``_run_voyager3_phase``
+|     ``run_ops``
+|         ``run_decode_qc``
+|             ``run_auto_genotype_plate``
+|                 ``auto_genotype_well``
+|                     ``_replay_settings``
+|                         ``ops_defaults`` **-- reads it**
+|                         ``dict(...)  [UNRESOLVED]``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``_dataset_thresholds``
+|             ``tune_dataset_thresholds``
+|                 ``_replay_settings``
+|                     ``ops_defaults`` **-- reads it**
+|                     ``dict(...)  [UNRESOLVED]``
+|         ``prefix_decode(...)  [UNRESOLVED]``
+|         ``merge(...)  [UNRESOLVED]``
+
+Read by ``ops_defaults``.
+
 .. _setting-flow-ops_hits_cell_line:
 
 ops_hits_cell_line
@@ -59889,6 +61597,10 @@ The expression table's column for the screened cell line, e.g. 'A549'; another l
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -59959,6 +61671,10 @@ How features map to compartments for the compartment-specific hits: 'periscope' 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -60027,6 +61743,10 @@ Expression table (Gene plus one column per cell line, DepMap log2(TPM+1)) or the
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -60097,6 +61817,10 @@ FDR levels of the zero-TPM null; each gives its own hit list. Default [0.05, 0.0
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -60165,6 +61889,10 @@ A feature counts toward a gene's hit score when its Mann-Whitney p against the n
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -60235,6 +61963,10 @@ Genes with fewer cells are left out when the hits are compared with a published 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -60303,6 +62035,10 @@ A published hit list to compare with, as a table path (path::sheet for a workboo
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -60378,6 +62114,10 @@ A named in situ sequencing setup for the spacer-prefix decode. t7 assigns reads 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -60484,6 +62224,10 @@ Writes two extra tables per well in the spacer-prefix decode. guide_multiplicity
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -60609,6 +62353,10 @@ How many phenotype fields the cross-field ownership (ph_ownership and spacr stor
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -60776,6 +62524,10 @@ How the input folders are laid out. 'tiles' is the microscope's tile names, stit
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -60883,6 +62635,10 @@ A CSV of guide barcodes, with the column holding them named prefix, barcode or s
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -61037,6 +62793,10 @@ The library column holding each guide's gene for the spacer-prefix decode. It na
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -61173,8 +62933,19 @@ What the library holds. 'barcode' is a separate barcode per guide, matched by th
 |             ``_fold_older_defaults``
 |                 ``_keep_unread_decoy_seed`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``_replay_stamped_settings``
+|             ``_fold_older_defaults``
+|                 ``_keep_unread_decoy_seed`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well` **-- reads it**
@@ -61189,6 +62960,10 @@ What the library holds. 'barcode' is a separate barcode per guide, matched by th
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg`` **-- reads it**
 |             ``_run_grid_search`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -61196,6 +62971,10 @@ What the library holds. 'barcode' is a separate barcode per guide, matched by th
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``run_cell_cycle_phase``
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well`` **-- reads it**
@@ -61210,6 +62989,10 @@ What the library holds. 'barcode' is a separate barcode per guide, matched by th
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg`` **-- reads it**
 |             ``_run_grid_search`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
@@ -61217,6 +63000,10 @@ What the library holds. 'barcode' is a separate barcode per guide, matched by th
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``run_cell_cycle_phase``
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well`` **-- reads it**
@@ -61231,13 +63018,17 @@ What the library holds. 'barcode' is a separate barcode per guide, matched by th
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg`` **-- reads it**
 |             ``_run_grid_search`` **-- reads it**
 |                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``auto_genotype_well``, ``_run_cpg``, ``_run_grid_search``, ``ops_defaults``, ``_keep_unread_decoy_seed``.
+Read by ``auto_genotype_well``, ``_ph_design_cycles``, ``_run_cpg``, ``_run_grid_search``, ``ops_defaults``, ``_keep_unread_decoy_seed``.
 
 .. _setting-flow-ops_library_sequence_col:
 
@@ -61260,6 +63051,10 @@ The library column holding each guide's spacer sequence for the spacer-prefix de
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -61404,6 +63199,10 @@ The share (0 to 1) of the fields of a well that a phase may leave out because an
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_register_sample``
 |         ``_ph_register_well_files``
@@ -61492,6 +63291,10 @@ Most crops one shard holds and most files one folder of the crop store holds; mo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -61572,6 +63375,10 @@ Cell-count bins per gene; a pair is calibrated against the null pairs of the sam
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -61639,6 +63446,10 @@ Guide-label permutations that give every view its own null of pair similarities.
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -61708,6 +63519,10 @@ Also cluster ops_consensus_bootstraps guide bootstraps on the projected graph an
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -61776,6 +63591,10 @@ A pair is an edge only below this p value of the max null; every gene keeps its 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -61843,6 +63662,10 @@ Run the cluster_maxproj phase: cluster the genes on the strongest calibrated sim
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -61921,6 +63744,10 @@ The graph Leiden clusters: 'knn', each gene's strongest partners by p value, or 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -61988,6 +63815,10 @@ The guide table the permutations rebuild gene rows from: guide, gene, n_cells an
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -62078,6 +63909,10 @@ The target cluster count. Empty uses 209 clusters per 2,647 genes, as the consen
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62167,6 +64002,10 @@ Partners per gene in the projected graph (and PHATE's neighbours). More partners
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62234,6 +64073,10 @@ The Leiden seeds of the sweep; the first also seeds the partition matched to the
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -62303,6 +64146,10 @@ Joint permutations, one shuffle for every view, that give the null of the strong
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62371,6 +64218,10 @@ The share of variance the PCA of each view keeps before it is whitened on the no
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62438,6 +64289,10 @@ The Leiden resolutions of the sweep. Empty uses 20 log-spaced values from 0.05 t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -62528,6 +64383,10 @@ The gene table the phase clusters, in named measurement columns with gene and n_
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62617,6 +64476,10 @@ Save every view's calibrated pair scores (per_view_scores.npz), the structure at
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62684,6 +64547,10 @@ The base seed: calibration permutation p uses seed + p and null permutation p us
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -62753,6 +64620,10 @@ The pair similarity inside each view: 'cosine', the cosine of the whitened rows;
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62820,6 +64691,10 @@ The views file: a JSON list of views, each with a name, a block and the columns 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -62910,6 +64785,10 @@ Processes for the permutations. More processes finish sooner and need more memor
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -62977,6 +64856,10 @@ The 'auto' route switches a well to 'stitch' when more than this share of its fi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -63052,6 +64935,10 @@ The smallest share of a field's cells that must find a sequencing cell after the
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -63126,6 +65013,10 @@ The fewest agreeing triangles a field's pattern match needs; fewer makes the fie
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -63199,6 +65090,10 @@ A table of stage positions for the 'stitch' route, for images that do not record
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -63277,6 +65172,10 @@ Where the 'stitch' route places the tiles. 'metadata' uses each tile's stage pos
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -63350,6 +65249,10 @@ Where the merge phase gets each phenotype field's alignment from. 'current' uses
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -63425,6 +65328,10 @@ How far, in sequencing pixels, a phenotype nucleus may land from a sequencing nu
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -63495,6 +65402,10 @@ How ph_merged stores the channels: 'uint16' rounds them back to camera counts an
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -63570,6 +65481,10 @@ Divide the channels the ph_merged phase stores by the plate's flat-field maps, a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -63643,6 +65558,10 @@ Folder the ph_merged phase writes merged/ (one compressed array file per phenoty
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -63742,6 +65661,10 @@ Reserved for also storing the sequencing stacks under merged/sbs; not built yet,
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -63815,6 +65738,10 @@ The share of a nucleus's counted reads its guide must hold, with no tie for firs
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_cell_rule`` **-- reads it**
@@ -63895,6 +65822,10 @@ How many reads a nucleus needs before it may be assigned: library-matched reads 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_cell_rule`` **-- reads it**
 | ``_run_align``
@@ -63973,6 +65904,10 @@ Under the decode rules, the share of the weighted read votes of a nucleus its to
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -64058,6 +65993,10 @@ A cell is called mitotic when its nuclear mean DAPI intensity is this many robus
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_recover_rule``
 |     ``_ph_mitotic_z`` **-- reads it**
@@ -64156,6 +66095,10 @@ Genes with fewer cells are left out of the agreement with the published mitotic 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -64235,6 +66178,10 @@ A published gene table with per-guide mitotic and interphase cell counts (sgRNA\
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -64316,6 +66263,10 @@ In the profile phase, call every genotyped cell with ops_mitotic_model and test 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -64392,6 +66343,10 @@ A mitotic-cell classifier trained on labelled cells with spacr.ops_mitotic.train
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_recover_rule`` **-- reads it**
 |     ``_ph_mitotic_inputs`` **-- reads it**
@@ -64508,6 +66463,10 @@ What the DNA rule of ops_mitotic_dna_z also asks of a mitotic nucleus: 'dna_area
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_recover_rule``
 |     ``_ph_mitotic_inputs``
 |         ``_ph_mitotic_rule`` **-- reads it**
@@ -64616,6 +66575,10 @@ Where the M phase of cell-cycle profiles comes from: 'rule' (the DNA rule of ops
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_recover_rule`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -64720,6 +66683,10 @@ The robust-z threshold of each term of ops_mitotic_rule, as a mapping or JSON te
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_recover_rule``
 |     ``_ph_mitotic_inputs``
@@ -64829,6 +66796,10 @@ The robust z profile tables the modules phase reads each module's driving featur
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -64903,6 +66874,10 @@ Cluster the profile columns as they are in the modules phase, instead of standar
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -64976,6 +66951,10 @@ The folder holding the genes.parquet and guides.parquet profile tables the modul
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -65053,6 +67032,10 @@ How many resampled PHATE + Leiden runs the modules phase clusters the gene profi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -65138,6 +67121,10 @@ The reads each guide needs before a cell counts as a multi-guide cell in the tab
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -65264,6 +67251,10 @@ Tables with a gene column that say which genes have a phenotype of their own: an
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -65344,6 +67335,10 @@ Test whether a knockout changes its unperturbed neighbours: each receiver cell's
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -65417,6 +67412,10 @@ The neighbourhood disk is sampled on this pixel grid; a neighbour touching it in
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -65495,6 +67494,10 @@ Replicates of each neighbour null, the within-field shuffle and the clone-preser
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -65572,6 +67575,10 @@ A cell is a neighbour when its mask reaches within this many pixels of the recei
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -65648,6 +67655,10 @@ Which cells can be receivers: 'inactive' (own gene a control or a gene without a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -65736,6 +67747,10 @@ Maximum substitution-built controls per guide in each never-barcode set, shared 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -65882,6 +67897,10 @@ Nonnegative random seed for never-barcode substitution controls in both decodes.
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -66026,6 +68045,10 @@ Never-barcode passes in both decodes: 'n1_n2' measures distance-one and distance
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -66328,6 +68351,10 @@ How non-targeting guides appear in the gene tables. Empty keeps one row per cont
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -66400,6 +68427,10 @@ The bleed curve the 'nucleus_first' gate reads: how often a read names the guide
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -66487,6 +68518,10 @@ Lower refuses more cell-mask calls near a neighbour with the same guide: the lar
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -66555,6 +68590,10 @@ Higher needs more evidence for a cell-mask call: the reads naming its guide that
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -66622,6 +68661,10 @@ Keep the objects phase's window files after the well's objects are stored. Off d
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -66693,6 +68736,10 @@ Keep each segmented window of the objects phase on disk as it finishes, so a run
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -66768,6 +68815,10 @@ The folder that holds the objects phase's window files, one subfolder per well. 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -66841,6 +68892,10 @@ Which sequencing nucleus the owner copy of a cell gets. 'inherit_nn': the nucleu
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -66946,6 +69001,10 @@ Which copy of a cell imaged in two overlapping fields is kept. 'closer_match' ke
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -67035,6 +69094,10 @@ Estimate each gene's penetrance, the share of its cells with its phenotype: a cl
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -67108,6 +69171,10 @@ Fields are split into this many folds by name, and every cell is scored by a mod
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -67183,6 +69250,10 @@ The control percentile below which only unaffected cells are assumed to fall in 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -67257,6 +69328,10 @@ Control cells drawn once, in proportion to each well, as every gene's reference 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -67330,6 +69405,10 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
@@ -67795,6 +69874,10 @@ Which phenotype channel outlines the cells; DAPI is added as the second channel.
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_probe_input``
 |     ``_ph_segmentation_inputs`` **-- reads it**
 |         ``_ph_corrected_stack`` **-- reads it**
@@ -67910,6 +69993,10 @@ Expected cell diameter in full-resolution phenotype pixels, as for the nucleus d
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -67977,6 +70064,10 @@ The Cellpose model that segments phenotype cells on the cell channel plus DAPI. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_probe_input``
 |     ``_ph_model_pair`` **-- reads it**
@@ -68066,6 +70157,10 @@ Smaller nuclei are left without a cell: the fewest pixels a nucleus outside ever
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -68133,6 +70228,10 @@ ops_ph_cellless_nuclei
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -68223,6 +70322,10 @@ Farther gives more nuclei a cell but can give one to the wrong cell: the farthes
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -68290,6 +70393,10 @@ The phenotype channels in the order the cell table names them, separated by comm
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -68505,6 +70612,10 @@ Image channel indices or names from ops_ph_channels for the cell-only cytoskelet
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_options`` **-- reads it**
@@ -68620,6 +70731,10 @@ Segment the phenotype cells on the field block-averaged by this factor, then sca
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -68687,6 +70802,10 @@ What happens to a cell with several nuclei. Every mode gives one row per cell an
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
@@ -68880,6 +70999,10 @@ Also measure Funk et al. 2022's features: the mass displacement of every channel
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_options`` **-- reads it**
@@ -69004,6 +71127,10 @@ Sieve the field scaled by this factor for the granularity family, as CellProfile
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -69133,6 +71260,10 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images of
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -69339,6 +71470,10 @@ Measure the intensity and texture features on the CUDA card. It is faster; the v
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_options`` **-- reads it**
@@ -69455,6 +71590,10 @@ With ops_ph_measure_gpu on, measure the first field on the card and on the CPU b
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -69535,6 +71674,10 @@ How many phenotype fields are measured at once. More workers finish a well soone
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -69636,6 +71779,10 @@ Larger merges bigger pieces: a nucleus smaller than this many pixels is merged i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -69703,6 +71850,10 @@ Also write the merged folder of field images from the fov.ome.zarr of the run, f
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -69778,6 +71929,10 @@ Expected nucleus diameter in full-resolution phenotype pixels. Set, the field is
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -69845,6 +72000,10 @@ Segment the phenotype nuclei on the field block-averaged by this factor instead 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_probe_input``
 |     ``_ph_segmentation_inputs``
@@ -69955,6 +72114,10 @@ Set, it refuses to merge two pieces whose union is too large for one nucleus: th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -70022,6 +72185,10 @@ Set, it refuses two pieces with a dark line between them; higher joins more pair
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -70091,6 +72258,10 @@ Wider lets ops_ph_nucleus_fragment_merge join pieces that do not touch, but star
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -70158,6 +72329,10 @@ Set, it refuses two pieces with a darker band between them, less noisy than the 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -70227,6 +72402,10 @@ ops_ph_nucleus_fragment_merge
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -70294,6 +72473,10 @@ Higher refuses two pieces that touch only at a corner, as two neighbouring nucle
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -70363,6 +72546,10 @@ Lower joins more pairs, including two real nuclei side by side, which is what lo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -70430,6 +72617,10 @@ The Cellpose model that segments phenotype nuclei on DAPI. 'cpsam' runs the stoc
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_probe_input``
 |     ``_ph_model_pair`` **-- reads it**
@@ -70518,6 +72709,10 @@ The phenotype channel to find organelles in, by its name in ops_ph_channels, as 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
@@ -70720,6 +72915,10 @@ Expected organelle diameter in full-resolution phenotype pixels for the 'cellpos
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
 |         ``_ph_object_options``
@@ -70920,6 +73119,10 @@ How the organelles are found, as in Mask Generation: 'otsu' or 'adaptive' thresh
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
@@ -71122,6 +73325,10 @@ Organelles smaller than this many pixels are dropped. Default 10, as in Mask Gen
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
 |         ``_ph_object_options``
@@ -71322,6 +73529,10 @@ The Cellpose model for the 'cellpose' organelle method: 'cpsam', a model from th
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
@@ -71524,6 +73735,10 @@ What the organelles look like, as in Mask Generation: 'spots' (vesicles, droplet
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
 |         ``_ph_object_options``
@@ -71724,6 +73939,10 @@ The phenotype channel to find pathogens in, by its name in ops_ph_channels, as p
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
@@ -71926,6 +74145,10 @@ Expected pathogen diameter in full-resolution phenotype pixels; empty lets the m
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
 |         ``_ph_object_options``
@@ -72126,6 +74349,10 @@ Pathogens smaller than this many pixels are dropped before they are counted and 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
@@ -72328,6 +74555,10 @@ The Cellpose model that segments the pathogens: 'cpsam', a model from the model 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_mask_settings_digest``
 |     ``_mask_settings_values``
 |         ``_ph_object_options``
@@ -72529,6 +74760,10 @@ Hand each phenotype field to the measurement workers as soon as its masks are sa
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -72610,6 +74845,10 @@ A phenotype placement seed: a JSON file with the well's phenotype raster, scale 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -72684,6 +74923,10 @@ Add the same per-object measurements as Measure to the nucleus, cell and cytopla
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -72823,6 +75066,10 @@ The slow families that 'profiling' in ops_ph_profile_features also measures, as 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_options``
@@ -72961,6 +75208,10 @@ Which pixels the ring of the outside profiling family keeps. 'object': the cell 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_measure_options``
@@ -73064,6 +75315,10 @@ The two Gaussian widths, in pixels, of the difference of Gaussians applied to bo
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -73222,6 +75477,10 @@ The two Gaussian widths, in pixels, of the edge estimator: the gradient magnitud
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -73378,6 +75637,10 @@ The estimators a pair of two different stains tries, in order, under ops_ph_regi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -73536,6 +75799,10 @@ The shift of a field whose own estimate is rejected; an accepted field always ke
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -73692,6 +75959,10 @@ ops_ph_register_files
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
@@ -73941,6 +76212,10 @@ Where the rotation and scale of a second acquisition come from. 'field': measure
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -74097,6 +76372,10 @@ Largest median distance, in pixels, between the shift of the accepted fields and
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -74255,6 +76534,10 @@ Largest distance, in pixels, of the edge estimate in any quarter of the registra
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -74411,6 +76694,10 @@ Smallest share, from 0 to 1, of a well's fields whose own shift must be accepted
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -74569,6 +76856,10 @@ Smallest NCC, from 0 to 1, on band-passed planes of a pair of two different stai
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -74725,6 +77016,10 @@ Smallest NCC, from 0 to 1, of the edge planes at the edge estimate for a field t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -74883,6 +77178,10 @@ How far, in site numbers, an accepted field may lie from a rejected one to lend 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -75039,6 +77338,10 @@ Channels never used to register a file, because they show too little structure. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -75197,6 +77500,10 @@ Channel of ops_ph_register_never to the channel whose file a file holding only s
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -75353,6 +77660,10 @@ File token to the channel registered for that file, for example {"A594": "A594"}
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -75511,6 +77822,10 @@ The channel whose file every other phenotype file is registered to under ops_ph_
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -75668,6 +77983,10 @@ Smallest band-pass NCC, from 0 to 1, at which a field under ops_ph_register_min_
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -75824,6 +78143,10 @@ Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitio
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
@@ -76268,6 +78591,10 @@ ops_ph_secondary_accept
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_register_sample``
 |         ``_ph_register_well_files``
@@ -76352,6 +78679,10 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
@@ -76892,6 +79223,10 @@ What replaces a field's shift that lies more than 12 px from the median of the w
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
 |         ``_ph_field_transforms``
@@ -77199,6 +79534,10 @@ Smallest normalised cross-correlation, from 0 to 1, of the registration pair at 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_registration_wanted``
@@ -77363,6 +79702,10 @@ How the second acquisition is put on the first: 'phase_correlation' measures a w
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
@@ -77671,6 +80014,10 @@ How a phenotype file's transform in ops_phenotype_registration is applied when i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
 |         ``_ph_field_transforms``
@@ -77866,6 +80213,10 @@ Interpolation order of the resampling that ops_ph_secondary_warp 'affine' applie
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
 |         ``_ph_field_transforms``
@@ -78060,6 +80411,10 @@ Side in pixels of the centre square the registration shift is measured on. Large
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_secondary_by_site``
 |     ``_ph_field_reads``
@@ -78392,6 +80747,10 @@ Find more cells near the field edge: divide the DNA and cell channels by the pla
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``_ph_segment_flat`` **-- reads it**
@@ -78522,6 +80881,10 @@ On the GPU, keep the card busy during ph_segment: the next field is read ahead o
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -78602,6 +80965,10 @@ ops_ph_shared_cell_split
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -78692,6 +81059,10 @@ Also ask the cell model: with ops_ph_shared_cell_split 'evidence', keep the cell
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
 |         ``_ph_segment_field``
@@ -78781,6 +81152,10 @@ Smaller nuclei stay in the cell without a part of their own: the fewest pixels a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -78848,6 +81223,10 @@ Restrict the phenotype phases to these sites, as '520-525,555'. Used for a pilot
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_refill_recovered`` **-- reads it**
 | ``_ph_segment_sample``
@@ -78946,6 +81325,10 @@ How a nucleus that lies in several cells is paired. 'best_parent': each nucleus 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_pair_stored``
 |     ``_ph_pair_raw`` **-- reads it**
 | ``_ph_segment_sample``
@@ -79040,6 +81423,10 @@ Most phenotype fields staged in ops_ph_stage_dir at once; the local space used i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -79120,6 +81507,10 @@ A local folder where each phenotype field's maximum projection is kept while the
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
@@ -79202,6 +81593,10 @@ How many phenotype fields are read into ops_ph_stage_dir at once. More threads k
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -79282,6 +81677,10 @@ Add the GLCM homogeneity texture block to every channel of every compartment. It
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -79407,6 +81806,10 @@ How many 256-pixel tiles Cellpose passes through the network at once when it seg
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -79474,6 +81877,10 @@ For a phenotype_source that holds more than one acquisition carrying the same ch
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -79560,6 +81967,10 @@ Also measure the Zernike moments of degree 8 of the cell and the nucleus (zernik
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -79686,6 +82097,10 @@ The null of the phase tests: 'targeting' (random sets of four targeting guides o
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -79759,6 +82174,10 @@ Test every gene within each cell-cycle phase and pooled, and call genes that cha
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -79851,6 +82270,10 @@ Which phases a run without its own phase list runs, in the order spaCR runs them
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -79924,6 +82347,10 @@ Under ops_pixel_ownership 'read_rule' or 'read_reach', how far beyond a nucleus 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
@@ -80020,6 +82447,10 @@ The share of a nucleus's matched pixels its guide must hold, with no tie, for th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -80105,6 +82536,10 @@ How many exactly matching pixels must name a guide before the pixel fallback ass
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -80189,6 +82624,10 @@ Which nucleus a fallback pixel votes for. 'read_rule': the one a read there woul
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
@@ -80285,6 +82724,10 @@ Which pixels the pixel fallback calls: those above this percentile of the field'
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -80369,6 +82812,10 @@ The weakest pixel call, as its worst cycle's margin from 0 to 1, that votes in t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -80461,6 +82908,10 @@ How far beyond a nucleus boundary, in pixels, a fallback pixel may lie and still
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -80545,6 +82996,10 @@ Let the pixel fallback assign only nuclei whose reads named no guide, or named t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -80631,6 +83086,10 @@ A placement file from an earlier full run: <plate>_<well>.ops_placement.json, a 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -80711,6 +83170,10 @@ Also re-register up to six seams between this run's tiles and stop if any disagr
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -80785,6 +83248,10 @@ Write <plate>_<well>.ops_placement.json into the well's folder after every solve
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -80855,6 +83322,10 @@ ops_placement_seed_mode
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -80930,6 +83401,10 @@ How many pixels a re-registered seam may differ from the placement file under op
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81004,6 +83479,10 @@ Summarise guides and genes from interphase cells only. Every cell is still norma
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81074,6 +83553,10 @@ Pool only these wells, as 'A1,A2'. Each cell is still normalised against its own
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -81169,6 +83652,10 @@ The calibration JSON written by spacr.power_ops.calibrate_from_run, or a run fol
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81246,6 +83733,10 @@ The cells-per-gene caps of the power curve; None keeps every cell (scored once, 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -81328,6 +83819,10 @@ The planted effect types swept when ops_power_grid names none: 'mean' (respondin
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81401,6 +83896,10 @@ A table with a gene column: the retrieval power curve scores only these genes, a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -81485,6 +83984,10 @@ The designs to simulate: design keys mapped to lists of values, such as {"cells_
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -81575,6 +84078,10 @@ How simulated cells get their unperturbed phenotype: 'empirical' resamples the r
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81652,6 +84159,10 @@ Ready gene rows (an .npz with names and pcs, or a table of gene and numbers), su
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -81737,6 +84248,10 @@ Also draw the retrieval power curve: at most n cells per gene and every control 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81818,6 +84333,10 @@ The analysis steps run on every simulated screen: 'etest' (per-gene E-tests agai
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -81891,6 +84410,10 @@ The subsampling seeds of the power curve; each capped draw is repeated once per 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -81991,6 +84514,10 @@ Run the OPS power simulation instead of the image phases: screens are simulated 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -82093,6 +84620,10 @@ The replicate seeds: every design is simulated once per seed, and the seeds fix 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -82170,6 +84701,10 @@ Simulated screens run at once, each in its own process with ops_blas_threads thr
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -82255,6 +84790,10 @@ Under ops_prefix_quality_method 'recipe_simple', ignore a minority barcode that 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -82392,6 +84931,10 @@ What to do with a prefix shared by several guides. Guides of different genes are
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -82527,6 +85070,10 @@ Dye crosstalk compensation before the spacer-prefix calls. 'none' calls the medi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -82669,6 +85216,10 @@ How many decoy prefixes per library prefix the spacer-prefix decode matches toge
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -82952,6 +85503,18 @@ ops_prefix_decoy_seed
 |                 ``_keep_unread_decoy_seed`` **-- reads it**
 |                     ``_refuse_two_decoy_seeds`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults``
+|             ``_fold_renamed_settings``
+|                 ``_refuse_two_decoy_seeds`` **-- reads it**
+|                 ``list(...)  [UNRESOLVED]``
+|                 ``isinstance(...)  [UNRESOLVED]``
+|         ``_replay_stamped_settings``
+|             ``_fold_older_defaults``
+|                 ``_keep_unread_decoy_seed`` **-- reads it**
+|                     ``_refuse_two_decoy_seeds`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
 |         ``decoy_seed`` **-- reads it**
@@ -83218,6 +85781,10 @@ The decay length, in pixels of the sequencing frame, of ops_prefix_distance_weig
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -83286,6 +85853,10 @@ Reads up to this distance, in pixels, from the nucleus keep their full weight un
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -83353,6 +85924,10 @@ The smallest distance term of ops_prefix_distance_weight, so a far read never co
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -83432,6 +86007,10 @@ Under ops_prefix_quality_method 'weighted_majority', weights each read by its di
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -83569,6 +86148,10 @@ Set the spacer-prefix FDR scale. 'never' measures substitution-built controls th
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -83704,6 +86287,10 @@ The highest decoy FDR, in %, that 'per_well_decoy' tuning may accept (1.0 means 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -83841,8 +86428,16 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
+|         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -83860,6 +86455,10 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_default_points``
@@ -83880,6 +86479,10 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
+|         ``run_cell_cycle_phase``
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -83897,6 +86500,10 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_default_points``
@@ -83917,6 +86524,10 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
+|         ``run_cell_cycle_phase``
+|             ``_attach_genes``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -83934,6 +86545,10 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|         ``_ph_aggregate``
+|             ``_ph_called_guides``
+|                 ``_ph_design_of_calls``
+|                     ``_ph_design_cycles`` **-- reads it**
 |         ``_run_cpg``
 |             ``_run_grid_search``
 |                 ``_default_points``
@@ -83953,7 +86568,7 @@ How many cycles of the spacer are matched, from cycle 1. Shorter prefixes collid
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``prefix_settings``, ``ops_defaults``.
+Read by ``_ph_design_cycles``, ``prefix_settings``, ``ops_defaults``.
 
 .. _setting-flow-ops_prefix_masks:
 
@@ -83976,6 +86591,10 @@ The cell labels each read is assigned by: a path with {plate}, {well}, {well_id}
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -84122,6 +86741,10 @@ The frame of the ops_prefix_masks labels. 'sbs': already in the sequencing frame
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -84267,6 +86890,10 @@ The largest distance a read is corrected over; a read equally close to two prefi
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
@@ -84404,6 +87031,10 @@ How a read that is not an exact prefix is corrected. 'hamming' counts differing 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -84550,6 +87181,10 @@ The weakest read the spacer-prefix decode calls cells from, as its worst cycle's
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
@@ -84688,6 +87323,10 @@ Lets a cell be called when a second barcode has only a few stray reads: in a cel
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -84823,6 +87462,10 @@ How many near-miss decoy prefixes per library prefix the spacer-prefix decode ad
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -84961,6 +87604,10 @@ The nucleus labels that ops_prefix_distance_weight measures distances to. The va
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -85116,6 +87763,10 @@ How each cell's quality class is set from its matched reads. 'spacr' counts read
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice``
 |     ``_pinned_tuning_grid`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -85255,6 +87906,10 @@ How the spacer-prefix decode sets its thresholds. 'none' uses the entered values
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
@@ -85392,6 +88047,10 @@ The values 'per_well_decoy' tuning tries, as {'ops_read_threshold': [...], 'ops_
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``_pinned_tuning_grid`` **-- reads it**
@@ -85532,6 +88191,10 @@ Protects small wells from a too-strict read-quality floor. A well tuned by 'per_
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -85657,6 +88320,10 @@ Under ops_prefix_quality_method 'weighted_majority', the share of a cell's read 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -85735,6 +88402,10 @@ Under ops_prefix_quality_method 'weighted_majority', weights each read by its qu
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -85861,6 +88532,10 @@ Keep only active genes: {'hits_table': path, 'fdr': 0.05} keeps the genes with a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -85953,6 +88628,10 @@ How cells become a gene row: 'guide_then_gene' (median of the guide medians), 'c
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86020,6 +88699,10 @@ Resolve the TVN profiles by cell-cycle phase. Cells are G1 or S/G2 by integrated
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -86095,6 +88778,10 @@ How cells get their G1, S/G2 or M phase for cell-cycle profiles. Blank splits in
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86168,6 +88855,10 @@ Which cells the profile phase profiles. 'interphase_rule' drops the cells the st
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -86245,6 +88936,10 @@ The folder of stored per-well cell tables (raw\_<well>.parquet with well, sgRNA,
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -86350,6 +89045,10 @@ The memory, in GB, the plate-wide clean of the profile features may use at once 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86448,6 +89147,10 @@ Where the profile features are cleaned: 'well' filters and fills every well on i
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86540,6 +89243,10 @@ The essential axis is projected out only when the genes' scores on it correlate 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86613,6 +89320,10 @@ Choose the features of the profile without any reference labels before the PCA: 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -86709,6 +89420,10 @@ The largest absolute correlation (over guide means, above 0 and at most 1) a fea
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86777,6 +89492,10 @@ The guide-replicate agreement (Pearson correlation over genes of two halves of e
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86844,6 +89563,10 @@ Weights for feature families, for reproducing a weighted profile only: {'cell_DA
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -86940,6 +89663,10 @@ Interphase cells this many log2 units above their well's G1 peak of integrated n
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87013,6 +89740,10 @@ Genes kept, in this order, before the profile weighting: a table with a gene col
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -87115,6 +89846,10 @@ Remove generic axes from the gene profiles: any of log_cells_per_guide, shift_G1
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87188,6 +89923,10 @@ After the cell-level TVN and the aggregation, whiten the guide and gene profiles
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -87284,6 +90023,10 @@ What 'auto' in ops_profile_guide_tvn_whiten_epsilon tunes the whitening on. 'gui
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87378,6 +90121,10 @@ Added to the control variances of the guide-level whitening (ops_profile_guide_t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -87474,6 +90221,10 @@ How gaps left after dropping gappy columns and cells are filled before the PCA: 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87541,6 +90292,10 @@ Whether rescued seam cells flagged rescue_biased (see ops_rescue_bias_threshold)
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -87655,6 +90410,10 @@ Genes and pseudo-genes with this many cells or fewer are left out of the profile
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87765,6 +90524,10 @@ How guide and gene profiles are normalised. 'robust_z' scales every feature agai
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87836,6 +90599,10 @@ Control rows: 'pooled' (four non-targeting guides per pseudo-gene) or 'per_barco
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -87903,6 +90670,10 @@ Per-cell nuisance sources regressed out of every feature before the profile PCA 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -87996,6 +90767,10 @@ Which cells the nuisance slopes are fitted on: 'controls' (the non-targeting cel
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -88087,6 +90862,10 @@ Profile a large plate without holding its features in memory: wells are kept as 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -88180,6 +90959,10 @@ ops_profile_outlier_filter
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -88247,6 +91030,10 @@ How many components the per-cell PCA of the profiles keeps before TVN. Empty kee
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -88347,6 +91134,10 @@ Which cells the profile PCA is fitted on: 'per_well' (each well sampled in propo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -88414,6 +91205,10 @@ The share of variance the per-cell PCA of the profiles keeps before TVN, between
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -88524,6 +91319,10 @@ Build the profiles only from the cells of one cell_cycle_stage (for example G1),
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -88616,6 +91415,10 @@ How cells become gene profiles, as a named recipe that sets the profile rows: 'c
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -88692,6 +91495,10 @@ The share of held-out control cells a responder threshold lets through; the resp
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -88765,6 +91572,10 @@ The name of the profile run: its results go to <dst_root>/ops_profile/<name>. Em
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -88857,6 +91668,10 @@ The folder ops_profile_out_of_core writes the filtered wells and the cell embedd
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -88951,6 +91766,10 @@ ops_profile_shrinkage
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -89049,6 +91868,10 @@ The degrees of freedom of the control-guide noise estimate when it is pooled wit
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -89151,6 +91974,10 @@ How gene-gene similarity is written besides the gene tables: 'guide_level' (mean
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89234,6 +92061,10 @@ Profile frozen single-cell embeddings as well: 'embedding:<folder>' reads <folde
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89307,6 +92138,10 @@ ops_profile_weighting
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -89415,6 +92250,10 @@ Profile only these wells of each plate's cell tables; empty takes every raw\_<we
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89510,6 +92349,10 @@ The null each gene is tested against. 'calibrated' adds the variance that non-ta
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89591,6 +92434,10 @@ Spacer-prefix decode under ops_prefix_quality_method 'spacr' only: the number of
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -89730,6 +92577,10 @@ Also match every read against a shuffled whitelist of the same size and base com
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89855,6 +92706,10 @@ How far neighbouring sequencing tiles overlap on the microscope's raster, in pix
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89927,6 +92782,10 @@ CSV or JSON list of raw tiles known to be damaged, with columns plate, well, pha
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -89997,6 +92856,10 @@ Which nucleus a read or a fallback pixel belongs to. 'nucleus_reach': the neares
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
@@ -90112,6 +92975,10 @@ The field cache keeps every spot at least this strong, so a read threshold down 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -90215,6 +93082,10 @@ Which part of a cell a read must lie in to count: cell (anywhere), nucleus (only
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
@@ -90312,6 +93183,10 @@ The decay length, in pixels, of ops_read_distance_weight. A read this far beyond
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
 |         ``_read_weighting`` **-- reads it**
@@ -90406,6 +93281,10 @@ Reads up to this distance, in pixels, from the nucleus edge keep their full weig
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
@@ -90502,6 +93381,10 @@ The smallest distance term of ops_read_distance_weight, so a far read never coun
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
 |         ``_read_weighting`` **-- reads it**
@@ -90596,6 +93479,10 @@ Weights each read's vote in the guide call by its distance to its nucleus. The d
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
@@ -90768,6 +93655,10 @@ How many wrong bases one read may carry and still be matched to its guide under 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_cell_rule`` **-- reads it**
 | ``_run_align``
@@ -90862,6 +93753,10 @@ How each spot's barcode is read. 'log' reads the -LoG-filtered pixels (3 x 3 max
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -90998,6 +93893,10 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 |         ``_read_weighting`` **-- reads it**
@@ -91107,6 +94006,10 @@ Under the decode rules, how close two nucleus discs must come, in pixels, for op
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule`
 |         ``_neighbour_reach_setting`` **-- reads it**
@@ -91212,6 +94115,10 @@ How many times brighter than its surroundings a spot must be to be counted as a 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -91356,6 +94263,10 @@ The lowest call quality (the worst cycle's margin) a recomb segment needs to be 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -91452,6 +94363,10 @@ A published clustering to compare with, such as Funk et al.'s gene table: a CSV,
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -91519,6 +94434,10 @@ A published per-guide count table (columns guide, gene, count; CSV, TSV or Excel
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -91590,6 +94509,10 @@ Which spaCR counts the report compares with ops_reference_counts: 'sbs' counts d
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -91672,6 +94595,10 @@ The folder, or folders, holding the reference files the metrics score against: B
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -91808,6 +94735,10 @@ Seed of the shuffled-label control's permutations; the same seed gives the same 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -91879,6 +94810,10 @@ How many times the report permutes spaCR's counts across guides for the shuffled
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -91949,6 +94884,10 @@ Where those transforms run. 'gpu' batches each cycle's transforms on a CUDA card
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_registration_settings`` **-- reads it**
@@ -92025,6 +94964,10 @@ The precision of the Fourier transforms that register the sequencing channels an
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_registration_settings`` **-- reads it**
@@ -92105,6 +95048,10 @@ Under ops_channel_registration 'spots_refine', a believed spot registration this
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_registration_settings`` **-- reads it**
 | ``_run_align``
@@ -92180,6 +95127,10 @@ ops_replay_cellpose_weights
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -92258,6 +95209,10 @@ Run settings stamped with an older settings schema than the current one. Off, su
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -92326,6 +95281,10 @@ The width in pixels of the field-edge distance bins of the overlap report (overl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -92401,6 +95360,10 @@ Another pipeline's phenotype cells (field, label, y, x, matched; optional well) 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -92474,6 +95437,10 @@ The largest distance in pixels between an external cell's centroid and the spaCR
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -92549,6 +95516,10 @@ The report phase writes phenotype-genotype match rates in tile-overlap strips an
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -92619,6 +95590,10 @@ Add the read stage to the report phase's yield funnel: sbs_nuclei, sbs_nuclei_wi
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -92708,6 +95683,10 @@ Package versions a run must be made with, such as {'cellpose': '4.2.1.1', 'torch
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -92794,6 +95773,10 @@ The clipped fraction (rescue_clipped_fraction, 1 - rescued area / source area) a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -92915,6 +95898,10 @@ The largest share of a rescued seam cell's moved mask that other cells of the ne
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -93009,6 +95996,10 @@ Try again the phenotype fields an earlier run found missing or unreadable in the
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_refill_recovered`` **-- reads it**
 | ``_ph_segment_sample``
@@ -93107,6 +96098,10 @@ Let a run without the phase that makes a mask use the stored masks (SBS nuclei, 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -93178,6 +96173,10 @@ Also refuse a ring read whose guide is the read call of the next-nearest nucleus
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -93245,6 +96244,10 @@ Give ring reads only to a nucleus with no exact read in its core. Default True. 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -93314,6 +96317,10 @@ Higher admits fewer ring reads: how many pixels farther the next-nearest nucleus
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -93381,6 +96388,10 @@ The outer edge of the ring, in pixels beyond the nucleus boundary; farther reads
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -93450,6 +96461,10 @@ The most admitted ring reads a nucleus may have; a nucleus with more is refused 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -93517,6 +96532,10 @@ The inner edge of the ring, in pixels beyond the nucleus boundary; reads up to i
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -93588,6 +96607,10 @@ A nucleus with no core read may take up to ops_ring_max_reads exact reads from t
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -93663,6 +96686,10 @@ Admit a ring read only when the SBS cell label at the read is its nucleus. Needs
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -93730,6 +96757,10 @@ The largest base-call margin, 0 to 1, a mismatched cycle may carry for the runne
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -93815,6 +96846,10 @@ Makes SBS cells, one grown from every SBS nucleus, in the decode or in the sbs_c
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields``
@@ -93934,6 +96969,10 @@ Changes the cells ops_sbs_cell_method 'cellpose' grows: the Cellpose model whose
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_sbs_cell_model`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94002,6 +97041,10 @@ Lower gives larger SBS cells that reach more reads but more background: the valu
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94082,6 +97125,10 @@ An expected nucleus diameter for the sequencing nuclei, in pixels of the full-re
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94167,6 +97214,10 @@ How many sequencing cycles were imaged; the prefix may not be longer. Default 12
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94293,6 +97344,10 @@ Keep the SBS tiles after their planes are stored and checked. Off deletes the ti
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -94363,6 +97418,10 @@ Which Cellpose model segments the nuclei of each stitched sequencing well. 'cpsa
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94438,6 +97497,10 @@ Write every SBS cycle and channel plane of each field into the SBS image store (
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.sbs_to_zarr`
 |     ``_sbs_store_fields`` **-- reads it**
@@ -94519,6 +97582,10 @@ How many 256-pixel tiles Cellpose passes through the network at once when it seg
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -94587,6 +97654,10 @@ The genes of corum_within_r and string_auprc: 'all' (the genes every input share
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94657,6 +97728,10 @@ Seed of the random-pair and shuffled-label controls of the benchmarks; another s
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -94725,6 +97800,10 @@ Noise added to one-hot cluster rows for copairs so ties are broken at random; sc
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -94800,6 +97879,10 @@ Seeds of the cluster-row noise; the cluster scores are averaged over them, so mo
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -94874,6 +97957,10 @@ A CORUM complex counts when more than this share of its subunits are scored gene
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -94943,6 +98030,10 @@ The CORUM complex file (humanComplexes.txt) of corum_within_r; its hash is recor
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95011,6 +98102,10 @@ Draw the profile and cluster figures (bars with jittered points and Holm-correct
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -95086,6 +98181,10 @@ The genes every analysis is scored on, as a table with a gene column or a list. 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95159,6 +98258,10 @@ The analyses phase score compares, as {name: {'genes': gene profile table, 'guid
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -95235,6 +98338,10 @@ What phase score computes. Empty runs activity, consistency and EFAAR (copairs a
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95310,6 +98417,10 @@ REPORT-half CORUM complexes with fewer shared genes are not scored. Higher keeps
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95383,6 +98494,10 @@ Permutations of the copairs null. Smaller is faster but cannot reach small p-val
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -95458,6 +98573,10 @@ Gene profiles are reduced to the principal components closest to this share of v
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95526,6 +98645,10 @@ Partner references of the per-gene retrieval mAP; each adds its own rows to ever
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -95601,6 +98724,10 @@ The STRING link table (protein1, protein2, combined_score) of string_auprc; its 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95670,6 +98797,10 @@ STRING confidences; links at or above each are that threshold's true pairs. High
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -95738,6 +98869,10 @@ copairs worker threads. More is faster and uses more memory; the scores do not c
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -95890,6 +99025,10 @@ Under the 'mapped' rule, the base-call quality a nucleus needs when ONE library-
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -95970,6 +99109,10 @@ Run the stitch, objects and decode phases on these sequencing sites only, as '46
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align`` **-- reads it**
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -96078,6 +99221,10 @@ Which detector finds the sequencing spots. 'native' is spaCR's own spot score, t
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_spot_detector`` **-- reads it**
 | ``_run_align``
@@ -96157,6 +99304,10 @@ How far a spot registration's peak must stand above the mean of its correlation 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_registration_settings`` **-- reads it**
 | ``_run_align``
@@ -96232,6 +99383,10 @@ The spots overrule a background registration only where the spot surface at the 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``_registration_settings`` **-- reads it**
@@ -96309,6 +99464,10 @@ How many worker processes register the stitch's tile pairs. 1 registers them one
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -96382,6 +99541,10 @@ How many threads read the well's nuclear tiles while the stitch places them. The
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -96546,6 +99709,10 @@ Place the sequencing tiles from each tile pair's overlap, measured to a fraction
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -96638,6 +99805,10 @@ Where the OPS run keeps its tables: 'spacr_store', the run's spaCR store in meas
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -96712,6 +99883,10 @@ Under the new decode rules, write each field's decode evidence -- every spot, it
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -96825,6 +100000,10 @@ Keep the nucleus and cell masks as segmentation made them, before nuclei and cel
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -96909,6 +100088,10 @@ Write every read behind the barcodes into the ops_reads table: one row per read 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -96979,6 +100162,10 @@ With ops_storage 'spacr_store', also keep each well's measurements a second time
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -97054,6 +100241,10 @@ With ops_read_mode 'log' (the default), also store each spot's unfiltered read p
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97124,6 +100315,10 @@ At the end of the run, time the store as the reference stress test did (database
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_preview_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -97210,6 +100405,10 @@ Give every row of the ph_tables cell, nucleus and cytoplasm tables an integer ce
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97284,6 +100483,10 @@ ops_tables_layout
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97355,6 +100558,10 @@ The features each gene is tested on, as a comma-separated list of cell table col
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97425,6 +100632,10 @@ How close, in pixels, a read's two nearest nucleus boundaries may lie before the
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
@@ -97511,6 +100722,10 @@ Whether the nuclei and the reads of a sequencing tile line up to the pixel. 'pas
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align`` **-- reads it**
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_compare_calls` **-- reads it**
@@ -97591,6 +100806,10 @@ Keep only the leading control directions of TVN: a whole number keeps that many,
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97662,6 +100881,10 @@ The engine of the aggregate phase's TVN tables. 'profiles' is spaCR's one TVN en
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97731,6 +100954,10 @@ The cells the aggregate phase fits TVN on: 'pooled' (every pooled cell) or 'inte
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -97803,6 +101030,10 @@ Where the aggregate phase's TVN runs. 'streamed' keeps the wells and the cell em
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -97873,6 +101104,10 @@ The number of cells, drawn at random, that the PCA of TVN is fitted on. The whit
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -97945,6 +101180,10 @@ The seed of the TVN PCA sample. Change it to see how much the profiles depend on
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -98015,6 +101254,10 @@ Added to the control variance of every TVN direction before it is scaled to 1, s
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -98200,6 +101443,10 @@ Added to every quality weight, so a read of quality 0 still carries a small vote
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
 | ``_run_align``
@@ -98284,6 +101531,10 @@ The folder that holds the saved answers, one file per question. Empty uses answe
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -98370,6 +101621,10 @@ The column of the cluster table that holds each gene's cluster, such as cluster 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -98461,6 +101716,10 @@ Annotate only these clusters, such as 3,17,40. Empty annotates every cluster wit
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -98550,6 +101809,10 @@ The cluster table Voyager3 annotates: a gene column and the column ops_voyager3_
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -98642,6 +101905,10 @@ A sentence on the screen that every prompt includes: cell type, stains or marker
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -98728,6 +101995,10 @@ A CORUM complex table (.txt or .zip) for the enrichment method; only human compl
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -98795,6 +102066,10 @@ Run Voyager3 after the clustering phases: every cluster's genes get their review
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -98872,6 +102147,10 @@ The false discovery rate at or below which a term can name a cluster in the enri
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -98967,6 +102246,10 @@ How Voyager3 names a cluster's role. 'ai' asks the AI chosen under Preferences. 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -99054,6 +102337,10 @@ The model name passed to that AI. Empty uses its default. The name is saved with
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -99139,6 +102426,10 @@ The organism whose UniProt entries Voyager3 reads, as a name (human, mouse) or a
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -99234,6 +102525,10 @@ The AI that answers: spacr_hosted (spaCR AI, free), or claude, codex or gemini, 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -99320,6 +102615,10 @@ A Reactome pathway file (GMT, such as ReactomePathways.gmt) for the enrichment m
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -99387,6 +102686,10 @@ Save each answer as it arrives and, on a rerun, reuse the saved answer of every 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -99473,6 +102776,10 @@ Also annotate a control: the same cluster sizes with the genes shuffled across c
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -99564,6 +102871,10 @@ Seconds one cluster's answer may take before it is stopped and asked once more. 
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -99649,6 +102960,10 @@ How the per-well mean and standard deviation of every normalisation are computed
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -99751,6 +103066,10 @@ How far the segmentation windows overlap each other, in pixels. A nucleus is onl
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -103665,6 +106984,10 @@ The folder holding the high-magnification phenotype acquisition of the same well
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_index`` **-- reads it**
 | ``_run_align`` **-- reads it**
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -104357,6 +107680,10 @@ plate
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.sbs_to_zarr` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -107357,6 +110684,10 @@ randomize
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
 | ``_ph_segment_sample``
 |     ``_ph_fields`` **-- reads it**
 |         ``_ops_array_batches``
@@ -109196,6 +112527,10 @@ save_png
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
+|         ``dict(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ops_decode.decoy_rates_of_run`
+|     ``_replay_settings``
+|         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`

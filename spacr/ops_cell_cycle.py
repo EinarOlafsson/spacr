@@ -1820,7 +1820,7 @@ def _attach_genes(cells: pd.DataFrame, db: str, plate: str, wells: Sequence[str]
 
     Cells without a merge, a call or a design row get no gene; without any, S5 is skipped.
     """
-    from .ops_engine import _ph_design
+    from .ops_engine import _ph_design_of_calls
 
     design_path = settings.get("ops_design")
     from .ops_store import _exists
@@ -1833,8 +1833,7 @@ def _attach_genes(cells: pd.DataFrame, db: str, plate: str, wells: Sequence[str]
                           ["well", "object_id", "mapped_guide"]]
     if not len(called):
         return
-    design, _ambiguous = _ph_design(str(design_path),
-                                    int(called["mapped_guide"].str.len().mode().iloc[0]))
+    design, _ambiguous = _ph_design_of_calls(str(design_path), called["mapped_guide"], settings)
     link = (merged[["well", "site", "label", "object_id"]]
             .merge(called, on=["well", "object_id"], how="inner")
             .merge(design.rename(columns={"prefix": "mapped_guide"}), on="mapped_guide",
