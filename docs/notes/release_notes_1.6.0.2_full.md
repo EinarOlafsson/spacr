@@ -15,6 +15,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 - **Scores of control cells**: Do not compare the scores in the results of the feature-based classifier with those of earlier versions when cross-validation is on. The scores of control cells now come from a model that had not seen the cell; they were too high before. `data_usage` is `test` for these cells. The Mahalanobis similarity to the controls now uses scaled features for the cells as well as for the spread, so it is not comparable either.
 - **Image classifiers trained with 1.6.0.1 or earlier**: Check the class order when the classes were not in alphabetical order. Train the model again when spaCR prints that its class weights were in the wrong order. The class names were saved in alphabetical order whatever order the labels had, so the names of two classes could be swapped in score tables. The order used in training is read from `settings.csv` or the model card beside the model, with a warning. Without such a record the file is read as it is. Score tables written before are not changed.
 - **Held-out plates**: Train again when `holdout_plate` was used together with cross-validation, or with the image classifier. The plate was part of the training data. The image classifier now makes its test set from the plate, and training stops when `train/` holds crops of it.
+- **Classify without control names**: The positive class is now always the highest label value. Compare the direction of the scores before using them together with an older run. Text labels are sorted, and the last one is positive. With more than two label values, the lowest is negative and the highest positive. The choice depended on the order of the rows before, so the scores can point the other way.
 
 ### Changed behaviour
 
@@ -29,7 +30,7 @@ These notes add the technical details to the [summary](release_notes_1.6.0.2.md)
 - **Organelle masks**: Spot, network and ring masks stretch intensities with the OPS percentiles, so they change.
 - **Integer measurements**: Counts are stored as integers, with NULL for a missing value.
 - **SBS pixels**: OPS runs also store the sequencing images in an OME-Zarr store, which needs more disk. Set `ops_sbs_store_pixels` to False to turn it off.
-- **Cross-validation in Classify**: One setting, `cross_validation_enabled`, turns it on for every classifier. `cross_validation` is still read from older files. <!-- TRAIN 1665: check against the landed code -->
+- **Cross-validation in Classify**: One setting, `cross_validation_enabled`, turns it on. Older files that name `cross_validation` still work. The defaults are unchanged: on in the separate feature-based module, off in the combined Classify and in the image classifier. A file that names only `cross_validation` True now turns it on in the combined Classify; it had no effect there before.
 
 ### Settings
 
@@ -184,7 +185,7 @@ Versions before 1.6.0.2 are affected. Where the first affected version is known,
 - Fixed a problem where `remove_train` removed the training crops of two classes only.
 - Fixed a problem where a compound could be in the training and the test part. NSC folds, for classes with more than four compounds.
 - Fixed a problem where embedding profiles took wells of another plate or run. A table of two plates is refused.
-- Fixed a problem where the positive class depended on the order of the rows when no controls were named. Without named controls the highest class value is now positive. <!-- TRAIN 1665: check against the landed code -->
+- Fixed a problem where the positive class depended on the order of the rows when no controls were named. See Required actions.
 
 #### Annotate and Database Browser
 

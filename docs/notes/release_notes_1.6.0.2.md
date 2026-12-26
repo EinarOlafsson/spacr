@@ -17,6 +17,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - **Scores of control cells**: Do not compare the scores in the results of the feature-based classifier with those of earlier versions when cross-validation is on.
 - **Image classifiers trained with 1.6.0.1 or earlier**: Check the class order when the classes were not in alphabetical order. Train the model again when spaCR prints that its class weights were in the wrong order.
 - **Held-out plates**: Train again when `holdout_plate` was used together with cross-validation, or with the image classifier.
+- **Classify without control names**: The positive class is now always the highest label value. Compare the direction of the scores before using them together with an older run.
 
 ### Changed behaviour
 
@@ -31,7 +32,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - **Organelle masks**: Spot, network and ring masks stretch intensities with the OPS percentiles, so they change.
 - **Integer measurements**: Counts are stored as integers, with NULL for a missing value.
 - **SBS pixels**: OPS runs also store the sequencing images in an OME-Zarr store, which needs more disk. Set `ops_sbs_store_pixels` to False to turn it off.
-- **Cross-validation in Classify**: One setting, `cross_validation_enabled`, turns it on for every classifier. `cross_validation` is still read from older files. <!-- TRAIN 1665: check against the landed code -->
+- **Cross-validation in Classify**: One setting, `cross_validation_enabled`, turns it on. Older files that name `cross_validation` still work. In the combined Classify that older name had no effect before.
 
 ### New
 
@@ -132,7 +133,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where `remove_train` removed the training crops of two classes only.
 - Fixed a problem where a compound could be in the training and the test part.
 - Fixed a problem where embedding profiles took wells of another plate or run.
-- Fixed a problem where the positive class depended on the order of the rows when no controls were named. <!-- TRAIN 1665: check against the landed code -->
+- Fixed a problem where the positive class depended on the order of the rows when no controls were named.
 
 #### Annotate and Database Browser
 
