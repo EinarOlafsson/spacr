@@ -131,11 +131,15 @@ def test_the_capture_helper_stores_the_result():
     assert payload == {"result": 7}
 
 
-def test_liveness_probes_have_one_implementation_per_rule(qtbot):
+def test_liveness_probes_have_one_implementation_per_rule(qtbot, monkeypatch):
     from spacr.qt import button_roles, i18n, preferences
     from spacr.qt.screens import outliers, settings_model
 
-    assert preferences._widget_is_alive is button_roles.alive
+    asked = []
+    with monkeypatch.context() as patch:
+        patch.setattr(button_roles, "alive", lambda w: asked.append(w) or True)
+        assert preferences._widget_is_alive(None) is True
+    assert asked == [None]
     assert settings_model._widget_is_alive is button_roles.alive
     assert outliers._alive is i18n._a11y_alive
     widget = QWidget()

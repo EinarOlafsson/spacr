@@ -52,6 +52,7 @@ NOT_PROJECT_NAMES = {
                                       "tensorboard", "test", "train",
                                       "train_test_leakage_audit.json",
                                       "train_validation_leakage_audit.json")},
+    "spacr/object.py": {"cell_mask_stack": "joined onto the project's masks folder, not onto its root"},
     "spacr/gene_measurement_compare.py": {n: "input files of an outside analysis"
                                           for n in ("cells_E.npy", "cells_meta.parquet")},
     "spacr/io.py": {n: "dataset / training-set export destination, vvvv export, a mask "
