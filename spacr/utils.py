@@ -9484,7 +9484,7 @@ def _channel_text(member, named):
     return f'_{named[position]}_' if position < len(named) else f'channel_{position}'
 
 
-def feature_columns(columns, selection, *, named=None):
+def feature_columns(columns, selection):
     """Return the subset of ``columns`` kept by ``selection``, in their original order.
 
     The result is the union over the selection's members, so
@@ -9499,11 +9499,17 @@ def feature_columns(columns, selection, *, named=None):
     :param columns: ordered column names available for selection.
     :param selection: channel, morphology group, text filter, mixture, or
         ``None`` as accepted by :func:`feature_selection`.
-    :param named: the channel names of the whole table in channel order, for a
-        caller whose ``columns`` are some of the table's; None reads them off
-        ``columns``.
     :returns: list of the kept column names; all of ``columns`` when
         ``selection`` means no filter.
+    """
+    return _feature_columns_of(columns, selection)
+
+
+def _feature_columns_of(columns, selection, named=None):
+    """:func:`feature_columns` of some columns of a table whose channels are known.
+
+    :param named: the channel names of the whole table in channel order
+        (:func:`_named_channels`); None reads them off ``columns``.
     """
     canonical = feature_selection(selection)
     if canonical is None:
@@ -9653,7 +9659,7 @@ def filter_dataframe_features(df, channel_of_interest, exclude=None, remove_low_
     
     selection = feature_selection(channel_of_interest)
     if selection is not None:
-        keep = feature_columns(df.columns, selection, named=named)
+        keep = _feature_columns_of(df.columns, selection, named)
         columns_to_drop = [col for col in df.columns if col not in set(keep)]
         df = df.drop(columns=columns_to_drop)
         if verbose:

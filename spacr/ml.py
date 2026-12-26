@@ -7693,6 +7693,7 @@ def _refuse_ops_regression(settings):
     :param settings: the regression settings.
     :raises ValueError: when a score or count input is an OPS project.
     """
+    from .ports import measurements_db_path
     from .measurement_store import _is_ops_project
     from .qt.i18n import tr
 
@@ -7708,7 +7709,7 @@ def _refuse_ops_regression(settings):
             if not path.endswith('.db'):
                 if os.path.splitext(path)[1]:
                     continue
-                path = os.path.join(path, 'measurements', 'measurements.db')
+                path = measurements_db_path(path)
             if _is_ops_project(path):
                 raise ValueError(tr(
                     'Regression estimates gene effects from the share of each guide '
