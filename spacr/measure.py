@@ -2011,7 +2011,7 @@ def _merge_spanning_children_safe(mask1, mask2):
 #: reads the same options under ``ops_ph_`` + these names
 #: (:func:`_nucleus_pairing_options`). A default of None means the test is
 #: off. The thresholds are the paper session's provisional values (LaC024A
-#: A1, labels pending review): union solidity 0.94 and gap 2 px; the raw dip
+#: A1, AI-made labels, not reviewed by a person): union solidity 0.94 and gap 2 px; the raw dip
 #: is off until the paper session retunes it.
 _NUCLEUS_PAIRING_DEFAULTS = {
     'nucleus_fragment_merge': 'off',

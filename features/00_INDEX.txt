@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-870 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+871 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2348,3 +2348,5 @@ NEW FEATURES
        1241_cpg_refused_sites_searched_around_their_neighbours_shift.txt
   1242  1242: the false-call model of the decode QC is kept per well, and for the plate only when every well is in
        1242_ops_false_call_model_per_well_and_whole_plate.txt
+  1270  1270 TEXTS SAY WHO MADE THE LABELS
+       1270_texts_say_who_made_the_labels.txt
