@@ -83,6 +83,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where `consolidate` overwrote images that got the same name.
 - Fixed a problem where `custom_regex` without a slice kept only the first slice of a stack.
 - Fixed a problem where the mask editor overwrote a curation file it could not read.
+- Fixed a problem where Cellpose fine-tuning wrote masks of the target size when `resize` was off and both target sizes were set.
 
 #### Measure
 
@@ -134,6 +135,8 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where a compound could be in the training and the test part.
 - Fixed a problem where embedding profiles took wells of another plate or run.
 - Fixed a problem where the positive class depended on the order of the rows when no controls were named.
+- Fixed a problem where the held-out report of the feature-based classifier scored another model type than the trained one. It now lists the trained model first.
+- Fixed a problem where the feature-based Classify ignored `test_size` without a message. It uses `test_split`, and the run prints the value.
 
 #### Annotate and Database Browser
 
@@ -165,6 +168,8 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.2/docs/notes
 - Fixed a problem where the graph builder counted rows twice or did not draw them.
 - Fixed a problem where one name in `keep_groups` did not filter.
 - Fixed a problem where the chosen correction was not applied in the figure window.
+- Fixed a problem where a regression file or call that named only `analysis_mode='regression'` ran the permutation test.
+- Fixed a problem where `--set analysis_mode=...` was ignored when `inference` was not given.
 
 #### Projects and stores
 
