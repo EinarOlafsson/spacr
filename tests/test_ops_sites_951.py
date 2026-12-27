@@ -230,10 +230,10 @@ _VOLATILE = {"seconds", "total_seconds", "field_seconds", "peak_rss_gb",
 
 
 def _steady(value):
-    """A report without its clock readings, memory peak and run stamp."""
+    """A report without its clock readings (also those of its phases, item 1269), memory peak and run stamp."""
     if isinstance(value, dict):
-        return {key: _steady(item) for key, item in value.items()
-                if key not in _VOLATILE}
+        return {key: sorted(item) if key == "block_records" else _steady(item)
+                for key, item in value.items() if key not in _VOLATILE}
     if isinstance(value, list):
         return [_steady(item) for item in value]
     return value

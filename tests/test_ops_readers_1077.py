@@ -65,15 +65,16 @@ def test_prefix_store_template_missing_site_refused(both):
                     well_id="W1", site=9)
 
 
-def test_1087_cpg_full_prefix_decode_finds_default_ome_zarr_masks(both, monkeypatch):
+def test_1087_cpg_full_prefix_decode_finds_default_ome_zarr_masks(both, monkeypatch, tmp_path):
     """cpg_full gave prefix_decode a site-{site}.npz path that ome-zarr masks never have."""
     import inspect
 
     from spacr import cpg_full, ops_engine, ops_prefix
 
     captured = {}
+    (tmp_path / "site_summary.csv").write_text("plate,well,site\nP1,W1,1\nP1,W1,2\n", encoding="utf-8")
     monkeypatch.setattr(ops_prefix, "run_prefix_decode",
-                        lambda chosen, report=None: captured.update(chosen) or {})
+                        lambda chosen, report=None: captured.update(chosen) or {"folder": str(tmp_path)})
     monkeypatch.setattr(ops_engine, "_require_ph_masks", lambda *a, **k: {})
     source = inspect.getsource(cpg_full)
     assert "site-{site}.npz" not in source
