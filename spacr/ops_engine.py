@@ -14133,7 +14133,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                               segment_reads.get(site)), lost
 
     def _ingest_read(site: int):
-        """One field's acquired planes, for the read-ahead of the field store."""
+        """The acquired planes of one field, for the read-ahead of the field store."""
         return _ph_read_ahead(mask_writer, plate_store, plate, well, site, files[site],
                               channels, segment_reads.get(site))
 

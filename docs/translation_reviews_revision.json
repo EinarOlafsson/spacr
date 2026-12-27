@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "repo": "https://github.com/EinarOlafsson/spacr-translations.git",
-  "revision": "6a5fa1665b16f9bcb917e8364c308a72fe85027f",
+  "revision": "9f16e96312281f8426b9e5039b40456129a4d684",
   "manifest": "manifest.json",
-  "manifest_sha256": "48e0152a158af48987ff067d43f80aaba3c6bf1bd85c9686676587afa310f4e0",
-  "file_count": 11351
+  "manifest_sha256": "0c9114602fd84deec490c3876142124093379a4556280f81e66383e6a72b73b0",
+  "file_count": 11369
 }

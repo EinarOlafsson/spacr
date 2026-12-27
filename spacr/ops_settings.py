@@ -2803,8 +2803,8 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "points first. Only read when ops_ph_granularity_subsample is below "
         "1. Default 'none'. Alpha.",
     "ops_ph_feature_definitions":
-        "(int) - Definitions of the phenotype features, as Measure's "
-        "feature_definitions. 2: corrected entropy, mode, skeleton and "
+        "(int) - Definitions of the phenotype features, as "
+        "feature_definitions in Measure. 2: corrected entropy, mode, skeleton and "
         "homogeneity; the outside family writes the cytoplasm pixels at "
         "most 5 pixels inside the cell border (cytoplasm_..._inside_) in "
         "place of a cytoplasm outside ring. 1: the definitions before "

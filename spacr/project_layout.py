@@ -914,8 +914,8 @@ class Layout:
         return self._at(CACHE, GENOTYPE_WORK) if self.is_v2 and not os.path.isdir(old) else old
 
     def genotype_backup(self, stamp: str, name: str) -> str:
-        """Where the genotypes that were replaced at ``stamp`` are kept: beside the run's own
-        records (:meth:`run_file`), which is the project in ``v1``.
+        """Where the genotypes that were replaced at ``stamp`` are kept: beside the records
+        of the run itself (:meth:`run_file`), which is the project in ``v1``.
 
         :param stamp: the time of the replacement.
         :param name: the well, or ``plate_<plate>``.
@@ -940,14 +940,14 @@ class Layout:
         return self._at(*self.wells_folder_parts(), str(well))
 
     def phenotype_cells(self, well: str) -> str:
-        """The folder of a well's per-site phenotype cell tables and of their ``part_options.json``.
+        """The folder of the per-site phenotype cell tables of a well and of their ``part_options.json``.
 
         :param well: the well name.
         """
         return os.path.join(self.well_folder(well), "phenotype_cells")
 
     def phenotype_masks(self, well: str) -> str:
-        """The folder of a well's per-site phenotype mask records.
+        """The folder of the per-site phenotype mask records of a well.
 
         :param well: the well name.
         """
