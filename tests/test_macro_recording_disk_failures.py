@@ -24,6 +24,9 @@ from spacr.macro import Macro, MacroStep, Recording
 @pytest.fixture
 def isolated_macros(tmp_path, monkeypatch):
     """Point the macro folder, the home dir and the run logs at ``tmp_path``."""
+    # A script names the second it was made in. Two renderings in one test may
+    # fall into different seconds, so the clock stands still (run 52072856656).
+    monkeypatch.setattr("spacr.macro._utcnow", lambda: "2026-12-27T08:22:44+00:00")
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
