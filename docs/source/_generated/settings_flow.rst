@@ -15107,7 +15107,7 @@ Where measurements.db and each well's ops_report.json are written. Empty writes 
 |         ``_read_clusters`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_journal_entry`` **-- reads it**
-| ``_revote_settings`` **-- reads it**
+| ``_recorded_settings`` **-- reads it**
 | :py:func:`~spacr.ops_run_infra.refill_fields` **-- reads it**
 | ``_measure_core``
 |     ``_measure_field_objects``
@@ -15190,7 +15190,7 @@ Where measurements.db and each well's ops_report.json are written. Empty writes 
 |         ``isinstance(...)  [UNRESOLVED]``
 | :py:func:`~spacr.run_journal.project_folders` **-- reads it**
 
-Read by ``run_cpg_phases``, ``run_cpg_full``, ``measure_settings``, ``run_cpg_measure``, ``_run_pixel_size``, ``run_mitocarta_benchmark``, ``run_compare_masks``, ``_ops_admitted_run``, ``_resolve_replay_weights``, ``run_ops``, ``_run_feature_screen``, ``_nuclear_folder``, ``nucleus_table``, ``run_flat_phases``, ``_default_points``, ``_run_grid_search``, ``_score_tile``, ``_run_combinatorial_decode``, ``_aggregation_inputs``, ``_decode_options``, ``_merged_placement_row``, ``_preview_settings``, ``_profile_folder``, ``_run_fdr_sweep_phase``, ``run_prefix_decode``, ``_journal_entry``, ``_revote_settings``, ``refill_fields``, ``score_ops_profiles``, ``ops_defaults``, ``_profile_state``, ``run_profile_phases``, ``run_ops_power_sim``, ``_build_ops_power``, ``run_settings``, ``project_folders``, ``_check_ops_power_inputs``, ``_check_ops_revote_inputs``, ``_describe_ops_power_plan``, ``_read_clusters``, ``run_voyager3``.
+Read by ``run_cpg_phases``, ``run_cpg_full``, ``measure_settings``, ``run_cpg_measure``, ``_run_pixel_size``, ``run_mitocarta_benchmark``, ``run_compare_masks``, ``_ops_admitted_run``, ``_resolve_replay_weights``, ``run_ops``, ``_run_feature_screen``, ``_nuclear_folder``, ``nucleus_table``, ``run_flat_phases``, ``_default_points``, ``_run_grid_search``, ``_score_tile``, ``_run_combinatorial_decode``, ``_aggregation_inputs``, ``_decode_options``, ``_merged_placement_row``, ``_preview_settings``, ``_profile_folder``, ``_run_fdr_sweep_phase``, ``run_prefix_decode``, ``_journal_entry``, ``_recorded_settings``, ``refill_fields``, ``score_ops_profiles``, ``ops_defaults``, ``_profile_state``, ``run_profile_phases``, ``run_ops_power_sim``, ``_build_ops_power``, ``run_settings``, ``project_folders``, ``_check_ops_power_inputs``, ``_check_ops_revote_inputs``, ``_describe_ops_power_plan``, ``_read_clusters``, ``run_voyager3``.
 
 .. _setting-flow-early_exaggeration:
 
@@ -21672,6 +21672,10 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |         ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ops_engine.sbs_to_zarr` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
+| ``_check_well`` **-- reads it**
+|     ``_tile_index`` **-- reads it**
+|     ``_check_objects_weights(...)  [UNRESOLVED]``
+|     ``_ph_uses_cross_field_table(...)  [UNRESOLVED]``
 | ``_context`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
@@ -21742,7 +21746,7 @@ The folder holding the low-magnification sequencing acquisition that carries the
 | ``_sbs_index`` **-- reads it**
 | ``_test_settings`` **-- reads it**
 | ``_well_of`` **-- reads it**
-| ``_revote_settings`` **-- reads it**
+| ``_recorded_settings`` **-- reads it**
 | :py:func:`~spacr.ops_run_infra.inspect_fields`
 |     ``_sbs_files`` **-- reads it**
 |     ``_ph_mask_paths(...)  [UNRESOLVED]``
@@ -21781,7 +21785,7 @@ The folder holding the low-magnification sequencing acquisition that carries the
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``cut_project_crops``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``_resolve_replay_weights``, ``run_ops``, ``sbs_to_zarr``, ``_context``, ``_sbs_index``, ``_test_settings``, ``_well_of``, ``_revote_settings``, ``_sbs_files``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``_resolve_replay_weights``, ``run_ops``, ``sbs_to_zarr``, ``_check_well``, ``_tile_index``, ``_context``, ``_sbs_index``, ``_test_settings``, ``_well_of``, ``_recorded_settings``, ``_sbs_files``, ``ops_defaults``.
 
 .. _setting-flow-gpu:
 
@@ -42308,6 +42312,7 @@ Call every cell's cell-cycle stage with a probability and a flag: None (off; the
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_plate_tables`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -42384,7 +42389,7 @@ Call every cell's cell-cycle stage with a probability and a flag: None (off; the
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_options``, ``run_ops``, ``ops_defaults``.
+Read by ``_options``, ``run_ops``, ``_plate_tables``, ``ops_defaults``.
 
 .. _setting-flow-ops_cell_cycle_arrest_genes:
 
@@ -42401,6 +42406,7 @@ Knockouts with a known mitotic arrest, for the knockout self-check when the libr
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_plate_tables`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -42462,7 +42468,7 @@ Knockouts with a known mitotic arrest, for the knockout self-check when the libr
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_options``, ``ops_defaults``.
+Read by ``_options``, ``_plate_tables``, ``ops_defaults``.
 
 .. _setting-flow-ops_cell_cycle_base_model:
 
@@ -47299,6 +47305,7 @@ Other pipelines' per-cell genotype calls to compare with spaCR's, as name=path p
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_plate_tables`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_compare_calls` **-- reads it**
@@ -47372,7 +47379,7 @@ Other pipelines' per-cell genotype calls to compare with spaCR's, as name=path p
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_compare_calls``, ``run_ops``, ``ops_defaults``.
+Read by ``run_compare_calls``, ``run_ops``, ``_plate_tables``, ``ops_defaults``.
 
 .. _setting-flow-ops_compose_blend:
 
@@ -47475,7 +47482,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47484,6 +47491,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47493,7 +47501,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47502,6 +47510,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47511,7 +47520,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47520,6 +47529,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47528,7 +47538,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_confidence_phase``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_calibration:
 
@@ -47547,7 +47557,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47556,6 +47566,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47565,7 +47576,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47574,6 +47585,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47583,7 +47595,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47592,6 +47604,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47600,7 +47613,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_confidence_phase``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_min:
 
@@ -47619,7 +47632,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47628,6 +47641,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47637,7 +47651,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47646,6 +47660,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47655,7 +47670,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47664,6 +47679,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47672,7 +47688,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_confidence_phase``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_model:
 
@@ -47691,7 +47707,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47700,6 +47716,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47709,7 +47726,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47718,6 +47735,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47727,7 +47745,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47736,6 +47754,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47744,7 +47763,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_confidence_phase``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_seed:
 
@@ -47763,7 +47782,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
+|         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47772,6 +47791,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47781,7 +47801,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47790,6 +47810,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47799,7 +47820,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc`` **-- reads it**
+|         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47808,6 +47829,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
+|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47816,7 +47838,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_decode_qc``, ``ops_defaults``.
+Read by ``_confidence_phase``, ``ops_defaults``.
 
 .. _setting-flow-ops_consensus_bootstraps:
 
@@ -50262,6 +50284,7 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_ph_crop_targets`` **-- reads it**
+| ``_outdated`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -50329,7 +50352,7 @@ How many cells of each targeting guide the ph_crops phase cuts per well, chosen 
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``cut_project_crops``, ``_ph_crop_targets``, ``ops_defaults``.
+Read by ``cut_project_crops``, ``_ph_crop_targets``, ``_outdated``, ``ops_defaults``.
 
 .. _setting-flow-ops_crop_seed:
 
@@ -55680,6 +55703,7 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_plate_tables`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_cell_cycle.run_cell_cycle_phase`
@@ -55802,7 +55826,7 @@ The guide design table, with sgRNA and gene_symbol columns. The aggregate phase 
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_cpg_full``, ``cut_project_crops``, ``_attach_genes``, ``_decoded_barcodes``, ``_ph_aggregate``, ``_ph_called_guides``, ``_ph_link_genotypes``, ``_test_settings``, ``ops_defaults``.
+Read by ``run_cpg_full``, ``cut_project_crops``, ``_attach_genes``, ``_decoded_barcodes``, ``_ph_aggregate``, ``_ph_called_guides``, ``_ph_link_genotypes``, ``_plate_tables``, ``_test_settings``, ``ops_defaults``.
 
 .. _setting-flow-ops_deterministic_blas:
 
@@ -64224,7 +64248,7 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |                         ``_ph_calls`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
-| ``_revote_settings`` **-- reads it**
+| ``_recorded_settings`` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops``
 |         ``run_decode_qc``
@@ -64270,7 +64294,7 @@ A table of guide calls that replaces the decode phase's calls, such as the calls
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_crop_selection``, ``_ph_aggregate``, ``_ph_calls``, ``_ph_genotype_rule``, ``_ph_report``, ``_revote_settings``, ``ops_defaults``.
+Read by ``_crop_selection``, ``_ph_aggregate``, ``_ph_calls``, ``_ph_genotype_rule``, ``_ph_report``, ``_recorded_settings``, ``ops_defaults``.
 
 .. _setting-flow-ops_gpu:
 
@@ -64287,6 +64311,9 @@ Let this run use the graphics card where spaCR finds a usable one: the tile regi
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
+| ``_decode_into`` **-- reads it**
+|     ``_decode(...)  [UNRESOLVED]``
+|     ``_declared_exclusions(...)  [UNRESOLVED]``
 | ``_model`` **-- reads it**
 | ``_ph_masks`` **-- reads it**
 | ``_run_align`` **-- reads it**
@@ -64360,7 +64387,7 @@ Let this run use the graphics card where spaCR finds a usable one: the tile regi
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``run_ops``, ``_model``, ``_ph_masks``, ``_run_align``, ``_run_spots``, ``ops_defaults``.
+Read by ``run_ops``, ``_decode_into``, ``_model``, ``_ph_masks``, ``_run_align``, ``_run_spots``, ``ops_defaults``.
 
 .. _setting-flow-ops_gpu_admission:
 
@@ -67155,7 +67182,7 @@ A CSV of guide barcodes, with the column holding them named prefix, barcode or s
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_spots`` **-- reads it**
 | ``_test_settings`` **-- reads it**
-| ``_revote_settings`` **-- reads it**
+| ``_recorded_settings`` **-- reads it**
 | :py:func:`~spacr.ops_run_infra.reconstruct_run_entry` **-- reads it**
 | ``_run_voyager3_phase``
 |     ``run_ops`` **-- reads it**
@@ -67201,7 +67228,7 @@ A CSV of guide barcodes, with the column holding them named prefix, barcode or s
 | ``_easy_specialized_inputs`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 
-Read by ``run_cpg_full``, ``run_ops``, ``_run_spots``, ``_test_settings``, ``prefix_settings``, ``_revote_settings``, ``reconstruct_run_entry``, ``ops_defaults``, ``_easy_specialized_inputs``.
+Read by ``run_cpg_full``, ``run_ops``, ``_run_spots``, ``_test_settings``, ``prefix_settings``, ``_recorded_settings``, ``reconstruct_run_entry``, ``ops_defaults``, ``_easy_specialized_inputs``.
 
 .. _setting-flow-ops_library_gene_col:
 
@@ -97524,6 +97551,8 @@ ops_read_edge_margin
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
+|             ``_decode_rule_a_report``
+|                 ``_edge_margin_setting`` **-- reads it**
 |             ``_edge_margin_setting`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
@@ -97544,6 +97573,8 @@ ops_read_edge_margin
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
+|             ``_decode_rule_a_report``
+|                 ``_edge_margin_setting`` **-- reads it**
 |             ``_edge_margin_setting`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
@@ -97564,6 +97595,8 @@ ops_read_edge_margin
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode``
+|             ``_decode_rule_a_report``
+|                 ``_edge_margin_setting`` **-- reads it**
 |             ``_edge_margin_setting`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
@@ -102761,8 +102794,9 @@ Store the measurement tables of a finished run inside measurements/spacr.duckdb,
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         :py:func:`~spacr.project_layout.finish`
-|             ``_seal`` **-- reads it**
-|                 ``hasattr(...)  [UNRESOLVED]``
+|             ``_finish``
+|                 ``_seal`` **-- reads it**
+|                     ``hasattr(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -102782,8 +102816,9 @@ Store the measurement tables of a finished run inside measurements/spacr.duckdb,
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``finish``
-|             ``_seal`` **-- reads it**
-|                 ``hasattr(...)  [UNRESOLVED]``
+|             ``_finish``
+|                 ``_seal`` **-- reads it**
+|                     ``hasattr(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -102803,8 +102838,9 @@ Store the measurement tables of a finished run inside measurements/spacr.duckdb,
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``finish``
-|             ``_seal`` **-- reads it**
-|                 ``hasattr(...)  [UNRESOLVED]``
+|             ``_finish``
+|                 ``_seal`` **-- reads it**
+|                     ``hasattr(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
@@ -112276,7 +112312,7 @@ plate
 |             ``run_phase(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
-| ``_revote_settings`` **-- reads it**
+| ``_recorded_settings`` **-- reads it**
 | :py:func:`~spacr.ops_run_infra.inspect_fields` **-- reads it**
 |     ``_ph_mask_paths(...)  [UNRESOLVED]``
 |     ``_ph_channels(...)  [UNRESOLVED]``
@@ -112331,7 +112367,7 @@ plate
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``__init__``, ``cut_project_crops``, ``cluster_search_phase``, ``run_compare_masks``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``run_ops``, ``sbs_to_zarr``, ``run_flat_phases``, ``_run_align``, ``_profile_folder``, ``run_module_phase``, ``_revote_settings``, ``inspect_fields``, ``refill_fields``, ``ops_defaults``, ``_aggregate_tvn_profiles``, ``_mitotic_index_outputs``, ``profile_cell_tables``, ``run_profile_phases``.
+Read by ``__init__``, ``cut_project_crops``, ``cluster_search_phase``, ``run_compare_masks``, ``_ops_admitted_run``, ``_ph_neighbour_effects``, ``run_ops``, ``sbs_to_zarr``, ``run_flat_phases``, ``_run_align``, ``_profile_folder``, ``run_module_phase``, ``_recorded_settings``, ``inspect_fields``, ``refill_fields``, ``ops_defaults``, ``_aggregate_tvn_profiles``, ``_mitotic_index_outputs``, ``profile_cell_tables``, ``run_profile_phases``.
 
 .. _setting-flow-plateID:
 

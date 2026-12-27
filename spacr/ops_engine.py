@@ -1219,6 +1219,26 @@ def _run_with_held_wells():
             held.pop(path).close()
 
 
+#: The project locks of the run this process or thread works for (item 1276).
+_PROJECTS_IN_USE: "contextvars.ContextVar[Optional[Any]]" = contextvars.ContextVar(
+    "ops_projects_in_use", default=None)
+
+
+@contextlib.contextmanager
+def _run_with_project_in_use():
+    """Release the project lock of a run however it ends (item 1276).
+
+    Decorates :func:`run_ops`, which takes the lock once it knows its run
+    folder (:func:`spacr.project_layout.in_use`).
+    """
+    with contextlib.ExitStack() as held:
+        token = _PROJECTS_IN_USE.set(held)
+        try:
+            yield
+        finally:
+            _PROJECTS_IN_USE.reset(token)
+
+
 #: THE one guard of a per-field image read (item 1117), shared with Make Masks and
 #: Measure: :func:`spacr.raw_integrity.guarded_read`.
 _guarded_field_read = guarded_read
@@ -5326,6 +5346,14 @@ def _run_folder(db: str) -> str:
     return os.path.dirname(os.path.abspath(db))
 
 
+def _no_stored_sbs_cells(well: str) -> str:
+    """The refusal of a decode that must reuse the stored SBS cells and finds none (item 1276)."""
+    from .qt.i18n import tr
+
+    return tr("{well}: the run decodes with SBS cells and its store does not hold them for every "
+              "field; they are not segmented again here. Run the sbs_cells phase first", well=well)
+
+
 def _sbs_reusable_cells(settings: Mapping[str, Any], db: str, plate: str,
                         destination: str, well: str, tasks: Sequence[Mapping[str, Any]],
                         trusted: bool = False):
@@ -6983,9 +7011,10 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
     from .qt.i18n import tr
 
     frame, mixed, level = _decoded_barcodes(plate, well, decoded, settings)
-    _replace_well_rows(db, "ops_barcodes", frame, plate, well)
+    with _barcodes_lock(db):
+        _replace_well_rows(db, "ops_barcodes", frame, plate, well)
+        calls_path = write_well_calls(db, well, decoded)
     fdr = _write_well_reports(db, plate, well, decoded, rule_a, skipped_sites, decoys)
-    calls_path = write_well_calls(db, well, decoded)
     mixed_path = write_two_gene_nuclei(db, well, mixed)
     spots = sum(r["spots"] for r in decoded)
     inside = sum(r["attributed"] + r["ambiguous"] for r in decoded)
@@ -7029,6 +7058,7 @@ def _decode_rule_a_report(db, plate, well, settings, rule_a, tasks, results,
                                         for r in decoded),
         "registration": _registration_report(tasks, results),
         "read_threshold": rule_a["threshold"], "footprint": rule_a["footprint"],
+        "read_edge_margin": _edge_margin_setting(settings),
         "spot_detector": detector, "store_reads": bool(store_reads),
         "base_channels": list(channels), "workers": workers,
         "fdr": fdr, "calls": calls_path,
@@ -7329,7 +7359,11 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         stored (item 1272, :func:`_revote_held`): the dict that takes
         ``decoded``, the called fields, and ``store``, a function without
         arguments that stores them and returns the decode report. Nothing is
-        written until ``store`` is called, and the result is empty.
+        written until ``store`` is called, and the result is empty. With
+        ``into``, the measurements database of another folder, everything the
+        decode writes goes there (item 1276): the calls, the reports, the
+        field caches. The run itself is only read, its SBS cells are reused
+        whichever phase made them, and a well without them is refused.
     :param cells_only: make and store the SBS cells and stop (the sbs_cells
         phase, item 1055): the same fields, alignment and cell code as a
         decode, none of the calling. Without it, a decode reuses the cells
@@ -7364,10 +7398,11 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
 
     started = time.perf_counter()
     settings = resolve_settings(settings)
+    into = str((held or {}).get("into") or db)
     gate = objects_ready(db)
     if not gate:
         raise ValueError(gate.reason)
-    if not cells_only and not ops_setting(settings, "ops_decode_revote"):
+    if not cells_only and held is None and not ops_setting(settings, "ops_decode_revote"):
         _sbs_store_fields(db, plate, well, cycle_files, settings)
     placements, shape = _placements(db, plate, well)
     origin_rule = tile_origin_rule(ops_setting(settings, "ops_tile_origin"))
@@ -7417,7 +7452,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                          f"{list(_CHANNEL_REGISTRATIONS)}; got {channel_mode!r}")
     registration = _registration_settings(settings)
     edge_margin = _edge_margin_setting(settings)
-    diagnostics_folder = (os.path.join(os.path.dirname(os.path.abspath(db)),
+    diagnostics_folder = (os.path.join(os.path.dirname(os.path.abspath(into)),
                                        well, "decode_diagnostics")
                           if bool(settings.get("ops_field_diagnostics", False))
                           else None)
@@ -7491,7 +7526,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 rule_a["read_mode"] = read_mode
             elif bool(ops_setting(settings, "ops_store_values_raw")):
                 rule_a["store_values_raw"] = True
-            cache_folder = os.path.join(os.path.dirname(os.path.abspath(db)),
+            cache_folder = os.path.join(os.path.dirname(os.path.abspath(into)),
                                         well, "decode_cache")
         else:
             if rule_a["active"]:
@@ -7577,6 +7612,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     if sbs_options and not cells_only:
         stored = _sbs_reusable_cells(settings, db, plate, _run_folder(db), well, tasks,
                                      cells_stored)
+        if stored is None and into != db:
+            raise ValueError(_no_stored_sbs_cells(well))
     if sbs_options and stored is None:
         if sbs_options["method"] == "cellpose":
             _say_weights(settings, "sbs_cells" if cells_only else "decode", ("sbs_cells",))
@@ -7594,7 +7631,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         _say(f"{well} decode: {detector} runs in one worker of its own, so the "
              f"fields decode one at a time rather than {workers} at once")
         workers = 1
-    if sbs_options and sbs_options["method"] == "cellpose" and workers > 1:
+    if (sbs_options and sbs_options["method"] == "cellpose" and workers > 1
+            and (stored is None or gpu)):
         _say(f"{well} decode: the SBS cells of ops_sbs_cell_method 'cellpose' are "
              "segmented by one Cellpose model, so the fields decode one at a time "
              f"rather than {workers} at once")
@@ -7610,7 +7648,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     results = []
     from .project_layout import Layout as _Layout
 
-    _spill_dir = _Layout.of_db(db).spill()
+    _spill_dir = _Layout.of_db(into).spill()
     if rule_a is not None and rule_a.get("auto"):
         os.makedirs(_spill_dir, exist_ok=True)
     spill = (tempfile.TemporaryDirectory(prefix=f".decode_candidates_{well}_",
@@ -7645,7 +7683,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                     "skipped_sites": skipped_sites,
                     "total_seconds": round(time.perf_counter() - started, 1)}
         if rule_a is not None and rule_a.get("auto"):
-            rule_a = _apply_auto_thresholds(db, plate, well, rule_a, thresholds,
+            rule_a = _apply_auto_thresholds(into, plate, well, rule_a, thresholds,
                                             decoded, decoys)
     finally:
         if spill is not None:
@@ -7654,7 +7692,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         def store_calls() -> Dict[str, Any]:
             """Store the calls of the well and return its decode report."""
             report = _decode_rule_a_report(
-                db, plate, well, settings, rule_a, tasks, results, decoded,
+                into, plate, well, settings, rule_a, tasks, results, decoded,
                 skipped_sites, placements, owner_site, cycles, channels,
                 store_reads, detector, crosstalk, channel_mode, workers, started, decoys)
             if sbs_report is not None:
@@ -7732,7 +7770,8 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                 else ids[~np.isin(owner_site, sorted(wanted))])
     if kept_ids is not None:
         frame = _refill_rows(db, "ops_barcodes", frame, plate, well, kept_ids)
-    _replace_well_rows(db, "ops_barcodes", frame, plate, well)
+    with _barcodes_lock(db):
+        _replace_well_rows(db, "ops_barcodes", frame, plate, well)
     reads_rows = None
     if store_reads:
         tick = time.perf_counter()
@@ -11509,6 +11548,18 @@ def _report_lock(path: str, waiting: Optional[str] = None):
             yield
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _barcodes_lock(db: str):
+    """The lock of the ``ops_barcodes`` rows and call files of a run (item 1276).
+
+    A decode takes it to replace those of its well, the genotype confidence
+    for as long as it reads and rewrites those of the plate, so neither puts
+    back what the other replaced. Not re-entrant.
+    """
+    from .ops_store import _store_project
+
+    return _report_lock(os.path.join(_store_project(db), ".ops_barcodes.lock"))
 
 
 def _file_lock(path: str):
@@ -21160,7 +21211,7 @@ def _ph_mitotic_gains(destination: str, plate: str, well: str,
 def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
                      destination: str, settings: Mapping[str, Any], genotype,
                      cell_path: str, sites, labels, owned,
-                     freeze: bool = True):
+                     freeze: bool = True, scale_into: Optional[str] = None):
     """The mitotic call of every row of one well's cell table (item 1136).
 
     :func:`_ph_mitotic`, the aggregate phase's own call, on the well table's
@@ -21192,6 +21243,9 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
     :param freeze: write the scale when the well has none yet; False when a
         writeback carries the stored calls of a well that predates item
         1207 (:func:`_ph_mitotic_writeback_plan`).
+    :param scale_into: a run folder the scale is made anew for and written
+        to, although the well has one (item 1276: the genotyped cells
+        changed); None reads the frozen one.
     :returns: ``(calls, note)``: a float array over the table's rows (1.0
         or 0.0; NaN only when the cell tables hold no nuclear DNA and area
         column to call from, which the note says) and a dict saying how it
@@ -21212,7 +21266,7 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
 
     count = len(sites)
     none = np.full(count, np.nan)
-    frozen = _ph_read_mitotic_scale(destination, well)
+    frozen = _ph_read_mitotic_scale(destination, well) if scale_into is None else None
     try:
         paths = [cell_path] if isinstance(cell_path, str) else list(cell_path)
         names = pq.ParquetFile(paths[0]).schema_arrow.names
@@ -21300,7 +21354,7 @@ def _ph_well_mitotic(db: Optional[str], plate: str, well: str,
                     scale_table=_ph_mitotic_scale_path(destination, well),
                     scale_digest=_ph_mitotic_scale_digest(frozen))
     elif used is not None and freeze:
-        path, digest = _ph_write_mitotic_scale(destination, plate, well,
+        path, digest = _ph_write_mitotic_scale(scale_into or destination, plate, well,
                                                used, source)
         note.update(frozen_scale="written", scale_table=path,
                     scale_digest=digest)
@@ -30090,6 +30144,7 @@ def _warn_preset_conflicts(settings: Mapping[str, Any]) -> None:
 @_in_pipeline_figures
 @_run_with_raw_exclusions()
 @_run_with_held_wells()
+@_run_with_project_in_use()
 def run_ops(settings: Mapping[str, Any], *,
             wells: Optional[Sequence[str]] = None,
             phases: Optional[Sequence[str]] = None,
@@ -30337,6 +30392,11 @@ def run_ops(settings: Mapping[str, Any], *,
     from .project_layout import DEFAULT_OPS, start as _start_layout
 
     _start_layout(destination, settings, DEFAULT_OPS)
+    from .ops_genotypes import _refuse_unfinished
+    from .project_layout import in_use
+
+    _PROJECTS_IN_USE.get().enter_context(in_use(destination))
+    _refuse_unfinished(destination, phases, wells)
     from .ports import run_db_path
 
     db = run_db_path(destination)

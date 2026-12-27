@@ -5009,6 +5009,26 @@ def _crop_selection(destination: str, db: str, plate: str, well: str,
     return cells, left_out, chosen
 
 
+def _same_cut_options(done: Mapping[str, Any], options: Mapping[str, Any],
+                      sampled: bool) -> bool:
+    """Whether a well's done record was cut with ``options``, as far as they change a crop (item 1276).
+
+    ``genotype`` names the rule the guides were called by. It changes no crop
+    by itself: the guides only choose the cells of a cut per guide, and that
+    choice is compared cell by cell (:func:`_selection_changed`). It is
+    compared here only for a cut per guide whose record holds no
+    ``selection_sha256``.
+
+    :param done: the well's ``CROPS_DONE.json``.
+    :param options: the options of the cut asked for.
+    :param sampled: whether the cut chooses its cells by guide.
+    """
+    skip = () if sampled and done.get("selection_sha256") is None else ("genotype",)
+    held, asked = ({k: v for k, v in dict(o or {}).items() if k not in skip}
+                   for o in (done.get("options"), json.loads(json.dumps(options))))
+    return held == asked
+
+
 def _selection_digest(chosen: Mapping[int, Mapping[int, Tuple[str, Any]]]) -> str:
     """The SHA-256 of a cut's selection: every ``(site, label, reason, object_id)``, sorted."""
     rows = sorted((int(site), int(label), str(reason), -1 if o is None else int(o))
@@ -5382,7 +5402,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             if _uncut_cells(done):
                 uncut_before = {"uncut_cells": _uncut_cells(done),
                                 "uncut_fields": list(done.get("uncut_fields") or [])}
-            elif (done.get("options") == json.loads(json.dumps(options))
+            elif (_same_cut_options(done, options, sampled)
                     and (crop_format == "tiff-tar" or (
                         native_commit is not None
                         and native_commit["n_rows"] == done.get("crops")

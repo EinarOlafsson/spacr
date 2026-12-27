@@ -686,6 +686,9 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
         # 768 -> 769 on 2026-12-19, +1/-0, 1.6.0.x output layout stage 3:
         # the sealed store (spacr/store_seal.py).
         'spacr/store_seal.py',
+        # 769 -> 770 on 2026-12-26, +1/-0, item 1276: new genotypes of a
+        # finished OPS project (spacr/ops_genotypes.py).
+        'spacr/ops_genotypes.py',
     }
     assert added_since_608 <= shipped
     # 664 -> 662 on 2026-10-12, +0/-2: spacr-tutorial opens the online
@@ -710,7 +713,7 @@ def test_current_packaging_denominator_is_645_not_asset_generators():
     assert metal_transport_arrivals <= shipped
     assert not metal_transport_arrivals & (added_since_608 | retired_since_608)
     assert (len(shipped - metal_transport_arrivals) == 608 + len(added_since_608)
-            - len(retired_since_608) == 766)
+            - len(retired_since_608) == 767)
     # 717 -> 718 on 2026-11-20: spacr/cpg_measure.py (item 998).
     # 718 -> 719 on 2026-11-21: spacr/ops_maxproj.py (item 992).
     # 719 -> 720 on 2026-11-21: spacr/ops_cell_cycle.py (item 990).
@@ -1313,11 +1316,13 @@ def test_coverage_workflow_is_sharded_artifact_safe_and_required():
     # the workflow's --expected-file-count moves to 768 at landing.
     # 768 -> 769 on 2026-12-19: output layout stage 3, spacr/store_seal.py;
     # the workflow's --expected-file-count moves to 769 at landing.
-    assert len(ratchet.discover_shipped_python_files(ROOT)) == 769
-    # The workflow line moves to 769 when the branch lands (Home edits the
+    # 769 -> 770 on 2026-12-26: item 1276, spacr/ops_genotypes.py; the
+    # workflow's --expected-file-count moves to 770 at landing.
+    assert len(ratchet.discover_shipped_python_files(ROOT)) == 770
+    # The workflow line moves to 770 when the branch lands (Home edits the
     # workflow, never this branch); accept the count before and after.
-    assert ("--expected-file-count 768" in combine_script
-            or "--expected-file-count 769" in combine_script)
+    assert ("--expected-file-count 769" in combine_script
+            or "--expected-file-count 770" in combine_script)
     assert "--baseline tools/coverage_baseline.json" in combine_script
     assert "module-coverage-ratchet.json" in combine_script
     assert "module-coverage-ratchet.txt" in combine_script
