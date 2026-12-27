@@ -41,7 +41,7 @@ def test_it_is_off_until_the_user_asks():
 def test_the_control_says_what_it_needs():
     text = tooltips["fraction_threshold"]
     assert "control" in text
-    assert "circular" in text, "the reason the wells must be NAMED is the point"
+    assert "plate design must name the pure control wells" in text
     assert any("fraction_threshold" in keys
                for keys in categories.values())
 

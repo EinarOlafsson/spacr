@@ -390,6 +390,8 @@ def test_test_cellpose_model_scores_each_image_against_its_mask(subtests, tmp_pa
     import spacr.plot as P
     import spacr.utils as U
 
+    # Figures that an earlier test of this process left open are not this function's.
+    plt.close("all")
     cases = [
         # (id, labels, predictions ("truth" / "empty"), settings overrides, write kwargs,
         #  expected rows (without label_image) or None)
