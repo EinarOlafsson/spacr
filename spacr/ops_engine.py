@@ -691,7 +691,9 @@ def _index_tiles(root: str, scheme: Optional[str] = None,
     :param aside: when given, the subfolders not searched are appended, as
         ``{"folder", "files"}``.
     :param only_well: leave out the tiles of every other well, so a clash
-        among those does not matter (item 1276).
+        among those does not matter (item 1276). A name with an image suffix
+        is then taken for a file without asking the disk; the caller compares
+        the result with the tiles a run read.
     :param scheme: which naming scheme counts -- ``"cycled"`` for a
         sequencing acquisition, ``"uncycled"`` for a phenotype one, None to
         take whichever the folder turns out to use.
@@ -741,7 +743,8 @@ def _index_tiles(root: str, scheme: Optional[str] = None,
     wanted = ("cycled", "uncycled") if scheme is None else (scheme,)
     found: Dict[str, Dict[str, Dict[int, Dict[int, Dict[str, str]]]]] = {
         name: {} for name in wanted}
-    for folder, files in walk_raw_folders(root, aside, followlinks=True):
+    for folder, files in walk_raw_folders(root, aside, followlinks=True,
+                                          images_by_name=only_well is not None):
         if folders is not None:
             folders.append(folder)
         for name in sorted(files):
@@ -919,8 +922,9 @@ _RAW_CHECK_SCOPE = (
     "so a cut file of normal size is found then and its field is left out")
 
 
-def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
-                    source: str) -> Dict[str, Dict[str, Any]]:
+def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str], source: str,
+                    read_whole: Optional[Sequence[int]] = None,
+                    threads: int = 1) -> Dict[str, Dict[str, Any]]:
     """The raw tiles of the chosen wells that the run leaves out (items 1140, 1214).
 
     A tile is excluded when a partial-download marker sits beside it, or when
@@ -939,15 +943,24 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
     :param index: ``well -> cycle -> site -> channel -> path`` (:func:`_index_tiles`).
     :param wells: the wells the run will read; the others are not checked.
     :param source: the setting name, ``genotype_source`` or ``phenotype_source``.
+    :param read_whole: the fields the caller reads in full itself, every tile
+        through :func:`_load_tiff`: only their tiles are looked at, and only
+        for what that read does not refuse
+        (:func:`spacr.raw_integrity.unread_exclusions`, item 1276). None
+        checks the sizes and headers of every tile.
+    :param threads: how many files to ask for their size or header at once.
     :returns: normalised path -> ``{"acquisition", "well", "cycle", "site",
         "channel", "path", "kind", "reason"}``; ``acquisition`` is ``"sbs"``
         or ``"phenotype"``.
     """
-    from .raw_integrity import raw_exclusions
+    from .raw_integrity import raw_exclusions, unread_exclusions
 
     acquisition = "sbs" if source == "genotype_source" else "phenotype"
     refill = _REFILL_SITES.get()
     only = None if refill is None else refill.get(acquisition) or set()
+    if read_whole is not None:
+        read = {int(site) for site in read_whole}
+        only = read if only is None else only & read
     where: Dict[str, Dict[str, Any]] = {}
     for well in wells:
         for cycle, sites in (index.get(well) or {}).items():
@@ -960,9 +973,11 @@ def _raw_exclusions(index: Mapping[str, Any], wells: Sequence[str],
                                         "channel": str(channel), "path": str(path)}
     missing = {path: hit for path, hit in where.items()
                if os.path.basename(path).startswith(_MISSING_REIMAGE)}
-    problems = raw_exclusions(
-        [path for path in where if path not in missing],
-        group_key=lambda path: where[str(path)]["channel"])
+    there = [path for path in where if path not in missing]
+    problems = (raw_exclusions(there, group_key=lambda path: where[str(path)]["channel"],
+                               threads=threads)
+                if read_whole is None else unread_exclusions(
+                    there, [path for path in there if "-" in where[path]["channel"]], threads))
     found = {key: {**where[hit["path"]], "kind": hit["kind"],
                    "source": "preflight",
                    "reason": f"{source}: {hit['reason']}"}
@@ -1782,11 +1797,14 @@ def _decode_unreadable(results: Sequence[Mapping[str, Any]]) -> List[Any]:
 
 
 def _read_plane(source: Optional[Tuple[str, Optional[int]]],
-                unreadable: Optional[list] = None) -> Optional[np.ndarray]:
+                unreadable: Optional[list] = None,
+                loaded: Optional[Dict[str, Any]] = None) -> Optional[np.ndarray]:
     """One 2-D plane, or None when the file cannot give it.
 
     :param source: ``(path, plane)`` from :func:`_plane_sources`, or None.
     :param unreadable: a list to append ``(path, reason)`` to on failure.
+    :param loaded: a dict that keeps the file just read, so the planes of
+        one file, asked one after another, cost one read.
     :returns: the plane as float32, or None.
 
     THREE OUTCOMES, NOT TWO. A path that is not a file, a file that will not
@@ -1810,31 +1828,39 @@ def _read_plane(source: Optional[Tuple[str, Optional[int]]],
     queued plate runs record the other three's sharpness so that stays a
     choice somebody made rather than one nobody noticed.
     """
-    array = _read_plane_raw(source, unreadable)
+    array = _read_plane_raw(source, unreadable, loaded)
     return None if array is None else array.astype(np.float32)
 
 
 def _read_plane_raw(source: Optional[Tuple[str, Optional[int]]],
-                    unreadable: Optional[list] = None) -> Optional[np.ndarray]:
+                    unreadable: Optional[list] = None,
+                    loaded: Optional[Dict[str, Any]] = None) -> Optional[np.ndarray]:
     """One 2-D plane as :func:`_read_plane` reads it, in the dtype the file stores.
 
     :param source: ``(path, plane)`` from :func:`_plane_sources`, or None.
     :param unreadable: a list to append ``(path, reason)`` to on failure.
+    :param loaded: see :func:`_read_plane`.
     :returns: the plane, or None.
     """
     if source is None:
         return None
     path, plane = source
-    if not os.path.isfile(path):
+    if loaded is not None and path in loaded:
+        tile, failed = loaded[path]
+    elif not os.path.isfile(path):
         if unreadable is not None:
             unreadable.append((path, "not a file"))
         return None
-    loaded, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+    else:
+        tile, failed = _guarded_field_read(lambda: _load_tiff(path), path=path)
+        if loaded is not None:
+            loaded.clear()
+            loaded[path] = tile, failed
     if failed is not None:
         if unreadable is not None:
             unreadable.append((path, failed["reason"]))
         return None
-    array, axes = loaded
+    array, axes = tile
     if plane is not None:
         axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
         if axis < 0 or array.shape[axis] <= plane:
@@ -5823,14 +5849,20 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     loaded = {cycle: [None] * len(sources)
               for cycle, sources in task['planes'].items()}
 
-    def load_slot(slot):
-        """Read one original source with the shared deferred overload policy."""
-        cycle, channel, source = slot
-        return cycle, channel, _read_plane(source, unreadable)
+    files: Dict[Any, list] = {}
+    for slot in slots:
+        files.setdefault(slot[2] and slot[2][0], []).append(slot)
+
+    def load_file(slots):
+        """The planes of one file, read once, with the shared deferred overload policy."""
+        kept: Dict[str, Any] = {}
+        return [(cycle, channel, _read_plane(source, unreadable, kept))
+                for cycle, channel, source in slots]
 
     with ThreadPoolExecutor(max(1, min(int(task.get("read_threads") or 4), len(slots)))) as pool:
-        for cycle, channel, array in pool.map(load_slot, slots):
-            loaded[cycle][channel] = array
+        for planes_of_file in pool.map(load_file, files.values()):
+            for cycle, channel, array in planes_of_file:
+                loaded[cycle][channel] = array
     for cycle, got in loaded.items():
         planes[cycle] = None if any(one is None for one in got) else got
     ticks["read"] = time.perf_counter() - tick
@@ -5914,6 +5946,8 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         field = dataclasses.replace(field, stack=None)
         result = _decode_field_rule_a(task, field, arrays, spotnet, region, gpu)
         ticks["spots_calls"] = time.perf_counter() - tick
+        parts = result.pop("parts")
+        ticks.update(parts, spots=ticks["spots_calls"] - sum(parts.values()))
         return {**base, **result,
                 "seconds": {k: round(v, 2) for k, v in ticks.items()}}
     read_mode = str(task.get("read_mode") or "log")
@@ -6427,6 +6461,39 @@ def _revote_report(settings: Mapping[str, Any], cache_folder: str, tasks) -> Dic
             "settings_digest": _digest_of(plain), "code_sha": _git_hash()}
 
 
+def _kept_field(folder: Optional[str], site: int, read: bool = False):
+    """The result of a field kept by :func:`_keep_field`: its path, or with ``read`` the result.
+
+    :param folder: the folder, or None for a decode that keeps nothing.
+    :param site: the field.
+    :returns: None when it is not there.
+    """
+    path = os.path.join(folder, f"site{int(site):04d}.pickle") if folder else None
+    if path is None or not os.path.isfile(path):
+        return None
+    if not read:
+        return path
+    import pickle
+
+    with open(path, "rb") as handle:
+        return pickle.load(handle)
+
+
+def _keep_field(folder: str, result: Dict[str, Any]) -> None:
+    """Write the result of a decoded field, whole or not at all, without the cells the store holds.
+
+    :param folder: a folder only this user can write (it is read back with ``pickle``).
+    :param result: the result; its ``sbs_cells`` are dropped.
+    """
+    import pickle
+
+    result.pop("sbs_cells", None)
+    path = os.path.join(folder, f"site{int(result['site']):04d}.pickle")
+    with open(path + ".part", "wb") as handle:
+        pickle.dump(result, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(path + ".part", path)
+
+
 def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.ndarray],
                          spotnet, region: Sequence[int], gpu: bool) -> Dict[str, Any]:
     """The rest of :func:`_decode_field` under the item-873 decode rules.
@@ -6446,7 +6513,8 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
         (:func:`_read_region`).
     :param gpu: let the peak finder use the card.
     :returns: ``n_cycles``, ``spots``, ``attributed``, ``ambiguous``,
-        ``exact``, ``max_channel_shift``, ``rule_a`` (from
+        ``exact``, ``max_channel_shift``, ``parts`` (the seconds of the
+        ``calls`` and, with a check, of ``check`` and ``by_rule``), ``rule_a`` (from
         :func:`spacr.ops_decode.field_calls`) -- or, when the rule carries
         ``auto`` (item 939), ``candidates``, the field's calls at every grid
         setting, which the well's chosen thresholds turn into ``rule_a`` --
@@ -6456,7 +6524,7 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
     """
     from scipy import ndimage
 
-    from .ops_decode import field_evidence, _CACHE_FLOOR
+    from .ops_decode import CALL_RULES, field_evidence, _CACHE_FLOOR
     from .ops_sbs import (_SPOT_MINIMUM_SIZE, _SPOT_PEAK_DISTANCE, estimate_read_locations,
                           find_peaks)
 
@@ -6494,19 +6562,34 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
 
     shift = int(max([abs(v) for per in field.channel_shifts.values()
                      for pair in per for v in pair] + [0]))
+    clock = time.perf_counter()
     evidence = measured(rule, region, floor)
+    parts = {"calls": time.perf_counter() - clock}
     check, checked = task.get("check"), None
     if check:
         tick = time.perf_counter()
         old = check["rule"]
         kept = (min(float(old.get("cache_floor", _CACHE_FLOOR)), old["threshold"])
                 if old["store_cache"] else old["threshold"])
-        checked = _checked_field(task, check, measured(old, check["region"], kept), stack, field,
-                                 shift)
-        checked["seconds"] = round(time.perf_counter() - tick, 3)
+        before = measured(old, check["region"], kept)
+        checked = _checked_field(task, check, before, stack, field, shift)
+        parts["check"] = time.perf_counter() - tick
+        checked["seconds"] = round(parts["check"], 3)
+        if check.get("by_rule"):
+            tick = time.perf_counter()
+            checked["by_rule"] = {}
+            for name, one, held in (("border", old, evidence),
+                                    ("call_rule", {**old, "call_rule": rule.get(
+                                        "call_rule", CALL_RULES[0])}, before)):
+                calls = _rule_a_from_evidence({**task, "cache_folder": None}, one, dict(held), stack,
+                                              field, len(field.kept), shift)["rule_a"]["calls"]
+                checked["by_rule"][name] = {int(i): bool(hit["decoy"]) for i, hit in calls.items()}
+            parts["by_rule"] = time.perf_counter() - tick
     del filtered, score
+    clock = time.perf_counter()
     out = _rule_a_from_evidence(task, rule, evidence, stack, field, len(field.kept), shift)
-    return out if checked is None else {**out, "check": checked}
+    parts["calls"] += time.perf_counter() - clock
+    return {**out, "parts": parts, **({} if checked is None else {"check": checked})}
 
 
 def _checked_field(task: Mapping[str, Any], check: Mapping[str, Any], evidence: Dict[str, Any],
@@ -7432,7 +7515,10 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         (:func:`_checked_field`): ``rule`` (what differs from the rule of
         these settings), ``edge_margin``, ``cache`` and ``each``, called with
         the result of the field and what was checked; it stops the decode by
-        raising.
+        raising. ``by_rule`` in it also calls each field with the border alone
+        and the call rule alone changed, under the earlier thresholds. With ``keep``, a folder, the result
+        of each field is written there (:func:`_kept_field`) and a field
+        already there is not decoded again.
     :param cells_only: make and store the SBS cells and stop (the sbs_cells
         phase, item 1055): the same fields, alignment and cell code as a
         decode, none of the calling. Without it, a decode reuses the cells
@@ -7637,7 +7723,9 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     if check is not None and rule_a is not None:
         earlier = {"rule": {**{k: v for k, v in rule_a.items() if k not in ("auto", "call_rule")},
                             **check["rule"]},
-                   "edge_margin": check["edge_margin"], "cache": check["cache"]}
+                   "edge_margin": check["edge_margin"], "cache": check["cache"],
+                   "by_rule": bool(check.get("by_rule"))}
+    keep = (held or {}).get("keep")
 
     def taken(result: Dict[str, Any], spill) -> Dict[str, Any]:
         """One decoded field, compared with the stored calls of the well when that is asked for."""
@@ -7738,21 +7826,38 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
                                          dir=_spill_dir)
              if rule_a is not None and rule_a.get("auto") else None)
     try:
+        todo = [task for task in tasks if _kept_field(keep, task["site"]) is None]
+        if keep and len(todo) < len(tasks):
+            _say(f"{well} decode: {len(tasks) - len(todo)} of {len(tasks)} fields were decoded "
+                 f"before the stop and are read from {keep}")
+
+        def every(made) -> Iterable[Dict[str, Any]]:
+            """The result of every field in order: ``made`` gives those not kept before."""
+            fresh = {task["site"] for task in todo}
+            for count, task in enumerate(tasks, start=1):
+                if task["site"] not in fresh:
+                    yield _kept_field(keep, task["site"], read=True)
+                else:
+                    result = next(made)
+                    if keep:
+                        _keep_field(keep, result)
+                    yield result
+                if count % 25 == 0:
+                    _say(f"{well} decode: {count} of {len(tasks)} fields")
+
         if workers == 1:
             _init_decode_worker(library_set, decoy_set)
-            for task in tasks:
-                results.append(taken(_decode_field({**task, "gpu": gpu}), spill))
+            for result in every(_decode_field({**task, "gpu": gpu}) for task in todo):
+                results.append(taken(result, spill))
         else:
             context = multiprocessing.get_context("spawn")
             with ProcessPoolExecutor(workers, mp_context=context,
                                      initializer=_init_decode_worker,
                                      initargs=(library_set, decoy_set)) as pool:
                 try:
-                    for count, result in enumerate(pool.map(
-                            _decode_field, [{**t, "gpu": False} for t in tasks]), start=1):
+                    for result in every(pool.map(
+                            _decode_field, [{**t, "gpu": False} for t in todo])):
                         results.append(taken(result, spill))
-                        if count % 25 == 0:
-                            _say(f"{well} decode: {count} of {len(tasks)} fields")
                 except BaseException:
                     pool.shutdown(wait=False, cancel_futures=True)
                     raise
@@ -30523,7 +30628,9 @@ def run_ops(settings: Mapping[str, Any], *,
         if missing:
             raise ValueError(f"no tiles for wells {missing}; found {sorted(index)}")
         if not cropped:
-            _publish_raw_exclusions(_raw_exclusions(index, chosen, "genotype_source"))
+            _publish_raw_exclusions(_raw_exclusions(
+                index, chosen, "genotype_source",
+                threads=int(ops_setting(settings, "ops_decode_read_threads") or 4)))
     elif set(phases) <= {"decode_qc", "compare_calls"}:
         chosen = _decoded_wells(db, plate, wells)
     else:
@@ -30582,7 +30689,8 @@ def run_ops(settings: Mapping[str, Any], *,
             _one_acquisition(phenotype_index, "phenotype_source",
                              str(phenotype_root))
         _publish_raw_exclusions(
-            _raw_exclusions(phenotype_index, chosen, "phenotype_source"))
+            _raw_exclusions(phenotype_index, chosen, "phenotype_source",
+                            threads=int(ops_setting(settings, "ops_decode_read_threads") or 4)))
 
     _publish_raw_exclusions(_declared_exclusions(settings, plate, {
         name: tiles for name, tiles in (

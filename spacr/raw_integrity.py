@@ -773,22 +773,65 @@ def deep_problems(path: str) -> List[Problem]:
         not a problem here (``spacr check-raw`` lists it as ``all_zero``).
     """
     path = str(path)
+    cut = _cut_on_a_plane(path)
+    if cut is not None:
+        return [cut]
     try:
-        missing = strict_tiff_read(path, lambda: _pages_missing(path))
-        scan = None if missing else strict_tiff_read(path, lambda: scan_zero_tails(path))
+        scan = strict_tiff_read(path, lambda: scan_zero_tails(path))
     except RawIntegrityError as caught:
         return [Problem(path, "unreadable", str(caught))]
-    if missing:
-        declared, found = missing
-        return [Problem(path, "unreadable",
-                        f"{path}: its metadata declares {declared} pages but only {found} "
-                        f"can be read (a copy cut short: the directories of the later "
-                        f"pages are zeros); {ZERO_TAIL_HINT}")]
     if scan.tails:
         return [Problem(path, "zero_tail",
                         "; ".join(t.describe() for t in scan.tails)
                         + f" (a copy cut short and padded with zeros); {ZERO_TAIL_HINT}")]
     return []
+
+
+def _cut_on_a_plane(path: str) -> Optional[Problem]:
+    """The problem of a TIFF with fewer pages than its metadata declares, from its headers, or None."""
+    try:
+        missing = strict_tiff_read(path, lambda: _pages_missing(path))
+    except RawIntegrityError as caught:
+        return Problem(path, "unreadable", str(caught))
+    if not missing:
+        return None
+    declared, found = missing
+    return Problem(path, "unreadable",
+                   f"{path}: its metadata declares {declared} pages but only {found} "
+                   f"can be read (a copy cut short: the directories of the later "
+                   f"pages are zeros); {ZERO_TAIL_HINT}")
+
+
+def unread_exclusions(paths: Iterable[str], stacks: Iterable[str], threads: int = 1) -> dict:
+    """What :func:`raw_exclusions` leaves out and a strict read of the pixels would let pass (item 1276).
+
+    For a run that reads every one of these files itself, each through the
+    full check (header, data past the end, tifffile warnings, all-zero last
+    rows). Two things the pixels do not show: an unfinished-download marker
+    beside the file, and a stack cut on a plane boundary, whose earlier
+    planes read without a fault. Everything else is refused by the read, with
+    the same outcome for the field. So one folder listing replaces a size and
+    a header of every file, minutes over a network folder.
+
+    :param paths: the raw files.
+    :param stacks: those of them that hold several planes; their headers are read.
+    :param threads: how many headers to read at once.
+    :returns: as :func:`raw_exclusions`.
+    """
+    files = [str(p) for p in paths]
+    marked = {folder: {name for name in os.listdir(folder or ".")
+                       if name.endswith(PARTIAL_MARKERS)}
+              for folder in sorted({os.path.dirname(path) for path in files})
+              if os.path.isdir(folder or ".")}
+    found = [Problem(path, "partial_marker",
+                     f"unfinished download ({os.path.basename(path) + mark} exists)")
+             for path in files for mark in PARTIAL_MARKERS
+             if os.path.basename(path) + mark in marked.get(os.path.dirname(path), ())]
+    with ThreadPoolExecutor(max(1, int(threads))) as pool:
+        found += filter(None, pool.map(_cut_on_a_plane, [
+            path for path in map(str, stacks) if os.path.isfile(path)]))
+    return {os.path.normpath(p.path): {"path": p.path, "kind": p.kind, "reason": p.detail}
+            for p in reversed(found)}
 
 
 def _pages_missing(path: str) -> Optional[Tuple[int, int]]:
@@ -902,7 +945,7 @@ def _structure_problem(path: str) -> Optional[str]:
 
 def check_raw_files(paths: Iterable[str], *,
                     group_key: Optional[Callable[[str], Any]] = None,
-                    deep: Any = False) -> List[Problem]:
+                    deep: Any = False, threads: int = 1) -> List[Problem]:
     """Find raw files that are partial downloads, size outliers or unreadable.
 
     :param paths: the raw files.
@@ -914,6 +957,8 @@ def check_raw_files(paths: Iterable[str], *,
         reads only the size outliers whose TIFF layout passed the header
         check, and the files whose layout is in the minority of their group
         (item 1214), at the cost of the headers of the rest.
+    :param threads: how many files to look at once; more help where each
+        file costs a round trip, on a network folder. The result is the same.
     :returns: the problems, empty when every file passes. A file is flagged
         when a sibling ``*.lftp-pget-status``, ``*.part``, ``*.crdownload``,
         ``*.aria2`` or ``*.download`` exists, when its TIFF header is damaged
@@ -925,7 +970,7 @@ def check_raw_files(paths: Iterable[str], *,
         tail (:func:`deep_problems`; kind ``"zero_tail"``).
     """
     files = [str(p) for p in paths]
-    problems, flagged, suspects = _shallow_problems(files, group_key)
+    problems, flagged, suspects = _shallow_problems(files, group_key, threads)
     if deep == "outliers":
         for path in suspects:
             if path in flagged:
@@ -940,7 +985,7 @@ def check_raw_files(paths: Iterable[str], *,
 
 
 def _shallow_problems(paths: Iterable[str],
-                      group_key: Optional[Callable[[str], Any]] = None):
+                      group_key: Optional[Callable[[str], Any]] = None, threads: int = 1):
     """Markers and size outliers, no pixels read: ``(problems, flagged, suspects)``.
 
     ``suspects`` are to be read in full before anything is said of them: the
@@ -954,16 +999,32 @@ def _shallow_problems(paths: Iterable[str],
     suspects: List[str] = []
     sizes = {}
     prints: dict = {}
+    names: dict = {}
+    for folder in {os.path.dirname(path) for path in files}:
+        try:
+            names[folder] = {n for n in os.listdir(folder or ".") if n.endswith(PARTIAL_MARKERS)}
+        except OSError:
+            names[folder] = None
+
+    def size_of(path: str) -> Optional[int]:
+        """The size of a file, None when it cannot be asked."""
+        try:
+            return os.path.getsize(path)
+        except OSError:
+            return None
+
+    with ThreadPoolExecutor(max(1, int(threads))) as pool:
+        found = dict(zip(files, pool.map(size_of, files)))
     for path in files:
-        marks = _markers_of(path)
+        beside = names[os.path.dirname(path)]
+        marks = (_markers_of(path) if beside is None or any(
+            os.path.basename(path) + m in beside for m in PARTIAL_MARKERS) else [])
         if marks:
             flagged.add(path)
             problems.append(Problem(path, "partial_marker",
                                     f"unfinished download ({os.path.basename(marks[0])} exists)"))
-        try:
-            sizes[path] = os.path.getsize(path)
-        except OSError:
-            pass
+        if found[path] is not None:
+            sizes[path] = found[path]
     groups: dict = {}
     for path, size in sizes.items():
         groups.setdefault(key(path), []).append((path, size))
@@ -983,10 +1044,12 @@ def _shallow_problems(paths: Iterable[str],
                     path, "size_outlier",
                     f"{size:,} bytes where the median of {len(members)} like files is "
                     f"{int(median):,}"))
-    for path in sizes:
-        if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
-            continue
-        bad, prints[path] = tiff_header(path)
+    todo = [path for path in sizes
+            if path not in flagged and path.lower().endswith(RAW_SUFFIXES)]
+    with ThreadPoolExecutor(max(1, int(threads))) as pool:
+        headers = list(pool.map(tiff_header, todo))
+    for path, (bad, layout) in zip(todo, headers):
+        prints[path] = layout
         if bad:
             flagged.add(path)
             problems.append(Problem(path, "bad_header", header_message(path, bad))
@@ -1098,7 +1161,7 @@ def guarded_read(read, *, path: str, phase: Optional[str] = None,
                   "reason": f"{label}: {failure}"[:200]}
 
 def raw_exclusions(paths: Iterable[str], *,
-                   group_key: Optional[Callable[[str], Any]] = None) -> dict:
+                   group_key: Optional[Callable[[str], Any]] = None, threads: int = 1) -> dict:
     """The raw files a run leaves out before reading them (items 1140, 1214).
 
     THE check before a run, for OPS, Make Masks and Measure alike:
@@ -1106,11 +1169,13 @@ def raw_exclusions(paths: Iterable[str], *,
 
     :param paths: the raw files.
     :param group_key: see :func:`check_raw_files`.
+    :param threads: see :func:`check_raw_files`.
     :returns: normalised path -> ``{"path", "kind", "reason"}``, one per
         :class:`Problem`.
     """
     return {os.path.normpath(p.path): {"path": p.path, "kind": p.kind, "reason": p.detail}
-            for p in check_raw_files(paths, group_key=group_key, deep="outliers")}
+            for p in check_raw_files(paths, group_key=group_key, deep="outliers",
+                                     threads=threads)}
 
 
 _LEFT_OUT_FILES: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
@@ -1174,8 +1239,31 @@ def note_left_out(record: dict, *, say: Callable[[str], None] = print, run: Any 
 IGNORED_FOLDER_PREFIXES = ("_", ".")
 
 
+def _walk_images_by_name(root: str, followlinks: bool) -> Iterator[Tuple[str, List[str], List[str]]]:
+    """:func:`os.walk` that takes a name with an image suffix for a file and does not ask.
+
+    A network folder may list names without their kind, and ``os.walk`` then
+    asks for each of the thousands of tiles in a folder, a round trip each.
+    """
+    folders: List[str] = []
+    names: List[str] = []
+    try:
+        with os.scandir(root) as entries:
+            for entry in entries:
+                is_file = entry.name.lower().endswith(RAW_SUFFIXES)
+                (names if is_file or not entry.is_dir() else folders).append(entry.name)
+    except OSError:
+        return
+    yield root, folders, names
+    for name in folders:
+        path = os.path.join(root, name)
+        if followlinks or not os.path.islink(path):
+            yield from _walk_images_by_name(path, followlinks)
+
+
 def walk_raw_folders(root: str, ignored: Optional[List[dict]] = None, *,
-                     followlinks: bool = False) -> Iterator[Tuple[str, List[str]]]:
+                     followlinks: bool = False,
+                     images_by_name: bool = False) -> Iterator[Tuple[str, List[str]]]:
     """Walk a raw folder without its set-aside subfolders and hidden files (item 1214).
 
     THE rule of every search for sequencing or phenotype tiles: a subfolder
@@ -1192,9 +1280,12 @@ def walk_raw_folders(root: str, ignored: Optional[List[dict]] = None, *,
     :param ignored: when given, ``{"folder": path, "files": number of files
         in it and below}`` is appended for each subfolder not entered.
     :param followlinks: follow links to folders.
+    :param images_by_name: a name with an image suffix is a file, not asked
+        (:func:`_walk_images_by_name`).
     :returns: an iterator of ``(folder, file names)``.
     """
-    for folder, folders, names in os.walk(root, followlinks=followlinks):
+    for folder, folders, names in (_walk_images_by_name(str(root), followlinks) if images_by_name
+                                   else os.walk(root, followlinks=followlinks)):
         aside = sorted(n for n in folders if n.startswith(IGNORED_FOLDER_PREFIXES))
         folders[:] = [n for n in folders if n not in aside]
         if ignored is not None:
