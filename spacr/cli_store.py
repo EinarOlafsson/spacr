@@ -905,9 +905,13 @@ def build_ops_parser() -> argparse.ArgumentParser:
                         choices=("valid_pixels", "largest_shift"),
                         help=tr("with --from-tiles: the read border, ops_read_edge_margin "
                                 "(default: valid_pixels)"))
-    revote.add_argument("--sample-fields", type=int, default=0,
+    revote.add_argument("--sample-fields", type=_field_count, default=0,
                         help=tr("with --from-tiles, in a dry run: decode this many fields of each "
-                                "well and count what changes"))
+                                "well, or 'all', and count what changes; after a stop the same "
+                                "command goes on where it was"))
+    revote.add_argument("--work-folder", default=None,
+                        help=tr("with --sample-fields: where the decoded fields are kept until the "
+                                "dry run is done (default: the temporary folder, TMPDIR)"))
     revote.add_argument("--workers", type=int, default=None,
                         help=tr("with --from-tiles: fields decoded at once (default: as recorded)"))
     revote.add_argument("--cpu", action="store_true",
@@ -924,6 +928,11 @@ def build_ops_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _field_count(text: str):
+    """``--sample-fields``: a number of fields, or ``all``."""
+    return "all" if text.strip().lower() == "all" else int(text)
+
+
 def _ops_result(args) -> dict:
     """The result of the ``spacr ops`` subcommand of ``args``."""
     from .ops_run_infra import refill_fields, revote_genotypes
@@ -934,7 +943,7 @@ def _ops_result(args) -> dict:
         given = [name for name, value in (
             ("--edge-margin", args.edge_margin), ("--sample-fields", args.sample_fields),
             ("--sequencing-source", args.sequencing_source),
-            ("--compare-backends", args.compare_backends),
+            ("--compare-backends", args.compare_backends), ("--work-folder", args.work_folder),
             ("--workers", args.workers), ("--cpu", args.cpu)) if value]
         if given and not args.from_tiles:
             from .qt.i18n import tr
@@ -946,7 +955,8 @@ def _ops_result(args) -> dict:
                                 edge_margin=args.edge_margin or "valid_pixels",
                                 fields=args.sample_fields, workers=args.workers,
                                 gpu=False if args.cpu else None,
-                                source=args.sequencing_source, across=args.compare_backends)
+                                source=args.sequencing_source, across=args.compare_backends,
+                                work=args.work_folder)
     return refill_fields(
         args.run_folder, args.well, fields=args.fields, sbs_fields=args.sbs_fields,
         from_missing=args.from_missing, dry_run=args.dry_run,

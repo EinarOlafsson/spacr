@@ -897,15 +897,17 @@ _meta_neighbour_discount
 |             ``_neighbour_discount_context`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
 |     ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_neighbour_discount_state``
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_neighbour_discount_state``
+|                 ``_neighbour_discount_context`` **-- reads it**
+|                     ``isinstance(...)  [UNRESOLVED]``
+|         :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
 |             ``_neighbour_discount_context`` **-- reads it**
 |                 ``isinstance(...)  [UNRESOLVED]``
-|     :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
-|         ``_neighbour_discount_context`` **-- reads it**
-|             ``isinstance(...)  [UNRESOLVED]``
-|         ``dict(...)  [UNRESOLVED]``
+|             ``dict(...)  [UNRESOLVED]``
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_neighbour_discount_state``
@@ -39841,8 +39843,10 @@ Give a read that lies almost equally close to two nuclei to the nearer one inste
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -41915,8 +41919,10 @@ The fewest labelled reads each base needs in a cycle for the library calibration
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -42006,8 +42012,10 @@ How many times the library calibration re-labels the reads from its own last cal
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -42097,9 +42105,11 @@ ops_call_rule
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         :py:func:`~spacr.ops_decode.call_rule_setting` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             :py:func:`~spacr.ops_decode.call_rule_setting` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``call_rule_setting`` **-- reads it**
@@ -53235,8 +53245,10 @@ Let a base from a cycle that could not be measured, written N, match any base of
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -53326,8 +53338,10 @@ Learn each cycle's four base axes from the reads the guide library names on thei
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -53417,8 +53431,10 @@ For a nucleus no read assigned, call the brightest pixels near it like reads and
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -53508,9 +53524,11 @@ A named set of decode settings applied to every decode key this settings file le
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
-|         ``dict(...)  [UNRESOLVED]``
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``resolve_settings`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
@@ -53601,8 +53619,10 @@ After the decode, train a model of what makes a genotype call a decoy: gradient 
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -53692,8 +53712,10 @@ After the decode, write the bleed panel of the stored field cache: among the rea
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -53783,8 +53805,10 @@ After the decode, write the depth-recovery curve of the stored field cache: cell
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -54187,8 +54211,10 @@ Weight each read's vote by its base-call quality, so a clean read outvotes a dou
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -54279,7 +54305,7 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
-|     :py:func:`~spacr.ops_engine.run_ops`
+|     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -54295,10 +54321,15 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
+|         ``_ops_admitted_run``
+|         ``_ph_staged_run``
+|         ``_run_cpg``
+|             :py:func:`~spacr.cpg_full.run_cpg_full`
+|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
-|     ``run_ops``
+|     ``run_ops`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -54314,10 +54345,15 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
+|         ``_ops_admitted_run``
+|         ``_ph_staged_run``
+|         ``_run_cpg``
+|             ``run_cpg_full``
+|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
-|     ``run_ops``
+|     ``run_ops`` **-- reads it**
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -54333,10 +54369,15 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
+|         ``_ops_admitted_run``
+|         ``_ph_staged_run``
+|         ``_run_cpg``
+|             ``run_cpg_full``
+|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_decode``, ``ops_defaults``.
+Read by ``_decode``, ``run_ops``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_revote:
 
@@ -54448,8 +54489,10 @@ Let a read one base from a guide count for it when the mismatched cycle was an u
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -54956,8 +54999,10 @@ How many base-shuffled decoy barcodes per guide are matched alongside the librar
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -55340,11 +55385,13 @@ Seed of the decoys: the decoy barcodes of the barcode decode (ops_decoy_library_
 |                 ``_keep_unread_decoy_seed`` **-- reads it**
 |                     ``_refuse_two_decoy_seeds`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``decoy_seed`` **-- reads it**
-|             ``_refuse_two_decoy_seeds`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``decoy_seed`` **-- reads it**
+|                 ``_refuse_two_decoy_seeds`` **-- reads it**
+|                 ``dict(...)  [UNRESOLVED]``
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``decoy_seed`` **-- reads it**
@@ -58118,9 +58165,11 @@ The one multiplier of the decoy FDR for both decode paths (item 1129). 'auto' (d
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``fdr_scale_resolution`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``fdr_scale_resolution`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``fdr_scale_resolution`` **-- reads it**
@@ -64031,8 +64080,10 @@ Capped auto-genotyping (item 1109). After the decode, vote the stored field cach
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -64358,6 +64409,7 @@ Let this run use the graphics card where spaCR finds a usable one: the tile regi
 |     ``_decode_into`` **-- reads it**
 |         ``_decode(...)  [UNRESOLVED]``
 |         ``_declared_exclusions(...)  [UNRESOLVED]``
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_model`` **-- reads it**
 | ``_ph_masks`` **-- reads it**
 | ``_run_align`` **-- reads it**
@@ -70451,8 +70503,10 @@ Under the decode rules, the share of the weighted read votes of a nucleus its to
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -86503,9 +86557,11 @@ Under ops_pixel_ownership 'read_rule' or 'read_reach', how far beyond a nucleus 
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
-|         ``_pixel_footprint_setting`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|             ``_pixel_footprint_setting`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 |         ``_pixel_footprint_setting`` **-- reads it**
@@ -86606,8 +86662,10 @@ The share of a nucleus's matched pixels its guide must hold, with no tie, for th
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -86697,8 +86755,10 @@ How many exactly matching pixels must name a guide before the pixel fallback ass
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -86788,9 +86848,11 @@ Which nucleus a fallback pixel votes for. 'read_rule': the one a read there woul
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_pixel_ownership`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_pixel_ownership`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_pixel_ownership`` **-- reads it**
@@ -86891,8 +86953,10 @@ Which pixels the pixel fallback calls: those above this percentile of the field'
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -86982,8 +87046,10 @@ The weakest pixel call, as its worst cycle's margin from 0 to 1, that votes in t
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -87079,8 +87145,10 @@ The wider reach, in pixels beyond a nucleus boundary, that ops_pixel_ownership '
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -87171,8 +87239,10 @@ Let the pixel fallback assign only nuclei whose reads named no guide, or named t
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -89512,11 +89582,13 @@ ops_prefix_decoy_seed
 |                 ``_keep_unread_decoy_seed`` **-- reads it**
 |                     ``_refuse_two_decoy_seeds`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``decoy_seed`` **-- reads it**
-|             ``_refuse_two_decoy_seeds`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``decoy_seed`` **-- reads it**
+|                 ``_refuse_two_decoy_seeds`` **-- reads it**
+|                 ``dict(...)  [UNRESOLVED]``
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``decoy_seed`` **-- reads it**
@@ -96879,9 +96951,11 @@ Which nucleus a read or a fallback pixel belongs to. 'nucleus_reach': the neares
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         :py:func:`~spacr.ops_decode.read_assignment_setting` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             :py:func:`~spacr.ops_decode.read_assignment_setting` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``read_assignment_setting`` **-- reads it**
@@ -97000,8 +97074,10 @@ The field cache keeps every spot at least this strong, so a read threshold down 
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -97210,9 +97286,11 @@ The decay length, in pixels, of ops_read_distance_weight. A read this far beyond
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_read_weighting`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_read_weighting`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_read_weighting`` **-- reads it**
@@ -97312,9 +97390,11 @@ Reads up to this distance, in pixels, from the nucleus edge keep their full weig
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_read_weighting`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_read_weighting`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_read_weighting`` **-- reads it**
@@ -97414,9 +97494,11 @@ The smallest distance term of ops_read_distance_weight, so a far read never coun
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_read_weighting`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_read_weighting`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_read_weighting`` **-- reads it**
@@ -97516,9 +97598,11 @@ Weights each read's vote in the guide call by its distance to its nucleus. The d
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_read_weighting`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_read_weighting`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_read_weighting`` **-- reads it**
@@ -97942,11 +98026,13 @@ Weighs down a minority guide when the same guide has the most reads in a neighbo
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
-|         ``_read_weighting`` **-- reads it**
-|     :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
-|         ``dict(...)  [UNRESOLVED]``
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|             ``_read_weighting`` **-- reads it**
+|         :py:func:`~spacr.ops_decode.resolve_settings` **-- reads it**
+|             ``dict(...)  [UNRESOLVED]``
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 |         ``_read_weighting`` **-- reads it**
@@ -98060,9 +98146,11 @@ Under the decode rules, how close two nucleus discs must come, in pixels, for op
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule`
-|         ``_neighbour_reach_setting`` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule`
+|             ``_neighbour_reach_setting`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule``
 |         ``_neighbour_reach_setting`` **-- reads it**
@@ -98173,7 +98261,9 @@ How many times brighter than its surroundings a spot must be to be counted as a 
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule`` **-- reads it**
+| ``_sample``
+|     ``_old_rule`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_apply_grid_choice`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
@@ -99660,8 +99750,10 @@ Add the read stage to the report phase's yield funnel: sbs_nuclei, sbs_nuclei_wi
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -100829,8 +100921,10 @@ The largest base-call margin, 0 to 1, a mismatched cycle may carry for the runne
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -102960,7 +103054,9 @@ Under the 'mapped' rule, the base-call quality a nucleus needs when ONE library-
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule`` **-- reads it**
+| ``_sample``
+|     ``_old_rule`` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options`` **-- reads it**
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
@@ -103750,8 +103846,10 @@ Under the new decode rules, write each field's decode evidence -- every spot, it
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -104489,8 +104587,10 @@ How close, in pixels, a read's two nearest nucleus boundaries may lie before the
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``
@@ -105331,8 +105431,10 @@ Added to every quality weight, so a read of quality 0 still carries a small vote
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_old_rule``
-|     :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+| ``_sample``
+|     ``_old_rule``
+|         :py:func:`~spacr.ops_decode.decode_rule` **-- reads it**
+|     ``_edge_margin_setting(...)  [UNRESOLVED]``
 | ``_decode_options``
 |     ``decode_rule`` **-- reads it**
 | ``_run_align``

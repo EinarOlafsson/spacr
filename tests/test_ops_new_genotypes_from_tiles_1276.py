@@ -42,6 +42,8 @@ from tests.test_the_ops_engine_runs_a_well_end_to_end import (                  
 SPACR_TEST_LAYOUT = "v1"  # the finished projects this is for have the v1 folders
 
 PLATE = "synthetic"
+#: tests/conftest.py takes the check before a run out of modules on this plate.
+RAW_CHECK = ops_engine._raw_exclusions
 WELLS = ("A1", "A2")
 NEW = {"ops_call_rule": "more_reads", "ops_read_edge_margin": "valid_pixels"}
 KEPT_TABLES = ("ops_objects", "ops_geometry", "ops_phenotype", "ops_merge")
@@ -573,6 +575,19 @@ def test_a_v2_project_gets_new_genotypes_too(tmp_path, monkeypatch):
     run, old = tmp_path / "finished", tmp_path / "old"
     assert (run / "images").is_dir()
     shutil.copytree(run, old)
+    from spacr import project_layout
+
+    with pytest.MonkeyPatch.context() as patch:
+        def stop(*args, **kwargs):
+            raise _Stop("record")
+
+        patch.setattr(ops_genotypes, "_record", stop)
+        with pytest.raises(_Stop):
+            _new(run)
+    held = run / "cache" / "genotype_new" / "A1" / "state.json"
+    assert held.is_file()
+    project_layout.finish(str(run))
+    assert held.is_file(), "a later run must not remove a half finished replacement"
     assert _new(run)["plate_tables"]["made"] == ["aggregate", "report"]
     for table in ("cell", "nucleus", "cytoplasm"):
         before, after = _table(old, table), _table(run, table)
@@ -587,8 +602,21 @@ def test_a_v2_project_gets_new_genotypes_too(tmp_path, monkeypatch):
     for well in WELLS:
         name = f"reports/ops_decode/calls_{well}.parquet"
         pd.testing.assert_frame_equal(pd.read_parquet(run / name), pd.read_parquet(full / name))
-    assert sorted(p.name for p in run.iterdir() if p.is_dir() and not p.name.startswith("genotype_")) \
+    assert sorted(p.name for p in run.iterdir() if p.is_dir()) \
         == sorted(p.name for p in full.iterdir() if p.is_dir())
+
+
+def test_new_genotypes_an_earlier_version_left_in_a_v2_project_are_found(tmp_path):
+    from spacr.project_layout import LAYOUT_SETTING, Layout, start
+
+    start(str(tmp_path / "v2"), {LAYOUT_SETTING: "v2"})
+    work = tmp_path / "v2" / "cache" / "genotype_new"
+    assert Path(Layout.of(str(tmp_path / "v2")).genotype_work()) == work
+    (tmp_path / "v2" / "genotype_new").mkdir()
+    assert Path(Layout.of(str(tmp_path / "v2")).genotype_work()) == tmp_path / "v2" / "genotype_new"
+    (tmp_path / "v1").mkdir()
+    start(str(tmp_path / "v1"), {LAYOUT_SETTING: "v1"})
+    assert Path(Layout.of(str(tmp_path / "v1")).genotype_work()) == tmp_path / "v1" / "genotype_new"
 
 
 def test_wells_written_at_once_keep_their_rows_of_the_plate_files(tmp_path):
@@ -882,3 +910,207 @@ def test_the_options_need_from_tiles_and_a_dry_run(run, capsys):
     assert "--sequencing-source needs --from-tiles" in capsys.readouterr().err
     assert ops_main([*base, "--from-tiles", "--compare-backends", "--apply"]) == 1
     assert "--compare-backends is for a dry run" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------
+# the dry run of a whole well: errors of the added calls, times, stop and resume
+# --------------------------------------------------------------------------
+
+def _dry(run, work, **extra):
+    return _new(run, "A1", **{"apply": False, "fields": "all", "work": str(work), **extra})[
+        "wells"]["A1"]["sample"]
+
+
+def _without_times(sample):
+    sample = json.loads(json.dumps(sample))
+    for name in ("times", "work"):
+        sample.pop(name)
+    sample["check"].pop("seconds")
+    return sample
+
+
+def test_a_whole_well_dry_run_goes_on_after_a_stop_and_writes_nothing(run, tmp_path, monkeypatch):
+    before, work = _files(run), tmp_path / "work"
+    whole = _dry(run, work)
+    assert len(whole["fields"]) == whole["check"]["fields"] > 2
+    assert whole["work"]["resumed"] == 0 and whole["work"]["bytes"] > 0
+    assert list(work.iterdir()) == []
+    decode, made = ops_engine._decode_field, []
+
+    def stops(task):
+        if len(made) == 2:
+            raise KeyboardInterrupt
+        made.append(task["site"])
+        return decode(task)
+
+    monkeypatch.setattr(ops_engine, "_decode_field", stops)
+    with pytest.raises(KeyboardInterrupt):
+        _dry(run, work)
+    (kept,) = work.iterdir()
+    assert kept.stat().st_mode & 0o077 == 0
+    first, made[:] = list(made), []
+    monkeypatch.setattr(ops_engine, "_decode_field",
+                        lambda task: made.append(task["site"]) or decode(task))
+    again = _dry(run, work)
+    assert again["work"]["resumed"] == 2 and not set(first) & set(made)
+    assert _without_times(again) == _without_times(whole)
+    assert _files(run) == before and list(work.iterdir()) == []
+
+
+def test_the_dry_run_of_a_whole_well_tells_what_apply_does(run, tmp_path):
+    sample = _dry(run, tmp_path / "work")
+    entry = _new(run, "A1")["wells"]["A1"]
+    assert {k: sample["new"][k] for k in ("rows_after", "gained", "lost", "renamed")} == {
+        k: entry[k] for k in ("rows_after", "gained", "lost", "renamed")}
+    assert entry["times"]["fields"]["reading"] >= 0 and entry["times"]["decode"] > 0
+
+
+def test_other_settings_do_not_use_the_kept_fields(run, tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    monkeypatch.setattr(ops_genotypes.shutil, "rmtree", lambda *a, **k: None)
+    _dry(run, work, fields=1)
+    assert _dry(run, work, fields=1)["work"]["resumed"] == 1
+    assert _dry(run, work, fields=1, rule="top_share")["work"]["resumed"] == 0
+
+
+def test_the_added_calls_by_rule_are_those_of_a_decode_with_that_rule_alone(run, tmp_path):
+    sample = _dry(run, tmp_path / "work")
+    by = {e["rule"]: e for e in sample["errors"]["added_by"]}
+    assert set(by) == {"valid_pixels", "more_reads", "valid_pixels + more_reads"}
+    assert by["valid_pixels + more_reads"]["calls"] == sample["new"]["gained"]
+    for name, alone in (("valid_pixels", {"rule": "top_share"}),
+                        ("more_reads", {"edge_margin": "largest_shift"})):
+        one = _dry(run, tmp_path / "work", **alone)
+        assert (by[name]["calls"], by[name]["lost"]) == (one["new"]["gained"], one["new"]["lost"])
+        assert one["errors"]["added_by"] == []
+    assert sample["errors"]["new"]["why_none"] == "no decoys"
+
+
+def test_the_error_rate_is_the_estimate_of_the_decode():
+    from spacr.ops_decode import fdr
+
+    rule = {"decoy_k": 4, "decoy_multiplicity": 3.5, "fdr_scale": 1.2}
+    before = {**dict.fromkeys(range(1000), False), **dict.fromkeys(range(2000, 2012), True)}
+    after = {**dict.fromkeys(range(10, 1500), False), **dict.fromkeys(range(2000, 2030), True)}
+    after.pop(2000)
+    found = ops_genotypes._error_rates(before, after, {}, rule, rule, {})
+    assert found["decoys"] == {"before": 12, "after": 29, "gained": 18, "lost": 1}
+    assert found["added"]["calls"] == 500 and found["added"]["lost"] == 10
+    for name, real, decoy in (("stored", 1000, 12), ("new", 1490, 29), ("added", 500, 18)):
+        one = found[name]
+        assert one["per_100"] == round(fdr(real, decoy, 3.5, 1.2), 4)
+        assert one["ci95"][0] < one["per_100"] < one["ci95"][1]
+    few = ops_genotypes._error_rate(500, 3, rule)
+    assert few["per_100"] is None and few["why_none"] == "too few decoys"
+    assert ops_genotypes._error_rate(500, 30, {**rule, "decoy_multiplicity": 0})["ci95"] is None
+    text = "\n".join(ops_run_infra._error_lines(found))
+    assert "18 gained, 1 lost" in text and "added calls alone" in text
+
+
+def test_the_text_names_the_times_and_the_temporary_files(run, tmp_path, capsys):
+    assert ops_main(["revote-genotypes", str(run), "--plate", PLATE, "--wells", "A1", "--rule",
+                     "more_reads", "--from-tiles", "--sample-fields", "all", "--work-folder",
+                     str(tmp_path / "work")]) == 0
+    said = capsys.readouterr().out
+    assert "file listing" in said and "registration" in said and "temporary files:" in said
+    assert "decoded without decoys" in said and "added by valid_pixels" in said
+
+
+def test_the_work_folder_is_neither_in_the_run_nor_with_the_tiles_nor_open_to_others(
+        finished, run, tmp_path):
+    for place in (run / "x", finished[0] / "raw" / "x"):
+        with pytest.raises(Refused, match="--work-folder"):
+            _dry(run, place)
+        assert not place.exists()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ops_genotypes.shutil, "rmtree", lambda *a, **k: None)
+        _dry(run, tmp_path / "work", fields=1)
+    (kept,) = (tmp_path / "work").iterdir()
+    kept.chmod(0o777)
+    with pytest.raises(Refused, match="another user"):
+        _dry(run, tmp_path / "work", fields=1)
+
+
+def test_a_tile_of_several_channels_is_read_once(tmp_path, monkeypatch):
+    path = tmp_path / "10X_c1_A1_DAPI-CY3-A594_Site-0.tif"
+    data = np.arange(3 * 64 * 64, dtype=np.uint16).reshape(3, 64, 64)
+    tifffile.imwrite(path, data)
+    load, read = ops_engine._load_tiff, []
+    monkeypatch.setattr(ops_engine, "_load_tiff", lambda p: read.append(p) or load(p))
+    kept = {}
+    planes = [ops_engine._read_plane((str(path), i), None, kept) for i in range(3)]
+    assert len(read) == 1 and all(np.array_equal(p, d) for p, d in zip(planes, data))
+
+
+def _damaged(folder):
+    """Tiles with every kind of damage the check before a run finds, and whole ones."""
+    paths = {}
+    for i in range(12):
+        paths[i] = str(folder / f"10X_c2_A1_CY3_Site-{i}.tif")
+        tifffile.imwrite(paths[i], np.random.default_rng(i).integers(1, 999, (64, 64)).astype("uint16"))
+    Path(paths[2] + ".part").write_text("")
+    Path(paths[3]).write_bytes(Path(paths[3]).read_bytes()[:900])
+    Path(paths[4]).write_bytes(b"")
+    whole = tifffile.imread(paths[5])
+    whole[40:] = 0
+    tifffile.imwrite(paths[5], whole)
+    tifffile.imwrite(paths[6], np.ones((64, 64), "uint16"), rowsperstrip=1)
+    for i in range(6):
+        paths[f"s{i}"] = str(folder / f"10X_c1_A1_DAPI-CY3-A594_Site-{i}.tif")
+        data = np.random.default_rng(i).integers(1, 999, (3, 64, 64)).astype("uint16")
+        tifffile.imwrite(paths[f"s{i}"], data[:1] if i == 4 else data, photometric="minisblack",
+                         metadata=None, imagej=False,
+                         description=None if i != 4 else "ImageJ=1.11a\nimages=3\nslices=3\n")
+    return paths
+
+
+def test_the_short_raw_check_leaves_the_same_planes_out(tmp_path, monkeypatch):
+    """The planes a decode gets are those it got after the sizes and headers of every tile were read."""
+    monkeypatch.setattr(ops_engine, "_raw_exclusions", RAW_CHECK)
+    paths = _damaged(tmp_path)
+    index = {"A1": {2: {i: {"CY3": p} for i, p in paths.items() if isinstance(i, int)},
+                    1: {int(i[1:]): {"DAPI-CY3-A594": p} for i, p in paths.items()
+                        if isinstance(i, str)}}}
+    got = []
+    for sites in (None, set(range(12))):
+        with ops_engine._run_with_raw_exclusions():
+            ops_engine._publish_raw_exclusions(ops_engine._raw_exclusions(
+                index, ["A1"], "genotype_source", sites, 4))
+            got.append({(key, plane): ops_engine._read_plane((path, plane))
+                        for key, path in paths.items()
+                        for plane in ([None] if isinstance(key, int) else [0, 1, 2])})
+    full, short = got
+    assert {k for k, v in full.items() if v is None} == {k for k, v in short.items() if v is None}
+    assert {2, 3, 4, 5} <= {k for (k, _p), v in full.items() if v is None}
+    assert all(v is None or np.array_equal(v, short[k]) for k, v in full.items())
+
+
+def test_a_dry_run_of_one_field_opens_only_the_tiles_of_that_field(run, plate_folder, tmp_path,
+                                                                   monkeypatch):
+    """No file of another field is opened or asked for its size: a round trip each on a network folder."""
+    import builtins
+
+    monkeypatch.setattr(ops_engine, "_raw_exclusions", RAW_CHECK)
+    seen = []
+    for place, name in ((builtins, "open"), (os, "stat"), (os, "lstat")):
+        real = getattr(place, name)
+
+        def spy(path, *args, _real=real, **kwargs):
+            if isinstance(path, (str, os.PathLike)) and str(path).endswith(".tif"):
+                seen.append(os.path.basename(str(path)))
+            return _real(path, *args, **kwargs)
+
+        monkeypatch.setattr(place, name, spy)
+    sample = _dry(run, tmp_path / "work", fields=1, source=str(plate_folder))
+    (site,) = sample["fields"]
+    assert seen and all(name.endswith(f"_Site-{site}.tif") and "_A1_" in name for name in seen)
+    assert not any("_c12_" in name for name in seen)
+
+
+def test_the_full_raw_check_is_the_same_with_threads(tmp_path):
+    from spacr.raw_integrity import raw_exclusions
+
+    paths = [p for p in _damaged(tmp_path).values()]
+    one = raw_exclusions(paths)
+    assert one == raw_exclusions(paths, threads=4) and list(one) == list(raw_exclusions(paths, threads=4))
+    assert len(one) >= 3
