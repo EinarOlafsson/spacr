@@ -344,15 +344,25 @@ def test_the_page_stays_inside_the_docs_job_timeout(flow, data):
     write_well_reports), already on nightly since the pilot, and are fixed
     separately. 300 of headroom is kept.
 
+    RAISED TO 15,265 ON 2026-12-26 on joining the held 1.6.0.3 items (train
+    1670), which took the page to 14,965. Measured on the WS with a
+    whole-site build of c120023325 (-W -E -b html --keep-going, after the
+    docs job's Make Masks reference and English API sources) at a load
+    average of about 15:
+
+        14,965 xrefs   16:37.18 wall   7,651,636 KB peak   0 warnings
+
+    300 of headroom is kept.
+
     The builds also came back with ZERO warnings, which is the second
     thing this page can break: the docs job runs `-W`, so an xref the
     inventory cannot resolve fails it as surely as a timeout.
     """
     rst = flow.rst_for(data)
     xrefs = rst.count(":py:func:")
-    assert xrefs <= 14745, (
+    assert xrefs <= 15265, (
         f"{xrefs} cross-references on the settings-flow page, up from the "
-        "14,445 measured against a real sphinx-build on 2026-11-21. This is "
+        "14,965 measured against a real sphinx-build on 2026-12-26. This is "
         "the build-time ratchet; confirm a real sphinx-build before raising "
         "it, and record the wall clock in the docstring above")
 
