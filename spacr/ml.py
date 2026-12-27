@@ -10941,15 +10941,7 @@ def ml_analysis(
     measured = df.columns
     df, features = filter_dataframe_features(df, channel_of_interest, exclude, remove_low_variance_features, remove_highly_correlated_features, verbose)
     print('After filtration:', len(df))
-    if not features:
-        from .utils import _available_feature_filters
-        raise ValueError(
-            f"channel_of_interest={channel_of_interest!r} left no measurement to "
-            f"train on. This table can be filtered by: "
-            f"{', '.join(_available_feature_filters(measured)) or 'nothing'}. "
-            f"Choose one of these, or None for every measurement.")
-
-    if str(batch_correction or 'none').strip().lower() not in {
+    if features and str(batch_correction or 'none').strip().lower() not in {
         'none', 'off', 'false',
     }:
         from .batch_correction import correct_from_metadata
@@ -11068,6 +11060,14 @@ def ml_analysis(
             f"  Set positive_control_id and negative_control_id to values "
             f"that appear there, or set location_column to the column that "
             f"holds your controls.")
+
+    if not features:
+        from .utils import _available_feature_filters
+        raise ValueError(
+            f"channel_of_interest={channel_of_interest!r} left no measurement to "
+            f"train on. This table can be filtered by: "
+            f"{', '.join(_available_feature_filters(measured)) or 'nothing'}. "
+            f"Choose one of these, or None for every measurement.")
 
     X = combined_df[features]
     y = combined_df['target']
