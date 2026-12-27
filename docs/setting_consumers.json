@@ -13110,7 +13110,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "count_data",
-    "line": 6270,
+    "line": 6280,
     "module": "spacr.qt.screens.settings_model",
     "nested": false,
     "qualname": "_count_files_of"
@@ -70115,7 +70115,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "paired_data",
-    "line": 6263,
+    "line": 6273,
     "module": "spacr.qt.screens.settings_model",
     "nested": false,
     "qualname": "_count_files_of"
@@ -70124,7 +70124,7 @@
     "form": "get",
     "function_depth": 1,
     "key": "paired_data",
-    "line": 6360,
+    "line": 6370,
     "module": "spacr.qt.screens.settings_model",
     "nested": false,
     "qualname": "regression_design_scan"

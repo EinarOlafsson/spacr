@@ -565,6 +565,7 @@ def test_map_wells_parses_plate_row_column_field_and_errors_out(subtests, capsys
     for name, args, kwargs, expected in cases:
         with subtests.test(case=name):
             capsys.readouterr()
+            U._REPORTED_BAD_NAMES.clear()  # a name another test already reported is not printed again
             assert U._map_wells(*args, **kwargs) == expected
             if expected[0] == "error":
                 assert "Error processing filename: garbage" in capsys.readouterr().out

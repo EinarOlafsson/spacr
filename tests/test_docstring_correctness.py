@@ -5978,7 +5978,9 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # of spacr.ops_cycles.AlignedField, `interpolation` of align_field, `robust` and `rejected` of
     # spacr.ops_solve.solve_placements, `rejected_edges` of spacr.ops_stitch.StitchedWell and
     # `robust` of stitch_well.
-    assert sum(len(item.parameters) for item in callables) == 20232
+    # 20,232 -> 20,233 on 2026-12-27 (item 1276): the optional field `backend` of
+    # spacr.ops_cycles.AlignedField.
+    assert sum(len(item.parameters) for item in callables) == 20233
     # 8,665 -> 8,666: `db_path` has no default, so the one new parameter is
     # also a required one and both parameter sums move by the same one.
     # 8,669 -> 8,755, +86, all of it from the new callables: `barcode_set`
@@ -6097,6 +6099,8 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # `n_tests` of spacr.multiple_testing.adjust_p_values, counted in the
     # parameter total above; the new L3 callables are projected out by
     # tests/l3_api_hooks.py.
+    # Moved 2026-12-27 (was b9d72159...): the optional field `backend` of
+    # spacr.ops_cycles.AlignedField (item 1276); compared row by row with 80e0f92fb6, no other row differs.
     assert _sha256_lines(
         f"{item.symbol}\0{item.category}\0{item.exposure}\0"
         f"{','.join(sorted(item.parameters))}\0"
@@ -6363,7 +6367,7 @@ def test_public_callable_inventory_is_source_derived_not_docstring_derived():
     # spacr.ops_run_infra.FieldStager.load.
     # Moved 2026-12-26 for train 1670 (was b692a282...): the rows of the five callables named
     # at the parameter total above; no other row changed, none added or removed.
-) == 'b9d72159841f027b89baadaec1a81b96d1ca90cbd3c88488e4707ba94f7b2a21'
+) == '59c73f7e136064701632e544314deedefc177e29e81131d11789dedb8447cfc4'
     # Moved 2026-09-15 for `SearchThresholds` and `thresholds`, proved by
     # subtraction on the full inventory on top of origin/nightly df1216b3f.
     # Dropping the one new symbol alone is NOT enough, because two existing

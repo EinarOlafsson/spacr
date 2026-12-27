@@ -2759,6 +2759,7 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
     Cellpose runs (``batch_size``, ``mask_eval_batch_size``,
     ``mask_inference_precision``, ``gpu_deterministic``) sit with Phenotype segmentation rather
     than in the shared "Advanced" heading, which would draw above OPS input,
+    ``pixel_size_um`` sits with the foci sizes it turns into pixels,
     and the shared "GPU Memory α" heading follows OPS performance, nested
     under OPS input by :data:`_APP_CATEGORY_PARENTS`.
 
@@ -2804,6 +2805,15 @@ def _categories_for_app_uncached(app_key, categories, plugin_app):
                     keys.remove(key)
         result["Plate & Batch Correction"] = list(batch_correction)
         result["UMAP Display"] = list(display)
+    if app_key == "ops" and "Additional phenotype objects" in result:
+        for keys in result.values():
+            while "pixel_size_um" in keys:
+                keys.remove("pixel_size_um")
+        objects = result["Additional phenotype objects"]
+        at = (objects.index("foci_tophat_radius_um") if "foci_tophat_radius_um" in objects
+              else len(objects))
+        objects.insert(at, "pixel_size_um")
+        result = {name: keys for name, keys in result.items() if keys}
     if app_key == "ops" and "Phenotype segmentation" in result:
         mask_keys = ("batch_size", "mask_eval_batch_size",
                      "mask_inference_precision", "gpu_deterministic", "randomize")

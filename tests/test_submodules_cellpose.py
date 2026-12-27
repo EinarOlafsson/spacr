@@ -49,6 +49,7 @@ _NET = object()
 
 @pytest.fixture(autouse=True)
 def _close_figures():
+    plt.close("all")  # figures an earlier test of another file left open
     yield
     plt.close("all")
 
