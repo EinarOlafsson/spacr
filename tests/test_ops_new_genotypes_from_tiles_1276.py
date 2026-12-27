@@ -662,3 +662,5 @@ def test_the_command_line(run, capsys):
     assert ops_main([*arguments, "--apply"]) == 0
     said = capsys.readouterr().out
     assert "plate tables made again: aggregate, report" in said and "mitotic calls changed" in said
+    assert ops_main([*arguments[:-1], "--edge-margin", "valid_pixels"]) == 1
+    assert "--edge-margin needs --from-tiles" in capsys.readouterr().err

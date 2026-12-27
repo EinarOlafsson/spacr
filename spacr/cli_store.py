@@ -895,9 +895,10 @@ def build_ops_parser() -> argparse.ArgumentParser:
                                 "stored masks, and make the mitotic calls and the plate tables "
                                 "again; needed for another --edge-margin. Wells of one plate may "
                                 "run side by side, one command each"))
-    revote.add_argument("--edge-margin", default="valid_pixels",
+    revote.add_argument("--edge-margin", default=None,
                         choices=("valid_pixels", "largest_shift"),
-                        help=tr("with --from-tiles: the read border (ops_read_edge_margin)"))
+                        help=tr("with --from-tiles: the read border, ops_read_edge_margin "
+                                "(default: valid_pixels)"))
     revote.add_argument("--sample-fields", type=int, default=0,
                         help=tr("with --from-tiles, in a dry run: decode this many fields of each "
                                 "well and count what changes"))
@@ -924,9 +925,17 @@ def _ops_result(args) -> dict:
     if args.command == "complete-run":
         return _complete_run(args)
     if args.command == "revote-genotypes":
+        given = [name for name, value in (
+            ("--edge-margin", args.edge_margin), ("--sample-fields", args.sample_fields),
+            ("--workers", args.workers), ("--cpu", args.cpu)) if value]
+        if given and not args.from_tiles:
+            from .qt.i18n import tr
+
+            raise ValueError(tr("{names} needs --from-tiles", names=", ".join(given)))
         return revote_genotypes(args.run_folder, plate=args.plate, wells=args.wells.split(","),
                                 rule=args.rule, apply=args.apply, settings_path=args.settings,
-                                from_tiles=args.from_tiles, edge_margin=args.edge_margin,
+                                from_tiles=args.from_tiles,
+                                edge_margin=args.edge_margin or "valid_pixels",
                                 fields=args.sample_fields, workers=args.workers,
                                 gpu=False if args.cpu else None)
     return refill_fields(

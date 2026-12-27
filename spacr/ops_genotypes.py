@@ -677,7 +677,8 @@ def _replace_files(destination: str, db: str, plate: str, well: str, state,
                    wanted, library) -> Dict[str, Any]:
     """Move the files of a held decode into the run, once the store holds its parts; repeatable."""
     from . import ops_engine as engine
-    from .ops_decode import _merge_threshold_rows, _write_plate_fdr, results_folder
+    from .ops_decode import (_decoy_multiplicity, _merge_threshold_rows, _write_plate_fdr,
+                             results_folder)
     from .ops_field_cache import _group_dir
     from .ops_run_infra import _paths
     from .tabular import read_table
@@ -694,8 +695,8 @@ def _replace_files(destination: str, db: str, plate: str, well: str, state,
     if os.path.isfile(rows):
         _merge_threshold_rows(live, plate, read_table(
             rows, canonicalise=False, report=None).to_dict("records"))
-    fdr = state["report"]["fdr"]
-    _write_plate_fdr(live, plate, int(fdr["decoy_library_k"]), float(fdr["fdr_scale"]))
+    used = state["report"]["decode_rules"]
+    _write_plate_fdr(live, plate, _decoy_multiplicity(used), float(used["fdr_scale"]))
     cache, looks = (tuple(os.path.join(root, well, name) for root in (folder, run))
                     for name in ("decode_cache", "decode_diagnostics"))
     new_cache, live_cache = (_group_dir(path) for path in cache)
