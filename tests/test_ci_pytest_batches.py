@@ -10,6 +10,13 @@ import pytest
 from tools import run_pytest_batches as runner
 
 
+@pytest.fixture(autouse=True)
+def _no_shard_of_the_job_running_this_file(monkeypatch):
+    """A sharded CI job sets these for its own files; a test that wants a shard sets it itself."""
+    for name in ("INDEX", "COUNT"):
+        monkeypatch.delenv(f"SPACR_PYTEST_FILE_SHARD_{name}", raising=False)
+
+
 def test_qt_precollection_preserves_execution_failures_and_later_batches(
     tmp_path, monkeypatch, capsys,
 ):
