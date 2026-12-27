@@ -67,7 +67,10 @@ def test_reconstruct_takes_settings_and_stamp_from_the_journal_entry(tmp_path, m
                "code_stamp": {"git": "abc123", "spacr": "9"}}
     monkeypatch.setattr(infra, "_journal_entry", lambda destination: journal)
     entry, provenance = infra.reconstruct_run_entry(str(tmp_path), "A1")
-    assert entry["settings"] == {"ops_library": "lib.csv"}
+    said = dict(entry["settings"])
+    # Item 1273: what the settings merged since then did in that run, kept as a record.
+    assert set(said.pop("_meta_merged_ops")) <= {"phase_workers"}
+    assert said == {"ops_library": "lib.csv"}
     assert entry["code_stamp"] == {"git": "abc123", "spacr": "9"}
     assert provenance["settings"] == "run journal J1"
     assert provenance["code_stamp"] == "run journal J1"
