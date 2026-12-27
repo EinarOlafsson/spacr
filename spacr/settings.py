@@ -4994,7 +4994,9 @@ def _merged_setting_names():
     old name that decides alone."""
     return {**{switch: ((name,), True) for switch, (name, _off, _on) in MERGED_SWITCHES.items()},
             'intercept_value': (('intercept',), False),
-            'calibrate_fraction_threshold': (('fraction_threshold',), False)}
+            'calibrate_fraction_threshold': (('fraction_threshold',), False),
+            **{old: ((name,), False) for old, name in MERGED_SETTINGS.items()},
+            'delete_intermediate': (('keep_intermediate', 'keep_original_images'), False)}
 
 
 def _fold_merged_settings(settings, quiet=False):
