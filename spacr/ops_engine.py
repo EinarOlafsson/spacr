@@ -678,7 +678,8 @@ def _cached_tile_index(destination: Optional[str], root: str, scheme: str,
 def _index_tiles(root: str, scheme: Optional[str] = None,
                  acquisition: Optional[str] = None, *,
                  folders: Optional[List[str]] = None,
-                 aside: Optional[List[Dict[str, Any]]] = None
+                 aside: Optional[List[Dict[str, Any]]] = None,
+                 only_well: Optional[str] = None
                  ) -> Dict[str, Dict[int, Dict[int, Dict[str, str]]]]:
     """Every tile under ``root``, as ``well -> cycle -> site -> channel -> path``.
 
@@ -689,6 +690,8 @@ def _index_tiles(root: str, scheme: Optional[str] = None,
         (:func:`_cached_tile_index` checks them to reuse the index).
     :param aside: when given, the subfolders not searched are appended, as
         ``{"folder", "files"}``.
+    :param only_well: leave out the tiles of every other well, so a clash
+        among those does not matter (item 1276).
     :param scheme: which naming scheme counts -- ``"cycled"`` for a
         sequencing acquisition, ``"uncycled"`` for a phenotype one, None to
         take whichever the folder turns out to use.
@@ -747,6 +750,8 @@ def _index_tiles(root: str, scheme: Optional[str] = None,
                 if parsed is None:
                     continue
                 well, cycle, site, channel, _magnification = parsed
+                if only_well is not None and well != only_well:
+                    break
                 path = os.path.join(folder, name)
                 if acquisition and not _in_acquisition(root, path, acquisition):
                     break
@@ -5801,8 +5806,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         return _revote_field(task)
     from scipy import ndimage
 
-    from .ops_cycles import (FFT_BACKEND, FFT_PRECISION, _fft_backend_used,
-                             align_field, plane_residuals)
+    from .ops_cycles import align_field, plane_residuals
     from .ops_sbs import (_SPOT_LOG_SIGMA, _SPOT_MINIMUM_SIZE, _SPOT_PEAK_DISTANCE, _in_box,
                           _read_values, call_reads, called_bases,
                           estimate_read_locations, find_peaks)
@@ -5853,9 +5857,7 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
         cycle_subpixel=field.subpixel,
         weak_planes=[list(pair) for pair in field.weak_planes],
         unmeasured_planes=[list(pair) for pair in field.unmeasured_planes],
-        registration_backend=_fft_backend_used(
-            task.get("registration", {}).get("backend", FFT_BACKEND), gpu,
-            task.get("registration", {}).get("precision", FFT_PRECISION)))
+        registration_backend=field.backend)
     if len(field.kept) < _MIN_CYCLES:
         return {**base, "skipped": f"{len(field.kept)} usable cycles"}
 
@@ -5906,6 +5908,9 @@ def _decode_field(task: Mapping[str, Any]) -> Dict[str, Any]:
 
         arrays = {"stack": None if in_place else stack, "filtered": filtered}
         del stack, filtered
+        if task.get("check"):
+            task = {**task, "check": {**task["check"], "region": _read_region(
+                field, arrays["filtered"].shape[-2:], task["check"]["edge_margin"])}}
         field = dataclasses.replace(field, stack=None)
         result = _decode_field_rule_a(task, field, arrays, spotnet, region, gpu)
         ticks["spots_calls"] = time.perf_counter() - tick
@@ -6475,17 +6480,74 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
     floor = min([rule["threshold"]] + spots[:1])
     floor = (min(float(rule.get("cache_floor", _CACHE_FLOOR)), floor)
              if rule["store_cache"] else floor)
-    evidence = field_evidence(
-        stack, filtered, score, peaks, strength, field.kept, task, edge=region,
-        floor=floor,
-        pixel_percentile=rule["pixel_percentile"] if rule["pixels"] else None,
-        features=bool(rule.get("features")))
-    if task.get("fallback_cells") is not None:
-        evidence = _with_fallback_cells(evidence, task)
-    del filtered, score
+
+    def measured(rule, region, floor):
+        """The evidence of the field from the reads and pixels of one region."""
+        evidence = field_evidence(
+            stack, filtered, score, peaks, strength, field.kept, task, edge=region,
+            floor=floor,
+            pixel_percentile=rule["pixel_percentile"] if rule["pixels"] else None,
+            features=bool(rule.get("features")))
+        if task.get("fallback_cells") is not None:
+            evidence = _with_fallback_cells(evidence, task)
+        return evidence
+
     shift = int(max([abs(v) for per in field.channel_shifts.values()
                      for pair in per for v in pair] + [0]))
-    return _rule_a_from_evidence(task, rule, evidence, stack, field, len(field.kept), shift)
+    evidence = measured(rule, region, floor)
+    check, checked = task.get("check"), None
+    if check:
+        tick = time.perf_counter()
+        old = check["rule"]
+        kept = (min(float(old.get("cache_floor", _CACHE_FLOOR)), old["threshold"])
+                if old["store_cache"] else old["threshold"])
+        checked = _checked_field(task, check, measured(old, check["region"], kept), stack, field,
+                                 shift)
+        checked["seconds"] = round(time.perf_counter() - tick, 3)
+    del filtered, score
+    out = _rule_a_from_evidence(task, rule, evidence, stack, field, len(field.kept), shift)
+    return out if checked is None else {**out, "check": checked}
+
+
+def _checked_field(task: Mapping[str, Any], check: Mapping[str, Any], evidence: Dict[str, Any],
+                   stack, field, shift: int) -> Dict[str, Any]:
+    """The calls of one field under the rule and border of an earlier decode (item 1276).
+
+    The alignment, the filter and the peaks are those of the new decode: they
+    depend on neither. The reads and pixels are taken again from the earlier
+    border, before anything is worked out from them (the channel spill, the
+    library calibration, the neighbours, the votes), so the result is that of
+    a decode with the earlier settings and not one put together afterwards.
+
+    :param check: ``rule``, ``edge_margin`` and ``cache``, the folder of the
+        field caches of the earlier decode or None.
+    :param evidence: the evidence of the earlier border.
+    :returns: ``rule_a`` (its ``calls`` and ``evidence`` rows), ``n_cycles``
+        and ``cache``: ``arrays`` compared with the stored field cache and
+        ``differ``, array name -> values that differ; None without a cache.
+    """
+    from .ops_field_cache import field_cache_exists, load_field_cache
+
+    made = _rule_a_from_evidence({**task, "cache_folder": None}, check["rule"], evidence, stack,
+                                 field, len(field.kept), shift)["rule_a"]
+    path = os.path.join(check["cache"], f"site{int(task['site']):04d}.npz") if check["cache"] else None
+    held = None
+    if field_cache_exists(path):
+        held = {"arrays": 0, "differ": {}}
+        with load_field_cache(path) as stored:
+            for name in sorted(set(stored.files) & set(evidence)):
+                one, two = np.asarray(stored[name]), np.asarray(evidence[name])
+                held["arrays"] += 1
+                if one.shape != two.shape:
+                    held["differ"][name] = f"{one.shape} stored, {two.shape} now"
+                    continue
+                same = one == two
+                if one.dtype.kind == "f" and two.dtype.kind == "f":
+                    same = same | (np.isnan(one) & np.isnan(two))
+                if not np.all(same):
+                    held["differ"][name] = f"{int(np.size(same) - np.count_nonzero(same))} of {np.size(same)}"
+    return {"rule_a": {"calls": made["calls"], "evidence": made["evidence"]},
+            "n_cycles": len(field.kept), "cache": held}
 
 
 def _rule_a_from_evidence(task: Mapping[str, Any], rule: Mapping[str, Any],
@@ -7365,7 +7427,12 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         ``into``, the measurements database of another folder, everything the
         decode writes goes there (item 1276): the calls, the reports, the
         field caches. The run itself is only read, its SBS cells are reused
-        whichever phase made them, and a well without them is refused.
+        whichever phase made them, and a well without them is refused. With
+        ``check`` each field is also called as an earlier decode called it
+        (:func:`_checked_field`): ``rule`` (what differs from the rule of
+        these settings), ``edge_margin``, ``cache`` and ``each``, called with
+        the result of the field and what was checked; it stops the decode by
+        raising.
     :param cells_only: make and store the SBS cells and stop (the sbs_cells
         phase, item 1055): the same fields, alignment and cell code as a
         decode, none of the calling. Without it, a decode reuses the cells
@@ -7565,6 +7632,19 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     if cells_only and sbs_options is None:
         raise ValueError("the sbs_cells phase needs ops_sbs_cell_method 'cellpose' or "
                          "'watershed'")
+    check = (held or {}).get("check")
+    earlier = None
+    if check is not None and rule_a is not None:
+        earlier = {"rule": {**{k: v for k, v in rule_a.items() if k not in ("auto", "call_rule")},
+                            **check["rule"]},
+                   "edge_margin": check["edge_margin"], "cache": check["cache"]}
+
+    def taken(result: Dict[str, Any], spill) -> Dict[str, Any]:
+        """One decoded field, compared with the stored calls of the well when that is asked for."""
+        if check is not None:
+            check["each"](result, result.pop("check", None))
+        return _spill_candidates(result, spill)
+
     tasks = []
     origins = tile_origins(placements, origin_rule)
     for site in order:
@@ -7594,6 +7674,7 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             "registration": registration, "rule_a": rule_a,
             "edge_margin": edge_margin,
             **({"read_mode": read_mode} if read_mode != "log" else {}),
+            **({"check": earlier} if earlier else {}),
             "cache_folder": cache_folder,
             "diagnostics_folder": diagnostics_folder,
             "dapi": dapi if diagnostics_folder else None,
@@ -7660,17 +7741,21 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
         if workers == 1:
             _init_decode_worker(library_set, decoy_set)
             for task in tasks:
-                results.append(_spill_candidates(_decode_field({**task, "gpu": gpu}), spill))
+                results.append(taken(_decode_field({**task, "gpu": gpu}), spill))
         else:
             context = multiprocessing.get_context("spawn")
             with ProcessPoolExecutor(workers, mp_context=context,
                                      initializer=_init_decode_worker,
                                      initargs=(library_set, decoy_set)) as pool:
-                for count, result in enumerate(pool.map(
-                        _decode_field, [{**t, "gpu": False} for t in tasks]), start=1):
-                    results.append(_spill_candidates(result, spill))
-                    if count % 25 == 0:
-                        _say(f"{well} decode: {count} of {len(tasks)} fields")
+                try:
+                    for count, result in enumerate(pool.map(
+                            _decode_field, [{**t, "gpu": False} for t in tasks]), start=1):
+                        results.append(taken(result, spill))
+                        if count % 25 == 0:
+                            _say(f"{well} decode: {count} of {len(tasks)} fields")
+                except BaseException:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise
 
         decoded = [r for r in results if "skipped" not in r]
         if stored is not None:

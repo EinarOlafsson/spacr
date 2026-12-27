@@ -895,6 +895,12 @@ def build_ops_parser() -> argparse.ArgumentParser:
                                 "stored masks, and make the mitotic calls and the plate tables "
                                 "again; needed for another --edge-margin. Wells of one plate may "
                                 "run side by side, one command each"))
+    revote.add_argument("--sequencing-source", default=None,
+                        help=tr("with --from-tiles: the folder of the sequencing tiles, instead of "
+                                "the recorded one; it may hold other wells and is only read"))
+    revote.add_argument("--compare-backends", action="store_true",
+                        help=tr("with --from-tiles, in a dry run: also compare with calls whose "
+                                "registration ran on the other backend (card or CPU)"))
     revote.add_argument("--edge-margin", default=None,
                         choices=("valid_pixels", "largest_shift"),
                         help=tr("with --from-tiles: the read border, ops_read_edge_margin "
@@ -927,6 +933,8 @@ def _ops_result(args) -> dict:
     if args.command == "revote-genotypes":
         given = [name for name, value in (
             ("--edge-margin", args.edge_margin), ("--sample-fields", args.sample_fields),
+            ("--sequencing-source", args.sequencing_source),
+            ("--compare-backends", args.compare_backends),
             ("--workers", args.workers), ("--cpu", args.cpu)) if value]
         if given and not args.from_tiles:
             from .qt.i18n import tr
@@ -937,7 +945,8 @@ def _ops_result(args) -> dict:
                                 from_tiles=args.from_tiles,
                                 edge_margin=args.edge_margin or "valid_pixels",
                                 fields=args.sample_fields, workers=args.workers,
-                                gpu=False if args.cpu else None)
+                                gpu=False if args.cpu else None,
+                                source=args.sequencing_source, across=args.compare_backends)
     return refill_fields(
         args.run_folder, args.well, fields=args.fields, sbs_fields=args.sbs_fields,
         from_missing=args.from_missing, dry_run=args.dry_run,
