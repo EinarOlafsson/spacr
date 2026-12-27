@@ -297,6 +297,7 @@ class AlignedField:
     weak_planes: Tuple[Tuple[int, int], ...] = ()
     unmeasured_planes: Tuple[Tuple[int, int], ...] = ()
     plane_boxes: Tuple[Tuple[Tuple[int, int, int, int], ...], ...] = ()
+    backend: str = "cpu"
 
 
 #: How the channels are registered (``align_field(channel_mode=...)``).
@@ -432,6 +433,7 @@ class _FFTEngine:
         """
         self.precision = precision
         self.used = _fft_backend_used(backend, gpu, precision)
+        self.fell_back = False
         self.dtype = np.float32 if precision == "float32" else np.float64
         self.torch = self.device = None
         if self.used == "gpu":
@@ -471,6 +473,7 @@ class _FFTEngine:
         LOG.warning("the GPU registration failed (%s); this field continues "
                     "on the CPU", error)
         self.used, self.torch, self.device = "cpu", None, None
+        self.fell_back = True
 
     def _gpu(self, function, *args):
         """Run a batched GPU function with deterministic algorithms on."""
@@ -1537,4 +1540,5 @@ def align_field(planes: Mapping[int, Optional[Sequence[np.ndarray]]], *,
         refused_channels=tuple(refused_channels),
         spot_replaced=tuple(replaced), subpixel=subpixel,
         weak_planes=tuple(weak), unmeasured_planes=tuple(unmeasured),
-        plane_boxes=tuple(plane_boxes))
+        plane_boxes=tuple(plane_boxes),
+        backend="gpu+cpu" if engine.fell_back else engine.used)
