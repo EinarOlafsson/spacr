@@ -2339,6 +2339,35 @@ def _copy_columns(path: str, target: str, columns: Sequence[str]) -> None:
     os.replace(target + ".tmp", target)
 
 
+def _rewrite_as(path: str, target: str, schema, extra=None) -> None:
+    """Write the Parquet file ``path`` to ``target`` with the columns of ``schema``.
+
+    :param path: the file.
+    :param target: the new file.
+    :param schema: the Arrow schema of the new file, metadata included.
+    :param extra: Arrow table with the values, row by row, of the columns
+        ``path`` lacks.
+    """
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+
+    source = pq.ParquetFile(path)
+    meta = source.metadata
+    codec = meta.row_group(0).column(0).compression.lower() if meta.num_row_groups else "snappy"
+    start = 0
+    with pq.ParquetWriter(target, schema,
+                          compression="none" if codec == "uncompressed" else codec) as out:
+        for group in range(meta.num_row_groups):
+            data = source.read_row_group(group, columns=[
+                n for n in source.schema_arrow.names if n in schema.names])
+            piece = None if extra is None else extra.slice(start, data.num_rows)
+            out.write_table(pa.Table.from_arrays(
+                [(data if n in data.column_names else piece).column(n) for n in schema.names],
+                schema=schema), row_group_size=max(1, data.num_rows))
+            start += data.num_rows
+    _fsync(target)
+
+
 def _rewrite_columns(path: str, target: str, values, drops: Sequence[str] = (),
                      adds: Optional[Mapping[str, Any]] = None) -> None:
     """Write the Parquet file ``path`` to ``target`` with the columns of ``values`` in place of its own (item 1255).

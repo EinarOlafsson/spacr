@@ -1877,9 +1877,7 @@ def _read_plane_raw(source: Optional[Tuple[str, Optional[int]]],
     if source is None:
         return None
     path, plane = source
-    if loaded is not None and path in loaded:
-        tile, failed = loaded[path]
-    elif not os.path.isfile(path):
+    if not os.path.isfile(path):
         if unreadable is not None:
             unreadable.append((path, "not a file"))
         return None
@@ -1889,7 +1887,7 @@ def _read_plane_raw(source: Optional[Tuple[str, Optional[int]]],
         if unreadable is not None:
             unreadable.append((path, failed["reason"]))
         return None
-    array, axes = tile
+    array, axes = loaded
     if plane is not None:
         axis = _channel_axis(array, axes) if array.ndim >= 3 else -1
         if axis < 0 or array.shape[axis] <= plane:

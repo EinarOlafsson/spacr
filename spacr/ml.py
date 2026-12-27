@@ -10748,6 +10748,11 @@ def _resolve_controls(df, location_column, negative_control,
     return low, high, True
 
 
+#: The values of ``model_type`` that :func:`ml_analysis` can fit.
+_ML_ANALYSIS_MODELS = ('random_forest', 'extra_trees', 'logistic_regression', 'shrinkage_lda', 'gradient_boosting',
+                       'xgboost', 'lightgbm', 'catboost', 'svm', 'mlp')
+
+
 @single_threaded_openmp('classical ML training')
 def ml_analysis(
     df,
@@ -10878,6 +10883,8 @@ def ml_analysis(
     See Also:
         :func:`generate_ml_scores` — wraps this call with DB I/O.
     """
+    if model_type not in _ML_ANALYSIS_MODELS:
+        raise ValueError(f"Unsupported model_type: {model_type}")
     from .resource_log import _guard_workers, _table_nbytes
     n_jobs = _guard_workers('ml_analyze', n_jobs, _table_nbytes(df))
     arms = _class_arms(classes)
@@ -11170,11 +11177,9 @@ def ml_analysis(
             n_jobs=n_jobs,
             ensemble=False,
         )
-    elif model_type == 'mlp':
+    else:
         from sklearn.neural_network import MLPClassifier
         model = MLPClassifier(max_iter=max(200, n_estimators), random_state=random_state)
-    else:
-        raise ValueError(f"Unsupported model_type: {model_type}")
 
     model.spacr_split_report_ = split_report.to_dict()
 

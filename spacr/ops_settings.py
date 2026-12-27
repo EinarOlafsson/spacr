@@ -6323,6 +6323,7 @@ class _MergeFold:
     """
 
     def __init__(self, settings, old_run, quiet=False):
+        """Note the retired settings that ``settings`` gives."""
         self.settings, self.old_run, self.quiet = settings, old_run, quiet
         self.given = {key: settings[key] for key in MERGED_OPS_SETTINGS if key in settings}
         self.changed = set()

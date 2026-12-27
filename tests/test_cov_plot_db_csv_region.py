@@ -239,6 +239,7 @@ def _case_plot_data_from_db_missing_data_column_returns_none(tmp_path, rng):
     """An absent data_column short-circuits with None (after listing columns)."""
     from spacr.plot import plot_data_from_db
 
+    plt.close("all")  # figures an earlier test left open
     src = tmp_path / "plate1"
     src.mkdir()
     _make_saliency_db(str(src), rng)

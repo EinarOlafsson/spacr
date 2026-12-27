@@ -1037,8 +1037,7 @@ def test_a_tile_of_several_channels_is_read_once(tmp_path, monkeypatch):
     tifffile.imwrite(path, data)
     load, read = ops_engine._load_tiff, []
     monkeypatch.setattr(ops_engine, "_load_tiff", lambda p: read.append(p) or load(p))
-    kept = {}
-    planes = [ops_engine._read_plane((str(path), i), None, kept) for i in range(3)]
+    planes = ops_engine._read_file_planes([(str(path), i) for i in range(3)])
     assert len(read) == 1 and all(np.array_equal(p, d) for p, d in zip(planes, data))
 
 

@@ -40,6 +40,7 @@ NOT_PROJECTS = {
 #: folder of an image store. ``{file: {name: reason}}``. A name listed here
 #: is not a project output, so layout v2 does not place it.
 NOT_PROJECT_NAMES = {
+    "spacr/classifier_evaluation.py": {"crop_index.csv": "beside the crops of a dataset the user names, only read"},
     "spacr/convert.py": {".spacr_conversion.checkpoint.json":
                          "beside the converted raw images: the folder Mask reads, not a project"},
     "spacr/project_layout.py": {n: "the layout implementation itself" for n in ("merged", "results")},
