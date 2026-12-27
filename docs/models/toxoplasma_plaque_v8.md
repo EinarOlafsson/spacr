@@ -29,7 +29,7 @@ Other versions: [toxoplasma_plaque_v9](toxoplasma_plaque_v9.md), [toxoplasma_pla
 
 ## Training data
 
-1013 accepted curated well crops; grouped 810 train / 102 validation / 101 test. Historical images were pooled and repartitioned.
+1013 accepted curated well crops (edit logs were found for 296 of them); grouped 810 train / 102 validation / 101 test. Historical images were pooled and repartitioned.
 
 All 51192 overlapping 256 px grid windows per epoch from all 810 training crops at a 1500 px longest well side; whole-image D4 (independent window D4 only in epochs 1-6); 50 epochs from cpsam_v2.
 

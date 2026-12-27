@@ -29,7 +29,7 @@ Other versions: [toxoplasma_plaque_v9](toxoplasma_plaque_v9.md), [toxoplasma_pla
 
 ## Training data
 
-1,507 curated plaque fields of 2026-10-15 (Gel Doc wells, lab plates, published figures, earlier curation rounds); 1,201 train / 153 validation / 153 test.
+1,507 curated plaque fields of 2026-10-15 (Gel Doc wells, lab plates, published figures, earlier curation rounds); 1,201 train / 153 validation / 153 test. The masks are curated (of the 1,507 masks of the data set, 190 are corrected dataset masks and 1,317 were saved or kept in review; some Gel Doc masks are drafts of toxoplasma_plaque_v3 accepted unchanged).
 
 Toxoplasma plaques from Gel Doc wells, lab plates, published figures and earlier curation rounds (curated dataset of 2026-10-15); 100 epochs, final epoch kept, base cpsam_v2.
 

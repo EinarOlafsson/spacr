@@ -353,7 +353,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
         "display_name": "Toxoplasma PV v1",
         "architecture": "Cellpose-SAM (cpsam_v2)",
         "dataset": "anti-Toxoplasma-biotin and DsRed PV lumen; 229 images "
-                   "from 2 datasets, 104 round-1 and 125 newly curated",
+                   "from 2 datasets, 104 round-1 and 125 newly curated. The masks are curated (a \"done\" record was found for 125 of the 229)",
         "versus_stock": "F1 0.864 against 0.713 for stock cpsam on 11 "
                         "held-out in-house wells, at IoU 0.5; literature "
                         "hold-out pending",
@@ -374,7 +374,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "re-curation; on the current literature set, whose truth leans "
             "toward this model's lineage, it ties stock Cellpose-SAM on "
             "detection (F1 0.403 against 0.400)",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (98 of the 655 fields have no review record; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.793 at IoU 0.5 on n'
@@ -417,7 +417,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "at precision 0.93 against 0.81. For mixed sources, or any phone-"
             "camera image, use toxoplasma_plaque_v2, which round 3 cannot "
             "handle at all (0.249 there)",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (57 Gel Doc masks are unchanged drafts of toxoplasma_plaque_v3; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.707 at IoU 0.5 on n'
@@ -446,7 +446,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
         "architecture": "Cellpose-SAM (cpsam_v2)",
         "dataset": "488 curated fields across four domains -- 298 wells cropped "
                    "from published figures, 96 phone-camera wells, 67 PFA and 27 "
-                   "methanol-fixed whole-well microscope scans; 27,582 plaques",
+                   "methanol-fixed whole-well microscope scans; 27,582 plaques. The masks are curated (every pair has a save time from the review queue)",
         "versus_stock": "not scored against stock; on 81 held-out fields it ties "
                         "round 3 on literature (0.819 vs 0.820) and beats it by "
                         "0.166 on phone-camera wells (0.415 vs 0.249)",
@@ -481,7 +481,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "the extra curation alone",
             "training data: https://huggingface.co/datasets/einarolafsson/"
             "toxoplasma-plaque-dataset",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (57 Gel Doc masks are unchanged drafts of toxoplasma_plaque_v3; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.455 at IoU 0.5 on n'
@@ -616,6 +616,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "date": "2026-11-10",
             "receipt": "features/data/model_rescore_unseen_20261110/receipt.json",
             "stock_model": "cpsam_v2",
+            "curation_note": '60 of the 80 fields have a "done" record in the curation files, 20 are frozen copies',
             "n_fields": 80, "n_empty_fields": 2, "n_objects": 1332,
             "counts": {"this": {"n_pred": 467, "tp": 319, "fp": 148, "fn": 1013},
                        "stock": {"n_pred": 7665, "tp": 56, "fp": 7609, "fn": 1276}},
@@ -676,7 +677,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
         "display_name": "Toxoplasma PV v2 (round 5)",
         "architecture": "Cellpose-SAM (cpsam_v2)",
         "dataset": "anti-Toxoplasma-biotin and DsRed PV lumen; 556 curated "
-                   "images accumulated over five rounds",
+                   "images accumulated over five rounds. The masks are curated (a \"done\" record was found for 335 of the 556)",
         "versus_stock": "F1 0.817 +/- 0.036 by 5-fold cross-validation over 619 "
                         "pairs; ~0.86 against 0.713 for stock on the 11 in-house "
                         "held-out wells",
@@ -693,7 +694,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "per-dataset variance is real -- F1 ranges ~0.74 to ~0.93 by screen",
             "accuracy falls above IoU 0.8 -- suited to counting and area rather "
             "than precise morphometry",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (98 of the 655 fields have no review record; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.713 at IoU 0.5 on n'
@@ -720,7 +721,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
         "architecture": "Cellpose-SAM (cpsam_v2)",
         "dataset": "the 556 curated PV fields of round 5, split 437 train / "
                    "108 validation / 11 test; training data at "
-                   "einarolafsson/toxoplasma-pv-segmentation-dataset",
+                   "einarolafsson/toxoplasma-pv-segmentation-dataset. The masks are curated (a \"done\" record was found for 335 of the 556)",
         "versus_stock": "F1 0.860 against stock cpsam_v2's 0.765 on the 11 "
                         "anchor wells at IoU 0.5; AJI 0.803 against 0.505",
         "trained_on": (
@@ -741,7 +742,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "AJI 0.7516, Dice 0.8424",
             "the 11 anchor wells have been held out since round 1, so they are "
             "the only fields no PV round has ever trained on",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (98 of the 655 fields have no review record; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.750 at IoU 0.5 on n'
@@ -787,8 +788,8 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
          'n_objects': 683},
         "display_name": "Toxoplasma PV v4 (round 7)",
         "architecture": "Cellpose-SAM (cpsam_v2)",
-        "dataset": "round 6's 556 curated fields plus 80 hand-curated fields of "
-                   "a new plate (Anu revision, Replication09182026 plate 1); "
+        "dataset": "round 6's 556 curated fields plus 80 curated fields of "
+                   "a new plate (Anu revision, Replication09182026 plate 1; corrections are logged for 49 of the 80); "
                    "502 train / 123 validation / 11 test; training data at "
                    "einarolafsson/toxoplasma-pv-segmentation-dataset-r7",
         "versus_stock": "F1 0.854 against stock cpsam_v2's 0.765 on the 11 "
@@ -812,7 +813,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "the drop on the new plate is under investigation: round 7 also "
             "under-fits that plate's own training fields, which points at how "
             "those fields entered training rather than at generalisation",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (98 of the 655 fields have no review record; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.761 at IoU 0.5 on n'
@@ -859,7 +860,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
         "architecture": "Cellpose-SAM (cpsam_v2, Cellpose 4.0.9)",
         "dataset": "285 curated PV fields (lab fields and published-figure "
                    "crops), 13,814 vacuoles; 202 train / 33 validation / 50 test "
-                   "grouped by acquisition and paper",
+                   "grouped by acquisition and paper. The masks are curated",
         "versus_stock": "F1 0.792 against stock cpsam_v2's 0.559 on "
                         "the 50 held-out fields at IoU 0.5",
         "trained_on": (
@@ -877,7 +878,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "toxoplasma_pv_v4 and is not a fair test",
             "weak on published-figure crops (F1 0.440 on 14 literature fields), "
             "as is every PV model",
-            'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+            'Re-scored 2026-10-11 on curated ground truth (98 of the 655 fields have no review record; spaCR pipeline call, '
             'defaults; receipt '
             'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
             'strict hold-out, fields this model never saw, F1 0.733 at IoU 0.5 on n'
@@ -1061,6 +1062,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
             "date": "2026-11-10",
             "receipt": "features/data/model_rescore_unseen_20261110/receipt.json",
             "stock_model": "cpsam_v2",
+            "curation_note": '204 of the 224 fields have a "done" record in the curation files, 20 are frozen copies',
             "n_fields": 224, "n_empty_fields": 11, "n_objects": 13474,
             "counts": {"this": {"n_pred": 13789, "tp": 6085, "fp": 7704,
                                 "fn": 7389},
@@ -1200,11 +1202,11 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
      'display_name': 'Toxoplasma Plaque v3 (Gel Doc r5, alternative)',
      'architecture': 'Cellpose-SAM (cpsam, Cellpose 4.0.9)',
      'dataset': '496 curated plaque fields, including 34 reviewed empty negatives and 71 Gel Doc '
-                'wells; 100 epochs; fixed physical-plate/source groups',
+                'wells; 100 epochs; fixed physical-plate/source groups. The masks are curated',
      'versus_stock': 'Stock was not evaluated in this run; see the named incumbent comparison on the '
                      'model card.',
      'trained_on': '496 curated plaque fields, including 34 reviewed empty negatives and 71 Gel Doc '
-                   'wells; 100 epochs; fixed physical-plate/source groups',
+                   'wells; 100 epochs; fixed physical-plate/source groups. The masks are curated',
      'trained_by': 'einarolafsson',
      'notes': ['Recommended alternative for Gel Doc wells: on the 153 test fields of the curated 2026-10-15 set it scores '
                'object F1 0.954 on Gel Doc wells against 0.868 for the default toxoplasma_plaque_v5 (0.741 against 0.816 overall).',
@@ -1217,7 +1219,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
                'Gel Doc score requires min_size=0; min_size=150 gives F1 0.1041.',
                'Stock not measured; comparison baseline is incumbent r3.',
                'Distinct from the cpsam_v2 round-5 model already registered as toxoplasma_plaque_v2.',
-               'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+               'Re-scored 2026-10-11 on curated ground truth (57 Gel Doc masks are unchanged drafts of toxoplasma_plaque_v3; spaCR pipeline call, '
                'defaults; receipt '
                'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
                'strict hold-out, fields this model never saw, F1 0.732 at IoU 0.5 on n'
@@ -1261,7 +1263,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
      'architecture': 'Cellpose-SAM (cpsam_v2, Cellpose 4.0.9)',
      'dataset': '663 curated plaque fields from four domains (published-figure wells, Gel Doc '
                 'wells, lab plates, staged literature crops), 32,717 plaques; 335 train / 65 '
-                'validation / 263 test',
+                'validation / 263 test. The masks are curated (57 of 126 Gel Doc masks are drafts of toxoplasma_plaque_v3 accepted unchanged)',
      'versus_stock': 'F1 0.815 (toxoplasma_plaque_v3 0.844) on the 263 held-out fields at IoU '
                      '0.5; stock cpsam_v2 0.373 there with the Cellpose evaluation scorer',
      'trained_on': 'Toxoplasma plaques from published-figure wells, Bio-Rad Gel Doc wells, lab plates '
@@ -1279,7 +1281,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
                'the repository history.',
                'Above toxoplasma_plaque_v2 overall (0.799) and on Gel Doc wells, where v2 scores 0.013.',
                'Published-figure literature crops stay hard (F1 0.530).',
-               'Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, '
+               'Re-scored 2026-10-11 on curated ground truth (57 Gel Doc masks are unchanged drafts of toxoplasma_plaque_v3; spaCR pipeline call, '
                'defaults; receipt '
                'features/data/model_rescore_curated_gt_2026-10-11/receipt.json): '
                'strict hold-out, fields this model never saw, F1 0.765 at IoU 0.5 on n'
@@ -1315,7 +1317,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
      'display_name': 'Toxoplasma Plaque v5 (round 7, cpsam_v2)',
      'architecture': 'Cellpose-SAM (cpsam_v2, Cellpose 4.2.1.1)',
      'dataset': '1,507 curated plaque fields of 2026-10-15 (Gel Doc wells, lab plates, published '
-                'figures, earlier curation rounds); 1,201 train / 153 validation / 153 test',
+                'figures, earlier curation rounds); 1,201 train / 153 validation / 153 test. The masks are curated (of the 1,507 masks of the data set, 190 are corrected dataset masks and 1,317 were saved or kept in review; some Gel Doc masks are drafts of toxoplasma_plaque_v3 accepted unchanged)',
      'versus_stock': 'F1 0.816 (stock cpsam_v2 0.227) on the 153 held-out test fields at IoU 0.5; '
                      'toxoplasma_plaque_v4 0.725 and toxoplasma_plaque_v3 0.741 on the same fields',
      'trained_on': 'Toxoplasma plaques from Gel Doc wells, lab plates, published figures and earlier '
@@ -1358,7 +1360,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
      'display_name': 'Toxoplasma Plaque v6 (round 8, cpsam_v2, resized wells)',
      'architecture': 'Cellpose-SAM (cpsam_v2, Cellpose 4.2.1.1)',
      'dataset': '1,520 curated plaque fields (Gel Doc wells, lab plates, published figures, earlier curation rounds); '
-                '1,196 train / 164 validation / 160 test, grouped per-domain split of 2026-10-24',
+                '1,196 train / 164 validation / 160 test, grouped per-domain split of 2026-10-24. The masks are curated',
      'versus_stock': 'F1 0.768 (stock cpsam_v2 with the same well resize and validation-tuned thresholds 0.294) on the 160 '
                      'held-out test fields at IoU 0.5; recall of plaques under 5 px 0.432 against 0.060',
      'trained_on': 'Toxoplasma plaques from Gel Doc wells, lab plates, published figures and earlier curation rounds, each '
@@ -1508,7 +1510,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
                  'test_objects': '4533',
                  'cv': 'no',
                  'best_epoch': '50 (interim export; training continues)'},
-     'dataset': '1013 accepted curated well crops; grouped 810 train / 102 validation / 101 test. Historical '
+     'dataset': '1013 accepted curated well crops (edit logs were found for 296 of them); grouped 810 train / 102 validation / 101 test. Historical '
                 'images were pooled and repartitioned.',
      'trained_on': 'All 51192 overlapping 256 px grid windows per epoch from all 810 training crops at a 1500 px '
                    'longest well side; whole-image D4 (independent window D4 only in epochs 1-6); 50 epochs from '
@@ -1550,7 +1552,7 @@ BUNDLED_REMOTE_MODELS: Tuple[Dict[str, Any], ...] = (
                  'test_objects': '4533',
                  'cv': 'no',
                  'best_epoch': '100 (final epoch; ended on the plateau rule)'},
-     'dataset': '1013 accepted curated well crops; grouped 810 train / 102 validation / 101 test. Historical '
+     'dataset': '1013 accepted curated well crops (edit logs were found for 296 of them); grouped 810 train / 102 validation / 101 test. Historical '
                 'images were pooled and repartitioned.',
      'trained_on': 'All 51192 overlapping 256 px grid windows per epoch from all 810 training crops at a 1500 px '
                    'longest well side; whole-image D4; 100 epochs from cpsam_v2',

@@ -29,7 +29,7 @@ Other versions: [toxoplasma_pv_v5](toxoplasma_pv_v5.md) (alternative), [toxoplas
 
 ## Training data
 
-anti-Toxoplasma-biotin and DsRed PV lumen; 556 curated images accumulated over five rounds.
+anti-Toxoplasma-biotin and DsRed PV lumen; 556 curated images accumulated over five rounds. The masks are curated (a "done" record was found for 335 of the 556).
 
 Toxoplasma tachyzoite parasitophorous vacuoles stained with goat anti-Toxoplasma-biotin, and tachyzoites expressing DsRed in the PV lumen (RH and ME49). Round 5: 556 images, 100 epochs, base cpsam_v2.
 
@@ -65,7 +65,7 @@ Evaluation set `gt_rescore_20261011`, version `strict hold-out, pooled`; 258 sco
 - 5-fold CV over 619 pairs: F1 0.817 (SD 0.036), AJI 0.714, Dice 0.802.
 - per-dataset variance is real -- F1 ranges ~0.74 to ~0.93 by screen.
 - Accuracy falls above IoU 0.8 -- suited to counting and area rather than precise morphometry.
-- Re-scored 2026-10-11 on curated ground truth (spaCR pipeline call, defaults; receipt features/data/model_rescore_curated_gt_2026-10-11/receipt.json): strict hold-out, fields this model never saw, F1 0.713 at IoU 0.5 on n = 258 of 655 fields (n differs between models); common subset unseen by every pv model, n = 163, F1 0.761 (95% bootstrap CI 0.691 to 0.806). Without the 98 paged round-3 fields (n = 65): F1 0.742. Earlier numbers in this row are superseded by this re-score where they differ. Default unchanged.
+- Re-scored 2026-10-11 on curated ground truth (98 of the 655 fields have no review record; spaCR pipeline call, defaults; receipt features/data/model_rescore_curated_gt_2026-10-11/receipt.json): strict hold-out, fields this model never saw, F1 0.713 at IoU 0.5 on n = 258 of 655 fields (n differs between models); common subset unseen by every pv model, n = 163, F1 0.761 (95% bootstrap CI 0.691 to 0.806). Without the 98 paged round-3 fields (n = 65): F1 0.742. Earlier numbers in this row are superseded by this re-score where they differ. Default unchanged.
 
 ## How to read these scores
 

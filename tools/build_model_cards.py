@@ -367,6 +367,12 @@ def _ci(bounds: Sequence[float]) -> str:
     return f"{bounds[0]:.3f} to {bounds[1]:.3f}"
 
 
+def _curation_note(data: Mapping[str, Any]) -> str:
+    """`` (<note>)`` from ``curation_note`` of an ``unseen_rescore`` record, or nothing."""
+    note = str(data.get("curation_note") or "").strip()
+    return f" ({note})" if note else ""
+
+
 def _unseen_rescore(entry: Mapping[str, Any]) -> List[str]:
     """The re-score on curated fields the model never saw, from ``unseen_rescore``.
 
@@ -379,8 +385,8 @@ def _unseen_rescore(entry: Mapping[str, Any]) -> List[str]:
         return []
     stock = data["stock_model"]
     lines = [UNSEEN_HEADING, "",
-             f"Re-scored {data['date']} against hand-curated masks on fields this "
-             f"model never saw, beside stock "
+             f"Re-scored {data['date']} against curated masks on fields this "
+             f"model never saw{_curation_note(data)}, beside stock "
              f"{stock} (the control) on the identical fields. Receipt: "
              f"`{data['receipt']}`.", "",
              f"| Metric | This model (95% CI) | Stock {stock} (95% CI) | "

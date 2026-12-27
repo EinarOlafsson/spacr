@@ -37,7 +37,7 @@ Scorecard state: **reviewed hold-out scorecard**.
 
 ## Fields this model never saw (curated ground truth)
 
-Re-scored 2026-11-10 against hand-curated masks on fields this model never saw, beside stock cpsam_v2 (the control) on the identical fields. Receipt: `features/data/model_rescore_unseen_20261110/receipt.json`.
+Re-scored 2026-11-10 against curated masks on fields this model never saw (60 of the 80 fields have a "done" record in the curation files, 20 are frozen copies), beside stock cpsam_v2 (the control) on the identical fields. Receipt: `features/data/model_rescore_unseen_20261110/receipt.json`.
 
 | Metric | This model (95% CI) | Stock cpsam_v2 (95% CI) | Difference (95% CI) |
 | --- | --- | --- | --- |

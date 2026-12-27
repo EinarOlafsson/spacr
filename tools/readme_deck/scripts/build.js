@@ -1083,8 +1083,8 @@ modelSlide({
   images: predImages("toxoplasma_pv_v4", [{ src: "models/pv_examples.png", caption: "Curated vacuole outlines (cyan)", card: true }], "Unseen test field. Orange = vanilla Cellpose-SAM (cpsam_v2, never trained on our images), magenta = PV v4, cyan = curated truth"),
   chart: { title: "209 held-out fields, never seen in training", series: [{ name: "PV v4", labels: ["F1", "AJI", "Dice"], values: [0.761, 0.582, 0.835] }, { name: "vanilla Cellpose-SAM", labels: ["F1", "AJI", "Dice"], values: [0.377, 0.040, 0.091] }] },
   data: "Round 6's 556 curated fields plus 80 from a new plate: 23,340 vacuoles in 502 training fields. 11 wells have never been used for training.",
-  notes: ["Re-scored on curated ground truth: F1 0.761, precision 0.77, recall 0.75", "On the new plate it was trained on, PV v3 finds more vacuoles (F1 0.90 vs 0.75): use v3 there", "Weak on published-figure crops, as is every PV model"],
-  speaker: "Re-scored 2026-10-11 on curated ground truth, strict hold-out: only fields this model never saw (209 of 655). Numbers differ between models because the unseen sets differ; the card gives a common subset too.",
+  notes: ["Re-scored on curated ground truth (98 of the 655 fields have no review record): F1 0.761, precision 0.77, recall 0.75", "On the new plate it was trained on, PV v3 finds more vacuoles (F1 0.90 vs 0.75): use v3 there", "Weak on published-figure crops, as is every PV model"],
+  speaker: "Re-scored 2026-10-11 on curated ground truth, strict hold-out (98 of the 655 fields have no review record): only fields this model never saw (209 of 655). Numbers differ between models because the unseen sets differ; the card gives a common subset too.",
 });
 
 modelSlide({
@@ -1092,7 +1092,7 @@ modelSlide({
   arch: "Cellpose-SAM (cpsam_v2), V8 run, epoch 100", task: "Outlines plaques in crystal-violet wells: from gel imagers, our plates and published figures.",
   images: [{ src: "models/plaque_examples.png", caption: "Curated plaque outlines (cyan): our microscope (left) and a published figure (right)", card: true }],
   chart: { title: "101 held-out well crops, never used in training", series: [{ name: "Plaque v9", labels: ["F1", "AJI", "Dice"], values: [0.656, 0.692, 0.900] }, { name: "vanilla Cellpose-SAM", labels: ["F1", "AJI", "Dice"], values: [0.200, 0.211, 0.392] }] },
-  data: "1,013 curated well crops (810 train, 102 validation, 101 test): Gel Doc wells, lab plates and published figures; 36,411 training plaques. Each well is resized to a 1500 px longest side.",
+  data: "1,013 curated well crops, edit logs found for 296 (810 train, 102 validation, 101 test): Gel Doc wells, lab plates and published figures; 36,411 training plaques. Each well is resized to a 1500 px longest side.",
   notes: ["Default since 2026-11-10; v6 stays selectable", "Precision 0.71, recall 0.61; a new test set, not comparable with older versions", "v8 is epoch 50 of the same run; the key v7 loads v8", "On Gel Doc wells v3 scores higher: use v3 there"],
   speaker: "Example images show curated ground truth, not predictions. Scores: the 101 test crops of the V8 run's grouped split, thresholds chosen on the 102 validation crops; stock cpsam_v2 had the same well resize and its own validation-chosen thresholds. These test crops were also reported for the epoch-50 interim (v8) and an older V8 attempt, so they are not a fresh external test.",
 });
