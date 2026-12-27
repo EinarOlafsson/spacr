@@ -41,7 +41,8 @@ from .project_layout import merged_dir as _layout_merged_dir
 import re
 import time
 import warnings
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -161,13 +162,28 @@ def _well_folders(root: str) -> List[str]:
     return [os.path.join(root, name) for name in wells]
 
 
+#: ``path -> (size and time of change, header)`` of the files this process read:
+#: the plan, the checks and the run each index the same folder.
+_HEADERS: Dict[str, Tuple[Tuple[int, int], Tuple[Tuple[int, ...], str]]] = {}
+
+
 def _tiff_header(path: str):
-    """The first page's shape and dtype of a TIFF, without decoding pixels."""
+    """The first page's shape and dtype of a TIFF, without decoding pixels.
+
+    A file this process read before and that has not changed since is not
+    opened again.
+    """
     import tifffile
 
+    found = os.stat(path)
+    state, held = (found.st_size, found.st_mtime_ns), _HEADERS.get(path)
+    if held is not None and held[0] == state:
+        return held[1]
     with tifffile.TiffFile(path) as handle:
         page = handle.pages[0]
-        return tuple(int(v) for v in page.shape), str(page.dtype)
+        header = tuple(int(v) for v in page.shape), str(page.dtype)
+    _HEADERS[path] = state, header
+    return header
 
 
 def file_md5(path: Any, chunk: int = 1 << 22) -> str:
@@ -224,7 +240,7 @@ def _drop_sbs_only_well(rows: List[Dict[str, Any]], first: int,
 
 def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                       sites: Any = None, md5: bool = False,
-                      headers: bool = True) -> pd.DataFrame:
+                      headers: bool = True, threads: int = 1) -> pd.DataFrame:
     """Index a cropped-site tree from its paths, one row per file.
 
     :param root: ``images_corrected_cropped/`` or one ``<plate>_Well<N>/``.
@@ -234,6 +250,8 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
     :param md5: add an ``md5`` column of each file's bytes.
     :param headers: read each TIFF's header for ``shape`` and ``dtype``. No
         pixels are decoded either way; False leaves both empty.
+    :param threads: how many files to ask for their size and header at once:
+        each costs a round trip on a network folder. The index is the same.
     :returns: the index (:data:`INDEX_COLUMNS`, plus ``md5``), sorted by
         plate, well, site, modality (phenotype first), cycle and channel.
         ``modality`` is ``phenotype`` or ``sbs``; ``cycle`` is 0 for a
@@ -289,7 +307,7 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                     "channel": (f"Cycle{int(sbs.group('cycle')):02d}_"
                                 f"{sbs.group('base').upper()}") if sbs else channel,
                     "base": sbs.group("base").upper() if sbs else "",
-                    "path": path, "size": int(os.path.getsize(path))})
+                    "path": path})
         name = _drop_sbs_only_well(rows, first, well, folder, keep_wells)
         if name:
             skipped_wells.append(name)
@@ -298,8 +316,10 @@ def cpg_cropped_index(root: str, *, wells: Optional[Sequence[str]] = None,
                          + (f" (skipped wells without phenotype images: "
                             f"{skipped_wells})" if skipped_wells else ""))
     frame = pd.DataFrame(rows)
+    with ThreadPoolExecutor(max(1, int(threads))) as pool:
+        frame["size"] = [int(size) for size in pool.map(os.path.getsize, frame["path"])]
+        found = list(pool.map(_tiff_header, frame["path"])) if headers else []
     if headers:
-        found = [_tiff_header(path) for path in frame["path"]]
         frame["shape"] = ["x".join(str(v) for v in shape) for shape, _ in found]
         frame["dtype"] = [dtype for _, dtype in found]
     else:
@@ -1505,8 +1525,11 @@ def cpg_site_index(settings: Mapping[str, Any], *, md5: Optional[bool] = None
         ``skipped``, ``channels`` (every expected channel, in order) and
         ``pinned`` (:func:`cpg_settings`).
     """
+    from .ops_settings import ops_setting
+
     pinned = cpg_settings(settings)
-    index = cpg_cropped_index(pinned["cpg_root"], wells=pinned["cpg_wells"],
+    threads = int(ops_setting(settings, "ops_decode_read_threads") or 4)
+    index = cpg_cropped_index(pinned["cpg_root"], wells=pinned["cpg_wells"], threads=threads,
                               sites=pinned["cpg_sites"],
                               md5=pinned["cpg_md5"] if md5 is None else md5)
     channels = expected_channels(pinned["cpg_phenotype_channels"],
@@ -1516,7 +1539,8 @@ def cpg_site_index(settings: Mapping[str, Any], *, md5: Optional[bool] = None
     if pinned["cpg_missing"] == "skip_site":
         whole = None
         if pinned["cpg_sites"] is not None:
-            every = cpg_cropped_index(pinned["cpg_root"], wells=pinned["cpg_wells"], headers=False)
+            every = cpg_cropped_index(pinned["cpg_root"], wells=pinned["cpg_wells"], headers=False,
+                                      threads=threads)
             whole = check_cpg_complete(every, channels, missing="skip_site")["index"]
         checked = _drop_unusable_sites(checked, settings, pinned["cpg_root"], whole)
     return {**checked, "channels": channels, "pinned": pinned,
