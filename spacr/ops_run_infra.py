@@ -2001,7 +2001,8 @@ def _revote_write(destination: str, db: str, plate: str, well: str, settings, li
 def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule: str,
                      apply: bool = False, settings_path=None, from_tiles: bool = False,
                      edge_margin: str = "valid_pixels", fields: int = 0,
-                     workers: Optional[int] = None, gpu: Optional[bool] = None
+                     workers: Optional[int] = None, gpu: Optional[bool] = None,
+                     source: Optional[str] = None, across: bool = False
                      ) -> Dict[str, Any]:
     """Call the genotypes of finished wells again and replace the genotype only (item 1272).
 
@@ -2038,8 +2039,12 @@ def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule:
     :param fields: in a dry run, decode this many fields per well with the
         recorded and the new settings and count what changes.
     :param workers: ``n_workers`` of the new decode; None takes the recorded.
-    :param gpu: whether the new decode may use the card; None takes the
-        recorded ``ops_gpu``.
+    :param gpu: whether the new decode may use the card; None uses it when
+        the stored decode did.
+    :param source: the folder of the sequencing tiles, instead of the
+        recorded one.
+    :param across: in a dry run, compare with stored calls made on the other
+        registration backend.
     :returns: ``{"run_folder", "plate", "rule", "applied", "wells": {well:
         {...}}}``: per well the recorded rule, ``identical`` True, the called
         nuclei before and after, gained, lost and renamed, the store rows
@@ -2072,7 +2077,7 @@ def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule:
         return replace_from_tiles(destination, plate=plate, wells=chosen, rule=rule,
                                   edge_margin=edge_margin, apply=apply,
                                   settings_path=settings_path, fields=fields, workers=workers,
-                                  gpu=gpu)
+                                  gpu=gpu, source=source, across=across)
     out: Dict[str, Any] = {"run_folder": destination, "plate": plate, "rule": rule,
                            "applied": False, "wells": {}}
 
@@ -2165,16 +2170,49 @@ def _tile_lines(result: Mapping[str, Any]) -> List[str]:
                             settings=", ".join(f"{k} {old} -> {new}" for k, (old, new)
                                                in e["changed_settings"].items()),
                             rows=", ".join(f"{t} {n}" for t, n in e["store_rows"].items()) or 0))
+            tiles, ran = e["tiles"], e["backends"]
+            if tiles["used"] != tiles["recorded"]:
+                lines.append(tr("  tiles: {used} instead of the recorded {recorded}", **{
+                    k: tiles[k] for k in ("used", "recorded")}))
+                same = tiles["same"]
+                lines.append(tr("  same as the stored decode: {cycles} cycles, {fields} fields and "
+                                "their channels, {files} files", cycles=len(same["cycles"]),
+                                fields=same["fields"], files=same["files"])
+                             + ("; " + (tr("file counts and names too") if same["names"] else
+                                        tr("the run keeps no file names to compare"))))
+            if tiles["cycles_not_used"]:
+                lines.append(tr("  cycles {names} are in the folder and not in the stored decode; "
+                                "they are not used", names=", ".join(map(str, tiles["cycles_not_used"]))))
+            lines.append(tr("  registration: the stored decode ran on the {stored} in {precision}, "
+                            "this one runs on the {now}", stored=ran["stored"], now=ran["now"],
+                            precision=ran["precision"])
+                         + ("" if ran["recorded"] else "; " + tr(
+                             "the run stored only what was asked for, which is taken as used")))
             sample = e.get("sample")
             if sample:
                 lines.append(tr("  fields {names}, recorded settings against the stored calls: {counts}",
                                 names=", ".join(map(str, sample["fields"])),
-                                counts=said(sample["recorded"])))
+                                counts=said(sample["recorded"]))
+                             + ("" if ran["stored"] == ran["now"] else "; " + tr(
+                                 "COMPARED ACROSS BACKENDS, {stored} stored and {now} now",
+                                 stored=ran["stored"], now=ran["now"])))
+                found = sample["check"]
+                lines += [tr("  field {field} differs: {what}", field=d["field"], what=d["what"])
+                          for d in found["differ"]]
+                if not found["differ"]:
+                    lines.append(tr("  every stored value of these fields is equal, and the stored "
+                                    "reads of {cached} of them", cached=found["cached"]))
                 lines.append(tr("  the same fields, new settings: {counts}",
                                 counts=said(sample["new"])))
         else:
             lines.append(tr("{well}: {counts}; backup: {path}", well=well, counts=said(e),
                             path=e["backup"]))
+            found = e.get("check")
+            if found:
+                lines.append(tr("  the recorded settings gave the stored calls in all {fields} fields "
+                                "({cached} with stored reads), registered on the {now} in {precision}",
+                                fields=found["fields"], cached=found["cached"], now=found["now"],
+                                precision=found["precision"]))
     tables = result.get("plate_tables") or {}
     if tables.get("waiting_for"):
         lines.append(tr("the plate tables are made with the last well; still to do: {wells}",

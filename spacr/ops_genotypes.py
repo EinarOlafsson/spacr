@@ -151,22 +151,282 @@ def _unsealed(destination: str, project: str) -> Iterator[None]:
 # what a well needs before it is decoded
 # --------------------------------------------------------------------------
 
-def _tile_index(destination: Optional[str], settings: Mapping[str, Any], well: str):
+def _tile_index(destination: Optional[str], settings: Mapping[str, Any], well: str,
+                source: Optional[str] = None):
     """``cycle -> site -> channel -> path`` of a well's sequencing tiles.
 
     :param destination: the run folder, which keeps the index; None walks the
         tiles and keeps nothing.
+    :param source: the folder given instead of the recorded one. It may hold
+        other wells; their files are not looked at and no index is kept.
     """
     from . import ops_engine as engine
 
-    root = settings.get("genotype_source")
+    root = source or settings.get("genotype_source")
     if not root or not os.path.isdir(str(root)):
-        _refuse("{well}: the sequencing tiles are needed and genotype_source {path} is not there",
-                well=well, path=root)
-    index = engine._cached_tile_index(destination, str(root), "cycled")
+        if source:
+            _refuse("{well}: --sequencing-source {path} is not a folder", well=well, path=root)
+        _refuse("{well}: the sequencing tiles are needed and the recorded folder {path} is not "
+                "there; name the folder that holds them with --sequencing-source", well=well,
+                path=root)
+    if source:
+        try:
+            index = engine._index_tiles(str(root), "cycled", only_well=well)
+        except ValueError as error:
+            _refuse("{well}: {why}", well=well, why=error)
+    else:
+        index = engine._cached_tile_index(destination, str(root), "cycled")
     if well not in index:
-        _refuse("{well}: no sequencing tile of the well is under {path}", well=well, path=root)
+        _refuse("{well}: no sequencing tile of the well is under {path}; a tile is named like "
+                "10X_c2_{well}_CY3_Site-0.tif", well=well, path=root)
     return index[well]
+
+
+def _recorded_names(destination: str, root: Any, well: str) -> Optional[Dict[int, Dict[int, Dict]]]:
+    """``cycle -> site -> channel -> file name`` of the tiles the run indexed, or None.
+
+    From the index the run keeps of its source folder
+    (:func:`spacr.ops_engine._cached_tile_index`): the file names of the
+    folder it was made with, no sizes and no checksums.
+    """
+    import glob
+
+    from . import ops_engine as engine
+
+    root = os.path.abspath(str(root))
+    folder = engine._tile_index_cache_folder(destination, root)
+    for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.json"))):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+            where, scheme = json.loads(saved["key"])[:2]
+            if scheme == "cycled" and os.path.abspath(where) == root and well in saved["index"]:
+                return {int(c): {int(s): {k: os.path.basename(f) for k, f in files.items()}
+                                 for s, files in sites.items()}
+                        for c, sites in saved["index"][well].items()}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
+def _same_tiles(destination: str, db: str, plate: str, well: str, tiles, earlier,
+                settings) -> Dict[str, Any]:
+    """Refuse tiles of another folder that are not, field by field, those the stored decode read.
+
+    Compared with what the run stored: its cycles, its fields
+    (``ops_geometry`` and the fields the decode left out for want of a
+    place), the base channels of each, and the missing ones it reported.
+    Where the run kept an index of its source folder, the number of files and
+    every file name too. The pixels are compared by the decode
+    (:class:`_StoredCalls`).
+
+    :returns: ``cycles``, ``fields``, ``files`` and ``names``: whether file
+        counts and names could be compared.
+    """
+    from . import ops_engine as engine
+
+    decode = earlier.get("decode") or {}
+    cycles = [int(c) for c in earlier.get("cycles") or ()]
+    channels = decode.get("base_channels")
+    placed = {int(s) for s in engine._placements(db, plate, well)[0]}
+    if not cycles or not channels or not decode.get("fields"):
+        _refuse("{well}: the run does not say which cycles, fields and channels its decode read, "
+                "so the tiles of another folder cannot be compared with it", well=well)
+    placed |= {int(s) for s in decode.get("skipped_unplaced_sites") or ()}
+    gone = {(int(s), int(c)) for s, held in (decode.get("cycles_missing") or {}).items()
+            for c in held}
+    names = _recorded_names(destination, settings.get("genotype_source"), well)
+    files = 0
+    for cycle in cycles:
+        here, was = tiles.get(cycle) or {}, None if names is None else names.get(cycle) or {}
+        extra = sorted(set(here) - (placed if was is None else set(was)))
+        if extra:
+            _refuse("{well}: cycle {cycle}, field {field}: the folder has {now} files and the "
+                    "decode of the run knows no such field", well=well, cycle=cycle, field=extra[0],
+                    now=len(here[extra[0]]))
+        for site in sorted(placed if was is None else set(was)):
+            found = here.get(site) or {}
+            files += len(found)
+            if was is not None:
+                if len(found) != len(was[site]):
+                    _refuse("{well}: cycle {cycle}, field {field}: the run read {before} files and "
+                            "the folder has {now}", well=well, cycle=cycle, field=site,
+                            before=len(was[site]), now=len(found))
+                other = sorted(set(was[site].values()) ^ {os.path.basename(f)
+                                                          for f in found.values()})
+                if other:
+                    _refuse("{well}: cycle {cycle}, field {field}: the file names differ from those "
+                            "the run read: {names}", well=well, cycle=cycle, field=site,
+                            names=", ".join(other[:4]))
+            have = [c for c in channels if engine._plane_sources(found).get(c)]
+            if len(have) < len(channels) and (site, cycle) not in gone:
+                _refuse("{well}: cycle {cycle}, field {field}: the decode of the run read {before} "
+                        "channels and the folder has {now} of them in {files} files", well=well,
+                        cycle=cycle, field=site, before=len(channels), now=len(have),
+                        files=len(found))
+        usual = max((len(f) for f in here.values()), default=0)
+        for site in sorted(here):
+            if was is None and len(here[site]) != usual and (site, cycle) not in gone:
+                _refuse("{well}: cycle {cycle}, field {field}: the folder has {now} files and {usual} "
+                        "for other fields of the cycle", well=well, cycle=cycle, field=site,
+                        now=len(here[site]), usual=usual)
+    return {"cycles": cycles, "fields": len(placed), "files": files, "names": names is not None}
+
+
+def _backends(well: str, earlier, settings, run_with: Mapping[str, Any],
+              across: bool) -> Dict[str, Any]:
+    """Where the registration of the stored decode ran, and where it will run now.
+
+    The transforms of the card and of the CPU can differ in their last
+    digits, so stored calls are compared within one backend only.
+
+    :param run_with: ``ops_gpu`` False keeps the decode on the CPU.
+    :param across: compare all the same (a dry run asked to).
+    :returns: ``stored``, ``now``, ``precision``, ``recorded`` (whether the
+        run stored what was used, or only what was asked for) and
+        ``run_with`` for the decode.
+    """
+    from . import ops_engine as engine
+    from .ops_cycles import _fft_backend_used
+
+    asked = engine._registration_settings(settings)
+    told = (earlier.get("decode") or {}).get("registration") or {}
+    by = {k: int(n) for k, n in (told.get("fields_by_backend") or {}).items() if n}
+    if len(by) > 1 or "gpu+cpu" in by:
+        _refuse("{well}: the registration of the stored decode ran on {counts} fields, and it does "
+                "not say which field ran where; its calls cannot be compared within one backend, "
+                "so the well is not replaced", well=well,
+                counts=", ".join(f"{k}: {n}" for k, n in sorted(by.items())))
+    stored = next(iter(by)) if by else (
+        "gpu" if (told.get("backend") or asked["backend"]) == "gpu"
+        and settings.get("ops_gpu") is not False else "cpu")
+    precision = told.get("precision") or asked["precision"]
+    if precision != asked["precision"]:
+        _refuse("{well}: the stored decode registered in {before} and these settings give {now}; "
+                "set ops_registration_precision to {before}", well=well, before=precision,
+                now=asked["precision"])
+    card = run_with.get("ops_gpu", stored == "gpu")
+    now = _fft_backend_used("gpu" if card and stored == "gpu" else asked["backend"], bool(card),
+                            precision)
+    if now != stored and not across:
+        _refuse("{well}: the registration of the stored decode ran on the {before} and would run on "
+                "the {now} here; calls are compared within one backend only. {fix}. A dry run with "
+                "--compare-backends compares the two", well=well, before=stored, now=now,
+                fix=("Leave out --cpu, or run it where a CUDA card is free" if stored == "gpu"
+                     else "Add --cpu"))
+    held = dict(run_with)
+    if now == "gpu":
+        held.update(ops_gpu=True, n_workers=1)
+    elif asked["backend"] == "gpu":
+        held["ops_gpu"] = False
+    return {"stored": stored, "now": now, "precision": precision, "recorded": bool(by),
+            "run_with": held}
+
+
+class _StoredCalls:
+    """The stored calls of a well, compared field by field with what its recorded settings give now.
+
+    A field agrees when every value of its rows in ``calls_<well>.parquet``
+    and ``ops_barcodes`` is equal, fractions and qualities bit for bit, and
+    so is every array its stored field cache shares with the new one. There
+    is no tolerance.
+
+    :param stop: raise at the first field that differs.
+    """
+
+    def __init__(self, destination: str, db: str, plate: str, well: str, earlier, backends,
+                 stop: bool = True):
+        """Read the stored calls of the well."""
+        from . import ops_engine as engine
+        from .ops_decode import results_folder
+        from .tabular import read_table
+
+        path = os.path.join(results_folder(db), f"calls_{well}.parquet")
+        if not os.path.isfile(path):
+            _refuse("{well}: {path} is not there, so the stored calls cannot be compared",
+                    well=well, path=path)
+        self.plate, self.well, self.stop, self.backends = plate, well, stop, backends
+        self.calls = read_table(path, canonicalise=False, report=None)
+        self.barcodes = engine._well_rows(db, "ops_barcodes", plate, well)
+        self.skipped = {int(s) for s in (earlier.get("decode") or {}).get("skipped") or {}}
+        self.site_of = self.calls.loc[~self.calls["is_decoy"].astype(bool)].drop_duplicates(
+            "object_id").set_index("object_id")["site"]
+        self.seen: Dict[str, Any] = {"fields": 0, "cached": 0, "gained": 0, "lost": 0,
+                                     "renamed": 0, "rows": 0, "differ": [], "seconds": 0.0,
+                                     "stored": backends["stored"], "now": backends["now"],
+                                     "precision": backends["precision"],
+                                     "recorded": backends["recorded"]}
+
+    def each(self, result: Mapping[str, Any], checked: Optional[Mapping[str, Any]]) -> None:
+        """Compare one decoded field; raises where the comparison refuses the well."""
+        import pandas as pd
+
+        from .ops_decode import barcode_rows
+        from .ops_run_infra import _revote_changes, _same_rows
+
+        site, seen = int(result["site"]), self.seen
+        ran = result.get("registration_backend")
+        if ran is not None and ran != self.backends["now"]:
+            _refuse("{well}: field {field}: the registration ran on the {ran} and not on the "
+                    "{wanted} (the card failed or is not free). This is not a difference of calls; "
+                    "run the command again when the card is free", well=self.well, field=site,
+                    ran=ran, wanted=self.backends["now"])
+        if checked is None or site in self.skipped:
+            return
+        started = time.perf_counter()
+        rows = pd.DataFrame([{"well": self.well, "site": site, **row}
+                             for row in checked["rule_a"]["evidence"]],
+                            columns=list(dict.fromkeys(["well", "site", *self.calls.columns])))
+        what = _same_rows(self.calls[self.calls["site"] == site], rows[list(self.calls.columns)],
+                          ["object_id", "source"])
+        mine = self.barcodes[self.barcodes["object_id"].map(self.site_of) == site]
+        made = pd.DataFrame(barcode_rows(self.plate, self.well, [{**checked}]))
+        if not len(made):
+            made = mine.iloc[:0].copy()
+        if "genotype_confidence" in mine:
+            made = made[made["object_id"].isin(mine["object_id"])]
+        what = what or _same_rows(mine, made, "object_id")
+        counts = _revote_changes(mine, made.assign(two_genes=0))
+        for name in ("gained", "lost", "renamed"):
+            seen[name] += counts[name]
+        seen["rows"] += counts["rows_before"]
+        cache = checked["cache"]
+        if cache:
+            seen["cached"] += 1
+            if not what and cache["differ"]:
+                what = "stored reads, " + "; ".join(f"{k} {v}" for k, v in cache["differ"].items())
+        seen["fields"] += 1
+        seen["seconds"] = round(seen["seconds"] + float(checked.get("seconds") or 0)
+                                + time.perf_counter() - started, 3)
+        if what:
+            seen["differ"].append({"field": site, "what": what, **{
+                k: counts[k] for k in ("gained", "lost", "renamed")}})
+            if self.stop:
+                _refuse("{well}: field {field}: the recorded settings do not give the stored calls "
+                        "from these tiles: {what} ({gained} calls gained, {lost} lost, {renamed} "
+                        "renamed). Nothing was replaced", well=self.well, field=site, what=what,
+                        gained=counts["gained"], lost=counts["lost"], renamed=counts["renamed"])
+
+    def finish(self) -> Dict[str, Any]:
+        """The result, once every field was compared; refuses stored calls of a field that was not."""
+        left = int((~self.barcodes["object_id"].isin(self.site_of.index)).sum())
+        if self.stop and (left or self.seen["rows"] != len(self.barcodes)):
+            _refuse("{well}: {compared} of {rows} stored calls were compared; the others belong to "
+                    "no field of the new decode", well=self.well, compared=self.seen["rows"],
+                    rows=len(self.barcodes))
+        return dict(self.seen)
+
+
+def _old_rule(settings: Mapping[str, Any]) -> Dict[str, Any]:
+    """What a decode under ``settings`` has in its rule, for the check against the stored calls."""
+    from .ops_decode import decode_rule, resolve_settings
+
+    settings = resolve_settings(settings)
+    rule = decode_rule(settings)
+    out = {k: rule[k] for k in ("call_rule", "pixels", "pixel_quality", "fdr_scale",
+                                "store_cache") if k in rule}
+    return {**out, "threshold": float(settings["ops_read_threshold"]),
+            "single_read_quality": float(settings["ops_single_read_quality"])}
 
 
 def _missing_tiles(db: str, plate: str, well: str, tiles, earlier, settings) -> List[str]:
@@ -200,10 +460,15 @@ def _has_phenotype(destination: str, project: str, plate: str, well: str) -> boo
 
 
 def _check_well(destination: str, db: str, project: str, plate: str, well: str,
-                settings: Mapping[str, Any], keep_index: bool = True) -> Dict[str, Any]:
+                settings: Mapping[str, Any], keep_index: bool = True,
+                source: Optional[str] = None) -> Dict[str, Any]:
     """Refuse a well whose masks, links, ownership or tiles are missing or would be made again.
 
-    :returns: ``tiles``, ``earlier`` (the well report) and ``phenotype``.
+    :param source: the folder of the tiles, instead of the recorded one.
+    :returns: ``tiles`` of the cycles the run decoded, ``earlier`` (the well
+        report), ``phenotype``, ``same`` (:func:`_same_tiles`, None for the
+        recorded folder) and ``unused``: cycles of the folder the run did not
+        read.
     :raises spacr.ops_run_infra.GenotypeRevoteError: naming what is missing.
     """
     from . import ops_engine as engine
@@ -242,23 +507,36 @@ def _check_well(destination: str, db: str, project: str, plate: str, well: str,
             if again:
                 _refuse("{well}: its ownership table was made with other settings or lacks cells, "
                         "so it would be made again; that is not done here", well=well)
-    tiles = _tile_index(destination if keep_index else None, settings, well)
+    tiles = _tile_index(destination if keep_index else None, settings, well, source)
+    same = _same_tiles(destination, db, plate, well, tiles, earlier, settings) if source else None
+    read = [int(c) for c in earlier.get("cycles") or sorted(tiles)]
+    unused = sorted(set(tiles) - set(read))
+    tiles = {c: tiles[c] for c in read if c in tiles}
     lost = _missing_tiles(db, plate, well, tiles, earlier, settings)
     if lost:
         _refuse("{well}: {count} sequencing tiles the earlier decode read are not under {path} "
                 "(field/cycle {names})", well=well, count=len(lost),
-                path=settings.get("genotype_source"), names=", ".join(lost[:10]))
-    return {"tiles": tiles, "earlier": earlier, "phenotype": phenotype}
+                path=source or settings.get("genotype_source"), names=", ".join(lost[:10]))
+    return {"tiles": tiles, "earlier": earlier, "phenotype": phenotype, "same": same,
+            "unused": unused}
 
 
 # --------------------------------------------------------------------------
 # the decode of a well into its held folder
 # --------------------------------------------------------------------------
 
+def _field_folders(folder: str, well: str) -> List[str]:
+    """Where the decode of a well under ``folder`` names its field caches and its diagnostics."""
+    return [os.path.join(folder, well, name) for name in ("decode_cache", "decode_diagnostics")]
+
+
 def _decode_into(folder: str, db: str, plate: str, well: str, settings: Mapping[str, Any],
-                 library, checked: Mapping[str, Any]) -> Tuple[str, Dict[str, Any]]:
+                 library, checked: Mapping[str, Any], old: Optional[Mapping[str, Any]] = None,
+                 stored: Optional["_StoredCalls"] = None) -> Tuple[str, Dict[str, Any]]:
     """Decode a well from its tiles as a run does, everything written to ``folder``.
 
+    :param old: the recorded settings; with ``stored`` each field is also
+        called under them and compared with the stored calls.
     :returns: ``(held db, decode report)``.
     """
     from . import ops_engine as engine
@@ -271,6 +549,11 @@ def _decode_into(folder: str, db: str, plate: str, well: str, settings: Mapping[
         reference = next(c for c in sorted(tiles) if any(
             engine._NUCLEAR in engine._plane_sources(files) for files in tiles[c].values()))
     held: Dict[str, Any] = {"into": into}
+    if stored is not None:
+        held["check"] = {
+            "rule": _old_rule(old), "edge_margin": engine._edge_margin_setting(old),
+            "cache": _field_folders(os.path.dirname(os.path.abspath(db)), well)[0],
+            "each": stored.each}
     with engine._run_with_raw_exclusions():
         engine._publish_raw_exclusions(
             engine._raw_exclusions({well: tiles}, [well], "genotype_source"))
@@ -348,9 +631,13 @@ def _decode_key(settings: Mapping[str, Any], library, tiles) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _held_decode(destination: str, db: str, plate: str, well: str, wanted, library, checked,
-                 run_with: Mapping[str, Any]) -> Dict[str, Any]:
-    """The complete new decode of a well: the one held for these settings, else a new one."""
+def _held_decode(destination: str, db: str, plate: str, well: str, settings, wanted, library,
+                 checked, backends: Mapping[str, Any]) -> Dict[str, Any]:
+    """The complete new decode of a well: the one held for these settings, else a new one.
+
+    While it decodes, every field is called under the recorded settings too
+    and has to give the stored calls (:class:`_StoredCalls`).
+    """
     from . import ops_engine as engine
 
     folder = _new_folder(destination, well)
@@ -369,10 +656,13 @@ def _held_decode(destination: str, db: str, plate: str, well: str, wanted, libra
     if os.path.isdir(folder):
         shutil.rmtree(folder)
     started = time.perf_counter()
-    into, report = _decode_into(folder, db, plate, well, {**wanted, **run_with}, library, checked)
+    stored = _StoredCalls(destination, db, plate, well, checked["earlier"], backends)
+    into, report = _decode_into(folder, db, plate, well, {**wanted, **backends["run_with"]}, library,
+                                checked, settings, stored)
     _check_new(db, into, plate, well, wanted, report, checked["earlier"].get("decode") or {})
     state = {"stage": "decoded", "key": key, "plate": plate, "well": well,
-             "report": report, "seconds": round(time.perf_counter() - started, 1)}
+             "report": report, "check": stored.finish(),
+             "seconds": round(time.perf_counter() - started, 1)}
     _write_state(folder, state)
     return state
 
@@ -569,7 +859,8 @@ def _registered(project: str, path: str) -> bool:
 
 
 def _replace_well(destination: str, db: str, project: str, plate: str, well: str, state,
-                  settings, wanted, library, tiles, phenotype: bool) -> Dict[str, Any]:
+                  settings, wanted, library, tiles, phenotype: bool,
+                  unused: Sequence[int] = ()) -> Dict[str, Any]:
     """Put the held decode of a well in the place of its old one.
 
     Everything is worked out and written beside the old state first. The
@@ -622,6 +913,8 @@ def _replace_well(destination: str, db: str, project: str, plate: str, well: str
     changed = {key: [settings.get(key), wanted[key]] for key in CHANGED}
     state = {**state, "stage": "replacing", "stamp": stamp, "backup": backup, "counts": counts,
              "changed": changed, "rates": rates, "mitotic_note": note,
+             "tiles": {"recorded": settings.get("genotype_source"),
+                       "used": wanted.get("genotype_source"), "cycles_not_used": unused},
              "stored": {t: int(len(f)) for t, f in stored.items()}}
     run = (_run_row(project, plate, well, {k: wanted[k] for k in CHANGED}, note or {})
            if stored else None)
@@ -697,8 +990,7 @@ def _replace_files(destination: str, db: str, plate: str, well: str, state,
             rows, canonicalise=False, report=None).to_dict("records"))
     used = state["report"]["decode_rules"]
     _write_plate_fdr(live, plate, _decoy_multiplicity(used), float(used["fdr_scale"]))
-    cache, looks = (tuple(os.path.join(root, well, name) for root in (folder, run))
-                    for name in ("decode_cache", "decode_diagnostics"))
+    cache, looks = zip(_field_folders(folder, well), _field_folders(run, well))
     new_cache, live_cache = (_group_dir(path) for path in cache)
     _swap_folder(new_cache, live_cache, os.path.join(backup, os.path.basename(cache[0])),
                  bool(state["report"].get("field_cache")))
@@ -712,6 +1004,7 @@ def _replace_files(destination: str, db: str, plate: str, well: str, state,
     _record(destination, plate, well, state, _moved(state["report"], places), wanted, library)
     out = {key: state.get(key) for key in ("backup", "tables", "stored", "mitotic_note")}
     out.update(state["counts"], seconds=state.get("seconds"), field_rates=state.get("rates"),
+               check=state.get("check"), tiles=state.get("tiles"),
                report=_paths(destination, well)["report"])
     shutil.rmtree(folder)
     return out
@@ -725,7 +1018,8 @@ def _record(destination: str, plate: str, well: str, state, report, wanted, libr
     earlier = engine._revote_report_json(destination, well)
     entry = {"time": state["stamp"], "call_rule": wanted["ops_call_rule"],
              "read_edge_margin": wanted["ops_read_edge_margin"], "from_tiles": True,
-             "code_stamp": engine.code_stamp(), "backup": state["backup"]}
+             "code_stamp": engine.code_stamp(), "backup": state["backup"],
+             "tiles": state.get("tiles"), "check": state.get("check")}
     done = earlier.get("genotype_revotes") or []
     merge = earlier.get("merge")
     if merge and state.get("rates"):
@@ -741,6 +1035,7 @@ def _record(destination: str, plate: str, well: str, state, report, wanted, libr
     engine._write_run_record(destination, wanted, ["decode"], [well], library)
     _note(destination, {"time": state["stamp"], "plate": plate, "well": well,
                         "changed_settings": state["changed"], "calls": state["counts"],
+                        "tiles": state.get("tiles"), "check": state.get("check"),
                         "code_stamp": engine.code_stamp(), "backup": state["backup"]})
 
 
@@ -988,8 +1283,11 @@ def _plate_tables(destination: str, db: str, project: str, plate: str, wanted, s
 # --------------------------------------------------------------------------
 
 def _sample(destination: str, db: str, plate: str, well: str, settings, wanted, library, checked,
-            fields: int, run_with) -> Dict[str, Any]:
+            fields: int, backends) -> Dict[str, Any]:
     """Decode a few fields of a well with its recorded and the new settings; nothing in the run changes.
+
+    The recorded settings are checked as a replacement checks them, on these
+    fields only and without stopping.
 
     :param fields: how many fields, spread evenly over the well.
     :returns: ``fields``; ``recorded``: how far the recorded settings give the
@@ -997,10 +1295,7 @@ def _sample(destination: str, db: str, plate: str, well: str, settings, wanted, 
     """
     import tempfile
 
-    import pandas as pd
-
     from . import ops_engine as engine
-    from .ops_decode import results_folder
     from .ops_run_infra import _revote_changes
 
     placed = sorted(engine._placements(db, plate, well)[0])
@@ -1008,27 +1303,26 @@ def _sample(destination: str, db: str, plate: str, well: str, settings, wanted, 
     placed = [int(s) for s in placed if int(s) not in skipped]
     take = np.unique(np.linspace(0, len(placed) - 1, min(int(fields), len(placed))).astype(int))
     sites = [placed[i] for i in take]
-    stored = engine._well_rows(db, "ops_barcodes", plate, well)
-    calls = pd.read_parquet(os.path.join(results_folder(db), f"calls_{well}.parquet"),
-                            columns=["site", "object_id"])
-    mine = stored[stored["object_id"].isin(calls.loc[calls["site"].isin(sites), "object_id"])]
-    out: Dict[str, Any] = {"fields": sites}
-    for name, chosen in (("recorded", settings), ("new", wanted)):
-        with tempfile.TemporaryDirectory(prefix="spacr_genotypes_") as folder:
-            into, _report = _decode_into(folder, db, plate, well, {
-                **chosen, **run_with, "ops_sites": sites, "ops_store_field_cache": False}, library,
-                checked)
-            made = engine._well_rows(into, "ops_barcodes", plate, well)
-            out[name] = {k: v for k, v in _revote_changes(
-                mine, mine.iloc[:0].assign(two_genes=0) if made is None else made).items()
-                if k != "two_genes"}
-    return out
+    held = _StoredCalls(destination, db, plate, well, checked["earlier"], backends, stop=False)
+    mine = held.barcodes[held.barcodes["object_id"].map(held.site_of).isin(sites)]
+    with tempfile.TemporaryDirectory(prefix="spacr_genotypes_") as folder:
+        into, _report = _decode_into(folder, db, plate, well, {
+            **wanted, **backends["run_with"], "ops_sites": sites, "ops_store_field_cache": False},
+            library, checked, settings, held)
+        made = engine._well_rows(into, "ops_barcodes", plate, well)
+    new = _revote_changes(mine, mine.iloc[:0].assign(two_genes=0) if made is None else made)
+    seen = held.finish()
+    return {"fields": sites, "check": seen, "new": {k: v for k, v in new.items() if k != "two_genes"},
+            "recorded": {"rows_before": len(mine),
+                         "rows_after": len(mine) + seen["gained"] - seen["lost"],
+                         **{k: seen[k] for k in ("gained", "lost", "renamed")}}}
 
 
 def replace_from_tiles(destination: str, *, plate: str, wells: Sequence[str], rule: str,
                        edge_margin: str, apply: bool = False, settings_path=None,
                        fields: int = 0, workers: Optional[int] = None,
-                       gpu: Optional[bool] = None) -> Dict[str, Any]:
+                       gpu: Optional[bool] = None, source: Optional[str] = None,
+                       across: bool = False) -> Dict[str, Any]:
     """Decode finished wells again from their tiles and replace what depends on the calls (item 1276).
 
     See the module text. Wells of one plate can be given to several
@@ -1045,8 +1339,12 @@ def replace_from_tiles(destination: str, *, plate: str, wells: Sequence[str], ru
     :param fields: in a dry run, decode this many fields per well and count
         what changes; 0 decodes none.
     :param workers: ``n_workers`` of this decode; None takes the recorded one.
-    :param gpu: whether the decode may use the card; None takes the recorded
-        ``ops_gpu``.
+    :param gpu: whether the decode may use the card; None uses it when the
+        stored decode did.
+    :param source: the folder of the sequencing tiles, instead of the
+        recorded one; it may hold other wells. It is only read.
+    :param across: in a dry run, compare with stored calls whose registration
+        ran on the other backend (card or CPU).
     :returns: ``run_folder``, ``plate``, ``rule``, ``edge_margin``,
         ``applied``, ``wells`` (per well what changed or would change) and,
         after a write, ``plate_tables``.
@@ -1066,51 +1364,63 @@ def replace_from_tiles(destination: str, *, plate: str, wells: Sequence[str], ru
     out: Dict[str, Any] = {"run_folder": destination, "plate": plate, "rule": rule,
                            "edge_margin": edge_margin, "from_tiles": True, "applied": bool(apply),
                            "wells": {}}
-    changed = {"ops_call_rule": rule, "ops_read_edge_margin": edge_margin}
+    if across and apply:
+        _refuse("--compare-backends is for a dry run; calls are replaced only after a comparison "
+                "within one backend")
+    source = None if source is None else os.path.abspath(str(source))
+    changed = {"ops_call_rule": rule, "ops_read_edge_margin": edge_margin, "plate": plate}
+    if source:
+        changed["genotype_source"] = source
     plans: Dict[str, Any] = {}
 
     def check() -> None:
         """Check every well before the first is decoded."""
         for well in wells:
             state = _state(destination, well) or {}
-            settings, library = _revote_settings(destination, plate, well, settings_path,
-                                                 tiles=True)
-            wanted = {**settings, **changed, "ops_decode_revote": False}
+            settings, library = _revote_settings(destination, plate, well, settings_path)
+            wanted = {**_revote_settings(destination, plate, well, settings_path, tiles=True)[0],
+                      **changed, "ops_decode_revote": False}
             if state.get("stage") != "replacing" and _is_new(destination, well, wanted):
                 out["wells"][well] = {"already": True}
-                plans[well] = (settings, wanted, library, None)
+                plans[well] = (settings, wanted, library, None, None)
                 continue
-            plans[well] = (settings, wanted, library,
-                           _check_well(destination, db, project, plate, well, wanted, apply))
+            checked = _check_well(destination, db, project, plate, well, settings, apply, source)
+            plans[well] = (settings, wanted, library, checked,
+                           _backends(well, checked["earlier"], settings, run_with, across))
 
     if not apply:
         check()
         from .ops_run_infra import _stored_genotypes
 
-        for well, (settings, wanted, library, checked) in plans.items():
+        for well, (settings, wanted, library, checked, backends) in plans.items():
             if checked is None:
                 continue
             old = checked["earlier"].get("decode") or {}
             out["wells"][well] = {
                 "changed_settings": {k: [settings.get(k), wanted[k]] for k in CHANGED},
                 "fields": old.get("fields"),
+                "tiles": {"recorded": settings.get("genotype_source"),
+                          "used": wanted.get("genotype_source"), "same": checked["same"],
+                          "cycles_not_used": checked["unused"]},
+                "backends": {k: v for k, v in backends.items() if k != "run_with"},
                 "called_nuclei": int(len(engine._well_rows(db, "ops_barcodes", plate, well))),
                 "store_rows": {t: int(len(f)) for t, f in _stored_genotypes(
                     project, plate, well).items()},
                 "held": (_state(destination, well) or {}).get("stage"),
                 **({"sample": _sample(destination, db, plate, well, settings, wanted, library,
-                                      checked, fields, run_with)} if fields else {})}
+                                      checked, fields, backends)} if fields else {})}
         return out
     with _unsealed(destination, project), _well_locks(project, wells):
         check()
-        for well, (settings, wanted, library, checked) in plans.items():
+        for well, (settings, wanted, library, checked, backends) in plans.items():
             if checked is None:
                 continue
-            state = _held_decode(destination, db, plate, well, wanted, library, checked, run_with)
+            state = _held_decode(destination, db, plate, well, settings, wanted, library, checked,
+                                 backends)
             out["wells"][well] = _replace_well(
                 destination, db, project, plate, well, state, settings, wanted, library,
-                checked["tiles"], checked["phenotype"])
-        _settings, wanted, library, _checked = plans[wells[0]]
+                checked["tiles"], checked["phenotype"], checked["unused"])
+        _settings, wanted, library, _checked, _backend = plans[wells[0]]
         out["plate_tables"] = _plate_tables(destination, db, project, plate, wanted, settings_path,
                                             library)
     return out

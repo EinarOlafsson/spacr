@@ -664,3 +664,221 @@ def test_the_command_line(run, capsys):
     assert "plate tables made again: aggregate, report" in said and "mitotic calls changed" in said
     assert ops_main([*arguments[:-1], "--edge-margin", "valid_pixels"]) == 1
     assert "--edge-margin needs --from-tiles" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------
+# the tiles in another place, and the check of the stored calls
+# --------------------------------------------------------------------------
+
+Refused = ops_run_infra.GenotypeRevoteError
+
+
+@pytest.fixture
+def plate_folder(finished, tmp_path):
+    """A plate folder: the tiles of A1 and A2, other tiles as A10, hidden files and a cycle more."""
+    place = tmp_path / "plate"
+    shutil.copytree(finished[0] / "raw", place)
+    for path in sorted(place.rglob("*_A1_*.tif")):
+        shutil.copy(path, path.with_name("._" + path.name))
+        tifffile.imwrite(path.with_name(path.name.replace("_A1_", "_A10_")),
+                         tifffile.imread(path)[..., ::-1])
+    (place / "c12").mkdir()
+    for path in sorted((place / "c3").glob("10X_c3_A*.tif")):
+        shutil.copy(path, place / "c12" / path.name.replace("_c3_", "_c12_"))
+    return place
+
+
+def _report(run, well="A1"):
+    return json.loads((run / well / "ops_report.json").read_text())
+
+
+def _change_report(run, change, well="A1"):
+    path = run / well / "ops_report.json"
+    report = json.loads(path.read_text())
+    change(report["decode"], report)
+    path.write_text(json.dumps(report))
+
+
+def test_the_tiles_of_a_plate_folder_give_what_the_recorded_folder_gives(run, plate_folder, tmp_path):
+    other = tmp_path / "other"
+    shutil.copytree(run, other)
+    before = _files(plate_folder)
+    result = _new(other, source=str(plate_folder))
+    _new(run)
+    _same_kept(run, other)
+    _same_genotype(run, other)
+    assert _files(plate_folder) == before
+    recorded = _report(run)["settings"]["genotype_source"] if "settings" in _report(run) else None
+    entry = {e["well"]: e for e in ops_engine.read_run_record(str(other))["genotypes"]}["A1"]
+    assert entry["tiles"]["used"] == str(plate_folder)
+    assert entry["tiles"]["recorded"] != str(plate_folder) and recorded in (
+        None, entry["tiles"]["recorded"])
+    assert entry["tiles"]["cycles_not_used"] == [12]
+    for check in (entry["check"], result["wells"]["A1"]["check"],
+                  _report(other)["genotype_revotes"][-1]["check"]):
+        assert (check["gained"], check["lost"], check["renamed"]) == (0, 0, 0)
+        assert check["differ"] == [] and check["fields"] == check["cached"] > 1
+        assert check["stored"] == check["now"] == "cpu" and check["recorded"]
+    assert 12 not in _report(other)["cycles"]
+
+
+def test_the_dry_run_names_the_other_place_and_writes_nothing(run, plate_folder, capsys):
+    before, tiles = _files(run), _files(plate_folder)
+    assert ops_main(["revote-genotypes", str(run), "--plate", PLATE, "--wells", "A1", "--rule",
+                     "more_reads", "--from-tiles", "--sequencing-source", str(plate_folder),
+                     "--sample-fields", "2"]) == 0
+    said = capsys.readouterr().out
+    assert f"{plate_folder} instead of the recorded" in said and "cycles 12 are in the folder" in said
+    assert "file counts and names too" in said and "every stored value of these fields" in said
+    assert _files(run) == before and _files(plate_folder) == tiles
+
+
+def _first(place, cycle, well="A1"):
+    return sorted((place / f"c{cycle}").glob(f"10X_c{cycle}_{well}_*Site-1.tif"))[0]
+
+
+def _doubled(place, run):
+    (place / "again").mkdir()
+    path = _first(place, 3)
+    shutil.copy(path, place / "again" / path.name)
+
+
+def _other_pattern(place, run):
+    for path in sorted((place / "c3").glob("10X_c3_A1_*.tif")):
+        path.rename(path.with_name(path.name.replace("_Site-", "_field")))
+
+
+def _nothing_recorded(place, run):
+    _change_report(run, lambda decode, report: decode.pop("base_channels"))
+
+
+def _one_field_more(place, run):
+    path = _first(place, 3)
+    shutil.copy(path, path.with_name(path.name.replace("Site-1", "Site-77")))
+
+
+def _no_names(run):
+    for path in run.rglob(".ops_tile_index/*.json"):
+        os.remove(path)
+
+
+@pytest.mark.parametrize("names", [True, False])
+@pytest.mark.parametrize("change, message", [
+    (lambda place, run: os.remove(_first(place, 3)), "cycle 3, field 1: .* (3|files)"),
+    (lambda place, run: shutil.rmtree(place / "c3"), "cycle 3, field 0: "),
+    (_doubled, "two acquisitions"), (_other_pattern, "cycle 3, field 0: "),
+    (_nothing_recorded, "does not say which cycles"),
+    (_one_field_more, "cycle 3, field 77: the folder has 1 files"),
+    (lambda place, run: [os.remove(p) for p in place.rglob("*_A1_*.tif")], "no sequencing tile")],
+    ids=["file", "cycle", "doubled", "pattern", "record", "field", "well"])
+def test_tiles_that_are_not_those_of_the_stored_decode_are_refused(run, plate_folder, change, message,
+                                                                    names):
+    if not names:
+        _no_names(run)
+    change(plate_folder, run)
+    before = _files(run)
+    with pytest.raises(Refused, match=message):
+        _new(run, "A1", source=str(plate_folder))
+    assert _files(run) == before
+
+
+def test_a_missing_recorded_folder_names_the_option(finished, run, tmp_path):
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({**_recorded(run), "genotype_source": str(tmp_path / "gone")}))
+    with pytest.raises(Refused, match="--sequencing-source"):
+        _new(run, "A1", settings_path=str(settings))
+    result = _new(run, "A1", settings_path=str(settings), source=str(finished[0] / "raw"),
+                  apply=False)
+    assert result["wells"]["A1"]["tiles"]["same"]["names"] is False
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_other_pixels_stop_the_well_at_the_first_field(run, plate_folder, cached):
+    """The names and counts agree and one tile shows something else."""
+    path = sorted((plate_folder / "c3").glob("10X_c3_A1_*Site-1.tif"))[0]
+    tifffile.imwrite(path, tifffile.imread(path)[::-1])
+    if not cached:
+        for folder in run.rglob("decode_cache*"):
+            shutil.rmtree(folder)
+    before = _files(run)
+    with pytest.raises(Refused, match="A1: field 1: the recorded settings do not give the stored"):
+        _new(run, "A1", source=str(plate_folder))
+    assert _files(run, ops_genotypes.NEW) == before
+    sample = _new(run, "A1", source=str(plate_folder), apply=False, fields=99)["wells"]["A1"]["sample"]
+    assert [d["field"] for d in sample["check"]["differ"]] == [1]
+
+
+def test_changed_stored_calls_stop_the_recorded_folder_too(run):
+    """The check is the rule of every replacement, whatever folder the tiles come from."""
+    rows = _rows(run, "ops_barcodes", "A1")
+    rows.loc[rows.index[3], "fraction"] += 1e-7
+    ops_engine._replace_well_rows(str(run / "measurements.db"), "ops_barcodes", rows, PLATE, "A1")
+    before = _files(run)
+    with pytest.raises(Refused, match="column fraction in 1 of"):
+        _new(run, "A1")
+    assert _files(run, ops_genotypes.NEW) == before
+
+
+def test_the_old_calls_of_the_one_pass_are_those_of_a_decode_with_the_old_settings(run):
+    """Every stored array and row of every field, with both settings changed at once."""
+    seen = []
+    each = ops_genotypes._StoredCalls.each
+
+    def spy(self, result, checked):
+        seen.append(checked)
+        each(self, result, checked)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ops_genotypes._StoredCalls, "each", spy)
+        _new(run, "A1")
+    assert seen and all(c["cache"]["arrays"] > 5 and c["cache"]["differ"] == {} for c in seen)
+    assert all(c["seconds"] > 0 for c in seen)
+
+
+def test_calls_are_compared_within_one_backend_only(run, monkeypatch):
+    from spacr import ops_cycles
+
+    count = _report(run)["decode"]["fields_decoded"]
+
+    def stored(by):
+        _change_report(run, lambda decode, report: decode["registration"].update(
+            fields_by_backend=by, backend="gpu"))
+
+    stored({"gpu": count})
+    with pytest.raises(Refused, match="ran on the gpu and would run on the cpu"):
+        _new(run, "A1")
+    with pytest.raises(Refused, match="Leave out --cpu"):
+        _new(run, "A1", apply=False, fields=1, gpu=False)
+    with pytest.raises(Refused, match="--compare-backends is for a dry run"):
+        _new(run, "A1", across=True)
+    result = _new(run, "A1", apply=False, fields=1, across=True)
+    assert "COMPARED ACROSS BACKENDS, gpu stored and cpu now" in "\n".join(
+        ops_run_infra.revote_lines(result))
+    stored({"gpu": count - 1, "cpu": 1})
+    with pytest.raises(Refused, match="cpu: 1, gpu: "):
+        _new(run, "A1")
+    stored(None)
+    result = _new(run, "A1", apply=False, across=True)
+    assert result["wells"]["A1"]["backends"]["recorded"] is False
+    assert "the run stored only what was asked for" in "\n".join(
+        ops_run_infra.revote_lines(result))
+    stored({"gpu": count})
+    before = _files(run)
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(ops_cycles, "_cuda_torch", lambda precision: (torch, "cpu"))
+
+    def failed(self, function, *args):
+        raise RuntimeError("out of memory")
+
+    monkeypatch.setattr(ops_cycles._FFTEngine, "_gpu", failed)
+    with pytest.raises(Refused, match="ran on the gpu.cpu and not on the gpu"):
+        _new(run, "A1")
+    assert _files(run, ops_genotypes.NEW) == before
+
+
+def test_the_options_need_from_tiles_and_a_dry_run(run, capsys):
+    base = ["revote-genotypes", str(run), "--plate", PLATE, "--wells", "A1", "--rule", "more_reads"]
+    assert ops_main([*base, "--sequencing-source", "x"]) == 1
+    assert "--sequencing-source needs --from-tiles" in capsys.readouterr().err
+    assert ops_main([*base, "--from-tiles", "--compare-backends", "--apply"]) == 1
+    assert "--compare-backends is for a dry run" in capsys.readouterr().err
