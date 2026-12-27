@@ -4918,6 +4918,26 @@ def fdr(real: int, decoy: int, k: float, scale: float) -> float:
     return 100.0 * max(float(scale), 1.0) / float(k) * decoy / max(int(real), 1)
 
 
+def _poisson_bounds(count: int) -> Tuple[float, float]:
+    """The exact 95 % interval of a Poisson count."""
+    from scipy.stats import chi2
+
+    return (float(chi2.ppf(0.025, 2 * count)) / 2 if count > 0 else 0.0,
+            float(chi2.ppf(0.975, 2 * count + 2)) / 2)
+
+
+def fdr_ci95(real: int, decoy: int, k: float, scale: float) -> List[float]:
+    """The 95 % interval of :func:`fdr`: the same rate at the Poisson bounds of the decoy count.
+
+    :param real: real calls.
+    :param decoy: decoy calls.
+    :param k: decoys per guide.
+    :param scale: the FDR calibration.
+    :returns: ``[low, high]`` per 100 real calls.
+    """
+    return [fdr(real, bound, k, scale) for bound in _poisson_bounds(int(decoy))]
+
+
 def _report_multiplicity(report: Dict[str, Any], asked: int, k: float) -> None:
     """Name in a :func:`fdr_report` the decoys asked for and the k its rate divides by (item 1267).
 
@@ -7247,7 +7267,6 @@ def genotype_confidence(calls, *, model: str = "hist_gbm",
         no decoy.
     """
     import pandas as pd
-    from scipy.stats import chi2
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.isotonic import IsotonicRegression
     from sklearn.metrics import roc_auc_score
@@ -7354,8 +7373,7 @@ def genotype_confidence(calls, *, model: str = "hist_gbm",
         for b in range(int(bins)):
             m = which == b
             nd, nr = int(y[m].sum()), int((1 - y[m]).sum())
-            lo = chi2.ppf(0.025, 2 * nd) / 2 if nd > 0 else 0.0
-            hi = chi2.ppf(0.975, 2 * nd + 2) / 2
+            lo, hi = _poisson_bounds(nd)
             rows.append({"model": name, "bin": b, "calls": int(m.sum()),
                          "real_calls": nr, "decoy_calls": nd,
                          "predicted_error": float(error(p[m])[y[m] == 0].mean()),

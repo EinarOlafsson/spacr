@@ -313,3 +313,26 @@ def test_alpha_registration():
 
     assert OPS_DEFAULTS["ops_layout"] == "tiles"
     assert OPS_DEFAULTS["cpg_sbs_bases"] == BASES
+
+
+def test_the_index_is_the_same_with_threads_and_a_file_is_opened_once(tmp_path, monkeypatch):
+    """The plan, the checks and the run index one folder; a header costs a round trip on a network folder."""
+    from spacr import cpg_cropped
+
+    root = make_tree(str(tmp_path / "images_corrected_cropped"))
+    opened = []
+    real = tifffile.TiffFile
+    monkeypatch.setattr(tifffile, "TiffFile", lambda path, *a, **k: opened.append(str(path)) or real(
+        path, *a, **k))
+    one = cpg_cropped.cpg_cropped_index(root)
+    assert sorted(opened) == sorted(one["path"])
+    opened.clear()
+    again = cpg_cropped.cpg_cropped_index(root, threads=4)
+    pd.testing.assert_frame_equal(one, again)
+    assert opened == [] and one.attrs == again.attrs
+    changed = one["path"][0]
+    tifffile.imwrite(changed, np.zeros((9, 7), np.uint8))
+    third = cpg_cropped.cpg_cropped_index(root, threads=4)
+    assert opened == [changed] and third["shape"][0] == "9x7" and third["dtype"][0] == "uint8"
+    cpg_cropped._HEADERS.clear()
+    pd.testing.assert_frame_equal(third, cpg_cropped.cpg_cropped_index(root, threads=4))

@@ -1945,9 +1945,10 @@ def _revote_backup(destination: str, db: str, plate: str, well: str, plan, stamp
 
     :returns: ``(folder, saved)``, ``saved`` as :func:`_restore` takes it.
     """
+    from .project_layout import Layout
     from .tabular import _write_parquet
 
-    folder = os.path.join(destination, f"genotype_backup_{stamp}", well)
+    folder = Layout.of(destination).genotype_backup(stamp, well)
     os.makedirs(folder)
     saved: Dict[str, Optional[str]] = {}
     for path in _revote_files(destination, db, plate, well):
@@ -2000,10 +2001,10 @@ def _revote_write(destination: str, db: str, plate: str, well: str, settings, li
 
 def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule: str,
                      apply: bool = False, settings_path=None, from_tiles: bool = False,
-                     edge_margin: str = "valid_pixels", fields: int = 0,
+                     edge_margin: str = "valid_pixels", fields=0,
                      workers: Optional[int] = None, gpu: Optional[bool] = None,
-                     source: Optional[str] = None, across: bool = False
-                     ) -> Dict[str, Any]:
+                     source: Optional[str] = None, across: bool = False,
+                     work: Optional[str] = None) -> Dict[str, Any]:
     """Call the genotypes of finished wells again and replace the genotype only (item 1272).
 
     Each well is voted from its stored field caches by the decode itself
@@ -2036,7 +2037,7 @@ def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule:
         parameters after this one are read only then.
     :param edge_margin: ``ops_read_edge_margin`` of the new decode; a vote
         from field caches keeps the border the caches were made with.
-    :param fields: in a dry run, decode this many fields per well with the
+    :param fields: in a dry run, decode this many fields (or ``"all"``) per well with the
         recorded and the new settings and count what changes.
     :param workers: ``n_workers`` of the new decode; None takes the recorded.
     :param gpu: whether the new decode may use the card; None uses it when
@@ -2045,6 +2046,7 @@ def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule:
         recorded one.
     :param across: in a dry run, compare with stored calls made on the other
         registration backend.
+    :param work: in a dry run, the folder for its temporary files.
     :returns: ``{"run_folder", "plate", "rule", "applied", "wells": {well:
         {...}}}``: per well the recorded rule, ``identical`` True, the called
         nuclei before and after, gained, lost and renamed, the store rows
@@ -2077,7 +2079,7 @@ def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule:
         return replace_from_tiles(destination, plate=plate, wells=chosen, rule=rule,
                                   edge_margin=edge_margin, apply=apply,
                                   settings_path=settings_path, fields=fields, workers=workers,
-                                  gpu=gpu, source=source, across=across)
+                                  gpu=gpu, source=source, across=across, work=work)
     out: Dict[str, Any] = {"run_folder": destination, "plate": plate, "rule": rule,
                            "applied": False, "wells": {}}
 
@@ -2151,6 +2153,67 @@ def revote_lines(result: Mapping[str, Any]) -> List[str]:
     return lines
 
 
+def _error_lines(errors: Mapping[str, Any]) -> List[str]:
+    """The decoy calls and false-call rates of a dry run as text (:func:`spacr.ops_genotypes._error_rates`)."""
+    from .ops_genotypes import MIN_DECOYS
+    from .qt.i18n import tr
+
+    if errors["new"]["why_none"] == "no decoys":
+        return [tr("  the run was decoded without decoys, so the false-call rate of its calls cannot "
+                   "be estimated")] + [
+            tr("  added by {rule}: {calls} calls, {lost} lost", **{
+                k: e[k] for k in ("rule", "calls", "lost")}) for e in errors["added_by"]]
+
+    def rate(e: Mapping[str, Any]) -> str:
+        """The rate with its interval, or why there is none."""
+        if e["why_none"] == "no calls":
+            return tr("no calls")
+        if e["why_none"]:
+            return tr("too few decoy calls for a rate ({decoys}; {least} are needed)",
+                      decoys=e["decoys"], least=MIN_DECOYS)
+        return tr("{rate} false calls per 100 (95 % interval {low} to {high})",
+                  rate=f"{e['per_100']:.3f}", low=f"{e['ci95'][0]:.3f}", high=f"{e['ci95'][1]:.3f}")
+
+    lines = [tr("  decoy calls: {before} before, {after} after ({gained} gained, {lost} lost)",
+                **errors["decoys"])]
+    for text, name in ((tr("  stored calls"), "stored"), (tr("  new calls"), "new"),
+                       (tr("  added calls alone"), "added")):
+        lines.append(f"{text}: {rate(errors[name])}")
+    for e in errors["added_by"]:
+        lines.append(tr("  added by {rule}: {calls} calls, {lost} lost, {decoys} decoy calls added; ",
+                        **{k: e[k] for k in ("rule", "calls", "lost", "decoys")}) + rate(e))
+    if errors["thresholds"] and errors["added_by"]:
+        lines.append(tr("  the new decode chose other thresholds ({names}); each rule alone was called "
+                        "with the stored ones", names=", ".join(
+                            f"{k} {a} -> {b}" for k, (a, b) in errors["thresholds"].items())))
+    return lines
+
+
+def _time_lines(times: Mapping[str, Any]) -> List[str]:
+    """Where the time went as text (:func:`spacr.ops_genotypes._times`)."""
+    from .qt.i18n import tr
+
+    def said(parts) -> str:
+        """``name seconds`` pairs."""
+        return ", ".join(f"{name} {value:.1f}" for name, value in parts if value is not None)
+
+    fields = times["fields"]
+    lines = [tr("  seconds: {parts}", parts=said([
+        (tr("file listing"), times.get("file_listing")), (tr("tile check"), times.get("tile_check")),
+        (tr("start of the card"), times.get("card_start")),
+        (tr("stored calls"), times.get("stored_calls")),
+        (tr("check of the raw files"), times.get("raw_file_check")),
+        (tr("fields"), times.get("decode")), (tr("tables"), times.get("tables")),
+        (tr("total"), times.get("total")), (tr("processor"), times.get("processor"))])),
+        tr("  of the fields, summed over them: {parts}", parts=said([
+            (tr("reading"), fields["reading"]), (tr("registration"), fields["registration"]),
+            (tr("spots"), fields["spots"]), (tr("calls"), fields["calls"]),
+            (tr("check of the stored calls"), fields["check"]),
+            (tr("each rule alone"), fields["by_rule"])]))]
+    return lines + [tr("  the command does not wait for the card; a wait in a job queue comes before "
+                       "these seconds, and a card shared with other work shows as registration")]
+
+
 def _tile_lines(result: Mapping[str, Any]) -> List[str]:
     """:func:`revote_lines` of new genotypes from the tiles (item 1276)."""
     from .qt.i18n import tr
@@ -2195,7 +2258,9 @@ def _tile_lines(result: Mapping[str, Any]) -> List[str]:
             sample = e.get("sample")
             if sample:
                 lines.append(tr("  fields {names}, recorded settings against the stored calls: {counts}",
-                                names=", ".join(map(str, sample["fields"])),
+                                names=", ".join(map(str, sample["fields"][:12])) + (
+                                    tr(" and {count} more", count=len(sample["fields"]) - 12)
+                                    if len(sample["fields"]) > 12 else ""),
                                 counts=said(sample["recorded"]))
                              + ("" if ran["stored"] == ran["now"] else "; " + tr(
                                  "COMPARED ACROSS BACKENDS, {stored} stored and {now} now",
@@ -2208,6 +2273,11 @@ def _tile_lines(result: Mapping[str, Any]) -> List[str]:
                                     "reads of {cached} of them", cached=found["cached"]))
                 lines.append(tr("  the same fields, new settings: {counts}",
                                 counts=said(sample["new"])))
+                lines += _error_lines(sample["errors"]) + _time_lines(sample["times"])
+                kept = sample["work"]
+                lines.append(tr("  temporary files: {size} MB in {folder}, removed; {resumed} fields "
+                                "were there from an earlier call", folder=kept["folder"],
+                                size=f"{kept['bytes'] / 1e6:.1f}", resumed=kept["resumed"]))
         else:
             lines.append(tr("{well}: {counts}; backup: {path}", well=well, counts=said(e),
                             path=e["backup"]))
@@ -2217,6 +2287,8 @@ def _tile_lines(result: Mapping[str, Any]) -> List[str]:
                                 "({cached} with stored reads), registered on the {now} in {precision}",
                                 fields=found["fields"], cached=found["cached"], now=found["now"],
                                 precision=found["precision"]))
+            if e.get("times"):
+                lines += _time_lines(e["times"])
     tables = result.get("plate_tables") or {}
     if tables.get("waiting_for"):
         lines.append(tr("the plate tables are made with the last well; still to do: {wells}",

@@ -105,6 +105,7 @@ V1_SBS_FOLDER = "sbs"
 V1_SBS_MASKS = "sbs_masks"
 V1_CROP_STORE = "crop.ome.zarr"
 V1_DECODE_CACHE = "decode_cache.zarr"
+GENOTYPE_WORK = "genotype_new"
 V1_FLATFIELD = "flatfield"
 V1_FLAT_STORE = "flat_maps.zarr"
 V1_TILE_INDEX = ".ops_tile_index"
@@ -574,7 +575,9 @@ def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
 
     Called only when a run ends without error, so a failed run keeps its
     cache for the next attempt. Nothing is removed in a ``v1`` project, with
-    :data:`KEEP_CACHE_SETTING` true, or for the entries ``keep`` names.
+    :data:`KEEP_CACHE_SETTING` true, or for the entries ``keep`` names. New
+    genotypes that wait to replace the old ones stay too
+    (:meth:`Layout.genotype_work`); their own command removes them.
 
     :param project: the project folder.
     :param settings: the run settings, or None.
@@ -602,7 +605,7 @@ def _finish(layout: "Layout", settings: Any, keep: Any) -> List[str]:
     if bool(flag) or not os.path.isdir(folder):
         return []
     removed = []
-    kept = {str(k) for k in keep}
+    kept = {GENOTYPE_WORK, *(str(k) for k in keep)}
     for name in sorted(os.listdir(folder)):
         if name in kept:
             continue
@@ -901,6 +904,27 @@ class Layout:
     def spill(self) -> str:
         """The folder of a run's temporary spill files: the project in ``v1``, ``cache/`` in ``v2``."""
         return self._at(CACHE) if self.is_v2 else self.project
+
+    def genotype_work(self) -> str:
+        """Where new genotypes of a finished OPS run are held until they replace the old ones
+        (item 1276): ``genotype_new`` in ``v1``, ``cache/genotype_new`` in ``v2``. A
+        ``genotype_new`` an earlier version left in the project is used where it is.
+        """
+        old = self._at(GENOTYPE_WORK)
+        return self._at(CACHE, GENOTYPE_WORK) if self.is_v2 and not os.path.isdir(old) else old
+
+    def genotype_backup(self, stamp: str, name: str) -> str:
+        """Where the genotypes that were replaced at ``stamp`` are kept: beside the run's own
+        records (:meth:`run_file`), which is the project in ``v1``.
+
+        :param stamp: the time of the replacement.
+        :param name: the well, or ``plate_<plate>``.
+        """
+        return os.path.join(self.run_file(f"genotype_backup_{stamp}"), name)
+
+    def analysis_folders(self) -> List[str]:
+        """The folders the profile, scoring and cluster steps of an OPS run fill, there or not."""
+        return [self._at("ops_profile"), self._at("ops_scoring"), self.reports("ops_clusters")]
 
     def tile_index(self) -> str:
         """The tile index cache of an OPS run."""
