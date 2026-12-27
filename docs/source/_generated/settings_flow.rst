@@ -47482,7 +47482,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47491,7 +47491,6 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47501,7 +47500,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47510,7 +47509,6 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47520,7 +47518,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47529,7 +47527,6 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47538,7 +47535,7 @@ How many bins the reliability curve has; each bin expects the same number of dec
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_confidence_phase``, ``ops_defaults``.
+Read by ``run_decode_qc``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_calibration:
 
@@ -47557,7 +47554,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47566,7 +47563,6 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47576,7 +47572,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47585,7 +47581,6 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47595,7 +47590,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47604,7 +47599,6 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47613,7 +47607,7 @@ How a model's decoy probability becomes the error of a real call: 'target_decoy'
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_confidence_phase``, ``ops_defaults``.
+Read by ``run_decode_qc``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_min:
 
@@ -47632,7 +47626,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47641,7 +47635,6 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47651,7 +47644,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47660,7 +47653,6 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47670,7 +47662,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47679,7 +47671,6 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47688,7 +47679,7 @@ Drop genotype calls whose genotype_confidence is below this from ops_barcodes, a
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_confidence_phase``, ``ops_defaults``.
+Read by ``run_decode_qc``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_model:
 
@@ -47707,7 +47698,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47716,7 +47707,6 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47726,7 +47716,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47735,7 +47725,6 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47745,7 +47734,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47754,7 +47743,6 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47763,7 +47751,7 @@ Which model's error becomes genotype_confidence: 'hist_gbm' (gradient boosting),
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_confidence_phase``, ``ops_defaults``.
+Read by ``run_decode_qc``, ``ops_defaults``.
 
 .. _setting-flow-ops_confidence_seed:
 
@@ -47782,7 +47770,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
-|         :py:func:`~spacr.ops_decode.run_decode_qc`
+|         :py:func:`~spacr.ops_decode.run_decode_qc` **-- reads it**
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
 |                     ``_replay_settings``
@@ -47791,7 +47779,6 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             :py:func:`~spacr.ops_decode.tune_dataset_thresholds`
 |                 ``_replay_settings``
@@ -47801,7 +47788,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47810,7 +47797,6 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47820,7 +47806,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
 |     ``run_ops``
-|         ``run_decode_qc``
+|         ``run_decode_qc`` **-- reads it**
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
 |                     ``_replay_settings``
@@ -47829,7 +47815,6 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|             ``_confidence_phase`` **-- reads it**
 |         ``_dataset_thresholds``
 |             ``tune_dataset_thresholds``
 |                 ``_replay_settings``
@@ -47838,7 +47823,7 @@ The seed of the confidence models' subsampling, the shuffled-label control and t
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_confidence_phase``, ``ops_defaults``.
+Read by ``run_decode_qc``, ``ops_defaults``.
 
 .. _setting-flow-ops_consensus_bootstraps:
 

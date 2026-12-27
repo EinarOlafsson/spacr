@@ -5350,8 +5350,10 @@ def _no_stored_sbs_cells(well: str) -> str:
     """The refusal of a decode that must reuse the stored SBS cells and finds none (item 1276)."""
     from .qt.i18n import tr
 
-    return tr("{well}: the run decodes with SBS cells and its store does not hold them for every "
-              "field; they are not segmented again here. Run the sbs_cells phase first", well=well)
+    return tr("{well}: the run decodes with SBS cells and its store does not hold them for the "
+              "nuclei of every field; they are not segmented again here. Check that the settings are "
+              "those of the run (ops_tile_origin decides which nuclei a field has), or run the "
+              "sbs_cells phase first", well=well)
 
 
 def _sbs_reusable_cells(settings: Mapping[str, Any], db: str, plate: str,
