@@ -36,6 +36,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1854,3 +1855,27 @@ def test_the_conda_recipe_names_the_version_this_repo_ships():
     assert url and "${{ version }}" in url.group(1), (
         "the recipe's source URL should interpolate ${{ version }} so the "
         "version and the file fetched cannot disagree")
+
+
+@pytest.mark.skipif("SPACR_PYPI_DIST_DIR" not in os.environ,
+                    reason="runs on the built files of a release, before they are uploaded")
+def test_the_built_wheel_passes_the_check_that_follows_the_upload():
+    """``verify-pypi-source`` runs here on the files to upload, with the answer PyPI will give for them.
+
+    For 1.6.0.2 it ran only after the upload and failed there.
+    """
+    import importlib.util
+    import zipfile
+    from email import message_from_string
+
+    spec = importlib.util.spec_from_file_location("release_before_upload", REPO_ROOT / "packaging/release.py")
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    directory, commit = Path(os.environ["SPACR_PYPI_DIST_DIR"]), os.environ["SPACR_PYPI_README_REF"]
+    (wheel,) = directory.glob("*.whl")
+    with zipfile.ZipFile(wheel) as archive:
+        (name,) = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+        metadata = message_from_string(archive.read(name).decode("utf-8"))
+    published = {"info": {"name": metadata["Name"], "version": metadata["Version"],
+                          "description": metadata.get_payload()}}
+    assert release.verify_pypi_source(directory, published, metadata["Version"], commit) == commit

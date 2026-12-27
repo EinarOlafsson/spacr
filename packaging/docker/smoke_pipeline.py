@@ -219,6 +219,17 @@ def run_pipeline(settings: Path, workspace: Path,
     return True, output
 
 
+def fields_in(project: Path) -> list[str]:
+    """Return the names of the fields a project stores with their masks.
+
+    External masks writes ``merged/*.npy``. Make Masks keeps the fields of a
+    new project in ``images/fov.ome.zarr`` since spaCR 1.6.0.2.
+    """
+    from spacr.image_store import _list_fields, merged_source
+
+    return list(_list_fields(merged_source(project)))
+
+
 def tables_in(project: Path) -> list[str]:
     """Return the table names of a project's measurement store, or ``[]``.
 
@@ -303,9 +314,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(output, file=sys.stderr, flush=True)
                 return 1
 
-        merged = sorted((destination / "merged").glob("*.npy"))
+        fields = fields_in(destination)
         checks.append(_say(
-            bool(merged), f"merged stacks written: {len(merged)}"))
+            bool(fields), f"fields with their masks written: {len(fields)}"))
 
         database = destination / "measurements"
         present = tables_in(database)
