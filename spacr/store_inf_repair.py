@@ -4579,8 +4579,7 @@ def _mark_outdated(conn, job, now: str) -> None:
 
     layout = Layout.of(job["run_folder"])
     found = []
-    for root in (layout.reports(), os.path.join(job["run_folder"], "ops_profile"),
-                 os.path.join(job["run_folder"], "ops_scoring")):
+    for root in (layout.reports(), *layout.analysis_folders()):
         for folder, _dirs, names in os.walk(root):
             if os.path.basename(folder) not in _NOT_FEATURES:
                 found += [os.path.join(folder, name) for name in names]
