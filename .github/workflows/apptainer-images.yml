@@ -61,7 +61,8 @@ concurrency:
 
 jobs:
   sif:
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 (ubuntu-latest since December 2026) lacks libfuse3-3 and libsubid4, which the Apptainer 1.5.4 package needs.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
