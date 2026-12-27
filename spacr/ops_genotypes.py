@@ -310,11 +310,13 @@ def _backends(well: str, earlier, settings, run_with: Mapping[str, Any],
     now = _fft_backend_used("gpu" if card and stored == "gpu" else asked["backend"], bool(card),
                             precision)
     if now != stored and not across:
+        from .qt.i18n import tr
+
         _refuse("{well}: the registration of the stored decode ran on the {before} and would run on "
                 "the {now} here; calls are compared within one backend only. {fix}. A dry run with "
                 "--compare-backends compares the two", well=well, before=stored, now=now,
-                fix=("Leave out --cpu, or run it where a CUDA card is free" if stored == "gpu"
-                     else "Add --cpu"))
+                fix=(tr("Leave out --cpu, or run it where a CUDA card is free") if stored == "gpu"
+                     else tr("Add --cpu")))
     held = dict(run_with)
     if now == "gpu":
         held.update(ops_gpu=True, n_workers=1)
