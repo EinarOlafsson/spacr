@@ -124,14 +124,16 @@ class TestItOpensIntoTheResults:
         # ms benchmark in fast_plots' module docstring.
         panel._redraw_volcano()
         matplotlib_redraw()
-        start = time.thread_time()
-        for _ in range(9):
-            panel._redraw_volcano()
-        each = (time.thread_time() - start) / 9 * 1000
-        start = time.thread_time()
-        for _ in range(5):
-            matplotlib_redraw()
-        matplotlib = (time.thread_time() - start) / 5 * 1000
+        # In turns, and the fastest of nine each: a runner that slows down for
+        # a moment would otherwise count against one of the two only (run
+        # 52072856656: 16.49 ms against a limit of 16.48).
+        def cost(redraw):
+            start = time.thread_time()
+            redraw()
+            return (time.thread_time() - start) * 1000
+
+        turns = [(cost(panel._redraw_volcano), cost(matplotlib_redraw)) for _ in range(9)]
+        each, matplotlib = (min(times) for times in zip(*turns))
         assert each < matplotlib / 2, (
             f"the volcano took {each:.0f} ms and the Matplotlib figure it "
             f"replaced {matplotlib:.0f} ms in this process; the fast plot must "
