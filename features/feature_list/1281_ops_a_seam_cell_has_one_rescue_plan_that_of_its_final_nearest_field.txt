@@ -1,0 +1,28 @@
+1281: a seam cell has one rescue plan, the one for its final nearest field
+
+Lifecycle: new
+Status: done on branch train-1698 (from the PERISCOPE pin 3256076bc3); landing by the coordinator
+Owner: WS train 1698
+Related: 1139 (seam rescue), 1139f (split pieces and the guard), 1181 (rescue_biased), 1229 (PERISCOPE re-run).
+
+Request (spacr master, 2026-12-27): the PERISCOPE re-run stopped at the guard of 1139f on CP257K W5, cell 96/16551.
+
+Cause: a rescue is planned for every missed cell before the merged copies are known. When a merged copy leaves a cell, its
+nearest field is measured again and _ph_split_pieces decides it anew, but the plan made before stayed and was carried out.
+Three outcomes: (1) the new nearest field owns the cell already: the old plan moves it away and the guard stops the run (W5);
+(2) the nearest field is the same: the cell is planned twice into it, the first plan takes the pixels, the second finds none and
+writes rescue_failed 'not_measured', rescue_clipped_fraction 1 and so rescue_biased, while owner, mask and measured values are
+right; (3) the nearest field is a third one: two rescued copies, of which only the later field owns the cell.
+
+Now: _ph_rescue_nearest withdraws the earlier plan, and its failure reason, of every missed cell whose copies the split changed,
+before the pieces are planned. The guard is unchanged.
+
+Finished PERISCOPE wells (110 on 2026-12-27): no case (1) or (3); case (2) in five cells: CP186A W3 50/10494, CP186F W1 47/8557,
+CP186F W6 14/7402, 14/7405 and 24/6924. rescue_biased wrongly leaves the four CP186F cells out of the guide and gene profiles.
+
+Proof: a dry ownership pass of CP257K W5 on the pin gives the error of the run, with the fix 40 rescues and no error; one cell
+changes and the rescued cells after it in field 96 get the next lower label. CP186F W2 (1,591 rescues, 45 split cells), CP257K W3
+and W4 and CP257J W5 are identical. In CP186F W1 and W6 the true clipped fractions are 0 to 0.021, below the bias limit
+0.041, and in CP186A W3 0.240, where 1 was stored; owners and masks are the same. A synthetic
+well with missed cells, a merged cell and rescued pieces gives the same bytes in every table and mask.
+Tests: tests/test_withdrawn_rescue_plan_1281.py (one test per outcome).

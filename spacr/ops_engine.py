@@ -25743,6 +25743,12 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     written to the ownership table; ``counts["rescue_biased"]`` counts
     the flagged physical cells. The flag demotes nothing.
 
+    A component has one plan, that of its final nearest field: when another
+    cell shows that one of its copies is several cells segmented as one,
+    :func:`_ph_split_merged` takes that copy away, its nearest field is
+    measured again and :func:`_ph_split_pieces` decides it anew, so the plan
+    made before is withdrawn.
+
     Writes (not on a dry run) ``<well>/phenotype_rescue/rescue.ome.zarr``
     (:func:`_ph_rescue_path`), the same masks as the labels ``cell_rescued``
     and ``nucleus_rescued`` of the field in ``fov.ome.zarr``
@@ -25977,6 +25983,16 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         counts.update(split)
         cells, pieces, fixed = _ph_split_pieces(cells, centres, centroid,
                                                 unplaced=unplaced)
+        redone = set(missed["component"].astype(int)) & set(cells.loc[
+            cells["owner_status"].isin(("split_in_source", "cut_single",
+                                        "cut_everywhere")), "component"].astype(int))
+        for component in redone:
+            failed.pop(component, None)
+            further_of.pop(component, None)
+        unsegmented -= redone
+        kept = {target: [item for item in planned if item[0] not in redone]
+                for target, planned in plans.items()}
+        plans = {target: planned for target, planned in kept.items() if planned}
         if len(pieces):
             linked = _linked_centroids(cells,
                                        cells["component"].to_numpy(np.int64))
