@@ -218,7 +218,8 @@ def _same_tiles(destination: str, db: str, plate: str, well: str, tiles, earlier
     (``ops_geometry`` and the fields the decode left out for want of a
     place), the base channels of each, and the missing ones it reported.
     Where the run kept an index of its source folder, the number of files and
-    every file name too. The pixels are compared by the decode
+    every file name too; an index made after the folder lost files is not
+    used. The pixels are compared by the decode
     (:class:`_StoredCalls`).
 
     :returns: ``cycles``, ``fields``, ``files`` and ``names``: whether file
@@ -237,6 +238,9 @@ def _same_tiles(destination: str, db: str, plate: str, well: str, tiles, earlier
     gone = {(int(s), int(c)) for s, held in (decode.get("cycles_missing") or {}).items()
             for c in held}
     names = _recorded_names(destination, settings.get("genotype_source"), well)
+    if names is not None and any(not (names.get(cycle) or {}).get(site) for cycle in cycles
+                                 for site in placed if (site, cycle) not in gone):
+        names = None
     files = 0
     for cycle in cycles:
         here, was = tiles.get(cycle) or {}, None if names is None else names.get(cycle) or {}

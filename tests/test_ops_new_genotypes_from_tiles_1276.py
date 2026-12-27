@@ -761,6 +761,29 @@ def test_the_dry_run_names_the_other_place_and_writes_nothing(run, plate_folder,
     assert _files(run) == before and _files(plate_folder) == tiles
 
 
+@pytest.mark.parametrize("kind", ["links", "few"])
+def test_a_recorded_folder_with_leftovers_is_refused_and_another_folder_still_works(
+        finished, run, plate_folder, kind):
+    """The recorded folder was emptied: every name a broken link, or two files left."""
+    folder, away = finished[0] / "raw", finished[0] / "raw_away"
+    os.rename(folder, away)
+    try:
+        for number, path in enumerate(sorted(away.rglob("*.tif"))):
+            place = folder / path.relative_to(away)
+            place.parent.mkdir(parents=True, exist_ok=True)
+            if kind == "links":
+                place.symlink_to(folder / "deleted" / path.name)
+            elif number < 2:
+                shutil.copy(path, place)
+        with pytest.raises(Refused, match="sequencing tiles the earlier decode read are not under"):
+            _new(run)
+        check = _new(run, source=str(plate_folder))["wells"]["A1"]["check"]
+        assert (check["gained"], check["lost"], check["renamed"]) == (0, 0, 0)
+    finally:
+        shutil.rmtree(folder)
+        os.rename(away, folder)
+
+
 def _first(place, cycle, well="A1"):
     return sorted((place / f"c{cycle}").glob(f"10X_c{cycle}_{well}_*Site-1.tif"))[0]
 

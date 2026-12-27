@@ -8979,7 +8979,9 @@ def _ph_channel_transforms(transforms: Optional[Mapping[str, Any]],
         (:func:`_ph_field_transforms`).
     :param secondary_channels: the second acquisition's channels, or None.
     :param files: ``channel token -> path`` of the site; without it the
-        tokens holding a transform stand for the files.
+        tokens holding a transform stand for the files, and a token whose
+        file is no longer there stands for it, so a folder with a few
+        leftover files moves the channels as the whole folder does.
     :returns: upper-case channel -> transform; a channel whose file has no
         transform is absent (identity). A transform read from the
         ``secondary_dy``/``secondary_dx`` columns (``stamp`` ``columns``)
@@ -8988,7 +8990,7 @@ def _ph_channel_transforms(transforms: Optional[Mapping[str, Any]],
     transforms = dict(transforms or {})
     if any(t.get("stamp") == "columns" for t in transforms.values()):
         return {str(c).upper(): t for t in transforms.values() for c in t.get("channels") or ()}
-    named = dict(files) if files else {token: token for token in transforms}
+    named = {**{token: token for token in transforms}, **(files or {})}
     token_of: Dict[str, str] = {}
     for token, path in named.items():
         token_of.setdefault(str(path), str(token))
