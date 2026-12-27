@@ -8,7 +8,7 @@
       "current_total": 1700,
       "historical_cohort_retired": 9,
       "older_cohort_retired": 4,
-      "later_distinct_additions": 748,
+      "later_distinct_additions": 747,
       "current_historical_cohort": 261,
       "files": [
         {
@@ -277,14 +277,14 @@
           "sha256": "2ad1f04060ecb740e69ba91e478d9d1b914a7e6576802d18201d61b5b64a1263"
         }
       ],
-      "added_sources_sha256": "fb376e1ad8090b540487a23752a9aca380ca22d07925806154f484e9b4c325f5"
+      "added_sources_sha256": "5ed61affdea10e0a23632382468c8375cf0e91179577651da50767d04f53a192"
     },
     "fr": {
       "previous_total": 926,
       "current_total": 1696,
       "historical_cohort_retired": 9,
       "older_cohort_retired": 3,
-      "later_distinct_additions": 748,
+      "later_distinct_additions": 747,
       "current_historical_cohort": 260,
       "files": [
         {
@@ -553,7 +553,7 @@
           "sha256": "53917479df2ce0a03389ccd24e558ca7c32a5580fac313c766372750bd52b87c"
         }
       ],
-      "added_sources_sha256": "fb376e1ad8090b540487a23752a9aca380ca22d07925806154f484e9b4c325f5"
+      "added_sources_sha256": "5ed61affdea10e0a23632382468c8375cf0e91179577651da50767d04f53a192"
     }
   }
 }
