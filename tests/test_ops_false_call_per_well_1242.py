@@ -76,10 +76,10 @@ def _qc(run, wells, plate_wells=WELLS):
 
 
 def _digest(folder):
-    """sha256 of every file under ``folder``, by relative path."""
+    """sha256 of every file under ``folder``, by relative path, without lock files."""
     out = {}
     for root, _, names in os.walk(folder):
-        for name in names:
+        for name in (n for n in names if not n.endswith(".lock")):
             path = os.path.join(root, name)
             with open(path, "rb") as handle:
                 out[os.path.relpath(path, folder)] = hashlib.sha256(handle.read()).hexdigest()

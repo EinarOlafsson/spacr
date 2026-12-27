@@ -4713,10 +4713,6 @@ def _write_threshold_report(db: str, plate: str, well: str,
         ``decode_thresholds_<plate>.csv`` under ``results/ops_decode``; the
         table holds one row per well, this well's replaced.
     """
-    import pandas as pd
-
-    from .tabular import read_table, write_table
-
     choice = {**choice.get('chosen', {}), **choice}
     folder = results_folder(db)
     path = os.path.join(folder, f"decode_thresholds_{well}.json")
@@ -4750,14 +4746,31 @@ def _write_threshold_report(db: str, plate: str, well: str,
                     f"{part}_fdr_per_100": numbers["fdr_per_100"],
                     f"{part}_fdr_ci_low": interval[0],
                     f"{part}_fdr_ci_high": interval[1]})
-    table_path = os.path.join(folder, f"decode_thresholds_{plate}.csv")
-    rows = [row]
-    if os.path.isfile(table_path):
-        old = read_table(table_path, canonicalise=False, report=None)
-        rows = [r for r in old.to_dict("records") if str(r["well"]) != str(well)] + rows
-    table = pd.DataFrame(rows).sort_values("well", kind="stable")
-    write_table(table, table_path, canonicalise=False)
-    return {"thresholds": path, "plate_table": table_path}
+    return {"thresholds": path, "plate_table": _merge_threshold_rows(folder, plate, [row])}
+
+
+def _merge_threshold_rows(folder: str, plate: str, rows: Sequence[Mapping[str, Any]]) -> str:
+    """Replace the rows of some wells in ``decode_thresholds_<plate>.csv``, under its lock.
+
+    Wells decoded side by side each change this one file (item 1276).
+
+    :returns: the path of the table.
+    """
+    import pandas as pd
+
+    from .ops_engine import _file_lock
+    from .tabular import read_table, write_table
+
+    path = os.path.join(folder, f"decode_thresholds_{plate}.csv")
+    wells = {str(r["well"]) for r in rows}
+    with _file_lock(path):
+        rows = list(rows)
+        if os.path.isfile(path):
+            old = read_table(path, canonicalise=False, report=None)
+            rows = [r for r in old.to_dict("records") if str(r["well"]) not in wells] + rows
+        table = pd.DataFrame(rows).sort_values("well", kind="stable")
+        write_table(table, path, canonicalise=False)
+    return path
 
 
 #: The columns of :func:`field_calls`'s evidence rows, after ``well`` and
@@ -6891,14 +6904,31 @@ def _write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mappin
     report_path = os.path.join(folder, f"decode_fdr_{well}.json")
     _atomic_json(report_path, report, indent=1, sort_keys=False,
                  normalize=False, ensure_ascii=True, newline=False)
-    summary = plate_fdr_summary(folder, plate=plate, k=k,
-                                scale=float(rule["fdr_scale"]))
-    summary_path = os.path.join(folder, f"decode_fdr_{plate}.json")
-    _atomic_json(summary_path, summary, indent=1, sort_keys=False,
-                 normalize=False, ensure_ascii=True, newline=False)
+    summary_path = _write_plate_fdr(folder, plate, k, float(rule["fdr_scale"]))
     report["paths"] = {"field_stats": stats_path, "fdr": report_path,
                        "plate_summary": summary_path, **calibration_paths}
     return report
+
+
+def _write_plate_fdr(folder: str, plate: str, k: int, scale: float) -> str:
+    """Write ``decode_fdr_<plate>.json`` from the wells' files as they are now, under its lock.
+
+    Of wells decoded side by side the last writer has read the files of all
+    (item 1276).
+
+    :param folder: ``results/ops_decode``.
+    :param plate: the plate.
+    :param k: decoys per guide.
+    :param scale: the FDR calibration.
+    :returns: the path.
+    """
+    from .ops_engine import _file_lock
+
+    path = os.path.join(folder, f"decode_fdr_{plate}.json")
+    with _file_lock(path):
+        _atomic_json(path, plate_fdr_summary(folder, plate=plate, k=k, scale=scale), indent=1,
+                     sort_keys=False, normalize=False, ensure_ascii=True, newline=False)
+    return path
 
 
 #: ``call_source`` of an ``ops_barcodes`` row, by the call's ``source``
@@ -8275,6 +8305,7 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
     """
     import pandas as pd
 
+    from .ops_engine import _barcodes_lock
     from .tabular import read_table
 
     from .settings import record_explicit_keys
@@ -8284,32 +8315,35 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
     folder = results_folder(db, "ops_decode_qc")
     report: Dict[str, Any] = {}
     if _flag_or(settings, "ops_genotype_confidence"):
-        scored = _confidence_wells(db, plate, wells)
-        names = {w: os.path.join(results_folder(db), f"calls_{w}.parquet")
-                 for w in scored}
-        missing = [w for w, n in names.items() if not os.path.isfile(n)]
-        if missing:
-            raise ValueError(f"ops_genotype_confidence needs the per-call evidence "
-                             f"the decode writes under results/ops_decode for every "
-                             f"well it scores; wells {missing} of plate {plate} have "
-                             f"none (calls_<well>.parquet). Decode them with "
-                             f"ops_decode_preset rule_a_s2 first")
-        present = list(names.values())
-        calls = pd.concat([read_table(n, canonicalise=False, report=None) for n in present], ignore_index=True)
-        counted = {**rule, "decoy_k": max(rule["decoy_k"], 1)}
-        if counted.get("decoy_rule"):
-            _rule_decoys(counted, library)
-        result = genotype_confidence(
-            calls, model=str(settings.get("ops_confidence_model") or "hist_gbm"),
-            calibration=str(settings.get("ops_confidence_calibration") or "target_decoy"),
-            bins=_qc_number(settings, "ops_confidence_bins", 10, int),
-            seed=_qc_number(settings, "ops_confidence_seed", CONFIDENCE_SEED, int),
-            fdr_scale=rule["fdr_scale"], decoy_k=_decoy_multiplicity(counted))
-        metrics = confidence_outputs(result, folder)
-        metrics["ops_barcodes"] = _with_confidence(
-            db, plate, result["table"],
-            _qc_number(settings, "ops_confidence_min", None))
-        report["genotype_confidence"] = metrics
+        # The fit reads the calls of every scored well of the plate and writes their rows back,
+        # so a decode of another well waits with its calls until this is written (item 1276).
+        with _barcodes_lock(db):
+            scored = _confidence_wells(db, plate, wells)
+            names = {w: os.path.join(results_folder(db), f"calls_{w}.parquet")
+                     for w in scored}
+            missing = [w for w, n in names.items() if not os.path.isfile(n)]
+            if missing:
+                raise ValueError(f"ops_genotype_confidence needs the per-call evidence "
+                                 f"the decode writes under results/ops_decode for every "
+                                 f"well it scores; wells {missing} of plate {plate} have "
+                                 f"none (calls_<well>.parquet). Decode them with "
+                                 f"ops_decode_preset rule_a_s2 first")
+            present = list(names.values())
+            calls = pd.concat([read_table(n, canonicalise=False, report=None) for n in present], ignore_index=True)
+            counted = {**rule, "decoy_k": max(rule["decoy_k"], 1)}
+            if counted.get("decoy_rule"):
+                _rule_decoys(counted, library)
+            result = genotype_confidence(
+                calls, model=str(settings.get("ops_confidence_model") or "hist_gbm"),
+                calibration=str(settings.get("ops_confidence_calibration") or "target_decoy"),
+                bins=_qc_number(settings, "ops_confidence_bins", 10, int),
+                seed=_qc_number(settings, "ops_confidence_seed", CONFIDENCE_SEED, int),
+                fdr_scale=rule["fdr_scale"], decoy_k=_decoy_multiplicity(counted))
+            metrics = confidence_outputs(result, folder)
+            metrics["ops_barcodes"] = _with_confidence(
+                db, plate, result["table"],
+                _qc_number(settings, "ops_confidence_min", None))
+            report["genotype_confidence"] = metrics
     if _flag_or(settings, "ops_decode_qc"):
         report["false_call_model"] = _false_call_phase(db, plate, wells, settings,
                                                        library, rule, folder)

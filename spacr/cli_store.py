@@ -881,15 +881,31 @@ def build_ops_parser() -> argparse.ArgumentParser:
 
     revote = commands.add_parser(
         "revote-genotypes",
-        help=tr("call the genotypes of finished wells again from their stored field caches "
-                "under another call rule and replace the genotype only; a dry run unless "
-                "--apply"))
+        help=tr("call the genotypes of finished wells again, from their stored field caches or "
+                "with --from-tiles from their sequencing tiles, and replace what depends on "
+                "them; a dry run unless --apply"))
     revote.add_argument("run_folder", help=tr("the OPS run folder (dst_root)"))
     revote.add_argument("--plate", required=True, help=tr("the plate the run recorded"))
     revote.add_argument("--wells", required=True,
                         help=tr("the wells, comma separated, e.g. A1,A2"))
     revote.add_argument("--rule", required=True, choices=CALL_RULES,
                         help=tr("the call rule to vote under (ops_call_rule)"))
+    revote.add_argument("--from-tiles", action="store_true",
+                        help=tr("decode the wells again from their sequencing tiles, with the "
+                                "stored masks, and make the mitotic calls and the plate tables "
+                                "again; needed for another --edge-margin. Wells of one plate may "
+                                "run side by side, one command each"))
+    revote.add_argument("--edge-margin", default=None,
+                        choices=("valid_pixels", "largest_shift"),
+                        help=tr("with --from-tiles: the read border, ops_read_edge_margin "
+                                "(default: valid_pixels)"))
+    revote.add_argument("--sample-fields", type=int, default=0,
+                        help=tr("with --from-tiles, in a dry run: decode this many fields of each "
+                                "well and count what changes"))
+    revote.add_argument("--workers", type=int, default=None,
+                        help=tr("with --from-tiles: fields decoded at once (default: as recorded)"))
+    revote.add_argument("--cpu", action="store_true",
+                        help=tr("with --from-tiles: do not use the graphics card"))
     how = revote.add_mutually_exclusive_group()
     how.add_argument("--dry-run", action="store_true", default=True,
                      help=tr("compare and count only; the default"))
@@ -909,8 +925,19 @@ def _ops_result(args) -> dict:
     if args.command == "complete-run":
         return _complete_run(args)
     if args.command == "revote-genotypes":
+        given = [name for name, value in (
+            ("--edge-margin", args.edge_margin), ("--sample-fields", args.sample_fields),
+            ("--workers", args.workers), ("--cpu", args.cpu)) if value]
+        if given and not args.from_tiles:
+            from .qt.i18n import tr
+
+            raise ValueError(tr("{names} needs --from-tiles", names=", ".join(given)))
         return revote_genotypes(args.run_folder, plate=args.plate, wells=args.wells.split(","),
-                                rule=args.rule, apply=args.apply, settings_path=args.settings)
+                                rule=args.rule, apply=args.apply, settings_path=args.settings,
+                                from_tiles=args.from_tiles,
+                                edge_margin=args.edge_margin or "valid_pixels",
+                                fields=args.sample_fields, workers=args.workers,
+                                gpu=False if args.cpu else None)
     return refill_fields(
         args.run_folder, args.well, fields=args.fields, sbs_fields=args.sbs_fields,
         from_missing=args.from_missing, dry_run=args.dry_run,

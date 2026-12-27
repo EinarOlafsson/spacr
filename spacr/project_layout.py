@@ -33,10 +33,13 @@ alone is that older layout and is read as ``v1``
 """
 from __future__ import annotations
 
+import contextlib
 import glob
 import fnmatch
 import hashlib
+import logging
 import os
+import threading
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
 
@@ -47,6 +50,8 @@ __all__ = [
     "requested", "start", "finish", "cache_dir", "release_cache_dir", "KEEP_CACHE_SETTING", "reorganize", "REORGANIZE_RECORDS",
     "merged_dir", "MERGED", "well_dir", "wells_dir", "WELLS", "run_file", "RUN_FOLDER", "REPORT_SUFFIXES", "reports_dir",
 ]
+
+_log = logging.getLogger(__name__)
 
 #: The layout of projects as spaCR wrote them up to 1.6.0.0.
 V1 = "v1"
@@ -473,12 +478,99 @@ def _seal(layout: "Layout", settings: Any = None) -> None:
         seal(folder)
 
 
+#: The file whose shared lock says that a run works in a project (item 1276).
+RUN_LOCK = ".spacr-run.lock"
+
+#: ``project -> {"handle", "threads": {thread: count}}`` of the projects this process works in.
+_IN_USE: Dict[str, Dict[str, Any]] = {}
+_IN_USE_GUARD = threading.Lock()
+
+
+def _flock(handle: Any, how: str) -> bool:
+    """Take a ``shared`` or ``exclusive`` lock on an open file; ``exclusive`` never waits.
+
+    :returns: False when another process holds the file against it. True
+        where the platform or the file system has no such locks.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        return True
+    try:
+        fcntl.flock(handle, fcntl.LOCK_SH if how == "shared" else fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+@contextlib.contextmanager
+def in_use(project: Any) -> Iterator[None]:
+    """Say that this process works in ``project`` until the block ends (item 1276).
+
+    Several processes may work in one project, each on its own wells. Each
+    holds a shared lock on ``measurements/.spacr-run.lock``, which ends with
+    the process however it ends; :func:`finish` leaves ``cache/`` and the
+    seal of the store to the last of them.
+
+    :param project: the project folder.
+    """
+    root = _norm(project)
+    here = threading.get_ident()
+    with _IN_USE_GUARD:
+        held = _IN_USE.get(root)
+        if held is None:
+            folder = Layout.of(root).measurements()
+            os.makedirs(folder, exist_ok=True)
+            handle = open(os.path.join(folder, RUN_LOCK), "a", encoding="utf-8")
+            _flock(handle, "shared")
+            held = _IN_USE[root] = {"handle": handle, "threads": {}}
+        held["threads"][here] = held["threads"].get(here, 0) + 1
+    try:
+        yield
+    finally:
+        with _IN_USE_GUARD:
+            held["threads"][here] -= 1
+            if not held["threads"][here]:
+                del held["threads"][here]
+            if not held["threads"]:
+                _IN_USE.pop(root, None)
+                held["handle"].close()
+
+
+@contextlib.contextmanager
+def _alone(project: Any) -> Iterator[bool]:
+    """True in the block when no other run works in ``project``; one that starts then waits."""
+    root = _norm(project)
+    with _IN_USE_GUARD:
+        held = _IN_USE.get(root)
+        if held is not None and set(held["threads"]) != {threading.get_ident()}:
+            handle, alone = None, False
+        elif held is not None:
+            handle, alone = held["handle"], _flock(held["handle"], "exclusive")
+        else:
+            path = os.path.join(Layout.of(root).measurements(), RUN_LOCK)
+            handle = open(path, "a", encoding="utf-8") if os.path.isfile(path) else None
+            alone = handle is None or _flock(handle, "exclusive")
+    try:
+        yield alone
+    finally:
+        if held is None and handle is not None:
+            handle.close()
+        elif handle is not None:
+            _flock(handle, "shared")
+
+
 def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
     """End a successful ``v2`` run: remove ``cache/`` and seal its store when asked.
 
     With :data:`SEAL_SETTING` true, or in a store that was sealed before, the
     measurement tables are sealed into ``spacr.duckdb``
     (:func:`spacr.store_seal.seal`).
+
+    While another run works in the project (:func:`in_use`) both are left to
+    it, since its working files are in the same ``cache/`` (item 1276).
 
     Called only when a run ends without error, so a failed run keeps its
     cache for the next attempt. Nothing is removed in a ``v1`` project, with
@@ -489,14 +581,25 @@ def finish(project: Any, settings: Any = None, *, keep: Any = ()) -> List[str]:
     :param keep: names directly under ``cache/`` to leave in place.
     :returns: the paths removed.
     """
+    layout = Layout.of(project)
+    if not layout.is_v2:
+        return []
+    with _alone(project) as alone:
+        if alone:
+            return _finish(layout, settings, keep)
+    _log.info("%s: another run works in the project; cache/ and the seal are left to it",
+              layout.project)
+    return []
+
+
+def _finish(layout: "Layout", settings: Any, keep: Any) -> List[str]:
+    """:func:`finish` of a ``v2`` project no other run works in."""
     import shutil
 
-    layout = Layout.of(project)
-    if layout.is_v2:
-        _seal(layout, settings)
+    _seal(layout, settings)
     folder = os.path.join(layout.project, CACHE)
     flag = (settings or {}).get(KEEP_CACHE_SETTING) if hasattr(settings or {}, "get") else None
-    if not layout.is_v2 or bool(flag) or not os.path.isdir(folder):
+    if bool(flag) or not os.path.isdir(folder):
         return []
     removed = []
     kept = {str(k) for k in keep}

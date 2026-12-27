@@ -1319,6 +1319,7 @@ class WellWriter:
                     "key_columns": self.key_columns, "files": files,
                     "schema_version": SCHEMA_VERSION, "written_at": _now(),
                     "run_id": self.run_id, "writer": _writer_record(),
+                    **({"together": True} if _TOGETHER.get() else {}),
                     "promoted": self.promoted,
                     "dtype_map_version": self.dtype_map_version,
                     "adds_columns": self._adds(),
@@ -1382,6 +1383,28 @@ def _collecting() -> Iterator[List[Dict[str, Any]]]:
         yield parts
     finally:
         _COLLECTED.reset(token)
+
+
+#: True while parts are written that only their own process may register
+#: (:func:`_written_together`).
+_TOGETHER: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
+    "spacr_store_together", default=False)
+
+
+@contextmanager
+def _written_together():
+    """Parts that are registered together by this process, or not at all (item 1276).
+
+    The register of another process finishes the waiting parts of a writer
+    that is gone (:func:`_register_left`). For parts that belong to one
+    change of several tables that would register half of it, so the parts
+    written here carry ``together`` and are removed instead.
+    """
+    token = _TOGETHER.set(True)
+    try:
+        yield
+    finally:
+        _TOGETHER.reset(token)
 
 
 def _write_manifest(path: str, manifest: Mapping[str, Any]) -> None:
@@ -3283,6 +3306,10 @@ def _waiting_parts(project: str, accept_changes: bool) -> tuple:
         owner = _part_owner(manifest, stamp)
         if owner == "other":
             continue
+        if owner == "left" and manifest.get("together"):
+            _rollback_pending(project, [(path, manifest)],
+                              "its writer is gone before the other tables were written")
+            continue
         entries = manifest["files"]
         found = {e["path"]: _stat(os.path.join(project, e["path"]))
                  for e in entries}
@@ -3869,7 +3896,7 @@ def _column_parts(project, tables: Sequence[str], wells: Sequence[str],
 
 
 def _rewrite_part(project: str, part, columns: Mapping[str, Any], old, others,
-                  layout, written: List[tuple]) -> None:
+                  layout, written: List[tuple], run_id: Optional[str] = None) -> None:
     """Write one registered part again with ``columns`` replaced; everything else is checked equal.
 
     The new part and its key table are pending until :func:`register`. A
@@ -3882,10 +3909,12 @@ def _rewrite_part(project: str, part, columns: Mapping[str, Any], old, others,
     :param others: from :func:`_column_parts`.
     :param layout: from :func:`_column_parts`.
     :param written: gets ``(manifest path, manifest)`` of the pending part.
+    :param run_id: the run the new part names; None keeps the run of the old one.
     :raises StoreError: when anything but ``columns`` would change.
     """
     pa = _require("pyarrow")
-    _path, table, plate, well, run_id, _kind, promoted, version = part
+    _path, table, plate, well, held_run, _kind, promoted, version = part
+    run_id = held_run if run_id is None else run_id
     new = old
     for column, values in columns.items():
         new = new.set_column(old.schema.get_field_index(column),
@@ -3918,7 +3947,10 @@ def _rewrite_part(project: str, part, columns: Mapping[str, Any], old, others,
 
 def replace_key_columns(project, columns: Sequence[str], values_of, *,
                         tables: Sequence[str], plate: str,
-                        wells: Sequence[str]) -> Dict[str, Any]:
+                        wells: Sequence[str],
+                        run: Optional[Mapping[str, Any]] = None,
+                        also: Sequence[Mapping[str, Any]] = (),
+                        ready=None) -> Dict[str, Any]:
     """Replace key columns of the registered parts of some wells; nothing else changes (item 1272).
 
     Each part is written again as :func:`fill_key_column` writes it: rows,
@@ -3934,6 +3966,12 @@ def replace_key_columns(project, columns: Sequence[str], values_of, *,
     :param tables: the tables.
     :param plate: the plate.
     :param wells: the wells.
+    :param run: a ``spacr_runs`` row (``run_id``, ``settings``) the new parts
+        name; None keeps the run of each old part (item 1276).
+    :param also: waiting manifests this process wrote that are registered in
+        the same transaction, and rolled back with it (item 1276).
+    :param ready: called without arguments when every new part is written
+        and checked, just before the register (item 1276).
     :returns: ``{"parts": [...], "registered"}``; each part has ``table``,
         ``plate``, ``well``, ``rows_before``, ``rows_after`` and ``changed``
         (column -> rows whose value changed).
@@ -3946,7 +3984,8 @@ def replace_key_columns(project, columns: Sequence[str], values_of, *,
         raise StoreError(_message("key columns are replaced for named wells of one plate"))
     project, parts, others, layout = _column_parts(project, tables, wells, plate)
     report: Dict[str, Any] = {"parts": [], "registered": None}
-    written: List[tuple] = []
+    written: List[tuple] = [(os.path.join(project, _PENDING, f"{m['uuid']}.json"), m)
+                            for m in also]
     try:
         for part in parts:
             path, table, held_plate, well, run_id = part[:5]
@@ -3973,16 +4012,19 @@ def replace_key_columns(project, columns: Sequence[str], values_of, *,
                 changed[column] = sum(a != b for a, b in zip(before, after))
                 new[column] = pa.array(after, type=old.schema.field(column).type)
             if any(changed.values()):
-                _rewrite_part(project, part, new, old, others, layout, written)
+                _rewrite_part(project, part, new, old, others, layout, written,
+                              None if run is None else str(run["run_id"]))
             report["parts"].append({
                 "table": table, "plate": held_plate, "well": well,
                 "rows_before": int(old.num_rows),
                 "rows_after": int(written[-1][1]["files"][0]["rows"] if any(changed.values())
                                   else old.num_rows),
                 "changed": changed})
+        if ready is not None:
+            ready()
         if written:
             report["registered"] = _register_parts(
-                project, [manifest for _path, manifest in written])
+                project, [manifest for _path, manifest in written], run=run)
     except BaseException:
         if written and report["registered"] is None:
             with _register_lock(project):
