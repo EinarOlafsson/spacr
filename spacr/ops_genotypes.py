@@ -446,12 +446,11 @@ def _clocked(times: Optional[Dict[str, float]], name: str) -> Iterator[None]:
 
 def _ask_files(paths: Sequence[str], ask, settings: Mapping[str, Any]) -> List[Any]:
     """``ask(path)`` of many files, ``ops_decode_read_threads`` at once: a round trip each on a network folder."""
-    from concurrent.futures import ThreadPoolExecutor
+    from .ops_engine import _raw_read_threads
+    from .raw_integrity import _read_files, _reading_files
 
-    from .ops_engine import ops_setting
-
-    with ThreadPoolExecutor(int(ops_setting(settings, "ops_decode_read_threads") or 4)) as pool:
-        return list(pool.map(ask, paths))
+    with _reading_files(_raw_read_threads(settings, "genotype_source")):
+        return _read_files(ask, paths)
 
 
 def _file_sizes(tiles, settings: Mapping[str, Any],
@@ -618,7 +617,7 @@ def _decode_into(folder: str, db: str, plate: str, well: str, settings: Mapping[
             engine._publish_raw_exclusions(engine._raw_exclusions(
                 {well: tiles}, [well], "genotype_source", engine._ops_sites(settings) or {
                     site for fields in tiles.values() for site in fields},
-                int(engine.ops_setting(settings, "ops_decode_read_threads") or 4)))
+                engine._raw_read_threads(settings, "genotype_source")))
             engine._publish_raw_exclusions(
                 engine._declared_exclusions(settings, plate, {"sbs": {well: tiles}}))
         with _clocked(times, "decode"):

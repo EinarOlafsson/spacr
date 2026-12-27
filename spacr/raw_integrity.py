@@ -617,6 +617,85 @@ def scan_zero_tails(path: str) -> ZeroTailScan:
     return scan
 
 
+#: What was read of a file: ``(kind, path) -> (size, mtime_ns, value)`` (item 1263).
+_FILE_FACTS: dict = {}
+_FILE_FACTS_LIMIT = 400_000
+_file_facts_lock = threading.Lock()
+
+
+#: A file changed this recently is asked again: a second change within one tick
+#: of the clock of the file system would leave size and time as they were.
+_FILE_FACT_AGE_NS = 2_000_000_000
+
+
+def _file_fact(kind: str, path: str, read: Callable[[], Any],
+               keep: Callable[[Any], bool] = lambda value: True) -> Any:
+    """``read()`` of one file, or what it gave before for the same path, size and modification time (item 1263).
+
+    The checks, the placement and the hashes of a run ask the same files the
+    same questions; each file is opened for the answer once per process.
+
+    :param kind: what is read, such as ``"tiff_header"``.
+    :param path: the file.
+    :param read: gives the value; an exception is passed on and not kept.
+    :param keep: whether a value is kept; False asks the file again next time.
+    :returns: the value; the caller must not change it.
+    """
+    path = os.path.abspath(str(path))
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return read()
+    stamp = (stat.st_size, stat.st_mtime_ns)
+    with _file_facts_lock:
+        held = _FILE_FACTS.get((kind, path))
+    if held is not None and held[:2] == stamp:
+        return held[2]
+    value = read()
+    if not keep(value) or time.time_ns() - stat.st_mtime_ns < _FILE_FACT_AGE_NS:
+        return value
+    with _file_facts_lock:
+        if len(_FILE_FACTS) >= _FILE_FACTS_LIMIT:
+            _FILE_FACTS.clear()
+        _FILE_FACTS[(kind, path)] = (*stamp, value)
+    return value
+
+
+_READ_WORKERS: "contextvars.ContextVar[int]" = contextvars.ContextVar(
+    "spacr_raw_read_workers", default=1)
+
+
+@contextmanager
+def _reading_files(workers: int) -> Iterator[None]:
+    """Have the checks and indexes inside the block open ``workers`` raw files at once (item 1263).
+
+    :param workers: from a worker setting of the run; one file at a time outside a block.
+    """
+    token = _READ_WORKERS.set(max(1, int(workers)))
+    try:
+        yield
+    finally:
+        _READ_WORKERS.reset(token)
+
+
+def _read_files(read: Callable[[str], Any], paths: Iterable[str]) -> List[Any]:
+    """``read(path)`` of every path, several at a time, results in the order of ``paths`` (item 1263).
+
+    :param read: called once per path, on a reader thread inside :func:`_reading_files`.
+    :param paths: the files.
+    :returns: the values; the first exception in path order is raised.
+    """
+    paths = list(paths)
+    workers = min(_READ_WORKERS.get(), len(paths))
+    if workers <= 1:
+        return [read(path) for path in paths]
+    pool = ThreadPoolExecutor(workers, thread_name_prefix="spacr-raw-read")
+    try:
+        return list(pool.map(read, paths))
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
 def _default_key(path: str) -> str:
     """The group of a file when none is given: its name with the digits stripped."""
     return re.sub(r"\d+", "", os.path.basename(path))
@@ -802,7 +881,7 @@ def _cut_on_a_plane(path: str) -> Optional[Problem]:
                    f"pages are zeros); {ZERO_TAIL_HINT}")
 
 
-def unread_exclusions(paths: Iterable[str], stacks: Iterable[str], threads: int = 1) -> dict:
+def unread_exclusions(paths: Iterable[str], stacks: Iterable[str]) -> dict:
     """What :func:`raw_exclusions` leaves out and a strict read of the pixels would let pass (item 1276).
 
     For a run that reads every one of these files itself, each through the
@@ -815,7 +894,6 @@ def unread_exclusions(paths: Iterable[str], stacks: Iterable[str], threads: int 
 
     :param paths: the raw files.
     :param stacks: those of them that hold several planes; their headers are read.
-    :param threads: how many headers to read at once.
     :returns: as :func:`raw_exclusions`.
     """
     files = [str(p) for p in paths]
@@ -827,9 +905,8 @@ def unread_exclusions(paths: Iterable[str], stacks: Iterable[str], threads: int 
                      f"unfinished download ({os.path.basename(path) + mark} exists)")
              for path in files for mark in PARTIAL_MARKERS
              if os.path.basename(path) + mark in marked.get(os.path.dirname(path), ())]
-    with ThreadPoolExecutor(max(1, int(threads))) as pool:
-        found += filter(None, pool.map(_cut_on_a_plane, [
-            path for path in map(str, stacks) if os.path.isfile(path)]))
+    found += filter(None, _read_files(_cut_on_a_plane, [
+        path for path in map(str, stacks) if os.path.isfile(path)]))
     return {os.path.normpath(p.path): {"path": p.path, "kind": p.kind, "reason": p.detail}
             for p in reversed(found)}
 
@@ -870,6 +947,18 @@ def tiff_header(path: str, past_end: bool = True, handle: Any = None) -> Tuple[L
     from .tiff_io import tiff_strip_table
 
     path = str(path)
+    if handle is None:
+        found, fingerprint = _file_fact(
+            f"tiff_header:{path}:{bool(past_end)}", path,
+            lambda: _tiff_header_once(path, past_end, tiff_strip_table),
+            keep=lambda value: value[1] is not None)
+        return list(found), fingerprint
+    return _tiff_header_once(path, past_end, tiff_strip_table, handle)
+
+
+def _tiff_header_once(path: str, past_end: bool, tiff_strip_table: Callable,
+                      handle: Any = None) -> Tuple[List[str], Optional[tuple]]:
+    """:func:`tiff_header` without the record of earlier answers."""
     problems: List[str] = []
 
     def _scan():
@@ -945,7 +1034,7 @@ def _structure_problem(path: str) -> Optional[str]:
 
 def check_raw_files(paths: Iterable[str], *,
                     group_key: Optional[Callable[[str], Any]] = None,
-                    deep: Any = False, threads: int = 1) -> List[Problem]:
+                    deep: Any = False) -> List[Problem]:
     """Find raw files that are partial downloads, size outliers or unreadable.
 
     :param paths: the raw files.
@@ -957,8 +1046,6 @@ def check_raw_files(paths: Iterable[str], *,
         reads only the size outliers whose TIFF layout passed the header
         check, and the files whose layout is in the minority of their group
         (item 1214), at the cost of the headers of the rest.
-    :param threads: how many files to look at once; more help where each
-        file costs a round trip, on a network folder. The result is the same.
     :returns: the problems, empty when every file passes. A file is flagged
         when a sibling ``*.lftp-pget-status``, ``*.part``, ``*.crdownload``,
         ``*.aria2`` or ``*.download`` exists, when its TIFF header is damaged
@@ -970,22 +1057,20 @@ def check_raw_files(paths: Iterable[str], *,
         tail (:func:`deep_problems`; kind ``"zero_tail"``).
     """
     files = [str(p) for p in paths]
-    problems, flagged, suspects = _shallow_problems(files, group_key, threads)
+    problems, flagged, suspects = _shallow_problems(files, group_key)
+    full: List[str] = []
     if deep == "outliers":
-        for path in suspects:
-            if path in flagged:
-                continue
-            problems.extend(deep_problems(path))
+        full = [path for path in suspects if path not in flagged]
     elif deep:
-        for path in files:
-            if path in flagged or not path.lower().endswith(RAW_SUFFIXES):
-                continue
-            problems.extend(deep_problems(path))
+        full = [path for path in files
+                if path not in flagged and path.lower().endswith(RAW_SUFFIXES)]
+    for found in _read_files(deep_problems, full):
+        problems.extend(found)
     return problems
 
 
 def _shallow_problems(paths: Iterable[str],
-                      group_key: Optional[Callable[[str], Any]] = None, threads: int = 1):
+                      group_key: Optional[Callable[[str], Any]] = None):
     """Markers and size outliers, no pixels read: ``(problems, flagged, suspects)``.
 
     ``suspects`` are to be read in full before anything is said of them: the
@@ -1006,25 +1091,23 @@ def _shallow_problems(paths: Iterable[str],
         except OSError:
             names[folder] = None
 
-    def size_of(path: str) -> Optional[int]:
-        """The size of a file, None when it cannot be asked."""
-        try:
-            return os.path.getsize(path)
-        except OSError:
-            return None
-
-    with ThreadPoolExecutor(max(1, int(threads))) as pool:
-        found = dict(zip(files, pool.map(size_of, files)))
-    for path in files:
+    def _on_disk(path):
+        """The unfinished-download files beside ``path``, and its size or None."""
         beside = names[os.path.dirname(path)]
         marks = (_markers_of(path) if beside is None or any(
             os.path.basename(path) + m in beside for m in PARTIAL_MARKERS) else [])
+        try:
+            return marks, os.path.getsize(path)
+        except OSError:
+            return marks, None
+
+    for path, (marks, size) in zip(files, _read_files(_on_disk, files)):
         if marks:
             flagged.add(path)
             problems.append(Problem(path, "partial_marker",
                                     f"unfinished download ({os.path.basename(marks[0])} exists)"))
-        if found[path] is not None:
-            sizes[path] = found[path]
+        if size is not None:
+            sizes[path] = size
     groups: dict = {}
     for path, size in sizes.items():
         groups.setdefault(key(path), []).append((path, size))
@@ -1032,9 +1115,11 @@ def _shallow_problems(paths: Iterable[str],
         if len(members) < MIN_GROUP:
             continue
         median = statistics.median(s for _p, s in members)
-        for path, size in members:
-            if median > 0 and size < OUTLIER_FRACTION * median and path not in flagged:
-                reason = _structure_problem(path)
+        small = [(path, size) for path, size in members
+                 if median > 0 and size < OUTLIER_FRACTION * median and path not in flagged]
+        reasons = _read_files(_structure_problem, [path for path, _size in small])
+        for (path, size), reason in zip(small, reasons):
+            if path not in flagged:
                 if reason is None:
                     if path.lower().endswith(RAW_SUFFIXES):
                         suspects.append(path)
@@ -1044,12 +1129,10 @@ def _shallow_problems(paths: Iterable[str],
                     path, "size_outlier",
                     f"{size:,} bytes where the median of {len(members)} like files is "
                     f"{int(median):,}"))
-    todo = [path for path in sizes
-            if path not in flagged and path.lower().endswith(RAW_SUFFIXES)]
-    with ThreadPoolExecutor(max(1, int(threads))) as pool:
-        headers = list(pool.map(tiff_header, todo))
-    for path, (bad, layout) in zip(todo, headers):
-        prints[path] = layout
+    tiffs = [path for path in sizes
+             if path not in flagged and path.lower().endswith(RAW_SUFFIXES)]
+    for path, (bad, fingerprint) in zip(tiffs, _read_files(tiff_header, tiffs)):
+        prints[path] = fingerprint
         if bad:
             flagged.add(path)
             problems.append(Problem(path, "bad_header", header_message(path, bad))
@@ -1167,7 +1250,7 @@ def guarded_read(read, *, path: str, phase: Optional[str] = None,
                   "reason": f"{label}: {failure}"[:_MAX_REASON]}
 
 def raw_exclusions(paths: Iterable[str], *,
-                   group_key: Optional[Callable[[str], Any]] = None, threads: int = 1) -> dict:
+                   group_key: Optional[Callable[[str], Any]] = None) -> dict:
     """The raw files a run leaves out before reading them (items 1140, 1214).
 
     THE check before a run, for OPS, Make Masks and Measure alike:
@@ -1175,13 +1258,11 @@ def raw_exclusions(paths: Iterable[str], *,
 
     :param paths: the raw files.
     :param group_key: see :func:`check_raw_files`.
-    :param threads: see :func:`check_raw_files`.
     :returns: normalised path -> ``{"path", "kind", "reason"}``, one per
         :class:`Problem`.
     """
     return {os.path.normpath(p.path): {"path": p.path, "kind": p.kind, "reason": p.detail}
-            for p in check_raw_files(paths, group_key=group_key, deep="outliers",
-                                     threads=threads)}
+            for p in check_raw_files(paths, group_key=group_key, deep="outliers")}
 
 
 _LEFT_OUT_FILES: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(

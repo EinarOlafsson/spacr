@@ -317,9 +317,16 @@ def test_alpha_registration():
 
 def test_the_index_is_the_same_with_threads_and_a_file_is_opened_once(tmp_path, monkeypatch):
     """The plan, the checks and the run index one folder; a header costs a round trip on a network folder."""
-    from spacr import cpg_cropped
+    import os
+    import time
+
+    from spacr import cpg_cropped, raw_integrity
 
     root = make_tree(str(tmp_path / "images_corrected_cropped"))
+    past = time.time() - 60  # an answer about a file changed in the last seconds is not kept
+    for folder, _dirs, names in os.walk(root):
+        for name in names:
+            os.utime(os.path.join(folder, name), (past, past))
     opened = []
     real = tifffile.TiffFile
     monkeypatch.setattr(tifffile, "TiffFile", lambda path, *a, **k: opened.append(str(path)) or real(
@@ -327,12 +334,14 @@ def test_the_index_is_the_same_with_threads_and_a_file_is_opened_once(tmp_path, 
     one = cpg_cropped.cpg_cropped_index(root)
     assert sorted(opened) == sorted(one["path"])
     opened.clear()
-    again = cpg_cropped.cpg_cropped_index(root, threads=4)
+    with raw_integrity._reading_files(4):
+        again = cpg_cropped.cpg_cropped_index(root)
     pd.testing.assert_frame_equal(one, again)
     assert opened == [] and one.attrs == again.attrs
     changed = one["path"][0]
     tifffile.imwrite(changed, np.zeros((9, 7), np.uint8))
-    third = cpg_cropped.cpg_cropped_index(root, threads=4)
+    os.utime(changed, (past + 5, past + 5))
+    third = cpg_cropped.cpg_cropped_index(root)
     assert opened == [changed] and third["shape"][0] == "9x7" and third["dtype"][0] == "uint8"
-    cpg_cropped._HEADERS.clear()
-    pd.testing.assert_frame_equal(third, cpg_cropped.cpg_cropped_index(root, threads=4))
+    raw_integrity._FILE_FACTS.clear()
+    pd.testing.assert_frame_equal(third, cpg_cropped.cpg_cropped_index(root))

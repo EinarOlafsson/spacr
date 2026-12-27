@@ -1108,9 +1108,11 @@ def test_a_dry_run_of_one_field_opens_only_the_tiles_of_that_field(run, plate_fo
 
 
 def test_the_full_raw_check_is_the_same_with_threads(tmp_path):
-    from spacr.raw_integrity import raw_exclusions
+    from spacr.raw_integrity import _reading_files, raw_exclusions
 
     paths = [p for p in _damaged(tmp_path).values()]
     one = raw_exclusions(paths)
-    assert one == raw_exclusions(paths, threads=4) and list(one) == list(raw_exclusions(paths, threads=4))
+    with _reading_files(4):
+        again = raw_exclusions(paths)
+    assert one == again and list(one) == list(again)
     assert len(one) >= 3
