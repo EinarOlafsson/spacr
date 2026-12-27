@@ -494,6 +494,20 @@ def _following_release(version: tuple) -> tuple:
     return (major,) + tuple(int(digit) for digit in digits)
 
 
+#: Versions that are on PyPI and have no GitHub release, so there is no note
+#: of them to bundle. 1.6.0.2: its release stopped after the upload (item 1278).
+WITHOUT_RELEASE_PAGE = {(1, 6, 0, 2)}
+
+
+def _may_follow_the_bundle(newest: tuple, running: tuple) -> bool:
+    """Whether ``running`` is one release after ``newest``, not counting a
+    version without a release page: nobody could have bundled its note."""
+    following = _next_releases(newest)
+    for skipped in following & WITHOUT_RELEASE_PAGE:
+        following |= _next_releases(skipped)
+    return running in following
+
+
 def _next_releases(version: tuple) -> set:
     """Every release that may come straight after ``version``: the carried
     count (1.5.1.7 -> 1.5.1.8) or a deliberate jump of a higher place with
@@ -510,6 +524,13 @@ def test_a_jump_to_the_next_minor_release_is_one_release():
     assert (1, 5, 1, 8) in _next_releases((1, 5, 1, 7))
     assert (1, 6, 0, 1) not in _next_releases((1, 5, 1, 7))
     assert (1, 5, 1, 9) not in _next_releases((1, 5, 1, 7))
+
+
+def test_only_a_version_without_a_release_page_is_passed_over():
+    assert _may_follow_the_bundle((1, 6, 0, 1), (1, 6, 0, 3))
+    assert not _may_follow_the_bundle((1, 6, 0, 1), (1, 6, 0, 4))
+    assert not _may_follow_the_bundle((1, 6, 0, 0), (1, 6, 0, 2))
+    assert not _may_follow_the_bundle((1, 6, 0, 0), (1, 6, 0, 3))
 
 
 def test_following_release_counts_like_the_tags():
@@ -540,7 +561,7 @@ def test_the_bundle_is_current_through_the_running_version(news):
     running = tuple(int(part) for part in __version__.split(".")
                     if part.isdigit())
     running = running + (0,) * (4 - len(running))
-    assert newest >= running or running in _next_releases(newest), (
+    assert newest >= running or _may_follow_the_bundle(newest, running), (
         f"the bundle stops at {releases[0]['tag']} on a {__version__} "
         f"build; run tools/build_release_notes.py")
 
