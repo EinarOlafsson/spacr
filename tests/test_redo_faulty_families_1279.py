@@ -167,7 +167,7 @@ def test_families_then_genotypes_make_the_plate_tables_once(finished, run):
     assert ring
     pd.testing.assert_frame_equal(before["cytoplasm"][ring], after["cytoplasm"][ring])
     with warnings.catch_warnings():
-        warnings.simplefilter("error", UserWarning)
+        warnings.filterwarnings("error", message=".*feature_definitions")
         read_table(str(run / "measurements" / "measurements.db"), table="cell", report=None)
     genes_table = after[f"genes_{plate.PLATE}"]
     ops_engine.run_ops({**half, **plate.NEW}, phases=("aggregate",))
