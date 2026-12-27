@@ -6582,6 +6582,23 @@ def _merge_cluster_target(fold):
              f"ops_cluster_target_clusters {kept}, the one setting for both now.")
 
 
+def _one_word_of(settings, name, words, older) -> str:
+    """The value of a word setting, checked.
+
+    :param settings: the settings mapping.
+    :param name: the setting.
+    :param words: the values it takes, in the order the error names them.
+    :param older: what an empty value and older True and False mean.
+    :raises ValueError: for another value.
+    """
+    value = settings.get(name)
+    word = _word(value)
+    word = older.get(word, word)
+    if word not in words:
+        raise ValueError(f"{name} must be {', '.join(words[:-1])} or {words[-1]}; got {value!r}")
+    return word
+
+
 def penetrance_mode(settings) -> str:
     """``ops_penetrance``: ``'off'``, ``'on'`` or ``'escapers'``.
 
@@ -6589,12 +6606,8 @@ def penetrance_mode(settings) -> str:
     :raises ValueError: for another value. True and False, as older settings
         hold it, are ``'on'`` and ``'off'``.
     """
-    value = settings.get("ops_penetrance")
-    word = _word(value)
-    word = {"": "off", "true": "on", "false": "off"}.get(word, word)
-    if word not in ("off", "on", "escapers"):
-        raise ValueError(f"ops_penetrance must be off, on or escapers; got {value!r}")
-    return word
+    return _one_word_of(settings, "ops_penetrance", ("off", "on", "escapers"),
+                        {"": "off", "true": "on", "false": "off"})
 
 
 def sbs_pixel_mode(settings) -> str:
@@ -6604,12 +6617,8 @@ def sbs_pixel_mode(settings) -> str:
     :raises ValueError: for another value. True and False, as older settings
         hold it, are ``'both'`` and ``'raw'``.
     """
-    value = settings.get("ops_sbs_store_pixels")
-    word = _word(value)
-    word = {"": "both", "true": "both", "false": "raw"}.get(word, word)
-    if word not in ("both", "store", "raw"):
-        raise ValueError(f"ops_sbs_store_pixels must be both, store or raw; got {value!r}")
-    return word
+    return _one_word_of(settings, "ops_sbs_store_pixels", ("both", "store", "raw"),
+                        {"": "both", "true": "both", "false": "raw"})
 
 
 def _merge_penetrance(fold):

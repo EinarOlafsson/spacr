@@ -1012,12 +1012,7 @@ def channel_transforms(path: Any) -> Dict[str, Dict[str, Any]]:
         ``(dy, dx)``. Channels not named were not moved. Empty when nothing
         is recorded.
     """
-    try:
-        attributes = json.loads((Path(path) / "zarr.json").read_text(
-            encoding="utf-8")).get("attributes") or {}
-    except (OSError, ValueError):
-        return {}
-    return dict((attributes.get("spacr") or {}).get("channel_transforms") or {})
+    return dict(_store_spacr_attrs(path).get("channel_transforms") or {})
 
 
 def split_key(key: str) -> Tuple[str, str]:
@@ -1837,12 +1832,12 @@ def _source_channels(store: Path, found: Sequence[str],
 
 
 def _store_spacr_attrs(store: Any) -> Dict[str, Any]:
-    """A store root's ``spacr`` attributes; empty when it has none or cannot be read.
+    """The ``spacr`` attributes of a store root or a field group; empty when it has none or cannot be read.
 
     The one implementation; :func:`spacr.ops_field_store._root_attrs` calls it.
     A ``zarr.json`` whose ``attributes`` is null counts as having none.
 
-    :param store: the store root folder.
+    :param store: the store root folder, or a field group in it.
     :returns: a new dict of the ``spacr`` attributes.
     """
     try:

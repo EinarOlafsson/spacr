@@ -1052,6 +1052,12 @@ def require_intact_raw(paths: Iterable[str], *,
 
 
 
+#: The characters of a failure kept in a record. The text starts with the file
+#: path, and the cause stands behind it, so the limit is far above the length
+#: of a path (200 cut the cause off for files in deep folders).
+_MAX_REASON = 2000
+
+
 def guarded_read(read, *, path: str, phase: Optional[str] = None,
                  field: Any = None, retries: int = 1, raises: tuple = ()
                  ) -> Tuple[Any, Optional[dict]]:
@@ -1095,7 +1101,7 @@ def guarded_read(read, *, path: str, phase: Optional[str] = None,
              else "raw_read_error" if isinstance(failure, RawIntegrityError)
              else type(failure).__name__)
     return None, {"phase": phase, "site": field, "path": str(path),
-                  "reason": f"{label}: {failure}"[:200]}
+                  "reason": f"{label}: {failure}"[:_MAX_REASON]}
 
 def raw_exclusions(paths: Iterable[str], *,
                    group_key: Optional[Callable[[str], Any]] = None) -> dict:
