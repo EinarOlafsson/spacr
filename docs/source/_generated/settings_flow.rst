@@ -430,6 +430,12 @@ _mask_calibration
 |                 ``_batch_plan`` **-- reads it**
 |                     ``_resolved_tiles(...)  [UNRESOLVED]``
 |                     ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|             ``_ops_tile_batch``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |             ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |             ``_calibrate(...)  [UNRESOLVED]``
 |         ``_ph_segment_field``
@@ -439,6 +445,7 @@ _mask_calibration
 |                         ``_resolved_tiles`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 |         ``writes_field_store(...)  [UNRESOLVED]``
+| ``_saved_plan`` **-- reads it**
 | :py:func:`~spacr.ops_engine.run_spatial_masks`
 |     ``_ops_array_batches`` **-- reads it**
 |         ``_restore_mask_calibration`` **-- reads it**
@@ -469,6 +476,12 @@ _mask_calibration
 |             ``_batch_plan`` **-- reads it**
 |                 ``_resolved_tiles(...)  [UNRESOLVED]``
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|         ``_ops_tile_batch``
+|             ``_eval_tile_batch``
+|                 ``_resolved_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles`` **-- reads it**
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
 |     ``_ops_mask_eval``
@@ -535,6 +548,9 @@ _mask_calibration
 |                     ``_batch_plan`` **-- reads it**
 |                         ``_resolved_tiles(...)  [UNRESOLVED]``
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
@@ -557,6 +573,9 @@ _mask_calibration
 |                     ``_batch_plan`` **-- reads it**
 |                         ``_resolved_tiles(...)  [UNRESOLVED]``
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``dict(...)  [UNRESOLVED]``
@@ -579,6 +598,9 @@ _mask_calibration
 |                     ``_batch_plan`` **-- reads it**
 |                         ``_resolved_tiles(...)  [UNRESOLVED]``
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
@@ -601,6 +623,9 @@ _mask_calibration
 |                     ``_batch_plan`` **-- reads it**
 |                         ``_resolved_tiles(...)  [UNRESOLVED]``
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``dict(...)  [UNRESOLVED]``
@@ -623,6 +648,9 @@ _mask_calibration
 |                     ``_batch_plan`` **-- reads it**
 |                         ``_resolved_tiles(...)  [UNRESOLVED]``
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
@@ -645,6 +673,9 @@ _mask_calibration
 |                     ``_batch_plan`` **-- reads it**
 |                         ``_resolved_tiles(...)  [UNRESOLVED]``
 |                         ``_wants_auto_tiles(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch``
+|                         ``_resolved_tiles`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``dict(...)  [UNRESOLVED]``
@@ -652,7 +683,7 @@ _mask_calibration
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_auto_vram_limit``, ``_batch_plan``, ``_resolve_auto_vram``, ``_resolved_tiles``, ``_prepare_mask_batch_plan``, ``_mask_batch_configuration``, ``_record_mask_batch``, ``_restore_mask_calibration``, ``_ops_array_batches``, ``_ops_batch_fields``.
+Read by ``_auto_vram_limit``, ``_batch_plan``, ``_resolve_auto_vram``, ``_resolved_tiles``, ``_prepare_mask_batch_plan``, ``_mask_batch_configuration``, ``_record_mask_batch``, ``_restore_mask_calibration``, ``_ops_array_batches``, ``_ops_batch_fields``, ``_saved_plan``.
 
 .. _setting-flow-_mask_calibration_context:
 
@@ -2233,6 +2264,8 @@ annotation_column
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+|     ``_ops_ml_reading`` **-- reads it**
+|         ``resolve_basis`` **-- reads it**
 |     :py:func:`~spacr.settings.set_default_analyze_screen`
 |         ``resolve_basis`` **-- reads it**
 |     ``resolve_basis`` **-- reads it**
@@ -2250,7 +2283,7 @@ annotation_column
 |     ``resolve_basis`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 
-Read by ``_run_classification``, ``_rules_from_annotation``, ``annotation_column_of``, ``fold_into_classes``, ``load_search_data``, ``generate_training_dataset``, ``generate_ml_scores``, ``set_annotate_default_settings``, ``count_phenotypes``, ``resolve_basis``.
+Read by ``_run_classification``, ``_rules_from_annotation``, ``annotation_column_of``, ``fold_into_classes``, ``load_search_data``, ``generate_training_dataset``, ``_ops_ml_reading``, ``generate_ml_scores``, ``set_annotate_default_settings``, ``count_phenotypes``, ``resolve_basis``.
 
 .. _setting-flow-annotation_columns:
 
@@ -6864,6 +6897,7 @@ channel_of_interest
 (int, list, or str) - Measurements available to the model. Specify one channel to train on that channel alone, multiple channels to use their combination of measurements, or 'shape' to use outline-derived features. An empty value includes every measurement. A colocalisation feature is associated with both measured channels, so selecting either channel also includes their shared colocalisation features. This setting also selects the channel used for recruitment measurements. Default 3 in machine-learning steps and 1 or 2 elsewhere.
 
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+|     ``_ops_ml_reading`` **-- reads it**
 | :py:func:`~spacr.plot.plot_data_from_db` **-- reads it**
 | ``_recruitment_panels_impl``
 |     ``_panel_crop_grids``
@@ -6877,7 +6911,7 @@ channel_of_interest
 |     ``dict(...)  [UNRESOLVED]``
 | :py:func:`~spacr.submodules.analyze_recruitment` **-- reads it**
 
-Read by ``generate_ml_scores``, ``plot_data_from_db``, ``_recruitment_control_specs``, ``_recruitment_report_impl``, ``_recruitment_tile_config``, ``_replication_tile_config``, ``analyze_recruitment``.
+Read by ``_ops_ml_reading``, ``generate_ml_scores``, ``plot_data_from_db``, ``_recruitment_control_specs``, ``_recruitment_report_impl``, ``_recruitment_tile_config``, ``_replication_tile_config``, ``analyze_recruitment``.
 
 .. _setting-flow-channel_percentiles:
 
@@ -9176,6 +9210,7 @@ count_data
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_perform_regression_read_data`` **-- reads it**
+|     ``_refuse_ops_regression`` **-- reads it**
 |     :py:func:`~spacr.ml.normalize_regression_input_pairs` **-- reads it**
 | ``_preparation_key`` **-- reads it**
 | ``_announce_the_fit``
@@ -9195,6 +9230,7 @@ count_data
 |             ``_graph_sequencing_stats``
 |                 ``graph_sequencing_stats`` **-- reads it**
 |             ``_perform_regression_set_paths`` **-- reads it**
+|             ``_refuse_ops_regression`` **-- reads it**
 |             ``_screen_figure_folders`` **-- reads it**
 |             :py:func:`~spacr.ml.minimum_cell_simulation` **-- reads it**
 |             ``normalize_regression_input_pairs`` **-- reads it**
@@ -9209,7 +9245,7 @@ count_data
 | :py:func:`~spacr.sequencing_qc.barcode_qc` **-- reads it**
 |     :py:func:`~spacr.sequencing_qc.barcode_qc_defaults` **-- reads it**
 
-Read by ``_calibration_inputs``, ``_perform_regression``, ``_perform_regression_read_data``, ``_perform_regression_set_paths``, ``_screen_figure_folders``, ``minimum_cell_simulation``, ``normalize_regression_input_pairs``, ``_preparation_key``, ``_first_count_file``, ``_count_files_of``, ``_first_usable_count_path``, ``graph_sequencing_stats``, ``barcode_qc``, ``barcode_qc_defaults``, ``_check_regression_inputs``, ``_describe_regression_plan``.
+Read by ``_calibration_inputs``, ``_perform_regression``, ``_perform_regression_read_data``, ``_perform_regression_set_paths``, ``_refuse_ops_regression``, ``_screen_figure_folders``, ``minimum_cell_simulation``, ``normalize_regression_input_pairs``, ``_preparation_key``, ``_first_count_file``, ``_count_files_of``, ``_first_usable_count_path``, ``graph_sequencing_stats``, ``barcode_qc``, ``barcode_qc_defaults``, ``_check_regression_inputs``, ``_describe_regression_plan``.
 
 .. _setting-flow-count_grna_column:
 
@@ -12907,10 +12943,11 @@ cv_group_by
 |             ``_phases_by_torch`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
-| :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+| :py:func:`~spacr.ml.generate_ml_scores`
+|     ``_ops_split_level`` **-- reads it**
 | :py:func:`~spacr.settings.set_annotate_default_settings` **-- reads it**
 
-Read by ``_cross_validate_model``, ``train_model``, ``train_test_model``, ``_fit``, ``classify_cv_fit_fn``, ``run_search_for_app``, ``generate_training_dataset``, ``_classify_cell_cycle``, ``_phases_by_torch``, ``generate_ml_scores``, ``get_train_test_model_settings``, ``set_annotate_default_settings``.
+Read by ``_cross_validate_model``, ``train_model``, ``train_test_model``, ``_fit``, ``classify_cv_fit_fn``, ``run_search_for_app``, ``generate_training_dataset``, ``_classify_cell_cycle``, ``_phases_by_torch``, ``_ops_split_level``, ``get_train_test_model_settings``, ``set_annotate_default_settings``.
 
 .. _setting-flow-cv_group_column:
 
@@ -12943,8 +12980,10 @@ cv_group_column
 |                 ``dict(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
 |         ``trainer(...)  [UNRESOLVED]``
+| :py:func:`~spacr.ml.generate_ml_scores`
+|     ``_ops_split_level`` **-- reads it**
 
-Read by ``_apply_train_eval_split``, ``_cross_validate_model``.
+Read by ``_apply_train_eval_split``, ``_cross_validate_model``, ``_ops_split_level``.
 
 .. _setting-flow-cv_results_path:
 
@@ -14318,6 +14357,8 @@ dataset_mode
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | :py:func:`~spacr.ml.generate_ml_scores`
+|     ``_ops_ml_reading``
+|         ``resolve_basis`` **-- reads it**
 |     :py:func:`~spacr.settings.set_default_analyze_screen`
 |         ``resolve_basis`` **-- reads it**
 |     ``resolve_basis`` **-- reads it**
@@ -18879,9 +18920,11 @@ exclude_conditions
 (list) - Condition labels dropped from the image UMAP input, matched against the cond column that map_condition derives from the pos, neg and mix column IDs; the only possible entries are 'neg', 'pos', 'mix' and 'screen'. A bare string is accepted and wrapped in a list. Use it to embed screen wells only. Default None.
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 
-Read by ``generate_image_umap``, ``reducer_hyperparameter_search``.
+Read by ``_umap_rows_to_read``, ``generate_image_umap``, ``reducer_hyperparameter_search``.
 
 .. _setting-flow-exclude_edge_objects:
 
@@ -18927,11 +18970,13 @@ exclude_rows
 (dict or None) - General UMAP row exclusions. Choose one or more database columns, then check the values whose rows should be removed. Rules are combined with OR, so a row matching any selected column/value pair is excluded. Default None keeps every row.
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.load_search_data` **-- reads it**
 
-Read by ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_search_data``.
+Read by ``_umap_rows_to_read``, ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_search_data``.
 
 .. _setting-flow-exclude_starved_wells:
 
@@ -29457,8 +29502,9 @@ location_column
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.load_search_data` **-- reads it**
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+|     ``_ops_ml_reading`` **-- reads it**
 
-Read by ``_rules_from_metadata``, ``load_search_data``, ``generate_ml_scores``.
+Read by ``_rules_from_metadata``, ``load_search_data``, ``_ops_ml_reading``, ``generate_ml_scores``.
 
 .. _setting-flow-log_data:
 
@@ -30287,6 +30333,10 @@ mask_eval_batch_cap
 |                     ``_mask_batch_configuration``
 |                         ``_tile_cap`` **-- reads it**
 |                 ``_batch_seed(...)  [UNRESOLVED]``
+|             ``_ops_tile_batch``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 |             ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |             ``_calibrate(...)  [UNRESOLVED]``
 |         ``dict(...)  [UNRESOLVED]``
@@ -30307,6 +30357,14 @@ mask_eval_batch_cap
 |                     ``_resolved_tiles``
 |                         ``_tile_cap`` **-- reads it**
 |             ``_batch_seed(...)  [UNRESOLVED]``
+|         ``_ops_tile_batch``
+|             ``_eval_tile_batch``
+|                 ``_resolved_tiles``
+|                     ``_tile_cap`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_eval_tile_batch``
+|                     ``_resolved_tiles``
+|                         ``_tile_cap`` **-- reads it**
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
 |     ``_ops_mask_eval``
@@ -30626,6 +30684,15 @@ mask_eval_batch_size
 |                         ``_wants_auto_tiles`` **-- reads it**
 |                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_batch_seed(...)  [UNRESOLVED]``
+|             ``_ops_tile_batch``
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                 ``_explicit_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
 |             ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |             ``_calibrate(...)  [UNRESOLVED]``
 |         ``_ph_segment_field``
@@ -30663,6 +30730,17 @@ mask_eval_batch_size
 |                     ``_eval_tile_batch`` **-- reads it**
 |                         ``_wants_auto_tiles`` **-- reads it**
 |             ``_batch_seed(...)  [UNRESOLVED]``
+|         ``_ops_tile_batch``
+|             ``_eval_tile_batch`` **-- reads it**
+|                 ``_resolved_tiles``
+|                     ``_wants_auto_tiles`` **-- reads it**
+|                 ``_wants_auto_tiles`` **-- reads it**
+|             ``_explicit_tiles``
+|                 ``_wants_auto_tiles`` **-- reads it**
+|                 ``_eval_tile_batch`` **-- reads it**
+|                     ``_resolved_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_wants_auto_tiles`` **-- reads it**
 |         ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |         ``_calibrate(...)  [UNRESOLVED]``
 |     ``_ops_mask_eval``
@@ -30769,6 +30847,12 @@ mask_eval_batch_size
 |                     ``_ops_tile_batch``
 |                         ``_eval_tile_batch`` **-- reads it**
 |                     ``_batch_seed(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
@@ -30797,6 +30881,12 @@ mask_eval_batch_size
 |                     ``_ops_tile_batch``
 |                         ``_eval_tile_batch`` **-- reads it**
 |                     ``_batch_seed(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ph_segment_field``
@@ -30833,6 +30923,12 @@ mask_eval_batch_size
 |                     ``_ops_tile_batch``
 |                         ``_eval_tile_batch`` **-- reads it**
 |                     ``_batch_seed(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
@@ -30861,6 +30957,12 @@ mask_eval_batch_size
 |                     ``_ops_tile_batch``
 |                         ``_eval_tile_batch`` **-- reads it**
 |                     ``_batch_seed(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ph_segment_field``
@@ -30898,6 +31000,12 @@ mask_eval_batch_size
 |                     ``_ops_tile_batch``
 |                         ``_eval_tile_batch`` **-- reads it**
 |                     ``_batch_seed(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ops_mask_eval``
@@ -30926,6 +31034,12 @@ mask_eval_batch_size
 |                     ``_ops_tile_batch``
 |                         ``_eval_tile_batch`` **-- reads it**
 |                     ``_batch_seed(...)  [UNRESOLVED]``
+|                 ``_ops_tile_batch``
+|                     ``_eval_tile_batch`` **-- reads it**
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                     ``_explicit_tiles``
+|                         ``_wants_auto_tiles`` **-- reads it**
+|                         ``_eval_tile_batch`` **-- reads it**
 |                 ``_wants_auto_tiles(...)  [UNRESOLVED]``
 |                 ``_calibrate(...)  [UNRESOLVED]``
 |             ``_ph_segment_field``
@@ -33780,9 +33894,11 @@ mix
 (str) - Plate column ID whose wells hold a mixed positive/negative population; rows with this columnID are labelled cond='mix' for the image UMAP, so they can be coloured separately or dropped via exclude_conditions. Any column matching none of pos, neg or mix is labelled 'screen'. Default 'c3'.
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 
-Read by ``generate_image_umap``, ``reducer_hyperparameter_search``.
+Read by ``_umap_rows_to_read``, ``generate_image_umap``, ``reducer_hyperparameter_search``.
 
 .. _setting-flow-mixed_control_wells:
 
@@ -34054,8 +34170,9 @@ ml_classes
 (list or None) - Classes for a multiclass classifier, e.g. ['no recruitment', 'recruitment', 'artefact']. Each entry is a value of location_column (annotation_column in annotation mode) or a list of values pooled into one class. Class i is entry i: scored in prediction_probability_class_i and named in predicted_class; the metrics give precision and recall per class and <model>_model_confusion_matrix.csv the test confusion matrix. Two entries are [negative, positive]. None trains the binary fit on negative_control_id and positive_control_id. Default None.
 
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+|     ``_ops_ml_reading`` **-- reads it**
 
-Read by ``generate_ml_scores``.
+Read by ``_ops_ml_reading``, ``generate_ml_scores``.
 
 .. _setting-flow-ml_eval_classes:
 
@@ -35967,6 +36084,7 @@ n_jobs
 |     ``describe_plan``
 |         ``_describe_workload`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
+| ``_record_tree`` **-- reads it**
 | :py:func:`~spacr.screen_staging.run_screen`
 |     ``get_measure_crop_settings`` **-- reads it**
 |     ``dict(...)  [UNRESOLVED]``
@@ -35979,7 +36097,7 @@ n_jobs
 | :py:func:`~spacr.timelapse.automated_motility_assay` **-- reads it**
 | :py:func:`~spacr.utils.reduction_and_clustering` **-- reads it**
 
-Read by ``_run_classification``, ``_compute_umap``, ``generate_image_umap``, ``preprocess_generate_masks``, ``reducer_hyperparameter_search``, ``_cross_validate_model``, ``_fit_one``, ``_inner_loader``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``run_search_for_app``, ``build_plate_plan``, ``_tar_worker_count``, ``_classify_cell_cycle``, ``measure_crop``, ``generate_ml_scores``, ``interpret_vision_model``, ``_tracking_workers``, ``generate_organelle_masks_sam``, ``apply_worker_budget``, ``_confirm_ram_guard``, ``generate_barecode_mapping``, ``get_default_generate_activation_map_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``set_annotate_default_settings``, ``_recompute_workers``, ``interpret_vision_model``, ``automated_motility_assay``, ``reduction_and_clustering``, ``_describe_workload``, ``describe_resources``.
+Read by ``_run_classification``, ``_compute_umap``, ``generate_image_umap``, ``preprocess_generate_masks``, ``reducer_hyperparameter_search``, ``_cross_validate_model``, ``_fit_one``, ``_inner_loader``, ``apply_model_to_tar``, ``generate_activation_map``, ``train_test_model``, ``run_search_for_app``, ``build_plate_plan``, ``_tar_worker_count``, ``_classify_cell_cycle``, ``measure_crop``, ``generate_ml_scores``, ``interpret_vision_model``, ``_tracking_workers``, ``generate_organelle_masks_sam``, ``apply_worker_budget``, ``_confirm_ram_guard``, ``_record_tree``, ``generate_barecode_mapping``, ``get_default_generate_activation_map_settings``, ``get_measure_crop_settings``, ``get_train_test_model_settings``, ``set_annotate_default_settings``, ``_recompute_workers``, ``interpret_vision_model``, ``automated_motility_assay``, ``reduction_and_clustering``, ``_describe_workload``, ``describe_resources``.
 
 .. _setting-flow-n_neighbors:
 
@@ -36306,8 +36424,9 @@ How many parallel workers to use, in the image phases and in scoring, clustering
 |             ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
+| ``_record_tree`` **-- reads it**
 
-Read by ``run_cpg_phases``, ``_dataset_thresholds``, ``_decode``, ``_ph_crop_writers``, ``_ph_flatfield``, ``_ph_flatfield_objects``, ``_ph_masks``, ``_ph_measure_workers``, ``_ph_merged``, ``_run_grid_search``, ``_preview_settings``, ``_site_workers``, ``_merge_phase_workers``, ``ops_defaults``, ``phase_workers``, ``_profile_well``, ``apply_worker_budget``.
+Read by ``run_cpg_phases``, ``_dataset_thresholds``, ``_decode``, ``_ph_crop_writers``, ``_ph_flatfield``, ``_ph_flatfield_objects``, ``_ph_masks``, ``_ph_measure_workers``, ``_ph_merged``, ``_run_grid_search``, ``_preview_settings``, ``_site_workers``, ``_merge_phase_workers``, ``ops_defaults``, ``phase_workers``, ``_profile_well``, ``apply_worker_budget``, ``_record_tree``.
 
 .. _setting-flow-na_cutoff:
 
@@ -36357,11 +36476,13 @@ neg
 (str) - Column ID marking negative-control wells in the image UMAP. Rows whose columnID equals it are labelled cond='neg', so exclude_conditions can drop them; and when embedding_by_controls is True the rows whose col_to_compare equals it join pos in fitting the reducer. Default 'c2' (note: not 'c1').
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.load_search_data` **-- reads it**
 
-Read by ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_search_data``.
+Read by ``_umap_rows_to_read``, ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_search_data``.
 
 .. _setting-flow-negative_control_id:
 
@@ -36373,6 +36494,7 @@ negative_control_id
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.load_search_data` **-- reads it**
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+|     ``_ops_ml_reading`` **-- reads it**
 | ``_perform_regression``
 |     :py:func:`~spacr.ml.perform_regression`
 |         ``_perform_regression`` **-- reads it**
@@ -36380,7 +36502,7 @@ negative_control_id
 |             ``_perform_regression_read_data(...)  [UNRESOLVED]``
 |             ``dict(...)  [UNRESOLVED]``
 
-Read by ``load_search_data``, ``_perform_regression``, ``_run_guide_permutation_analysis``, ``generate_ml_scores``.
+Read by ``load_search_data``, ``_ops_ml_reading``, ``_perform_regression``, ``_run_guide_permutation_analysis``, ``generate_ml_scores``.
 
 .. _setting-flow-negative_control_wells:
 
@@ -54930,8 +55052,9 @@ Read by ``decode_rule``, ``ops_defaults``.
 ops_decode_read_threads
 -----------------------
 
-Threads that read the tile planes of one field while it is decoded. More keep the decode fed from slow storage; the calls are the same for any number. Default 4.
+Threads that read sequencing files: by the check before the run, and the tiles of one field while it is decoded. More keep the decode fed from slow storage; the calls are the same for any number. Default 4.
 
+| ``_index`` **-- reads it**
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
 |         :py:func:`~spacr.ops_settings.ops_defaults` **-- reads it**
@@ -54941,7 +55064,7 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 | ``_run_align``
-|     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
+|     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -54957,15 +55080,10 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
-|         ``_ops_admitted_run``
-|         ``_ph_staged_run``
-|         ``_run_cpg``
-|             :py:func:`~spacr.cpg_full.run_cpg_full`
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
-|     ``run_ops`` **-- reads it**
+|     ``run_ops``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -54981,15 +55099,10 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
-|         ``_ops_admitted_run``
-|         ``_ph_staged_run``
-|         ``_run_cpg``
-|             ``run_cpg_full``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
-|     ``run_ops`` **-- reads it**
+|     ``run_ops``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -55005,15 +55118,10 @@ Threads that read the tile planes of one field while it is decoded. More keep th
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
 |         ``_decode`` **-- reads it**
-|         ``_ops_admitted_run``
-|         ``_ph_staged_run``
-|         ``_run_cpg``
-|             ``run_cpg_full``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_decode``, ``run_ops``, ``ops_defaults``.
+Read by ``_index``, ``_decode``, ``ops_defaults``.
 
 .. _setting-flow-ops_decode_revote:
 
@@ -76276,7 +76384,7 @@ Read by ``_ph_pairing_options``, ``_ph_rescue_nearest``, ``_run_objects``, ``ops
 ops_ph_feature_definitions
 --------------------------
 
-Definitions of the phenotype features, as Measure's feature_definitions. 2: corrected entropy, mode, skeleton and homogeneity, no cytoplasm outside ring. 1: the definitions before settings schema 1254. The value is written to every cell row; wells with different values are not aggregated together. Settings files saved before schema 1254 keep 1. Default 2. Alpha.
+Definitions of the phenotype features, as feature_definitions in Measure. 2: corrected entropy, mode, skeleton and homogeneity; the outside family writes the cytoplasm pixels at most 5 pixels inside the cell border (cytoplasm\_..._inside\_) in place of a cytoplasm outside ring. 1: the definitions before settings schema 1254. The value is written to every cell row; wells with different values are not aggregated together. Settings files saved before schema 1254 keep 1. Default 2. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -80659,7 +80767,7 @@ Read by ``measure_settings``, ``_ph_profile_features``, ``ops_defaults``.
 ops_ph_profile_outside_rule
 ---------------------------
 
-Which pixels the ring of the outside profiling family keeps. 'object': the cell and cytoplasm rings keep only background, the nucleus ring keeps the neighbouring nuclei too, as the outside ring of Measure, so a nucleus\_..._outside\_ column means the same in Measure and OPS. 'background': every ring keeps only pixels outside every object of its own mask, as before settings schema 965. Default 'object'. Alpha.
+Which pixels the ring of the outside profiling family keeps. 'object': the cell ring (and the cytoplasm ring of ops_ph_feature_definitions 1) keeps only background, the nucleus ring keeps the neighbouring nuclei too, as the outside ring of Measure, so a nucleus\_..._outside\_ column means the same in Measure and OPS. 'background': every ring keeps only pixels outside every object of its own mask, as before settings schema 965. Default 'object'. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86414,7 +86522,7 @@ Read by ``_ph_fields``, ``ops_defaults``.
 ops_ph_stage_threads
 --------------------
 
-How many phenotype fields are read into ops_ph_stage_dir at once. More threads keep the measurement fed from slow storage but load the disk and network harder. Default 4. Alpha.
+How many phenotype files or fields are read at once: by the check before the run, ahead of ph_segment, and into ops_ph_stage_dir. More threads keep the run fed from slow storage but load the disk and network harder and hold more fields in memory. Default 4. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86424,10 +86532,6 @@ How many phenotype fields are read into ops_ph_stage_dir at once. More threads k
 |     ``_replay_settings``
 |         ``ops_defaults`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
-| ``_ph_segment_sample``
-|     ``_ph_fields`` **-- reads it**
-|         ``dict(...)  [UNRESOLVED]``
-|         ``writes_field_store(...)  [UNRESOLVED]``
 | ``_run_align``
 |     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
@@ -86444,9 +86548,6 @@ How many phenotype fields are read into ops_ph_stage_dir at once. More threads k
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
-|             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -86465,9 +86566,6 @@ How many phenotype fields are read into ops_ph_stage_dir at once. More threads k
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
-|             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -86486,13 +86584,10 @@ How many phenotype fields are read into ops_ph_stage_dir at once. More threads k
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ph_fields`` **-- reads it**
-|             ``dict(...)  [UNRESOLVED]``
-|             ``writes_field_store(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``ops_defaults``.
+Read by ``ops_defaults``.
 
 .. _setting-flow-ops_ph_texture:
 
@@ -110100,6 +110195,7 @@ paired_data
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_perform_regression_read_data`` **-- reads it**
+|     ``_refuse_ops_regression`` **-- reads it**
 |     :py:func:`~spacr.ml.normalize_regression_input_pairs` **-- reads it**
 |     ``_check_regression_score_columns`` **-- reads it**
 | ``_announce_the_fit``
@@ -110111,6 +110207,7 @@ paired_data
 | ``_perform_regression``
 |     :py:func:`~spacr.ml.perform_regression`
 |         ``_perform_regression`` **-- reads it**
+|             ``_refuse_ops_regression`` **-- reads it**
 |             ``normalize_regression_input_pairs`` **-- reads it**
 |             ``_check_regression_score_columns`` **-- reads it**
 |             ``_perform_regression_read_data(...)  [UNRESOLVED]``
@@ -110121,7 +110218,7 @@ paired_data
 |         ``_describe_regression_plan`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_perform_regression``, ``_perform_regression_read_data``, ``normalize_regression_input_pairs``, ``_first_count_file``, ``_count_files_of``, ``regression_design_scan``, ``column_run_settings``, ``_check_regression_inputs``, ``_check_regression_score_columns``, ``_describe_regression_plan``.
+Read by ``_perform_regression``, ``_perform_regression_read_data``, ``_refuse_ops_regression``, ``normalize_regression_input_pairs``, ``_first_count_file``, ``_count_files_of``, ``regression_design_scan``, ``column_run_settings``, ``_check_regression_inputs``, ``_check_regression_score_columns``, ``_describe_regression_plan``.
 
 .. _setting-flow-panels:
 
@@ -113929,9 +114026,11 @@ pos
 (str) - Column ID marking positive-control wells in the image UMAP. Rows whose columnID equals it are labelled cond='pos', so exclude_conditions can drop them; and when embedding_by_controls is True the rows whose col_to_compare equals it help fit the reducer. Default 'c1' (note: not 'c2').
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 
-Read by ``generate_image_umap``, ``reducer_hyperparameter_search``.
+Read by ``_umap_rows_to_read``, ``generate_image_umap``, ``reducer_hyperparameter_search``.
 
 .. _setting-flow-position_effect_ratio:
 
@@ -113955,6 +114054,7 @@ positive_control_id
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.load_search_data` **-- reads it**
 | :py:func:`~spacr.ml.generate_ml_scores` **-- reads it**
+|     ``_ops_ml_reading`` **-- reads it**
 | ``_perform_regression``
 |     :py:func:`~spacr.ml.perform_regression`
 |         ``_perform_regression`` **-- reads it**
@@ -113965,7 +114065,7 @@ positive_control_id
 |             ``dict(...)  [UNRESOLVED]``
 | ``_call_section`` **-- reads it**
 
-Read by ``load_search_data``, ``_calibration_inputs``, ``_perform_regression``, ``_run_guide_permutation_analysis``, ``generate_ml_scores``, ``_call_section``.
+Read by ``load_search_data``, ``_calibration_inputs``, ``_ops_ml_reading``, ``_perform_regression``, ``_run_guide_permutation_analysis``, ``generate_ml_scores``, ``_call_section``.
 
 .. _setting-flow-positive_control_wells:
 
@@ -118238,11 +118338,13 @@ row_limit
 (int) - Randomly subsample the joined measurement table down to this many objects (fixed seed 42) before dimensionality reduction, keeping UMAP and clustering tractable. Raise it for a more faithful map at higher memory and runtime cost, or set to None to use every row. Must not exceed the available row count. Default 1000.
 
 | :py:func:`~spacr.core.generate_image_umap` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.core.reducer_hyperparameter_search` **-- reads it**
+|     ``_umap_rows_to_read`` **-- reads it**
 | :py:func:`~spacr.hyperparam.run_search_for_app`
 |     :py:func:`~spacr.hyperparam.load_search_data` **-- reads it**
 
-Read by ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_search_data``.
+Read by ``_umap_rows_to_read``, ``generate_image_umap``, ``reducer_hyperparameter_search``, ``load_search_data``.
 
 .. _setting-flow-rra_alpha:
 
@@ -118848,6 +118950,7 @@ score_data
 |     ``dict(...)  [UNRESOLVED]``
 |     ``register_outputs(...)  [UNRESOLVED]``
 | ``_perform_regression_read_data`` **-- reads it**
+|     ``_refuse_ops_regression`` **-- reads it**
 |     :py:func:`~spacr.ml.normalize_regression_input_pairs` **-- reads it**
 |     ``_check_regression_score_columns`` **-- reads it**
 | ``_preparation_key`` **-- reads it**
@@ -118856,6 +118959,7 @@ score_data
 |         ``_perform_regression`` **-- reads it**
 |             ``_calibrated_fraction_threshold``
 |                 ``_calibration_inputs`` **-- reads it**
+|             ``_refuse_ops_regression`` **-- reads it**
 |             :py:func:`~spacr.ml.minimum_cell_simulation` **-- reads it**
 |             ``normalize_regression_input_pairs`` **-- reads it**
 |             ``_check_regression_score_columns`` **-- reads it**
@@ -118867,7 +118971,7 @@ score_data
 |         ``_describe_regression_plan`` **-- reads it**
 |         ``isinstance(...)  [UNRESOLVED]``
 
-Read by ``_calibration_inputs``, ``_perform_regression``, ``_perform_regression_read_data``, ``minimum_cell_simulation``, ``normalize_regression_input_pairs``, ``_preparation_key``, ``column_run_settings``, ``_check_regression_inputs``, ``_check_regression_score_columns``, ``_describe_regression_plan``.
+Read by ``_calibration_inputs``, ``_perform_regression``, ``_perform_regression_read_data``, ``_refuse_ops_regression``, ``minimum_cell_simulation``, ``normalize_regression_input_pairs``, ``_preparation_key``, ``column_run_settings``, ``_check_regression_inputs``, ``_check_regression_score_columns``, ``_describe_regression_plan``.
 
 .. _setting-flow-score_threshold:
 
