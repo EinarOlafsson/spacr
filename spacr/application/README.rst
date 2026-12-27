@@ -1,12 +1,75 @@
 spaCR lightweight installers
 ============================
 
-Current version: ``1.5.1.7``
+Current version: ``1.6.0.3``
 
 New releases are added here without removing earlier versions.
 These small online installers download a private Python runtime and
 dependencies during installation. Every installer pins the spaCR
 version in its filename.
+
+spaCR 1.6.0.3 — 64-bit Linux
+----------------------------
+
+* File: ``spaCR-1.6.0.3-Linux-x86_64-Online.run``
+* Size: ``696794`` bytes
+* SHA-256: ``4d974df24d3ed571c7afe73b25b97fdeabe344a342ce902d33bb5f1697138c5a``
+
+spaCR 1.6.0.3 — macOS 11+ (Intel and Apple silicon)
+---------------------------------------------------
+
+* File: ``spaCR-1.6.0.3-macOS-Universal-Online.pkg``
+* Size: ``732541`` bytes
+* SHA-256: ``b210aa024784011c242e61c5f3a79bb428d2d3e68635dcb0404d4b9fd1e9b582``
+
+spaCR 1.6.0.3 — Windows 10/11
+-----------------------------
+
+* File: ``spaCR-1.6.0.3-Windows-Online-Setup.exe``
+* Size: ``339261`` bytes
+* SHA-256: ``57e39d690f3bd233eb19368118568323f08b06c528e5ab7eea8c84f02c60e067``
+
+spaCR 1.6.0.1 — 64-bit Linux
+----------------------------
+
+* File: ``spaCR-1.6.0.1-Linux-x86_64-Online.run``
+* Size: ``696794`` bytes
+* SHA-256: ``632ed1dc38fadf06211fff13b232d12ee1f71bd39ba21662d8c328e999888698``
+
+spaCR 1.6.0.1 — macOS 11+ (Intel and Apple silicon)
+---------------------------------------------------
+
+* File: ``spaCR-1.6.0.1-macOS-Universal-Online.pkg``
+* Size: ``732529`` bytes
+* SHA-256: ``8cb233624701614d31f9828c9bed38e083481b8d807aca7b2d48ac94453d38bb``
+
+spaCR 1.6.0.1 — Windows 10/11
+-----------------------------
+
+* File: ``spaCR-1.6.0.1-Windows-Online-Setup.exe``
+* Size: ``339402`` bytes
+* SHA-256: ``111ea5f986bd96f493a0dd44110d31604bd4f7412cb4b02ff25f263726c1c37e``
+
+spaCR 1.6.0.0 — 64-bit Linux
+----------------------------
+
+* File: ``spaCR-1.6.0.0-Linux-x86_64-Online.run``
+* Size: ``696794`` bytes
+* SHA-256: ``8ee5c5f762dde28b061535816f264b211c39ca62858d16105e73c5dd7b459c7e``
+
+spaCR 1.6.0.0 — macOS 11+ (Intel and Apple silicon)
+---------------------------------------------------
+
+* File: ``spaCR-1.6.0.0-macOS-Universal-Online.pkg``
+* Size: ``732539`` bytes
+* SHA-256: ``6470b64c1b5ae13cb37d61f056dd140d7c95ab4984f37bcca8d0bbf0f637b590``
+
+spaCR 1.6.0.0 — Windows 10/11
+-----------------------------
+
+* File: ``spaCR-1.6.0.0-Windows-Online-Setup.exe``
+* Size: ``339234`` bytes
+* SHA-256: ``c9d2a80d355f10791dfdd3fd9360a8e74261221623c065bba71e8b2a6a901e25``
 
 spaCR 1.5.1.7 — 64-bit Linux
 ----------------------------
