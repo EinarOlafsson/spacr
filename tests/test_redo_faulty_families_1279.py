@@ -346,13 +346,49 @@ def test_a_stopped_one_pass_is_old_or_new_and_goes_on(run, monkeypatch, where):
         pd.testing.assert_frame_equal(before[name], _tables(run)[name][list(before[name])])
 
 
-def test_the_tile_folder_may_be_gone_when_the_planes_are_in_the_project(finished, run):
-    away = finished[0] / "ph_away"
-    os.rename(finished[0] / "ph", away)
+def test_leftovers_in_the_tile_folder_change_nothing_when_the_planes_are_in_the_project(
+        finished, run, tmp_path):
+    """The folder gone, every name a broken link beside a stopped download, one file of each field broken, or a few left."""
+    folder, away = finished[0] / "ph", finished[0] / "ph_away"
+    runs = {"gone": run, **{name: tmp_path / name for name in ("links", "half", "few")}}
+    for name in ("links", "half", "few"):
+        shutil.copytree(run, runs[name])
+    os.rename(folder, away)
     try:
-        assert _redo(run)["state"] == "complete"
+        for name, target in runs.items():
+            shutil.rmtree(folder, ignore_errors=True)
+            tiles = [p for p in sorted(away.rglob("*.tif")) if name != "gone"]
+            for number, path in enumerate(tiles):
+                place = folder / path.relative_to(away)
+                place.parent.mkdir(parents=True, exist_ok=True)
+                if name == "links":
+                    place.symlink_to(tmp_path / "deleted" / path.name)
+                    if number == 1:
+                        (place.parent / (path.name + ".partial")).write_bytes(b"x" * 100)
+                elif name == "half":
+                    broken = "_DAPI-GFP_" in path.name
+                    place.symlink_to(tmp_path / "deleted" / path.name if broken else path)
+                elif number < 2:
+                    place.write_bytes(path.read_bytes()[:100 if number else None])
+            assert _redo(target)["state"] == "complete"
     finally:
-        os.rename(away, finished[0] / "ph")
+        shutil.rmtree(folder, ignore_errors=True)
+        os.rename(away, folder)
+    wanted = _run_files(run)
+    for name in ("links", "half", "few"):
+        found = _run_files(runs[name])
+        assert set(found) == set(wanted)
+        assert all(found[path].equals(table) for path, table in wanted.items()), name
+
+
+@pytest.mark.parametrize("left", [["DAPI-GFP"], ["A594"], ["DAPI-GFP", "A594", "AF750"], []])
+def test_a_recorded_transform_is_applied_whatever_files_are_left(left):
+    moves = {token: ops_engine._ph_transform_record(dy, 0.0, channels=[token], stamp="table")
+             for token, dy in (("A594", 2.5), ("AF750", -3.25))}
+    found = ops_engine._ph_channel_transforms(
+        moves, None, {token: f"/tiles/{token}.tif" for token in left})
+    assert {channel: move["dy"] for channel, move in found.items()} == {
+        "A594": 2.5, "AF750": -3.25}
 
 
 def test_a_removal_is_dry_unless_applied_and_names_what_it_would_take(run, capsys):

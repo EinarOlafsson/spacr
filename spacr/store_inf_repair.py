@@ -2666,6 +2666,8 @@ class _OpsFields(_ProjectFields):
         job = dict(self.job, settings=settings, context=True,
                    measure_gpu=bool(settings.get("ops_ph_measure_gpu")))
         has = {n for n in ENGINE_HELPERS if hasattr(engine, n)}
+        if ("files", well) not in self.cache and self.stored_images(plate, well, settings):
+            self.cache["files", well] = {}
         task, options, shift, why = _field_task(engine, job, has, self.cache, plate, well,
                                                 int(site), kind == "rescue", "", switches)
         if why:
@@ -2697,6 +2699,14 @@ class _OpsFields(_ProjectFields):
                     f"its labels were made with the registration digest {stored}, and the "
                     f"recorded transforms have digest {now}")
         return task, options, shift, ""
+
+    def stored_images(self, plate: str, well: str, settings: Mapping[str, Any]) -> bool:
+        """Whether ``fov.ome.zarr`` holds the images and labels of every field, so the tile folder is not listed."""
+        engine = self._engine()
+        paths = engine._ph_mask_paths(self.run, plate, well, settings)
+        return all(paths.get(site) and engine._ph_store_source(
+            self.job["plate_store"], plate, well, site, paths[site])
+            for site in set(self.index(plate, well)["site"].tolist()))
 
     def switches(self, needs):
         """The :func:`_field_task` switches that leave out the blocks ``needs`` does not name."""
