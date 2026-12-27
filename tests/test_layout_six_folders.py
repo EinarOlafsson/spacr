@@ -64,6 +64,7 @@ NOT_PROJECT_NAMES = {
                          "imgs": "export of images and masks for annotation (user destination)",
                          "object_dataset": "dataset export destination chosen by the user"},
     "spacr/ops_engine.py": {"STOP": "control file the user creates to stop a run"},
+    "spacr/ops_field_store.py": {"labels": "the NGFF labels group of one image inside an image store, not a project"},
     "spacr/ops_modules.py": {n: "input tables of the module step (user-given folder)"
                              for n in ("genes.parquet", "guides.parquet")},
     "spacr/plaque_papers.py": {n: "reference-set folders of a paper corpus"
