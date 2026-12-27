@@ -42,7 +42,7 @@ def _one_key_changes():
 
 
 def _revised_later(symbol, body, source):
-    """Whether ``source`` is the 0aq or item 1148 revision of exactly ``body``.
+    """Whether ``source`` is the 0aq, item 1148 or dated successor revision of exactly ``body``.
 
     :param symbol: the public symbol.
     :param body: the docstring an earlier contract bound.
@@ -54,4 +54,5 @@ def _revised_later(symbol, body, source):
         if (change is not None and change["docstring"] == source
                 and digest == change["before_sha256"]):
             return True
-    return False
+    from tests.api_docs_successor_hooks import _chained_later
+    return _chained_later(symbol, digest, source)

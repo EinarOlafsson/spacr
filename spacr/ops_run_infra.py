@@ -2072,7 +2072,11 @@ def revote_genotypes(run_folder: str, *, plate: str, wells: Sequence[str], rule:
 
 
 def revote_lines(result: Mapping[str, Any]) -> List[str]:
-    """The text report of :func:`revote_genotypes`, in the interface language."""
+    """The text report of :func:`revote_genotypes`, in the interface language.
+
+    :param result: what :func:`revote_genotypes` returned.
+    :returns: the lines.
+    """
     from .qt.i18n import tr
 
     lines = []

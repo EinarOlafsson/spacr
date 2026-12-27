@@ -3265,6 +3265,8 @@ def _validated_bmc_paper_items_3_callables(callables):
     root = pathlib.Path(__file__).resolve().parents[1]
     entries = json.loads((root / "tests/data/release_contracts"
         / "912_917_bmc_paper_items_3_api_arrivals_2026-11-10.json").read_text(encoding="utf-8"))
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert len(entries) == 54
     assert {"spacr.ops_scoring", "spacr.ops_flatfield.run_flat_phases",
             "spacr.qt.screens.model_zoo.ModelZooScreen.showEvent"} <= entries.keys()
@@ -3372,6 +3374,8 @@ def _validated_consensus_bench_928_929_callables(callables):
     root = pathlib.Path(__file__).resolve().parents[1]
     entries = json.loads((root / "tests/data/release_contracts"
         / "928_929_ops_consensus_bench_api_arrivals_2026-11-12.json").read_text(encoding="utf-8"))
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert set(entries) == {
         "spacr.ops_clusters.calibrated_reference",
         "spacr.ops_clusters.calibration_gate",
@@ -4102,6 +4106,8 @@ def _validated_ops_power_sim_968_callables(callables):
     root = pathlib.Path(__file__).resolve().parents[1]
     entries = json.loads((root / "tests/data/release_contracts"
         / "968_ops_power_sim_api_arrivals_2026-11-17.json").read_text(encoding="utf-8"))
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert len(entries) == 11
     assert all(symbol.split(".")[:2] == ["spacr", "power_ops"] for symbol in entries)
     found = {item.symbol: item for item in callables if item.symbol in entries}
@@ -4121,6 +4127,8 @@ def _validated_cpg_measure_998_callables(callables):
     root = pathlib.Path(__file__).resolve().parents[1]
     entries = json.loads((root / "tests/data/release_contracts"
         / "998_cpg_measure_api_arrivals_2026-11-20.json").read_text(encoding="utf-8"))
+    from tests.api_docs_successor_hooks import _current_api_docs_2026_12_25
+    entries = _current_api_docs_2026_12_25(entries)
     assert len(entries) == 9 and "spacr.cpg_measure" in entries
     found = {item.symbol: item for item in callables if item.symbol in entries}
     assert found.keys() == entries.keys() - {"spacr.cpg_measure"}

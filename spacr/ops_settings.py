@@ -6584,6 +6584,7 @@ def _merge_cluster_target(fold):
 def penetrance_mode(settings) -> str:
     """``ops_penetrance``: ``'off'``, ``'on'`` or ``'escapers'``.
 
+    :param settings: the settings mapping.
     :raises ValueError: for another value. True and False, as older settings
         hold it, are ``'on'`` and ``'off'``.
     """
@@ -6598,6 +6599,7 @@ def penetrance_mode(settings) -> str:
 def sbs_pixel_mode(settings) -> str:
     """``ops_sbs_store_pixels``: ``'both'``, ``'store'`` or ``'raw'``.
 
+    :param settings: the settings mapping.
     :raises ValueError: for another value. True and False, as older settings
         hold it, are ``'both'`` and ``'raw'``.
     """

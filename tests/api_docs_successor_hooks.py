@@ -31,6 +31,18 @@ def _current_api_docs_2026_12_25(entries):
     return result
 
 
+def _chained_later(symbol, before_sha256, source):
+    """Whether the registry chains the body with ``before_sha256`` to exactly ``source``.
+
+    :param symbol: the public symbol.
+    :param before_sha256: the sha256 of the body an older contract bound.
+    :param source: the text the source holds now.
+    """
+    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    return any(change["symbol"] == symbol and change["before_sha256"] == before_sha256
+               and change["after"] == source for change in registry["chained"])
+
+
 ARRIVALS = Path(__file__).resolve().parents[1] / "tests/data/release_contracts/api_docs_arrivals_2026-12-25.json"
 
 
