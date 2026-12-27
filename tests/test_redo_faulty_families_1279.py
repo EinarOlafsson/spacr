@@ -348,10 +348,10 @@ def test_a_stopped_one_pass_is_old_or_new_and_goes_on(run, monkeypatch, where):
 
 def test_leftovers_in_the_tile_folder_change_nothing_when_the_planes_are_in_the_project(
         finished, run, tmp_path):
-    """The folder gone, every name a broken link beside a stopped download, or a few files left."""
+    """The folder gone, every name a broken link beside a stopped download, one file of each field broken, or a few left."""
     folder, away = finished[0] / "ph", finished[0] / "ph_away"
-    runs = {"gone": run, "links": tmp_path / "links", "few": tmp_path / "few"}
-    for name in ("links", "few"):
+    runs = {"gone": run, **{name: tmp_path / name for name in ("links", "half", "few")}}
+    for name in ("links", "half", "few"):
         shutil.copytree(run, runs[name])
     os.rename(folder, away)
     try:
@@ -365,6 +365,9 @@ def test_leftovers_in_the_tile_folder_change_nothing_when_the_planes_are_in_the_
                     place.symlink_to(tmp_path / "deleted" / path.name)
                     if number == 1:
                         (place.parent / (path.name + ".partial")).write_bytes(b"x" * 100)
+                elif name == "half":
+                    broken = "_DAPI-GFP_" in path.name
+                    place.symlink_to(tmp_path / "deleted" / path.name if broken else path)
                 elif number < 2:
                     place.write_bytes(path.read_bytes()[:100 if number else None])
             assert _redo(target)["state"] == "complete"
@@ -372,7 +375,7 @@ def test_leftovers_in_the_tile_folder_change_nothing_when_the_planes_are_in_the_
         shutil.rmtree(folder, ignore_errors=True)
         os.rename(away, folder)
     wanted = _run_files(run)
-    for name in ("links", "few"):
+    for name in ("links", "half", "few"):
         found = _run_files(runs[name])
         assert set(found) == set(wanted)
         assert all(found[path].equals(table) for path, table in wanted.items()), name
