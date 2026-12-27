@@ -1,0 +1,16 @@
+1282 — A REGISTRATION THAT CAN READ NO FILE KEEPS THE STORED CHANNEL SHIFTS
+==============================================================================
+Lifecycle: new
+Status: in progress (2026-12-27, for 1.6.0.4)
+
+Found on the Funk plates, in a test before any run. The raw phenotype files of finished wells were deleted, but their folder
+still lists every name as a broken link. The crop phase (ph_crops, also part of ph_plate) then registered the channels anew,
+read nothing, replaced the stored shifts (ops_phenotype_registration) with an empty table and ended with success.
+`spacr crops` on the same project works.
+
+Fix: the registration stops and writes nothing when a field that has stored shifts cannot be read now, or when no field at all
+could be read. The message names the first field and file.
+Production (Funk) keeps its pinned code: no ph_crops or ph_plate step after the raw files of a well are deleted.
+
+Also seen: ops_ph_tables_<plate>.json lists under "wells" only the last well. To be corrected later.
+Tests: tests/test_registration_keeps_stored_shifts_1282.py

@@ -19730,6 +19730,44 @@ def _ph_register_refuse(plate: str, well: str, qc: Mapping[str, Any],
             "ops_ph_register_files 'none' restores the rule of schema 1164", plate=plate, well=well, reasons="; ".join(qc["reasons"])), report)
 
 
+def _ph_register_keep_stored(plate: str, well: str, stored, sites: Sequence[int],
+                             made: Sequence[Mapping[str, Any]], unreadable: Sequence[Any]) -> None:
+    """Refuse to replace the stored transforms of fields whose files cannot be read now (item 1282).
+
+    The raw files of a finished run may be gone while their folder still
+    lists every name, for example as broken links. A new registration then
+    reads nothing, and an empty table would take the place of the stored one.
+
+    :param stored: the :data:`_PH_REGISTER_TABLE` rows of the well, or None.
+    :param sites: the fields of this registration.
+    :param made: the new rows.
+    :param unreadable: ``(path, reason)`` of the files that were not read.
+    :raises PhenotypeRegistrationError: when no file could be read, or when a
+        field, or one file of it, has a stored row and none now; nothing is
+        written.
+    """
+    from .qt.i18n import tr
+
+    now = {(int(row["site"]), str(row["token"])) for row in made}
+    held = set() if stored is None or stored.empty else {
+        (int(site), str(token)) for site, token in zip(stored["site"], stored["token"])}
+    asked, fields_now = {int(v) for v in sites}, {site for site, _token in now}
+    lost = sorted({site for site, token in held if site in asked and (
+        site not in fields_now or (unreadable and (site, token) not in now))})
+    if (now or not unreadable) and not lost:
+        return
+    fields = lost or sorted(int(v) for v in sites)
+    reason = "; ".join(f"{path}: {why}" for path, why in list(unreadable)[:3])
+    raise PhenotypeRegistrationError(tr(
+        "plate {plate} well {well}: the phenotype files of {count} field(s) could not be read for the "
+        "registration (first field {field}; {reason}). The stored registration is kept and nothing was "
+        "written. If the raw files were deleted after the run, use 'spacr crops' for new crops, and keep "
+        "the registration settings of the finished run",
+        plate=plate, well=well, count=len(fields), field=fields[0], reason=reason),
+        {"status": "fail", "reasons": [f"{len(fields)} field(s) could not be read"],
+         "unreadable": list(unreadable), "fields": fields})
+
+
 def _ph_record_exclusions(db: str, plate: str, well: str, destination: str,
                           report: Mapping[str, Any]) -> None:
     """Write the registration exclusions to ``ops_field_exclusions`` and the missing-field ledger (item 1212c).
@@ -20093,6 +20131,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                 "infield_residual_px": inside.get("residual_px", np.nan),
                 "infield_g11": field[0, 0], "infield_g12": field[0, 1],
                 "infield_g21": field[1, 0], "infield_g22": field[1, 1]})
+    _ph_register_keep_stored(plate, well, stored, sites, table_rows, unreadable)
     table = _ph_register_frame(plate, well, table_rows, infield)
     _replace_well_rows(db, _PH_REGISTER_TABLE, table, plate, well,
                        allow_nulled=("dy", "dx", "ncc_applied", "fit_dy", "fit_dx",
