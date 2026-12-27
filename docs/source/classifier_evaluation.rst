@@ -59,7 +59,9 @@ Set ``cross_validation_folds`` to two or more to enable CV; alternatively,
 ``cross_validation_enabled=True`` uses five folds when the count is below two.
 The defaults ``cross_validation_enabled=False`` and ``cross_validation_folds=0``
 use a single train/validation split. A count of one also falls back to that
-split if the flag is false. ``cv_group_by`` keeps related fields, wells or
+split if the flag is false. In the separate feature-based module
+``cross_validation_enabled`` is True by default. Older settings files that name
+``cross_validation`` are read as ``cross_validation_enabled``. ``cv_group_by`` keeps related fields, wells or
 plates together; its default is ``well``. Set ``nested_cv_inner_folds`` to two
 or more for true nested CV.
 

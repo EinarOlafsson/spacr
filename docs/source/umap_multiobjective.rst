@@ -88,8 +88,8 @@ Resume behavior
 ---------------
 
 Enable **Resume checkpoint** to continue from
-``results/.spacr_checkpoints/umap_search.json`` under the current project (or
-from an explicit ``checkpoint_path`` in the Python API). Each completed trial
+``reports/.spacr_checkpoints/umap_search.json`` under the current project
+(``results/`` in the old layout; or from an explicit ``checkpoint_path`` in the Python API). Each completed trial
 is written atomically and its primary embedding is stored beside the JSON.
 An interrupted Walk round evaluates only its missing candidates before choosing
 a direction.
@@ -123,7 +123,7 @@ trials.
            "stability": 0.3,
            "cluster_structure": 0.3,
        },
-       checkpoint_path="results/.spacr_checkpoints/umap_search.json",
+       checkpoint_path="reports/.spacr_checkpoints/umap_search.json",
        resume=True,
    )
    for trial in result.pareto_front():

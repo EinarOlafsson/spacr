@@ -75,7 +75,7 @@ Measure objects and save crops
    from spacr import MeasureConfig, run_measure
 
    measure = MeasureConfig(
-       "/data/screen/plate01/merged",
+       "/data/screen/plate01",
        cell_mask_dim=4,
        nucleus_mask_dim=5,
        pathogen_mask_dim=6,
@@ -91,7 +91,9 @@ Measure objects and save crops
                           "\n".join(map(str, problems)))
    run_measure(measure)
 
-Measure writes ``measurements/measurements.db`` and the resolved settings. If
+Measure writes the tables in ``measurements/`` with their catalog
+``spacr.duckdb``, and the resolved settings. :func:`spacr.store.open` reads
+them. If
 ``save_png`` is enabled, it also writes one crop set for each ``crop_mode``.
 
 Run the same contract from a shell

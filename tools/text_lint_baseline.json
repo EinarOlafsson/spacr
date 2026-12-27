@@ -1,7 +1,7 @@
 {
  "about": "Violations of docs/STYLE_USER_TEXT.md present when tools/text_lint.py was introduced. Keys are file|surface|rule|sentence-hash; values are occurrence counts. Counts may only fall: after removing a violation run python tools/text_lint.py --update-baseline.",
  "by_rule": {
-  "banned-word": 505,
+  "banned-word": 504,
   "bold-opener": 501,
   "exclamation": 4,
   "first-person": 12,
@@ -12,12 +12,12 @@
  "by_surface": {
   "api": 1083,
   "cli": 9,
-  "docs": 232,
+  "docs": 231,
   "errors": 88,
   "qt": 321,
   "settings": 6
  },
- "total": 1739,
+ "total": 1738,
  "violations": {
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|2bafe93918ae": 1,
   "docs/notes/1111_fixture_audit.md|docs|bold-opener|a34b706143c1": 1,
@@ -157,7 +157,6 @@
   "docs/source/overview.rst|docs|second-person|8d86d08991b4": 1,
   "docs/source/plaque_assay.rst|docs|second-person|89650757730c": 1,
   "docs/source/plaque_assay.rst|docs|second-person|d06c31211600": 1,
-  "docs/source/point_spread.rst|docs|banned-word|62459a2e5671": 1,
   "docs/source/point_spread.rst|docs|second-person|0bf0961b9be9": 1,
   "docs/source/point_spread.rst|docs|second-person|21f8ef3c4d57": 1,
   "docs/source/point_spread.rst|docs|second-person|242a702c9a44": 1,

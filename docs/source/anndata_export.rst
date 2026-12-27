@@ -2,8 +2,9 @@ Export measurements to AnnData
 ==============================
 
 Create an ``.h5ad`` file containing measured features and object metadata for
-analysis in AnnData or Scanpy. Start with a spaCR project containing
-``measurements/measurements.db``. For a worked example, download the project
+analysis in AnnData or Scanpy. Start with a measured spaCR project: its
+``measurements/`` folder holds ``spacr.duckdb``, or ``measurements.db`` in an
+older project. For a worked example, download the project
 from the `Annotate tutorial <tutorials/#lesson=09_annotate>`__.
 
 Export from the application
@@ -12,8 +13,9 @@ Export from the application
 1. From **Home**, open **Measure**, then **AnnData Export**.
 2. Select the measured project as the source.
 3. Set **Anndata out** to a new ``.h5ad`` filename. Leaving it empty writes
-   ``results/<project name>.h5ad`` in the project folder, or
-   ``results/<project name>_<table>.h5ad`` for a single-table export. A successful export replaces an
+   ``reports/<project name>.h5ad`` in the project folder, or
+   ``reports/<project name>_<table>.h5ad`` for a single-table export
+   (``results/`` in the old layout). A successful export replaces an
    existing file at the chosen path; use separate names to keep both versions.
 4. Set **Anndata single table** to ``cell`` for one row per cell using that
    table's features. Use ``nucleus`` or ``pathogen`` for those object types.
@@ -74,7 +76,7 @@ The following uses the same entry point as the application's **Run** button:
 
    result = run_anndata_export({
        "src": "/path/to/project",
-       "anndata_out": "/path/to/project/results/cells_keep.h5ad",
+       "anndata_out": "/path/to/project/reports/cells_keep.h5ad",
        "anndata_single_table": "cell",
        "anndata_nan_policy": "keep",
    })

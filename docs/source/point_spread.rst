@@ -85,19 +85,15 @@ calibration or anisotropy settings. A measured kernel must have the same
 sampling as the image. Use a kernel appropriate for every selected intensity
 channel.
 
-Run Measure and inspect the resulting object-feature tables in
-``measurements.db``. PSF processing changes the intensity stream used for
+Run Measure and inspect the resulting object-feature tables of the project. PSF processing changes the intensity stream used for
 quantitative features; source files and exported crops retain their usual
 behavior. The ``intensity_rescale`` table records the selected source and PSF
-processing details. Keep the database with the settings and kernel file.
+processing details. Keep the ``measurements/`` folder with the settings and kernel file.
 
 When resuming a run, keep the recorded PSF configuration: incompatible
-intensity sources or kernels are refused. A fresh SQLite run with ``resume=False``
-can instead archive the previous measurement population in suffixed tables
-before writing new fields, keeping its records separate from the new population.
-A fresh run with a non-SQLite backend requires a separate project when a previous
-population must be archived. Separate projects or output databases also make
-comparisons easier to track. See :func:`spacr.psf_measurement.prepare_measurement_psf`
+intensity sources or kernels are refused. A fresh run with ``resume=False``
+moves the previous tables to an archive
+before writing new fields, so the two sets of rows stay separate. See :func:`spacr.psf_measurement.prepare_measurement_psf`
 for the Python settings contract.
 
 Load the image and PSF
