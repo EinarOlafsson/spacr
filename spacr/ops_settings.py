@@ -2482,14 +2482,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_phases":
         "(str, list or None) - The phases a run without its own phase list "
         "runs, in spaCR's order: stitch, phenotype, objects, sbs_cells, "
-        "decode, ph_segment, ph_measure, ph_masks, merge, aggregate, and "
-        "after them 'profile', 'evaluate', 'etest', 'cluster_sweep' (with the"
-        " guide-bootstrap consensus clustering), 'cluster_sweep_only' "
-        "(without it), 'cluster_consensus', 'cluster_search', "
-        "'cluster_maxproj' and 'voyager3'. 'power_sim' alone simulates "
-        "screens instead. An unknown phase is refused before anything runs. "
-        "Empty runs stitch, phenotype, objects and decode. Default None. "
-        "Alpha.",
+        "decode, ph_segment, ph_measure, ph_masks, merge, aggregate, then "
+        "'profile', 'evaluate', 'etest', 'cluster_sweep' (with the guide-"
+        "bootstrap consensus: 5 to 10 points higher co-clustering excess, "
+        "takes as long again), 'cluster_sweep_only' (without it), "
+        "'cluster_consensus', 'cluster_search', 'cluster_maxproj' and "
+        "'voyager3'. 'power_sim' alone simulates screens. An unknown phase is"
+        " refused. Empty runs stitch, phenotype, objects and decode. Default "
+        "None. Alpha.",
     "ops_objects_resume":
         "(bool) - Keep each segmented window of the objects phase on disk "
         "as it finishes, so a run that stops part way through a well picks "
