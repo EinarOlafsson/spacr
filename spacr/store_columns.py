@@ -335,7 +335,7 @@ INTENSITY_STATISTICS: Tuple[str, ...] = (
     "*_mean_intensity", "*_median_intensity", "*_max_intensity",
     "*_min_intensity", "*_mode_intensity", "*_std_intensity",
     "*_iqr_intensity", "*_range_intensity", "*_integrated_intensity",
-    "*_percentile_*", "*_outside_mean", "*_periphery_mean",
+    "*_percentile_*", "*_outside_mean", "*_inside_mean", "*_periphery_mean",
     "*_mean_edge", "*_max_edge", "*_min_edge", "*_std_edge",
     "*_integrated_edge", "*_rad_dist_*", "*_foci_contrast")
 

@@ -40,7 +40,7 @@ import numpy as np
 from .checkpoint import _atomic_json
 from .project_layout import reports_dir as _reports_dir
 from .project_layout import run_file as _run_file
-from .store_inf_repair import _read_json
+from .store_inf_repair import _read_json, _unfinished_recompute
 
 __all__ = ["replace_from_tiles"]
 
@@ -1211,6 +1211,10 @@ def _plate_tables(destination: str, db: str, project: str, plate: str, wanted, s
                    or (_state(destination, w) or {}).get("stage") == "replacing"]
         if waiting:
             return {"waiting_for": waiting}
+        unfinished = [run for run in _unfinished_recompute(project) if run["done"]]
+        if unfinished:
+            return {"waiting_for": [w.split("/")[-1] for w in unfinished[0]["to_do"]],
+                    "waiting_for_recompute": unfinished[0]["run_id"]}
         started = time.perf_counter()
         settings = {**_recorded_settings(destination, plate, wells[0], settings_path,
                                          ("aggregate", "ph_tables", "decode"))[0],

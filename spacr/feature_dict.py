@@ -1304,12 +1304,38 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
         "(and in rows without that column), which counts the cell's own "
         "nucleus as background; later rows have none, because without the "
         "nucleus it holds the pixels of the cell ring: read "
-        "cell_<channel>_outside_mean. Other "
+        "cell_<channel>_outside_mean, or cytoplasm_<channel>_inside_mean for "
+        "the cytoplasm at the cell border. Other "
         "object rings retain their historical surroundings, including signal "
         "from neighbouring objects. NaN when no eligible ring pixels remain. The "
         "ring width is 5 xy pixels in both 2-D and 3-D: iterated "
         "dilation on a stack would grow the shell dz/dxy times further in z, "
         "so the 3-D ring is built from a sampled distance transform instead.",
+    ),
+    "inside_mean": PropertyInfo(
+        "intensity",
+        "Mean intensity of this channel over the cytoplasm pixels at most 5 px "
+        "inside the cell border.",
+        _INTENSITY,
+        "scipy.ndimage.binary_erosion(iterations=5) of the cell mask with its "
+        "holes filled - in 3-D a distance_transform_edt(sampling=spacing) "
+        "thresholded at 5 xy pixels - and the cytoplasm mask, in "
+        "spacr.measure._inside_ring_selections",
+        "Cytoplasm only, from feature_definitions 2 on. The border is the outer "
+        "outline of the cell mask: the nucleus, a pathogen or another hole is "
+        "none, a touching cell is one, the field edge is none. It is not the "
+        "periphery family, which takes the one-pixel boundary of an object, "
+        "beside the nucleus too. Where the cytoplasm is thinner than 5 px the "
+        "ring is what is there; NaN when no cytoplasm pixel is in it.",
+    ),
+    "inside_percentile_<p>": PropertyInfo(
+        "intensity",
+        "{p}th percentile of this channel's intensity over the cytoplasm pixels "
+        "at most 5 px inside the cell border.",
+        _INTENSITY,
+        "numpy.percentile over the ring of spacr.measure._inside_ring_selections",
+        "Emitted for p in 5, 10, 25, 50, 75, 85, 95, for the cytoplasm only, "
+        "from feature_definitions 2 on; see inside_mean.",
     ),
     "outside_percentile_<p>": PropertyInfo(
         "intensity",
@@ -2120,8 +2146,9 @@ META_COLUMNS: dict[str, PropertyInfo] = {
         "meta",
         "Which definitions of the measured features this row was computed "
         "with: 1 for those of spaCR before settings schema 1254, 2 for the "
-        "corrected entropy, mode, skeleton and homogeneity, without a "
-        "cytoplasm outside ring.",
+        "corrected entropy, mode, skeleton and homogeneity, with a "
+        "cytoplasm ring inside the cell border in place of the one outside "
+        "it.",
         None,
         "the feature_definitions setting via "
         "spacr.measure.resolve_measurement_spacing",
@@ -2393,6 +2420,11 @@ _set_scope(
            when="outside=True. Cell rings contain only label-zero background; "
                 "other object rings retain neighbouring foreground."))
 _set_scope(
+    ("inside_mean", "inside_percentile_<p>"),
+    _scope(("cytoplasm",), CHANNEL_SINGLE,
+           when="outside=True and feature_definitions 2 or later: the cytoplasm "
+                "pixels at most 5 px inside the cell border."))
+_set_scope(
     ("rad_dist_channel_<c>_bin_<b>",),
     _scope(_RING_OBJECTS, CHANNEL_SINGLE,
            when="radial_dist=True. Written for the nucleus, pathogen and "
@@ -2576,6 +2608,7 @@ _INTENSITY_KEYS = ("mean_intensity", "max_intensity", "min_intensity",
                    "percentile_<p>", "periphery_mean", "outside_mean",
                    "periphery_percentile_<p>", "outside_percentile_<p>",
                    "periphery_<p>_percentile", "outside_<p>_percentile",
+                   "inside_mean", "inside_percentile_<p>",
                    "frac_high90", "frac_low10", "shannon_entropy",
                    "intensity_centre_offset", "maxima_count", "maxima_spread",
                    "organelle_summary_organelle_channel_<c>_mean_intensity_per_<parent>",
@@ -2598,7 +2631,7 @@ _DISTANCE_KEYS = ("distance_to_nucleus", "distance_to_pathogen",
                   "rad_dist_channel_<c>_bin_<b>", "periphery_mean",
                   "periphery_percentile_<p>", "periphery_<p>_percentile",
                   "outside_mean", "outside_percentile_<p>",
-                  "outside_<p>_percentile")
+                  "outside_<p>_percentile", "inside_mean", "inside_percentile_<p>")
 _POSITION_KEYS = ("centroid_weighted-0", "centroid_weighted-1",
                   "centroid_weighted_local-0", "centroid_weighted_local-1",
                   "centroid_weighted_z", "centroid_weighted_y",
@@ -2794,6 +2827,7 @@ _PARAMETERIZED: tuple[tuple[re.Pattern[str] | _LazyPattern, str], ...] = (
     (re.compile(r"^homogeneity_distance_(?P<d>\d+)$"), "homogeneity_distance_<d>"),
     (re.compile(r"^periphery_percentile_(?P<p>\d+)$"), "periphery_percentile_<p>"),
     (re.compile(r"^outside_percentile_(?P<p>\d+)$"), "outside_percentile_<p>"),
+    (re.compile(r"^inside_percentile_(?P<p>\d+)$"), "inside_percentile_<p>"),
     (re.compile(r"^periphery_(?P<p>\d+)_percentile$"), "periphery_<p>_percentile"),
     (re.compile(r"^outside_(?P<p>\d+)_percentile$"), "outside_<p>_percentile"),
     (re.compile(r"^M1_correlation_(?P<t>\d+)$"), "M1_correlation_<t>"),
@@ -3042,6 +3076,7 @@ def parse_column(name: str, measurement_units: str | None = None
         <object>_channel_<i>_channel_<j>_<stat>          two-channel colocalisation
         <object>_channel_<i>_periphery_<stat>            inner boundary rim
         <object>_channel_<i>_outside_<stat>              5 px surrounding ring
+        cytoplasm_channel_<i>_inside_<stat>              5 px inside the cell border
         <object>_rad_dist_channel_<c>_bin_<b>            radial intensity profile
         organelle_summary_<stat>                         per-parent organelle summary
         <object>_volume_voxels / _volume_um3             3-D volumes, named by unit

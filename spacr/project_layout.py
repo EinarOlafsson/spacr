@@ -915,6 +915,20 @@ class Layout:
         """
         return self._at(*self.wells_folder_parts(), str(well))
 
+    def phenotype_cells(self, well: str) -> str:
+        """The folder of a well's per-site phenotype cell tables and of their ``part_options.json``.
+
+        :param well: the well name.
+        """
+        return os.path.join(self.well_folder(well), "phenotype_cells")
+
+    def phenotype_masks(self, well: str) -> str:
+        """The folder of a well's per-site phenotype mask records.
+
+        :param well: the well name.
+        """
+        return os.path.join(self.well_folder(well), "phenotype_masks")
+
     def run_file(self, name: str) -> str:
         """Where an OPS run keeps one of its own files: the run folder in
         ``v1``; in ``v2`` an export (:data:`REPORT_SUFFIXES`) goes to

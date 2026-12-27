@@ -234,6 +234,18 @@ def build_parser() -> argparse.ArgumentParser:
                            help="the relative difference allowed in columns "
                                 "whose definition is unchanged; 0 (the "
                                 "default) asks for equality in the stored type")
+    recompute.add_argument("--removed-columns", choices=("keep", "null"), default=None,
+                           help="for a change of definitions, the columns the "
+                                "new ones no longer write: keep leaves their "
+                                "stored values, null empties them; required "
+                                "when the project holds such columns")
+    recompute.add_argument("--remove-column", action="append", default=[],
+                           help="a feature column or a pattern taken out of the "
+                                "tables in the same replacement (repeatable); "
+                                "needs --reason")
+    recompute.add_argument("--reason", default="",
+                           help="why the columns of --remove-column go; kept in "
+                                "the store with the date")
     recompute.add_argument("--work", default=None,
                            help="the folder for the measured fields and the old "
                                 "values; <store>.recompute by default")
@@ -244,6 +256,30 @@ def build_parser() -> argparse.ArgumentParser:
                            help="put back the values the last recompute replaced")
     recompute.add_argument("--json", action="store_true",
                            help="print one machine-readable JSON document")
+    remove = commands.add_parser(
+        "remove-columns",
+        help="take named feature columns out of the tables of a finished "
+             "project; the values are kept and can be put back; a dry run "
+             "unless --apply")
+    remove.add_argument("project", help="the project folder or its store")
+    remove.add_argument("--column", action="append", default=[],
+                        help="a column or a pattern such as "
+                             "'cell_*_skeleton_length' (repeatable); only "
+                             "measured features")
+    remove.add_argument("--reason", default="",
+                        help="why; kept in the store with the date")
+    remove.add_argument("--well", action="append", default=[],
+                        help="only this well (repeatable); the plate is pooled "
+                             "again when every well is done")
+    remove.add_argument("--apply", action="store_true",
+                        help="take the columns out; without it nothing is written")
+    remove.add_argument("--restore", action="store_true",
+                        help="put back the columns the last removal took out")
+    remove.add_argument("--work", default=None,
+                        help="the folder for the kept columns; "
+                             "<store>.recompute by default")
+    remove.add_argument("--json", action="store_true",
+                        help="print one machine-readable JSON document")
     retype = commands.add_parser(
         "repair-types",
         help="store every integer measurement (e.g. cytoplasm_euler_number) "
@@ -445,6 +481,19 @@ def _run_other(args) -> int:
                 from .store_inf_repair import feature_families
 
                 result = {"families": feature_families(args.project)}
+            elif command == "remove-columns":
+                from .store_inf_repair import remove_columns, restore_columns
+
+                def tell(text):
+                    """Print a progress line, on standard error beside a JSON document."""
+                    print(text, file=sys.stderr if args.json else sys.stdout, flush=True)
+
+                if args.restore:
+                    result = restore_columns(args.project, work=args.work, say=tell)
+                else:
+                    result = remove_columns(args.project, args.column, reason=args.reason,
+                                            wells=args.well, apply=args.apply, work=args.work,
+                                            say=tell)
             elif command == "recompute-features":
                 from .store_inf_repair import (recompute_families,
                                                recompute_status, restore_families)
@@ -461,7 +510,9 @@ def _run_other(args) -> int:
                     result = recompute_families(
                         args.project, args.family, wells=args.well, dry_run=args.dry_run,
                         workers=args.workers, sample=args.sample,
-                        tolerance=args.tolerance, work=args.work, say=progress)
+                        tolerance=args.tolerance, work=args.work,
+                        removed_columns=args.removed_columns, remove=args.remove_column,
+                        reason=args.reason, say=progress)
             elif command == "reown-fields":
                 from .ops_engine import reown_cross_field
 
@@ -558,6 +609,8 @@ def _run_other(args) -> int:
         return _repair_inf_report(args, result)
     if command == "feature-families":
         return _emit(args, result, _family_lines(result["families"], args.project))
+    if command == "remove-columns":
+        return _emit(args, result, _removal_lines(args, result))
     if command == "recompute-features":
         _emit(args, result, _recompute_lines(args, result))
         return 1 if (result.get("wells") and not args.restore
@@ -597,6 +650,23 @@ def _family_lines(families, project) -> list:
     return lines
 
 
+def _removal_lines(args, result) -> list:
+    """The lines of ``spacr store remove-columns``.
+
+    :param args: the parsed arguments.
+    :param result: what the called function returned.
+    """
+    lines = [f"{table}: {len(names)} column(s): {', '.join(names)}"
+             for table, names in result["columns"].items()]
+    if args.restore:
+        return lines + [f"{result['run_id']}: {len(result['wells'])} well(s) put back"]
+    lines += [f"holds such a column too, made from it: {name}" for name in result["derived"]]
+    lines.append(f"disk: up to {result['disk']['total'] / 1e9:.2f} GB")
+    lines.append(f"{result['run_id']}: {result['state']}; {len(result['wells']['done'])} well(s) "
+                 f"done, {len(result['wells']['to_do'])} to do; {result['work']}")
+    return lines + [f"out of date: {m['kind']} {m['name']}: {m['why']}" for m in result["outdated"]]
+
+
 def _recompute_lines(args, result) -> list:
     """The lines of ``spacr store recompute-features``.
 
@@ -608,6 +678,9 @@ def _recompute_lines(args, result) -> list:
     if args.status:
         lines = [f"{r['run_id']}: {r['families']}: {r['state']}, {r['wells_done']} of "
                  f"{r['wells_total']} wells" for r in result["runs"]]
+        lines += [f"{r['table_name']} {r['plate']}/{r['well']}: {len(json.loads(r['columns']))} "
+                  f"column(s) taken out {r['removed_at']}: {r['reason']}"
+                  for r in result["removed"]]
         lines += [f"{r['table_name']} {r['plate']}/{r['well']} {r['family']}: definition "
                   f"{r['definition_version']}, commit {r['code_sha']}, {r['computed_at']}"
                   for r in result["recomputed"]]
@@ -617,6 +690,10 @@ def _recompute_lines(args, result) -> list:
     check = result.get("check") or {}
     lines = [f"check: {sum(1 for _c in check.get('compared', ()))} columns of "
              f"{len(check.get('fields', ()))} field(s) equal the stored values"]
+    lines += [f"taken out of {table}: {len(names)} column(s): {', '.join(names)}"
+              for table, names in result["removed"].items()]
+    if result["added"]:
+        lines.append(f"added: {len(result['added'])} column(s): {', '.join(result['added'])}")
     lines += [f"note: {n}" for n in result["notes"]]
     if result["changed_elsewhere"]:
         lines.append("note: the definition of "

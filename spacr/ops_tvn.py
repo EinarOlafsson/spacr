@@ -2470,7 +2470,30 @@ def store_feature_columns(source: Any, *, table: str = "cells", wells: Optional[
             if order is None:
                 order = names
             common = set(names) if common is None else common & set(names)
-    return [c for c in (order or []) if c in (common or set())]
+    found = [c for c in (order or []) if c in (common or set())]
+    _refuse_mixed_definitions(parts, found)
+    return found
+
+
+def _refuse_mixed_definitions(parts: Mapping[Tuple[str, str], Sequence[str]], features: Sequence[str]) -> None:
+    """Refuse wells whose cells were measured with different feature definitions of a column used (item 1279).
+
+    :param parts: ``{(plate, well): [parquet paths]}``; a file that names no
+        definitions holds the first.
+    :param features: the feature columns the wells are pooled in.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: naming the
+        files, their definitions and the columns.
+    """
+    import pyarrow.parquet as pq
+
+    from .measurement_schema import _require_one_feature_definition
+    from .ops_engine import _ph_cells_definitions
+
+    held = _ph_cells_definitions([(path, pq.ParquetFile(path).schema_arrow.names)
+                                  for paths in parts.values() for path in paths])
+    _require_one_feature_definition(
+        {f"{plate} {well} ({os.path.basename(path)})": held[path]
+         for (plate, well), paths in parts.items() for path in paths}, features)
 
 
 def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Optional[str], *,
@@ -2585,6 +2608,7 @@ def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Option
                 raise ValueError(f"stream_store_wells: the key frame of {want!r} has no column {absent}")
             chosen_keys[found[0]] = frame.reset_index(drop=True)
         parts = {k: v for k, v in parts.items() if k in chosen_keys}
+    _refuse_mixed_definitions(parts, features)
     step = max(int(row_block), 1)
 
     def batches(path: str, columns: List[str]):
@@ -4449,6 +4473,7 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     tables = _cell_tables(settings.get("ops_profile_cells"), str(settings.get("plate") or ""),
                           settings.get("ops_profile_wells"))
     features = _ph_feature_columns(table_columns(tables[0][2], canonicalise=False))
+    _refuse_mixed_definitions({(plate, well): [path] for plate, well, path in tables}, features)
     timing: Dict[str, Any] = {"plates": sorted({t[0] for t in tables})}
     started = time.time()
     out_of_core = bool(settings.get("ops_profile_out_of_core", False))

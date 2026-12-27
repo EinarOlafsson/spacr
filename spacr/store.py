@@ -2123,7 +2123,7 @@ def _refuse_retype(path: str, schema, reference, table: str,
 
 
 def _conformed_part(path: str, reference, table: str, *,
-                    retypes=None, patches=None) -> None:
+                    retypes=None, patches=None, drops=()) -> None:
     """Rewrite one part so its columns are ``reference``'s, losslessly.
 
     A column the part lacks becomes null (a column the writer derives,
@@ -2134,7 +2134,7 @@ def _conformed_part(path: str, reference, table: str, *,
     part is read and written one row group at a time, never whole. Every
     column the part holds keeps its values, so this is the one backfill of
     the additive schema evolution (item 1170) as well; a part holding a
-    column ``reference`` lacks is refused, so it never drops a column.
+    column ``reference`` lacks is refused unless ``drops`` names it.
 
     Item 1195: a registered part (``retypes`` given) keeps every column's
     stored type unless ``retypes`` names it (:func:`_refuse_retype`); the
@@ -2149,6 +2149,7 @@ def _conformed_part(path: str, reference, table: str, *,
         the part's own at those part rows (``spacr store repair-inf``,
         item 1201); every other value is kept. A value the column's type
         cannot hold refuses.
+    :param drops: columns taken out of the part on purpose (item 1279).
     :raises StoreError: when the part holds a column the reference lacks,
         or a value does not fit.
     :raises DtypeChangeError: when ``retypes`` is given and a column it
@@ -2161,7 +2162,7 @@ def _conformed_part(path: str, reference, table: str, *,
     schema = part.schema_arrow.remove_metadata()
     if retypes is not None:
         _refuse_retype(path, schema, reference, table, retypes)
-    extra = [n for n in schema.names if n not in set(reference.names)]
+    extra = [n for n in schema.names if n not in set(reference.names) and n not in drops]
     if extra:
         raise StoreError(_message(
             "{path}: column(s) {names} are not in the other parts of "
@@ -2338,10 +2339,18 @@ def _copy_columns(path: str, target: str, columns: Sequence[str]) -> None:
     os.replace(target + ".tmp", target)
 
 
-def _rewrite_columns(path: str, target: str, values) -> None:
+def _rewrite_columns(path: str, target: str, values, drops: Sequence[str] = (),
+                     adds: Optional[Mapping[str, Any]] = None) -> None:
     """Write the Parquet file ``path`` to ``target`` with the columns of ``values`` in place of its own (item 1255).
 
     ``feature_definitions`` is added to a file that lacks it.
+
+    :param path: the file.
+    :param target: the new file.
+    :param values: the new columns, an Arrow table in the row order of ``path``.
+    :param drops: columns left out of the new file.
+    :param adds: ``column -> Arrow type`` of the columns of ``values`` the
+        file gets at its end.
     """
     from .measurement_schema import FEATURE_DEFINITIONS_COLUMN as stamp
 
@@ -2353,16 +2362,18 @@ def _rewrite_columns(path: str, target: str, values) -> None:
     patches = {c: (None, values.column(c)) for c in values.column_names}
     start = 0
     schema = source.schema_arrow
-    lacks = stamp in patches and stamp not in schema.names
-    if lacks:
-        schema = schema.append(pa.field(stamp, pa.int32()))
+    lacks = {n: k for n, k in (adds or {}).items() if n not in schema.names}
+    if stamp in patches and stamp not in schema.names:
+        lacks[stamp] = pa.int32()
+    schema = pa.schema([f for f in schema if f.name not in set(drops)]
+                       + [pa.field(n, k) for n, k in lacks.items()], metadata=schema.metadata)
     with pq.ParquetWriter(target, schema,
                           compression="none" if codec == "uncompressed" else codec) as out:
         for group in range(meta.num_row_groups):
-            data = source.read_row_group(group)
-            if lacks:
-                data = data.append_column(schema.field(stamp),
-                                          pa.nulls(data.num_rows, pa.int32()))
+            data = source.read_row_group(group, columns=[
+                n for n in source.schema_arrow.names if n in schema.names])
+            for name, kind in lacks.items():
+                data = data.append_column(schema.field(name), pa.nulls(data.num_rows, kind))
             out.write_table(_patched_rows(data, patches, start, path),
                             row_group_size=max(1, data.num_rows))
             start += data.num_rows
@@ -2742,7 +2753,7 @@ def _restore_widened(project: str) -> List[str]:
 
 def _widen_registered(conn, project: str, rel: str, declared, table: str,
                       widened: List[tuple], retypes=(), patches=None,
-                      ahead=None) -> None:
+                      ahead=None, drops=()) -> None:
     """Rewrite one registered part to the table's declared schema (item 1132b).
 
     Only a lossless widening reaches a registered part (an int column of a
@@ -2771,7 +2782,7 @@ def _widen_registered(conn, project: str, rel: str, declared, table: str,
         found = made["found"]
     else:
         _conformed_part(full, declared, table, retypes=retypes,
-                        patches=patches)
+                        patches=patches, drops=drops)
         found = _fingerprint(full)
     conn.execute(
         "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
@@ -3971,7 +3982,7 @@ def replace_key_columns(project, columns: Sequence[str], values_of, *,
     :param also: waiting manifests this process wrote that are registered in
         the same transaction, and rolled back with it (item 1276).
     :param ready: called without arguments when every new part is written
-        and checked, just before the register (item 1276).
+        and checked, directly before the register (item 1276).
     :returns: ``{"parts": [...], "registered"}``; each part has ``table``,
         ``plate``, ``well``, ``rows_before``, ``rows_after`` and ``changed``
         (column -> rows whose value changed).
@@ -4150,6 +4161,16 @@ def fill_key_column(project, column: str, values_of, *,
                 _rollback_pending(project, written, f"filling {column} failed")
         raise
     return report
+
+
+def _with_columns(schema, fields):
+    """An Arrow schema of a part with ``fields`` added where the writer would put them: before ``plate`` and ``well``."""
+    pa = _require("pyarrow")
+    names = list(schema.names)
+    place = (min(names.index(p) for p in _PARTITION) if set(_PARTITION) <= set(names)
+             else len(names))
+    held = list(schema)
+    return pa.schema([*held[:place], *fields, *held[place:]])
 
 
 def _derived_after_partition(names: Sequence[str]) -> List[str]:
@@ -5162,13 +5183,23 @@ class Store:
                                               column: value.tolist()}),
                                 on=identity, how="inner")
         else:
+            from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN,
+                                             _frame_feature_definitions,
+                                             _require_one_feature_definition)
+
             keys = labels["object_key"].astype("int64").tolist()
             present = self._columns(table)
             found = self.query({"object_key": keys}, table=table,
                                features=None if features is None else list(
                                    dict.fromkeys([c for c in (
-                                       "object_key", "timeID")
+                                       "object_key", "timeID", FEATURE_DEFINITIONS_COLUMN)
                                        if c in present] + list(features))))
+            _require_one_feature_definition(
+                {f"the labelled rows of {table}": _frame_feature_definitions(found)},
+                list(found.columns))
+            if (features is not None and FEATURE_DEFINITIONS_COLUMN in found.columns
+                    and FEATURE_DEFINITIONS_COLUMN not in features):
+                found = found.drop(columns=[FEATURE_DEFINITIONS_COLUMN])
             _require_unique_keys(table, found)
             frame = pd.DataFrame({"object_key": keys, column: value.tolist()})
             on = ["object_key"]
@@ -11056,19 +11087,11 @@ def _retype_table(conn, root: str, table: str, types: Mapping[str, str],
     keeps, a column new to it placed as :func:`_evolved_keys` places an
     added one, its old file kept beside it until the commit.
     """
-    import shutil
-
     pa = _require("pyarrow")
     pq = _require("pyarrow.parquet")
     rows = conn.execute(
         "SELECT path, plate, well FROM spacr_files WHERE table_name = ? AND "
         "kind = 'parquet' ORDER BY plate, well, path", [table]).fetchall()
-    keys = _keys_name(table)
-    key_rows = {r[0]: r for r in conn.execute(
-        "SELECT path, plate, well FROM spacr_files WHERE table_name = ? AND "
-        "kind = 'parquet'", [keys]).fetchall()}
-    main_prefix = f"tables/{table}/"
-    key_prefix = f"tables/{keys}/"
     for rel, _plate, _well in rows:
         full = os.path.join(root, rel)
         schema = pq.read_schema(full).remove_metadata()
@@ -11076,30 +11099,60 @@ def _retype_table(conn, root: str, table: str, types: Mapping[str, str],
             types[f.name]))) if f.name in types else f for f in schema])
         _widen_registered(conn, root, rel, target, table, widened,
                           retypes=list(types))
-        if not rel.startswith(main_prefix):
-            continue
-        key_rel = key_prefix + rel[len(main_prefix):]
-        if key_rel not in key_rows:
-            continue
-        key_full = os.path.join(root, key_rel)
-        old = pq.read_schema(key_full).remove_metadata()
-        names = [n for n in old.names if n not in _KEY_EXTRA]
-        _schema, names = _evolved_keys(old, names, list(types), target,
-                                       key_columns)
-        backup = f"{key_full}{_WIDEN_BACKUP}{uuid.uuid4().hex}"
-        try:
-            os.link(key_full, backup)
-        except OSError:
-            shutil.copy2(key_full, backup)
-        widened.append((key_full, backup))
-        _rebuilt_keys(root, key_full, full, names, target, target)
-        written = pq.read_schema(key_full).remove_metadata()
-        found = _fingerprint(key_full)
-        conn.execute(
-            "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
-            "content_digest = ?, schema_digest = ? WHERE path = ?",
-            [found["sha256"], int(found["bytes"]), int(found["mtime_ns"]),
-             found["sha256"], _schema_digest(written), key_rel])
+        _renew_keys(conn, root, rel, table, list(types), key_columns, widened)
+
+
+def _renew_keys(conn, root: str, rel: str, table: str, changed: Sequence[str],
+                key_columns: Sequence[str], backups: List[tuple]):
+    """Write the key part of a rewritten main part again, when ``changed`` touches its columns.
+
+    :param conn: the open catalog transaction.
+    :param root: the store folder.
+    :param rel: the main part, as it is now.
+    :param table: its table.
+    :param changed: the columns of it that were replaced, retyped, added or
+        taken out.
+    :param key_columns: the key columns of the table.
+    :param backups: gets ``(path, kept old file)`` of the key part.
+    :returns: the key part's Arrow schema, or None when it stays as it is or
+        there is none.
+    """
+    import shutil
+
+    pa = _require("pyarrow")
+    pq = _require("pyarrow.parquet")
+    prefix = f"tables/{table}/"
+    if not rel.startswith(prefix):
+        return None
+    key_rel = f"tables/{_keys_name(table)}/{rel[len(prefix):]}"
+    if not conn.execute("SELECT 1 FROM spacr_files WHERE path = ? AND kind = 'parquet'",
+                        [key_rel]).fetchone():
+        return None
+    target = pq.read_schema(os.path.join(root, rel)).remove_metadata()
+    key_full = os.path.join(root, key_rel)
+    old = pq.read_schema(key_full).remove_metadata()
+    if not any(n in old.names or (n in target.names and not pa.types.is_floating(
+            target.field(n).type)) for n in changed):
+        return None
+    names = [n for n in old.names if n not in _KEY_EXTRA
+             and (n in target.names or n not in changed)]
+    _schema, names = _evolved_keys(old, names, [n for n in target.names if n in set(changed)],
+                                   target, key_columns)
+    backup = f"{key_full}{_WIDEN_BACKUP}{uuid.uuid4().hex}"
+    try:
+        os.link(key_full, backup)
+    except OSError:
+        shutil.copy2(key_full, backup)
+    backups.append((key_full, backup))
+    _rebuilt_keys(root, key_full, os.path.join(root, rel), names, target, target)
+    written = pq.read_schema(key_full).remove_metadata()
+    found = _fingerprint(key_full)
+    conn.execute(
+        "UPDATE spacr_files SET sha256 = ?, bytes = ?, mtime_ns = ?, "
+        "content_digest = ?, schema_digest = ? WHERE path = ?",
+        [found["sha256"], int(found["bytes"]), int(found["mtime_ns"]),
+         found["sha256"], _schema_digest(written), key_rel])
+    return written
 
 
 #: Rows per streamed batch of :func:`compare_parts`.
@@ -12079,7 +12132,8 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                  snapshot: Optional[Mapping[str, tuple]] = None,
                  wells: Sequence[str] = (), tables: Optional[Sequence[str]] = None,
                  record=None, verify: bool = False,
-                 add: Optional[Mapping[str, Mapping[str, str]]] = None) -> Dict[str, Any]:
+                 add: Optional[Mapping[str, Mapping[str, str]]] = None,
+                 schemas: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """:func:`patch_values`, also for whole columns, with a record in the same transaction (item 1255).
 
     :param project: as for :func:`patch_values`.
@@ -12097,6 +12151,9 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
         outside ``widen``, refuses and nothing is changed.
     :param add: table -> ``{column: Arrow type name}`` of columns every part
         of the table gets, null but for the parts ``patches`` gives values.
+    :param schemas: part path -> the Arrow schema the part gets: a column it
+        lacks is taken out of the part, one the part lacks is put in with the
+        values of ``patches`` (item 1279). A column kept keeps its type.
     :returns: as :func:`patch_values`.
     """
     pa = _require("pyarrow")
@@ -12105,23 +12162,25 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
     widen = {t: dict(k) for t, k in (widen or {}).items() if k}
     done: Dict[str, Any] = {"patched": [], "widened": [], "row_copies": [],
                             "pending_conform": []}
-    add = dict(add or {})
+    add, schemas = dict(add or {}), dict(schemas or {})
     with _register_lock(project):
         from .store_seal import unseal_locked
 
         unseal_locked(project, tables)
         _restore_widened(project)
         live = _part_index(project)
-        missing = sorted(set(patches) - set(live))
+        missing = sorted((set(patches) | set(schemas)) - set(live))
         if missing:
             raise StoreError(_message(
                 "{path} is not a registered part of {project}; nothing was "
                 "changed", path=missing[0], project=project))
         if snapshot is not None:
-            check_parts(project, snapshot, sorted(patches))
+            check_parts(project, snapshot, sorted(set(patches) | set(schemas)))
         conn = _connect(os.path.join(project, CATALOG))
         backups: List[tuple] = []
         copies: List[tuple] = []
+        key_backups: List[tuple] = []
+        renewed: Dict[str, Any] = {}
         try:
             conn.execute("BEGIN TRANSACTION")
             for rel, (table, _plate, well) in sorted(live.items()):
@@ -12140,12 +12199,11 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                          < _arrow_float(k).bit_width}
                 lacks = {n: k for n, k in (add.get(table) or {}).items()
                          if n not in schema.names}
-                if rel not in patches and not kinds and not lacks:
+                if rel not in patches and not kinds and not lacks and rel not in schemas:
                     continue
-                target = pa.schema([*(f.with_type(kinds[f.name])
-                                      if f.name in kinds else f for f in schema),
-                                    *(pa.field(n, pa.type_for_alias(k))
-                                      for n, k in lacks.items())])
+                target = _with_columns(pa.schema([
+                    f.with_type(kinds[f.name]) if f.name in kinds else f for f in schema]),
+                    [pa.field(n, pa.type_for_alias(k)) for n, k in lacks.items()])
                 if lacks:
                     version = conn.execute(
                         "SELECT max(dtype_map_version) FROM spacr_columns WHERE table_name = ?",
@@ -12153,10 +12211,21 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                     conn.execute("DELETE FROM spacr_columns WHERE table_name = ?", [table])
                     conn.executemany("INSERT INTO spacr_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                                      _columns_rows(table, target, version))
+                target = schemas.get(rel, target)
                 _widen_registered(conn, project, rel, target, table, backups,
                                   retypes=list(kinds),
-                                  patches=dict(patches.get(rel) or {}))
+                                  patches=dict(patches.get(rel) or {}),
+                                  drops=[n for n in schema.names if n not in target.names]
+                                  if rel in schemas else ())
                 done["patched" if rel in patches else "widened"].append(rel)
+                key_columns = json.loads((conn.execute(
+                    "SELECT key_columns FROM spacr_tables WHERE name = ?",
+                    [table]).fetchone() or ["[]"])[0] or "[]")
+                written = _renew_keys(conn, project, rel, table, [
+                    *(patches.get(rel) or {}), *lacks,
+                    *(set(schema.names) ^ set(target.names))], key_columns, key_backups)
+                if written is not None:
+                    renewed.setdefault(_keys_name(table), []).append(written)
                 copy = _row_copy_path(rel)
                 if not conn.execute("SELECT 1 FROM spacr_files WHERE path = ?",
                                     [copy]).fetchone():
@@ -12167,16 +12236,25 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
                     os.replace(full, aside)
                     copies.append((full, aside))
                 entry = _write_row_copy(project, table, pq.ParquetFile(
-                    os.path.join(project, rel)), rel, json.loads(
-                    (conn.execute("SELECT key_columns FROM spacr_tables WHERE "
-                                  "name = ?", [table]).fetchone()
-                     or ["[]"])[0] or "[]"), uuid.uuid4().hex)
+                    os.path.join(project, rel)), rel, key_columns, uuid.uuid4().hex)
                 conn.execute(
                     "UPDATE spacr_files SET sha256 = ?, bytes = ?, "
                     "mtime_ns = ?, content_digest = ? WHERE path = ?",
                     [entry["sha256"], int(entry["bytes"]),
                      int(entry["mtime_ns"]), entry["sha256"], copy])
                 done["row_copies"].append(copy)
+            for table in sorted({live[r][0] for r in schemas} | set(renewed)):
+                fields: Dict[str, Any] = {}
+                for rel, (name, _plate, _well) in sorted(live.items()):
+                    if name == table:
+                        for field in pq.read_schema(os.path.join(project, rel)):
+                            fields.setdefault(field.name, field)
+                version = conn.execute(
+                    "SELECT max(dtype_map_version) FROM spacr_columns WHERE table_name = ?",
+                    [table]).fetchone()[0]
+                conn.execute("DELETE FROM spacr_columns WHERE table_name = ?", [table])
+                conn.executemany("INSERT INTO spacr_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                 _columns_rows(table, pa.schema(list(fields.values())), version))
             for table, kinds in widen.items():
                 for name, kind in kinds.items():
                     conn.execute(
@@ -12188,19 +12266,21 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
             done["pending_conform"] = _sync_pending_conform(
                 conn, project, widen, wells)
             _rebuild_views(conn, project, sorted(
-                {live[r][0] for r in done["patched"] + done["widened"]}))
+                {live[r][0] for r in done["patched"] + done["widened"]} | set(renewed)))
             if verify:
                 for full, backup in backups:
                     rel = os.path.relpath(full, project).replace(os.sep, "/")
                     _refuse_other_changes(backup, full, patches.get(rel) or {},
                                           widen.get(live[rel][0]) or {},
-                                          add.get(live[rel][0]) or {})
+                                          [*(add.get(live[rel][0]) or {}),
+                                           *(patches.get(rel) or {} if rel in schemas else ())],
+                                          schemas.get(rel))
             if record is not None:
                 record(conn)
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
-            for full, backup in reversed(backups):
+            for full, backup in reversed(backups + key_backups):
                 _put_back(backup, full)
             for full, aside in reversed(copies):
                 _remove(full)
@@ -12208,14 +12288,15 @@ def _patch_parts(project, patches: Mapping[str, Mapping[str, tuple]], *,
             raise
         finally:
             conn.close()
-        for _full, backup in backups:
+        for _full, backup in backups + key_backups:
             _remove(backup)
         for _full, aside in copies:
             _remove(aside)
     return done
 
 
-def _refuse_other_changes(before: str, after: str, patched, widened, added=()) -> None:
+def _refuse_other_changes(before: str, after: str, patched, widened, added=(),
+                          wanted=None) -> None:
     """Refuse a rewritten part that differs from its old copy outside the patched columns (item 1255).
 
     :param before: the old copy.
@@ -12224,6 +12305,8 @@ def _refuse_other_changes(before: str, after: str, patched, widened, added=()) -
     :param widened: the columns given a wider type, whose values must cast
         back exactly.
     :param added: the columns the part may have got.
+    :param wanted: the schema the part was given, when columns were taken out
+        of it on purpose; None allows no column to go.
     :raises StoreError: naming the first column that differs.
     """
     pa = _require("pyarrow")
@@ -12233,10 +12316,12 @@ def _refuse_other_changes(before: str, after: str, patched, widened, added=()) -
     old, new = first.schema_arrow, second.schema_arrow
     changed = [n for n in old.names if n in new.names and n not in widened
                and old.field(n).type != new.field(n).type]
-    if old.names != [n for n in new.names if n in old.names or n not in added] or changed or first.metadata.num_rows != second.metadata.num_rows:
+    stay = [n for n in old.names if wanted is None or n in wanted.names]
+    if (stay != [n for n in new.names if n in old.names or n not in added] or changed
+            or first.metadata.num_rows != second.metadata.num_rows):
         raise StoreError(f"{after}: its rows, columns or types ({', '.join(changed)}) are "
                          "not those of the old part; nothing was changed")
-    keep = [n for n in old.names if n not in patched]
+    keep = [n for n in stay if n not in patched]
     for left, right in _aligned_chunks(first.iter_batches(batch_size=_COMPARE_ROWS, columns=keep),
                                        second.iter_batches(batch_size=_COMPARE_ROWS, columns=keep),
                                        _COMPARE_ROWS):

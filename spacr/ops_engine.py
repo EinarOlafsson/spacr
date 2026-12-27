@@ -13002,17 +13002,18 @@ def _ph_context_columns(table, nuclei: np.ndarray, cells: np.ndarray, stack: np.
                 columns=lambda c, p=prefix: c if c == "label" else f"{p}_{c}"))
     if "outside" in families:
         import pandas as pd
+        from scipy import ndimage
 
         height, width = cells.shape
         field = (slice(top, top + height), slice(left, left + width))
         field_cells, field_nuclei = all_cells[field], all_nuclei[field]
         rings = []
+        boxes = ndimage.find_objects(cells)
         for label in labels:
-            ys, xs = np.nonzero(cells == label)
-            if not ys.size:
+            box = boxes[int(label) - 1] if 0 < label <= len(boxes) else None
+            if box is None:
                 continue
-            window = (slice(max(int(ys.min()) - 8, 0), int(ys.max()) + 9),
-                      slice(max(int(xs.min()) - 8, 0), int(xs.max()) + 9))
+            window = tuple(slice(max(s.start - 8, 0), s.stop + 8) for s in box)
             if np.array_equal(field_cells[window], cells[window]) and np.array_equal(
                     field_nuclei[window], nuclei[window]):
                 continue
@@ -16727,6 +16728,9 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         raise ValueError(tr(
             "ops_design must be the guide design table with sgRNA and "
             "gene_symbol columns; got {path}", path=design_path))
+    from .store_inf_repair import _refuse_half_recomputed
+
+    _refuse_half_recomputed(os.path.join(destination, "measurements"))
     control_prefix = str(settings.get("ops_control_prefix") or "nontargeting")
     run_wells = [str(w) for w in wells]
     asked = [w.upper() for w in _ph_names(settings.get("ops_pool_wells"))]
@@ -16782,7 +16786,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
                                      _require_one_foci_setting)
 
     definitions = _ph_cells_definitions([(p, n) for p, n, _r in sources])
-    _require_one_feature_definition(definitions, features)
+    held_definitions = _require_one_feature_definition(definitions, features)
     _require_one_foci_setting({
         path: pq.read_table(path, columns=["foci_parameters"])
         .column(0).unique().to_pylist()
@@ -17174,6 +17178,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         "control_cells": int(control.sum()),
         "guides": int(len(guides)), "genes": int(len(genes)),
         "ambiguous_prefixes": ambiguous, "features": len(features),
+        "feature_definitions": held_definitions,
         "features_dropped": degenerate,
         "mitotic_rule": {"dna": dna_column, "dna_z": mitotic_z,
                          "area": "nucleus_area", "area_z": 0.0}
@@ -30484,6 +30489,9 @@ def run_ops(settings: Mapping[str, Any], *,
 
     _PROJECTS_IN_USE.get().enter_context(in_use(destination))
     _refuse_unfinished(destination, phases, wells)
+    from .store_inf_repair import _refuse_after_recompute
+
+    _refuse_after_recompute(destination, phases)
     from .ports import run_db_path
 
     db = run_db_path(destination)
