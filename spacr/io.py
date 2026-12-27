@@ -6022,7 +6022,8 @@ def _read_and_join_tables(db_path, table_names=None,
                           keep_uninfected=True,
                           collapse_duplicate_identity=True,
                           require_crops=True,
-                          aggregation_defaults='legacy'):
+                          aggregation_defaults='legacy',
+                          where=None):
     """
     Reads and joins tables from a SQLite database.
 
@@ -6086,6 +6087,12 @@ def _read_and_join_tables(db_path, table_names=None,
     its measurements and simply has no crop path, which is the same state as a
     crop that was never written.
 
+    An OPS project is read through the same join: its tables get the identity
+    columns this join uses (:func:`spacr.measurement_store._ops_shape`), and the
+    cells without a gene or guide are counted. ``where`` is a SQL condition on
+    the rows of every table of a store project, so a caller that needs some of
+    the cells does not read all of them.
+
     Args:
         db_path (str): The path to the SQLite database file.
         table_names (list, optional): The names of the tables to read and join. Defaults to ['cell', 'cytoplasm', 'nucleus', 'pathogen', 'png_list'].
@@ -6103,6 +6110,7 @@ def _read_and_join_tables(db_path, table_names=None,
     if table_names is None:
         table_names = ['cell', 'cytoplasm', 'nucleus', 'pathogen', 'png_list']
     from .database_schema import ensure_database_schema
+    from .measurement_store import _once_per_cell, _ops_shape, _report_genotypes
     from .utils import (PNG_CROP_MODE_BY_ID_COLUMN, PNG_OBJECT_ID_COLUMNS,
                         TIME_COLUMN_ALIASES, object_label_from_png_id,
                         _time_column)
@@ -6114,10 +6122,16 @@ def _read_and_join_tables(db_path, table_names=None,
     with _store.open(_store.locate(db_path), verify="none") as opened:
         for table_name in table_names:
             try:
-                dataframes[table_name] = _store._table_frame(opened, table_name)
+                dataframes[table_name] = _ops_shape(
+                    _store._table_frame(opened, table_name) if where is None
+                    else opened.query(where, table=table_name))
             except _store._StoreAbsent as e:
                 print(f"Table {table_name} not found in the database.")
                 print(e)
+    if 'cell' in dataframes:
+        dataframes = _once_per_cell(dataframes)
+        if 'owned' in dataframes['cell'].columns:
+            _report_genotypes(dataframes['cell'])
     if 'png_list' in dataframes:
         png_raw = dataframes['png_list']
         id_column = PNG_OBJECT_ID_COLUMNS['cell']
@@ -7626,7 +7640,7 @@ def _copy_misclassified(df):
 _copy_missclassified = _copy_misclassified
 
 
-def _read_db(db_loc, tables, columns=None):
+def _read_db(db_loc, tables, columns=None, where=None):
     """Read tables out of a measurements database as data frames.
 
     A ``~`` path is expanded and a relative path is made absolute here, once,
@@ -7638,6 +7652,8 @@ def _read_db(db_loc, tables, columns=None):
     :param tables: the table names to read.
     :param columns: ``columns(table, names)`` gives the columns of ``table``
         to read from its stored ``names`` (item 821); None reads every column.
+    :param where: a SQL condition on the rows of every table, for a store
+        project; None reads every row.
     :returns: one data frame per requested table, in the order asked.
     """
     import os
@@ -7666,7 +7682,7 @@ def _read_db(db_loc, tables, columns=None):
                 if table not in present:
                     raise ValueError(f"Table not found in database: {table}")
                 frames.append(correct_metadata(_store_read(
-                    db_loc, table, columns=None if columns is None
+                    db_loc, table, where=where, columns=None if columns is None
                     else (lambda names, table=table: columns(table, names)))))
             return frames
         if backend == 'sqlite' and not os.path.isfile(db_loc):
@@ -7730,26 +7746,28 @@ def _crop_label_rows(db_loc):
     return frame
 
 
-def _read_with_crops(db_loc, tables, columns=None):
+def _read_with_crops(db_loc, tables, columns=None, where=None):
     """:func:`_read_db`, with ``png_list`` from the crop index where a store has none.
 
     :param db_loc: the database path.
     :param tables: the table names to read.
     :param columns: as for :func:`_read_db`.
+    :param where: as for :func:`_read_db`; the crop rows are not filtered.
     :returns: one data frame per requested table, in the order asked, and
         whether ``png_list`` came from the crop index.
     """
     from .measurement_store import store_folder, tables as store_tables
 
+    rows = {} if where is None else {'where': where}
     if ('png_list' in tables and isinstance(db_loc, (str, os.PathLike))
             and store_folder(db_loc) is not None
             and 'png_list' not in store_tables(db_loc)):
         frames = dict(zip((rest := [t for t in tables if t != 'png_list']),
-                          _read_db(db_loc, rest, columns=columns)))
+                          _read_db(db_loc, rest, columns=columns, **rows)))
         crops = _crop_label_rows(db_loc)
         if crops is not None:
             return [crops if t == 'png_list' else frames[t] for t in tables], True
-    return _read_db(db_loc, tables, columns=columns), False
+    return _read_db(db_loc, tables, columns=columns, **rows), False
 
 
 def _rename_plates(frame, renamed, other):
@@ -7849,7 +7867,7 @@ def _columns_with_definitions(columns, not_asked_for, table, names):
 def _read_and_merge_data(
         locs, tables, verbose=False, nuclei_limit=10, pathogen_limit=10,
         change_plate=False, acquisition_conflict="raise",
-        keep_uninfected=True, columns=None):
+        keep_uninfected=True, columns=None, where=None):
     """Read object tables and merge their measurements by parent object.
 
     Shared acquisition-stamp values are coalesced when one table is missing a
@@ -7871,6 +7889,8 @@ def _read_and_merge_data(
     :param columns: ``columns(table, names)`` gives the columns of each table
         to read from its stored ``names``, so a wide database costs only the
         columns an analysis uses (item 821); None reads every column.
+    :param where: ``where(loc)`` gives a SQL condition on the rows of every
+        table of a store project, or None for every row.
     :raises AcquisitionMetadataConflictError: when two non-null acquisition
         stamps differ under the default policy.
     :raises spacr.measurement_schema.MixedFeatureDefinitionsError: when the
@@ -8015,6 +8035,11 @@ def _read_and_merge_data(
                                      _require_one_feature_definition,
                                      _require_one_foci_setting)
 
+    from .measurement_store import _held_tables, _once_per_cell, _report_genotypes
+
+    held = [_held_tables(loc, tables) for loc in locs]
+    if held and all(names == held[0] for names in held):
+        tables = held[0]
     data_dict = {table: [] for table in tables}
     field_keys = set()
     plate_names = []
@@ -8026,7 +8051,11 @@ def _read_and_merge_data(
     for idx, loc in enumerate(locs):
         db_dfs, _ = _read_with_crops(
             loc, tables, columns=None if columns is None else partial(
-                _columns_with_definitions, columns, not_asked_for))
+                _columns_with_definitions, columns, not_asked_for),
+            **({} if where is None else {'where': where(loc)}))
+        db_dfs = list(_once_per_cell(dict(zip(tables, db_dfs))).values())
+        if 'cell' in tables and 'owned' in (cell := db_dfs[list(tables).index('cell')]).columns:
+            _report_genotypes(cell)
         for table, df in zip(tables, db_dfs):
             if table in CANONICAL_OBJECT_TABLES:
                 definitions[f'{table} of {loc}'] = _frame_feature_definitions(df)
@@ -8856,6 +8885,36 @@ def crop_rows_from_object_table(db_path, object_type='cell', verbose=True):
     return df
 
 
+def _crop_name_plate(entry):
+    """The plate of a crop's file name; an OPS plate may hold the ``_`` that separates its parts."""
+    from .schema import escape_filename_component
+
+    plate = entry['plate']
+    return escape_filename_component(plate) if entry.get('ops_crop') in (True, 1) else plate
+
+
+def _ops_crop_entries(source, df):
+    """The crop-index row of every OPS cell in a measurement frame.
+
+    An OPS cell and its crop share the text key ``prcfo``. The frame's
+    ``object_id`` is the sequencing nucleus, which names no crop.
+
+    :param source: the OME-Zarr crop source of the project.
+    :param df: measurement rows of an OPS project.
+    :returns: one dict per row, None for a cell without a crop; those are
+        counted.
+    """
+    from .crop_store import crop_rows
+
+    keys = df['prcfo'].astype(str).tolist()
+    found = {row['crop_key']: row for row in crop_rows(source.root, keys) or ()}
+    missing = sum(key not in found for key in keys)
+    if missing:
+        print(f"OPS project: {missing} of {len(keys)} cells have no crop; they "
+              f"are kept without an image.")
+    return [dict(found[key]) if key in found else None for key in keys]
+
+
 def crop_refs_for_rows(source, df, object_type='cell', name_column=None):
     """Return one :class:`LazyCropPNG` per row of ``df``.
 
@@ -8901,7 +8960,12 @@ def crop_refs_for_rows(source, df, object_type='cell', name_column=None):
 
     refs = []
     native_rows = df.to_dict('records') if getattr(source, 'kind', None) == 'ome-zarr' else None
+    if native_rows and 'crop_key' not in df.columns and {'prcfo', 'owned', 'gene'} <= set(df.columns):
+        native_rows = _ops_crop_entries(source, df)
     for i in range(n):
+        if native_rows is not None and native_rows[i] is None:
+            refs.append(None)
+            continue
         entry = dict(native_rows[i]) if native_rows is not None else {}
         if _missing(entry.get('object_type')):
             entry['object_type'] = object_type
@@ -8917,7 +8981,7 @@ def crop_refs_for_rows(source, df, object_type='cell', name_column=None):
             name = os.path.basename(str(png_paths[i]))
         else:
             name = (crop_png_name(
-                f"{entry['plate']}_{entry['well']}_{entry['field']}",
+                f"{_crop_name_plate(entry)}_{entry['well']}_{entry['field']}",
                 entry['object_type'], entry['object_label'],
                 entry.get('parent_cell_id')) if native_rows is not None else '')
         refs.append(LazyCropPNG(source, entry, name=name))
@@ -9291,8 +9355,9 @@ def _dataset_crop_refs(db_path, source, settings, object_type, verbose=True):
 def _ome_crop_rows(db_path, object_type):
     """Read native crop identities and annotations through the shared table reader.
 
-    A spacr store gives the rows with Annotate's edits applied
-    (:func:`spacr.training_basis.labeled_crop_rows`); a legacy database is
+    A spacr store gives the rows with Annotate's edits applied, the well keys
+    and, for an OPS project, the gene and guide of the cell
+    (:func:`spacr.training_basis._crops_with_identity`); a legacy database is
     read as it is.
 
     :param db_path: measurement database containing ``ssCell_Crops``.
@@ -9300,9 +9365,9 @@ def _ome_crop_rows(db_path, object_type):
     :returns: the selected rows with native identity and nullable annotations.
     """
     from .tabular import read_database
-    from .training_basis import labeled_crop_rows
+    from .training_basis import _crops_with_identity
 
-    labeled = labeled_crop_rows(db_path, object_type)
+    labeled = _crops_with_identity(db_path, object_type)
     if labeled is not None:
         return labeled
     frame = read_database(db_path, 'ssCell_Crops', canonicalise=False,
@@ -11732,7 +11797,8 @@ def _save_native_dataset(dst, index_rows):
         for i, row, new in zip(positions, chosen, saved):
             out[i] = {**new, 'source_kind': 'ome-zarr', 'source': source,
                       'class': row['class'], 'split': row['split'],
-                      'crop_name': row['crop_name']}
+                      'crop_name': row['crop_name'],
+                      **{name: row[name] for name in ('gene', 'sgRNA') if name in row}}
     return out
 
 

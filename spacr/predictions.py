@@ -410,6 +410,9 @@ def _prcfo_from_crop_index(frame: pd.DataFrame) -> Optional[pd.Series]:
     typed key (``..._nucleus7``), so two classes that share a label never
     share a key.
 
+    A crop of an OPS project carries the ``prcfo`` its cell has in the
+    measurement tables, and that key is used as it is.
+
     :param frame: rows of the crop index.
     :returns: a Series of keys (None for a row whose well does not parse),
         or ``None`` if a column is missing.
@@ -422,9 +425,17 @@ def _prcfo_from_crop_index(frame: pd.DataFrame) -> Optional[pd.Series]:
     types = (frame["object_type"].astype(str) if "object_type" in frame.columns
              else pd.Series("cell", index=frame.index))
     keys = []
-    for plate, well, field, label, kind in zip(
+    stored = ([value if ops is True or ops == 1 else None for value, ops in
+               zip(frame["prcfo"], frame["ops_crop"])]
+              if {"prcfo", "ops_crop"} <= set(frame.columns)
+              else [None] * len(frame))
+    for plate, well, field, label, kind, own in zip(
             frame["plate"], frame["well"], frame["field"],
-            frame["object_label"], types):
+            frame["object_label"], types, stored):
+        if isinstance(own, str) and own:
+            head, _sep, number = own.rpartition("_o")
+            keys.append(own if kind == "cell" else f"{head}_{kind}{number}")
+            continue
         try:
             row, column = parse_well(well, strict=True)
             keys.append(compose_prcfo(plate, row, column, int(field), int(label),
@@ -972,10 +983,20 @@ def _merge_store_project(results, project, spec, table, key, timelapse):
             key_columns + [c for c in wanted + ["plate", "well"]
                            if c in table_columns]))
         db_frame = reader.query(table=table, features=select)[select]
+    if table == CROP_TABLE and "ops_crop" in table_columns:
+        from .schema import unescape_filename_component
+
+        named = _result_keys("prcfo", results, bool(timelapse))
+        if named is not None:
+            results = results.assign(prcfo=[
+                value if value is None else unescape_filename_component(value)
+                for value in named])
     updates, report, order, _types = _plan_merge(
         results, spec, table, key, timelapse, table_columns, db_frame,
         range(len(db_frame)), [])
     rows = [update[-1] for update in updates]
+    if not rows:
+        return report
     out = db_frame.iloc[rows][[c for c in wanted + ["plate", "well"]
                                if c in db_frame.columns]].reset_index(drop=True)
     for position, column in enumerate(order):

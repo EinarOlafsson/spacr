@@ -500,9 +500,10 @@ def _read_frame(db_path: str, tables: Sequence[str],
                 f"table {single_table!r} is not in {db_path}. Present: "
                 f"{sorted(present & set(schema.OWNED_TABLES))}.")
         from .. import store
+        from ..measurement_store import _ops_shape
 
-        frame = store._sql_frame(store.shared(db_path),
-                                 f'SELECT * FROM "{single_table}"')
+        frame = _ops_shape(store._sql_frame(
+            store.shared(db_path), f'SELECT * FROM "{single_table}"'))
         return with_object_type(frame, single_table), (single_table,)
 
     wanted = [t for t in tables if t in present]

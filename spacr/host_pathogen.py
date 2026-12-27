@@ -1577,6 +1577,8 @@ def analyze_host_pathogen(settings=None):
         databases.append(database)
     if not databases:
         raise ValueError('Choose at least one measured project')
+    from .measurement_store import _require_parasites
+    _require_parasites([str(database) for database in databases], 'Host-pathogen')
     tables = ['cell', config['hp_vacuole_table'], config['hp_reference_table']]
     if config['hp_parasite_table']:
         tables.append(config['hp_parasite_table'])

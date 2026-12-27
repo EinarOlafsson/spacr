@@ -7742,6 +7742,40 @@ def _perform_drug_screen_regression(settings):
                 well_data=wells, excluded=excluded, screen_type=_DRUG_SCREEN_MODE)
 
 
+def _refuse_ops_regression(settings):
+    """Say why a pooled well regression does not apply to an OPS project.
+
+    The regression estimates gene effects from the guide fractions of each
+    well. An OPS project knows the guide of every cell.
+
+    :param settings: the regression settings.
+    :raises ValueError: when a score or count input is an OPS project.
+    """
+    from .ports import measurements_db_path
+    from .measurement_store import _is_ops_project
+    from .qt.i18n import tr
+
+    inputs = [settings.get('score_data'), settings.get('count_data')]
+    for row in settings.get('paired_data') or ():
+        if isinstance(row, dict):
+            inputs += [row.get('score') or row.get('score_data'), row.get('count') or row.get('count_data')]
+    for given in inputs:
+        for path in given if isinstance(given, (list, tuple)) else [given]:
+            if not isinstance(path, (str, os.PathLike)):
+                continue
+            path = os.fspath(path)
+            if not path.endswith('.db'):
+                if os.path.splitext(path)[1]:
+                    continue
+                path = measurements_db_path(path)
+            if _is_ops_project(path):
+                raise ValueError(tr(
+                    'Regression estimates gene effects from the share of each guide '
+                    'in a well, and {source} is an OPS project, where the guide of '
+                    'every cell is known. Compare genes or guides with Classify, '
+                    'Image UMAP or the OPS profiles.', source=path))
+
+
 def perform_regression(settings):
     """Run the regression and report actionable details if it fails.
 
@@ -7933,6 +7967,7 @@ def _perform_regression(settings):
     def _perform_regression_read_data(settings):
             """Load paired inputs, validate the analysis, and return both frames."""
             _stage(settings, "reading the input tables")
+            _refuse_ops_regression(settings)
             pairs, _migrated = normalize_regression_input_pairs(settings)
             from .validate import _check_regression_score_columns
 
@@ -9663,11 +9698,13 @@ def generate_ml_scores(settings):
             continue
         measurement_stores.append(db_loc[0])
         
+        ops = _ops_ml_reading(db_loc[0], tables, settings)
         dft, _ = _read_and_merge_data(db_loc, 
                                     tables,
                                     settings['verbose'],
                                     nuclei_limit=settings['nuclei_limit'],
-                                    pathogen_limit=settings['pathogen_limit'])
+                                    pathogen_limit=settings['pathogen_limit'],
+                                    **ops)
         stored_names = dft.index
         plate_names.append(_separate_equal_plates([dft], field_keys, idx + 1, src))
         object_names.append((dft.index, stored_names))
@@ -9812,7 +9849,7 @@ def generate_ml_scores(settings):
                                settings['prune_features'],
                                settings['cross_validation_enabled'],
                                settings['verbose'],
-                               split_by=settings.get('cv_group_by', 'well'),
+                               split_by=_ops_split_level(settings, df),
                                holdout_plate=settings.get('holdout_plate'),
                                classes=settings.get('ml_classes'),
                                **batch_kwargs)
@@ -9903,6 +9940,106 @@ def _scores_of_source(scored, run_names, stored_names):
     own = own.drop(columns=['plateID', 'prc', 'prcf'], errors='ignore')
     own.index = pd.Index(stored, name='prcfo')
     return own.assign(prcfo=own.index.to_numpy())
+
+
+def _ops_split_level(settings, frame):
+    """What the training and test cells may not share: ``cv_group_by``, or the gene or guide.
+
+    In an OPS project a gene and its guides are spread over every well, so
+    whole wells on one side do not keep a guide on one side.
+    ``cv_group_column`` names the gene or guide column for that.
+
+    :param settings: the run's settings.
+    :param frame: the joined measurements.
+    """
+    column = str(settings.get('cv_group_column') or '').strip()
+    if column in ('gene', 'sgRNA') and {column, 'owned'} <= set(frame.columns):
+        return column
+    return settings.get('cv_group_by', 'well')
+
+
+def _ops_ml_reading(database, tables, settings):
+    """How :func:`generate_ml_scores` reads one OPS project, and its control class.
+
+    Only the measurements of the chosen channels are read. When the cells do
+    not fit in the free memory, the cells of the training classes come first
+    and a random share of the others is scored. When the classes are genes or
+    guides and ``negative_control_id`` names none of them, the non-targeting
+    genes or guides are the negative class.
+
+    :param database: the project's ``measurements.db`` path.
+    :param tables: the object tables of the run.
+    :param settings: the run's settings; ``negative_control_id`` may be set.
+    :returns: the reader's extra arguments; empty for any other project.
+    """
+    from . import store
+    from .measurement_store import (_OPS_TABLES, _is_ops_project,
+                                    _rows_that_fit, _sampled_rows, project_of)
+    from .training_basis import crop_annotations, resolve_basis
+    from .utils import feature_columns, feature_selection
+
+    if not _is_ops_project(database):
+        return {}
+    arms = settings.get('ml_classes')
+    column = settings.get('location_column')
+    first = 'false'
+    if resolve_basis(settings) == 'annotation':
+        labelled = crop_annotations(database, settings.get('annotation_column'))
+        if labelled is not None:
+            keys = labelled.dropna()['prcfo'].astype(str)
+            first = 'prcfo IN (' + ', '.join(_sql_quoted(key) for key in keys) + ')' if len(keys) else first
+    elif column in ('gene', 'sgRNA'):
+        with store.open(project_of(database), verify='none') as opened:
+            names = opened.sql(f'SELECT DISTINCT gene, "sgRNA" FROM cell WHERE '
+                               f'gene IS NOT NULL AND "sgRNA" IS NOT NULL')
+        if _class_arms(arms) is None:
+            from .ops_image_umap import is_control
+
+            present = names[column].drop_duplicates()
+            if not _match_control_values(present, settings.get('negative_control_id')).any():
+                controls = sorted(names.loc[is_control(names['gene']), column].unique())
+                if controls:
+                    settings['negative_control_id'] = controls[0] if len(controls) == 1 else controls
+                    print(f"No negative class was named among the values of {column!r}, "
+                          f"so the {len(controls)} non-targeting value(s) are the "
+                          f"negative class: {', '.join(controls[:5])}"
+                          f"{', ...' if len(controls) > 5 else ''}.")
+            wanted = [settings.get('negative_control_id'), settings.get('positive_control_id')]
+        else:
+            wanted = _class_arms(arms)
+        listed = [str(value) for arm in wanted if arm is not None
+                  for value in (arm if isinstance(arm, (list, tuple, set)) else [arm])]
+        if listed:
+            first = f'"{column}" IN (' + ', '.join(map(_sql_quoted, listed)) + ')'
+    elif column in ('rowID', 'columnID', 'fieldID'):
+        listed = [str(value) for arm in (settings.get('negative_control_id'), settings.get('positive_control_id'))
+                  if arm is not None for value in (arm if isinstance(arm, (list, tuple, set)) else [arm])]
+        if listed:
+            first = f'"{column}" IN (' + ', '.join(map(_sql_quoted, listed)) + ')'
+
+    selection = feature_selection(settings.get('channel_of_interest'))
+    named = {str(value) for value in settings.values() if isinstance(value, str)}
+
+    def _columns(table, names):
+        """The key and fact columns of ``table`` and the measurements of the chosen channels."""
+        if selection is None:
+            return list(names)
+        kept = set(feature_columns(names, selection))
+        return [name for name in names if name in kept or name in named
+                or name.endswith('_mean_intensity') or not name.startswith(f'{table}_')]
+
+    objects = [name for name in tables if name in _OPS_TABLES]
+    limit = _rows_that_fit(database, objects, _columns)
+    out = {'columns': _columns}
+    if limit is not None:
+        rows = _sampled_rows(database, limit, first)
+        out['where'] = lambda _loc: rows
+    return out
+
+
+def _sql_quoted(value):
+    """A SQL text literal."""
+    return "'" + str(value).replace("'", "''") + "'"
 
 
 def _evaluate_after_training(settings, output, label_column):
@@ -10793,8 +10930,17 @@ def ml_analysis(
 
     df_metadata = df[[location_column]].copy()
 
+    genotypes = df[[c for c in ('gene', 'sgRNA') if c in df.columns]].copy()
+    measured = df.columns
     df, features = filter_dataframe_features(df, channel_of_interest, exclude, remove_low_variance_features, remove_highly_correlated_features, verbose)
     print('After filtration:', len(df))
+    if not features:
+        from .utils import _available_feature_filters
+        raise ValueError(
+            f"channel_of_interest={channel_of_interest!r} left no measurement to "
+            f"train on. This table can be filtered by: "
+            f"{', '.join(_available_feature_filters(measured)) or 'nothing'}. "
+            f"Choose one of these, or None for every measurement.")
 
     if str(batch_correction or 'none').strip().lower() not in {
         'none', 'off', 'false',
@@ -10933,6 +11079,8 @@ def ml_analysis(
 
     from .classifier_evaluation import grouped_split, split_group_values
     split_frame = combined_df[['prcfo']].reset_index(drop=True)
+    if split_by in genotypes.columns:
+        split_frame[split_by] = genotypes.loc[combined_df.index, split_by].to_numpy()
     split_level, split_groups = split_group_values(
         group_by=split_by, frame=split_frame, table='ML control measurements')
     held = holdout_plate

@@ -8667,6 +8667,8 @@ def plot_umap_images(ax, image_paths, embedding, labels, image_nr, img_zoom, col
     else:
         indices = random.sample(range(len(embedding)), image_nr)
         for i, index in enumerate(indices):
+            if image_paths[index] is None:
+                continue
             x, y = embedding[index]
             img = Image.open(image_paths[index])
             plot_image(ax, x, y, img, img_zoom, remove_image_canvas)
@@ -8703,6 +8705,8 @@ def plot_images_by_cluster(ax, image_paths, embedding, labels, image_nr, img_zoo
         if len(indices) > image_nr:
             indices = random.sample(list(indices), image_nr)
         for index in indices:
+            if image_paths[index] is None:
+                continue
             x, y = embedding[index]
             img = Image.open(image_paths[index])
             plot_image(ax, x, y, img, img_zoom, remove_image_canvas)
@@ -8790,7 +8794,8 @@ def plot_clusters_grid(embedding, labels, image_nr, image_paths, colors, figures
     :param theme_colors: dict with ``background``/``foreground``/``border``
         colors. Entries Matplotlib cannot parse are dropped silently and fall
         back to the ``black_background`` choice. Default ``None``.
-    :returns: the Matplotlib ``Figure``, or ``None`` when every label is ``-1``.
+    :returns: the Matplotlib ``Figure``, or ``None`` when every label is ``-1``
+        or no cell of a cluster has an image.
     """
     unique_labels = np.unique(labels)
     num_clusters = len(unique_labels[unique_labels != -1])
@@ -8805,11 +8810,21 @@ def plot_clusters_grid(embedding, labels, image_nr, image_paths, colors, figures
             indices = random.sample(list(indices), image_nr)
         for index in indices:
             img_path = image_paths[index]
+            if img_path is None:
+                continue
             img_array = Image.open(img_path)
             img = np.array(img_array)
             cluster_images[cluster_label].append(img)
             selection.append({'cluster': cluster_label, 'row': int(index), 'path': img_path})
     bindings = dict(zip(unique_labels, colors))
+    without = [label for label, images in cluster_images.items() if not images]
+    if without:
+        print(f"{len(without)} of {len(cluster_images)} clusters show no image: "
+              f"none of their cells has a crop.")
+        cluster_images = {label: images for label, images
+                          in cluster_images.items() if images}
+        if not cluster_images:
+            return
     fig = plot_grid(
         cluster_images, bindings, figuresize, black_background, verbose,
         theme_colors=theme_colors)
@@ -9243,10 +9258,12 @@ def _available_feature_filters(columns):
     if any(any(token in str(column) for token in morphology_tokens)
            for column in columns):
         options.add("morphology")
+    options.update(f"channel_{position} ({name})" for position, name
+                   in enumerate(_named_channels(columns)))
     return sorted(options)
 
 
-def _feature_filter_matches(columns, filter_by):
+def _feature_filter_matches(columns, filter_by, named=None):
     """Return columns selected by the same public filter forms as the UI."""
     if filter_by == "morphology":
         morphology_tokens = (
@@ -9259,12 +9276,12 @@ def _feature_filter_matches(columns, filter_by):
             column for column in columns
             if any(token in str(column) for token in morphology_tokens)
         ]
+    named = _named_channels(columns) if named is None else named
     if isinstance(filter_by, list):
-        terms = [f"channel_{channel}" for channel in filter_by]
-    elif isinstance(filter_by, int):
-        terms = [f"channel_{filter_by}"]
+        terms = [_channel_text(channel, named) if named else f"channel_{channel}"
+                 for channel in filter_by]
     else:
-        terms = [str(filter_by)]
+        terms = [_channel_text(filter_by, named)]
     return [
         column for column in columns
         if any(term in str(column) for term in terms)
@@ -9336,7 +9353,8 @@ def preprocess_data(
     )
 
     if filter_by is not None:
-        if not _feature_filter_matches(available_features, filter_by):
+        if not _feature_filter_matches(available_features, filter_by,
+                                       _named_channels(metadata_df.columns)):
             choices = _available_feature_filters(available_features)
             choices_text = ", ".join(choices) if choices else "none"
             raise ValueError(
@@ -9479,6 +9497,46 @@ from .settings import (
 FEATURE_GROUPS = (0, 1, 2, 3, MORPHOLOGY)
 
 
+def _named_channels(columns):
+    """The channel names of a table that names its channels, in channel order.
+
+    An OPS project names its channels (``cell_dapi_mean_intensity``) where
+    Measure numbers them (``cell_channel_0_mean_intensity``). The engine writes
+    them in channel order, so channel ``n`` of a selection is the ``n``-th
+    name here.
+
+    :param columns: ordered column names.
+    :returns: the names, or an empty list when a column is numbered.
+    """
+    from .feature_dict import OBJECT_TYPES
+
+    names = []
+    for column in map(str, columns):
+        if re.search(r'channel_\d+', column):
+            return []
+        for role in OBJECT_TYPES:
+            if column.startswith(f'{role}_') and column.endswith('_mean_intensity'):
+                name = column[len(role) + 1:-len('_mean_intensity')]
+                name = name.removesuffix('_outside')
+                if name and name not in names:
+                    names.append(name)
+                break
+    return names
+
+
+def _channel_text(member, named):
+    """The column text one channel selection matches: ``channel_1``, or its name.
+
+    :param member: a channel number or ``channel_<n>``.
+    :param named: :func:`_named_channels` of the columns.
+    """
+    number = re.fullmatch(r'(?:channel_)?(\d+)', str(member).strip())
+    if number is None or not named:
+        return f'channel_{member}' if isinstance(member, int) else str(member)
+    position = int(number.group(1))
+    return f'_{named[position]}_' if position < len(named) else f'channel_{position}'
+
+
 def feature_columns(columns, selection):
     """Return the subset of ``columns`` kept by ``selection``, in their original order.
 
@@ -9497,10 +9555,23 @@ def feature_columns(columns, selection):
     :returns: list of the kept column names; all of ``columns`` when
         ``selection`` means no filter.
     """
+    return _feature_columns_of(columns, selection)
+
+
+def _feature_columns_of(columns, selection, named=None):
+    """:func:`feature_columns` of some columns of a table whose channels are known.
+
+    :param named: the channel names of the whole table in channel order
+        (:func:`_named_channels`); None reads them off ``columns``.
+    """
     canonical = feature_selection(selection)
     if canonical is None:
         return list(columns)
     members = canonical if isinstance(canonical, list) else [canonical]
+    columns = list(columns)
+    named = _named_channels(columns) if named is None else named
+    members = [member if member == MORPHOLOGY or not named
+               else _channel_text(member, named) for member in members]
     keep = []
     for column in columns:
         name = str(column)
@@ -9589,12 +9660,14 @@ def filter_dataframe_features(df, channel_of_interest, exclude=None, remove_low_
         import warnings
         from .qt.i18n import tr
 
+    named = _named_channels(df.columns)
     excluded_features = []
     for feature in requested_exclusions:
         if feature in df.columns:
             matches = [feature]
         elif isinstance(feature, str) and re.fullmatch(r"channel_(?:0|[1-9]\d*)", feature):
-            pattern = rf"(?:^|_){re.escape(feature)}(?:_|$)"
+            pattern = (re.escape(_channel_text(feature, named)) if named
+                       else rf"(?:^|_){re.escape(feature)}(?:_|$)")
             matches = [column for column in df.columns if re.search(pattern, str(column))]
         else:
             try:
@@ -9639,7 +9712,7 @@ def filter_dataframe_features(df, channel_of_interest, exclude=None, remove_low_
     
     selection = feature_selection(channel_of_interest)
     if selection is not None:
-        keep = feature_columns(df.columns, selection)
+        keep = _feature_columns_of(df.columns, selection, named)
         columns_to_drop = [col for col in df.columns if col not in set(keep)]
         df = df.drop(columns=columns_to_drop)
         if verbose:
