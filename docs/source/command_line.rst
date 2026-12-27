@@ -145,7 +145,9 @@ and :mod:`spacr.image_store`.
    project, the columns each table stores of them and the columns whose
    definition changed since they were measured.
 
-``recompute-features <project> --family NAME [--family NAME] [--well WELL] [--dry-run] [--workers N] [--sample N] [--tolerance X] [--work DIR] [--json]``
+``recompute-features <project> --family NAME [--family NAME] [--well WELL] [--dry-run] [--workers N] [--sample N] [--tolerance X] [--removed-columns keep|null] [--remove-column NAME] [--reason TEXT] [--work DIR] [--json]``
+   A family the project was measured without is measured with its default
+   settings and its columns are added.
    Measures the named families of a finished OPS or Measure project again from
    its images and labels, with the settings, flat field and registration
    shifts the project records, and replaces only their columns. A missing or
@@ -156,10 +158,32 @@ and :mod:`spacr.image_store`.
    A stopped command goes on where it stopped when run again. ``--dry-run``
    ends after the sample and prints the disk space and time needed.
    ``--workers`` is by default the recorded ``ops_ph_measure_workers`` or
-   ``n_workers`` (OPS) or ``n_jobs`` (Measure). The old values stay in
+   ``n_workers`` (OPS) or ``n_jobs`` (Measure). ``--removed-columns`` states
+   what happens to columns that the current feature definitions no longer
+   write: ``keep`` leaves their stored values, ``null`` empties them. It has no
+   default and is required when the project holds such columns.
+   ``--remove-column`` takes feature columns out of the tables in the same
+   replacement and needs ``--reason``. A change to feature definitions 2 adds
+   ``cytoplasm_<channel>_inside_<statistic>``, the cytoplasm at most 5 pixels
+   inside the cell border, to a project measured with the ``outside`` family.
+   While some wells
+   of a plate hold new values and others the earlier ones, the plate is not
+   aggregated. The gene, guide and report tables are out of date afterwards;
+   the ``aggregate``, ``ph_tables`` and ``report`` phases or
+   ``spacr ops revote-genotypes --from-tiles`` write them again. The old values stay in
    ``<store>.recompute``; ``--restore`` puts them back. ``--status`` prints
    what was computed when, with which code and definition, and the tables and
    reports that are out of date.
+
+``remove-columns <project> --column NAME [--column NAME] --reason TEXT [--well WELL] [--apply] [--work DIR] [--json]``
+   Takes named feature columns out of the tables of a finished project.
+   ``--column`` is a column name or a pattern such as
+   ``cell_*_skeleton_length``. Only measured features are accepted; keys,
+   labels, genotypes and the columns the mitotic call reads are refused.
+   Without ``--apply`` the columns, wells and disk space are printed and nothing
+   is written. Each well is replaced in one catalog transaction, and the
+   columns, reason, date and commit are recorded in the store. The removed
+   values stay in ``<store>.recompute``; ``--restore`` puts them back.
 
 ``repair-types <store> [--dry-run] [--json]``
    ``<store>`` is the ``measurements`` folder of the project. Stores every integer measurement, for example

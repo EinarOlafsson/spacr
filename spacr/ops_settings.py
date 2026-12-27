@@ -2805,14 +2805,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
     "ops_ph_feature_definitions":
         "(int) - Definitions of the phenotype features, as Measure's "
         "feature_definitions. 2: corrected entropy, mode, skeleton and "
-        "homogeneity, no cytoplasm outside ring. 1: the definitions before "
+        "homogeneity; the outside family writes the cytoplasm pixels at "
+        "most 5 pixels inside the cell border (cytoplasm_..._inside_) in "
+        "place of a cytoplasm outside ring. 1: the definitions before "
         "settings schema 1254. The value is written to every cell row; "
         "wells with different values are not aggregated together. Settings "
         "files saved before schema 1254 keep 1. Default 2. Alpha.",
     "ops_ph_profile_outside_rule":
         "(str) - Which pixels the ring of the outside profiling family "
-        "keeps. 'object': the cell and cytoplasm rings keep only "
-        "background, the nucleus ring keeps the neighbouring nuclei too, as "
+        "keeps. 'object': the cell ring (and the cytoplasm ring of "
+        "ops_ph_feature_definitions 1) keeps only background, the nucleus ring keeps the neighbouring nuclei too, as "
         "the outside ring of Measure, so a nucleus_..._outside_ column means "
         "the same in Measure and OPS. 'background': every ring keeps only "
         "pixels outside every object of its own mask, as before settings "

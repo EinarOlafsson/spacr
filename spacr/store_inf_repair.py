@@ -68,7 +68,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 __all__ = ["repair_inf", "remeasure_fields", "inf_counts", "feature_families",
-           "recompute_families", "restore_families", "recompute_status"]
+           "recompute_families", "restore_families", "recompute_status",
+           "remove_columns", "restore_columns"]
 
 #: The files whose code measures a phenotype field; a difference between
 #: the commit used and the current checkout in any of them is reported.
@@ -615,6 +616,13 @@ def _engine_well_dir(engine, destination: str, well: str) -> str:
     from before the project layout."""
     place = getattr(engine, "_well_dir", None)
     return place(destination, well) if place else os.path.join(destination, str(well))
+
+
+def _part_options(run: str, well: str) -> str:
+    """The record of the options a well's per-field cell tables were measured with."""
+    from .project_layout import Layout
+
+    return os.path.join(Layout.of(run).phenotype_cells(well), "part_options.json")
 
 
 def _mask_path(engine, settings: Mapping[str, Any], destination: str,
@@ -1921,6 +1929,9 @@ FEATURE_FAMILIES: Dict[str, Dict[str, Any]] = {
     "outside_ring": _family(
         r"(^|_)outside_(mean|percentile_\d+|\d+_percentile)$|(^|_)enclosed$",
         "intensity of the ring outside the object", "outside"),
+    "inside_ring": _family(
+        r"^cytoplasm_\w+_inside_(mean|percentile_\d+)$",
+        "intensity of the cytoplasm at most 5 px inside the cell border", "outside"),
     "periphery_ring": _family(
         r"(^|_)periphery_(mean|percentile_\d+|\d+_percentile)$",
         "intensity of the ring inside the object edge", "periphery"),
@@ -1998,6 +2009,7 @@ FEATURE_FAMILIES: Dict[str, Dict[str, Any]] = {
 FAMILY_GROUPS: Dict[str, Tuple[str, ...]] = {
     "intensity_histogram": ("intensity_mode", "intensity_entropy"),
     "texture_homogeneity": ("homogeneity",), "outside": ("outside_ring",),
+    "inside": ("inside_ring",),
     "periphery": ("periphery_ring",), "neighbors": ("neighbours",),
     "entropy": ("intensity_entropy",), "mode": ("intensity_mode",)}
 
@@ -2012,11 +2024,14 @@ _RECOMPUTE_DDL = (
     "image_source VARCHAR, label_source VARCHAR, flat_field VARCHAR, "
     "registration VARCHAR, rows BIGINT, changed_rows BIGINT, computed_at VARCHAR, state VARCHAR)",
     "CREATE TABLE IF NOT EXISTS spacr_outdated (run_id VARCHAR, kind VARCHAR, "
-    "name VARCHAR, why VARCHAR, families VARCHAR, since VARCHAR, mtime_ns BIGINT)")
+    "name VARCHAR, why VARCHAR, families VARCHAR, since VARCHAR, mtime_ns BIGINT)",
+    "CREATE TABLE IF NOT EXISTS spacr_removed_columns (run_id VARCHAR, table_name VARCHAR, "
+    "plate VARCHAR, well VARCHAR, columns VARCHAR, reason VARCHAR, rows BIGINT, "
+    "code_sha VARCHAR, spacr_version VARCHAR, removed_at VARCHAR, state VARCHAR)")
 
 #: The tables of a store no measured feature enters.
 _NOT_DERIVED = re.compile(
-    r"^(barcodes|geometry|merge|objects|phenotype\w*|reads\w*|crop_index|image|fov|funnel_.*"
+    r"^(barcodes|geometry|merge|objects|sbs_cells|phenotype\w*|reads\w*|crop_index|image|fov|funnel_.*"
     r"|measure_fields|intensity_rescale|confluency|settings|settings_history|png_list|ssCell_Crops"
     r"|object_counts)$")
 
@@ -2084,12 +2099,105 @@ def _held_definitions(parts: "_Parts") -> Dict[str, int]:
     return {where: next(iter(v), 1) for where, v in found.items()}
 
 
-def _changed_families(parts: "_Parts") -> List[str]:
-    """The families a project holds whose definition changed since it was measured."""
+def _changed_families(parts: "_Parts", without: Sequence[str] = ()) -> List[str]:
+    """The families a project holds, but for the columns ``without``, whose definition changed since it was measured."""
     lowest = min(_held_definitions(parts).values(), default=1)
     held = _family_columns(parts)
     return [n for n in FEATURE_FAMILIES if any(
-        _touched_since(c, lowest, "CHANGES") for t in held for c in held[t].get(n, ()))]
+        _touched_since(c, lowest, "CHANGES") for t in held for c in held[t].get(n, ())
+        if c not in without)]
+
+
+#: The first feature definitions that write a family, where that is not the first.
+_FAMILY_SINCE = {"inside_ring": 2}
+
+#: The settings that switch a measuring block on, by project kind; every other
+#: block is a name of ``profile_features``.
+_BLOCK_SETTINGS: Dict[str, Dict[str, str]] = {
+    "ops": {"texture": "ops_ph_texture", "zernike": "ops_ph_zernike",
+            "funk": "ops_ph_funk_features"},
+    "classic": {"texture": "homogeneity", "zernike": "zernike", "funk": "funk_object_features",
+                "legacy_radial": "radial_dist", "coloc_block": "calculate_correlation",
+                "neighbours": "spatial_measurements", "object_distances": "object_distances"}}
+
+#: The blocks Measure always runs, whatever its settings.
+_ALWAYS_MEASURED = ("outside", "periphery")
+
+
+def _with_blocks(kind: str, settings: Mapping[str, Any], blocks: Sequence[str]) -> Dict[str, Any]:
+    """The recorded settings with measuring blocks switched on that the project was measured without.
+
+    :param kind: ``ops`` or ``classic``.
+    :param settings: the settings of a run.
+    :param blocks: names of the ``needs`` of :data:`FEATURE_FAMILIES`.
+    :returns: a copy; equal to ``settings`` when every block was on.
+    :raises spacr.store.StoreError: for a block this kind of project does not measure.
+    """
+    from .measure import (MEASURE_BLOCK_FAMILIES, PROFILE_FEATURE_FAMILIES,
+                          PROFILE_FEATURE_NAMED, profile_feature_families)
+    from .store import StoreError
+
+    prefix = "ops_ph_" if kind == "ops" else ""
+    out = dict(settings)
+    held = list(profile_feature_families(settings.get(f"{prefix}profile_features"),
+                                         settings.get(f"{prefix}profile_optional_families")))
+    chosen = list(held)
+    for block in blocks:
+        name = _BLOCK_SETTINGS[kind].get(block)
+        if name:
+            if not settings.get(name, kind == "ops" and block == "texture"):
+                out[name] = True
+        elif block in (*PROFILE_FEATURE_FAMILIES, *PROFILE_FEATURE_NAMED, *MEASURE_BLOCK_FAMILIES):
+            if block not in held and not (kind == "classic" and block in _ALWAYS_MEASURED):
+                chosen.append(block)
+        else:
+            raise StoreError(f"the measuring block {block} is not one this project's module can "
+                             "switch on")
+    if chosen != held:
+        out[f"{prefix}profile_features"] = chosen
+    return out
+
+
+def _new_columns(job: Mapping[str, Any], reader, families: Sequence[str]) -> Dict[str, Dict[str, Any]]:
+    """The columns of families a project was measured without, from one field measured with them on.
+
+    :param job: the run's job.
+    :param reader: its project reader.
+    :param families: the families the project holds no column of.
+    :returns: ``column -> {"table": the store table that gets it, "store": the
+        Arrow type name there, "run": the one in the per-cell run tables}``.
+        A float is stored as float32.
+    :raises spacr.store.StoreError: when the field is not measured, or a family gives no column.
+    """
+    import pandas as pd
+
+    from .store import StoreError
+
+    plate, well = job["wells"][0]
+    field = _sample([(plate, well, f) for f in reader.fields(plate, well)], 1)[0][2]
+    needs = sorted({b for n in families for b in FEATURE_FAMILIES[n]["needs"]})
+    tables, _sources, why = reader.measure(plate, well, field, needs, _target(job, plate, well),
+                                           True)
+    if why:
+        raise StoreError(f"nothing was replaced; {plate}/{well} {field}: {why}")
+    out: Dict[str, Dict[str, Any]] = {}
+    for name, table in tables.items():
+        for column in table.columns:
+            kind = table[column].dtype
+            if family_of(column) not in families or not pd.api.types.is_numeric_dtype(kind):
+                continue
+            where = str(column).split("_", 1)[0] if job["kind"] == "ops" else name
+            if where not in {p["table_name"] for p in reader.parts.parts}:
+                continue
+            whole = ("bool" if pd.api.types.is_bool_dtype(kind) else
+                     "int64" if pd.api.types.is_integer_dtype(kind) else "")
+            out[str(column)] = {"table": where, "store": whole or "float", "run": whole or (
+                "float" if str(kind).lower() == "float32" else "double")}
+    without = [n for n in families if not any(family_of(c) == n for c in out)]
+    if without:
+        raise StoreError(f"this project holds no column of {', '.join(without)}, and measuring "
+                         f"{plate}/{well} {field} with them on gives none")
+    return out
 
 
 def family_of(column: str) -> Optional[str]:
@@ -2254,6 +2362,13 @@ class _Parts:
             conn.close()
 
 
+def _and_keys(tables) -> List[str]:
+    """Tables and their key tables, which repeat the columns that are no float."""
+    from .store import _keys_name
+
+    return [name for table in tables for name in (table, _keys_name(table))]
+
+
 def _numeric(kind) -> bool:
     """Whether an Arrow type holds numbers or flags."""
     import pyarrow as pa
@@ -2338,11 +2453,8 @@ def _ops_cells(table) -> Tuple[np.ndarray, np.ndarray]:
             np.asarray(table.column("object_label")).astype(np.int64))
 
 
-class _OpsFields:
-    """An OPS project: its fields, their stored rows and their measurement (item 1255)."""
-
-    kind = "ops"
-    keys = ("site", "label")
+class _ProjectFields:
+    """A finished project being recomputed: its job, its store parts and the settings of its wells (item 1255)."""
 
     def __init__(self, job: Mapping[str, Any]):
         """:param job: the run's ``job.json``."""
@@ -2355,6 +2467,13 @@ class _OpsFields:
     def settings(self, plate: str, well: str) -> Dict[str, Any]:
         """The recorded settings of one well."""
         return self.job["settings"][self.job["well_run"][f"{plate}/{well}"]]
+
+
+class _OpsFields(_ProjectFields):
+    """An OPS project: its fields, their stored rows and their measurement (item 1255)."""
+
+    kind = "ops"
+    keys = ("site", "label")
 
     def copies(self, plate: str, well: str) -> List[Tuple[str, str]]:
         """``(kind, path)`` of the well's run tables holding the features of every copy of a cell."""
@@ -2425,17 +2544,22 @@ class _OpsFields:
         out: List[str] = []
         settings = self.settings(plate, well)
         self._note_rounded_keys(plate, well)
+        gone = self.missing_tables(plate, well)
+        if gone:
+            return gone
         if not settings.get("ops_ph_channels"):
             return [f"{plate}/{well}: the run settings the store records name no ops_ph_channels"]
         if settings.get("ops_ph_measure_gpu") and not _card():
             out.append(f"{plate}/{well}: it was measured on a GPU (ops_ph_measure_gpu) and "
                        "this process sees none")
         for field in self.fields(plate, well):
-            why = self.build(plate, well, field)[3]
+            try:
+                why = self.build(plate, well, field)[3]
+            except (OSError, ValueError, KeyError) as error:
+                return [*out, f"{plate}/{well} {field}: {error}"]
             if why:
                 out.append(f"{plate}/{well} {field}: {why}")
-        marker = os.path.join(_engine_well_dir(engine, self.run, well), "phenotype_cells",
-                              "part_options.json")
+        marker = _part_options(self.run, well)
         if os.path.isfile(marker):
             with open(marker, encoding="utf-8") as handle:
                 recorded = json.load(handle)
@@ -2457,6 +2581,17 @@ class _OpsFields:
                       if (now.get(n) or None) != (recorded.get(n) or None)]
             out += [f"{plate}/{well}: {n} is {now.get(n)!r} now and was {recorded.get(n)!r} "
                     f"when its fields were measured ({marker})" for n in differ]
+        else:
+            self.notes.append(f"{plate}/{well}: {marker} is not there, so the settings its fields "
+                              "were measured with are taken from the store's run record only")
+        if (any(f.startswith("rescue-") for f in self.fields(plate, well))
+                and any(family_of(c) in ("neighbours", "outside_ring") for c in columns)
+                and hasattr(engine, "_ph_stored_context")):
+            path = engine._ph_cross_field_path(self.run, well)
+            if not os.path.isfile(path):
+                out.append(f"{plate}/{well}: it holds rescued cells and {path} is not there, so "
+                           "the cells around them are not known; the neighbour and outside "
+                           "columns cannot be measured")
         if any(f.startswith("rescue-") for f in self.fields(plate, well)):
             spec = engine._ph_secondary(settings)
             moved = [c for c in (spec or {}).get("channels") or ()
@@ -2471,6 +2606,32 @@ class _OpsFields:
                         "(secondary_dy, secondary_dx); measure the rescued cells again "
                         "with it first, or name families of other channels only")
         return out
+
+    def missing_tables(self, plate: str, well: str) -> List[str]:
+        """The per-cell run tables of a well that should be there and are not; the plate tables are made from them."""
+        import pyarrow.parquet as pq
+
+        from .well_relocation import resolve_well_path
+
+        engine = self._engine()
+        cells = engine._ph_cells_path(self.run, well)
+        if not self.copies(plate, well):
+            return [f"{plate}/{well}: its per-cell table {cells} is not there"]
+        rescued = engine._ph_rescued_path(self.run, well)
+        if os.path.isfile(resolve_well_path(self.run, well, rescued)):
+            return []
+        owners = engine._ph_cross_field_path(self.run, well)
+        count = 0
+        if os.path.isfile(owners) and "rescue_source_field" in pq.read_schema(owners).names:
+            held = pq.read_table(owners, columns=["owner_status", "is_owner"]).to_pandas()
+            count = int((held["owner_status"].eq("rescued") & held["is_owner"].astype(bool)).sum())
+        for _name, path in self.copies(plate, well) if count else ():
+            if "rescue_source_field" in pq.read_schema(path).names and pq.read_table(
+                    path, columns=["rescue_source_field"]).column(0).null_count < pq.read_metadata(
+                        path).num_rows:
+                return []
+        return ([f"{plate}/{well}: {owners} lists {count} rescued cell(s) and their table "
+                 f"{rescued} is not there"] if count else [])
 
     def _note_rounded_keys(self, plate: str, well: str) -> None:
         """Note a well whose stored ``object_key`` is not the key of its field and label."""
@@ -2492,12 +2653,16 @@ class _OpsFields:
                                   "matched by field and label")
 
     def build(self, plate: str, well: str, field: str, switches=None,
-              definitions: Optional[int] = None):
-        """:func:`_field_task` of one field, refused when an input is not there."""
+              definitions: Optional[int] = None, new: bool = False):
+        """:func:`_field_task` of one field, refused when an input is not there; ``new`` with the added blocks on."""
+        from .project_layout import Layout
+
         engine = self._engine()
         kind, site = field.split("-")
         number = int(definitions or self.job["held"][f"{plate}/{well}"])
         settings = dict(self.settings(plate, well), **{_DEFINITION_SETTINGS["ops"]: number})
+        if new:
+            settings = _with_blocks("ops", settings, self.job["blocks"])
         job = dict(self.job, settings=settings, context=True,
                    measure_gpu=bool(settings.get("ops_ph_measure_gpu")))
         has = {n for n in ENGINE_HELPERS if hasattr(engine, n)}
@@ -2525,8 +2690,7 @@ class _OpsFields:
                     "its images are neither in fov.ome.zarr nor in phenotype_source "
                     f"({gone[0] if gone else settings.get('phenotype_source')})")
         if kind == "site":
-            folder = os.path.join(_engine_well_dir(engine, self.run, well), "phenotype_masks")
-            stored = engine._ph_digests(folder).get(site)
+            stored = engine._ph_digests(Layout.of(self.run).phenotype_masks(well)).get(site)
             now = engine._ph_transform_digest(shift) or "none"
             if stored is not None and stored != now:
                 return None, options, shift, (
@@ -2549,11 +2713,12 @@ class _OpsFields:
                                   funk_features=options["funk_features"] and "funk" in needs)
         return apply
 
-    def measure(self, plate: str, well: str, field: str, needs, definitions: int):
-        """``({"cells": table}, sources, why)`` of one field, keyed by ``label``."""
+    def measure(self, plate: str, well: str, field: str, needs, definitions: int,
+                new: bool = False):
+        """``({"cells": table}, sources, why)`` of one field, keyed by ``label``; ``new`` with the added blocks on."""
         engine = self._engine()
         task, _options, shift, why = self.build(plate, well, field, self.switches(needs),
-                                                    definitions)
+                                                    definitions, new)
         if why:
             return {}, {}, why
         table, unreadable, _shape = engine._ph_measure_table(task)
@@ -2637,22 +2802,12 @@ def _card() -> bool:
         return False
 
 
-class _ClassicFields:
+class _ClassicFields(_ProjectFields):
     """A project measured by Measure: its fields, their stored rows and their measurement (item 1255)."""
 
     kind = "classic"
     #: What ``object_key`` is made of; the summary tables hold no ``object_key``.
     keys = ("file_name", "object_label")
-
-    def __init__(self, job: Mapping[str, Any]):
-        """:param job: the run's ``job.json``."""
-        self.job = job
-        self.run = job["run_folder"]
-        self.parts = _Parts(job["project"])
-        self.cache: Dict[str, Any] = {}
-        self.notes: List[str] = []
-
-    settings = _OpsFields.settings
 
     def source(self) -> str:
         """The folder or store Measure reads the fields from."""
@@ -2751,8 +2906,12 @@ class _ClassicFields:
             out["distance_gaussian_sigma"] = 0
         return out
 
-    def measure(self, plate: str, well: str, field: str, needs, definitions: int):
-        """``({table: rows}, sources, why)`` of one field, keyed by field and object, by Measure's own field worker."""
+    def measure(self, plate: str, well: str, field: str, needs, definitions: int,
+                new: bool = False):
+        """``({table: rows}, sources, why)`` of one field, keyed by field and object, by Measure's own field worker.
+
+        ``new`` measures with the added blocks on.
+        """
         import pandas as pd
 
         from . import measurement_store as tables
@@ -2760,7 +2919,10 @@ class _ClassicFields:
         from .measure import _TABLES_ONLY, _measure_crop_core, _read_measure_field
         from .utils import _merge_and_save_to_database
 
-        settings = self.switches(self.settings(plate, well), needs)
+        settings = self.settings(plate, well)
+        if new:
+            settings = _with_blocks("classic", settings, self.job["blocks"])
+        settings = self.switches(settings, needs)
         settings.update({_DEFINITION_SETTINGS["classic"]: int(definitions),
                          "src": self.source(), "save_png": False, "save_arrays": False,
                          "plot": False, "export_vvvv": False, "confluency": False,
@@ -3040,7 +3202,7 @@ def _reader(job_path: str):
 
 
 def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
-                     target: str, definitions: int) -> Dict[str, Any]:
+                     target: str, definitions: int, new: bool = False) -> Dict[str, Any]:
     """Measure one field again, check it against the stored rows and stage the new columns.
 
     Every column of the measurement whose definition is the stored one has to
@@ -3057,6 +3219,7 @@ def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
     :param definitions: the feature definitions to measure with. With those
         the well holds, every column is compared; with later ones, all but
         the columns they changed.
+    :param new: measure the families the project lacks too.
     :returns: what ``<target>.json`` holds: ``why`` (empty when measured),
         ``seconds``, ``sources``, ``rows`` (per stored table,
         :func:`_compare_rows`) and ``missing`` (columns to replace the
@@ -3071,7 +3234,7 @@ def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
             return json.load(handle)
     reader = _reader(job_path)
     tick = time.perf_counter()
-    tables, sources, why = reader.measure(plate, well, field, needs, definitions)
+    tables, sources, why = reader.measure(plate, well, field, needs, definitions, new)
     seconds = time.perf_counter() - tick
     record: Dict[str, Any] = {"field": field, "plate": plate, "well": well, "why": why,
                               "seconds": seconds, "sources": sources, "rows": {},
@@ -3088,13 +3251,20 @@ def _recompute_field(job_path: str, plate: str, well: str, field: str, needs,
             table = tables.get(measured)
             if table is None:
                 table = pd.DataFrame({k: [] for k in reader.keys})
-            mine = [c for c in schema.names if c in reader.job["replaced"]]
+            added = set() if new else set(reader.job["added"])
+            mine = [c for c in schema.names if c in reader.job["replaced"] and c not in added]
             record["missing"] += [f"{name}.{c}" for c in mine
                                   if len(table) and c not in gone and c not in table.columns]
             record["rows"][name] = _compare_rows(
-                stored, table, schema, reader.job["ignored"] if step else (), reader.keys,
-                float(reader.job["tolerance"]), affected, reader.job["replaced"])
+                stored, table, schema, [*(reader.job["ignored"] if step else ()),
+                                        *reader.job["added"]], reader.keys,
+                float(reader.job["tolerance"]), affected,
+                [c for c in reader.job["replaced"] if c not in added])
         for name, table in tables.items():
+            if len(table) and new:
+                record["missing"] += [
+                    f"{name}.{c}" for c, entry in reader.job["added"].items()
+                    if name in ("cells", entry["table"]) and c not in table.columns]
             if reader.kind == "classic" and name not in record["rows"] and len(table):
                 record["rows"][name] = {
                     "stored": 0, "measured": len(table), "duplicates": 0, "not_measured": 0,
@@ -3204,8 +3374,14 @@ def _open_run(folder: str) -> Optional[Dict[str, Any]]:
             if current else None)
 
 
+#: What :func:`recompute_families` may do with the columns the current
+#: definitions no longer write.
+_REMOVED_CHOICES = ("keep", "null")
+
+
 def _recompute_job(project: str, families: Sequence[str], folder: str,
-                   tolerance: float) -> Dict[str, Any]:
+                   tolerance: float, removed: Optional[str] = None,
+                   drop: Sequence[str] = (), reason: str = "") -> Dict[str, Any]:
     """What a recompute replaces and measures with, read from the store.
 
     :raises spacr.store.StoreError: when the project does not hold a family, or the store
@@ -3219,30 +3395,51 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
     if not parts.parts:
         raise StoreError(f"{project} holds no object table (cell, nucleus, ...)")
     held = _family_columns(parts)
-    absent = [n for n in families if not any(n in c for c in held.values())]
-    if absent:
-        present = [n for n in FEATURE_FAMILIES if any(n in c for c in held.values())]
-        raise StoreError(f"this project holds no column of {', '.join(absent)}: it was "
-                         f"measured without them. The families it holds are "
-                         f"{', '.join(present)}")
+    dropped = _columns_named(parts, drop, reason) if drop else {}
+    out_of = {c for names in dropped.values() for c in names}
+    fresh = [n for n in families if not any(n in c for c in held.values())]
     numbers, current = _held_definitions(parts), _current_definitions()
     lowest = min(numbers.values(), default=1)
-    columns = {t: [c for n in families for c in held[t].get(n, ())] for t in held}
+    families = [n for n in families if n in fresh or any(
+        c not in out_of for t in held for c in held[t].get(n, ()))]
+    if not families:
+        raise StoreError("every column of the named families is taken out, so nothing is left to "
+                         "measure; use remove_columns (spacr store remove-columns)")
+    columns = {t: [c for n in families for c in held[t].get(n, ()) if c not in out_of]
+               for t in held}
     step = any(_touched_since(c, lowest, "CHANGES") for names in columns.values() for c in names)
+    step = step or any(_FAMILY_SINCE.get(n, 1) > lowest for n in fresh)
     nulled: Dict[str, List[str]] = {}
     if step:
-        together = [n for n in _changed_families(parts) if n not in families]
-        if together:
+        moved = _changed_families(parts, out_of)
+        if any(n not in families for n in moved):
             raise StoreError(
-                f"the definitions of {', '.join(_changed_families(parts))} changed together "
+                f"the definitions of {', '.join(moved)} changed together "
                 f"(from {lowest} to {current}) and a row holds one number for all of them; name "
                 f"all of them, or the group {CHANGED_GROUP}")
         nulled = {t: [c for names in held[t].values() for c in names
-                      if _touched_since(c, lowest, "REMOVED")] for t in held}
-        columns = {t: c + [n for n in nulled[t] if n not in c] for t, c in columns.items()}
+                      if _touched_since(c, lowest, "REMOVED") and c not in out_of] for t in held}
+        if (lowest < _FAMILY_SINCE.get("inside_ring", 0) <= current
+                and "inside_ring" not in families and "cytoplasm" in held
+                and not held["cytoplasm"].get("inside_ring")
+                and held.get("cell", {}).get("outside_ring")):
+            families, fresh = [*families, "inside_ring"], [*fresh, "inside_ring"]
+        if any(nulled.values()) and removed not in _REMOVED_CHOICES:
+            names = sorted({c for names in nulled.values() for c in names})
+            raise StoreError(
+                f"definitions {current} do not write {len(names)} column(s) this project holds "
+                f"({', '.join(names[:4])}, ...); say what happens to them: removed_columns "
+                "'keep' leaves their stored values, 'null' empties them")
+        gone = {c for names in nulled.values() for c in names}
+        if removed == "keep":
+            columns = {t: [n for n in c if n not in gone] for t, c in columns.items()}
+            nulled = {}
+        else:
+            columns = {t: c + [n for n in nulled[t] if n not in c] for t, c in columns.items()}
+    kept = sorted(gone) if step and removed == "keep" else []
     # A table without a changed column that names its definitions gets the new number too.
     named = {p["table_name"] for p in parts.parts if step and _DEFINITIONS in p["schema"].names}
-    columns = {t: c for t, c in columns.items() if c or t in named}
+    columns = {t: c for t, c in columns.items() if c or t in named or t in dropped}
     runs = _run_settings(project)
     well_run: Dict[str, str] = {}
     settings: Dict[str, Any] = {}
@@ -3270,7 +3467,6 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
     if kind == "ops":
         settings = {r: _acquisitions_in_order(_under_todays_ops_names(s))
                     for r, s in settings.items()}
-    asked = {r: s.get(_DEFINITION_SETTINGS[kind]) for r, s in settings.items()}
     settings = {r: {k: v for k, v in s.items() if k != _DEFINITION_SETTINGS[kind]}
                 for r, s in settings.items()}
     replaced = {c for names in columns.values() for c in names}
@@ -3278,11 +3474,12 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
     job: Dict[str, Any] = {
         "kind": kind, "project": project, "run_folder": run_folder, "work": folder,
         "families": list(families), "columns": columns,
-        "held": numbers, "step": step, "asked": asked,
+        "held": numbers, "step": step,
         "definitions": current if step or lowest == current else 0,
-        "nulled": sorted({c for names in nulled.values() for c in names}),
+        "nulled": sorted({c for names in nulled.values() for c in names}), "kept": kept,
+        "added": {}, "blocks": [], "dropped": dropped, "reason": str(reason or "").strip(),
         "code_sha": _code_sha(), "tolerance": float(tolerance), "settings": settings,
-        "well_run": well_run, "sealed": sorted(parts.sealed & set(columns)),
+        "well_run": well_run, "sealed": sorted(parts.sealed & set(_and_keys(columns))),
         "wells": [list(w) for w in parts.wells()]}
     if kind == "ops":
         from .ops_field_store import plate_store_path
@@ -3306,10 +3503,58 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
                if step and _touched_since(c, lowest, "CHANGES")}
     job["changed"] = [n for n in families if n in {family_of(c) for c in changed}]
     job["changed_elsewhere"] = [] if step else _changed_families(parts)
-    job["replaced"] = sorted(replaced - set(job["nulled"]))
-    job["ignored"] = sorted(changed | set(job["nulled"]))
+    job["replaced"] = sorted(replaced - set(job["nulled"]) - set(kept) - out_of)
+    job["ignored"] = sorted(changed | set(job["nulled"]) | set(kept))
+    job["stamp"] = {r: {_DEFINITION_SETTINGS[kind]: job["definitions"]} if step else {}
+                    for r in settings}
+    if fresh:
+        job["blocks"] = sorted({FEATURE_FAMILIES[n]["needs"][0] for n in fresh
+                                if FEATURE_FAMILIES[n]["needs"]})
+        for run, mine in settings.items():
+            job["stamp"][run].update({k: v for k, v in _with_blocks(
+                kind, mine, job["blocks"]).items() if mine.get(k) != v})
+        job["added"] = _new_columns(job, reader if kind == "ops" else _ClassicFields(job), fresh)
+        for column, entry in job["added"].items():
+            job["columns"].setdefault(entry["table"], []).append(column)
+        job["replaced"] = sorted({*job["replaced"], *job["added"]})
+        job["sealed"] = sorted(parts.sealed & set(_and_keys(job["columns"])))
+    job["unstamp"] = {r: {k: runs[r].get(k) for k in keys} for r, keys in job["stamp"].items()}
+    job["mitotic"] = _calls_mitotic_from(job, reader) if kind == "ops" else []
+    if kind == "ops" and out_of:
+        _refuse_mitotic_inputs(dict(job, replaced=sorted(out_of), nulled=[]), reader)
     job["needs"] = sorted({b for n in families for b in FEATURE_FAMILIES[n]["needs"]})
     return job
+
+
+def _calls_mitotic_from(job: Mapping[str, Any], reader) -> List[str]:
+    """The replaced columns the mitotic call of a run reads, by its recorded rule or classifier."""
+    import pyarrow.parquet as pq
+
+    from . import ops_engine
+
+    touched = set(job["replaced"]) | set(job["nulled"])
+    found = set()
+    for plate, well in job["wells"]:
+        for _name, path in reader.copies(plate, well)[:1]:
+            try:
+                found |= touched & set(ops_engine._ph_mitotic_inputs(
+                    pq.read_schema(path).names, reader.settings(plate, well))[1])
+            except (OSError, ValueError, KeyError):
+                found |= touched
+    return sorted(found)
+
+
+def _refuse_mitotic_inputs(job: Mapping[str, Any], reader) -> None:
+    """Refuse to take out a column the mitotic call reads.
+
+    :raises spacr.store.StoreError: naming the columns.
+    """
+    from .store import StoreError
+
+    needed = _calls_mitotic_from(job, reader)
+    if needed:
+        raise StoreError(f"the mitotic call of this project reads {', '.join(needed)}; "
+                         "it cannot be taken out")
 
 
 def _measuring_settings(settings: Mapping[str, Any]) -> Dict[str, Any]:
@@ -3341,12 +3586,29 @@ def _run_settings(project: str) -> Dict[str, Dict[str, Any]]:
     return {str(r): json.loads(s) if s else {} for r, s in rows}
 
 
+def _settings_digest(project: str) -> str:
+    """A sha256 over the measuring settings a store's catalog records for each of its wells."""
+    import hashlib
+
+    skip = set(_DEFINITION_SETTINGS.values())
+    runs = _run_settings(project)
+    held: Dict[str, set] = {}
+    for part in _Parts(project).parts:
+        mine = _measuring_settings(runs.get(str(part.get("run_id"))) or {})
+        if mine:
+            held.setdefault(f"{part['plate']}/{part['well']}", set()).add(json.dumps(
+                {k: v for k, v in mine.items() if k not in skip}, sort_keys=True, default=str))
+    return hashlib.sha256(json.dumps(
+        {well: sorted(texts) for well, texts in held.items()},
+        sort_keys=True).encode()).hexdigest()
+
+
 def _job_digest(job: Mapping[str, Any]) -> str:
     """What two calls have to share to be one recompute: columns, definitions, code, settings and tolerance."""
     import hashlib
 
-    keep = {k: job[k] for k in ("families", "columns", "definitions", "code_sha", "tolerance",
-                                "settings", "well_run")}
+    keep = {k: job.get(k) for k in ("families", "columns", "definitions", "kept", "added", "dropped",
+                                    "reason", "code_sha", "tolerance", "settings", "well_run")}
     return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()
 
 
@@ -3378,7 +3640,9 @@ def _disk_needed(job: Mapping[str, Any]) -> Dict[str, int]:
     copies *= len(job["replaced"])
     out = {"unsealed": sum(int(p["bytes"]) for p in mine if p["sealed"]),
            "staged": 8 * max(rows, copies) + 8 * (rows + copies) // max(1, len(wells)),
-           "old_values": 8 * (rows + copies), "rewrite": 2 * max(wells.values(), default=0)}
+           "old_values": 8 * (rows + copies) + 24 * sum(
+               int(p["rows"]) * len(job["dropped"].get(p["table_name"], ())) for p in mine),
+           "rewrite": 2 * max(wells.values(), default=0)}
     out["total"] = sum(out.values())
     return out
 
@@ -3436,7 +3700,7 @@ def _recompute_workers(job: Mapping[str, Any], fields: int, workers: Optional[in
 
 
 def _measure_fields(job_path: str, tasks: Sequence[tuple], workers: int, say) -> List[Dict[str, Any]]:
-    """Run :func:`_recompute_field` over ``(plate, well, field, needs, target)``, ``workers`` at once."""
+    """Run :func:`_recompute_field` over its arguments after the job file, ``workers`` at once."""
     if workers <= 1 or len(tasks) <= 1:
         return [_recompute_field(job_path, *task) for task in tasks]
     import multiprocessing
@@ -3465,7 +3729,8 @@ def _measure_fields(job_path: str, tasks: Sequence[tuple], workers: int, say) ->
 def recompute_families(project, families: Sequence[str], *, wells: Sequence[str] = (),
                        dry_run: bool = False, workers: Optional[int] = None,
                        sample: int = 3, tolerance: float = 0.0, work: Optional[str] = None,
-                       say=print) -> Dict[str, Any]:
+                       removed_columns: Optional[str] = None, remove: Sequence[str] = (),
+                       reason: str = "", say=print) -> Dict[str, Any]:
     """Measure named feature families of a finished project again and replace only their columns (item 1255).
 
     The fields are measured from the project's own images and labels
@@ -3489,8 +3754,17 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
 
     Definitions that changed together (:mod:`spacr.measurement_schema`) are
     replaced together: naming one of their families without the others
-    refuses. The rows then name the new number in ``feature_definitions``, and
-    the columns the new definitions no longer write are set to null.
+    refuses. The rows then name the new number in ``feature_definitions``.
+    What happens to the columns the new definitions no longer write is
+    ``removed_columns``; a project that holds such columns is refused
+    without it, unless ``remove`` names them.
+
+    A family the project was measured without is added: its first measuring
+    block (``needs`` of :data:`FEATURE_FAMILIES`) is switched on beside the
+    recorded ones, with the default of every setting the project does not
+    record, and its columns are put into the tables of each well as the well
+    is replaced. The recorded settings name the block afterwards. The change
+    to definitions 2 adds the ring of the cytoplasm inside the cell border.
 
     A stopped call goes on where it stopped when made again. Until every
     well is replaced the store records the recompute as not complete, and
@@ -3509,9 +3783,16 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
     :param tolerance: the relative difference allowed in the columns whose
         definition is unchanged; 0 asks for equality in the stored type.
     :param work: the work folder; ``<store>.recompute`` when None.
+    :param removed_columns: ``'keep'`` leaves the columns the new definitions
+        no longer write as they are stored, with the values of the earlier
+        definitions; ``'null'`` empties them.
+    :param remove: columns, or patterns, taken out of every table in the same
+        replacement, as :func:`remove_columns` does; they are not measured.
+    :param reason: why they are taken out; required with ``remove``.
     :param say: called with each progress line.
     :returns: ``run_id``, ``state`` (``'dry run'``, ``'complete'`` or
-        ``'incomplete'``), ``columns``, ``disk``, ``check`` (step 2),
+        ``'incomplete'``), ``columns``, ``added``, ``removed`` (``table ->
+        names`` taken out), ``disk``, ``check`` (step 2),
         ``wells`` (``replaced``, ``refused`` with reasons and ``to_do``),
         ``changed_rows`` (``well -> {table: {family: rows}}``, the stored rows
         whose value changed),
@@ -3521,20 +3802,36 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
         in the project, the disk is too small or the sample is not reproduced;
         nothing in the store is changed.
     """
-    from .store import StoreError, _in_wells
+    from .store import StoreError, _code_sha, _in_wells
 
     project = _project_store(project)
-    families = [families] if isinstance(families, str) else list(families)
-    if CHANGED_GROUP in families:
-        families = [n for n in families if n != CHANGED_GROUP] + _changed_families(_Parts(project))
-        if not families:
-            raise StoreError("no feature definition changed since this project was measured")
-    names = _families_named(families)
+    families = [part.strip() for name in ([families] if isinstance(families, str) else families)
+                for part in str(name).split(",") if part.strip()]
+    remove = [remove] if isinstance(remove, str) else [str(c) for c in remove]
+    request = {"families": sorted(set(families)), "removed_columns": removed_columns,
+               "remove": sorted(set(remove)), "reason": str(reason or "").strip(),
+               "tolerance": float(tolerance), "code_sha": _code_sha(),
+               "settings": _settings_digest(project)}
     folder = _recompute_folder(project, work)
     with _recompute_lock(folder):
-        job = _recompute_job(project, names, folder, tolerance)
-        digest = _job_digest(job)
         earlier = _open_run(folder)
+        if earlier is not None and earlier.get("removal"):
+            raise StoreError(f"the column removal {earlier['run_id']} is not complete; finish it, "
+                             "or put its columns back, first")
+        same_call = earlier is not None and earlier.get("request") == request
+        if same_call:
+            job, digest = earlier, earlier["digest"]
+        else:
+            if CHANGED_GROUP in families:
+                families = [n for n in families if n != CHANGED_GROUP] + _changed_families(
+                    _Parts(project))
+                if not families:
+                    raise StoreError("no feature definition changed since this project was "
+                                     "measured")
+            job = _recompute_job(project, _families_named(families), folder, tolerance,
+                                 removed_columns, remove, reason)
+            digest = _job_digest(job)
+        names = job["families"]
         if earlier is not None and earlier["started"]:
             _finish_files(earlier)
         if (earlier is not None and earlier["digest"] != digest
@@ -3547,7 +3844,7 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
         if earlier is not None and earlier["digest"] == digest:
             job = earlier
         else:
-            job.update(run_id=_new_run_id(), digest=digest, started=False,
+            job.update(run_id=_new_run_id(), digest=digest, request=request, started=False,
                        started_at=_utc_now())
         home = os.path.join(folder, job["run_id"])
         job["home"] = home
@@ -3555,12 +3852,18 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
         report: Dict[str, Any] = {
             "run_id": job["run_id"], "state": "dry run", "project": project, "work": home,
             "kind": job["kind"], "families": names, "columns": job["columns"],
+            "added": sorted(job["added"]), "removed": job["dropped"],
             "changed": job["changed"], "changed_elsewhere": job["changed_elsewhere"],
             "notes": []}
         if job["nulled"]:
             report["notes"].append("columns the current definitions do not write are set to "
                                    "null: " + ", ".join(job["nulled"][:20]))
-        same = [n for n in names if n not in job["changed"]]
+        if job["kept"]:
+            report["notes"].append(
+                "columns the current definitions do not write keep the values of the earlier "
+                "ones: " + ", ".join(job["kept"][:20]))
+        same = [n for n in names if n not in job["changed"]
+                and n not in {family_of(c) for c in job["added"]}]
         if same:
             report["notes"].append(
                 f"the definition of {', '.join(same)} is the one stored, so its new values "
@@ -3609,7 +3912,7 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
             return report
         needs = job["needs"]
         records = _measure_fields(job_path, [
-            (p, w, f, needs, _staged(home, p, w, f), _target(job, p, w))
+            (p, w, f, needs, _staged(home, p, w, f), _target(job, p, w), True)
             for p, w, f in fields], count, say)
         if not job["started"]:
             job["started"] = True
@@ -3707,10 +4010,10 @@ def _sample_check(job, job_path: str, picked: Sequence[tuple], workers: int, say
     shutil.rmtree(folder, ignore_errors=True)
     say(f"checking {len(picked)} field(s): {', '.join('/'.join(f) for f in picked)}")
     kinds = [("stored", None, False), ("needed", job["needs"], True)]
-    if job["step"]:
+    if job["step"] or job["added"]:
         kinds.append(("all", None, True))
     tasks = [(p, w, f, needs, os.path.join(folder, kind, p, w, os.path.splitext(f)[0]),
-              _target(job, p, w) if new else job["held"][f"{p}/{w}"])
+              _target(job, p, w) if new else job["held"][f"{p}/{w}"], new)
              for p, w, f in picked for kind, needs, new in kinds]
     records = _measure_fields(job_path, tasks, workers, lambda _text: None)
     problems = [text for r in records for text in _field_problems(r)]
@@ -3722,7 +4025,7 @@ def _sample_check(job, job_path: str, picked: Sequence[tuple], workers: int, say
                     compared[column] = compared.get(column, 0) + rows["stored"]
     for plate, well, field in picked:
         stem = os.path.splitext(field)[0]
-        first = os.path.join(folder, "all" if job["step"] else "stored", plate, well)
+        first = os.path.join(folder, "all" if len(kinds) == 3 else "stored", plate, well)
         for name in sorted(os.listdir(first)) if os.path.isdir(first) else ():
             if not (name.startswith(stem + ".") and name.endswith(".parquet")):
                 continue
@@ -3770,8 +4073,9 @@ def _well_state(job: Mapping[str, Any], plate: str, well: str) -> str:
     from .store import CATALOG, _connect
 
     conn = _connect(os.path.join(job["project"], CATALOG), read_only=True)
+    table = "spacr_removed_columns" if job.get("removal") else "spacr_recomputed"
     try:
-        found = conn.execute("SELECT count(*) FROM spacr_recomputed WHERE run_id = ? AND "
+        found = conn.execute(f"SELECT count(*) FROM {table} WHERE run_id = ? AND "
                              "plate = ? AND well = ? AND state = 'current'",
                              [job["run_id"], plate, well]).fetchone()[0]
     except Exception:
@@ -3870,7 +4174,7 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
     kept = os.path.join(job["home"], "old", plate, well)
     shutil.rmtree(kept, ignore_errors=True)
     os.makedirs(kept)
-    unseal(job["project"], list(job["columns"]))
+    unseal(job["project"], _and_keys(job["columns"]))
     reader.parts = _Parts(job["project"])
     new = _NewValues(job, reader, plate, well)
     patches: Dict[str, Dict[str, tuple]] = {}
@@ -3886,8 +4190,9 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
     for number, part in enumerate(parts):
         table = part["table_name"]
         path = os.path.join(job["project"], part["path"])
-        columns = [c for c in job["columns"][table] if c in part["schema"].names
-                   and c not in job["nulled"]]
+        columns = [c for c in job["columns"][table] if c not in job["nulled"]
+                   and (c in part["schema"].names or c in job["added"])]
+        gone = [c for c in job["dropped"].get(table, ()) if c in part["schema"].names]
         keys = (_ops_keys(part["schema"].names) if job["kind"] == "ops"
                 else list(reader.keys))
         held = pq.read_table(path, columns=keys)
@@ -3907,32 +4212,58 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
             return [f"{plate}/{well}: {missing} stored row(s) of {table} have no new measurement"]
         values = _with_definitions(job, values, part["schema"].names, len(held), table)
         store._copy_columns(path, os.path.join(kept, f"{table}-{number}.parquet"),
-                            keys + values.column_names)
+                            keys + values.column_names + gone)
         patches[part["path"]] = {c: (None, values.column(c)) for c in values.column_names}
         if _DEFINITIONS in values.column_names:
-            add[table] = {_DEFINITIONS: "int32"}
+            add.setdefault(table, {})[_DEFINITIONS] = "int32"
+        for name in [c for c in columns if c in job["added"]]:
+            add.setdefault(table, {})[name] = job["added"][name]["store"]
         rows[table] = rows.get(table, 0) + len(held)
         for name, kind in _wider(part["schema"], values).items():
             widen.setdefault(table, {})[name] = kind
     journal: Dict[str, Any] = {"files": [], "run_id": job["run_id"],
                                "parts": {str(n): p["path"] for n, p in enumerate(parts)}}
+    listed: Dict[str, Any] = {"parts": {}, "files": {}}
+    schemas = {}
+    for number, part in enumerate(parts) if job["added"] or job["dropped"] else ():
+        table, schema = part["table_name"], pq.read_schema(
+            os.path.join(job["project"], part["path"])).remove_metadata()
+        listed["parts"][f"{table}-{number}"] = _schema_text(schema)
+        if any(c in schema.names for c in job["dropped"].get(table, ())):
+            schemas[part["path"]] = _target_schema(schema, job["dropped"][table],
+                                                   widen.get(table, {}), add.get(table, {}))
     if job["kind"] == "ops":
-        why = _new_run_tables(job, reader, plate, well, new, home, kept, journal)
+        why = _new_run_tables(job, reader, plate, well, new, home, kept, journal, listed)
         if why:
             _drop_files(journal)
             return why
+    if job["added"] or job["dropped"]:
+        _write_json(os.path.join(kept, "files.json"), listed)
     _write_json(os.path.join(home, "journal.json"), journal)
     made = dict(_made_from(job, plate, well, records), changed=_changed_rows(records))
     try:
         store._patch_parts(
             job["project"], patches, widen=widen, snapshot=snapshot,
-            tables=list(job["columns"]), verify=True, add=add,
+            tables=_and_keys(job["columns"]), verify=True, add=add, schemas=schemas,
             record=lambda conn: _record_well(conn, job, plate, well, rows, made))
     except store.StoreError as error:
         _drop_files(journal)
         return [f"{plate}/{well}: {error}"]
     _finish_files(job, plate, well)
     return []
+
+
+def _target_schema(schema, drops: Sequence[str], widened: Mapping[str, str],
+                   adds: Mapping[str, str]):
+    """The schema a store part gets: ``schema`` without ``drops``, with the wider types and the new columns."""
+    import pyarrow as pa
+
+    from .store import _arrow_float, _with_columns
+
+    fields = [f.with_type(_arrow_float(widened[f.name])) if f.name in widened else f
+              for f in schema if f.name not in set(drops)]
+    return _with_columns(pa.schema(fields), [pa.field(n, pa.type_for_alias(k))
+                                             for n, k in adds.items() if n not in schema.names])
 
 
 def _with_definitions(job, values, names: Sequence[str], rows: int, table: Optional[str] = None):
@@ -3980,24 +4311,32 @@ def _wider(schema, values) -> Dict[str, str]:
 
 
 def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: str,
-                    journal: Dict[str, Any]) -> List[str]:
+                    journal: Dict[str, Any], listed: Dict[str, Any]) -> List[str]:
     """Write the well's run tables with the new columns beside the old ones and list them in ``journal``.
 
     These are the tables ``merge``, ``aggregate`` and ``ph_tables`` read: with
     the old columns in them, running one of those phases again would bring the
-    old values back.
+    old values back. With columns added or taken out, ``listed`` gets the
+    schema of every file, and the columns taken out are kept per file.
     """
+    import pyarrow as pa
     import pyarrow.parquet as pq
 
     from .store import _copy_columns, _rewrite_columns
+
+    taken = {c for names in job["dropped"].values() for c in names}
 
     paths = [(name, path, True) for name, path in reader.copies(plate, well)]
     paths += [("field", p, False) for p in reader.field_copies(well).values()]
     paths += [("field", p, False) for p in reader.field_copies(well, "phenotype_rescue").values()]
     for number, (name, path, keep) in enumerate(paths):
-        names = pq.read_schema(path).names
-        columns = [c for c in names if c in job["replaced"]]
-        if not columns and not job["step"]:
+        schema = pq.read_schema(path)
+        names = schema.names
+        fresh = {c: pa.type_for_alias(entry["run"]) for c, entry in job["added"].items()
+                 if c not in names}
+        columns = [c for c in names if c in job["replaced"]] + list(fresh)
+        gone = [c for c in names if c in taken]
+        if not columns and not gone and not job["step"]:
             continue
         held = pq.read_table(path, columns=["site", "label"])
         values, missing = _aligned(
@@ -4010,18 +4349,30 @@ def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: st
         if keep:
             _copy_columns(path, os.path.join(kept, f"run-{name}.parquet"),
                       ["site", "label"] + values.column_names)
+        if job["added"] or gone:
+            _copy_columns(path, os.path.join(kept, f"taken-{number}.parquet"),
+                          ["site", "label"] + gone)
+            listed["files"][os.path.relpath(path, job["run_folder"])] = {
+                "kept": f"taken-{number}.parquet", "schema": _schema_text(schema)}
         written = path + f".{job['run_id']}"
         journal["files"].append([written, path])
-        _rewrite_columns(path, written, values)
+        _rewrite_columns(path, written, values, gone, fresh)
         os.remove(os.path.join(home, f"run-{number}.arrow"))
-    marker = os.path.join(_engine_well_dir(reader._engine(), job["run_folder"], well),
-                          "phenotype_cells", "part_options.json")
-    if job["step"] and os.path.isfile(marker):
+    marker = _part_options(job["run_folder"], well)
+    if (job["step"] or job["blocks"]) and os.path.isfile(marker):
         options = _read_json(marker)
         _write_json(os.path.join(kept, "part_options.json"), options)
         written = f"{marker}.{job['run_id']}"
         journal["files"].append([written, marker])
-        _write_json(written, dict(options, **{_DEFINITIONS: job["definitions"]}))
+        if job["blocks"]:
+            field = next(f for f in reader.fields(plate, well) if f.startswith("site-"))
+            now = json.loads(json.dumps(reader.build(plate, well, field, new=True)[1]))
+            options.update({k: v for k, v in now.items() if k not in (
+                "flatfield", "objects", "secondary", "warp", _DEFINITIONS)
+                and v != options.get(k)})
+        if job["step"]:
+            options[_DEFINITIONS] = job["definitions"]
+        _write_json(written, options)
     return []
 
 
@@ -4142,7 +4493,13 @@ def _record_well(conn, job, plate: str, well: str, rows: Mapping[str, int],
                 job["run_id"], table, plate, well, family, json.dumps(columns),
                 _target(job, plate, well), job["code_sha"], str(__version__), made["images"],
                 made["labels"], made["flat"], made["registration"], int(count),
-                int(made["changed"].get(table, {}).get(family, 0)), now, "current"])
+                int(count if set(columns) <= set(job["added"])
+                    else made["changed"].get(table, {}).get(family, 0)), now, "current"])
+        if job["dropped"].get(table):
+            conn.execute("INSERT INTO spacr_removed_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                         "'current')", [
+                             job["run_id"], table, plate, well, json.dumps(job["dropped"][table]),
+                             job["reason"], int(count), job["code_sha"], str(__version__), now])
     conn.execute("UPDATE spacr_recompute_runs SET wells_done = (SELECT count(*) FROM (SELECT "
                  "DISTINCT plate, well FROM spacr_recomputed WHERE run_id = ? AND state = "
                  "'current')) WHERE run_id = ?", [job["run_id"], job["run_id"]])
@@ -4173,25 +4530,34 @@ def _flat_record(job, settings) -> Optional[str]:
     return json.dumps({"path": path}) if path else None
 
 
+#: The report folders no measured feature enters.
+_NOT_FEATURES = ("ops_prefix", "ops_decode", "ops_decode_qc", "ops_compare")
+
+#: The plate files of an OPS run folder that are made from the cell features.
+_PLATE_FILES = re.compile(r"^ops_(genes|guides|cells|feature_qc|aggregate|report|ph_cell_cycle)_")
+
+
 def _mark_outdated(conn, job, now: str) -> None:
     """Record every table and report file that may hold results of the old columns.
 
     Marked are the store's tables that hold a replaced column, or that record
     no inputs and are not one of the tables no feature enters
-    (:data:`_NOT_DERIVED`), and the files of the project's reports folder. A mark
+    (:data:`_NOT_DERIVED`), the files of the project's reports folder and the
+    plate files of an OPS run (:data:`_PLATE_FILES`). A mark
     is dropped from :func:`recompute_status` when its table or file has been
     written again since.
     """
     from .store_seal import NATIVE_PREFIX
 
     families = ",".join(job["families"])
-    replaced = set(job["replaced"]) | set(job["nulled"])
+    replaced = set(job["replaced"]) | set(job["nulled"]) | {
+        c for names in job.get("dropped", {}).values() for c in names}
     held: Dict[str, set] = {}
     for table, column in conn.execute(
             "SELECT table_name, column_name FROM spacr_columns").fetchall():
         held.setdefault(table, set()).add(column)
     tables = {r[0] for r in conn.execute("SELECT DISTINCT table_name FROM spacr_files").fetchall()}
-    base = {"intensity_basic", "shape"} & set(job["families"])
+    base = {"intensity_basic", "shape"} & set(job["families"]) or job["mitotic"]
     for table in sorted(tables):
         if (table.endswith(("__keys", "__rows")) or table.startswith(NATIVE_PREFIX)
                 or _Parts.TABLES.match(table) or _NOT_DERIVED.match(table)):
@@ -4205,22 +4571,30 @@ def _mark_outdated(conn, job, now: str) -> None:
             why = "may be made from the replaced columns (it records no inputs)"
         conn.execute("INSERT INTO spacr_outdated VALUES (?, 'table', ?, ?, ?, ?, NULL)",
                      [job["run_id"], table, why, families, now])
-    if base and "mitotic" in held.get("cell", ()):
+    if (base or job["mitotic"]) and "mitotic" in held.get("cell", ()):
         conn.execute("INSERT INTO spacr_outdated VALUES (?, 'column', 'cell.mitotic', "
-                     "'called from the replaced intensity and shape columns', ?, ?, NULL)",
+                     "'called from replaced columns', ?, ?, NULL)",
                      [job["run_id"], families, now])
     from .project_layout import Layout
 
-    reports = Layout.of(job["run_folder"]).reports()
-    for folder, _dirs, names in os.walk(reports):
-        if os.path.basename(folder) in ("ops_prefix", "ops_decode_qc"):
+    layout = Layout.of(job["run_folder"])
+    found = []
+    for root in (layout.reports(), os.path.join(job["run_folder"], "ops_profile"),
+                 os.path.join(job["run_folder"], "ops_scoring")):
+        for folder, _dirs, names in os.walk(root):
+            if os.path.basename(folder) not in _NOT_FEATURES:
+                found += [os.path.join(folder, name) for name in names]
+    folder = os.path.dirname(layout.run_file("ops_genes"))
+    found += [os.path.join(folder, name) for name in (
+        os.listdir(folder) if job["kind"] == "ops" and os.path.isdir(folder) else ())
+        if _PLATE_FILES.match(name) or (job["mitotic"] and name.startswith("ops_mitotic_scale_"))]
+    for path in sorted(set(found)):
+        if path.endswith(".lock"):
             continue
-        for name in sorted(names):
-            path = os.path.join(folder, name)
-            conn.execute("INSERT INTO spacr_outdated VALUES (?, 'file', ?, ?, ?, ?, ?)", [
-                job["run_id"], os.path.relpath(path, job["run_folder"]),
-                "a report written before the columns were replaced", families, now,
-                os.stat(path).st_mtime_ns])
+        conn.execute("INSERT INTO spacr_outdated VALUES (?, 'file', ?, ?, ?, ?, ?)", [
+            job["run_id"], os.path.relpath(path, job["run_folder"]),
+            "written before the columns were replaced", families, now,
+            os.stat(path).st_mtime_ns])
 
 
 def _close_run(job, folder: str) -> str:
@@ -4233,6 +4607,7 @@ def _close_run(job, folder: str) -> str:
     done = [w for w in job["wells"] if _well_state(job, *w) == "replaced"]
     state = "complete" if len(done) == len(job["wells"]) else "incomplete"
     if done:
+        stamp = _runs_now(job, job.get("stamp") or {})
         with store._register_lock(job["project"]):
             conn = store._connect(os.path.join(job["project"], store.CATALOG))
             try:
@@ -4240,8 +4615,8 @@ def _close_run(job, folder: str) -> str:
                              "WHERE run_id = ?", [
                                  state, _utc_now() if state == "complete" else None,
                                  job["run_id"]])
-                if state == "complete" and job["step"]:
-                    _stamp_runs(conn, job, dict.fromkeys(job["asked"], job["definitions"]))
+                if state == "complete":
+                    _stamp_runs(conn, stamp)
             finally:
                 conn.close()
     if state == "complete":
@@ -4251,20 +4626,35 @@ def _close_run(job, folder: str) -> str:
     return state
 
 
-def _stamp_runs(conn, job, numbers: Mapping[str, Optional[int]]) -> None:
-    """Write the feature definitions into the settings the catalog records for each run; None removes them.
+def _runs_now(job, values: Mapping[str, Mapping[str, Any]]) -> Dict[str, Mapping[str, Any]]:
+    """``values`` also under the runs that wrote the wells' parts again since the job was made, as new genotypes do.
+
+    :param job: the run's job.
+    :param values: ``run id of the job -> {setting: value}``.
+    """
+    out = dict(values)
+    for part in _Parts(job["project"]).parts:
+        mine = values.get(job.get("well_run", {}).get(f"{part['plate']}/{part['well']}"))
+        if mine is not None and part.get("run_id"):
+            out.setdefault(str(part["run_id"]), mine)
+    return out
+
+
+def _stamp_runs(conn, values: Mapping[str, Mapping[str, Any]]) -> None:
+    """Write the feature definitions and the added blocks into the settings the catalog records for each run.
 
     :param conn: the open catalog.
-    :param job: the run's job.
-    :param numbers: ``run id -> definitions``.
+    :param values: ``run id -> {setting: value}``; None removes the setting.
     """
-    key = _DEFINITION_SETTINGS[job["kind"]]
-    for run, number in numbers.items():
+    for run, mine in values.items():
+        if not mine:
+            continue
         text = conn.execute("SELECT settings FROM spacr_runs WHERE run_id = ?", [run]).fetchone()
         settings = json.loads((text or [None])[0] or "{}")
-        settings.pop(key, None)
-        if number is not None:
-            settings[key] = number
+        for key, value in mine.items():
+            settings.pop(key, None)
+            if value is not None:
+                settings[key] = value
         conn.execute("UPDATE spacr_runs SET settings = ? WHERE run_id = ?",
                      [json.dumps(settings, default=str, sort_keys=True), run])
 
@@ -4274,7 +4664,9 @@ def recompute_status(project) -> Dict[str, Any]:
 
     :param project: the project folder or its store.
     :returns: ``runs`` (each recompute with its ``state``: ``complete``,
-        ``incomplete``, ``running`` or ``restored``), ``recomputed`` (one row per
+        ``incomplete``, ``running`` or ``restored``), ``removed`` (one row per
+        table and well whose columns were taken out: columns, reason, commit,
+        time), ``recomputed`` (one row per
         table, well and family now in the store: definition number, commit,
         image and label source, flat field, registration, time) and
         ``outdated`` (the tables and report files not written again since).
@@ -4282,7 +4674,8 @@ def recompute_status(project) -> Dict[str, Any]:
     from .store import CATALOG, _connect
 
     project = _project_store(project)
-    out: Dict[str, Any] = {"project": project, "runs": [], "recomputed": [], "outdated": []}
+    out: Dict[str, Any] = {"project": project, "runs": [], "removed": [], "recomputed": [],
+                           "outdated": []}
     conn = _connect(os.path.join(project, CATALOG), read_only=True)
 
     def rows(sql: str) -> List[Dict[str, Any]]:
@@ -4298,6 +4691,8 @@ def recompute_status(project) -> Dict[str, Any]:
         out["runs"] = rows("SELECT * FROM spacr_recompute_runs ORDER BY started_at")
         out["recomputed"] = rows("SELECT * FROM spacr_recomputed WHERE state = 'current' "
                                  "ORDER BY table_name, plate, well, family")
+        out["removed"] = rows("SELECT * FROM spacr_removed_columns WHERE state = 'current' "
+                              "ORDER BY table_name, plate, well")
         marks = rows("SELECT * FROM spacr_outdated ORDER BY kind DESC, name")
     finally:
         conn.close()
@@ -4316,6 +4711,77 @@ def recompute_status(project) -> Dict[str, Any]:
                 continue
         out["outdated"].append(mark)
     return out
+
+
+def _unfinished_recompute(project: str) -> List[Dict[str, Any]]:
+    """The recomputes of a store that left some of its wells with the earlier values.
+
+    :param project: the store folder.
+    :returns: per recompute or column removal: ``run_id``, ``families``,
+        ``done`` and ``to_do`` (``plate/well``).
+    """
+    from .store import CATALOG, _connect
+
+    if not os.path.isfile(os.path.join(project, CATALOG)):
+        return []
+    conn = _connect(os.path.join(project, CATALOG), read_only=True)
+    try:
+        if not conn.execute("SELECT count(*) FROM information_schema.tables WHERE table_name = "
+                            "'spacr_recompute_runs'").fetchone()[0]:
+            return []
+        runs = conn.execute("SELECT run_id, families, work FROM spacr_recompute_runs WHERE state "
+                            "NOT IN ('complete', 'restored')").fetchall()
+        known = {r[0] for r in conn.execute("SELECT table_name FROM information_schema.tables "
+                                            "WHERE table_name IN ('spacr_recomputed', "
+                                            "'spacr_removed_columns')").fetchall()}
+        done = {run: {f"{p}/{w}" for table in known for p, w in conn.execute(
+            f"SELECT DISTINCT plate, well FROM {table} WHERE run_id = ? AND state = "
+            "'current'", [run]).fetchall()} for run, _f, _w in runs}
+        wells = {f"{p}/{w}" for p, w in conn.execute(
+            "SELECT DISTINCT plate, well FROM spacr_files WHERE table_name = 'cell'").fetchall()}
+    finally:
+        conn.close()
+    return [{"run_id": run, "families": families, "done": sorted(done[run]),
+             "to_do": sorted(wells - done[run])} for run, families, _work in runs]
+
+
+def _refuse_half_recomputed(project: str) -> None:
+    """Refuse to pool the wells of a store while some hold recomputed values and others the earlier ones.
+
+    :raises spacr.store.StoreError: naming both groups and how to finish.
+    """
+    from .store import StoreError
+
+    for run in _unfinished_recompute(project):
+        if run["done"]:
+            raise StoreError(
+                f"{', '.join(run['done'])} hold new values of {run['families']} and "
+                f"{', '.join(run['to_do']) or 'no well'} the earlier ones ({run['run_id']} is "
+                "not complete), so the wells are not pooled; finish it with the same command, or "
+                "put the old values back with --restore")
+
+
+def _refuse_after_recompute(destination: str, phases: Sequence[str]) -> None:
+    """Refuse the phases of a run that would pool a half recomputed plate, or report plate tables of earlier values.
+
+    :param destination: the OPS run folder.
+    :param phases: the phases asked for.
+    :raises spacr.store.StoreError: naming what has to run first.
+    """
+    from .store import StoreError
+
+    project = os.path.join(destination, "measurements")
+    if not {"aggregate", "report"} & set(phases):
+        return
+    _refuse_half_recomputed(project)
+    if "aggregate" in phases or not _recorded_versions(project):
+        return
+    late = sorted(m["name"] for m in recompute_status(project)["outdated"]
+                  if m["kind"] == "table" and m["name"].startswith(("genes_", "guides_")))
+    if late:
+        raise StoreError(f"{', '.join(late)} are made from values that were replaced since; run "
+                         "the aggregate phase with the report, or spacr ops revote-genotypes, "
+                         "which makes both")
 
 
 def restore_families(project, *, run_id: Optional[str] = None, work: Optional[str] = None,
@@ -4343,20 +4809,23 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
         job = _open_run(folder)
         if run_id or job is None:
             runs = [r["run_id"] for r in recompute_status(project)["runs"]
-                    if r["state"] != "restored"]
+                    if r["state"] != "restored" and not r["run_id"].startswith("removal-")]
             run_id = run_id or (runs[-1] if runs else None)
             job = (_read_json(os.path.join(folder, run_id, "job.json")) if run_id else None)
-        if job is None:
+        if job is None or job.get("removal"):
             raise store.StoreError(f"{folder} holds no recompute to put back")
         _finish_files(job)
         done = [w for w in job["wells"] if _well_state(job, *w) == "replaced"]
-        back = {*job["replaced"], *job["nulled"], *([_DEFINITIONS] if job["step"] else ())}
+        back = ({*job["replaced"], *job["nulled"], *([_DEFINITIONS] if job["step"] else ())}
+                - set(job["added"]))
         if done:
-            unseal(project, list(job["columns"]))
+            unseal(project, _and_keys(job["columns"]))
         for plate, well in done:
             kept = os.path.join(job["home"], "old", plate, well)
+            listed = _read_json(os.path.join(kept, "files.json"))
             parts = [p for p in _Parts(project).of(None, plate, well)
                      if p["table_name"] in job["columns"]]
+            schemas = {}
             patches, home = {}, os.path.join(job["home"], "wells", plate, well)
             os.makedirs(home, exist_ok=True)
             for number, part in enumerate(parts):
@@ -4365,6 +4834,13 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                 patches[part["path"]] = _old_values(old, path, back,
                                                     ("object_key", "file_name", "fieldID", "field",
                                                      "object_label"))
+                if listed is not None:
+                    schemas[part["path"]] = _old_schema(
+                        job, listed["parts"][f"{part['table_name']}-{number}"], part["schema"])
+                    patches[part["path"]].update({
+                        c: (None, _doubles(pq.read_table(old, columns=[c]).column(c)))
+                        for c in job["dropped"].get(part["table_name"], ())
+                        if c in pq.read_schema(old).names})
             journal: Dict[str, Any] = {"files": [], "wanted": "stored"}
             reader = _OpsFields(job) if job["kind"] == "ops" else None
             if reader is not None:
@@ -4374,14 +4850,14 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                     values = _old_values(old, path, back, ("site", "label"))
                     written = f"{path}.{job['run_id']}"
                     journal["files"].append([written, path])
-                    store._rewrite_columns(path, written, _table_of(values))
+                    _write_old(job, path, written, _table_of(values), listed, home, kept)
                     cells[name] = pq.read_table(old).to_pandas()
                 for name, path in [("cells", p) for p in reader.field_copies(well).values()] + [
                         ("rescued", p) for p in reader.field_copies(
                             well, "phenotype_rescue").values()]:
                     names = [c for c in pq.read_schema(path).names if c in back]
                     frame = cells.get(name)
-                    if frame is None or not names:
+                    if frame is None or not (names or listed):
                         continue
                     keys = pq.read_table(path, columns=["site", "label"]).to_pandas()
                     found = keys.merge(frame, on=["site", "label"], how="left", indicator=True)
@@ -4389,14 +4865,12 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                         raise store.StoreError(f"{path} holds rows the old values lack")
                     written = f"{path}.{job['run_id']}"
                     journal["files"].append([written, path])
-                    store._rewrite_columns(path, written, _table_of(
+                    _write_old(job, path, written, _table_of(
                         {c: (None, _null_nan(_floats(found[c]) if c in found else np.full(
-                            len(found), np.nan))) for c in names}))
+                            len(found), np.nan))) for c in names}), listed, home, kept)
                 options = _read_json(os.path.join(kept, "part_options.json"))
                 if options is not None:
-                    marker = os.path.join(_engine_well_dir(
-                        reader._engine(), job["run_folder"], well), "phenotype_cells",
-                        "part_options.json")
+                    marker = _part_options(job["run_folder"], well)
                     journal["files"].append([f"{marker}.{job['run_id']}", marker])
                     _write_json(f"{marker}.{job['run_id']}", options)
             _write_json(os.path.join(home, "journal.json"), journal)
@@ -4409,17 +4883,28 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                 conn.execute("UPDATE spacr_recomputed SET state = 'current' WHERE state = ? "
                              "AND plate = ? AND well = ?",
                              [f"replaced by {job['run_id']}", plate, well])
+                conn.execute("UPDATE spacr_removed_columns SET state = 'restored' WHERE run_id = "
+                             "? AND plate = ? AND well = ?", [job["run_id"], plate, well])
 
-            store._patch_parts(project, patches, tables=list(job["columns"]), verify=True,
-                               record=record)
+            store._patch_parts(project, patches, tables=_and_keys(job["columns"]), verify=True,
+                               schemas=schemas, record=record)
             _finish_files(job, plate, well)
             say(f"{plate}/{well}: old values put back")
-        if done:
+        named = [r["state"] for r in recompute_status(project)["runs"]
+                 if r["run_id"] == job["run_id"]]
+        if done or (named and named[0] != "restored"):
+            empty = {p["path"]: _without(p["schema"], job["added"]) for p in _Parts(project).parts
+                     if p["table_name"] in job["columns"] and not p["sealed"]
+                     and set(p["schema"].names) & set(job["added"])}
+            if empty:
+                store._patch_parts(project, {}, tables=_and_keys(job["columns"]), verify=True,
+                                   schemas=empty)
             if job["sealed"]:
                 from .store_seal import seal
 
                 seal(project, job["sealed"])
             still = {(m["kind"], m["name"]) for m in recompute_status(project)["outdated"]}
+            unstamp = _runs_now(job, job["unstamp"])
             with store._register_lock(project):
                 conn = store._connect(os.path.join(project, store.CATALOG))
                 try:
@@ -4427,19 +4912,8 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
                     conn.execute("UPDATE spacr_recompute_runs SET state = 'restored', "
                                  "wells_done = 0, finished_at = ? WHERE run_id = ?",
                                  [_utc_now(), job["run_id"]])
-                    if job["step"]:
-                        _stamp_runs(conn, job, job["asked"])
-                    marks = conn.execute("SELECT kind, name FROM spacr_outdated WHERE "
-                                         "run_id = ?", [job["run_id"]]).fetchall()
-                    conn.execute("DELETE FROM spacr_outdated WHERE run_id = ?", [job["run_id"]])
-                    for kind, name in marks:
-                        path = os.path.join(job["run_folder"], name)
-                        if (kind, name) in still or (kind == "file" and not os.path.isfile(path)):
-                            continue
-                        conn.execute("INSERT INTO spacr_outdated VALUES (?, ?, ?, ?, ?, ?, ?)", [
-                            job["run_id"], kind, name, "written between a recompute and its "
-                            "restore", ",".join(job["families"]), _utc_now(),
-                            os.stat(path).st_mtime_ns if kind == "file" else None])
+                    _stamp_runs(conn, unstamp)
+                    _turn_marks(conn, job, still)
                     conn.execute("COMMIT")
                 finally:
                     conn.close()
@@ -4448,6 +4922,69 @@ def restore_families(project, *, run_id: Optional[str] = None, work: Optional[st
             os.remove(current)
         return {"run_id": job["run_id"], "wells": [f"{p}/{w}" for p, w in done],
                 "outdated": recompute_status(project)["outdated"]}
+
+
+def _turn_marks(conn, job, still) -> None:
+    """After a restore, mark what was written since the change and drop the marks of the rest.
+
+    :param conn: the open catalog.
+    :param job: the job that is put back.
+    :param still: ``(kind, name)`` of the marks that still held before.
+    """
+    marks = conn.execute("SELECT kind, name FROM spacr_outdated WHERE run_id = ?",
+                         [job["run_id"]]).fetchall()
+    conn.execute("DELETE FROM spacr_outdated WHERE run_id = ?", [job["run_id"]])
+    for kind, name in marks:
+        path = os.path.join(job["run_folder"], name)
+        if (kind, name) in still or (kind == "file" and not os.path.isfile(path)):
+            continue
+        conn.execute("INSERT INTO spacr_outdated VALUES (?, ?, ?, ?, ?, ?, ?)", [
+            job["run_id"], kind, name, "written between a recompute and its restore",
+            ",".join(job["families"]), _utc_now(),
+            os.stat(path).st_mtime_ns if kind == "file" else None])
+
+
+def _without(schema, names):
+    """An Arrow schema without the columns ``names`` and without metadata."""
+    import pyarrow as pa
+
+    return pa.schema([f for f in schema if f.name not in set(names)])
+
+
+def _old_schema(job, text: str, now):
+    """The schema a store part had, with the ``feature_definitions`` column its table keeps.
+
+    :param text: the kept schema (:func:`_schema_text`).
+    :param now: the part's schema now.
+    """
+    schema = _without(_schema_of(text), job["added"])
+    if _DEFINITIONS in now.names and _DEFINITIONS not in schema.names:
+        from .store import _with_columns
+
+        schema = _with_columns(schema, [now.field(_DEFINITIONS)])
+    return schema
+
+
+def _write_old(job, path: str, written: str, values, listed, home: str, kept: str) -> None:
+    """Write a run table with its old values to ``written``, with the columns and order it had when they were listed."""
+    import pyarrow.parquet as pq
+
+    from .store import _rewrite_columns
+
+    entry = ((listed or {}).get("files") or {}).get(os.path.relpath(path, job["run_folder"]))
+    if entry is None:
+        _rewrite_columns(path, written, values)
+        return
+    part = os.path.join(home, "old-values.parquet")
+    _rewrite_columns(path, part, values)
+    schema = _schema_of(entry["schema"])
+    extra = _same_rows(os.path.join(kept, entry["kept"]), path, ["site", "label"])
+    if set(schema.names) - set(pq.read_schema(part).names) - set(extra.column_names):
+        from .store import StoreError
+
+        raise StoreError(f"{path} lacks columns that were not kept")
+    _rewrite_as(part, written, schema, extra)
+    os.remove(part)
 
 
 def _null_nan(values):
@@ -4490,3 +5027,446 @@ def _old_values(old: str, path: str, columns: Sequence[str], keys: Sequence[str]
             and _DEFINITIONS in pq.read_schema(path).names):
         out[_DEFINITIONS] = (None, _null_nan(np.full(len(kept), np.nan)))
     return out
+
+
+def _removable(column: str, field) -> bool:
+    """Whether a column holds a measured feature: a key, a call or a record is never taken out."""
+    return _numeric(field.type) and family_of(column) is not None
+
+
+def _columns_named(parts: "_Parts", patterns: Sequence[str], reason: str) -> Dict[str, List[str]]:
+    """``table -> columns`` of the measured features that names or patterns to take out stand for.
+
+    :raises spacr.store.StoreError: for a name or pattern that matches nothing or a column that
+        is no measured feature, or an empty reason.
+    """
+    from fnmatch import fnmatchcase
+
+    from .store import StoreError
+
+    if not str(reason or "").strip():
+        raise StoreError("a reason is needed; it is kept in the store with the removal")
+    held: Dict[str, Dict[str, Any]] = {}
+    for part in parts.parts:
+        for field in part["schema"]:
+            held.setdefault(part["table_name"], {}).setdefault(field.name, field)
+    columns: Dict[str, List[str]] = {}
+    for pattern in patterns:
+        found = {(t, c) for t, fields in held.items() for c in fields if fnmatchcase(c, pattern)}
+        if not found:
+            raise StoreError(f"no object table holds a column {pattern!r}")
+        kept = sorted(c for t, c in found if not _removable(c, held[t][c]))
+        if kept:
+            raise StoreError(f"{pattern!r} names {', '.join(kept[:5])}, which hold no measured "
+                             "feature; only measured features are taken out")
+        for table, column in found:
+            if column not in columns.setdefault(table, []):
+                columns[table].append(column)
+    return {t: [c for c in held[t] if c in set(names)] for t, names in sorted(columns.items())}
+
+
+def _removal_job(project: str, patterns: Sequence[str], reason: str, folder: str) -> Dict[str, Any]:
+    """Which columns a removal takes out of which tables.
+
+    :raises spacr.store.StoreError: as :func:`_columns_named`, and for a column the mitotic
+        call reads.
+    """
+    from .store import StoreError, _code_sha
+
+    parts = _Parts(project)
+    if not parts.parts:
+        raise StoreError(f"{project} holds no object table (cell, nucleus, ...)")
+    columns = _columns_named(parts, patterns, reason)
+    settings = {r: s for r, s in _run_settings(project).items() if _measuring_settings(s)}
+    kind = ("ops" if any(k.startswith("ops_ph_") for s in settings.values() for k in s)
+            else "classic")
+    names = sorted({c for found in columns.values() for c in found})
+    job: Dict[str, Any] = {
+        "removal": True, "kind": kind, "project": project, "run_folder": os.path.dirname(project),
+        "work": folder, "columns": columns, "replaced": names, "nulled": [], "mitotic": [],
+        "families": [f"removal of {len(names)} column(s)"], "reason": str(reason).strip(),
+        "code_sha": _code_sha(), "sealed": sorted(parts.sealed & set(_and_keys(columns))),
+        "wells": [list(w) for w in parts.wells()]}
+    if kind == "ops":
+        latest = settings[sorted(settings)[-1]]
+        job["settings"] = {"run": _under_todays_ops_names(latest)}
+        job["well_run"] = {f"{p}/{w}": "run" for p, w in job["wells"]}
+        _refuse_mitotic_inputs(job, _OpsFields(job))
+    return job
+
+
+def _removal_files(job, reader, plate: str, well: str) -> List[Tuple[str, List[str]]]:
+    """``(path, columns)`` of the run tables of an OPS well that hold a removed column."""
+    import pyarrow.parquet as pq
+
+    if job["kind"] != "ops":
+        return []
+    paths = [path for _name, path in reader.copies(plate, well)]
+    for folder in ("phenotype_cells", "phenotype_rescue"):
+        paths += list(reader.field_copies(well, folder).values())
+    out = []
+    for path in paths:
+        mine = [c for c in pq.read_schema(path).names if c in set(job["replaced"])]
+        if mine:
+            out.append((path, mine))
+    return out
+
+
+def _rewrite_as(path: str, target: str, schema, extra=None) -> None:
+    """Write the Parquet file ``path`` to ``target`` with the columns of ``schema``.
+
+    :param path: the file.
+    :param target: the new file.
+    :param schema: the Arrow schema of the new file, metadata included.
+    :param extra: Arrow table with the values, row by row, of the columns
+        ``path`` lacks.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from .store import _fsync
+
+    source = pq.ParquetFile(path)
+    meta = source.metadata
+    codec = meta.row_group(0).column(0).compression.lower() if meta.num_row_groups else "snappy"
+    start = 0
+    with pq.ParquetWriter(target, schema,
+                          compression="none" if codec == "uncompressed" else codec) as out:
+        for group in range(meta.num_row_groups):
+            data = source.read_row_group(group, columns=[
+                n for n in source.schema_arrow.names if n in schema.names])
+            piece = None if extra is None else extra.slice(start, data.num_rows)
+            out.write_table(pa.Table.from_arrays(
+                [(data if n in data.column_names else piece).column(n) for n in schema.names],
+                schema=schema), row_group_size=max(1, data.num_rows))
+            start += data.num_rows
+    _fsync(target)
+
+
+def _schema_text(schema) -> str:
+    """An Arrow schema, metadata included, as text."""
+    import base64
+
+    return base64.b64encode(schema.serialize().to_pybytes()).decode()
+
+
+def _schema_of(text: str):
+    """The Arrow schema :func:`_schema_text` wrote."""
+    import base64
+
+    import pyarrow as pa
+
+    return pa.ipc.read_schema(pa.py_buffer(base64.b64decode(text)))
+
+
+def _doubles(column):
+    """A numeric Arrow column as float64, nulls and NaN kept apart."""
+    import pyarrow as pa
+
+    column = column.combine_chunks() if hasattr(column, "combine_chunks") else column
+    nulls = np.asarray(column.is_null())
+    values = np.zeros(len(column), np.float64)
+    values[~nulls] = np.asarray(column.drop_null().to_numpy(zero_copy_only=False), np.float64)
+    return pa.array(values, pa.float64(), mask=nulls)
+
+
+def _change_columns(job, plate: str, well: str, back: bool) -> None:
+    """Take the columns out of one well, or put them back, in the order :func:`_replace_well` uses.
+
+    The kept columns and the schemas of every file are written first, then
+    the new run tables beside the old ones and the journal; the store's parts
+    and the record are committed together, and the run tables take their
+    places last.
+
+    :raises spacr.store.StoreError: when a kept file is gone or its rows are not those of the
+        table now.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from . import store
+    from .store_seal import unseal
+
+    unseal(job["project"], _and_keys(job["columns"]))
+    reader = _OpsFields(job) if job["kind"] == "ops" else _ClassicFields(job)
+    parts = [p for p in _Parts(job["project"]).of(None, plate, well)
+             if p["table_name"] in job["columns"]]
+    home = os.path.join(job["home"], "wells", plate, well)
+    kept = os.path.join(job["home"], "old", plate, well)
+    shutil.rmtree(home, ignore_errors=True)
+    os.makedirs(home)
+    snapshot, schemas, patches, rows = {}, {}, {}, {}
+    for part in parts:
+        info = os.stat(os.path.join(job["project"], part["path"]))
+        snapshot[part["path"]] = (int(info.st_size), int(info.st_mtime_ns))
+    journal: Dict[str, Any] = {"files": [], "wanted": "stored" if back else "replaced"}
+    list_path = os.path.join(kept, "files.json")
+    if not back:
+        shutil.rmtree(kept, ignore_errors=True)
+        os.makedirs(kept)
+        listed: Dict[str, Any] = {"parts": {}, "files": {}}
+        for number, part in enumerate(parts):
+            mine = [c for c in job["columns"][part["table_name"]] if c in part["schema"].names]
+            if not mine:
+                continue
+            path = os.path.join(job["project"], part["path"])
+            keys = (_ops_keys(part["schema"].names) if job["kind"] == "ops" else list(reader.keys))
+            name = f"{part['table_name']}-{number}.parquet"
+            store._copy_columns(path, os.path.join(kept, name), keys + mine)
+            schema = pq.read_schema(path)
+            listed["parts"][part["path"]] = {"kept": name, "keys": keys, "columns": mine,
+                                             "schema": _schema_text(schema)}
+            schemas[part["path"]] = pa.schema([f for f in schema.remove_metadata()
+                                               if f.name not in set(mine)])
+            rows[part["table_name"]] = rows.get(part["table_name"], 0) + int(part["rows"])
+        for number, (path, mine) in enumerate(_removal_files(job, reader, plate, well)):
+            name = f"run-{number}.parquet"
+            store._copy_columns(path, os.path.join(kept, name), ["site", "label"] + mine)
+            schema = pq.read_schema(path)
+            listed["files"][os.path.relpath(path, job["run_folder"])] = {
+                "kept": name, "keys": ["site", "label"], "columns": mine,
+                "schema": _schema_text(schema)}
+            written = f"{path}.{job['run_id']}"
+            journal["files"].append([written, path])
+            _write_json(os.path.join(home, "journal.json"), journal)
+            _rewrite_as(path, written, pa.schema([f for f in schema if f.name not in set(mine)],
+                                                 metadata=schema.metadata))
+        _write_json(list_path, listed)
+    else:
+        listed = _read_json(list_path)
+        if listed is None:
+            raise store.StoreError(f"the kept columns {kept} are not there")
+        here = {p["path"] for p in parts}
+        for rel, entry in listed["parts"].items():
+            if rel not in here:
+                raise store.StoreError(f"{rel} was written again since its columns were taken "
+                                       "out; they cannot be put back")
+            old = _same_rows(os.path.join(kept, entry["kept"]),
+                             os.path.join(job["project"], rel), entry["keys"])
+            schemas[rel] = _schema_of(entry["schema"]).remove_metadata()
+            patches[rel] = {c: (None, _doubles(old.column(c))) for c in entry["columns"]}
+        for rel, entry in listed["files"].items():
+            path = os.path.join(job["run_folder"], rel)
+            old = _same_rows(os.path.join(kept, entry["kept"]), path, entry["keys"])
+            written = f"{path}.{job['run_id']}"
+            journal["files"].append([written, path])
+            _write_json(os.path.join(home, "journal.json"), journal)
+            _rewrite_as(path, written, _schema_of(entry["schema"]), old)
+    _write_json(os.path.join(home, "journal.json"), journal)
+    store._patch_parts(job["project"], patches, schemas=schemas, snapshot=snapshot,
+                       tables=_and_keys(job["columns"]), verify=True,
+                       record=lambda conn: _record_removal(conn, job, plate, well, rows, back))
+    _finish_files(job, plate, well)
+
+
+def _same_rows(old: str, path: str, keys: Sequence[str]):
+    """The kept columns ``old``, refused unless its rows are those of ``path``, in order."""
+    import pyarrow.parquet as pq
+
+    from .store import StoreError
+
+    if not os.path.isfile(old) or not os.path.isfile(path):
+        raise StoreError(f"{path if os.path.isfile(old) else old} is not there")
+    kept = pq.read_table(old)
+    if not kept.select(keys).equals(pq.read_table(path, columns=list(keys))
+                                    .replace_schema_metadata(None).select(keys)):
+        raise StoreError(f"the rows of {path} are not those the columns were kept for")
+    return kept
+
+
+def _record_removal(conn, job, plate: str, well: str, rows: Mapping[str, int], back: bool) -> None:
+    """Record a removal, or its undoing, in the transaction that changes the store's parts.
+
+    :param conn: the open catalog transaction.
+    :param job: the removal's job.
+    :param plate: the plate.
+    :param well: the well.
+    :param rows: ``table -> rows``.
+    :param back: True when the columns are put back.
+    """
+    from . import __version__
+
+    for statement in _RECOMPUTE_DDL:
+        conn.execute(statement)
+    now = _utc_now()
+    if back:
+        conn.execute("UPDATE spacr_removed_columns SET state = 'restored' WHERE run_id = ? AND "
+                     "plate = ? AND well = ?", [job["run_id"], plate, well])
+    else:
+        if not conn.execute("SELECT count(*) FROM spacr_recompute_runs WHERE run_id = ?",
+                            [job["run_id"]]).fetchone()[0]:
+            conn.execute("INSERT INTO spacr_recompute_runs VALUES (?, ?, 'running', 0, ?, ?, "
+                         "NULL, ?)", [job["run_id"], job["families"][0], len(job["wells"]),
+                                      job["started_at"], job["home"]])
+            _mark_outdated(conn, job, now)
+        for table, count in rows.items():
+            conn.execute("INSERT INTO spacr_removed_columns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                         "'current')", [
+                             job["run_id"], table, plate, well, json.dumps(job["columns"][table]),
+                             job["reason"], int(count), job["code_sha"], str(__version__), now])
+    conn.execute("UPDATE spacr_recompute_runs SET wells_done = (SELECT count(*) FROM (SELECT "
+                 "DISTINCT plate, well FROM spacr_removed_columns WHERE run_id = ? AND state = "
+                 "'current')) WHERE run_id = ?", [job["run_id"], job["run_id"]])
+
+
+def remove_columns(project, columns: Sequence[str], *, reason: str, wells: Sequence[str] = (),
+                   apply: bool = False, work: Optional[str] = None, say=print) -> Dict[str, Any]:
+    """Take named feature columns out of the tables of a finished project (item 1279).
+
+    The columns leave the object tables of the store and, in an OPS project,
+    the per-cell run tables the tables are made from. Every other column and
+    every row stays as it is. The removed values are kept in the work folder
+    and :func:`restore_columns` puts them back. Nothing chooses the columns:
+    they are the ones named here.
+
+    :param project: the project folder or its store.
+    :param columns: column names, or patterns such as
+        ``cell_*_skeleton_length``; only measured features.
+    :param reason: why; kept in the store with the date and the columns.
+    :param wells: only these wells; every well when empty. The removal is
+        complete, and the plate can be pooled again, when every well is done.
+    :param apply: take the columns out; without it the store is only read.
+    :param work: the work folder; ``<store>.recompute`` when None.
+    :param say: called with each progress line.
+    :returns: ``run_id``, ``state`` (``'dry run'``, ``'complete'`` or
+        ``'incomplete'``), ``columns`` (``table -> names``), ``wells``
+        (``done`` and ``to_do``), ``disk`` (bytes needed), ``derived`` (the
+        store tables that hold such a column), ``outdated`` and ``work``.
+    :raises spacr.store.StoreError: when a name matches nothing or no measured feature, the
+        reason is empty, the mitotic call reads a column, another recompute or
+        removal is not complete, or the disk is too small.
+    """
+    from . import store
+
+    project = _project_store(project)
+    patterns = [columns] if isinstance(columns, str) else [str(c) for c in columns]
+    if not patterns:
+        raise store.StoreError("no column was named")
+    folder = _recompute_folder(project, work)
+    with _recompute_lock(folder):
+        earlier = _open_run(folder)
+        if earlier is not None and not earlier.get("removal"):
+            raise store.StoreError(f"the recompute {earlier['run_id']} is not complete; finish "
+                                   "it, or put the old values back, first")
+        if earlier is not None:
+            _finish_files(earlier)
+        job = earlier
+        if job is None:
+            job = _removal_job(project, patterns, reason, folder)
+            job.update(run_id=_new_run_id().replace("recompute-", "removal-", 1),
+                       started_at=_utc_now(), patterns=sorted(patterns), started=True)
+            job["home"] = os.path.join(folder, job["run_id"])
+        elif job["patterns"] != sorted(patterns) or job["reason"] != str(reason or "").strip():
+            raise store.StoreError(
+                f"the removal {job['run_id']} of {', '.join(job['patterns'])} is not complete; "
+                "finish it with the same columns and reason, or put its columns back")
+        reader = _OpsFields(job) if job["kind"] == "ops" else None
+        chosen = [w for w in job["wells"] if store._in_wells(w[1], wells)]
+        if not chosen:
+            raise store.StoreError(f"the store holds none of the wells {', '.join(map(str, wells))}")
+        todo = [w for w in chosen if _well_state(job, *w) != "replaced"]
+        parts = _Parts(project)
+        sizes = {}
+        for well in todo:
+            files = [p for p, _c in (_removal_files(job, reader, *well) if reader else ())]
+            sizes[tuple(well)] = sum(map(os.path.getsize, files)) + sum(
+                int(p["bytes"]) for p in parts.of(None, *well) if p["table_name"] in job["columns"])
+        values = sum(int(p["rows"]) * len(job["columns"][p["table_name"]]) for w in todo
+                     for p in parts.of(None, *w) if p["table_name"] in job["columns"])
+        need = {"unsealed": sum(int(p["bytes"]) for p in parts.parts
+                                if p["sealed"] and p["table_name"] in job["columns"]),
+                "staged": 0, "old_values": 8 * values * (3 if reader else 1),
+                "rewrite": 2 * max(sizes.values(), default=0)}
+        need["total"] = sum(need.values())
+        derived = _tables_with(project, job["replaced"])
+        report: Dict[str, Any] = {
+            "run_id": job["run_id"], "state": "dry run", "project": project, "work": job["home"],
+            "columns": job["columns"], "reason": job["reason"], "disk": need, "derived": derived,
+            "outdated": []}
+        refusal = _disk_refusal(job, need)
+        if refusal:
+            raise store.StoreError(f"nothing was removed; {refusal}")
+        if apply:
+            os.makedirs(job["home"], exist_ok=True)
+            _write_json(os.path.join(job["home"], "job.json"), job)
+            _write_json(os.path.join(folder, "current.json"), {"run_id": job["run_id"]})
+            for plate, well in todo:
+                _change_columns(job, plate, well, back=False)
+                say(f"{plate}/{well}: columns taken out")
+            report["state"] = _close_run(job, folder)
+            report["outdated"] = recompute_status(project)["outdated"]
+        report["wells"] = {
+            "done": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) == "replaced"],
+            "to_do": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) != "replaced"]}
+        return report
+
+
+def _tables_with(project: str, columns: Sequence[str]) -> List[str]:
+    """The store tables other than the object tables that hold one of ``columns``."""
+    from .store import CATALOG, _connect
+
+    conn = _connect(os.path.join(project, CATALOG), read_only=True)
+    try:
+        rows = conn.execute("SELECT DISTINCT table_name, column_name FROM spacr_columns").fetchall()
+    finally:
+        conn.close()
+    wanted = set(columns)
+    return sorted({t for t, c in rows if c in wanted and not _Parts.TABLES.match(t)})
+
+
+def restore_columns(project, *, run_id: Optional[str] = None, work: Optional[str] = None,
+                    say=print) -> Dict[str, Any]:
+    """Put back the columns a removal took out, at their places and in their types.
+
+    :param project: the project folder or its store.
+    :param run_id: the removal; the one that is not complete, else the
+        latest, when None.
+    :param work: the work folder, when the removal was given one.
+    :param say: called with each progress line.
+    :returns: ``run_id``, ``wells`` put back, ``columns`` and ``outdated``.
+    :raises spacr.store.StoreError: when there is no such removal, its kept columns are
+        gone, or a table was written again since.
+    """
+    from . import store
+
+    project = _project_store(project)
+    folder = _recompute_folder(project, work)
+    with _recompute_lock(folder):
+        job = _open_run(folder)
+        if run_id or job is None or not job.get("removal"):
+            if job is not None and not run_id:
+                raise store.StoreError(f"the recompute {job['run_id']} is not complete; finish it, "
+                                       "or put the old values back, first")
+            runs = [r["run_id"] for r in recompute_status(project)["runs"]
+                    if r["state"] != "restored" and r["run_id"].startswith("removal-")]
+            run_id = run_id or (runs[-1] if runs else None)
+            job = _read_json(os.path.join(folder, run_id, "job.json")) if run_id else None
+        if job is None or not job.get("removal"):
+            raise store.StoreError(f"{folder} holds no column removal to put back")
+        _finish_files(job)
+        done = [w for w in job["wells"] if _well_state(job, *w) == "replaced"]
+        _write_json(os.path.join(folder, "current.json"), {"run_id": job["run_id"]})
+        for plate, well in done:
+            _change_columns(job, plate, well, back=True)
+            say(f"{plate}/{well}: columns put back")
+        if job["sealed"]:
+            from .store_seal import seal
+
+            seal(project, job["sealed"])
+        still = {(m["kind"], m["name"]) for m in recompute_status(project)["outdated"]
+                 if m["run_id"] == job["run_id"]}
+        with store._register_lock(project):
+            conn = store._connect(os.path.join(project, store.CATALOG))
+            try:
+                conn.execute("UPDATE spacr_recompute_runs SET state = 'restored', finished_at = ? "
+                             "WHERE run_id = ?", [_utc_now(), job["run_id"]])
+                _turn_marks(conn, job, still)
+            except Exception as error:
+                if done:
+                    raise store.StoreError(f"the record of {job['run_id']} could not be "
+                                           f"closed: {error}") from error
+            finally:
+                conn.close()
+        os.remove(os.path.join(folder, "current.json"))
+        return {"run_id": job["run_id"], "wells": [f"{p}/{w}" for p, w in done],
+                "columns": job["columns"], "outdated": recompute_status(project)["outdated"]}

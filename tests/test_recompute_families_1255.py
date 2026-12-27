@@ -89,6 +89,14 @@ def _same(before, after, changed=()):
     return differ
 
 
+#: The definitions of the code, which :func:`first_definitions` hides.
+DEFINITIONS = ((measurement_schema, "FEATURE_DEFINITION_CHANGES",
+                measurement_schema.FEATURE_DEFINITION_CHANGES),
+               (measurement_schema, "FEATURE_DEFINITION_REMOVED",
+                measurement_schema.FEATURE_DEFINITION_REMOVED),
+               (sir, "_FAMILY_SINCE", sir._FAMILY_SINCE))
+
+
 def _changed_entropy(monkeypatch, removed=()):
     """Test-only definitions 2: the entropy is that of definitions 1 plus 1, and ``removed`` is not written.
 
@@ -134,6 +142,7 @@ def first_definitions(monkeypatch):
     """
     monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_CHANGES", {})
     monkeypatch.setattr(measurement_schema, "FEATURE_DEFINITION_REMOVED", {})
+    monkeypatch.setattr(sir, "_FAMILY_SINCE", {})
 
 
 @pytest.fixture
@@ -231,7 +240,7 @@ def test_definitions_that_changed_together_are_replaced_together(ops, monkeypatc
     unchanged = _run(ops, ["neighbours"])
     assert unchanged["state"] == "complete" and unchanged["changed_elsewhere"]
     assert not _same(before, _tables(ops))
-    report = _run(ops, ["changed"])
+    report = _run(ops, ["changed"], removed_columns="null")
     assert report["families"] == ["homogeneity", "intensity_entropy"]
     after = _tables(ops)
     _same(before, after, ("_entropy_intensity", "_enclosed", *(
@@ -407,8 +416,8 @@ def test_a_missing_shift_or_another_shift_is_refused(ops):
 
 
 def test_missing_images_labels_families_and_disk_are_named(ops, monkeypatch):
-    with pytest.raises(store.StoreError, match="holds no column of skeleton, granularity"):
-        _run(ops, ["skeleton", "granularity"])
+    with pytest.raises(store.StoreError, match="holds no column of object_summary, and measuring"):
+        _run(ops, ["object_summary"])
     with pytest.raises(store.StoreError, match="'wings' is not a feature family"):
         _run(ops, ["wings"])
     with monkeypatch.context() as patch:
@@ -506,14 +515,13 @@ def test_a_rescued_cell_is_recomputed_on_its_rescue_masks(rescued, monkeypatch):
                        files[path]["cell_dapi_entropy_intensity"] + 1, atol=1e-3)
 
 
-@pytest.fixture
-def classic(tmp_path):
+def _classic_plate(folder, **changed):
     """A finished, sealed Measure plate: three wells of one field, every object role."""
     from spacr.measure import measure_crop
     from spacr.settings import get_measure_crop_settings
     from tests.test_column_name_canonicalization import _merged_stack
 
-    root = tmp_path / "plate1"
+    root = folder / "plate1"
     (root / "merged").mkdir(parents=True)
     rng = np.random.default_rng(0)
     for well in ("A01", "A02", "B01"):
@@ -529,13 +537,64 @@ def classic(tmp_path):
         "cell_min_size": 0, "nucleus_min_size": 0, "pathogen_min_size": 0,
         "organelle_min_area": 0, "number_of_organelles": 1, "homogeneity": True,
         "feature_definitions": 1,
-        "profile_features": ["cytoskeleton", "granularity", "neighbours"]})
+        "profile_features": ["cytoskeleton", "granularity", "neighbours"], **changed})
     measure_crop(dict(settings))
     from spacr.measurement_store import forget_sessions
 
     forget_sessions()
     seal(root / "measurements")
     return str(root)
+
+
+def test_a_missing_run_table_is_named_before_anything_is_written(rescued):
+    """The per-cell table, the rescued cells, the ownership table and the rescue masks."""
+    before = _tables(rescued)
+    for path in (ops_engine._ph_cells_path(rescued, "A1"),
+                 ops_engine._ph_rescued_path(rescued, "A1"),
+                 ops_engine._ph_cross_field_path(rescued, "A1"),
+                 os.path.dirname(str(ops_engine._ph_rescue_path(rescued, "A1", 1)))):
+        os.rename(path, path + ".away")
+        with pytest.raises(store.StoreError, match="nothing was replaced") as why:
+            _run(rescued, ["neighbours", "outside"])
+        assert os.path.basename(path) in str(why.value), (path, str(why.value))
+        assert not _same(before, _tables(rescued))
+        os.rename(path + ".away", path)
+    assert _run(rescued, ["neighbours", "outside"])["state"] == "complete"
+
+
+@pytest.fixture
+def classic(tmp_path):
+    """:func:`_classic_plate` with the settings of an older project."""
+    return _classic_plate(tmp_path)
+
+
+def test_classic_families_measured_without_are_added_and_equal_a_new_run(
+        classic, tmp_path, monkeypatch):
+    """Gabor and the cytoplasm ring inside the cell border, with the change of definitions."""
+    for where, name, value in DEFINITIONS:
+        monkeypatch.setattr(where, name, value)
+    before = _tables(classic)
+    report = _run(classic, ["changed", "gabor"], removed_columns="null")
+    assert report["state"] == "complete"
+    assert {sir.family_of(c) for c in report["added"]} == {"gabor", "inside_ring"}
+    after, new = _tables(classic), _tables(_classic_plate(
+        tmp_path / "new", feature_definitions=2,
+        profile_features=["cytoskeleton", "granularity", "neighbours", "texture_gabor"]))
+    for name, table in new.items():
+        if name not in ("cell", "nucleus", "pathogen", "organelle", "cytoplasm"):
+            continue
+        mine = [c for c in table if sir.family_of(c) in (
+            "gabor", "inside_ring", "homogeneity", "intensity_entropy", "skeleton")]
+        assert mine and set(mine) <= set(after[name])
+        for column in mine:
+            np.testing.assert_allclose(
+                after[name][column].to_numpy(float), table[column].to_numpy(float),
+                rtol=1e-6, err_msg=column)
+    sir.restore_families(classic, say=_quiet)
+    back = _tables(classic)
+    for name, table in before.items():
+        assert list(back[name][list(table)]) == list(table)
+        assert not {sir.family_of(c) for c in back[name]} & {"gabor", "inside_ring"}
 
 
 def test_classic_unchanged_families_give_the_stored_values(classic):
@@ -655,7 +714,7 @@ def test_the_commands_list_check_and_report(ops, capsys):
     assert "cell_af750_homogeneity_distance_2" in out
     assert store_main(["recompute-features", ops, "--family", "entropy", "--dry-run"]) == 0
     assert "dry run" in capsys.readouterr().out
-    assert store_main(["recompute-features", ops, "--family", "skeleton"]) == 1
+    assert store_main(["recompute-features", ops, "--family", "object_summary"]) == 1
     assert store_main(["recompute-features", ops, "--family", "entropy", "--workers", "1"]) == 0
     assert "complete; 1 well(s) replaced" in capsys.readouterr().out
     assert store_main(["recompute-features", ops, "--status"]) == 0

@@ -3791,7 +3791,9 @@ def _intensity_measurements(
     :param sizes: Legacy size bins. Defaults to ``[3, 6, 12, 24]``.
     :param periphery: When True, compute periphery-intensity stats for
         nucleus/pathogen/organelle.
-    :param outside: When True, compute outside-of-object intensity stats.
+    :param outside: When True, compute outside-of-object intensity stats; for
+        the cytoplasm those of the ring inside the cell border
+        (:func:`_inside_ring_selections`), from feature definitions 2 on.
     :returns: Tuple ``(cell_df, nucleus_df, pathogen_df, organelle_df, cytoplasm_df)``.
 
     .. note::
@@ -3900,6 +3902,16 @@ def _intensity_measurements(
                         label, channel, spacing=spacing,
                         exclude_foreground=exclude, selections=ring)
                     mask_intensity_df = pd.concat([mask_intensity_df, pd.DataFrame(outside_intensity_stats, columns=[f'outside_{stat}' for stat in col_lables])], axis=1)
+                elif (definitions >= 2 and np.max(cell_mask) != 0
+                      and (ndim == 3 or 'outside' not in selected)):
+                    if ('inside', j) not in geometry:
+                        geometry['inside', j] = _inside_ring_selections(
+                            label, cell_mask, spacing=spacing)
+                    inside = _outside_intensity(
+                        label, channel, selections=geometry['inside', j])
+                    mask_intensity_df = pd.concat([mask_intensity_df, pd.DataFrame(
+                        [row[1:] for row in inside],
+                        columns=[f'inside_{stat}' for stat in col_lables[1:]])], axis=1)
 
             label_shape = np.asarray(label).shape
             if ('boxes', j) not in geometry:
@@ -4066,10 +4078,12 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         the defaults.
     :param outside_rule: ``profile_outside_rule``, the ring of the
         ``outside`` family (:func:`_outside_excludes_foreground`).
-    :param definitions: the feature definitions; from 2 on the cytoplasm
-        has no ``outside`` ring. Without the cell's own nucleus and
-        organelles, which definitions 1 counted as background, it holds the
-        pixels of the cell's ring (item 1252), which the cell table has.
+    :param definitions: the feature definitions; from 2 on the ``outside``
+        family writes the cytoplasm's ring inside the cell border
+        (:func:`_measure_inside`) and no ring outside it. That one, without
+        the cell's own nucleus and organelles, which definitions 1 counted
+        as background, holds the pixels of the cell's ring (item 1252),
+        which the cell table has.
 
     The families that filter the whole field (LBP, Gabor, granularity, foci) run
     once for all masks; the others run per mask through
@@ -4088,6 +4102,7 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
         image = image[..., None]
     per_object = [f for f in families if f not in _PROFILE_FIELD_FAMILIES]
     ringless = ('cytoplasm',) if _feature_definitions(definitions) >= 2 else ()
+    cells = next((m for r, m in zip(roles, masks) if r == 'cell'), None)
     checked = [_profile_inputs(masks[m], None)[0] for m in present]
     blocks = {m: [pd.DataFrame({'label': np.unique(mask[mask > 0])})]
               for m, mask in zip(present, checked)}
@@ -4116,6 +4131,10 @@ def _add_profile_frames(dfs, roles, masks, channel_arrays, families,
                          if f != 'outside' or roles[m] not in ringless],
                         role=roles[m],
                         outside_rule=outside_rule).drop(columns='label'))
+                    if ('outside' in per_object and roles[m] in ringless
+                            and cells is not None):
+                        blocks[m].append(_measure_inside(
+                            masks[m], cells, image).drop(columns='label'))
         field_frames = (pending.result() if background else
                         _whole_field_frames(checked, image, field_families,
                                             options))
@@ -5886,6 +5905,48 @@ def _outside_intensity(label_mask, image, distance=5, spacing=None, *,
             outside_intensity_stats.append(
                 (region, np.mean(intensities), *quantiles))
     return outside_intensity_stats
+
+def _inside_ring_selections(cytoplasm_mask, cell_mask, distance=5, spacing=None):
+    """``(label, window, ring pixels)`` of every cytoplasm: its pixels at most ``distance`` pixels inside the cell border.
+
+    The mirror of :func:`_outside_selections` (item 1279): the same steps
+    from pixel to pixel along the axes, counted from the nearest pixel that
+    is not the cell. The border is the outer outline of the cell's own mask:
+    a hole (the nucleus, a pathogen, a gap in the mask) is no border, and a
+    neighbouring cell is not part of the cell, so the line between two
+    touching cells is one. The edge of the field is none, as the cell goes on
+    behind it.
+
+    :param cytoplasm_mask: the cytoplasm labels, each the label of its cell.
+    :param cell_mask: the cell labels.
+    :param distance: the ring width in xy pixels.
+    :param spacing: as :func:`_outside_selections`; None in 2-D.
+    :returns: one entry per cytoplasm label, ascending; the ring has no pixel
+        when the cytoplasm lies deeper in the cell than ``distance``.
+    """
+    from scipy.ndimage import binary_fill_holes
+
+    selections = []
+    shape = np.asarray(cytoplasm_mask).shape
+    boxes = _label_bounding_boxes(cell_mask)
+    whole = _whole_field_window(shape)
+    for region in np.unique(cytoplasm_mask):
+        if region == 0:
+            continue
+        box = _box_for(boxes, region)
+        window = whole if box is None else _grow_window(box, 1, shape)
+        cell = binary_fill_holes(cell_mask[window] == region)
+        if spacing is None:
+            deep = binary_erosion(cell, iterations=distance, border_value=1)
+        elif cell.all():
+            deep = cell
+        else:
+            deep = (distance_transform_edt(cell, sampling=spacing)
+                    > float(distance) * float(spacing[-1]))
+        selections.append((region, window,
+                           cell & ~deep & (cytoplasm_mask[window] == region)))
+    return selections
+
 
 def _calculate_radial_distribution(cell_mask, object_mask, channel_arrays, num_bins=6, spacing=None):
     """
@@ -9250,6 +9311,23 @@ def _measure_outside(labels, image, distance=5, exclude_foreground=True,
                          .astype(np.int64) if len(present)
                          else np.zeros(0, np.int64))
     return table
+
+
+def _measure_inside(labels, cells, image, distance=5):
+    """Intensity of the cytoplasm in a ring just inside the cell border, per channel (item 1279).
+
+    :param labels: 2-D cytoplasm labels, each the label of its cell.
+    :param cells: the cell labels.
+    :param image: ``(H, W, C)`` (or ``(H, W)``) intensities.
+    :param distance: the ring width in pixels.
+    :returns: ``label`` and ``channel_<i>_inside_<stat>`` for the statistics
+        of :func:`measure_outside`; NaN when the ring
+        (:func:`_inside_ring_selections`) has no cytoplasm pixel.
+    """
+    labels, image, present = _profile_inputs(labels, image)
+    selections = _inside_ring_selections(labels, np.asarray(cells), distance)
+    return _ring_table([_outside_intensity(labels, image[..., c], selections=selections)
+                        for c in range(image.shape[-1])], present, 'inside')
 
 
 def measure_profile_features(labels, image, families='profiling',

@@ -465,7 +465,7 @@ SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
     (r"(^|_)(mean|median|min|max|integrated|mode)_intensity$|"
      r"(^|_)(percentile_\d+|(mean|max|min|integrated)_edge|mean_radius|"
      r"median_radius|mass_displacement|inside_outside_ratio|foci_contrast)$|"
-     r"(^|_)(outside|periphery)_[a-z0-9_]+$", "median",
+     r"(^|_)(outside|inside|periphery)_[a-z0-9_]+$", "median",
      "An intensity or its location: per-cell intensities are skewed by "
      "bright debris and mitotic cells, so the median, the image-profiling "
      "standard, is robust."),

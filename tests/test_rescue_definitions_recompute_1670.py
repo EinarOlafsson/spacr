@@ -77,7 +77,7 @@ def test_a_run_with_a_rescued_cell_is_brought_to_the_current_definitions(tmp_pat
     assert "feature_definitions" not in before["cell"] or before["cell"][
         "feature_definitions"].isna().all()
     assert before["cytoplasm"]["cytoplasm_gfp_outside_mean"].notna().any()
-    report = _run(old, ["changed"])
+    report = _run(old, ["changed"], removed_columns="null")
     assert report["state"] == "complete"
     after, fresh = _tables(old), _tables(new)
     differ = set()

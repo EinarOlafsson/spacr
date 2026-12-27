@@ -1054,9 +1054,43 @@ def read_database(db: Any, tables: Any, *, canonicalise: bool = True,
             frame = (chunks[0] if len(chunks) == 1
                      else pd.concat(chunks, ignore_index=True))
             del chunks
+            _say_mixed_definitions(opened, name, frame, warn)
             frames.append(_canonicalise(frame, canonicalise, report, warn,
                                         repair_plate_ids))
     return frames
+
+
+def _say_mixed_definitions(opened, table: str, frame, warn) -> None:
+    """Report a table whose rows were measured with two feature definitions (item 1279).
+
+    A reader that shows or plots the rows of several wells gets them; the
+    columns that hold different quantities are named.
+
+    :param opened: the open database.
+    :param table: the table read.
+    :param frame: its rows as read.
+    :param warn: as for :func:`read_table`.
+    """
+    from .measurement_schema import (FEATURE_DEFINITIONS_COLUMN as stamp,
+                                     _changed_between_definitions,
+                                     _feature_definitions_held)
+
+    if not len(frame) or not _changed_between_definitions(frame.columns, {1, 1 << 30}):
+        return
+    if stamp in frame.columns:
+        values = frame[stamp].unique().tolist()
+    elif stamp in next(opened._frames(table, limit=0)).columns:
+        chunks = opened._frames(table, columns=[stamp])
+        values = {v for chunk in chunks for v in chunk[stamp].unique().tolist()}
+    else:
+        return
+    held = _feature_definitions_held([None if v != v else v for v in values])
+    differ = _changed_between_definitions(frame.columns, held)
+    if differ:
+        text = (f"{table} holds rows of feature_definitions {', '.join(map(str, sorted(held)))}; "
+                f"{len(differ)} of its columns hold different quantities under one name in them "
+                f"({', '.join(map(str, differ[:4]))}). Do not compare or pool those rows.")
+        (warn or warnings.warn)(text)
 
 
 def write_database(frame: pd.DataFrame, db: Any, table: str, *,
