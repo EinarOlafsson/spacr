@@ -112,6 +112,23 @@ def _frame_feature_definitions(frame):
     return found
 
 
+def _changed_patterns(definitions):
+    """The column patterns whose meaning differs between feature definitions.
+
+    :param definitions: definitions numbers, at least one.
+    :returns: the patterns, in the order of :data:`FEATURE_DEFINITION_CHANGES`.
+    """
+    low, high = min(definitions), max(definitions)
+    return [pattern for number, names in FEATURE_DEFINITION_CHANGES.items()
+            if low < number <= high for pattern in names]
+
+
+def _first_names(names):
+    """The first eight names as text, with the number of the others."""
+    shown = ", ".join(str(name) for name in names[:8])
+    return shown + (f" and {len(names) - 8} more" if len(names) > 8 else "")
+
+
 def _changed_between_definitions(columns, definitions):
     """The columns whose values differ between the given feature definitions.
 
@@ -122,8 +139,7 @@ def _changed_between_definitions(columns, definitions):
     held = set(definitions)
     if len(held) < 2:
         return []
-    patterns = [pattern for number, names in FEATURE_DEFINITION_CHANGES.items()
-                if min(held) < number <= max(held) for pattern in names]
+    patterns = _changed_patterns(held)
     return [column for column in columns
             if any(fnmatchcase(str(column).lower(), pattern)
                    for pattern in patterns)]
@@ -147,22 +163,16 @@ def _require_one_feature_definition(sources, columns=None):
     if len(found) < 2:
         return next(iter(found), None)
     if columns is None:
-        differ = sorted({pattern for number, names
-                         in FEATURE_DEFINITION_CHANGES.items()
-                         if min(found) < number <= max(found)
-                         for pattern in names})
+        differ = sorted(set(_changed_patterns(found)))
     else:
         differ = _changed_between_definitions(columns, found)
         if not differ:
             return max(found)
-    shown = ", ".join(str(name) for name in differ[:8])
-    if len(differ) > 8:
-        shown += f" and {len(differ) - 8} more"
     raise MixedFeatureDefinitionsError(
         "These rows were measured with different feature definitions: "
         + "; ".join(f"{name}: {', '.join(map(str, numbers))}"
                     for name, numbers in held.items())
-        + f". {shown} hold different quantities under one name. Measure them "
+        + f". {_first_names(differ)} hold different quantities under one name. Measure them "
           "all with one value of feature_definitions "
           "(ops_ph_feature_definitions in OPS).")
 
@@ -195,12 +205,9 @@ def _model_definitions_warning(name, model_definitions, held, features):
     differ = _changed_between_definitions(features, {trained, *held})
     if not differ:
         return None
-    shown = ", ".join(str(column) for column in differ[:8])
-    if len(differ) > 8:
-        shown += f" and {len(differ) - 8} more"
     return (f"{name} was trained on rows of feature_definitions {trained} and "
             f"is applied to rows of {', '.join(map(str, sorted(held)))}; its "
-            f"inputs {shown} hold different quantities in the two. Train it "
+            f"inputs {_first_names(differ)} hold different quantities in the two. Train it "
             f"again, or measure with feature_definitions {trained}.")
 
 
