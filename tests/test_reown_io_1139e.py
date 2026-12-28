@@ -52,6 +52,9 @@ def test_the_owner_table_equals_the_implementation_before(tmp_path, name,
     biased = ops_tvn.rescue_biased(expected, {})
     assert table["rescue_biased"].to_numpy(bool).tolist() == biased.tolist()
     assert table.attrs["nearest_missed_rescue"].pop("rescue_biased") == int(biased.sum())
+    broken = table[table["rescue_degenerate"].fillna(False).astype(bool)]
+    assert table.attrs["nearest_missed_rescue"].pop("rescue_degenerate") == len(
+        broken.drop_duplicates(["owner_field", "owner_label"]))
     # The rescue shape columns are newer than the fixture too: filled for the rescued cells only.
     shape = ["rescue_cell_pieces", "rescue_nucleus_pieces", "rescue_degenerate"]
     rescued = table["rescue_source_label"].notna().to_numpy()
@@ -73,6 +76,7 @@ def test_the_owner_table_equals_the_implementation_before(tmp_path, name,
         tmp_path / "old.parquet").read_bytes()
     well = {k: v for k, v in result["wells"][0].items() if k != "table"}
     assert well.pop("rescue_biased") == int(biased.sum())
+    assert well.pop("rescue_degenerate") == len(broken.drop_duplicates(["owner_field", "owner_label"]))
     assert json.loads(json.dumps(well, sort_keys=True, default=str)) == \
         json.loads((DATA / f"{name}.json").read_text())
 
