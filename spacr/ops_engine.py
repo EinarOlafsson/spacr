@@ -25870,7 +25870,44 @@ def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
 #: ``'nearest_missed'`` carries one in ``rescue_failed``.
 _RESCUE_FAILURES = ("outside_nearest_field", "no_masks", "no_nucleus",
                     "overlaps_cell", "no_images", "not_measured",
-                    "clipped_rescue")
+                    "clipped_rescue", "blank_in_nearest_field")
+
+#: Item 1286: the largest share of a rescued cell's pixels that may be 0 in every
+#: channel of the nearest field. In the PERISCOPE wells with a black strip a
+#: rescued cell on the image had none (329 cells) and one at the strip had more
+#: than 1 % (1,765 cells), nothing between.
+_PH_RESCUE_MAX_BLANK = 0.01
+
+
+def _ph_blank_shares(items, channels: Sequence[str], store: Mapping[str, Any], files,
+                     secondary=None) -> Dict[int, float]:
+    """The share of each planned rescue's pixels that hold no image in its target field (item 1286).
+
+    A field can have a part without an image: a black strip where the images were
+    registered to another acquisition. A cell moved there would be measured as 0.
+
+    :param items: ``(component, box, mask)`` of the rescues planned for one field, the box
+        ``(y0, y1, x0, x1)`` in the field and the mask in the box.
+    :param channels: the channels measured.
+    :param store: :func:`_ph_store_source` of the field; only the windows under the boxes are read.
+    :param files: the field's tile files, read whole when the field is not in the store.
+    :param secondary: the field's read spec (:func:`_ph_rescue_reads`).
+    :returns: ``{component: share of its pixels that are 0 in every channel}``; a component whose
+        window cannot be read is left out, and the measurement then names the reason.
+    """
+    shares: Dict[int, float] = {}
+    whole = None
+    for component, box, mask in items:
+        if store:
+            found = _ph_stored_field(store["store_field"], channels, secondary, [], window=box)
+            image = None if found is None else found[0]
+        else:
+            if whole is None:
+                whole = _ph_read_field(files, channels, [], secondary)
+            image = None if whole is None else whole[box[0]:box[1], box[2]:box[3]]
+        if image is not None and mask.any():
+            shares[component] = float((~(image != 0).any(axis=2))[mask].mean())
+    return shares
 
 
 def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
@@ -25920,6 +25957,11 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     and :data:`_PH_RESCUE_SHAPE` (item 1253; ``counts["rescue_degenerate"]``),
     written to the ownership table; ``counts["rescue_biased"]`` counts
     the flagged physical cells. The flag demotes nothing.
+
+    Item 1286: a cell of whose moved mask more than :data:`_PH_RESCUE_MAX_BLANK`
+    lies where the nearest field has no image (:func:`_ph_blank_shares`) is not
+    rescued; it stays with its source field, ``rescue_failed``
+    ``'blank_in_nearest_field'``. A dry run reads no image and cannot tell.
 
     A component has one plan, that of its final nearest field: when another
     cell shows that one of its copies is several cells segmented as one,
@@ -26225,11 +26267,19 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
             top = reader.top_label(target)
             placed: list = []
             chosen = []
+            store = {} if dry_run else _ph_store_source(
+                plate_store_path(destination), plate, well, target, paths.get(target, ""))
+            blank = {} if dry_run or not (store or target in files) else _ph_blank_shares(
+                [(item[0], item[6], item[7]) for item in plans[target]],
+                _ph_channels(settings), store, files.get(target), reads.get(target))
             owned_here = set(cells.loc[cells["is_owner"].astype(bool)
                                        & (cells["site"] == target),
                                        "label"].astype(int))
             for (component, source, label, box, cell, nucleus, full_box,
                  full, full_nucleus, under) in plans[target]:
+                if blank.get(component, 0.0) > _PH_RESCUE_MAX_BLANK:
+                    failed[component] = "blank_in_nearest_field"
+                    continue
                 free = unplaced(box, cell, placed)
                 fraction = 1.0 - float(free.sum()) / float(full.sum())
                 clipped[component] = fraction
@@ -26246,8 +26296,6 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                 chosen.append((component, source, label, new, box, free, core))
             steps.append((target, chosen))
             if not dry_run:
-                store = _ph_store_source(plate_store_path(destination), plate, well,
-                                         target, paths.get(target, ""))
                 if target not in files and not store:
                     for component, *_rest in chosen:
                         failed[component] = "no_images"
@@ -26279,7 +26327,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                     cell_path=os.path.join(rescue_folder, f"site-{int(target)}.parquet"),
                     store_source=store,
                     flat_folder=flat_folder, secondary=reads.get(target))
-                if set(options["profile_features"] or ()) & set(_PH_CONTEXT_FAMILIES):
+                if chosen and set(options["profile_features"] or ()) & set(_PH_CONTEXT_FAMILIES):
                     tasks[target]["context"] = _ph_rescue_context(
                         cells, target, [item[0] for item in chosen],
                         np.array([np.argwhere(body).mean(axis=0) + (box[0], box[2])

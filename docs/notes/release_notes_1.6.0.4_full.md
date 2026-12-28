@@ -15,6 +15,8 @@ These notes add the technical details to the [summary](release_notes_1.6.0.4.md)
 
 Cells rescued at OPS field seams are measured among all cells around them, with the channel shift of the field. This changes their neighbour and outside columns under both definitions.
 
+A cell is not rescued when more than 1 % of its pixels lie where the nearest field has no image, for example in a black strip left by the registration of the images. The ownership table then gives `blank_in_nearest_field` in `rescue_failed`. To find affected cells in a finished project, look in `ops_phenotype_rescued_<well>.parquet` for rows whose mean intensities are 0 in every channel. To repair them, run `ph_ownership`, `merge`, the crops and the table phases again.
+
 `spacr store recompute-features PROJECT --family NAME` replaces the columns of the named families, well by well. `--family changed` takes every family whose definition changed since the project was measured. Before anything is replaced it measures a sample of fields and compares the columns whose definition is unchanged; `--tolerance` sets the relative difference allowed, 0 by default. When the project holds columns that the new definitions no longer write, `--removed-columns keep` or `null` must be given. `--remove-column` with `--reason` takes further columns out. `--dry-run` prints the estimate, `--status` the finished recomputes and the tables and reports that are out of date, `--restore` puts the replaced values back.
 
 ### New genotypes for finished OPS wells

@@ -48,6 +48,7 @@ The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.4/docs/notes
 - Fixed a problem where two processes that wrote to one project at the same time could lose rows.
 - Fixed a problem where a locked or damaged store was read as an empty one.
 - Fixed a problem where a cell at a field seam could be rescued twice, so that its measured copy was cut.
+- Fixed a problem where a cell at a field seam was moved into a part of the neighbouring field without an image, and measured as 0. It now stays with the field that imaged it.
 - Fixed a problem where a channel registration without readable files replaced the stored shifts and ended with success.
 - Fixed a problem where a site of a cropped plate was placed but not decoded, without a message.
 - Fixed a problem where OPS runs removed the report of phases they did not run.
