@@ -125,8 +125,8 @@
 
 .. code-block:: bash
 
-   docker run --rm ghcr.io/einarolafsson/spacr:1.6.0.3 spacr-run --list
-   docker run --rm --gpus all ghcr.io/einarolafsson/spacr:1.6.0.3-cuda12.4 spacr-run --list
+   docker run --rm ghcr.io/einarolafsson/spacr:1.6.0.4 spacr-run --list
+   docker run --rm --gpus all ghcr.io/einarolafsson/spacr:1.6.0.4-cuda12.4 spacr-run --list
 
 .. raw:: html
 
@@ -142,13 +142,13 @@
 
 .. |InstallerWindows| raw:: html
 
-   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.3/spaCR-1.6.0.3-Windows-Online-Setup.exe"><img src="docs/readme_assets/cells/platforms/windows.png" width="14.14%" align="middle" alt="Download spaCR 1.6.0.3 for Windows 10/11"></a>
+   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.4/spaCR-1.6.0.4-Windows-Online-Setup.exe"><img src="docs/readme_assets/cells/platforms/windows.png" width="14.14%" align="middle" alt="Download spaCR 1.6.0.4 for Windows 10/11"></a>
 .. |InstallerMacOS| raw:: html
 
-   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.3/spaCR-1.6.0.3-macOS-Universal-Online.pkg"><img src="docs/readme_assets/cells/platforms/macos.png" width="14.14%" align="middle" alt="Download spaCR 1.6.0.3 for macOS 11+ (Intel and Apple silicon)"></a>
+   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.4/spaCR-1.6.0.4-macOS-Universal-Online.pkg"><img src="docs/readme_assets/cells/platforms/macos.png" width="14.14%" align="middle" alt="Download spaCR 1.6.0.4 for macOS 11+ (Intel and Apple silicon)"></a>
 .. |InstallerLinux| raw:: html
 
-   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.3/spaCR-1.6.0.3-Linux-x86_64-Online.run"><img src="docs/readme_assets/cells/platforms/linux.png" width="14.14%" align="middle" alt="Download spaCR 1.6.0.3 for 64-bit Linux"></a>
+   <a href="https://github.com/EinarOlafsson/spacr/releases/download/v1.6.0.4/spaCR-1.6.0.4-Linux-x86_64-Online.run"><img src="docs/readme_assets/cells/platforms/linux.png" width="14.14%" align="middle" alt="Download spaCR 1.6.0.4 for 64-bit Linux"></a>
 .. |InstallerSpaCR| raw:: html
 
    <a href="https://github.com/EinarOlafsson/spacr/blob/nightly/docs/source/installers.rst"><img src="docs/readme_assets/cells/app_icon.png" width="14.14%" align="middle" alt="All spaCR installers"></a>

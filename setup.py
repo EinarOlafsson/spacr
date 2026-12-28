@@ -219,10 +219,10 @@ def space_after_code(source):
 
 
 def long_description_for(root=None):
-    """The PyPI description: the short, PyPI-only ``README_PYPI.rst``.
+    """The PyPI description: the PyPI-only ``README_PYPI.rst``.
 
     The GitHub ``README.rst`` carries every panel and is far too large for a
-    package page, so the package description is its own short file, written
+    package page, so the package description is its own smaller file, written
     with absolute links only. It ships in the sdist, so a wheel built from the
     sdist reads the same file.
 
@@ -410,7 +410,7 @@ dependencies = [
     'zarr<4,>=3.0.8; python_version >= "3.10"',
 ]
 
-VERSION = "1.6.0.3"
+VERSION = "1.6.0.4"
 name = "spacr"
 
 setup(

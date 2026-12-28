@@ -3,6 +3,7 @@ import copy
 from dataclasses import FrozenInstanceError, replace
 import hashlib
 import os
+import time
 
 import pytest
 
@@ -84,6 +85,12 @@ def test_cancellation_before_between_or_after_reads_never_issues_a_pin(selection
     assert path.read_bytes() == before
 
 
+def _rewrite(path):
+    """Other bytes of the same length, after the clock of the file system has moved on (a tick is up to 10 ms)."""
+    time.sleep(0.05)
+    path.write_bytes(b'x' * path.stat().st_size)
+
+
 @pytest.mark.parametrize('change', ['rewrite', 'grow'])
 def test_real_file_mutation_during_stream_refuses(selection, monkeypatch, change):
     path, _, _, entry = selection
@@ -101,7 +108,7 @@ def test_real_file_mutation_during_stream_refuses(selection, monkeypatch, change
                     with path.open('ab') as handle:
                         handle.write(b'x')
                 else:
-                    path.write_bytes(b'x' * path.stat().st_size)
+                    _rewrite(path)
                 self.changed = True
 
         def hexdigest(self):
@@ -121,7 +128,7 @@ def test_file_changed_after_worker_completion_refuses_pure_attach(selection, cha
         other.write_bytes(path.read_bytes())
         os.replace(other, path)
     elif change == 'rewrite':
-        path.write_bytes(b'x' * path.stat().st_size)
+        _rewrite(path)
     else:
         path.unlink()
     settings = {'plaque_model': str(path)}
