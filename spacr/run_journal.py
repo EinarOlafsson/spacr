@@ -81,7 +81,7 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import (Any, Dict, Iterable, Iterator, List, Mapping, Optional,
                     Set, Tuple)
@@ -258,20 +258,17 @@ def _code_state() -> Dict[str, Any]:
 
         folder = str(Path(spacr.__file__).resolve().parent.parent)
 
-        def ask(*words):
-            """One git command in the checkout."""
-            return subprocess.run(["git", "-C", folder, *words],
-                                  capture_output=True, text=True, timeout=3)
-
-        head = ask("rev-parse", "HEAD")
+        git = ["git", "-C", folder]
+        ask = partial(subprocess.run, capture_output=True, text=True, timeout=3)
+        head = ask([*git, "rev-parse", "HEAD"])
         if head.returncode != 0:
             state["problem"] = "spaCR is not a git checkout"
             return state
         commit = head.stdout.strip()
-        short = ask("rev-parse", "--short", "HEAD")
+        short = ask([*git, "rev-parse", "--short", "HEAD"])
         state.update(commit=commit, short=(
             short.stdout.strip() if short.returncode == 0 else "") or commit[:10])
-        status = ask("status", "--porcelain")
+        status = ask([*git, "status", "--porcelain"])
         if status.returncode != 0:
             state["problem"] = "git status failed"
             return state
@@ -279,7 +276,7 @@ def _code_state() -> Dict[str, Any]:
         unknown = [line for line in lines if line.startswith("??")]
         changed = [line for line in lines if not line.startswith("??")]
         if any(line[3:].strip('"').startswith("spacr/") for line in unknown):
-            inside = ask("ls-files", "--others", "--exclude-standard", "--", "spacr")
+            inside = ask([*git, "ls-files", "--others", "--exclude-standard", "--", "spacr"])
             changed += [f"?? {name}" for name in inside.stdout.splitlines()
                         if name.strip('"').endswith(".py")]
         state.update(changed=bool(changed), changed_files=changed[:_NAMED_FILES],

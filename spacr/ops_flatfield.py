@@ -354,7 +354,15 @@ def write_flat_maps(folder: str, plate: str, maps: Mapping[str, np.ndarray],
 
 
 def _write_flat_info(folder: str, record: Mapping[str, object]) -> None:
-    """Replace ``flat_info.json`` in one step: a stopped run leaves the old file or the new one."""
+    """Replace ``flat_info.json`` in one step: a stopped run leaves the old file or the new one.
+
+    ``n_fields``, ``n_wells_used``, ``wells_available`` and ``fields_by_well``
+    name the fields ``ph_flatfield`` measured the camera offset on.
+    ``offset_measured_on`` keeps those, and once every map comes from objects
+    the four keys describe the maps (item 1284). A file without
+    ``offset_measured_on`` is older: its four keys are those of the offset,
+    and ``built_from`` those of the maps.
+    """
     from .checkpoint import _atomic_json
 
     _atomic_json(os.path.join(folder, "flat_info.json"), record, indent=1, sort_keys=False,
@@ -1726,12 +1734,6 @@ def complete_pending_flats(folder: str, plate: str,
     (:func:`record_flat_md5`). ``flat_info.json`` is replaced once, after every map is
     written: a build that is stopped before leaves every one of these channels pending, no run
     uses them, and the next build writes them again.
-
-    Until then ``n_fields``, ``n_wells_used``, ``wells_available`` and ``fields_by_well`` name the
-    fields ``ph_flatfield`` measured the camera offset on. ``offset_measured_on`` keeps those, and
-    once every map comes from objects the four keys describe the maps (item 1284). A
-    ``flat_info.json`` without ``offset_measured_on`` is older: its four keys are those of the
-    offset, and ``built_from`` those of the maps.
 
     :param folder: the maps folder :func:`write_flat_maps` wrote with the channels pending.
     :param plate: the plate name used in the file names.
