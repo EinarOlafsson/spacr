@@ -2475,6 +2475,10 @@ def _distinct_stamps(db_path, table, columns):
     :returns: one tuple per distinct combination, None for NULL and for a
         column the table lacks; empty without the table or without rows.
     """
+    from . import store
+
+    if os.path.basename(os.fspath(db_path)) == store.CATALOG:
+        db_path = os.path.dirname(os.path.abspath(os.fspath(db_path)))
     if os.path.isfile(db_path):
         from .database_concurrency import connect
 
@@ -2492,7 +2496,6 @@ def _distinct_stamps(db_path, table, columns):
                 f'SELECT DISTINCT {", ".join(chosen)} FROM "{table}"')]
         finally:
             conn.close()
-    from . import store
     from .measurement_store import project_of
 
     project = project_of(db_path)

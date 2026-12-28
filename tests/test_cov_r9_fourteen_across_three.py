@@ -42,18 +42,11 @@ class TestTheSettingsTheSchemaSupplies:
             "the cell-dim check no longer sits under the timelapse-object "
             "gate, so it now runs for every object type")
 
-    def test_the_normalise_check_is_an_identity_test(self):
-        """``normalize`` is False or a percentile pair, so ``not ... is
-        False`` distinguishes "switched off" from "(0, 100)", which is a
-        real request that a truthiness test would drop."""
+    def test_the_normalise_check_takes_a_pair_of_percentiles(self):
+        """``normalize`` is False or a percentile pair, as a list or a tuple."""
         from spacr import measure as M
 
-        assert "if not settings['normalize'] is False:" in _source(M)
-
-        for value in (False, (0, 100), [1, 99], None):
-            switched_off = value is False
-            assert switched_off == (value is False)
-        assert bool((0, 100)) and not bool([])
+        assert "if isinstance(settings['normalize'], (list, tuple)):" in _source(M)
 
 
 class TestTheNeighbourGraph:

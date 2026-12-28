@@ -545,6 +545,26 @@ def _tile_files(engine, settings: Mapping[str, Any], destination: str,
     return dict(per_well.get(min(per_well), {})) if per_well else {}
 
 
+def _files_not_stored(engine, settings: Mapping[str, Any], destination: str, plate: str,
+                      well: str, plate_store: str, has, files: Mapping[int, Any]) -> Dict[int, Any]:
+    """The tile files of the fields whose images are not in ``fov.ome.zarr`` (item 1283).
+
+    A stored field is measured from the project, and its tiles only named the
+    channels its recorded shifts belong to. A commit before item 1279 dropped
+    the shift of a channel whose tile was gone, so a stored field gets no
+    files: the recorded shifts name their channels themselves.
+
+    :param has: the ``ENGINE_HELPERS`` the engine holds; without
+        ``_ph_store_source`` the commit reads tiles only, and all are kept.
+    :param files: ``{site: tile files}`` of the well (:func:`_tile_files`).
+    """
+    if "_ph_store_source" not in has or not plate_store:
+        return dict(files)
+    return {site: found for site, found in files.items() if not engine._ph_store_source(
+        plate_store, plate, well, int(site),
+        _mask_path(engine, settings, destination, plate, well, int(site), plate_store))}
+
+
 def _measure_options(engine, settings: Mapping[str, Any],
                      secondary: bool, warp: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The ``ph_measure`` options of the commit: its ``_ph_measure_options``, or what its phase read before that helper.
@@ -940,7 +960,9 @@ def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plat
     if rescued and not os.path.exists(mask_path):
         return None, {}, None, f"its rescue masks {mask_path} are not there"
     if ("files", well) not in cache:
-        cache["files", well] = _tile_files(engine, settings, destination, well)
+        cache["files", well] = _files_not_stored(
+            engine, settings, destination, plate, well, plate_store, has,
+            _tile_files(engine, settings, destination, well))
     files = cache["files", well]
     if (not rescued and f"{plate}/{well}" in set(job.get("warped_wells") or ())
             and "_ph_apply_transform" not in has):
@@ -3447,7 +3469,6 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
         else:
             columns = {t: c + [n for n in nulled[t] if n not in c] for t, c in columns.items()}
     kept = sorted(gone) if step and removed == "keep" else []
-    # A table without a changed column that names its definitions gets the new number too.
     named = {p["table_name"] for p in parts.parts if step and _DEFINITIONS in p["schema"].names}
     columns = {t: c for t, c in columns.items() if c or t in named or t in dropped}
     runs = _run_settings(project)

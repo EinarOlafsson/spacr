@@ -481,9 +481,11 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
     """Add this run to ``<destination>/ops_run_record.json`` (item 1143d).
 
     The resolved settings, the phases, the wells asked for, the library
-    passed to :func:`run_ops` and :func:`code_stamp`. The last 50 runs are
+    passed to :func:`run_ops`, :func:`code_stamp` and ``code_state``, the
+    changed files (:func:`spacr.run_journal._code_state`). The last 50 runs are
     kept; a field refill reads the latest that ran its phases.
     """
+    from .run_journal import _code_state
     from .settings import SETTINGS_SCHEMA_VERSION
 
     path = _run_file(destination, RUN_RECORD)
@@ -496,7 +498,7 @@ def _write_run_record(destination: str, settings: Mapping[str, Any],
              "settings_version": SETTINGS_SCHEMA_VERSION,
              "library": None if library is None else (
                  str(library) if isinstance(library, (str, os.PathLike)) else library),
-             "code_stamp": code_stamp()}
+             "code_stamp": code_stamp(), "code_state": _code_state()}
     with _file_lock(path):
         record = read_run_record(destination) or {}
         record["runs"] = [*(record.get("runs") or []), entry][-50:]
@@ -6657,7 +6659,7 @@ def _decode_field_rule_a(task: Mapping[str, Any], field, arrays: Dict[str, np.nd
                                               field, len(field.kept), shift)["rule_a"]["calls"]
                 checked["by_rule"][name] = {int(i): bool(hit["decoy"]) for i, hit in calls.items()}
             parts["by_rule"] = time.perf_counter() - tick
-    del filtered, score
+    filtered = score = None
     clock = time.perf_counter()
     out = _rule_a_from_evidence(task, rule, evidence, stack, field, len(field.kept), shift)
     parts["calls"] += time.perf_counter() - clock
@@ -11373,7 +11375,8 @@ def _ph_build_own_maps(plate: str, wells: Sequence[str], phenotype_index,
             declared = set(_raw_excluded())
             _publish_raw_exclusions({path: record for path, record in _raw_exclusions(
                 phenotype_index, others, "phenotype_source",
-                _raw_read_threads(settings, "phenotype_source")).items() if path not in declared})
+                workers=_raw_read_threads(settings, "phenotype_source")).items()
+                if path not in declared})
         started = os.path.isfile(os.path.join(folder, "flat_info.json"))
         out["ph_flatfield"] = _ph_flatfield(
             plate, sorted(set(phenotype_index) - set(() if started else skipped)), phenotype_index,
@@ -12332,10 +12335,16 @@ def _ph_flatfield(plate: str, wells: Sequence[str], phenotype_index,
         extra["final_map"] = "all_masks"
     objects = {c: f for c, f in fits.items() if f in OBJECT_FITS}
     if objects:
-        from .ops_flatfield import mark_pending
+        from .ops_flatfield import FLAT_OFFSET_PERCENTILE, mark_pending
 
         extra.update(pending=[mark_pending(maps, method, c, f) for c, f in objects.items()],
-                     channel_fit={c.upper(): f for c, f in objects.items()})
+                     channel_fit={c.upper(): f for c, f in objects.items()},
+                     offset_measured_on={
+                         "phase": "ph_flatfield", "wells": sorted({w for w, _s in chosen}),
+                         "fields": len(chosen),
+                         "fields_by_well": {w: sorted(int(s) for x, s in chosen if x == w)
+                                            for w in sorted({w for w, _s in chosen})},
+                         "percentile": FLAT_OFFSET_PERCENTILE, "of": "block means"})
     info = write_flat_maps(folder, plate, maps, method, chosen, extra=extra)
     _say(tr("{plate} flat-field maps from {fields} fields written to "
             "{folder}", plate=plate, fields=len(chosen), folder=folder))
@@ -12689,6 +12698,8 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
                 share=thin["share_pct"], limit=_PH_OWN_MAP_REPLACED_PCT))
         peak = flat_peak(flat)
         info.update(estimator=fits[channel], offset_source=source)
+        if source == "ph_flatfield" and flat_info.get("offset_measured_on"):
+            info["offset_measured_on"] = flat_info["offset_measured_on"]
         table_name = f"objects_{plate}_{channel}.parquet"
         write_table(table, os.path.join(folder, table_name), canonicalise=False)
         if own:
@@ -34480,8 +34491,6 @@ def _recover_rule(settings: Mapping[str, Any], columns: Sequence[str]) -> Dict[s
     """The run's mitotic rule as data: source, method, terms, thresholds, columns."""
     from .gene_measurement_compare import mitotic_term_columns
 
-    # The recorded settings carry no version: with a model set, a run from before
-    # item 1273 used the classifier although the source says 'rule'.
     source = str(ops_setting(settings, "ops_mitotic_source")).strip().lower()
     if source != "rule" or settings.get("ops_mitotic_model"):
         raise MitoticRecoveryError(

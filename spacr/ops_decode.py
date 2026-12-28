@@ -8333,8 +8333,6 @@ def run_decode_qc(db: str, plate: str, wells: Sequence[str],
     folder = results_folder(db, "ops_decode_qc")
     report: Dict[str, Any] = {}
     if _flag_or(settings, "ops_genotype_confidence"):
-        # The fit reads the calls of every scored well of the plate and writes their rows back,
-        # so a decode of another well waits with its calls until this is written (item 1276).
         with _barcodes_lock(db):
             scored = _confidence_wells(db, plate, wells)
             names = {w: os.path.join(results_folder(db), f"calls_{w}.parquet")

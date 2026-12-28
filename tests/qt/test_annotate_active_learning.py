@@ -291,7 +291,7 @@ def test_retrain_runs_off_the_gui_thread_and_updates_the_strip(screen, qtbot,
          "signal": [(1.0 if i % 2 == 0 else 2.0) + rng.normal(0, 0.1)
                     for i in range(len(paths))],
          "noise": rng.normal(0, 1, size=len(paths))}).set_index("png_path")
-    monkeypatch.setattr(al, "round_features", lambda *a, **k: features)
+    monkeypatch.setattr(al, "_round_features", lambda *a, **k: features)
 
     # label every crop so a round can actually be fitted
     with sqlite3.connect(screen._settings.db_path) as con:

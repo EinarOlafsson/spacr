@@ -1727,6 +1727,12 @@ def complete_pending_flats(folder: str, plate: str,
     written: a build that is stopped before leaves every one of these channels pending, no run
     uses them, and the next build writes them again.
 
+    Until then ``n_fields``, ``n_wells_used``, ``wells_available`` and ``fields_by_well`` name the
+    fields ``ph_flatfield`` measured the camera offset on. ``offset_measured_on`` keeps those, and
+    once every map comes from objects the four keys describe the maps (item 1284). A
+    ``flat_info.json`` without ``offset_measured_on`` is older: its four keys are those of the
+    offset, and ``built_from`` those of the maps.
+
     :param folder: the maps folder :func:`write_flat_maps` wrote with the channels pending.
     :param plate: the plate name used in the file names.
     :param maps: ``{channel: (map, record)}`` from :func:`build_nuclear_flat`; ``estimator``
@@ -1772,6 +1778,11 @@ def complete_pending_flats(folder: str, plate: str,
             tables[key] = source.pop("table")
             flat_info["built_from"] = {**source, "tables": tables}
     flat_info.update(method=method, md5=digests, pending=pending, md5_record=True)
+    source = flat_info.get("built_from") or {}
+    if (source.get("fields_by_well") and flat_info.get("offset_measured_on") and not pending
+            and {str(c).upper() for c in digests} == set(source["tables"])):
+        flat_info.update(n_fields=source["fields"], n_wells_used=len(source["fields_by_well"]),
+                         fields_by_well=source["fields_by_well"], wells_available=source["wells"])
     _write_flat_info(folder, flat_info)
     return flat_info
 

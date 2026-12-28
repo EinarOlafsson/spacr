@@ -232,34 +232,78 @@ def _pkg_version(name: str) -> str:
         return "not installed"
 
 
+#: How many changed files :func:`_code_state` names.
+_NAMED_FILES = 20
+
+
+def _code_state() -> Dict[str, Any]:
+    """The commit of an editable spaCR checkout and what differs from it (item 1285).
+
+    A changed tracked file is changed code, and so is a Python file inside the
+    ``spacr`` package that git does not know: it can be imported. Any other
+    unknown file, such as a marker a launcher writes, is counted and does not
+    make the checkout changed.
+
+    :returns: ``commit`` (40 characters, never with a mark), ``short``,
+        ``changed`` (None when git did not say), ``changed_files`` (the first
+        :data:`_NAMED_FILES` with the status letters of ``git status``),
+        ``changed_count``, ``unknown_files`` (how many) and ``problem`` (why
+        something is missing, or None). An installed wheel gives ``commit`` None.
+    """
+    state: Dict[str, Any] = {"commit": None, "short": None, "changed": None,
+                             "changed_files": [], "changed_count": 0,
+                             "unknown_files": 0, "problem": None}
+    try:
+        import spacr
+
+        folder = str(Path(spacr.__file__).resolve().parent.parent)
+
+        def ask(*words):
+            """One git command in the checkout."""
+            return subprocess.run(["git", "-C", folder, *words],
+                                  capture_output=True, text=True, timeout=3)
+
+        head = ask("rev-parse", "HEAD")
+        if head.returncode != 0:
+            state["problem"] = "spaCR is not a git checkout"
+            return state
+        commit = head.stdout.strip()
+        short = ask("rev-parse", "--short", "HEAD")
+        state.update(commit=commit, short=(
+            short.stdout.strip() if short.returncode == 0 else "") or commit[:10])
+        status = ask("status", "--porcelain")
+        if status.returncode != 0:
+            state["problem"] = "git status failed"
+            return state
+        lines = [line for line in status.stdout.splitlines() if line.strip()]
+        unknown = [line for line in lines if line.startswith("??")]
+        changed = [line for line in lines if not line.startswith("??")]
+        if any(line[3:].strip('"').startswith("spacr/") for line in unknown):
+            inside = ask("ls-files", "--others", "--exclude-standard", "--", "spacr")
+            changed += [f"?? {name}" for name in inside.stdout.splitlines()
+                        if name.strip('"').endswith(".py")]
+        state.update(changed=bool(changed), changed_files=changed[:_NAMED_FILES],
+                     changed_count=len(changed), unknown_files=len(unknown))
+    except subprocess.TimeoutExpired:
+        state["problem"] = "git did not answer within 3 seconds"
+    except Exception as error:                              # noqa: BLE001
+        state["problem"] = f"git did not run: {type(error).__name__}"
+    return state
+
+
 def _git_hash(full: bool = False) -> Optional[str]:
-    """The commit of an editable spaCR checkout with a dirty-tree marker, or None.
+    """The commit of an editable spaCR checkout with a changed-code mark, or None.
 
     :param full: the whole 40-character hash (the store's run stamp, item
         1201, which a repair checks out again) in place of the short one.
-    :returns: ``<hash>`` or ``<hash>+dirty``; None when spaCR is not a
-        checkout or git does not run.
+    :returns: ``<hash>``, or ``<hash>+dirty`` when the code differs from the
+        commit (:func:`_code_state`); None when spaCR is not a checkout or git
+        does not answer.
     """
-    try:
-        import spacr
-        pkg_dir = Path(spacr.__file__).resolve().parent.parent
-        head = subprocess.run(
-            ["git", "-C", str(pkg_dir), "rev-parse",
-             *([] if full else ["--short"]), "HEAD"],
-            capture_output=True, text=True, timeout=3,
-        )
-        if head.returncode != 0:
-            return None
-        sha = head.stdout.strip()
-        dirty = subprocess.run(
-            ["git", "-C", str(pkg_dir), "status", "--porcelain"],
-            capture_output=True, text=True, timeout=3,
-        )
-        if dirty.stdout.strip():
-            sha += "+dirty"
-        return sha
-    except Exception:
+    state = _code_state()
+    if state["changed"] is None:
         return None
+    return str(state["commit" if full else "short"]) + ("+dirty" if state["changed"] else "")
 
 
 @lru_cache(maxsize=1)
@@ -301,6 +345,7 @@ def _env_snapshot() -> Dict[str, Any]:
     snapshot: Dict[str, Any] = {
         "spacr":         _spacr_version(),
         "spacr_git":     _git_hash(),
+        "spacr_code":    _code_state(),
         "python":        sys.version.split()[0],
         "platform":      platform.platform(),
     }

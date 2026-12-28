@@ -52,7 +52,11 @@ def test_the_owner_table_equals_the_implementation_before(tmp_path, name,
     biased = ops_tvn.rescue_biased(expected, {})
     assert table["rescue_biased"].to_numpy(bool).tolist() == biased.tolist()
     assert table.attrs["nearest_missed_rescue"].pop("rescue_biased") == int(biased.sum())
-    table = table.drop(columns="rescue_biased")
+    # The rescue shape columns are newer than the fixture too: filled for the rescued cells only.
+    shape = ["rescue_cell_pieces", "rescue_nucleus_pieces", "rescue_degenerate"]
+    rescued = table["rescue_source_label"].notna().to_numpy()
+    assert not (table.loc[~rescued, shape].notna().to_numpy()).any()
+    table = table.drop(columns=["rescue_biased", *shape])
     # Item 1209 added one attr to the owner table, its ownership_stamp (schema
     # version, code sha, rule); the "before" fixture predates it. pandas 3
     # carries it through to_parquet (pandas 2 dropped it on the way), so it is

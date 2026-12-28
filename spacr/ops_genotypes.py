@@ -148,9 +148,6 @@ def _unsealed(destination: str, project: str) -> Iterator[None]:
                         seal(project)
 
 
-# --------------------------------------------------------------------------
-# what a well needs before it is decoded
-# --------------------------------------------------------------------------
 
 def _tile_index(destination: Optional[str], settings: Mapping[str, Any], well: str,
                 source: Optional[str] = None):
@@ -578,9 +575,6 @@ def _check_well(destination: str, db: str, project: str, plate: str, well: str,
             "unused": unused, "sizes": sizes}
 
 
-# --------------------------------------------------------------------------
-# the decode of a well into its held folder
-# --------------------------------------------------------------------------
 
 def _field_folders(folder: str, well: str) -> List[str]:
     """Where the decode of a well under ``folder`` names its field caches and its diagnostics."""
@@ -738,9 +732,6 @@ def _held_decode(destination: str, db: str, plate: str, well: str, settings, wan
     return state
 
 
-# --------------------------------------------------------------------------
-# what follows from the new calls of a well
-# --------------------------------------------------------------------------
 
 def _new_field_rates(destination: str, db: str, into: str, plate: str, well: str,
                      settings: Mapping[str, Any], tiles) -> Optional[Dict[str, Any]]:
@@ -858,9 +849,6 @@ def _run_row(project: str, plate: str, well: str, changed: Mapping[str, Any],
     return {"run_id": run_id, "settings": engine._ph_mitotic_stamp(settings, {well: note}, run_id)}
 
 
-# --------------------------------------------------------------------------
-# the replacement of a well
-# --------------------------------------------------------------------------
 
 def _live_files(destination: str, db: str, plate: str, well: str) -> List[str]:
     """The files of a well and its plate that a replacement writes."""
@@ -1140,9 +1128,6 @@ def _mark_pending(destination: str, plate: str, well: str, state) -> None:
                      newline=False)
 
 
-# --------------------------------------------------------------------------
-# the plate tables
-# --------------------------------------------------------------------------
 
 def _is_new(destination: str, well: str, wanted: Mapping[str, Any]) -> bool:
     """Whether the stored calls of a well were made with the settings asked for."""
@@ -1351,9 +1336,6 @@ def _plate_tables(destination: str, db: str, project: str, plate: str, wanted, s
         return out
 
 
-# --------------------------------------------------------------------------
-# the dry run and the command
-# --------------------------------------------------------------------------
 
 def _times(times: Mapping[str, float], report: Mapping[str, Any],
            check: float) -> Dict[str, Any]:

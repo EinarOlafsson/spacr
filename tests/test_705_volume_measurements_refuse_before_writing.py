@@ -118,7 +118,7 @@ def test_a_progress_display_that_fails_does_not_change_the_saved_result(tmp_path
 def test_an_existing_object_table_without_field_identity_is_preserved(tmp_path):
     db = tmp_path / 'measurements.db'
     old = pd.DataFrame({'measurement_ndim': [3], 'measurement_units': ['um'],
-                        'cell_area': [5.]})
+                        'feature_definitions': [2], 'cell_area': [5.]})
     tabular.write_database(old, db, 'cell')
     with pytest.raises(ValueError, match='no field identity'):
         measure.measure_volume_rows([_row(tmp_path)])
@@ -130,7 +130,8 @@ def test_rows_of_the_same_field_without_an_owner_are_never_replaced(tmp_path):
     _target, frame = measure._volume_measure_frame(row, 'cell')
     db = tmp_path / 'measurements.db'
     foreign = pd.DataFrame({'prcf': [frame.prcf.iloc[0]], 'measurement_ndim': [3],
-                            'measurement_units': ['um'], 'cell_area': [5.]})
+                            'measurement_units': ['um'], 'feature_definitions': [2],
+                            'cell_area': [5.]})
     tabular.write_database(foreign, db, 'cell')
     with pytest.raises(ValueError, match='belongs to other measurements'):
         measure.measure_volume_rows([row])

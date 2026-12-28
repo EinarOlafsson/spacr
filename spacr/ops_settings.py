@@ -11,7 +11,7 @@ a sparse field stops matching" states the effect of raising or lowering it.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 from .measurement_schema import CURRENT_FEATURE_DEFINITIONS
 from .ops_flatfield import FLAT_MIN_OBJECTS
@@ -6517,7 +6517,6 @@ def _merge_pixel_reach(fold):
     radius = 10.0 if _is_blank(radius) else float(radius)
     footprint = s.get("ops_pixel_footprint", OPS_DEFAULTS["ops_pixel_footprint"])
     if _is_blank(footprint):
-        # The footprint follows ops_footprint, which a preset may still fill.
         _keep_merged_override(s, "pixel_cap", "ops_pixel_footprint", radius)
         return
     reach = min(float(footprint), radius, 15.0)
@@ -6744,7 +6743,6 @@ def _merge_phase_workers(fold):
     else:
         older = {phase: int(fold.given[name]) for phase, name in zip(phases, names)
                  if not _is_blank(fold.given.get(name))}
-    # 0, "unset", meant the default everywhere but in the E-test.
     older = {phase: count if count > 0 or phase == "etest" else MERGED_OPS_SETTINGS[f"ops_{phase}_workers"][1]
              for phase, count in older.items()}
     if not older:

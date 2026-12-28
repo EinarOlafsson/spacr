@@ -106,8 +106,9 @@ def _check_a_dark_object_is_skipped_and_a_lit_one_is_not():
     array = np.zeros((24, 24, 1), dtype=float)
     mask = np.zeros((24, 24), dtype=np.int32)
     mask[2:10, 2:10] = 1          # dark object
-    mask[14:22, 14:22] = 2        # lit object
-    array[14:22, 14:22, 0] = 1.0
+    mask[12:24, :] = 2            # lit object with one fibre
+    array[12:24, :, 0] = 1.0
+    array[18, 1:23, 0] = 3.0
 
     df = M._analyze_cytoskeleton(array, mask, 0)
 

@@ -2106,13 +2106,14 @@ def learning_curve(db_path: str,
             f"holdout_accuracy, holdout_f1_macro, per_class_json, split_rule, "
             f"model_type, model_path, card_path, measure, diversity, "
             f"notes_json FROM {_quote_ident(ROUND_LOG_TABLE)} "
-            f"WHERE annotation_column = ? ORDER BY round",
+            f"WHERE annotation_column = ?",
             (str(annotation_column),)).fetchall()
     finally:
         con.close()
 
     if not rows:
         return pd.DataFrame(columns=columns)
+    rows = sorted(rows, key=lambda row: row[0])
     frame = pd.DataFrame(rows, columns=[
         "round", "finished_utc", "n_labels", "n_new_labels", "n_holdout",
         "holdout_accuracy", "holdout_f1_macro", "per_class_json",

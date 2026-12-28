@@ -170,3 +170,89 @@ def test_an_environment_that_cannot_be_enumerated_records_nothing(monkeypatch):
     monkeypatch.setattr(run_journal.importlib.metadata, "distributions", refuse)
 
     assert run_journal._installed_packages() == {}
+
+
+# ---------------------------------------------------------------------------
+# _code_state — what counts as changed code (item 1285), in a real checkout
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    """A git repository with a ``spacr`` package, taken for the running checkout."""
+    import spacr
+
+    def git(*words):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c",
+                        "user.email=t@example.org", "-c", "commit.gpgsign=false", *words],
+                       check=True, capture_output=True)
+
+    package = tmp_path / "spacr"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "measure.py").write_text("a = 1\n")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "-m", "one")
+    monkeypatch.setattr(spacr, "__file__", str(package / "__init__.py"))
+    return tmp_path, git
+
+
+def _staged(root, git):
+    (root / "spacr" / "measure.py").write_text("a = 3\n")
+    git("add", "spacr/measure.py")
+
+
+def _unknown_package(root, _git):
+    (root / "spacr" / "extra").mkdir()
+    (root / "spacr" / "extra" / "more.py").write_text("")
+
+
+@pytest.mark.parametrize("change, files, unknown", [
+    (lambda root, git: None, [], 0),
+    (lambda root, git: (root / ".marker").write_text(""), [], 1),
+    (lambda root, git: (root / "spacr" / "notes.txt").write_text(""), [], 1),
+    (lambda root, git: (root / "spacr" / "new.py").write_text(""), ["?? spacr/new.py"], 1),
+    (_unknown_package, ["?? spacr/extra/more.py"], 1),
+    (lambda root, git: (root / "spacr" / "measure.py").write_text("a = 2\n"),
+     [" M spacr/measure.py"], 0),
+    (_staged, ["M  spacr/measure.py"], 0),
+], ids=["clean", "marker", "text-in-package", "module", "package", "edited", "staged"])
+def test_only_changed_code_makes_the_checkout_changed(checkout, change, files, unknown):
+    from spacr.run_journal import _code_state, _git_hash
+
+    change(*checkout)
+    state = _code_state()
+    assert state["changed_files"] == files and state["changed_count"] == len(files)
+    assert state["unknown_files"] == unknown and state["changed"] is bool(files)
+    assert len(state["commit"]) == 40 and state["problem"] is None
+    mark = "+dirty" if files else ""
+    assert _git_hash(full=True) == state["commit"] + mark
+    assert _git_hash() == state["short"] + mark
+
+
+def test_a_git_that_is_too_slow_is_said(monkeypatch):
+    from spacr import run_journal
+
+    def slow(argv, *_args, **_kwargs):
+        if "status" in argv:
+            raise subprocess.TimeoutExpired(argv, 3)
+        return _Result("abc1234\n")
+
+    monkeypatch.setattr(run_journal.subprocess, "run", slow)
+    state = run_journal._code_state()
+    assert state["commit"] == "abc1234" and state["changed"] is None
+    assert "3 seconds" in state["problem"]
+    assert run_journal._git_hash() is None
+
+
+def test_a_record_from_before_is_compared_by_the_rule_it_was_written_with(checkout):
+    from spacr.ops_run_infra import _stamp_before_1285, _stamp_matches
+    from spacr.run_journal import _git_hash
+
+    root, _git = checkout
+    old = {"spacr": "1", "git": _git_hash() + "+dirty"}
+    now = {"spacr": "1", "git": _git_hash()}
+    assert not _stamp_matches(old, _stamp_before_1285(now))
+    (root / ".marker").write_text("")
+    now = {"spacr": "1", "git": _git_hash()}
+    assert not _stamp_matches(old, now) and _stamp_matches(old, _stamp_before_1285(now))

@@ -376,7 +376,7 @@ COSMETIC_SETTINGS = frozenset({
 #: worth reporting but must not stop a resume — the task explicitly says
 #: env drift alone does not block.
 ENV_SETTINGS = frozenset({
-    'spacr', 'spacr_git', 'python', 'platform', 'torch', 'torchvision',
+    'spacr', 'spacr_git', 'spacr_code', 'python', 'platform', 'torch', 'torchvision',
     'cellpose', 'pyside6', 'numpy', 'scipy', 'pandas', 'scikit_image',
     'scikit_learn',
 })

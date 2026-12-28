@@ -289,8 +289,7 @@
       "slug": "organelle_remove_border_objects",
       "scene": "border",
       "settings": [
-        "organelle_remove_border_objects",
-        "organelle_remove_border"
+        "organelle_remove_border_objects"
       ],
       "verdict": "GOOD",
       "visible_change": 0.1354,

@@ -1271,10 +1271,25 @@ def _stamp_matches(recorded: Optional[Mapping[str, Any]],
     return True
 
 
+def _stamp_before_1285(installed: Mapping[str, Any]) -> Dict[str, Any]:
+    """The installed code stamp with the ``+dirty`` mark of records before item 1285.
+
+    Any file git did not know gave the mark then, so a record without
+    ``code_state`` is compared by that rule too.
+    """
+    from .run_journal import _code_state
+
+    git = installed.get("git")
+    if git and not str(git).endswith("+dirty") and _code_state()["unknown_files"]:
+        git = f"{git}+dirty"
+    return {**installed, "git": git}
+
+
 def _journal_entry(destination: str) -> Optional[Dict[str, Any]]:
     """The newest run-journal OPS run (``~/.spacr/runs/*__ops``) that wrote to ``destination``.
 
-    :returns: ``{"settings", "code_stamp", "folder"}``, or None.
+    :returns: ``{"settings", "code_stamp", "folder"}``, with ``code_state``
+        when the entry has it, or None.
     """
     import json
 
@@ -1299,9 +1314,11 @@ def _journal_entry(destination: str) -> Optional[Dict[str, Any]]:
             with open(folder / "manifest.json", encoding="utf-8") as handle:
                 env = (json.load(handle) or {}).get("env") or {}
             stamp = {"spacr": env.get("spacr"), "git": env.get("spacr_git")}
+            state = env.get("spacr_code")
         except (OSError, ValueError, AttributeError):
-            pass
-        return {"settings": settings, "code_stamp": stamp, "folder": str(folder)}
+            state = None
+        return {"settings": settings, "code_stamp": stamp, "folder": str(folder),
+                **({"code_state": state} if state else {})}
     return None
 
 
@@ -1361,6 +1378,8 @@ def reconstruct_run_entry(destination: str, well: str, *, settings_path=None,
                 stamp_source = f"{well}/ops_report.json provenance.software.spacr"
     library = settings.get("ops_library")
     entry = {"settings": settings, "library": library, "code_stamp": stamp}
+    if stamp_source.startswith("run journal") and journal.get("code_state"):
+        entry["code_state"] = journal["code_state"]
     provenance = {"reconstructed": True, "settings": source,
                   "library": f"ops_library of {source}" if library else "none",
                   "code_stamp": stamp_source}
@@ -1449,7 +1468,8 @@ def refill_fields(run_folder: str, well: str, *, fields=None, sbs_fields=None,
     library = entry.get("library")
     run_stamp = entry.get("code_stamp")
     stamp = engine.code_stamp()
-    mismatch = not _stamp_matches(run_stamp, stamp)
+    mismatch = not (_stamp_matches(run_stamp, stamp) or (
+        not entry.get("code_state") and _stamp_matches(run_stamp, _stamp_before_1285(stamp))))
     out: Dict[str, Any] = {"run_folder": destination, "well": well, "dry_run": bool(dry_run),
                            "fields": fields, "sbs_fields": sbs_fields,
                            "code_stamp": stamp, "run_code_stamp": run_stamp,

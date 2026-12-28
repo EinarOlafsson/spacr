@@ -268,6 +268,7 @@ ROOT_WRITERS: Dict[str, Tuple[str, ...]] = {
                                    "ops_ownership"),
     "spacr.ops_engine:_ph_failed_sites": ("ops_fieldcheck",),
     "spacr.ops_engine:_ph_write_field_rates": ("ops_field_rates",),
+    "spacr.ops_genotypes:_new_field_rates": ("ops_field_rates",),
     "spacr.ops_engine:_ph_aggregate": ("ops_guides_tvn", "ops_genes_tvn"),
     "spacr.ops_engine:_ph_drop_embedded_rescues": ("ops_phenotype_cells",),
     "spacr.ops_engine:_ph_append_rescued_maskpass": ("ops_maskpass",),

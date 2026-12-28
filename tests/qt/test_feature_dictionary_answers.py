@@ -118,7 +118,7 @@ def test_the_panel_answers_the_column_it_was_asked_about(qtbot, subtests):
          ["Not a per-object measurement.",
           "never feed these to a model as features", "none (an identifier)"],
          ["This column"]),
-        ("cell_skeleton_length", "skeleton_length",
+        ("cell_label_correlation", "label_correlation",
          ["Not written for any object type by a standard run"], []),
         ("organelle_summary_organelle_count",
          "organelle_summary_organelle_count",

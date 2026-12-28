@@ -31,7 +31,8 @@ def test_mask_config_expands_through_pipeline_defaults():
     assert settings["src"] == "/data/plate01"
     assert settings["cell_channel"] == 0
     assert settings["nucleus_channel"] == 1
-    assert settings["save"] is True
+    assert settings["keep_original_images"] is True
+    assert "save" not in settings
 
 
 def test_measure_config_copies_mutable_values():

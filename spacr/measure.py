@@ -2186,7 +2186,6 @@ def _nucleus_pairing_options(settings=None, prefix=''):
                 value = default
             value = str(value).strip().lower()
             if prefix == 'ops_ph_' and name == 'shared_cell_split' and value == 'evidence_cellprob':
-                # The cell model's map is the OPS engine's part (_ph_wants_split_cellprob).
                 value = 'evidence'
         elif name in _NUCLEUS_PAIRING_OFFABLE and (
                 (value is None and prefix + name in settings)
@@ -19731,7 +19730,7 @@ def measure_crop(settings):
                         settings=settings)
                     return
 
-                if isinstance(settings['normalize'], list) or isinstance(settings['normalize'], bool) and settings['normalize']:
+                if isinstance(settings['normalize'], (list, tuple)):
                     if settings['normalize_by'] not in ['png', 'fov']:
                         print("Warning: normalize_by should be either 'png' to notmalize each png to its own percentiles or 'fov' to normalize each png to the fov percentiles ")
                         raise_if_strict(

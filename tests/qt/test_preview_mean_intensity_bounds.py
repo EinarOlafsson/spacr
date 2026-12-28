@@ -320,17 +320,23 @@ def test_switching_organelle_slots_keeps_their_own_bounds_and_raw_channels(
 
 
 def test_legacy_organelle_border_flag_can_be_switched_off_and_stays_off(panel):
+    from spacr.settings import _fold_organelle_borders
+
     raw = np.zeros((20, 20), np.int32)
     raw[0:2, 0:2] = 1
     raw[8:10, 8:10] = 2
-    panel.apply_settings({
+    settings = {
         "number_of_organelles": 2,
         "organelle_channel": 0, "organelleb_channel": 1,
         "organelle_min_area": 4, "organelleb_min_area": 4,
         "organelle_min_intensity": 5, "organelleb_min_intensity": 5,
         "organelleb_remove_border": True,
         "organelleb_remove_border_objects": False,
-    })
+    }
+    # Item 1273: opening a settings file joins the two switches into the one that stays.
+    _fold_organelle_borders(settings)
+    del settings["organelleb_remove_border"]
+    panel.apply_settings(settings)
     panel._image = np.full((*raw.shape, 2), 10.0)
     panel._on_worker_done({"organelle": raw.copy(), "organelleb": raw.copy()}, None)
     # The second slot has not owned the shared widgets yet. Its legacy
@@ -342,16 +348,13 @@ def test_legacy_organelle_border_flag_can_be_switched_off_and_stays_off(panel):
     checkbox = panel._compartment_widgets["organelle"]["remove_border_objects"]
     assert checkbox.isChecked()
     propagated = panel.settings_for_propagation()
-    assert propagated["organelleb_remove_border"] is True
     assert propagated["organelleb_remove_border_objects"] is True
     checkbox.setChecked(False)
     propagated = panel.settings_for_propagation()
-    assert propagated["organelleb_remove_border"] is False
     assert propagated["organelleb_remove_border_objects"] is False
     np.testing.assert_array_equal(panel._masks["organelleb"], raw)
 
     _choose(panel, "organelle")
-    assert panel._settings["organelleb_remove_border"] is False
     assert panel._settings["organelleb_remove_border_objects"] is False
     np.testing.assert_array_equal(panel._masks["organelleb"], raw)
     _choose(panel, "organelle 2")

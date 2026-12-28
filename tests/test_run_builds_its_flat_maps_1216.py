@@ -211,7 +211,15 @@ def test_a_run_of_one_well_builds_the_maps_from_every_well(one_well):
         assert table["field_px"] == SIZE
         assert table["held_out_fields"] == (24 if channel == "DAPI" else 0)
         assert table["md5"] == _md5(run / "flatfield" / table["name"])
-    assert set(info["fields_by_well"]) == set(WELLS)
+    assert info["fields_by_well"] == built["fields_by_well"]
+    assert info["n_fields"] == built["fields"] and info["wells_available"] == built["wells"]
+    offset = info["offset_measured_on"]
+    assert offset["phase"] == "ph_flatfield" and offset["percentile"] == 0.1
+    assert offset["fields"] == sum(len(s) for s in offset["fields_by_well"].values())
+    assert offset["wells"] == sorted(offset["fields_by_well"])
+    for channel in CHANNELS:
+        record = json.loads((run / "flatfield" / f"flat_{PLATE}_{channel}.json").read_text())
+        assert record["offset_measured_on"] == offset
     report = json.loads((run / "B2" / "ops_report.json").read_text())
     assert report["flatfield_maps"]["md5"] == info["md5"]
     assert report["flatfield_maps"]["built_from"] == built

@@ -91,7 +91,7 @@ def test_every_column_the_merge_adds_is_declared_with_its_type():
     import inspect
     import re
 
-    source = inspect.getsource(ops_engine._ph_merge)
+    source = inspect.getsource(ops_engine._ph_merge) + inspect.getsource(ops_engine._ph_align_fields)
     added = set(re.findall(r'"((?:refined(?:_\w+)?|align_(?:model|device|a\d\d|ty|tx|tile_\w+)))":', source))
     added -= {"refined_nulled", "refined_shift_px_median"}
     assert {"refined", "refined_shift_px", "align_tile_transforms"} <= added <= set(declared)
