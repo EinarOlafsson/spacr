@@ -640,7 +640,6 @@
       "scene": "tracking",
       "settings": [
         "timelapse_displacement",
-        "ultrack_max_distance",
         "t_max_displacement_px",
         "t_max_displacement_um"
       ],

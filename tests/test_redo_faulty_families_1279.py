@@ -518,3 +518,13 @@ def test_labelled_rows_of_two_definitions_are_not_trained_on_together(run):
         found = opened.training("cell", "state", features=["cell_area"])
     assert len(found) == 2 and "feature_definitions" not in found
     assert np.isfinite(found["cell_area"]).all()
+
+
+@pytest.mark.parametrize("phases", [["report"], ["ph_tables", "report"], ["aggregate", "report"], ["decode"]])
+def test_a_new_project_has_nothing_to_refuse(tmp_path, phases):
+    """The report phase of a first run is asked before the store exists."""
+    from spacr.store_inf_repair import _refuse_after_recompute
+
+    _refuse_after_recompute(str(tmp_path), phases)
+    (tmp_path / "measurements").mkdir()
+    _refuse_after_recompute(str(tmp_path), phases)

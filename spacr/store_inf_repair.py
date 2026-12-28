@@ -2411,9 +2411,11 @@ def _family_columns(parts: "_Parts") -> Dict[str, Dict[str, List[str]]]:
 
 
 def _recorded_versions(project: str) -> Dict[tuple, Tuple[int, str]]:
-    """``(table, plate, well, family) -> (definition version, computed at)`` of the current recomputes."""
+    """``(table, plate, well, family) -> (definition version, computed at)`` of the current recomputes; empty for a project without a store."""
     from .store import CATALOG, _connect
 
+    if not os.path.isfile(os.path.join(project, CATALOG)):
+        return {}
     conn = _connect(os.path.join(project, CATALOG), read_only=True)
     try:
         rows = conn.execute(

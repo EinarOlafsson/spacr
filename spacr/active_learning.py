@@ -2101,24 +2101,17 @@ def learning_curve(db_path: str,
             "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if ROUND_LOG_TABLE not in names:
             return pd.DataFrame(columns=columns)
-        rows = con.execute(
-            f"SELECT round, finished_utc, n_labels, n_new_labels, n_holdout, "
-            f"holdout_accuracy, holdout_f1_macro, per_class_json, split_rule, "
-            f"model_type, model_path, card_path, measure, diversity, "
-            f"notes_json FROM {_quote_ident(ROUND_LOG_TABLE)} "
-            f"WHERE annotation_column = ?",
-            (str(annotation_column),)).fetchall()
+        cursor = con.execute(f"SELECT * FROM {_quote_ident(ROUND_LOG_TABLE)}")
+        names = [column[0] for column in cursor.description]
+        rows = cursor.fetchall()
     finally:
         con.close()
 
-    if not rows:
+    frame = pd.DataFrame(rows, columns=names)
+    frame = frame[frame["annotation_column"].astype(str) == str(annotation_column)]
+    if frame.empty:
         return pd.DataFrame(columns=columns)
-    rows = sorted(rows, key=lambda row: row[0])
-    frame = pd.DataFrame(rows, columns=[
-        "round", "finished_utc", "n_labels", "n_new_labels", "n_holdout",
-        "holdout_accuracy", "holdout_f1_macro", "per_class_json",
-        "split_rule", "model_type", "model_path", "card_path", "measure",
-        "diversity", "notes_json"])
+    frame = frame.sort_values("round", kind="stable", ignore_index=True)
     frame["per_class"] = [json.loads(v or "{}") for v in frame.pop("per_class_json")]
     frame["notes"] = [json.loads(v or "[]") for v in frame.pop("notes_json")]
     frame["gain"] = frame["holdout_accuracy"].astype(float).diff()
