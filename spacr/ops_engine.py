@@ -26262,6 +26262,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
 
     rescue_folder = os.path.join(_well_dir(destination, str(well)), "phenotype_rescue")
     rescue_writer = None
+    _ph_refuse_unsegmented_labels(
+        cells, well, {target: reader.top_label(target) for target in sorted(plans)})
     with _ph_rescue_lock(destination, well, active=not dry_run):
         for target in sorted(plans):
             top = reader.top_label(target)
@@ -27185,6 +27187,82 @@ def _ph_reassigner(base, edges, centres, options, destination: str,
     return reassign
 
 
+def _ph_without_rescues(stored, maskpass: str):
+    """The segmented copies of a finished ownership table (item 1288).
+
+    Every copy of a rescued cell names its rescue in ``rescue_source_field``,
+    the segmented ones too, so that column alone does not tell which rows a
+    rescue added. They are the owner of a rescued cell, and every row the mask
+    pass marks as rescued: a run before item 1277 could rescue a cell twice,
+    and the row of the first rescue is not the owner.
+
+    :param stored: a table of :func:`_ph_cross_field_table`.
+    :param maskpass: the well's mask pass; without it only the owners are known.
+    :returns: ``stored`` without the rows an earlier rescue added.
+    """
+    import pandas as pd
+
+    if "rescue_source_field" not in stored:
+        return stored
+    added = ((stored["site"] == stored["owner_field"])
+             & (stored["label"] == stored["owner_label"])
+             & stored["rescue_source_field"].notna()).to_numpy(bool, na_value=False)
+    if os.path.isfile(maskpass):
+        import pyarrow.parquet as pq
+
+        if "rescue_source_field" in pq.ParquetFile(maskpass).schema_arrow.names:
+            marked = pd.read_parquet(
+                maskpass, columns=["site", "label", "rescue_source_field"])
+            marked = marked[marked["rescue_source_field"].notna()]
+            pairs = pd.MultiIndex.from_arrays(
+                [marked[c].astype("int64") for c in ("site", "label")])
+            added |= pd.MultiIndex.from_arrays(
+                [stored[c].astype("int64") for c in ("site", "label")]).isin(pairs)
+    return stored[~added].reset_index(drop=True)
+
+
+def _ph_refuse_repeated_labels(cells, well: str) -> None:
+    """Refuse a table in which two rows are the same object (item 1288).
+
+    ``(site, label)`` names an object in the crops, the merged tables and the
+    store keys, so of two rows with one pair only one could be found again.
+
+    :raises RuntimeError: naming the repeated pairs.
+    """
+    pair = ["site", "label"]
+    repeated = cells.loc[cells.duplicated(pair, keep=False), pair].drop_duplicates()
+    if len(repeated):
+        raise RuntimeError(
+            f"well {well}: {len(repeated)} objects (field/label) occur more than "
+            "once in the ownership table, so nothing is written (item 1288): "
+            + ", ".join(f"{int(r.site)}/{int(r.label)}"
+                        for r in repeated.head(20).itertuples())
+            + (", ..." if len(repeated) > 20 else ""))
+
+
+def _ph_refuse_unsegmented_labels(cells, well: str, tops: Mapping[int, int]) -> None:
+    """Refuse a rescue whose new labels a row of the table already has (item 1288).
+
+    A rescued cell takes the labels after the highest one of the field's masks,
+    so a row above it is left from an earlier rescue. Checked before the rescue
+    writes anything, and on a dry run too.
+
+    :param tops: ``{site: highest label of its masks}`` of the rescue fields.
+    :raises RuntimeError: naming the rows.
+    """
+    top = cells["site"].map(tops)
+    left = cells[(cells["label"].astype(float) > top.astype(float)).fillna(False)]
+    if len(left):
+        raise RuntimeError(
+            f"well {well}: {len(left)} objects (field/label) of the ownership table "
+            "are in no mask of their field; an earlier rescue left them, and new "
+            "rescued cells would get the same labels, so nothing is written "
+            "(item 1288): "
+            + ", ".join(f"{int(r.site)}/{int(r.label)}"
+                        for r in left.head(20).itertuples())
+            + (", ..." if len(left) > 20 else ""))
+
+
 def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
                          settings: Mapping[str, Any],
                          transforms: Mapping[int, Any], radius: float, *,
@@ -27219,8 +27297,10 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
     :param centroid: the centroid rule, for the split pieces of item 1139f
         (:func:`_ph_split_pieces`).
     :returns: the table with the rescued copies.
-    :raises RuntimeError: when a still-missed cell has no recorded reason.
+    :raises RuntimeError: when a still-missed cell has no recorded reason, or
+        two rows are the same object (item 1288).
     """
+    _ph_refuse_repeated_labels(cells, well)
     attrs = dict(cells.attrs)
     relinked = 0
     before = None
@@ -27252,6 +27332,7 @@ def _ph_rescue_and_check(cells, destination: str, plate: str, well: str,
             f"well {well}: {counts['still_missed_reasons']['unrecorded']} "
             "cells are owned by a farther field than the nearest with no "
             "recorded reason (item 1139 guard)")
+    _ph_refuse_repeated_labels(cells, well)
     farther = _ph_owned_farther(cells)
     if len(farther):
         raise RuntimeError(
@@ -27570,11 +27651,8 @@ def reown_cross_field(destination: str, *, wells: Optional[Sequence[str]]
         if len(plates) != 1:
             raise ValueError(f"{path} holds {len(plates)} plates; expected 1")
         plate = str(plates[0])
-        if "rescue_source_field" in stored:
-            stored = stored[~((stored["site"] == stored["owner_field"])
-                              & (stored["label"] == stored["owner_label"])
-                              & stored["rescue_source_field"].notna())
-                            ].reset_index(drop=True)
+        stored = _ph_without_rescues(stored, _ph_maskpass_path(destination, well))
+        _ph_refuse_repeated_labels(stored, well)
         copies = stored[["site", "label", "area", "well_y", "well_x",
                          "touches_field_edge"]].copy()
         for column, values in _ph_stored_edge_distances(
