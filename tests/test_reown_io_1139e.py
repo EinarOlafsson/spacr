@@ -65,7 +65,7 @@ def test_the_owner_table_equals_the_implementation_before(tmp_path, name,
     # carries it through to_parquet (pandas 2 dropped it on the way), so it is
     # checked and set aside here; everything else must be byte-identical.
     stamp = table.attrs.pop("ownership_stamp", None)
-    assert stamp is None or stamp["schema_version"] == 1209
+    assert stamp is None or stamp["schema_version"] == ops_engine._PH_CROSS_FIELD_SCHEMA
     table.to_parquet(tmp_path / "table.parquet")
     table = pd.read_parquet(tmp_path / "table.parquet")
     pd.testing.assert_frame_equal(table, expected)

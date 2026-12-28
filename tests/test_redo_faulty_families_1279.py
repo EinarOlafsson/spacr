@@ -525,6 +525,7 @@ def test_a_new_project_has_nothing_to_refuse(tmp_path, phases):
     """The report phase of a first run is asked before the store exists."""
     from spacr.store_inf_repair import _refuse_after_recompute
 
-    _refuse_after_recompute(str(tmp_path), phases)
+    assert _refuse_after_recompute(str(tmp_path), phases) is None
     (tmp_path / "measurements").mkdir()
-    _refuse_after_recompute(str(tmp_path), phases)
+    assert _refuse_after_recompute(str(tmp_path), phases) is None
+    assert [str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*")] == ["measurements"]
