@@ -2507,15 +2507,32 @@ class _OpsFields(_ProjectFields):
         return [(k, p) for k, p in zip(("cells", "rescued"), found)]
 
     def field_copies(self, well: str, name: str = "phenotype_cells") -> Dict[int, str]:
-        """``site -> path`` of the well's per-field tables."""
+        """``site -> path`` of the well's per-field tables.
+
+        A rescue table none of whose cells is in the well's run tables is left
+        out: an earlier rescue wrote it, and the last one moved no cell into
+        that field (item 1290). One that holds only some of them is kept, so
+        the caller still refuses it.
+        """
         from .well_relocation import resolve_well_path
 
         folder = resolve_well_path(self.run, well, os.path.join(
             _engine_well_dir(self._engine(), self.run, well), name))
         if not os.path.isdir(folder):
             return {}
-        return {int(m[1]): os.path.join(folder, n) for n in sorted(os.listdir(folder))
-                for m in [re.fullmatch(r"site-(\d+)\.parquet", n)] if m}
+        found = {int(m[1]): os.path.join(folder, n) for n in sorted(os.listdir(folder))
+                 for m in [re.fullmatch(r"site-(\d+)\.parquet", n)] if m}
+        tables = self.copies("", well) if found and name == "phenotype_rescue" else []
+        if not tables:
+            return found
+        import pyarrow.parquet as pq
+
+        keys = ["site", "label"]
+        held = {key for _kind, path in tables for key in _site_labels(
+            pq.read_table(path, columns=keys, filters=[("site", "in", list(found))]))}
+        rows = {site: _site_labels(pq.read_table(path, columns=keys))
+                for site, path in found.items()}
+        return {site: path for site, path in found.items() if not rows[site] or held & rows[site]}
 
     @staticmethod
     def _engine():
@@ -4341,6 +4358,12 @@ def _wider(schema, values) -> Dict[str, str]:
             if holding != stored:
                 out[name] = holding
     return out
+
+
+def _site_labels(table) -> set:
+    """The ``(site, label)`` pairs of an Arrow table."""
+    return set(zip(*(np.asarray(table.column(c)).astype(np.int64).tolist()
+                     for c in ("site", "label"))))
 
 
 def _new_run_tables(job, reader, plate: str, well: str, new, home: str, kept: str,

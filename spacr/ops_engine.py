@@ -25806,6 +25806,24 @@ def _ph_rescue_lock(destination: str, well: str, *, active: bool = True):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def _ph_drop_leftover_rescues(destination: str, well: str, sites) -> None:
+    """Remove the per-field rescue tables an earlier rescue left for other fields (item 1290).
+
+    The rescue decides the whole well anew, so a field it moves no cell into
+    has no rescued cell any more. Its ``phenotype_rescue/site-<n>.parquet``
+    of the run before would describe cells the well does not have.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param sites: the fields this rescue measured a cell in.
+    """
+    folder = os.path.join(_well_dir(destination, str(well)), "phenotype_rescue")
+    keep = {f"site-{int(site)}.parquet" for site in sites}
+    for name in os.listdir(folder) if os.path.isdir(folder) else ():
+        if re.fullmatch(r"site-\d+\.parquet", name) and name not in keep:
+            os.remove(os.path.join(folder, name))
+
+
 def _ph_rescue_files(settings: Mapping[str, Any], destination: str,
                      well: str) -> Dict[int, Any]:
     """``{site: tile files}`` of one well's phenotype fields, or ``{}``.
@@ -26038,6 +26056,10 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
     if missed.empty:
+        if not dry_run and os.path.isfile(_ph_rescued_path(destination, well)):
+            with _ph_rescue_lock(destination, well):
+                _ph_drop_leftover_rescues(destination, well, ())
+            _ph_write_rescued_rows(destination, plate, well, {}, [])
         return cells, counts
     reader = labels if labels is not None else _ph_label_reader(
         destination, plate, well, settings)
@@ -26340,6 +26362,9 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                                                      options, workers).items():
                 if table is not None:
                     measured[target] = table
+        if not dry_run:
+            _ph_drop_leftover_rescues(
+                destination, well, [site for site, table in measured.items() if len(table)])
     for target, chosen in steps:
         if not dry_run:
             if target not in tasks:
