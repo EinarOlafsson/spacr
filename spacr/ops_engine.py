@@ -13526,6 +13526,55 @@ def _ph_cells_definitions(sources) -> Dict[str, set]:
         for path, names in sources}
 
 
+def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tuple[str, ...]]]:
+    """How a measured well treated the rim of its shifted channels (item 1291).
+
+    :param run: the run folder.
+    :param well: the well.
+    :returns: ``(ops_ph_min_channel_coverage, shifted channels)`` as its measurement
+        recorded them, the channels empty when they are not named; None for
+        a well without a shifted channel or without a record.
+    """
+    from .project_layout import Layout
+
+    path = os.path.join(Layout.of(run).phenotype_cells(well), "part_options.json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        options = json.load(handle)
+    moved = options.get("secondary")
+    if not (moved or options.get("warp")):
+        return None
+    names = moved.get("channels") if isinstance(moved, Mapping) else None
+    return options.get("min_channel_coverage"), tuple(str(c).lower() for c in names or ())
+
+
+def _ph_require_one_coverage_rule(wells: Mapping[str, Tuple[str, str]], features: Sequence[str]) -> None:
+    """Refuse to pool wells of which only some have empty values where a shifted channel has no image (item 1291).
+
+    :param wells: ``{name for the message: (run folder, well)}``.
+    :param features: the feature columns the wells are pooled in.
+    :raises spacr.measurement_schema.MixedFeatureDefinitionsError: naming the wells and their limits.
+    """
+    from .measurement_schema import MixedFeatureDefinitionsError
+    from .qt.i18n import tr
+
+    held = {name: rule for name, (run, well) in wells.items()
+            if (rule := _ph_coverage_rule(run, well)) is not None}
+    if len({limit for limit, _channels in held.values()}) < 2:
+        return
+    channels = {c for _limit, names in held.values() for c in names}
+    if all(names for _limit, names in held.values()) and not any(
+            _ph_channel_columns(features, part, channel)
+            for part in ("cell", "nucleus", "cytoplasm") for channel in channels):
+        return
+    raise MixedFeatureDefinitionsError(tr(
+        "These wells treat pixels without an image differently (ops_ph_min_channel_coverage): "
+        "{wells}. With None they were measured as 0. Bring the older wells to the rule with: "
+        "spacr store empty-uncovered PROJECT --apply",
+        wells="; ".join(f"{name}: {limit}" for name, (limit, _channels) in sorted(held.items()))))
+
+
 def _ph_with_cells_definitions(settings: Mapping[str, Any], destination: str,
                                well: str) -> Dict[str, Any]:
     """``settings`` with the feature definitions the well's cells already have (item 1252).
@@ -17166,6 +17215,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
 
     definitions = _ph_cells_definitions([(p, n) for p, n, _r in sources])
     held_definitions = _require_one_feature_definition(definitions, features)
+    _ph_require_one_coverage_rule({w: (destination, w) for w in pooled}, features)
     _require_one_foci_setting({
         path: pq.read_table(path, columns=["foci_parameters"])
         .column(0).unique().to_pylist()

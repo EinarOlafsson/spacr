@@ -5365,6 +5365,14 @@ def _change_uncovered(job, plate: str, well: str, back: bool) -> None:
         journal["files"].append([written, path])
         _write_json(os.path.join(home, "journal.json"), journal)
         store._rewrite_columns(path, written, pa.table({c: v for c, (_n, v) in patch.items()}))
+    marker, old = _part_options(job["run_folder"], well), os.path.join(kept, "part_options.json")
+    options = _read_json(old if back else marker)
+    if options is not None:
+        if not back:
+            _write_json(old, options)
+            options = {**options, "min_channel_coverage": job["uncovered"]}
+        journal["files"].append([f"{marker}.{job['run_id']}", marker])
+        _write_json(f"{marker}.{job['run_id']}", options)
     _write_json(os.path.join(home, "journal.json"), journal)
     for table in job["columns"]:
         rows.setdefault(table, 0)
@@ -5384,8 +5392,9 @@ def empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), 
     from that channel, alone or with another, are emptied for the cell,
     nucleus or cytoplasm concerned. Nothing is measured again: the covered
     share follows from the stored labels and shifts. No row and no other
-    value changes. When every well is done, the limit is written into the
-    settings recorded for the runs, so a later recompute measures with it.
+    value changes. The limit goes into the record of the options each well was
+    measured with and, when every well is done, into the settings recorded
+    for the runs, so a later recompute measures with it.
     :func:`restore_columns` puts the values back.
 
     :param project: the project folder or its store.

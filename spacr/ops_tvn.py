@@ -2476,7 +2476,8 @@ def store_feature_columns(source: Any, *, table: str = "cells", wells: Optional[
 
 
 def _refuse_mixed_definitions(parts: Mapping[Tuple[str, str], Sequence[str]], features: Sequence[str]) -> None:
-    """Refuse wells whose cells were measured with different feature definitions of a column used (item 1279).
+    """Refuse wells whose cells were measured with different feature definitions of a column used (item 1279),
+    or of which only some have empty values where a shifted channel has no image (item 1291).
 
     :param parts: ``{(plate, well): [parquet paths]}``; a file that names no
         definitions holds the first.
@@ -2487,13 +2488,27 @@ def _refuse_mixed_definitions(parts: Mapping[Tuple[str, str], Sequence[str]], fe
     import pyarrow.parquet as pq
 
     from .measurement_schema import _require_one_feature_definition
-    from .ops_engine import _ph_cells_definitions
+    from .ops_engine import _ph_cells_definitions, _ph_require_one_coverage_rule
 
     held = _ph_cells_definitions([(path, pq.ParquetFile(path).schema_arrow.names)
                                   for paths in parts.values() for path in paths])
     _require_one_feature_definition(
         {f"{plate} {well} ({os.path.basename(path)})": held[path]
          for (plate, well), paths in parts.items() for path in paths}, features)
+    _ph_require_one_coverage_rule({
+        f"{plate} {well}": (_run_of_table(paths[0]), well)
+        for (plate, well), paths in parts.items() if paths}, features)
+
+
+def _run_of_table(path: str) -> str:
+    """The run folder of a run table or of a part of its store, whichever layout it has."""
+    folder = os.path.dirname(os.path.abspath(path))
+    parent = folder
+    while os.path.basename(parent):
+        if os.path.basename(parent) == "measurements":
+            return os.path.dirname(parent)
+        parent = os.path.dirname(parent)
+    return folder
 
 
 def stream_store_wells(source: Any, features: Sequence[str], scratch_dir: Optional[str], *,
