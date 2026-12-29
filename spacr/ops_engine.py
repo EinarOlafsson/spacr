@@ -27204,9 +27204,10 @@ def _ph_without_rescues(stored, maskpass: str):
 
     if "rescue_source_field" not in stored:
         return stored
-    added = ((stored["site"] == stored["owner_field"])
-             & (stored["label"] == stored["owner_label"])
-             & stored["rescue_source_field"].notna()).to_numpy(bool, na_value=False)
+    # a copy: pandas 3 gives a read-only view
+    added = np.array(((stored["site"] == stored["owner_field"])
+                      & (stored["label"] == stored["owner_label"])
+                      & stored["rescue_source_field"].notna()).to_numpy(bool, na_value=False))
     if os.path.isfile(maskpass):
         import pyarrow.parquet as pq
 
