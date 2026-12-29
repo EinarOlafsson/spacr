@@ -164,6 +164,30 @@ def _warm_up(qtbot, dialog, apply):
     _stall(qtbot, lambda: _answer(dialog, qtbot, "Revert"))
 
 
+#: Apply and Revert are timed this many times on each path.
+_ROUNDS = 3
+
+
+def _shortest_stalls(qtbot, dialog, apply, check=lambda opacity: None):
+    """The shortest stall of Apply and of Revert over :data:`_ROUNDS` rounds.
+
+    A runner that stops the process for a moment only ever adds to a stall
+    (hosted job 162342946928: one Apply 617 ms, the same Apply again 1081 ms).
+    What the step itself costs is in every round, so the shortest is its cost,
+    and a step that became slow is slow in all of them.
+
+    :param check: called with the opacity each step must leave.
+    """
+    applied, reverted = [], []
+    for _round in range(_ROUNDS):
+        applied.append(_stall(qtbot, apply.click))
+        check(0.55)
+        reverted.append(_stall(
+            qtbot, lambda: _answer(dialog, qtbot, "Revert")))
+        check(0.8)
+    return {"apply": min(applied), "revert": min(reverted)}
+
+
 def test_apply_keep_and_revert_hold_the_loop_a_fraction_of_the_old_apply(
         window, qtbot, monkeypatch):
     """Each step's longest stall is well under what the same step used to cost.
@@ -182,6 +206,11 @@ def test_apply_keep_and_revert_hold_the_loop_a_fraction_of_the_old_apply(
     dialog, slider = _open_on_appearance(window, qtbot)
     apply = _button(dialog, QDialogButtonBox.Apply)
     old, new = {}, {}
+
+    def opacity_is(value):
+        assert abs(preferences.get_pane_opacity() - value) < 1e-9
+        assert dialog.isVisible(), "Apply or Revert closed Preferences"
+
     try:
         preferences.apply_preferences_to_app = (
             lambda app=None, **_kw: real_apply(app))
@@ -190,9 +219,7 @@ def test_apply_keep_and_revert_hold_the_loop_a_fraction_of_the_old_apply(
         try:
             slider.setValue(55)
             _warm_up(qtbot, dialog, apply)
-            old["apply"] = _stall(qtbot, apply.click)
-            old["revert"] = _stall(
-                qtbot, lambda: _answer(dialog, qtbot, "Revert"))
+            old = _shortest_stalls(qtbot, dialog, apply)
         finally:
             preferences.apply_preferences_to_app = real_apply
             preferences._refresh_owner_window = real_redraw
@@ -201,12 +228,9 @@ def test_apply_keep_and_revert_hold_the_loop_a_fraction_of_the_old_apply(
         _warm_up(qtbot, dialog, apply)
         home = window._startup
 
-        new["apply"] = _stall(qtbot, apply.click)
-        assert abs(preferences.get_pane_opacity() - 0.55) < 1e-9
-        new["revert"] = _stall(qtbot, lambda: _answer(dialog, qtbot, "Revert"))
-        assert abs(preferences.get_pane_opacity() - 0.8) < 1e-9
-        assert dialog.isVisible(), "Revert closed Preferences"
-        new["apply again"] = _stall(qtbot, apply.click)
+        new = _shortest_stalls(qtbot, dialog, apply, opacity_is)
+        apply.click()
+        _settled(qtbot)
         new["keep"] = _stall(qtbot, lambda: _answer(dialog, qtbot, "Keep"))
         assert abs(preferences.get_pane_opacity() - 0.55) < 1e-9
         assert dialog.isVisible(), "Keep closed Preferences"
@@ -218,7 +242,7 @@ def test_apply_keep_and_revert_hold_the_loop_a_fraction_of_the_old_apply(
     assert window._startup is home, "an opacity Apply rebuilt Home"
     shown = {k: round(v * 1000) for k, v in new.items()}
     was = {k: round(v * 1000) for k, v in old.items()}
-    bounds = {"apply": (0.5, "apply"), "apply again": (0.5, "apply"),
+    bounds = {"apply": (0.5, "apply"),
               "revert": (0.5, "revert"), "keep": (0.15, "apply")}
     for step, (fraction, against) in bounds.items():
         assert new[step] < fraction * old[against], (
