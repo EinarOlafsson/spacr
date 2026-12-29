@@ -696,6 +696,7 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     # The in-field warp of the phenotype files (item 1212, schema 1166).
     "ops_ph_secondary_warp",
     "ops_ph_secondary_warp_order",
+    "ops_ph_min_channel_coverage",
     # Subpixel cycle registration (item 1214, schema 1168).
     "ops_cycle_subpixel",
     "ops_stitch_subpixel",
