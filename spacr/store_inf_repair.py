@@ -5270,6 +5270,8 @@ def _emptied(path: str, rows: Mapping[str, np.ndarray], kept: Optional[str]):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    from .tabular import write_parquet_batches
+
     patches, old = {}, []
     for column, mine in rows.items():
         values = _doubles(pq.read_table(path, columns=[column]).column(0))
@@ -5279,9 +5281,10 @@ def _emptied(path: str, rows: Mapping[str, np.ndarray], kept: Optional[str]):
         empty[mine] = True
         patches[column] = (None, pa.array(np.asarray(values.fill_null(0.0)), pa.float64(), mask=empty))
     if kept is not None:
-        pq.write_table(pa.concat_tables(old) if old else pa.table(
+        table = pa.concat_tables(old) if old else pa.table(
             {"column": pa.array([], pa.string()), "row": pa.array([], pa.int64()),
-             "value": pa.array([], pa.float64())}), kept)
+             "value": pa.array([], pa.float64())})
+        write_parquet_batches([table], kept, table.schema)
     return patches
 
 

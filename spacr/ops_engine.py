@@ -13541,12 +13541,12 @@ def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tu
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
-        options = json.load(handle)
-    moved = options.get("secondary")
-    if not (moved or options.get("warp")):
+        measured_with = json.load(handle)
+    moved = measured_with.get("secondary")
+    if not (moved or measured_with.get("warp")):
         return None
     names = moved.get("channels") if isinstance(moved, Mapping) else None
-    return options.get("min_channel_coverage"), tuple(str(c).lower() for c in names or ())
+    return measured_with.get("min_channel_coverage"), tuple(str(c).lower() for c in names or ())
 
 
 def _ph_require_one_coverage_rule(wells: Mapping[str, Tuple[str, str]], features: Sequence[str]) -> None:
