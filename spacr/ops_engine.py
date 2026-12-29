@@ -12926,7 +12926,7 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
     """The objects of a field a moved channel does not cover well enough (item 1289).
 
     The one rule, for the measurement (:func:`_ph_measure_table`) and for a
-    finished project (:func:`spacr.store_inf_repair.empty_uncovered`). It is
+    finished project (:func:`spacr.store_inf_repair._empty_uncovered`). It is
     asked per object, not per cell: the nucleus of a cell that is covered by
     half can have no pixel of the channel. The outside ring of an object is
     asked apart: a pixel without an image within its reach is enough, whatever

@@ -516,7 +516,7 @@ def _run_other(args) -> int:
                                             wells=args.well, apply=args.apply, work=args.work,
                                             say=tell)
             elif command == "empty-uncovered":
-                from .store_inf_repair import empty_uncovered, restore_columns
+                from .store_inf_repair import _empty_uncovered, restore_columns
 
                 def report(text):
                     """Print a progress line, on standard error beside a JSON document."""
@@ -527,7 +527,7 @@ def _run_other(args) -> int:
                 elif args.min_coverage is None:
                     raise ValueError("--min-coverage is needed")
                 else:
-                    result = empty_uncovered(args.project, args.min_coverage, wells=args.well,
+                    result = _empty_uncovered(args.project, args.min_coverage, wells=args.well,
                                              apply=args.apply, work=args.work, say=report)
             elif command == "recompute-features":
                 from .store_inf_repair import (recompute_families,

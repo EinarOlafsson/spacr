@@ -15035,7 +15035,6 @@ API_ENTRIES = (
     ('spacr.store_columns.least_float', 'The narrowest float type the store may keep ``column`` in, or None when any (item 1201).'),
     ('spacr.store_columns.root_type', 'The declared Arrow type name of one column of an OPS root table (item 1192b).'),
     ('spacr.store_inf_repair', '``spacr-store repair-inf``: measure again the values a float16 store turned into inf (item 1201).'),
-    ('spacr.store_inf_repair.empty_uncovered', 'Empty the features of a shifted channel where the object lies outside its image (item 1289).'),
     ('spacr.store_inf_repair.family_of', 'The feature family a measured column belongs to, or None.'),
     ('spacr.store_inf_repair.feature_families', 'The feature families, with the columns a project stores of each.'),
     ('spacr.store_inf_repair.inf_counts', '``table -> {column: values holding inf}`` of :func:`spacr.store.find_inf`.'),

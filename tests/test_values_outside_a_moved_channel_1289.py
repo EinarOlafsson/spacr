@@ -149,13 +149,13 @@ def test_a_finished_project_gets_the_values_of_a_new_measurement_and_can_go_back
         ops, wide_rim, capsys):
     before, files, recorded = plate._tables(ops), plate._files(ops), _recorded(ops)
     assert recorded == {None}
-    count = sir.empty_uncovered(ops, 1.0, say=plate._quiet)
+    count = sir._empty_uncovered(ops, 1.0, say=plate._quiet)
     assert count["state"] == "dry run" and count["channels"] == ["AF750"]
     assert sum(sum(v.values()) for v in count["objects"].values()) > 0
     for name, old in before.items():
         pd.testing.assert_frame_equal(old, plate._tables(ops)[name])
 
-    done = sir.empty_uncovered(ops, 1.0, apply=True, say=plate._quiet)
+    done = sir._empty_uncovered(ops, 1.0, apply=True, say=plate._quiet)
     assert done["state"] == "complete" and done["wells"]["to_do"] == []
     gone = _emptied(before, plate._tables(ops))
     assert gone and all("af750" in column for _table, column in gone)
@@ -191,7 +191,7 @@ def test_a_finished_project_gets_the_values_of_a_new_measurement_and_can_go_back
 
 def test_a_project_without_a_moved_channel_and_a_wrong_limit_are_refused(ops, monkeypatch):  # noqa: F811
     with pytest.raises(store.StoreError, match="above 0 and at most 1"):
-        sir.empty_uncovered(ops, 0)
+        sir._empty_uncovered(ops, 0)
     monkeypatch.setattr(ops_engine, "_ph_channel_map", lambda *_a, **_k: {})
     with pytest.raises(store.StoreError, match="no channel of .* is moved"):
-        sir.empty_uncovered(ops, 1.0)
+        sir._empty_uncovered(ops, 1.0)

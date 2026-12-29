@@ -5151,7 +5151,7 @@ def _removal_job(project: str, patterns: Sequence[str], reason: str, folder: str
 
 
 def _uncovered_job(project: str, limit: float, folder: str) -> Dict[str, Any]:
-    """What :func:`empty_uncovered` needs of a finished OPS project: its inputs and the columns of its moved channels.
+    """What :func:`_empty_uncovered` needs of a finished OPS project: its inputs and the columns of its moved channels.
 
     :raises spacr.store.StoreError: for a project that is no OPS project, or in which no channel is moved.
     """
@@ -5382,7 +5382,7 @@ def _change_uncovered(job, plate: str, well: str, back: bool) -> None:
     _finish_files(job, plate, well)
 
 
-def empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), apply: bool = False,
+def _empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), apply: bool = False,
                     work: Optional[str] = None, say=print) -> Dict[str, Any]:
     """Empty the features of a shifted channel where the object lies outside its image (item 1289).
 

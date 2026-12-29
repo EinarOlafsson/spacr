@@ -64,7 +64,7 @@ def test_the_correction_records_the_rule_of_the_well(ops):  # noqa: F811
     with open(path, encoding="utf-8") as handle:
         before = json.load(handle)
     assert ops_engine._ph_coverage_rule(ops, "A1")[0] is None
-    sir.empty_uncovered(ops, 1.0, apply=True, say=plate._quiet)
+    sir._empty_uncovered(ops, 1.0, apply=True, say=plate._quiet)
     with open(path, encoding="utf-8") as handle:
         assert json.load(handle) == {**before, "min_channel_coverage": 1.0}
     assert ops_engine._ph_coverage_rule(ops, "A1")[0] == 1.0
