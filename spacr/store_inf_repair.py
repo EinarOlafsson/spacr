@@ -5206,6 +5206,9 @@ def _uncovered_job(project: str, limit: float, folder: str) -> Dict[str, Any]:
                families=[f"moved channels under {limit:g} coverage"],
                reason=f"no image of the moved channel on {100 * (1 - limit):g} % or more of the object",
                sealed=sorted(parts.sealed & set(_and_keys(columns))))
+    key, runs = "ops_ph_min_channel_coverage", sorted(set(job["well_run"].values()))
+    job.update(stamp={r: {key: float(limit)} for r in runs},
+               unstamp={r: {key: settings[r].get(key)} for r in runs})
     _refuse_mitotic_inputs(job, reader)
     return job
 
@@ -5215,7 +5218,7 @@ _COMPARTMENTS = ("cell", "nucleus", "cytoplasm")
 
 
 def _uncovered_cells(job, reader, plate: str, well: str):
-    """``{(object, channel): (site, label) index}`` of a well's objects a moved channel does not cover.
+    """``{(object, channel, part): (site, label) index}`` of a well's objects a moved channel does not cover.
 
     :raises spacr.store.StoreError: when a field's labels or shifts are not there.
     """
@@ -5226,7 +5229,7 @@ def _uncovered_cells(job, reader, plate: str, well: str):
 
     engine = reader._engine()
     index = reader.index(plate, well)
-    found: Dict[Tuple[str, str], List[Tuple[int, int]]] = {}
+    found: Dict[Tuple[str, str, str], List[Tuple[int, int]]] = {}
     for rescued, site in sorted({(bool(r), int(s)) for r, s in zip(index["rescued"], index["site"])}):
         field = f"{'rescue' if rescued else 'site'}-{site}"
         task, _options, shift, why = reader.build(plate, well, field)
@@ -5249,9 +5252,9 @@ def _uncovered_rows(engine, cells, columns: Sequence[str], short) -> Dict[str, n
 
     index = pd.MultiIndex.from_arrays([np.asarray(v, np.int64) for v in cells], names=["site", "label"])
     out: Dict[str, np.ndarray] = {}
-    for (name, channel), objects in short.items():
+    for (name, channel, part), objects in short.items():
         rows = np.flatnonzero(index.isin(objects))
-        for column in engine._ph_channel_columns(columns, name, channel) if len(rows) else ():
+        for column in engine._ph_channel_columns(columns, name, channel, part) if len(rows) else ():
             out[column] = np.union1d(out[column], rows) if column in out else rows
     return out
 
@@ -5381,7 +5384,9 @@ def empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), 
     from that channel, alone or with another, are emptied for the cell,
     nucleus or cytoplasm concerned. Nothing is measured again: the covered
     share follows from the stored labels and shifts. No row and no other
-    value changes. :func:`restore_columns` puts the values back.
+    value changes. When every well is done, the limit is written into the
+    settings recorded for the runs, so a later recompute measures with it.
+    :func:`restore_columns` puts the values back.
 
     :param project: the project folder or its store.
     :param min_coverage: the smallest covered share of an object, above 0 up to 1.
@@ -5434,7 +5439,8 @@ def empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), 
             reader = _OpsFields(job)
             for plate, well in todo:
                 report["objects"][f"{plate}/{well}"] = {
-                    f"{name} {channel}": len(v) for (name, channel), v
+                    f"{name} {channel}" + (" outside" if part == "outside" else ""): len(v)
+                    for (name, channel, part), v
                     in _uncovered_cells(job, reader, plate, well).items()}
         report["wells"] = {
             "done": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) == "replaced"],
@@ -5774,11 +5780,13 @@ def restore_columns(project, *, run_id: Optional[str] = None, work: Optional[str
             seal(project, job["sealed"])
         still = {(m["kind"], m["name"]) for m in recompute_status(project)["outdated"]
                  if m["run_id"] == job["run_id"]}
+        unstamp = _runs_now(job, job.get("unstamp") or {})
         with store._register_lock(project):
             conn = store._connect(os.path.join(project, store.CATALOG))
             try:
                 conn.execute("UPDATE spacr_recompute_runs SET state = 'restored', finished_at = ? "
                              "WHERE run_id = ?", [_utc_now(), job["run_id"]])
+                _stamp_runs(conn, unstamp)
                 _turn_marks(conn, job, still)
             except Exception as error:
                 if done:

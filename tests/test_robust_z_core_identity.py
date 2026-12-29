@@ -471,3 +471,21 @@ def test_assay_report_robust_z(seed):
 def test_unknown_zero_scale_policy_is_refused():
     with pytest.raises(ValueError, match="zero_scale"):
         bc._scale(_frame(0), True, zero_scale="drop")
+
+
+@pytest.mark.parametrize("dtype", ["boolean", "Int64", "Float64"])
+def test_a_nullable_column_gives_plain_numbers(dtype):
+    """An empty value of a nullable column is NaN in the z, and the other columns keep theirs."""
+    from spacr.gene_measurement_compare import robust_z_to_controls
+
+    cells = pd.DataFrame({"well": ["A1"] * 6, "a": [1.0, 2.0, 4.0, 3.0, 9.0, 7.0],
+                          "b": pd.array([1, 0, 1, 1, None, 0], dtype=dtype),
+                          "c": pd.array([0] * 6, dtype=dtype)})
+    control = [True, True, True, True, False, False]
+    z, scale = robust_z_to_controls(cells, ["a", "b", "c"], control=control, group="well", return_scale=True)
+    again = robust_z_to_controls(cells, ["a", "b", "c"], scale=scale, group="well")
+    plain = robust_z_to_controls(cells[["well", "a"]], ["a"], control=control, group="well")
+    for got in (z, again):
+        assert (got.dtypes == np.float64).all()
+        np.testing.assert_allclose(got["a"], plain["a"])
+        assert np.isnan(got["b"].iloc[4]) and got["c"].isna().all()

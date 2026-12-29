@@ -331,6 +331,12 @@ default after a higher-numbered item takes the next free number:
   still takes the preset's values for the two keys when they hold the
   defaults of its day.
 
+- 1289 (item 1289, the rim of a shifted phenotype channel):
+  ``ops_ph_min_channel_coverage`` is new and ``1``. A cell, nucleus or
+  cytoplasm with a pixel outside the image of a shifted channel has no value
+  of that channel. Files stamped before 1289 keep ``None``, which measures the
+  missing pixels as 0. ``spacr store empty-uncovered`` applies the rule to a
+  finished project without measuring it again.
 - 1271 (item 1271, barcode reads at the border of a field):
   ``ops_read_edge_margin`` is ``'valid_pixels'``: a read is called where every cycle and channel has pixels, less the reach of the
   spot filters (6 px), so each side of a field has its own border. Files

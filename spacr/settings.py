@@ -2847,7 +2847,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1273
+SETTINGS_SCHEMA_VERSION = 1289
 #: The settings version of item 1253 (rescued cells measured among the cells
 #: around them): the one place to change when the row below is renumbered;
 #: :data:`SETTINGS_SCHEMA_VERSION` is the highest version of all rows.
@@ -2983,6 +2983,7 @@ DEFAULT_CHANGES = {
     1267: {'ops_guide_scaffolds': [], 'ops_guide_upstream': '', 'ops_decoy_max_run': 0,
            'ops_decoy_multiplicity': 'asked'},
     1271: {'ops_read_edge_margin': 'largest_shift'},
+    1289: {'ops_ph_min_channel_coverage': None},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3774,6 +3775,11 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1289 is item 1289: ``ops_ph_min_channel_coverage`` is new and 1.
+    An object with a pixel outside the image of a shifted phenotype channel
+    has no value of that channel; the missing pixels were measured as 0
+    before. Files stamped before get None, which measures them as 0.
 
     Version 1271 is item 1271: ``ops_read_edge_margin`` is now
     ``'valid_pixels'``. Reads are called wherever every cycle and channel has

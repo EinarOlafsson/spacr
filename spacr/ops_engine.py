@@ -12915,31 +12915,43 @@ def _ph_channel_coverage(secondary: Optional[Mapping[str, Any]], channels: Seque
     return found
 
 
+#: The width in pixels of the outside ring, the default of
+#: :func:`spacr.measure._outside_ring_selections`.
+_PH_RING_WIDTH = 5
+
+
 def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.ndarray],
                   covered: Mapping[str, np.ndarray], limit: float
-                  ) -> Dict[Tuple[str, str], np.ndarray]:
+                  ) -> Dict[Tuple[str, str, str], np.ndarray]:
     """The objects of a field a moved channel does not cover well enough (item 1289).
 
     The one rule, for the measurement (:func:`_ph_measure_table`) and for a
     finished project (:func:`spacr.store_inf_repair.empty_uncovered`). It is
     asked per object, not per cell: the nucleus of a cell that is covered by
-    half can have no pixel of the channel.
+    half can have no pixel of the channel. The outside ring of an object is
+    asked apart: a pixel without an image within its reach is enough, whatever
+    lies there, so the answer does not depend on the cells around.
 
     :param nuclei: nucleus labels, nucleus ``k`` in cell ``k``.
     :param cells: cell labels.
     :param others: the labels of the further objects, which are no cytoplasm.
     :param covered: :func:`_ph_channel_coverage`.
     :param limit: the smallest share of an object's pixels, 0 to 1, that is enough.
-    :returns: ``{(object, channel): labels}`` with a share below ``limit``;
-        the object is ``cell``, ``nucleus`` or ``cytoplasm``.
+    :returns: ``{(object, channel, part): labels}``; the object is ``cell``,
+        ``nucleus`` or ``cytoplasm``, the part ``object`` (a share below
+        ``limit``) or ``outside`` (the ring).
     """
+    from scipy import ndimage
+
     from .measure import _derive_cytoplasm
 
-    found: Dict[Tuple[str, str], np.ndarray] = {}
+    found: Dict[Tuple[str, str, str], np.ndarray] = {}
     if not covered:
         return found
     masks = {"cell": cells, "nucleus": nuclei,
              "cytoplasm": _derive_cytoplasm(cells, [nuclei, *others])}
+    near = {channel: ndimage.binary_dilation(~here, iterations=_PH_RING_WIDTH)
+            for channel, here in covered.items()}
     for name, mask in masks.items():
         flat = np.asarray(mask).ravel().astype(np.int64)
         total = np.bincount(flat)
@@ -12948,15 +12960,22 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
                                  minlength=len(total))
             short = (total > 0) & (inside < float(limit) * total)
             short[0] = False
-            found[name, channel] = np.flatnonzero(short)
+            found[name, channel, "object"] = np.flatnonzero(short)
+            ring = np.unique(np.asarray(mask)[near[channel]]).astype(np.int64)
+            found[name, channel, "outside"] = ring[ring > 0]
     return found
 
 
-def _ph_channel_columns(columns: Sequence[str], name: str, channel: str) -> List[str]:
-    """The feature columns of one object that are made from ``channel``, alone or with another (item 1289)."""
+def _ph_channel_columns(columns: Sequence[str], name: str, channel: str,
+                        part: str = "object") -> List[str]:
+    """The feature columns of one object that are made from ``channel``, alone or with another (item 1289).
+
+    :param part: ``object`` for all of them, ``outside`` for those of the outside ring.
+    """
     token = re.compile(rf"(?<![a-z0-9]){re.escape(str(channel).lower())}(?![a-z0-9])")
     return [c for c in columns if str(c).startswith(f"{name}_")
-            and token.search(str(c).lower()[len(name):])]
+            and token.search(str(c).lower()[len(name):])
+            and (part == "object" or "_outside_" in str(c))]
 
 
 def _ph_empty_uncovered(table, nuclei: np.ndarray, cells: np.ndarray, others,
@@ -12968,26 +12987,21 @@ def _ph_empty_uncovered(table, nuclei: np.ndarray, cells: np.ndarray, others,
     and no other channel changes.
 
     :param table: the field's cell table, keyed by ``label``.
-    :returns: the table with those values empty, and with
-        ``secondary_coverage_<channel>``, the covered share of the cell, for
-        each moved channel.
+    :returns: the table with those values empty.
     """
     import pandas as pd
 
     table = table.copy()
     labels = np.asarray(table["label"], np.int64)
-    for (name, channel), short in _ph_uncovered(nuclei, cells, others, covered, limit).items():
+    for (name, channel, part), short in _ph_uncovered(nuclei, cells, others, covered, limit).items():
         rows = np.isin(labels, short)
-        for column in _ph_channel_columns(table.columns, name, channel) if rows.any() else ():
+        for column in _ph_channel_columns(table.columns, name, channel, part) if rows.any() else ():
             kind = table[column].dtype
             if pd.api.types.is_bool_dtype(kind):
                 table[column] = table[column].astype("boolean")
             elif pd.api.types.is_integer_dtype(kind):
                 table[column] = table[column].astype("Int64")
             table.loc[rows, column] = (np.nan if pd.api.types.is_float_dtype(kind) else pd.NA)
-    for channel, mask in covered.items():
-        table[f"secondary_coverage_{str(channel).lower()}"] = _ph_coverage_columns(
-            table[["label"]], cells, mask)["secondary_coverage"].to_numpy()
     return table
 
 

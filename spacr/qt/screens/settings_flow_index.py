@@ -1707,6 +1707,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_ph_measure_workers',
     'ops_ph_merge_small_nuclei_px',
     'ops_ph_merged_export',
+    'ops_ph_min_channel_coverage',
     'ops_ph_nucleus_diameter',
     'ops_ph_nucleus_downsample',
     'ops_ph_nucleus_fragment_max_area_rel',

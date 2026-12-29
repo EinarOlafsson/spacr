@@ -286,7 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
              "nuclei and cytoplasms that lie outside its image; the values are "
              "kept and can be put back; a dry run unless --apply")
     uncovered.add_argument("project", help="the project folder or its store")
-    uncovered.add_argument("--min-coverage", type=float, default=None,
+    uncovered.add_argument("--min-coverage", type=float, default=1.0,
                            help="the smallest share of the object, above 0 up to "
                                 "1, that the channel must cover (setting "
                                 "ops_ph_min_channel_coverage)")

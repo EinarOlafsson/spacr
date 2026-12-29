@@ -43,10 +43,27 @@ def test_the_rule_is_asked_for_each_object():
     covered = ops_engine._ph_channel_coverage(_spec(), ["DAPI", "AF750"], cells.shape)
     assert list(covered) == ["AF750"]
     short = ops_engine._ph_uncovered(nuclei, cells, [], covered, 0.4)
-    assert {k[0]: v.tolist() for k, v in short.items()} == {
+    assert {k[0]: v.tolist() for k, v in short.items() if k[2] == "object"} == {
         "cell": [1], "nucleus": [1, 2], "cytoplasm": [1]}
-    assert ops_engine._ph_uncovered(nuclei, cells, [], covered, 1)["cell", "AF750"].tolist() == [1, 2]
+    whole = ops_engine._ph_uncovered(nuclei, cells, [], covered, 1)
+    assert whole["cell", "AF750", "object"].tolist() == [1, 2]
     assert ops_engine._ph_channel_coverage(_spec(0), ["DAPI", "AF750"], cells.shape) == {}
+
+
+@pytest.mark.parametrize("gap, empty", [(4, True), (5, False)])
+def test_a_ring_that_reaches_the_rim_is_empty_and_the_object_is_not(gap, empty):
+    from spacr.measure import _outside_ring_selections
+
+    cells = np.zeros((20, 40), np.int32)
+    cells[4:12, 10 + gap:20 + gap] = 1
+    nuclei = np.where(np.arange(40) < 24, cells, 0).astype(np.int32)
+    covered = ops_engine._ph_channel_coverage(_spec(), ["DAPI", "AF750"], cells.shape)
+    _exclude, ((_label, window, ring),) = _outside_ring_selections(cells, "cell")
+    assert bool((~covered["AF750"][window])[ring].any()) is empty, "the ring that is measured"
+    table = pd.DataFrame({"label": [1], "cell_af750_mean_intensity": [3.0],
+                          "cell_af750_outside_mean": [2.0], "cell_dapi_outside_mean": [1.0]})
+    out = ops_engine._ph_empty_uncovered(table, nuclei, cells, [], covered, 1)
+    assert out.isna().iloc[0].tolist() == [False, False, empty, False]
 
 
 def test_only_the_columns_of_the_channel_are_emptied():
@@ -61,17 +78,20 @@ def test_only_the_columns_of_the_channel_are_emptied():
     assert gone == {"cell_af750_mean_intensity": [1], "cell_dapi_af750_correlation": [1],
                     "nucleus_af750_puncta_count": [1, 2]}
     assert out["nucleus_af750_puncta_count"].dropna().tolist() == [4]
-    np.testing.assert_allclose(out["secondary_coverage_af750"], [0, 0.5, 1])
+    assert list(out.columns) == list(table.columns)
     pd.testing.assert_frame_equal(out[["label", "cell_area", "cell_dapi_mean_intensity"]],
                                   table[["label", "cell_area", "cell_dapi_mean_intensity"]])
 
 
 @pytest.mark.parametrize("value, option", [(None, {}), (0, {}), ("", {}), (1, {"min_channel_coverage": 1.0}),
                                            (0.5, {"min_channel_coverage": 0.5})])
-def test_the_setting_is_off_by_default_and_recorded_when_set(value, option):
+def test_the_setting_asks_for_full_cover_and_is_recorded_when_set(value, option):
+    from spacr import settings
     from spacr.ops_settings import ops_defaults
 
-    assert ops_defaults({})["ops_ph_min_channel_coverage"] is None
+    assert ops_defaults({})["ops_ph_min_channel_coverage"] == 1
+    assert settings.DEFAULT_CHANGES[1289] == {"ops_ph_min_channel_coverage": None}
+    assert ops_engine._ph_measure_options({}).get("min_channel_coverage") is None, "an older run"
     got = ops_engine._ph_measure_options(ops_defaults({"ops_ph_min_channel_coverage": value}))
     assert {k: v for k, v in got.items() if k == "min_channel_coverage"} == option
 
@@ -98,6 +118,18 @@ def _emptied(before, after):
     return out
 
 
+def _recorded(project):
+    """The limits in the settings the store records for its wells' runs."""
+    found = sir._run_settings(str(project) + "/measurements")
+    return {s.get("ops_ph_min_channel_coverage") for s in found.values() if sir._measuring_settings(s)}
+
+
+@pytest.fixture(autouse=True)
+def measured_before_the_rule(monkeypatch):
+    """The finished project of these tests was measured without the rule."""
+    monkeypatch.setitem(plate.shifted.EXTRA, "ops_ph_min_channel_coverage", None)
+
+
 @pytest.fixture
 def wide_rim(monkeypatch):
     """The rim of the test plate, 5 pixels, made half a field wide: some cells lie in it."""
@@ -115,7 +147,8 @@ def wide_rim(monkeypatch):
 
 def test_a_finished_project_gets_the_values_of_a_new_measurement_and_can_go_back(  # noqa: F811
         ops, wide_rim, capsys):
-    before, files = plate._tables(ops), plate._files(ops)
+    before, files, recorded = plate._tables(ops), plate._files(ops), _recorded(ops)
+    assert recorded == {None}
     count = sir.empty_uncovered(ops, 1.0, say=plate._quiet)
     assert count["state"] == "dry run" and count["channels"] == ["AF750"]
     assert sum(sum(v.values()) for v in count["objects"].values()) > 0
@@ -142,16 +175,18 @@ def test_a_finished_project_gets_the_values_of_a_new_measurement_and_can_go_back
         assert any("af750" in c for c in held)
         pd.testing.assert_frame_equal(new[held].isna(), cells.loc[new.index, held].isna())
 
-    back = sir.restore_columns(ops, say=plate._quiet)
-    assert back["run_id"] == done["run_id"]
+    # a later recompute of this project measures with the rule
+    assert _recorded(ops) == {1.0}
+    assert sir.restore_columns(ops, say=plate._quiet)["run_id"] == done["run_id"]
+    assert _recorded(ops) == recorded
     for name, old in before.items():
         pd.testing.assert_frame_equal(old, plate._tables(ops)[name])
     for path, old in plate._files(ops).items():
         pd.testing.assert_frame_equal(files[path], old)
 
-    assert store_main(["empty-uncovered", str(ops), "--min-coverage", "1"]) == 0
+    assert store_main(["empty-uncovered", str(ops)]) == 0
     assert "channels: AF750; coverage below 1" in capsys.readouterr().out
-    assert store_main(["empty-uncovered", str(ops)]) != 0
+    assert store_main(["empty-uncovered", str(ops), "--min-coverage", "0"]) != 0
 
 
 def test_a_project_without_a_moved_channel_and_a_wrong_limit_are_refused(ops, monkeypatch):  # noqa: F811

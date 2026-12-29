@@ -1238,6 +1238,18 @@ ROBUST_SCALE_COLUMNS: Tuple[str, ...] = ("group", "feature", "centre",
                                          "spread", "reference_cells")
 
 
+def _plain_numbers(values: pd.DataFrame) -> pd.DataFrame:
+    """``values`` with every nullable column as float64, its empty values NaN; other columns keep their type."""
+    nullable = [i for i, kind in enumerate(values.dtypes) if pd.api.types.is_extension_array_dtype(kind)]
+    if not nullable:
+        return values
+    columns = [values.iloc[:, i] for i in range(values.shape[1])]
+    for i in nullable:
+        columns[i] = pd.Series(columns[i].to_numpy(np.float64, na_value=np.nan), index=values.index,
+                               name=values.columns[i])
+    return pd.concat(columns, axis=1)
+
+
 def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
                          control: Optional[pd.Series] = None,
                          group: str = "well",
@@ -1280,7 +1292,7 @@ def robust_z_to_controls(cells: pd.DataFrame, features: Sequence[str], *,
     if control is None:
         raise ValueError("robust_z_to_controls needs control or scale")
     control = pd.Series(control, index=cells.index).fillna(False).astype(bool)
-    values = cells.loc[:, list(features)].apply(pd.to_numeric, errors="coerce")
+    values = _plain_numbers(cells.loc[:, list(features)].apply(pd.to_numeric, errors="coerce"))
     out = pd.DataFrame(np.nan, index=cells.index, columns=list(features))
     made: List[Dict[str, Any]] = []
     for key, rows in cells.groupby(group, sort=False).groups.items():
@@ -1319,6 +1331,7 @@ def _apply_robust_scale(cells: pd.DataFrame, features: Sequence[str],
     names = list(features)
     values = cells.loc[:, names].apply(pd.to_numeric, errors="coerce"
                                        ).astype(np.float64)
+    values = _plain_numbers(values)
     out = pd.DataFrame(np.nan, index=cells.index, columns=names)
     table = scale.set_index(["group", "feature"])[["centre", "spread"]]
     held = set(table.index.get_level_values(0))
