@@ -280,6 +280,27 @@ def build_parser() -> argparse.ArgumentParser:
                              "<store>.recompute by default")
     remove.add_argument("--json", action="store_true",
                         help="print one machine-readable JSON document")
+    uncovered = commands.add_parser(
+        "empty-uncovered",
+        help="empty the features of a shifted phenotype channel for the cells, "
+             "nuclei and cytoplasms that lie outside its image; the values are "
+             "kept and can be put back; a dry run unless --apply")
+    uncovered.add_argument("project", help="the project folder or its store")
+    uncovered.add_argument("--min-coverage", type=float, default=None,
+                           help="the smallest share of the object, above 0 up to "
+                                "1, that the channel must cover (setting "
+                                "ops_ph_min_channel_coverage)")
+    uncovered.add_argument("--well", action="append", default=[],
+                           help="only this well (repeatable)")
+    uncovered.add_argument("--apply", action="store_true",
+                           help="empty the values; without it they are only counted")
+    uncovered.add_argument("--restore", action="store_true",
+                           help="put back the values the last run emptied")
+    uncovered.add_argument("--work", default=None,
+                           help="the folder for the kept values; "
+                                "<store>.recompute by default")
+    uncovered.add_argument("--json", action="store_true",
+                           help="print one machine-readable JSON document")
     retype = commands.add_parser(
         "repair-types",
         help="store every integer measurement (e.g. cytoplasm_euler_number) "
@@ -494,6 +515,20 @@ def _run_other(args) -> int:
                     result = remove_columns(args.project, args.column, reason=args.reason,
                                             wells=args.well, apply=args.apply, work=args.work,
                                             say=tell)
+            elif command == "empty-uncovered":
+                from .store_inf_repair import empty_uncovered, restore_columns
+
+                def report(text):
+                    """Print a progress line, on standard error beside a JSON document."""
+                    print(text, file=sys.stderr if args.json else sys.stdout, flush=True)
+
+                if args.restore:
+                    result = restore_columns(args.project, work=args.work, say=report)
+                elif args.min_coverage is None:
+                    raise ValueError("--min-coverage is needed")
+                else:
+                    result = empty_uncovered(args.project, args.min_coverage, wells=args.well,
+                                             apply=args.apply, work=args.work, say=report)
             elif command == "recompute-features":
                 from .store_inf_repair import (recompute_families,
                                                recompute_status, restore_families)
@@ -611,6 +646,8 @@ def _run_other(args) -> int:
         return _emit(args, result, _family_lines(result["families"], args.project))
     if command == "remove-columns":
         return _emit(args, result, _removal_lines(args, result))
+    if command == "empty-uncovered":
+        return _emit(args, result, _uncovered_lines(args, result))
     if command == "recompute-features":
         _emit(args, result, _recompute_lines(args, result))
         return 1 if (result.get("wells") and not args.restore
@@ -662,6 +699,23 @@ def _removal_lines(args, result) -> list:
         return lines + [f"{result['run_id']}: {len(result['wells'])} well(s) put back"]
     lines += [f"holds such a column too, made from it: {name}" for name in result["derived"]]
     lines.append(f"disk: up to {result['disk']['total'] / 1e9:.2f} GB")
+    lines.append(f"{result['run_id']}: {result['state']}; {len(result['wells']['done'])} well(s) "
+                 f"done, {len(result['wells']['to_do'])} to do; {result['work']}")
+    return lines + [f"out of date: {m['kind']} {m['name']}: {m['why']}" for m in result["outdated"]]
+
+
+def _uncovered_lines(args, result) -> list:
+    """The lines of ``spacr store empty-uncovered``.
+
+    :param args: the parsed arguments.
+    :param result: what the called function returned.
+    """
+    if args.restore:
+        return [f"{result['run_id']}: {len(result['wells'])} well(s) put back"]
+    lines = [f"channels: {', '.join(result['channels'])}; coverage below {result['min_coverage']:g}"]
+    for well, objects in result["objects"].items():
+        lines.append(f"{well}: " + (", ".join(f"{n} {name}" for name, n in objects.items())
+                                    or "every object is covered"))
     lines.append(f"{result['run_id']}: {result['state']}; {len(result['wells']['done'])} well(s) "
                  f"done, {len(result['wells']['to_do'])} to do; {result['work']}")
     return lines + [f"out of date: {m['kind']} {m['name']}: {m['why']}" for m in result["outdated"]]

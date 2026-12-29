@@ -5150,6 +5150,298 @@ def _removal_job(project: str, patterns: Sequence[str], reason: str, folder: str
     return job
 
 
+def _uncovered_job(project: str, limit: float, folder: str) -> Dict[str, Any]:
+    """What :func:`empty_uncovered` needs of a finished OPS project: its inputs and the columns of its moved channels.
+
+    :raises spacr.store.StoreError: for a project that is no OPS project, or in which no channel is moved.
+    """
+    from .ops_field_store import plate_store_path
+    from .ports import run_db_path
+    from .store import StoreError, _code_sha
+
+    parts = _Parts(project)
+    settings = {r: _acquisitions_in_order(_under_todays_ops_names(s))
+                for r, s in _run_settings(project).items() if _measuring_settings(s)}
+    if not parts.parts or not any(k.startswith("ops_ph_") for s in settings.values() for k in s):
+        raise StoreError(f"{project} is no finished OPS project")
+    run_folder = os.path.dirname(project)
+    job: Dict[str, Any] = {
+        "removal": True, "uncovered": float(limit), "kind": "ops", "project": project,
+        "run_folder": run_folder, "work": folder, "nulled": [], "mitotic": [], "blocks": [],
+        "code_sha": _code_sha(), "settings": settings, "well_run": {}, "secondary": {},
+        "held": _held_definitions(parts), "db": run_db_path(run_folder),
+        "plate_store": plate_store_path(run_folder), "wells": [list(w) for w in parts.wells()]}
+    for part in parts.parts:
+        if str(part.get("run_id")) in settings:
+            job["well_run"].setdefault(f"{part['plate']}/{part['well']}", str(part["run_id"]))
+    without = [f"{p}/{w}" for p, w in job["wells"] if f"{p}/{w}" not in job["well_run"]]
+    if without:
+        raise StoreError(f"the store records no run settings for {', '.join(without[:10])}")
+    for plate in sorted({w[0] for w in job["wells"]}):
+        for well, shifts in _stored_secondary_shifts(
+                run_folder, plate, [w for p, w in job["wells"] if p == plate]).items():
+            job["secondary"][f"{plate}/{well}"] = {
+                str(site): (list(v) if v is not None else None) for site, v in shifts.items()}
+    reader = _OpsFields(job)
+    engine = reader._engine()
+    moved = {c for plate, well in job["wells"] for spec in engine._ph_field_reads(
+        job["db"], plate, well, reader.settings(plate, well)).values()
+        for c, t in engine._ph_channel_map(spec).items() if engine._ph_whole_shift(t) != (0, 0)}
+    channels = [c for c in engine._ph_channels(reader.settings(*job["wells"][0]))
+                if str(c).upper() in moved]
+    held: Dict[str, List[str]] = {}
+    for part in parts.parts:
+        for field in part["schema"]:
+            if _removable(field.name, field) and field.name not in held.setdefault(
+                    part["table_name"], []):
+                held[part["table_name"]].append(field.name)
+    columns = {t: [c for c in names if any(
+        c in engine._ph_channel_columns([c], name, channel)
+        for name in _COMPARTMENTS for channel in channels)] for t, names in held.items()}
+    columns = {t: c for t, c in columns.items() if c}
+    if not columns:
+        raise StoreError(f"no channel of {project} is moved, so none has a rim without an image")
+    names = sorted({c for found in columns.values() for c in found})
+    job.update(columns=columns, replaced=names, channels=[str(c) for c in channels],
+               families=[f"moved channels under {limit:g} coverage"],
+               reason=f"no image of the moved channel on {100 * (1 - limit):g} % or more of the object",
+               sealed=sorted(parts.sealed & set(_and_keys(columns))))
+    _refuse_mitotic_inputs(job, reader)
+    return job
+
+
+#: The objects of an OPS cell, as its columns name them.
+_COMPARTMENTS = ("cell", "nucleus", "cytoplasm")
+
+
+def _uncovered_cells(job, reader, plate: str, well: str):
+    """``{(object, channel): (site, label) index}`` of a well's objects a moved channel does not cover.
+
+    :raises spacr.store.StoreError: when a field's labels or shifts are not there.
+    """
+    import pandas as pd
+
+    from .ops_field_store import read_ph_masks
+    from .store import StoreError
+
+    engine = reader._engine()
+    index = reader.index(plate, well)
+    found: Dict[Tuple[str, str], List[Tuple[int, int]]] = {}
+    for rescued, site in sorted({(bool(r), int(s)) for r, s in zip(index["rescued"], index["site"])}):
+        field = f"{'rescue' if rescued else 'site'}-{site}"
+        task, _options, shift, why = reader.build(plate, well, field)
+        if why:
+            raise StoreError(f"{plate}/{well} {field}: {why}")
+        names = ["nuclei", "cells", *(task.get("objects") or ())]
+        masks = read_ph_masks(task["mask_path"], names=names)
+        covered = engine._ph_channel_coverage(shift, job["channels"], masks["cells"].shape[:2])
+        short = engine._ph_uncovered(masks["nuclei"], masks["cells"],
+                                     [masks[n] for n in names[2:]], covered, job["uncovered"])
+        mine = set(index.loc[(index["site"] == site) & (index["rescued"] == rescued), "label"].astype(int))
+        for key, labels in short.items():
+            found.setdefault(key, []).extend((site, int(v)) for v in labels if int(v) in mine)
+    return {k: pd.MultiIndex.from_tuples(v, names=["site", "label"]) for k, v in found.items() if v}
+
+
+def _uncovered_rows(engine, cells, columns: Sequence[str], short) -> Dict[str, np.ndarray]:
+    """``column -> row numbers`` whose value has no image, for rows named by ``cells`` (site, label)."""
+    import pandas as pd
+
+    index = pd.MultiIndex.from_arrays([np.asarray(v, np.int64) for v in cells], names=["site", "label"])
+    out: Dict[str, np.ndarray] = {}
+    for (name, channel), objects in short.items():
+        rows = np.flatnonzero(index.isin(objects))
+        for column in engine._ph_channel_columns(columns, name, channel) if len(rows) else ():
+            out[column] = np.union1d(out[column], rows) if column in out else rows
+    return out
+
+
+def _emptied(path: str, rows: Mapping[str, np.ndarray], kept: Optional[str]):
+    """The patches that empty the named values of a file, and the values they had.
+
+    :param path: the Parquet file.
+    :param rows: ``column -> row numbers``.
+    :param kept: the file the old values go to; None only counts.
+    :returns: ``column -> (None, float64 values)`` for :func:`spacr.store._patch_parts`.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    patches, old = {}, []
+    for column, mine in rows.items():
+        values = _doubles(pq.read_table(path, columns=[column]).column(0))
+        old.append(pa.table({"column": pa.array([column] * len(mine)), "row": pa.array(mine),
+                             "value": values.take(pa.array(mine))}))
+        empty = np.array(values.is_null())
+        empty[mine] = True
+        patches[column] = (None, pa.array(np.asarray(values.fill_null(0.0)), pa.float64(), mask=empty))
+    if kept is not None:
+        pq.write_table(pa.concat_tables(old) if old else pa.table(
+            {"column": pa.array([], pa.string()), "row": pa.array([], pa.int64()),
+             "value": pa.array([], pa.float64())}), kept)
+    return patches
+
+
+def _refilled(path: str, kept: str):
+    """The patches that put the values :func:`_emptied` kept back into a file."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from .store import StoreError
+
+    if not os.path.isfile(kept):
+        raise StoreError(f"{kept} is not there")
+    old = pq.read_table(kept)
+    names = np.asarray(old.column("column").to_pylist(), dtype=object)
+    places = np.asarray(old.column("row"), np.int64)
+    before = _doubles(old.column("value"))
+    gone, had = np.asarray(before.is_null()), np.asarray(before.fill_null(0.0))
+    patches = {}
+    for column in dict.fromkeys(names.tolist()):
+        mine = names == column
+        now = _doubles(pq.read_table(path, columns=[column]).column(0))
+        nulls, values = np.array(now.is_null()), np.array(now.fill_null(0.0))
+        if not nulls[places[mine]].all():
+            raise StoreError(f"{path}: {column} was written again since its values were emptied")
+        nulls[places[mine]], values[places[mine]] = gone[mine], had[mine]
+        patches[column] = (None, pa.array(values, pa.float64(), mask=nulls))
+    return patches
+
+
+def _change_uncovered(job, plate: str, well: str, back: bool) -> None:
+    """Empty the values without an image in one well, or put them back, in the order :func:`_change_columns` uses."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from . import store
+    from .store_seal import unseal
+
+    unseal(job["project"], _and_keys(job["columns"]))
+    reader = _OpsFields(job)
+    parts = [p for p in _Parts(job["project"]).of(None, plate, well) if p["table_name"] in job["columns"]]
+    home = os.path.join(job["home"], "wells", plate, well)
+    kept = os.path.join(job["home"], "old", plate, well)
+    shutil.rmtree(home, ignore_errors=True)
+    os.makedirs(home)
+    snapshot, patches, rows = {}, {}, {}
+    for part in parts:
+        info = os.stat(os.path.join(job["project"], part["path"]))
+        snapshot[part["path"]] = (int(info.st_size), int(info.st_mtime_ns))
+    files = [(os.path.join(job["project"], p["path"]), p["path"], p["table_name"]) for p in parts] + [
+        (path, None, None) for path, _c in _removal_files(job, reader, plate, well)]
+    journal: Dict[str, Any] = {"files": [], "wanted": "stored" if back else "replaced"}
+    if not back:
+        short = _uncovered_cells(job, reader, plate, well)
+        shutil.rmtree(kept, ignore_errors=True)
+        os.makedirs(kept)
+        _write_json(os.path.join(kept, "files.json"), {
+            "files": [os.path.relpath(p, job["run_folder"]) for p, _r, _t in files]})
+    elif (_read_json(os.path.join(kept, "files.json")) or {}).get("files") != [
+            os.path.relpath(p, job["run_folder"]) for p, _r, _t in files]:
+        raise store.StoreError(f"the tables of {plate}/{well} are not those the values were kept for")
+    for number, (path, rel, table) in enumerate(files):
+        old = os.path.join(kept, f"{number}.parquet")
+        if back:
+            patch = _refilled(path, old)
+        else:
+            names = pq.read_schema(path).names
+            keys = _ops_keys(names) if rel else ["site", "label"]
+            held = pq.read_table(path, columns=keys)
+            cells = _ops_cells(held) if rel else (held.column("site"), held.column("label"))
+            wanted = _uncovered_rows(reader._engine(), cells,
+                                     [c for c in job["replaced"] if c in set(names)], short)
+            patch = _emptied(path, wanted, old)
+            if rel:
+                rows[table] = rows.get(table, 0) + len(set().union(*map(set, wanted.values())))
+        if not patch:
+            continue
+        if rel:
+            patches[rel] = patch
+            continue
+        written = f"{path}.{job['run_id']}"
+        journal["files"].append([written, path])
+        _write_json(os.path.join(home, "journal.json"), journal)
+        store._rewrite_columns(path, written, pa.table({c: v for c, (_n, v) in patch.items()}))
+    _write_json(os.path.join(home, "journal.json"), journal)
+    for table in job["columns"]:
+        rows.setdefault(table, 0)
+    store._patch_parts(job["project"], patches, snapshot=snapshot, tables=_and_keys(job["columns"]),
+                       verify=True,
+                       record=lambda conn: _record_removal(conn, job, plate, well, rows, back))
+    _finish_files(job, plate, well)
+
+
+def empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), apply: bool = False,
+                    work: Optional[str] = None, say=print) -> Dict[str, Any]:
+    """Empty the features of a shifted channel where the object lies outside its image (item 1289).
+
+    The shift that aligns a phenotype channel leaves a rim without an image,
+    which was measured as 0. The rule is that of the setting
+    ``ops_ph_min_channel_coverage``: below ``min_coverage`` the columns made
+    from that channel, alone or with another, are emptied for the cell,
+    nucleus or cytoplasm concerned. Nothing is measured again: the covered
+    share follows from the stored labels and shifts. No row and no other
+    value changes. :func:`restore_columns` puts the values back.
+
+    :param project: the project folder or its store.
+    :param min_coverage: the smallest covered share of an object, above 0 up to 1.
+    :param wells: only these wells; every well when empty.
+    :param apply: change the store; without it the objects are only counted.
+    :param work: the work folder; ``<store>.recompute`` when None.
+    :param say: called with each progress line.
+    :returns: ``run_id``, ``state``, ``channels``, ``columns`` (``table -> names``), ``objects``
+        (well -> ``"object channel" -> count``), ``wells`` and ``outdated``.
+    :raises spacr.store.StoreError: when no channel is moved, an input is missing, or another
+        recompute or removal is not complete.
+    """
+    from . import store
+
+    limit = float(min_coverage)
+    if not 0 < limit <= 1:
+        raise store.StoreError(f"min_coverage must be above 0 and at most 1; got {min_coverage}")
+    project = _project_store(project)
+    folder = _recompute_folder(project, work)
+    with _recompute_lock(folder):
+        job = _open_run(folder)
+        if job is not None and job.get("uncovered") != limit:
+            raise store.StoreError(f"{job['run_id']} is not complete; finish it, or put the old "
+                                   "values back, first")
+        if job is not None:
+            _finish_files(job)
+        else:
+            job = _uncovered_job(project, limit, folder)
+            job.update(run_id=_new_run_id().replace("recompute-", "removal-", 1),
+                       started_at=_utc_now(), started=True)
+            job["home"] = os.path.join(folder, job["run_id"])
+        chosen = [w for w in job["wells"] if store._in_wells(w[1], wells)]
+        if not chosen:
+            raise store.StoreError(f"the store holds none of the wells {', '.join(map(str, wells))}")
+        report: Dict[str, Any] = {
+            "run_id": job["run_id"], "state": "dry run", "project": project, "work": job["home"],
+            "channels": job["channels"], "columns": job["columns"], "min_coverage": limit,
+            "objects": {}, "outdated": []}
+        todo = [w for w in chosen if _well_state(job, *w) != "replaced"]
+        if apply:
+            os.makedirs(job["home"], exist_ok=True)
+            _write_json(os.path.join(job["home"], "job.json"), job)
+            _write_json(os.path.join(folder, "current.json"), {"run_id": job["run_id"]})
+            for plate, well in todo:
+                _change_uncovered(job, plate, well, back=False)
+                say(f"{plate}/{well}: values without an image emptied")
+            report["state"] = _close_run(job, folder)
+            report["outdated"] = recompute_status(project)["outdated"]
+        else:
+            reader = _OpsFields(job)
+            for plate, well in todo:
+                report["objects"][f"{plate}/{well}"] = {
+                    f"{name} {channel}": len(v) for (name, channel), v
+                    in _uncovered_cells(job, reader, plate, well).items()}
+        report["wells"] = {
+            "done": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) == "replaced"],
+            "to_do": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) != "replaced"]}
+        return report
+
+
 def _removal_files(job, reader, plate: str, well: str) -> List[Tuple[str, List[str]]]:
     """``(path, columns)`` of the run tables of an OPS well that hold a removed column."""
     import pyarrow.parquet as pq
@@ -5212,6 +5504,8 @@ def _change_columns(job, plate: str, well: str, back: bool) -> None:
     from . import store
     from .store_seal import unseal
 
+    if job.get("uncovered"):
+        return _change_uncovered(job, plate, well, back)
     unseal(job["project"], _and_keys(job["columns"]))
     reader = _OpsFields(job) if job["kind"] == "ops" else _ClassicFields(job)
     parts = [p for p in _Parts(job["project"]).of(None, plate, well)

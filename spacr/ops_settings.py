@@ -296,6 +296,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_register_linear": 'field',
     "ops_ph_secondary_warp": 'affine',
     "ops_ph_secondary_warp_order": 1,
+    "ops_ph_min_channel_coverage": None,
     "ops_ph_measure_gpu": False,
     "ops_cross_field_ownership": True,
     "ops_cross_field_metric": 'centroid',
@@ -1073,6 +1074,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_register_linear": str,
     "ops_ph_secondary_warp": str,
     "ops_ph_secondary_warp_order": int,
+    "ops_ph_min_channel_coverage": (float, int, type(None)),
     "ops_ph_measure_gpu": bool,
     "ops_cross_field_ownership": bool,
     "ops_cross_field_metric": str,
@@ -1809,6 +1811,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_register_weak_ncc", "ops_ph_register_min_accepted",
         "ops_ph_register_max_residual", "ops_ph_register_linear",
         "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
+        "ops_ph_min_channel_coverage",
     ],
     "Feature families": [
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
@@ -4544,6 +4547,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "bilinear (a weighted mean of the four nearest pixels), 0 takes the "
         "nearest pixel and leaves every value unchanged. Default 1. Item "
         "1212. Alpha.",
+    "ops_ph_min_channel_coverage":
+        "(float, 0 to 1, or None) - Smallest share of an object that a shifted "
+        "channel must cover. The shift that aligns a channel leaves a rim "
+        "without an image, which is otherwise measured as 0. Below the limit "
+        "the features of that channel, alone or with another channel, are "
+        "left empty for the cell, nucleus or cytoplasm; the cell, its "
+        "genotype and its other channels stay. 1 asks for full cover. "
+        "Default None (measured as before). Item 1289. Alpha.",
     "ops_ph_measure_gpu":
         "(bool) - Measure the intensity and texture features on the CUDA "
         "card. It is faster; the values agree with the CPU measurement to "

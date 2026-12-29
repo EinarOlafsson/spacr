@@ -11256,7 +11256,8 @@ ALPHA_FEATURES = {
                      'ops_ph_register_neighbours', 'ops_ph_register_min_accepted',
                      'ops_ph_register_weak_ncc', 'ops_ph_register_max_residual',
                      'ops_ph_register_linear', 'ops_ph_secondary_warp',
-                     'ops_ph_secondary_warp_order', 'ops_ph_measure_gpu',
+                     'ops_ph_secondary_warp_order', 'ops_ph_min_channel_coverage',
+                     'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },
     872: {

@@ -12890,6 +12890,107 @@ def _ph_field_coverage(secondary: Optional[Mapping[str, Any]], channels: Sequenc
     return covered
 
 
+def _ph_channel_coverage(secondary: Optional[Mapping[str, Any]], channels: Sequence[str],
+                         shape: Tuple[int, int]) -> Dict[str, np.ndarray]:
+    """Where each moved channel of a field has pixels of its own file (item 1289).
+
+    :param secondary: the field's read spec.
+    :param channels: the channels read.
+    :param shape: ``(H, W)`` of the field.
+    :returns: ``{channel: mask}`` of the channels that are moved.
+    """
+    moves = _ph_channel_map(secondary)
+    window = (0, int(shape[0]), 0, int(shape[1]))
+    found: Dict[str, np.ndarray] = {}
+    seen: List[Tuple[Any, np.ndarray]] = []
+    for channel in channels:
+        transform = moves.get(str(channel).upper())
+        if transform is None or _ph_whole_shift(transform) == (0, 0):
+            continue
+        mask = next((m for t, m in seen if t is transform), None)
+        if mask is None:
+            mask = _ph_warp_window(None, transform, tuple(shape), window, coverage=True)[1]
+            seen.append((transform, mask))
+        found[str(channel)] = mask
+    return found
+
+
+def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.ndarray],
+                  covered: Mapping[str, np.ndarray], limit: float
+                  ) -> Dict[Tuple[str, str], np.ndarray]:
+    """The objects of a field a moved channel does not cover well enough (item 1289).
+
+    The one rule, for the measurement (:func:`_ph_measure_table`) and for a
+    finished project (:func:`spacr.store_inf_repair.empty_uncovered`). It is
+    asked per object, not per cell: the nucleus of a cell that is covered by
+    half can have no pixel of the channel.
+
+    :param nuclei: nucleus labels, nucleus ``k`` in cell ``k``.
+    :param cells: cell labels.
+    :param others: the labels of the further objects, which are no cytoplasm.
+    :param covered: :func:`_ph_channel_coverage`.
+    :param limit: the smallest share of an object's pixels, 0 to 1, that is enough.
+    :returns: ``{(object, channel): labels}`` with a share below ``limit``;
+        the object is ``cell``, ``nucleus`` or ``cytoplasm``.
+    """
+    from .measure import _derive_cytoplasm
+
+    found: Dict[Tuple[str, str], np.ndarray] = {}
+    if not covered:
+        return found
+    masks = {"cell": cells, "nucleus": nuclei,
+             "cytoplasm": _derive_cytoplasm(cells, [nuclei, *others])}
+    for name, mask in masks.items():
+        flat = np.asarray(mask).ravel().astype(np.int64)
+        total = np.bincount(flat)
+        for channel, here in covered.items():
+            inside = np.bincount(flat, weights=here.ravel().astype(np.float64),
+                                 minlength=len(total))
+            short = (total > 0) & (inside < float(limit) * total)
+            short[0] = False
+            found[name, channel] = np.flatnonzero(short)
+    return found
+
+
+def _ph_channel_columns(columns: Sequence[str], name: str, channel: str) -> List[str]:
+    """The feature columns of one object that are made from ``channel``, alone or with another (item 1289)."""
+    token = re.compile(rf"(?<![a-z0-9]){re.escape(str(channel).lower())}(?![a-z0-9])")
+    return [c for c in columns if str(c).startswith(f"{name}_")
+            and token.search(str(c).lower()[len(name):])]
+
+
+def _ph_empty_uncovered(table, nuclei: np.ndarray, cells: np.ndarray, others,
+                        covered: Mapping[str, np.ndarray], limit: float):
+    """The features of a moved channel left empty where the object lies outside its image (item 1289).
+
+    The rim a channel's shift leaves holds no image. Measured as 0 it lowers
+    the intensities of the channel and changes its texture. No row is dropped
+    and no other channel changes.
+
+    :param table: the field's cell table, keyed by ``label``.
+    :returns: the table with those values empty, and with
+        ``secondary_coverage_<channel>``, the covered share of the cell, for
+        each moved channel.
+    """
+    import pandas as pd
+
+    table = table.copy()
+    labels = np.asarray(table["label"], np.int64)
+    for (name, channel), short in _ph_uncovered(nuclei, cells, others, covered, limit).items():
+        rows = np.isin(labels, short)
+        for column in _ph_channel_columns(table.columns, name, channel) if rows.any() else ():
+            kind = table[column].dtype
+            if pd.api.types.is_bool_dtype(kind):
+                table[column] = table[column].astype("boolean")
+            elif pd.api.types.is_integer_dtype(kind):
+                table[column] = table[column].astype("Int64")
+            table.loc[rows, column] = (np.nan if pd.api.types.is_float_dtype(kind) else pd.NA)
+    for channel, mask in covered.items():
+        table[f"secondary_coverage_{str(channel).lower()}"] = _ph_coverage_columns(
+            table[["label"]], cells, mask)["secondary_coverage"].to_numpy()
+    return table
+
+
 def _ph_coverage_columns(table, cells: np.ndarray, covered: Optional[np.ndarray]):
     """``secondary_coverage`` and ``secondary_partial`` per cell (item 1212).
 
@@ -13015,6 +13116,11 @@ def _ph_measure_table(task: Mapping[str, Any]):
             task.get("secondary"), task["channels"], stack.shape[:2]))
     if task.get("context") and len(table):
         table = _ph_context_columns(table, nuclei, cells, stack, task)
+    if task.get("min_channel_coverage") and len(table):
+        table = _ph_empty_uncovered(table, nuclei, cells, list(objects.values()),
+                                    _ph_channel_coverage(task.get("secondary"), task["channels"],
+                                                         stack.shape[:2]),
+                                    task["min_channel_coverage"])
     if task.get("flat_folder"):
         table = _ph_flat_flag(table, task["flat_folder"], task["channels"], stack.shape[:2],
                               "nucleus_centroid_y", "nucleus_centroid_x")
@@ -13722,6 +13828,23 @@ def _ph_digest_check(mask_dir: str, well: str, reads: Mapping[int, Any]) -> None
                 sites=", ".join(str(s) for s in sorted(unchecked, key=str)[:20])))
 
 
+def _ph_min_coverage_option(settings: Mapping[str, Any]) -> Dict[str, float]:
+    """``{"min_channel_coverage": share}`` of ``ops_ph_min_channel_coverage``, or ``{}`` when it is empty (item 1289).
+
+    :raises ValueError: for a value outside 0 to 1.
+    """
+    from .qt.i18n import tr
+
+    value = settings.get("ops_ph_min_channel_coverage")
+    if value in (None, "", 0):
+        return {}
+    share = float(value)
+    if not 0 < share <= 1:
+        raise ValueError(tr("ops_ph_min_channel_coverage must be from 0 to 1; got {value}",
+                            value=value))
+    return {"min_channel_coverage": share}
+
+
 def _ph_measure_options(settings: Mapping[str, Any],
                         secondary: bool = False,
                         warp: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
@@ -13741,7 +13864,8 @@ def _ph_measure_options(settings: Mapping[str, Any],
         ``cytoskeleton_channels``, ``granularity_subsample``,
         ``measure_gpu``, ``outside_rule`` when measured,
         ``granularity_prefilter`` when it smooths, ``foci`` when measured,
-        ``feature_definitions`` when not the first, ``secondary`` and, with ``warp``, ``warp``.
+        ``feature_definitions`` when not the first, ``min_channel_coverage`` when set,
+        ``secondary`` and, with ``warp``, ``warp``.
     """
     return {
         "flatfield": None,
@@ -13756,6 +13880,7 @@ def _ph_measure_options(settings: Mapping[str, Any],
         **_ph_granularity_prefilter_option(settings),
         **_ph_foci_option(settings),
         **_ph_feature_definitions_option(settings),
+        **_ph_min_coverage_option(settings),
         "secondary": _ph_secondary(settings) if secondary else None,
         **({"warp": dict(warp)} if warp else {})}
 
@@ -13809,6 +13934,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "secondary": secondary,
             "objects": objects,
             **({"coverage": True} if "warp" in options else {}),
+            **{k: options[k] for k in ("min_channel_coverage",) if options.get(k)},
             **({"fragments_path": fragments_path} if fragments_path else {}),
             **({"one_row_per_cell": True} if one_row_per_cell else {}),
             **({"fold_further": True} if fold else {}),
@@ -14508,7 +14634,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
             **{key: options[key] for key in (
-                "granularity_prefilter", "foci", "feature_definitions")
+                "granularity_prefilter", "foci", "feature_definitions", "min_channel_coverage")
                if key in options},
             "measure_gpu": options["measure_gpu"],
             "extra_nuclei": extra_nuclei,
