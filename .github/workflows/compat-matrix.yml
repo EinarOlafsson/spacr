@@ -1088,7 +1088,9 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
           SPACR315_CPUS="$(python -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[:4])))')"
           tools/run_capped.sh 8G taskset -c "$SPACR315_CPUS" python -m pip install --no-cache-dir --no-binary=numcodecs . pytest pytest-qt
-          python -m pip install --force-reinstall --only-binary=:all: 'scipy>=1.18,<2'
+          # numba is named too: resolved alone, scipy took a numpy that numba does not accept yet
+          # (numpy 2.6.0 with numba 0.68.1, 2026-12-28), and pip check failed.
+          python -m pip install --force-reinstall --only-binary=:all: 'scipy>=1.18,<2' numba
           python -m pip check
       - name: Check installed native imports in both cold-start orders
         run: |
