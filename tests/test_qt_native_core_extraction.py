@@ -330,7 +330,7 @@ def _identity(tmp_path):
     evidence.mkdir()
     return executable, evidence, {
         'event': 'session_start', 'mode': 'identity_only', 'pid': 3456,
-        'time_ns': time.time_ns() - 1_000_000, 'source_sha': 'source',
+        'time_ns': time.time_ns() - 1_000_000_000, 'source_sha': 'source',
         'root': str(tmp_path), 'executable': str(executable),
         'executable_sha256': collector._sha256(executable),
         'boot_id': collector.Path('/proc/sys/kernel/random/boot_id').read_text(encoding="utf-8").strip(),

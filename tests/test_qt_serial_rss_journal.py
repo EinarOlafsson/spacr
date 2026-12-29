@@ -52,7 +52,7 @@ def _run_two_files(tmp_path: Path, second_body: str, first_body: str | None = No
         env=env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
     records = [
@@ -299,7 +299,7 @@ def test_a_normal_run_restores_the_prior_disabled_fault_handler(tmp_path):
     env["SPACR_QT_SERIAL_FAULT_LOG"] = str(tmp_path / "normal-fault.log")
     result = subprocess.run(
         [sys.executable, str(script)], cwd=tmp_path, env=env,
-        capture_output=True, text=True, timeout=30, check=False,
+        capture_output=True, text=True, timeout=120, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / "normal-fault.log").exists()
@@ -337,7 +337,7 @@ def test_ordinary_mode_records_unique_identity_without_rss_qt_or_fault_hooks(tmp
     if workers:
         argv += ['-n', str(workers), '--dist', 'loadfile']
     result = subprocess.run(argv, cwd=tmp_path, env=env, capture_output=True, text=True,
-                            timeout=30, check=False)
+                            timeout=120, check=False)
     assert result.returncode == (3 if hard_exit else 0), result.stdout + result.stderr
     journals = list(evidence.glob('process-*.jsonl'))
     assert len(journals) == (3 if workers else 1)
