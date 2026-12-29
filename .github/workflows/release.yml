@@ -783,3 +783,73 @@ jobs:
             -f "client_payload[version]=$VERSION" \
             -f "client_payload[tag]=v$VERSION"
           echo "Project website: requested rebuild for spaCR $VERSION; publication is verified by the site workflow." >> "$GITHUB_STEP_SUMMARY"
+
+  # The installer commit is made with GITHUB_TOKEN, which starts no push workflow.
+  # So the docs of main were built before it, and nightly did not get the files:
+  # after 1.6.0.3 and 1.6.0.4 the installer page lacked its own release until
+  # someone started docs by hand, and an installer test failed on nightly.
+  refresh-installer-page:
+    name: Pass the installers on to nightly and the documentation
+    needs: [bump, github-release, installer-repository-sync]
+    if: >-
+      always() &&
+      needs.bump.result == 'success' &&
+      needs.github-release.result == 'success' &&
+      needs.installer-repository-sync.result == 'success' &&
+      needs.bump.outputs.release_required == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.bump.outputs.version }}
+      PAGE: https://einarolafsson.github.io/spacr/installers.html
+    steps:
+      - name: Start both workflows on main and wait for them
+        run: |
+          set -euo pipefail
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run sync-installers-to-nightly.yml --ref main
+          gh workflow run docs.yml --ref main -f mode=publish
+          failed=0
+          for workflow in sync-installers-to-nightly.yml docs.yml; do
+            run=""
+            for _ in $(seq 1 30); do
+              run="$(gh run list --workflow "$workflow" --branch main --event workflow_dispatch \
+                --created ">=$started" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+              [ -n "$run" ] && break
+              sleep 10
+            done
+            if [ -z "$run" ]; then
+              echo "::error::$workflow did not start."
+              failed=1
+              continue
+            fi
+            echo "$workflow: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+            until [ "$(gh run view "$run" --json status --jq .status)" = completed ]; do
+              sleep 60
+            done
+            if [ "$(gh run view "$run" --json conclusion --jq .conclusion)" != success ]; then
+              echo "::error::$workflow failed: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - name: Require the installers of this release on the public page
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GH_REPO/releases/download/v$VERSION/spaCR-$VERSION"
+          for _ in $(seq 1 20); do
+            missing=0
+            curl -fsSL --retry 3 "$PAGE?release=$VERSION-$RANDOM" -o installers.html || missing=1
+            for name in Linux-x86_64-Online.run macOS-Universal-Online.pkg Windows-Online-Setup.exe; do
+              grep -qF "$base-$name" installers.html || missing=1
+            done
+            [ "$missing" -eq 0 ] && { echo "The installer page links spaCR $VERSION."; exit 0; }
+            sleep 60
+          done
+          echo "::error::$PAGE does not link every online installer of spaCR $VERSION."
+          exit 1
