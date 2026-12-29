@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/sv/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/sv/pypi-installation-2.desktop.svg"><img src="../../readme_images/sv/pypi-installation-2.svg" alt="spaCR stöder Python 3.11 till 3.14, utom Python 3.14.1, som torchvision utesluter. Linux rekommenderas för de tyngsta CUDA- och ROCm-arbetsflödena; macOS och Windows stöds också, och båda använder sina GPU:er — macOS via Metal, som täcker Apple Silicon och AMD-korten i Intel-Mac-datorer, och Windows via CUDA eller DirectML. Standardinstallationen innehåller Qt-gränssnittet för skrivbordet. På en server, ett kluster eller en CI-körmiljö kan du köra kommandoradspipelines utan att öppna det:"></picture></a></div>
+   <div><a href="../../readme_text/sv/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/sv/pypi-installation-2.desktop.svg"><img src="../../readme_images/sv/pypi-installation-2.svg" alt="spaCR stöder Python 3.11 till 3.15 (3.15 på Linux), utom Python 3.14.1, som torchvision utesluter. Linux rekommenderas för de tyngsta CUDA- och ROCm-arbetsflödena; macOS och Windows stöds också, och båda använder sina GPU:er — macOS via Metal, som täcker Apple Silicon och AMD-korten i Intel-Mac-datorer, och Windows via CUDA eller DirectML. Standardinstallationen innehåller Qt-gränssnittet för skrivbordet. På en server, ett kluster eller en CI-körmiljö kan du köra kommandoradspipelines utan att öppna det:"></picture></a></div>
 
 .. code-block:: bash
 

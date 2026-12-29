@@ -170,7 +170,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR stöder Python **3.11 till 3.14**, utom Python 3.14.1, som torchvision
+- p: spaCR stöder Python **3.11 till 3.15** (3.15 på Linux), utom Python 3.14.1, som torchvision
     utesluter. Linux rekommenderas för de tyngsta CUDA- och ROCm-arbetsflödena; macOS
     och Windows stöds också, och båda använder sina GPU:er — macOS via Metal, som
     täcker Apple Silicon och AMD-korten i Intel-Mac-datorer, och Windows via CUDA

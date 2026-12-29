@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/fr/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/fr/pypi-installation-2.desktop.svg"><img src="../../readme_images/fr/pypi-installation-2.svg" alt="spaCR prend en charge Python 3.11 à 3.14, à l&#x27;exception de Python 3.14.1, que torchvision exclut. Linux est recommandé pour les flux de travail CUDA et ROCm les plus lourds; macOS et Windows sont également pris en charge, et tous deux utilisent leurs GPUs — macOS via Metal, qui couvre Apple Silicon et les cartes AMD des Mac Intel, et Windows via CUDA ou DirectML. L’installation standard inclut l’interface de bureau Qt. Sur un serveur, un cluster ou un exécuteur CI, lancez les pipelines en ligne de commande sans l’ouvrir :"></picture></a></div>
+   <div><a href="../../readme_text/fr/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/fr/pypi-installation-2.desktop.svg"><img src="../../readme_images/fr/pypi-installation-2.svg" alt="spaCR prend en charge Python 3.11 à 3.15 (3.15 sous Linux), à l&#x27;exception de Python 3.14.1, que torchvision exclut. Linux est recommandé pour les flux de travail CUDA et ROCm les plus lourds; macOS et Windows sont également pris en charge, et tous deux utilisent leurs GPUs — macOS via Metal, qui couvre Apple Silicon et les cartes AMD des Mac Intel, et Windows via CUDA ou DirectML. L’installation standard inclut l’interface de bureau Qt. Sur un serveur, un cluster ou un exécuteur CI, lancez les pipelines en ligne de commande sans l’ouvrir :"></picture></a></div>
 
 .. code-block:: bash
 

@@ -177,7 +177,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: O spaCR oferece suporte ao Python **3.11 a 3.14**, exceto ao Python 3.14.1,
+- p: O spaCR oferece suporte ao Python **3.11 a 3.15** (3.15 no Linux), exceto ao Python 3.14.1,
     que é excluído pelo torchvision. Recomenda-se Linux para os fluxos de trabalho
     mais pesados com CUDA e ROCm; macOS e Windows também são compatíveis, e ambos
     utilizam suas GPUs — macOS por meio do Metal, que abrange o Apple Silicon e as

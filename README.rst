@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="docs/readme_text/en/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="docs/readme_images/en/pypi-installation-2.desktop.svg"><img src="docs/readme_images/en/pypi-installation-2.svg" alt="spaCR supports Python 3.11 through 3.14, except Python 3.14.1, which torchvision excludes. Linux is recommended for the heaviest CUDA and ROCm workflows; macOS and Windows are also supported, and both use their GPUs — macOS through Metal, which covers Apple Silicon and the AMD cards in Intel Macs, and Windows through CUDA or DirectML. The standard installation includes the Qt desktop interface. For a server, cluster or CI runner, run the command-line pipelines without opening it:"></picture></a></div>
+   <div><a href="docs/readme_text/en/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="docs/readme_images/en/pypi-installation-2.desktop.svg"><img src="docs/readme_images/en/pypi-installation-2.svg" alt="spaCR supports Python 3.11 through 3.15 (3.15 on Linux), except Python 3.14.1, which torchvision excludes. Linux is recommended for the heaviest CUDA and ROCm workflows; macOS and Windows are also supported, and both use their GPUs — macOS through Metal, which covers Apple Silicon and the AMD cards in Intel Macs, and Windows through CUDA or DirectML. The standard installation includes the Qt desktop interface. For a server, cluster or CI runner, run the command-line pipelines without opening it:"></picture></a></div>
 
 .. code-block:: bash
 

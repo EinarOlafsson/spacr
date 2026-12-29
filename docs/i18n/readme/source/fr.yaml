@@ -180,7 +180,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR prend en charge Python **3.11 à 3.14**, à l'exception de Python 3.14.1,
+- p: spaCR prend en charge Python **3.11 à 3.15** (3.15 sous Linux), à l'exception de Python 3.14.1,
     que torchvision exclut. Linux est recommandé pour les flux de travail CUDA et
     ROCm les plus lourds; macOS et Windows sont également pris en charge, et tous
     deux utilisent leurs GPUs — macOS via Metal, qui couvre Apple Silicon et les

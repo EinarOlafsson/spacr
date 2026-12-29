@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/hi/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/hi/pypi-installation-2.desktop.svg"><img src="../../readme_images/hi/pypi-installation-2.svg" alt="spaCR, Python 3.11 से 3.14 का समर्थन करता है, Python 3.14.1 को छोड़कर, जिसे torchvision बाहर रखता है। सबसे भारी CUDA और ROCm कार्यप्रवाहों के लिए Linux की अनुशंसा की जाती है; macOS और Windows भी समर्थित हैं, और दोनों अपने GPU का उपयोग करते हैं — macOS, Metal के माध्यम से, जो Apple Silicon और Intel Mac में लगे AMD कार्डों को कवर करता है, और Windows, CUDA या DirectML के माध्यम से। मानक इंस्टॉलेशन में Qt डेस्कटॉप इंटरफ़ेस शामिल है। सर्वर, क्लस्टर या CI रनर पर इसे खोले बिना कमांड-लाइन पाइपलाइन चलाएँ:"></picture></a></div>
+   <div><a href="../../readme_text/hi/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/hi/pypi-installation-2.desktop.svg"><img src="../../readme_images/hi/pypi-installation-2.svg" alt="spaCR, Python 3.11 से 3.15 (3.15 Linux पर) का समर्थन करता है, Python 3.14.1 को छोड़कर, जिसे torchvision बाहर रखता है। सबसे भारी CUDA और ROCm कार्यप्रवाहों के लिए Linux की अनुशंसा की जाती है; macOS और Windows भी समर्थित हैं, और दोनों अपने GPU का उपयोग करते हैं — macOS, Metal के माध्यम से, जो Apple Silicon और Intel Mac में लगे AMD कार्डों को कवर करता है, और Windows, CUDA या DirectML के माध्यम से। मानक इंस्टॉलेशन में Qt डेस्कटॉप इंटरफ़ेस शामिल है। सर्वर, क्लस्टर या CI रनर पर इसे खोले बिना कमांड-लाइन पाइपलाइन चलाएँ:"></picture></a></div>
 
 .. code-block:: bash
 

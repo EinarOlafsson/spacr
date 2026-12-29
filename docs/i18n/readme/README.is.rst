@@ -186,7 +186,7 @@
 
 .. raw:: html
 
-   <div><a href="../../readme_text/is/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/is/pypi-installation-2.desktop.svg"><img src="../../readme_images/is/pypi-installation-2.svg" alt="spaCR styður Python 3.11 til 3.14, nema Python 3.14.1, sem torchvision útilokar. Mælt er með Linux fyrir þyngstu CUDA- og ROCm-verkflæðin; macOS og Windows eru einnig studd og nýta bæði GPU sín — macOS í gegnum Metal, sem nær yfir Apple Silicon og AMD-kortin í Intel-Mac-tölvum, og Windows í gegnum CUDA eða DirectML. Hefðbundin uppsetning inniheldur Qt-skjáborðsviðmótið. Á þjóni, reikniklasa eða CI-keyrsluumhverfi má keyra skipanalínuverkflæðin án þess að opna það:"></picture></a></div>
+   <div><a href="../../readme_text/is/pypi-installation-2.md"><picture><source media="(min-width: 1280px)" srcset="../../readme_images/is/pypi-installation-2.desktop.svg"><img src="../../readme_images/is/pypi-installation-2.svg" alt="spaCR styður Python 3.11 til 3.15 (3.15 á Linux), nema Python 3.14.1, sem torchvision útilokar. Mælt er með Linux fyrir þyngstu CUDA- og ROCm-verkflæðin; macOS og Windows eru einnig studd og nýta bæði GPU sín — macOS í gegnum Metal, sem nær yfir Apple Silicon og AMD-kortin í Intel-Mac-tölvum, og Windows í gegnum CUDA eða DirectML. Hefðbundin uppsetning inniheldur Qt-skjáborðsviðmótið. Á þjóni, reikniklasa eða CI-keyrsluumhverfi má keyra skipanalínuverkflæðin án þess að opna það:"></picture></a></div>
 
 .. code-block:: bash
 

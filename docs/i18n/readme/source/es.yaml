@@ -177,7 +177,7 @@ blocks:
     python -m pip install spacr
     spacr
   lang: bash
-- p: spaCR admite Python **3.11 a 3.14**, salvo Python 3.14.1, que torchvision
+- p: spaCR admite Python **3.11 a 3.15** (3.15 en Linux), salvo Python 3.14.1, que torchvision
     excluye. Se recomienda Linux para los flujos de trabajo CUDA y ROCm más exigentes;
     macOS y Windows también son compatibles, y ambos usan sus GPU — macOS mediante
     Metal, que cubre Apple Silicon y las tarjetas AMD de los Mac con Intel, y Windows
