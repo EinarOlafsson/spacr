@@ -92,3 +92,29 @@ def test_the_cell_has_one_owner_and_at_most_one_rescue(tmp_path, monkeypatch, ca
             ops_engine._ph_rescue_path(str(root), "A1", site))["cells"])
         assert set(held.tolist()) - {0} == set(
             rescued.loc[rescued["site"] == site, "label"].astype(int))
+
+
+def test_a_cell_rescued_and_refused_at_once_is_not_written(tmp_path, monkeypatch):
+    """Item 1292: 7 owned cells of 14 Funk wells were ``rescued`` with ``rescue_failed`` filled in."""
+    rows = [{"component": 4, "site": 1, "label": 9}, {"component": 5, "site": 1, "label": 10}]
+    ops_engine._ph_refuse_contradicting_rescues(rows, {7: "overlaps_cell"}, "A1")
+    with pytest.raises(RuntimeError, match=r"1 rescued cells.*1/10 \(not_measured\)"):
+        ops_engine._ph_refuse_contradicting_rescues(rows, {5: "not_measured"}, "A1")
+    with pytest.raises(RuntimeError, match=r"2/3 \(rescued twice\)"):
+        ops_engine._ph_refuse_contradicting_rescues(
+            rows + [{"component": 4, "site": 2, "label": 3}], {}, "A1")
+    # the phase asks it before it writes: the plan that is refused is added to a rescued cell
+    asked = []
+
+    def refuse(new_rows, failed, well):
+        """The rescue of the well with one more reason."""
+        asked.append(len(new_rows))
+        return check(new_rows, {**failed, **({new_rows[0]["component"]: "not_measured"} if new_rows else {})}, well)
+
+    check = ops_engine._ph_refuse_contradicting_rescues
+    monkeypatch.setattr(ops_engine, "_ph_refuse_contradicting_rescues", refuse)
+    with pytest.raises(RuntimeError, match="item 1292"):
+        _well(tmp_path / "run", monkeypatch, "same_field_again")
+    assert asked and asked[-1]
+    assert not (tmp_path / "run" / "ops_cross_field_A1.parquet").exists()
+    assert not (tmp_path / "run" / "ops_phenotype_rescued_A1.parquet").exists()

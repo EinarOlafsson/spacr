@@ -26588,6 +26588,7 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                              "nucleus_edge_distance_px":
                                  _ph_mask_edge_distance(core, box, shape)})
 
+    _ph_refuse_contradicting_rescues(new_rows, failed, well)
     if failed:
         reasons = cells["component"].map(failed)
         cells.loc[reasons.notna(), "rescue_failed"] = reasons[reasons.notna()]
@@ -27434,6 +27435,33 @@ def _ph_without_rescues(stored, maskpass: str):
             added |= pd.MultiIndex.from_arrays(
                 [stored[c].astype("int64") for c in ("site", "label")]).isin(pairs)
     return stored[~added].reset_index(drop=True)
+
+
+def _ph_refuse_contradicting_rescues(new_rows, failed: Mapping[int, str], well: str) -> None:
+    """Refuse a cell that is rescued twice, or rescued and refused at once (item 1292).
+
+    A cell has one rescue plan (item 1281). With two, the first can be carried
+    out and the second refused, and the table then says ``rescued`` beside a
+    reason why not, with the pixels of the plan that no longer holds. Asked
+    before a table of the well is written.
+
+    :param new_rows: the rescued cells (``component``, ``site``, ``label``).
+    :param failed: ``component -> reason`` of the cells not rescued.
+    :raises RuntimeError: naming the cells.
+    """
+    seen: set = set()
+    wrong = []
+    for row in new_rows:
+        component = row["component"]
+        if component in failed or component in seen:
+            wrong.append(f"{int(row['site'])}/{int(row['label'])} "
+                         f"({failed.get(component, 'rescued twice')})")
+        seen.add(component)
+    if wrong:
+        raise RuntimeError(
+            f"well {well}: {len(wrong)} rescued cells (field/label) are refused or rescued "
+            "a second time, so no table is written (item 1292): " + ", ".join(wrong[:20])
+            + (", ..." if len(wrong) > 20 else ""))
 
 
 def _ph_refuse_repeated_labels(cells, well: str) -> None:
