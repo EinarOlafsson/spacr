@@ -1,12 +1,33 @@
 spaCR lightweight installers
 ============================
 
-Current version: ``1.6.0.4``
+Current version: ``1.6.0.5``
 
 New releases are added here without removing earlier versions.
 These small online installers download a private Python runtime and
 dependencies during installation. Every installer pins the spaCR
 version in its filename.
+
+spaCR 1.6.0.5 — 64-bit Linux
+----------------------------
+
+* File: ``spaCR-1.6.0.5-Linux-x86_64-Online.run``
+* Size: ``696794`` bytes
+* SHA-256: ``8c674f9c7ef61299ba4a3786043e6e6f28b8f711aba44cfcc057dc001054624a``
+
+spaCR 1.6.0.5 — macOS 11+ (Intel and Apple silicon)
+---------------------------------------------------
+
+* File: ``spaCR-1.6.0.5-macOS-Universal-Online.pkg``
+* Size: ``732545`` bytes
+* SHA-256: ``2b07ff44318af626344942b9c2d076142ddb58d338c6deb51a23c5eceb4e0296``
+
+spaCR 1.6.0.5 — Windows 10/11
+-----------------------------
+
+* File: ``spaCR-1.6.0.5-Windows-Online-Setup.exe``
+* Size: ``339278`` bytes
+* SHA-256: ``63b2d2e886bc9d549022007f297ba7a1409be793c6fd24ff8141e27491ba34e5``
 
 spaCR 1.6.0.4 — 64-bit Linux
 ----------------------------
