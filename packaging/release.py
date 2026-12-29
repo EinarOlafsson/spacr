@@ -315,6 +315,44 @@ def verify_release_metadata(
     return version
 
 
+def require_main_merged(root: Path, *, remote: str = "origin", fetch: bool = True) -> str:
+    """Refuse a version bump while ``main`` holds commits the checkout lacks.
+
+    A release run commits its notes, the DOI and the installers to ``main``.
+    A nightly without them cannot be pushed to ``main``, which showed for
+    1.6.0.6 only after the version had been raised (2026-12-29).
+
+    :param root: the repository root.
+    :param remote: the remote whose ``main`` is asked.
+    :param fetch: ask the remote first; without a network the last known
+        ``main`` counts.
+    :returns: what was found, for the log.
+    :raises ValueError: naming the commits that are missing and the remedy.
+    """
+    import subprocess
+
+    def git(*arguments):
+        """One git command in ``root``."""
+        return subprocess.run(["git", *arguments], cwd=str(root), capture_output=True, text=True)
+
+    if git("rev-parse", "--git-dir").returncode:
+        return "no git checkout: main not compared"
+    branch = f"{remote}/main"
+    stale = fetch and git("fetch", "--quiet", remote,
+                          f"+refs/heads/main:refs/remotes/{branch}").returncode != 0
+    if git("rev-parse", "--verify", "--quiet", branch).returncode:
+        return f"{branch} is not known here: main not compared"
+    contained = git("merge-base", "--is-ancestor", branch, "HEAD").returncode
+    if contained == 0:
+        return f"{branch} is merged" + (" (last known state, no network)" if stale else "")
+    missing = git("log", "--format=%h %s", f"HEAD..{branch}")
+    if contained != 1 or missing.returncode:
+        return f"{branch} cannot be compared in this checkout"
+    raise ValueError(
+        f"{branch} holds commits that this checkout does not have, so the release could not be "
+        f"pushed to main. Merge it first: git merge {branch}\n" + missing.stdout.rstrip())
+
+
 def bump_release(
     setup_path: Path,
     citation_path: Path,
@@ -1684,6 +1722,9 @@ def main() -> int:
                 args.source, args.destination, args.release_version, args.source_commit):
             print(path)
     elif args.command == "bump":
+        found = require_main_merged(args.setup.resolve().parent)
+        if not found.endswith("is merged"):
+            print(found, file=sys.stderr)
         print(bump_release(
             args.setup,
             args.citation,

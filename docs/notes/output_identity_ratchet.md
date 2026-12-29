@@ -37,6 +37,15 @@ are `A1_v2` and `ref_current` in
 `/media/carruthers/mnt2/spacr/fixtures/output_identity`. The fixture and the
 references are not in the git repository.
 
+The reference is recorded and checked on a graphics card. On the CPU the masks
+differ, and the check then reports thousands of differences that say nothing
+about the code.
+
+The current reference was recorded on 83af31eacd (version 1.6.0.6). It differs
+from the one before in 219 values of two rescued cells: since item 1253 they
+are measured among all cells around them. The list and the reason are in
+`WHY_IT_DIFFERS.md` beside the reference, and the old reference is kept.
+
 ## Settings of an older schema
 
 A landing that changes a default raises the settings schema. When the fixture's
