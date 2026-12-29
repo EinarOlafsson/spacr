@@ -61,7 +61,7 @@ def packaged():
             source_metadata = message_from_string(
                 source.extractfile(names[0]).read().decode("utf-8"))
         for metadata in (wheel_metadata, source_metadata):
-            assert metadata["Description-Content-Type"] == "text/x-rst"
+            assert metadata["Description-Content-Type"] == "text/markdown"
             assert metadata.get_payload() == captured["long_description"]
     captured["long_description"] = namespace["pypi_readme"](
         (ROOT / "README.rst").read_text(encoding="utf-8"))
@@ -180,7 +180,7 @@ def test_a_code_block_has_space_after_it_before_the_next_panel(rendered):
 
 def test_a_wheel_built_from_the_sdist_reads_the_same_short_file(packaged):
     _, namespace = packaged
-    short = (ROOT / "README_PYPI.rst").read_text(encoding="utf-8")
+    short = (ROOT / "README_PYPI.md").read_text(encoding="utf-8")
     assert namespace["long_description_for"](ROOT) == short
     assert namespace["long_description_for"]() == short
 

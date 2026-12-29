@@ -646,7 +646,7 @@ def pypi_release(tmp_path):
                 archive.writestr(
                     f"spacr{index}-1.5.1.6.dist-info/METADATA",
                     f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
-                    f"Description-Content-Type: text/x-rst\n\n{body}".encode("utf-8"))
+                    f"Description-Content-Type: text/markdown\n\n{body}".encode("utf-8"))
 
     write_wheel()
     published = {"info": {"name": "spacr", "version": "1.5.1.6", "description": description}}

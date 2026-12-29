@@ -219,7 +219,7 @@ def space_after_code(source):
 
 
 def long_description_for(root=None):
-    """The PyPI description: the PyPI-only ``README_PYPI.rst``.
+    """The PyPI description: the PyPI-only ``README_PYPI.md``.
 
     The GitHub ``README.rst`` carries every panel and is far too large for a
     package page, so the package description is its own smaller file, written
@@ -227,12 +227,13 @@ def long_description_for(root=None):
     sdist reads the same file.
 
     :param root: the folder holding ``setup.py``; this file's own by default.
-    :returns: the reStructuredText long description.
+    :returns: the Markdown long description. PyPI shows reStructuredText as raw text
+        since 7 December 2026 (pypi/warehouse issue 21102).
     """
     from pathlib import Path
 
     here = Path(root) if root is not None else Path(__file__).resolve().parent
-    return (here / "README_PYPI.rst").read_text(encoding="utf-8")
+    return (here / "README_PYPI.md").read_text(encoding="utf-8")
 
 
 def release_source_note():
@@ -240,10 +241,10 @@ def release_source_note():
 
     ``packaging/release.py verify-pypi-source`` finds the commit of a published
     package in its description. The note is added here and is not part of
-    ``README_PYPI.rst``, so a change of that text cannot remove it, as it did
+    ``README_PYPI.md``, so a change of that text cannot remove it, as it did
     for 1.6.0.2.
 
-    :returns: an RST comment with the commit named by ``SPACR_PYPI_README_REF``,
+    :returns: an HTML comment with the commit named by ``SPACR_PYPI_README_REF``,
         or an empty string in a build that is no release.
     """
     commit = os.environ.get("SPACR_PYPI_README_REF")
@@ -251,8 +252,8 @@ def release_source_note():
         return ""
     if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
         raise ValueError("SPACR_PYPI_README_REF must be a full lowercase commit SHA")
-    return ("\n.. Built from https://github.com/EinarOlafsson/spacr/blob/"
-            f"{commit}/README.rst\n")
+    return ("\n<!-- Built from https://github.com/EinarOlafsson/spacr/blob/"
+            f"{commit}/README.rst -->\n")
 
 
 long_description = long_description_for() + release_source_note()
@@ -410,7 +411,7 @@ dependencies = [
     'zarr<4,>=3.0.8; python_version >= "3.10"',
 ]
 
-VERSION = "1.6.0.4"
+VERSION = "1.6.0.5"
 name = "spacr"
 
 setup(
@@ -419,7 +420,7 @@ setup(
     version=VERSION,
     description="Spatial phenotype analysis of CRISPR screens (spaCR)",
     long_description=long_description,
-    long_description_content_type='text/x-rst',
+    long_description_content_type='text/markdown',
     packages=find_packages(exclude=["tests.*", "tests"]),
     include_package_data=True,
     exclude_package_data={'spacr': ['resources/AI/*', 'resources/AI/**/*']},
@@ -473,7 +474,10 @@ setup(
             'docutils>=0.20.1,<0.24',
             'pypdfium2>=5.13.0,<6',
             'markdown-it-py>=2.2,<5',
-            'readme-renderer>=43,<47',
+            # `md` adds the Markdown renderer of PyPI (comrak). It has no Windows wheel
+            # below Python 3.14 and would be compiled with Rust there.
+            'readme-renderer[md]>=43,<47; sys_platform != "win32" or python_version >= "3.14"',
+            'readme-renderer>=43,<47; sys_platform == "win32" and python_version < "3.14"',
             'pyarrow>=25.0.0,<27',
             'ruff>=0.9,<1',
             'mypy>=1.11,<3',

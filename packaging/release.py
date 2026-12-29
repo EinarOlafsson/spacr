@@ -1322,7 +1322,7 @@ def verify_pypi_source(wheel_dir: Path, published, version: str, source_commit: 
         metadata = message_from_string(wheel.read(names[0]).decode("utf-8"))
     if (metadata.get_all("Name") != ["spacr"]
             or metadata.get_all("Version") != [version]
-            or metadata.get_all("Description-Content-Type") != ["text/x-rst"]):
+            or metadata.get_all("Description-Content-Type") != ["text/markdown"]):
         raise ValueError("Validated wheel package, version or description type differs")
     description = metadata.get_payload()
     if not isinstance(description, str):

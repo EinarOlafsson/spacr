@@ -1,25 +1,72 @@
-"""The PyPI description is a page of its own: with pictures, but far smaller than the GitHub README.
+"""The PyPI description is a page of its own, in Markdown, and is shown as a page.
 
-PyPI showed the 140,000 character README of 1.6.0.1 as raw text; pages of up to
-55,000 characters were shown well. The page of 1.6.0.3 had 1,800 characters and
-no picture.
+Since 7 December 2026 PyPI shows a reStructuredText description as raw text
+(pypi/warehouse pull request 21101, issue 21102), whatever its length, and
+``twine check`` does not report it. These tests render the page the way PyPI
+does and look at what a reader sees.
 """
-import io
 import re
 import runpy
+import sys
+from email.message import EmailMessage
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
+import readme_renderer.markdown
+import readme_renderer.txt
 
 ROOT = Path(__file__).resolve().parents[1]
-SHORT = ROOT / "README_PYPI.rst"
+SHORT = ROOT / "README_PYPI.md"
 MAX_CHARACTERS = 40_000
-MIN_PICTURES = 15
-BADGES = ("Platforms", "Python", "PyPI", "Docs", "Tutorials", "DOI", "License")
+SLIDES, ICONS, BADGES = 5, 12, 14
 RAW = "https://raw.githubusercontent.com/EinarOlafsson/spacr/main/"
 BLOB = "https://github.com/EinarOlafsson/spacr/blob/main/"
 SECTIONS = ["spaCR", "Install", "Quick start", "From images to genes", "More modules",
             "Optical pooled screens", "Documentation and source"]
+RAW_MARKUP = r"image::|list-table::|code-block::|:(?:alt|width|target):|\|[^|\n]+\||```|``|\]\(|<img|<!--"
+
+
+def _as_pypi(text, content_type):
+    """``render`` of warehouse/utils/readme.py as of 29 December 2026."""
+    message = EmailMessage()
+    message["content-type"] = content_type
+    kind = message.get_content_type()
+    if kind == "text/x-rst":
+        kind = "text/plain"
+    if kind == "text/markdown":
+        return readme_renderer.markdown.render(text)
+    return f"<pre>{readme_renderer.txt.render(text)}</pre>"
+
+
+class Page(HTMLParser):
+    """The pictures, links, headings and visible text of a rendered page."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.images, self.links, self.titles, self.text, self.open = [], [], [], [], []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "img":
+            self.images.append({**values, "linked": "a" in self.open})
+        elif tag not in ("br", "hr", "input", "col"):
+            self.open.append(tag)
+        if tag == "a" and values.get("href"):
+            self.links.append(values["href"])
+        if tag in ("h1", "h2"):
+            self.titles.append("")
+
+    def handle_endtag(self, tag):
+        if tag in self.open:
+            while self.open.pop() != tag:
+                pass
+
+    def handle_data(self, data):
+        self.text.append(data)
+        if {"h1", "h2"} & set(self.open):
+            self.titles[-1] += data
 
 
 @pytest.fixture(scope="module")
@@ -35,55 +82,65 @@ def description():
     return captured
 
 
-def test_setup_ships_the_short_file_as_the_description(description):
-    assert description["long_description"] == SHORT.read_text(encoding="utf-8")
-    assert description["long_description_content_type"] == "text/x-rst"
+@pytest.fixture(scope="module")
+def page(description):
+    if sys.platform == "win32" and sys.version_info < (3, 14):
+        pytest.importorskip("comrak", reason="no Windows wheel of comrak below Python 3.14")
+    html = _as_pypi(description["long_description"],
+                    description["long_description_content_type"])
+    assert html is not None, "readme_renderer has no Markdown renderer: install readme-renderer[md]"
+    return Page(html)
 
 
-def test_the_description_has_pictures_and_stays_a_page_pypi_can_show(description):
-    text = description["long_description"]
-    assert len(text) <= MAX_CHARACTERS
-    pictures = re.findall(r"image:: (\S+\.(?:jpg|png))", text)
-    assert len(pictures) >= MIN_PICTURES
-    for badge in BADGES:
-        assert text.count(f"|{badge}|") == 2, f"{badge}: shown once and defined once"
+def test_setup_ships_the_page_as_markdown(description):
+    text, short = description["long_description"], SHORT.read_text(encoding="utf-8")
+    assert text.startswith(short)
+    assert re.fullmatch(r"(?:\n<!-- Built from https://\S+ -->\n)?", text[len(short):])
+    assert description["long_description_content_type"] == "text/markdown"
+    assert len(description["long_description"]) <= MAX_CHARACTERS
+
+
+def test_a_reader_sees_pictures_links_and_headings(page):
+    sources = [image["src"] for image in page.images]
+    assert sum("/deck/slides/" in source for source in sources) == SLIDES
+    assert sum("/icons/workflow/" in source for source in sources) == ICONS
+    assert sum("img.shields.io" in source for source in sources) == BADGES
+    assert len(sources) == SLIDES + ICONS + BADGES
+    assert all(image.get("alt") for image in page.images)
+    assert all(image["linked"] for image in page.images if "/icons/" not in image["src"])
+    assert [title.strip() for title in page.titles] == SECTIONS
+
+
+def test_the_widths_of_the_pictures_are_kept(page):
+    widths = {image["src"]: image.get("width") for image in page.images}
+    assert {width for source, width in widths.items() if "/deck/slides/" in source} == {"920"}
+    assert {width for source, width in widths.items() if "/icons/" in source} == {"48"}
+
+
+def test_a_reader_sees_no_markup(page):
+    assert re.findall(RAW_MARKUP, "".join(page.text)) == []
+
+
+def test_the_same_page_declared_as_restructuredtext_would_be_raw_text(description):
+    raw = Page(_as_pypi(description["long_description"], "text/x-rst"))
+    assert raw.images == [] and raw.links == []
+    assert re.findall(RAW_MARKUP, "".join(raw.text))
+
+
+def test_images_and_links_are_absolute(page):
+    anchors = [link for link in page.links if link.startswith("#user-content-")]
+    assert len(anchors) in (0, len(SECTIONS)), "only the headings link within the page, from readme_renderer 45 on"
+    for url in [image["src"] for image in page.images] + [link for link in page.links if link not in anchors]:
+        assert url.startswith("https://"), url
 
 
 def test_the_pictures_and_pages_it_names_are_files_of_the_repository(description):
-    text = description["long_description"]
-    named = re.findall(re.escape(RAW) + r"(\S+)", text) + re.findall(re.escape(BLOB) + r"([^\s>]+)", text)
-    assert named and [path for path in named if not (ROOT / path).is_file()] == []
+    named = re.findall("(?:" + re.escape(RAW) + "|" + re.escape(BLOB) + r')([^\s>")]+)',
+                       description["long_description"])
+    assert len(named) >= SLIDES + ICONS
+    assert [path for path in named if not (ROOT / path).is_file()] == []
 
 
-def test_the_description_has_the_required_sections_in_order(description):
-    lines = description["long_description"].splitlines()
-    titles = [lines[i - 1] for i in range(1, len(lines))
-              if re.fullmatch(r"([=\-~])\1{2,}", lines[i]) and lines[i - 1].strip()]
-    assert titles == SECTIONS
-
-
-def test_images_and_links_are_absolute(description):
-    text = description["long_description"]
-    images = re.findall(r"(?m)^\.\. (?:\|[^|]+\| )?(?:image|figure)::\s+(\S+)", text)
-    targets = re.findall(r"(?m)^\s*:target:\s+(\S+)", text)
-    inline = re.findall(r"<([^<>\s]+)>`_", text)
-    assert images and targets and inline
-    for url in images + targets + inline:
-        assert re.match(r"https://", url), url
-    assert "raw:: html" not in text
-    assert not re.search(r"(?m)^\.\. (?:\|[^|]+\| )?include::", text)
-
-
-def test_the_description_renders_without_warnings(description):
-    from readme_renderer.rst import render
-
-    warnings = io.StringIO()
-    html = render(description["long_description"], stream=warnings)
-    assert html is not None, warnings.getvalue()
-    assert warnings.getvalue() == ""
-    assert html.count("<img") >= MIN_PICTURES + len(BADGES)
-
-
-def test_the_short_file_ships_in_the_sdist():
+def test_the_page_ships_in_the_sdist():
     manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
-    assert re.search(r"(?m)^include README_PYPI\.rst$", manifest)
+    assert re.search(r"(?m)^include README_PYPI\.md$", manifest)

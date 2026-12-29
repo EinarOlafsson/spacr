@@ -177,7 +177,7 @@ newer-interpreter tests passing that release.
 | [rapidocr-onnxruntime](https://pypi.org/pypi/rapidocr-onnxruntime/json) | 1.4.4 | `<3.13,>=3.6` | 1.4.4 | papers | `<2,>=1.3`. Keep extra: requires full opencv-python; additionally latest supports Python <3.13. |
 | [rdkit](https://pypi.org/pypi/rdkit/json) | 2026.9.1 | `unspecified` | 2026.9.1 | default, chem | `>=2023.3`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
 | [readlif](https://pypi.org/pypi/readlif/json) | 0.6.6 | `<4.0,>=3.9` | 0.6.6 | default, all, lif | `unbounded`. Remain unbounded; upstream Python/dependency metadata selects compatible stable. |
-| [readme-renderer](https://pypi.org/pypi/readme-renderer/json) | 46.0 | `>=3.10` | 46.0 | dev | `<47,>=43`. Keep dev; raise guard to <47 to admit current 46. |
+| [readme-renderer](https://pypi.org/pypi/readme-renderer/json) | 46.0 | `>=3.10` | 46.0 | dev | `<47,>=43`. Keep dev; the extra `md` renders the Markdown page of PyPI, except on Windows below Python 3.14, where its renderer has no wheel. |
 | [requests](https://pypi.org/pypi/requests/json) | 2.34.2 | `>=3.10` | 2.34.2 | default | `<3.0,>=2.33`. Floor raised to the first release accepting chardet 7 (cired10) and API-family guard admitting latest compatible stable. |
 | [ruff](https://pypi.org/pypi/ruff/json) | 0.17.1 | `>=3.7` | 0.17.1 | dev | `<1,>=0.9`. Keep development/test/build tool; retain floor and guard admitting latest compatible stable. |
 | [s3fs](https://pypi.org/pypi/s3fs/json) | 2026.9.0 | `>=3.10` | 2026.9.0 | default, cloud | `>=2023.1`. Promote runtime feature; retain floor and current API-family guard; admits latest compatible stable. |
