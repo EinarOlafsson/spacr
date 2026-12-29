@@ -34,7 +34,7 @@ it is declared here too so a developer install from git gets wheels as well.
 import sys
 import os
 import re
-from html import unescape
+from html import escape, unescape
 
 from setuptools import setup, find_packages
 from setuptools.command.build_py import build_py as _build_py
@@ -64,176 +64,125 @@ class RuntimeCatalogSdist(_sdist):
         """Project only the complete copied source-distribution tree."""
         super().make_release_tree(base_dir, files)
         project_runtime_catalogs(base_dir)
+        page = Path(base_dir) / "README_PYPI.md"
+        page.unlink(missing_ok=True)
+        page.write_text(long_description_for(), encoding="utf-8")
 
 
-def pypi_readme(source):
-    """Preserve the GitHub README while resolving its repository-relative URLs.
+#: Sections of README.rst that the PyPI page leaves out, by the name of the text page of their panel. A name covers its numbered
+#: continuations and the code, tables and buttons up to the next section. The page then stays below PYPI_CHARACTERS.
+PYPI_LEAVES_OUT = (
+    "intro", "generated-language-picker", "install-from-source", "install-from-source-light",
+    "language-translation", "animated-setting-guidance", "model-zoo", "generated-model-zoo",
+    "diagnosing-performance", "command-line-reference", "launching-the-application",
+    "when-spacr-will-not-start", "running-modules-headlessly", "inspecting-a-run",
+    "auditing-data-and-installation", "environment", "contributing-and-support",
+    "licensing", "other-work-citing-spacr")
+PYPI_CHARACTERS = 40_000
+PYPI_ALT_CHARACTERS = 100
 
-    PyPI serves package metadata without the repository's files. By default,
-    repository images and links point at the public ``main`` tree, which carries the
-    README's images: the image README's panels (docs/readme_images), the
-    model cards and the deck are promoted there with every README update,
-    and a released description should not move when ``nightly`` does.
-    Release builds set ``SPACR_PYPI_README_REF`` to the exact source commit,
-    binding repository images and readable pages to that immutable revision.
-    Other builds retain the public ``main`` fallback, without requiring Git.
-    No network access or spaCR imports are needed during isolated builds.
-    GitHub's aligned raw-HTML tile substitutions become ordinary RST images
-    here because PyPI's renderer disables raw HTML.
 
-    Each phone/desktop ``<picture>`` row becomes two line blocks, so every
-    row is a block of its own as GitHub's ``<div>`` is, never a run of
-    inline images beside the row before it. PyPI keeps neither ``<source>``
-    nor ``media``, so the desktop drawings carry PyPI's own
-    ``hide-below-desktop`` class and the phone drawings ``hide-on-desktop``:
-    a desktop browser sees the desktop layout, a phone the phone layout,
-    as on GitHub. Each image's width is its share of the column it was
-    drawn for (830 px desktop, 358 px phone), so a row of buttons or cards
-    fills the column and never wraps when PyPI's column is a little
-    narrower than GitHub's. The widths are read from the drawings, which
-    sit beside ``setup.py`` in a checkout; a build without them (a wheel
-    built from the sdist) reuses the sdist's description, see
-    :func:`long_description_for`.
+def pypi_page(source, root):
+    """The GitHub README as the Markdown page PyPI shows, without the sections of PYPI_LEAVES_OUT.
+
+    PyPI shows no reStructuredText since 7 December 2026 (pypi/warehouse issue
+    21102) and keeps neither ``<source>`` nor ``media``. Each ``<picture>`` row
+    therefore becomes a desktop and a phone ``<div>`` with PyPI's own classes
+    ``hide-below-desktop`` and ``hide-on-desktop``. A picture's width is its
+    share of the column it was drawn for (830 px desktop, 358 px phone).
+    Links and pictures of the repository point at its public ``main`` tree.
+
+    :param source: the text of README.rst.
+    :param root: the folder that holds the drawings README.rst names.
+    :returns: the Markdown text.
+    :raises ValueError: for a block of the README that has no form here.
     """
-    release_reference = os.environ.get("SPACR_PYPI_README_REF")
-    if release_reference is not None and re.fullmatch(r"[0-9a-f]{40}", release_reference) is None:
-        raise ValueError("SPACR_PYPI_README_REF must be a full lowercase commit SHA")
-    reference = release_reference if release_reference is not None else "main"
-    names = set()
-    columns = {"desktop": 830, "phone": 358}
-    classes = {"desktop": "hide-below-desktop", "phone": "hide-on-desktop"}
+    raw = "https://raw.githubusercontent.com/EinarOlafsson/spacr/main/"
+    blob = "https://github.com/EinarOlafsson/spacr/blob/main/"
+    layouts = (("hide-below-desktop", 830), ("hide-on-desktop", 358))
 
-    def share(path, layout):
-        """``path``'s drawn width as a percentage of its layout's column."""
-        from pathlib import Path
-
-        try:
-            head = (Path(__file__).resolve().parent / path).read_text(
-                encoding="utf-8")[:2000]
-        except OSError:
-            return None
-        match = re.search(r'<svg\b[^>]*?\swidth="([0-9.]+)"', head)
-        if match is None:
-            return None
-        percent = min(100.0, 100.0 * float(match[1]) / columns[layout])
-        return f"{int(percent * 1000) / 1000:g}%"
-
-    def pictures(rows):
-        """Rows of GitHub ``<picture>`` images as a desktop and a phone
-        line block of RST images, each line one row as on GitHub."""
-        found = re.compile(
-            r'(?:<a href="(?P<target>[^"]*)">)?<picture><source [^>]*?'
-            r'srcset="(?P<desktop>[^"]+)"[^>]*>'
-            r'<img src="(?P<src>[^"]+)" alt="(?P<alt>[^"]*)"></picture>'
-            r'(?:</a>)?')
-        blocks, definitions = [], []
-        for row in re.findall(r"   <div>(.*)</div>", rows):
-            items = list(found.finditer(row))
-            for layout in ("desktop", "phone"):
-                line = []
-                for item in items:
-                    image = unescape(item["desktop" if layout == "desktop" else "src"])
-                    name = f"pypi-{layout}-" + re.sub(
-                        r"\W+", "-", image.rsplit("/", 1)[-1])
-                    while name in names:
-                        name += "-"
-                    names.add(name)
-                    line.append(f"|{name}|")
-                    lines = [f".. |{name}| image:: {image}",
-                             f"   :alt: {unescape(item['alt'])}",
-                             f"   :class: {classes[layout]}"]
-                    width = share(image, layout)
-                    if width:
-                        lines.append(f"   :width: {width}")
-                    if item["target"]:
-                        lines.append(f"   :target: {unescape(item['target'])}")
-                    definitions.append("\n".join(lines))
-                blocks.append(f".. class:: {classes[layout]}\n\n| "
-                              + "\\ ".join(line))
-        return "\n\n".join(blocks + definitions) + "\n"
-
-    def absolute(value, image=False):
-        for prefix in (
-            "https://raw.githubusercontent.com/EinarOlafsson/spacr/",
-            "https://github.com/EinarOlafsson/spacr/blob/",
-        ):
-            if value.startswith(prefix + "main/"):
-                return prefix + reference + "/" + value[len(prefix + "main/"):]
-        # Warehouse adds a wrapping pseudo-icon to lowercase mailto: links.
-        if value.lower().startswith("mailto:"):
-            return "MAILTO:" + value[len("mailto:"):]
-        if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", value) or value.startswith(("//", "#")):
+    def absolute(value, base):
+        value = unescape(value)
+        if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|//|#", value):
             return value
-        base = (f"https://raw.githubusercontent.com/EinarOlafsson/spacr/{reference}/"
-                if image else f"https://github.com/EinarOlafsson/spacr/blob/{reference}/")
         return base + value.removeprefix("./")
 
-    source = re.sub(
-        r'(?m)^\.\. \|(?P<name>[^|\n]+)\| raw:: html\n\n'
-        r'   <a href="(?P<target>[^"]+)"><img src="(?P<image>[^"]+)" '
-        r'width="(?P<width>[^"]+)" align="middle" alt="(?P<alt>[^"]+)"></a>\n',
-        lambda match: (
-            f".. |{match['name']}| image:: {unescape(match['image'])}\n"
-            f"   :width: {match['width']}\n"
-            f"   :alt: {unescape(match['alt'])}\n"
-            f"   :target: {unescape(match['target'])}\n"
-            "   :align: middle\n"
-        ), source,
-    )
-    source = re.sub(
-        r"(?m)^\.\. raw:: html\n\n((?:   <div>[^\n]*</div>(?:\n|$))+)",
-        lambda match: pictures(match[1]), source)
-    source = space_after_code(source)
-    source = re.sub(
-        r"(?m)^(\s*\.\. (?:\|[^|]+\| )?(?:image|figure)::\s+)(\S+)",
-        lambda match: match[1] + absolute(match[2], image=True), source)
-    source = re.sub(
-        r"(?m)^(\s*:target:\s+)(\S+)",
-        lambda match: match[1] + absolute(match[2]), source)
-    return re.sub(r"<([^<>\s]+)>(?=`_)",
-                  lambda match: "<" + absolute(match[1]) + ">", source)
+    def picture(image, alt, target, width):
+        alt = unescape(alt)
+        if len(alt) > PYPI_ALT_CHARACTERS:
+            alt = alt[:PYPI_ALT_CHARACTERS].rsplit(" ", 1)[0].rstrip(" .,;:") + "\u2026"
+        shown = f'<img src="{escape(absolute(image, raw))}" alt="{escape(alt)}"'
+        shown += f' width="{width}">' if width else ">"
+        return f'<a href="{escape(absolute(target, blob))}">{shown}</a>' if target else shown
 
+    def share(path, column):
+        head = (Path(root) / path).read_text(encoding="utf-8")[:2000]
+        drawn = float(re.search(r'<svg\b[^>]*?\swidth="([0-9.]+)"', head)[1])
+        return f"{int(min(100.0, 100.0 * drawn / column) * 1000) / 1000:g}%"
 
-def space_after_code(source):
-    """Put an empty line block between a code block and the image row after it.
-
-    PyPI sets a code block 30 px below what precedes it and nothing below
-    it, so the panel that follows would touch the code; GitHub leaves a gap
-    on both sides. One empty line of a line block restores that gap.
-
-    :param source: the converted reStructuredText.
-    :returns: the same text with a spacer after each such code block.
-    """
-    lines, out, in_code = source.split("\n"), [], False
-    for line in lines:
-        if line.startswith(".. code-block::") or line.startswith(".. code::"):
-            in_code = True
-        elif in_code and line and not line.startswith(" "):
-            if (line.startswith("| |pypi-")
-                    or line in {".. class:: hide-below-desktop",
-                                ".. class:: hide-on-desktop"}):
-                out.extend(["|", ""])
-            in_code = False
-        out.append(line)
-    return "\n".join(out)
+    named = {}
+    for match in re.finditer(r"(?m)^\.\. \|([^|\n]+)\| image:: (\S+)\n((?:   :\w+: .*\n)*)", source):
+        options = dict(re.findall(r"   :(\w+): (.*)\n", match[3]))
+        named[match[1]] = picture(match[2], options.get("alt", ""), options.get("target"),
+                                  options.get("width"))
+    for match in re.finditer(
+            r'(?m)^\.\. \|([^|\n]+)\| raw:: html\n\n   <a href="([^"]+)"><img src="([^"]+)" '
+            r'width="([^"]+)" align="middle" alt="([^"]+)"></a>\n', source):
+        named[match[1]] = picture(match[3], match[5], match[2], match[4])
+    body = re.sub(r"(?m)^\.\. \|[^|\n]+\| (?:image|raw)::.*\n(?:[ \t]*\n(?=   )|   .*\n)*", "", source)
+    left_out = re.compile("(?:" + "|".join(map(re.escape, PYPI_LEAVES_OUT)) + r")(?:-\d+)*(?:-link)?(?:-\d+)*")
+    cell = re.compile(r'(?:<a href="([^"]*)">)?<picture><source [^>]*?srcset="([^"]+)"[^>]*>'
+                      r'<img src="([^"]+)" alt="([^"]*)"></picture>(?:</a>)?')
+    page, section = [], ""
+    for block in re.split(r"\n(?=\S)", body):
+        block = block.strip("\n")
+        panel = re.search(r'src="docs/readme_images/en/([^"]+)\.svg"', block)
+        if panel:
+            section = panel[1]
+        if not block or left_out.fullmatch(section):
+            continue
+        after_code = bool(page) and page[-1].startswith("```")
+        if block.startswith(".. raw:: html"):
+            rows = [cell.findall(row) for row in re.findall(r"   <div>(.*)</div>", block)]
+            if not rows or not all(rows):
+                raise ValueError(f"README.rst: no picture in {block[:200]}")
+            if after_code:  # PyPI sets nothing below a code block; GitHub leaves a gap
+                page.append("<div><br></div>")
+            for place, (name, column) in enumerate(layouts, 1):
+                for row in rows:
+                    page.append(f'<div class="{name}">' + "".join(
+                        picture(item[place], item[3], item[0], share(item[place], column))
+                        for item in row) + "</div>")
+        elif block.startswith(".. code-block::"):
+            head, _, code = block.partition("\n")
+            page.append(f"```{head.split('::')[1].strip()}\n"
+                        + re.sub(r"(?m)^   ", "", code).strip("\n") + "\n```")
+        elif block.startswith("|"):
+            line = re.sub(r"^\| (?=\|)", "", block).replace("\\ ", "")
+            page.append("<div>" + re.sub(r"\|([^|\n]+)\|", lambda match: named[match[1]], line) + "</div>")
+        elif not re.fullmatch(r"\.\. [\w-]+", block):
+            raise ValueError(f"README.rst: the PyPI page has no form for {block[:200]}")
+    return "\n\n".join(page) + "\n"
 
 
 def long_description_for(root=None):
-    """The PyPI description: the PyPI-only ``README_PYPI.md``.
+    """The PyPI description: README.rst shortened by :func:`pypi_page`.
 
-    The GitHub ``README.rst`` carries every panel and is far too large for a
-    package page, so the package description is its own smaller file, written
-    with absolute links only. It ships in the sdist, so a wheel built from the
-    sdist reads the same file.
+    An sdist carries no drawings; it holds the finished page as
+    ``README_PYPI.md``, written by :class:`RuntimeCatalogSdist`, so a wheel
+    built from it has the same description. A tree with neither (a runtime-only
+    checkout) gets one sentence and the address of the repository.
 
     :param root: the folder holding ``setup.py``; this file's own by default.
-    :returns: the Markdown long description. PyPI shows reStructuredText as raw text
-        since 7 December 2026 (pypi/warehouse issue 21102).
+    :returns: the Markdown long description.
     """
-    from pathlib import Path
-
     here = Path(root) if root is not None else Path(__file__).resolve().parent
-    return (here / "README_PYPI.md").read_text(encoding="utf-8")
+    if (here / "README.rst").is_file() and (here / "docs/readme_images/en").is_dir():
+        return pypi_page((here / "README.rst").read_text(encoding="utf-8"), here)
+    if (here / "README_PYPI.md").is_file():
+        return (here / "README_PYPI.md").read_text(encoding="utf-8")
+    return ("spaCR: spatial phenotype analysis of CRISPR screens. "
+            "https://github.com/EinarOlafsson/spacr\n")
 
 
 def release_source_note():
@@ -241,8 +190,7 @@ def release_source_note():
 
     ``packaging/release.py verify-pypi-source`` finds the commit of a published
     package in its description. The note is added here and is not part of
-    ``README_PYPI.md``, so a change of that text cannot remove it, as it did
-    for 1.6.0.2.
+    the page, so a change of that text cannot remove it, as it did for 1.6.0.2.
 
     :returns: an HTML comment with the commit named by ``SPACR_PYPI_README_REF``,
         or an empty string in a build that is no release.

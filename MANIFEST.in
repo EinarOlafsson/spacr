@@ -49,7 +49,6 @@ recursive-include tests/data/release_contracts *.json
 include CODE_OF_CONDUCT.md
 include CONTRIBUTING.md
 include SECURITY.md
-include README_PYPI.md
 
 # Recursively include specific folders and file types
 #

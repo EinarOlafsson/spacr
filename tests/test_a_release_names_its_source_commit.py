@@ -63,8 +63,8 @@ def test_the_description_of_a_release_passes_the_check_made_after_the_upload(tmp
 
 def test_the_commit_does_not_depend_on_the_readme_text(monkeypatch):
     built = _setup(monkeypatch, SHA)
-    short = (ROOT / "README_PYPI.md").read_text(encoding="utf-8")
-    assert SHA not in short and built["namespace"]["long_description_for"]() == short
+    short = built["namespace"]["long_description_for"]()
+    assert SHA not in short
     assert built["long_description"].startswith(short) and SHA in built["long_description"][len(short):]
 
 
@@ -83,7 +83,7 @@ def test_the_page_does_not_show_the_note(monkeypatch):
 
 def test_another_build_has_the_readme_only_and_a_short_name_of_a_commit_is_refused(monkeypatch):
     built = _setup(monkeypatch, None)
-    assert built["long_description"] == (ROOT / "README_PYPI.md").read_text(encoding="utf-8")
+    assert built["long_description"] == built["namespace"]["long_description_for"]()
     monkeypatch.setenv("SPACR_PYPI_README_REF", SHA[:12])
     with pytest.raises(ValueError, match="full lowercase commit SHA"):
         built["namespace"]["release_source_note"]()

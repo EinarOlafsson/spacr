@@ -1,196 +1,96 @@
-"""Verify the actual setup metadata renders on PyPI without losing content."""
-import io
+"""The PyPI page is the GitHub README with whole sections left out, and nothing else changed."""
 import re
 import runpy
-from html.parser import HTMLParser
+from html import unescape
 from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
+RAW = "https://raw.githubusercontent.com/EinarOlafsson/spacr/main/"
+BLOB = "https://github.com/EinarOlafsson/spacr/blob/main/"
+#: Sections a reader of the package page looks for, in the README's order.
+KEPT = ["spacr", "try-spacr", "hardware-support", "install-spacr", "desktop-application", "pypi-installation",
+        "conda-forge-installation", "command-line-entry-points", "core-workflow", "spacr-modules", "other-resources",
+        "data", "tutorials", "citing-spacr", "acknowledgments"]
 
 
-@pytest.fixture
-def metadata(monkeypatch):
-    monkeypatch.delenv("SPACR_PYPI_README_REF", raising=False)
-    captured = {}
-    monkeypatch.chdir(ROOT)
-    monkeypatch.setattr("setuptools.setup", lambda **kwargs: captured.update(kwargs))
-    namespace = runpy.run_path(str(ROOT / "setup.py"))
-    return captured, namespace["pypi_readme"]
+@pytest.fixture(scope="module")
+def setup():
+    import setuptools
+
+    original = setuptools.setup
+    setuptools.setup = lambda **kwargs: None
+    try:
+        return runpy.run_path(str(ROOT / "setup.py"))
+    finally:
+        setuptools.setup = original
 
 
-class Images(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.images = []
-        self.sources = []
-        self.links = []
-        self.image_targets = {}
-        self.target = None
-
-    def handle_starttag(self, tag, attrs):
-        values = dict(attrs)
-        if tag == "img":
-            self.images.append(values)
-            self.image_targets[values["src"]] = self.target
-        if tag == "source":
-            self.sources.append(values)
-        if tag == "a" and "href" in values:
-            self.target = values["href"]
-            self.links.append(values["href"])
-
-    def handle_endtag(self, tag):
-        if tag == "a":
-            self.target = None
+@pytest.fixture(scope="module")
+def source():
+    return (ROOT / "README.rst").read_text(encoding="utf-8")
 
 
-def test_packaged_readme_renders_all_original_images(metadata):
-    from readme_renderer import rst as renderer
-    render = renderer.render
-    from docutils.core import publish_parts
-
-    _, pypi_readme = metadata
-    source = (ROOT / "README.rst").read_text(encoding="utf-8")
-    packaged = {"long_description": pypi_readme(source)}
-    warnings = io.StringIO()
-    html = render(packaged["long_description"], stream=warnings)
-    assert html is not None, warnings.getvalue()
-    original, converted = Images(), Images()
-    writer = renderer.Writer()
-    writer.translator_class = renderer.ReadMeHTMLTranslator
-    original.feed(publish_parts(source, writer=writer, settings_overrides={
-        **renderer.SETTINGS, "raw_enabled": True,
-    })["fragment"])
-    converted.feed(html)
-    desktop = [i for i in converted.images
-               if i.get("class") == "hide-below-desktop"]
-    converted.images = [i for i in converted.images
-                        if i.get("class") != "hide-below-desktop"]
-    assert len(converted.images) == len(original.images) > 30
-    assert [i.get("alt") for i in converted.images] == [i.get("alt") for i in original.images]
-    assert [i["src"].split("/main/")[-1] for i in desktop] == [
-        s["srcset"] for s in original.sources]
-    assert all(i["src"].startswith("https://") for i in converted.images)
-    assert all(re.match(r"(?:https?://|mailto:|#)", link, re.I) for link in converted.links)
-    restored = packaged["long_description"].replace(
-        "https://raw.githubusercontent.com/EinarOlafsson/spacr/main/", "").replace(
-        "https://github.com/EinarOlafsson/spacr/blob/main/", "")
-    original_normalized = source.replace(
-        "https://raw.githubusercontent.com/EinarOlafsson/spacr/main/", "").replace(
-        "https://github.com/EinarOlafsson/spacr/blob/main/", "")
-    # Only GitHub's raw HTML changes shape for PyPI: icon cells and the
-    # phone/desktop pictures become RST images (both drawings). Every
-    # code block and every line outside the raw HTML stays intact.
-    def kept(text):
-        text = re.sub(r"(?m)^\.\. class:: (?:hide-below-desktop|hide-on-desktop)\n", "", text)
-        text = re.sub(r"(?m)^\.\. (?:\|[^|\n]+\| )?raw:: html\n\n(?:   [^\n]*\n?)+",
-                      "", text)
-        text = re.sub(r"(?m)^\.\. (?:\|[^|\n]+\| )?image::[^\n]*\n(?:   :[^\n]*\n?)*",
-                      "", text)
-        return [line for line in text.splitlines()
-                if line.strip() and line.strip() != "|"
-                and not line.startswith("| ")]
-    assert kept(restored) == kept(original_normalized)
-    assert "raw:: html" not in packaged["long_description"]
-    assert {i["alt"]: i["src"].split("/main/")[-1] for i in converted.images} == {
-        i["alt"]: i["src"].split("/main/")[-1] for i in original.images}
+@pytest.fixture(scope="module")
+def page(setup):
+    return setup["long_description_for"](ROOT)
 
 
-def test_pypi_keeps_each_readable_panel_destination(metadata):
-    from tests.readme_source_words import readme_tool
-
-    from readme_renderer import rst as renderer
-    _, pypi_readme = metadata
-    packaged = {"long_description": pypi_readme(
-        (ROOT / "README.rst").read_text(encoding="utf-8"))}
-    warnings = io.StringIO()
-    html = renderer.render(packaged["long_description"], stream=warnings)
-    assert html is not None, warnings.getvalue()
-    article = Images()
-    article.feed(html)
-    pages = readme_tool().compose("en", render=False).pages
-    assert {"generated-hardware-1", "generated-model-zoo-3"} <= set(pages)
-    destination_prefix = (
-        "https://github.com/EinarOlafsson/spacr/blob/main/docs/readme_text/en/"
-    )
-    destinations = {
-        f"{destination_prefix}{name}.md" for name in pages
-    }
-    assert destinations == {
-        link for link in article.links if link.startswith(destination_prefix)
-    }
-    for name in pages:
-        image = ("https://raw.githubusercontent.com/EinarOlafsson/spacr/main/"
-                 f"docs/readme_images/en/{name}.svg")
-        assert article.image_targets[image] == (
-            "https://github.com/EinarOlafsson/spacr/blob/main/"
-            f"docs/readme_text/en/{name}.md")
+def _panels(text, suffix):
+    return re.findall(r'docs/readme_images/en/([^"]+?)' + re.escape(suffix) + '"', text)
 
 
-def test_conversion_handles_figures_links_and_preserves_external_urls(metadata):
-    _, convert = metadata
-    source = """.. figure:: ./docs/picture.png
-   :target: docs/guide.rst#example
-
-`Guide <docs/guide.rst>`_ `Email <mailto:someone@example.org>`_
-`Anchor <#example>`_ `Remote <https://example.org/page?q=a&b=c>`_
-.. |badge| image:: https://example.org/image.svg?q=a&b=c
-"""
-    converted = convert(source)
-    assert "main/docs/picture.png" in converted
-    assert "blob/main/docs/guide.rst#example" in converted
-    assert "blob/main/docs/guide.rst>`_" in converted
-    for value in ("MAILTO:someone@example.org", "<#example>",
-                  "https://example.org/page?q=a&b=c", "https://example.org/image.svg?q=a&b=c"):
-        assert value in converted
-    assert convert(converted) == converted
+def _is_left_out(setup, name):
+    return any(re.fullmatch(re.escape(section) + r"[-\d]*(?:link[-\d]*)?", name) for section in setup["PYPI_LEAVES_OUT"])
 
 
-def test_conversion_preserves_escaped_tile_labels_and_destinations(metadata):
-    _, convert = metadata
-    source = '''.. |Module_sample| raw:: html
-
-   <a href="https://example.org/api?a=1&amp;b=2"><img src="icons/sample.png" width="16.5%" align="middle" alt="Open the A &amp; &quot;B&quot; API"></a>
-'''
-    converted = convert(source)
-    assert "raw:: html" not in converted
-    assert ':alt: Open the A & "B" API' in converted
-    assert ':target: https://example.org/api?a=1&b=2' in converted
-    assert 'image:: https://raw.githubusercontent.com/EinarOlafsson/spacr/main/icons/sample.png' in converted
-    assert ':width: 16.5%' in converted
-    assert convert(converted) == converted
+def test_the_page_has_every_panel_of_the_readme_but_the_sections_left_out(setup, source, page):
+    expected = [name for name in re.findall(r'src="docs/readme_images/en/([^"]+)\.svg"', source)
+                if not _is_left_out(setup, name)]
+    assert _panels(page, ".desktop.svg") == expected
+    assert [name for name in _panels(page, ".svg") if not name.endswith(".desktop")] == expected
+    assert [name for name in expected if name in KEPT] == KEPT
 
 
-@pytest.mark.parametrize("reference", ["", "main", "nightly", "../main", "A" * 40, "a" * 39])
-def test_release_description_rejects_non_commit_references(metadata, monkeypatch, reference):
-    _, convert = metadata
-    monkeypatch.setenv("SPACR_PYPI_README_REF", reference)
-    with pytest.raises(ValueError, match="full lowercase commit SHA"):
-        convert(".. image:: docs/example.svg\n")
+def test_every_name_left_out_is_a_section_of_the_readme(setup, source):
+    panels = set(re.findall(r'src="docs/readme_images/en/([^"]+)\.svg"', source))
+    missing = [section for section in setup["PYPI_LEAVES_OUT"]
+               if not any(re.fullmatch(re.escape(section) + r"[-\d]*", name) for name in panels)]
+    assert missing == []
 
 
-def test_release_description_pins_repository_images_and_pages(metadata, monkeypatch):
-    _, convert = metadata
-    reference = "0123456789abcdef" * 2 + "01234567"
-    monkeypatch.setenv("SPACR_PYPI_README_REF", reference)
-    source = """.. image:: docs/example.svg
-   :target: docs/readme_text/en/example.md
+def test_badges_buttons_and_commands_are_those_of_the_readme(setup, source, page):
+    badges = re.search(r"(?m)^(\|Website\|.*)$", source)[1].count("|") // 2
+    assert page.split("\n", 1)[0].count("<img") == badges
+    for folder in ("workflow", "platforms", "databanks"):
+        pictures = set(re.findall(rf"docs/readme_assets/cells/{folder}/[\w.-]+", source))
+        assert pictures and pictures == set(re.findall(rf"docs/readme_assets/cells/{folder}/[\w.-]+", page))
+    commands = [re.sub(r"(?m)^   ", "", code).strip("\n")
+                for code in re.findall(r"(?m)^\.\. code-block:: bash\n\n((?:   .*\n|\n(?=   ))+)", source)]
+    shown = re.findall(r"```bash\n(.*?)\n```", page, re.S)
+    assert len(shown) >= 7 and [code for code in shown if code not in commands] == []
 
-.. image:: https://raw.githubusercontent.com/EinarOlafsson/spacr/main/docs/banner.svg
-   :target: https://github.com/EinarOlafsson/spacr/blob/main/docs/i18n/readme/README.fr.rst
 
-`Guide <docs/guide.rst#example>`_ `Remote <https://example.org/main/page>`_
-.. image:: https://example.org/image.svg
-"""
-    result = convert(source)
-    assert f"spacr/{reference}/docs/example.svg" in result
-    assert f"spacr/blob/{reference}/docs/readme_text/en/example.md" in result
-    assert f"spacr/{reference}/docs/banner.svg" in result
-    assert f"spacr/blob/{reference}/docs/i18n/readme/README.fr.rst" in result
-    assert f"spacr/blob/{reference}/docs/guide.rst#example" in result
-    assert "https://example.org/main/page" in result
-    assert "https://example.org/image.svg" in result
-    assert "/main/" not in result.replace("https://example.org/main/page", "")
-    assert convert(result) == result
+def test_the_page_stays_below_its_limit(setup, page):
+    assert 20_000 < len(page) <= setup["PYPI_CHARACTERS"] - 200, "room for the note of the release commit"
+
+
+def test_links_are_absolute_and_name_files_of_the_repository(page):
+    for value in re.findall(r'(?:src|href)="([^"]*)"', page):
+        assert value.startswith("https://") or value.startswith("mailto:"), value
+    named = re.findall("(?:" + re.escape(RAW) + "|" + re.escape(BLOB) + r')([^\s">#]+)', page)
+    assert len(named) > 100
+    assert sorted({path for path in named if not (ROOT / unescape(path)).is_file()}) == []
+
+
+def test_a_block_without_a_form_stops_the_build(setup, source):
+    with pytest.raises(ValueError, match="no form"):
+        setup["pypi_page"](source + "\n\nA paragraph of plain text.\n", ROOT)
+
+
+def test_a_tree_without_drawings_uses_the_finished_page_or_one_sentence(setup, tmp_path):
+    (tmp_path / "README.rst").write_text("x", encoding="utf-8")
+    assert setup["long_description_for"](tmp_path).startswith("spaCR: spatial phenotype analysis")
+    (tmp_path / "README_PYPI.md").write_text("the page", encoding="utf-8")
+    assert setup["long_description_for"](tmp_path) == "the page"

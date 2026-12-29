@@ -29,3 +29,8 @@ Decisions.
 
 Output impact: only the PyPI package description changes. No Funk or PERISCOPE
 output is touched. Nothing uploaded to PyPI.
+
+Changed 2026-12-29 (Einar): the PyPI page is the GitHub README again, in Markdown, with whole sections left out (setup.py
+PYPI_LEAVES_OUT: languages, install from source, model zoo, command-line reference, contributing, licensing, other work citing spaCR and a
+few more). setup.py builds it from README.rst, so README_PYPI.md is no longer a file of the repository; an sdist carries the finished page
+under that name. The converter of item 488 and its tests are replaced.
