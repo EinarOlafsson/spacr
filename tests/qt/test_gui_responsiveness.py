@@ -408,10 +408,13 @@ def _console_text(console) -> str:
 class _BusyWatcher(QObject):
     """Did the window have anything to say it was busy, while it was busy?
 
-    Samples the process-wide run registry -- :func:`spacr.qt.bridge.registry`
-    -- on a 5 ms timer for the length of an operation. That registry is what
-    drives :class:`~spacr.qt.widgets.activity_spinner.ActivitySpinner`, and
-    ``make_thread`` maintains it, so a non-empty reading is exactly the fact
+    Listens to the process-wide run registry
+    -- :func:`spacr.qt.bridge.registry` -- for the length of an operation. The
+    registry announces a job in the call that registers it, so a job shorter
+    than one turn of the event loop is still seen; a timer would miss it on a
+    slow machine. Jobs registered before the watcher do not count. That
+    registry is what drives :class:`~spacr.qt.widgets.activity_spinner.ActivitySpinner`, and
+    ``make_thread`` maintains it, so a newly registered job is exactly the fact
     worth pinning: **the work went through ``make_thread``**. Work that
     bypassed it would leave the user with a responsive window that gives no
     sign of doing anything, which is its own bug and is the one this catches.
@@ -425,24 +428,22 @@ class _BusyWatcher(QObject):
     is a preference the user can change.
     """
 
-    def __init__(self, parent=None, interval_ms: int = 5):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.busy_seen = False
-        self._timer = QTimer(self)
-        self._timer.setInterval(interval_ms)
-        self._timer.timeout.connect(self._sample)
-        self._timer.start()
-
-    def _sample(self):
         from spacr.qt.bridge import registry
-        try:
-            if registry().active():
-                self.busy_seen = True
-        except RuntimeError:            # pragma: no cover - teardown race
-            self._timer.stop()
+
+        self.busy_seen = False
+        self._registry = registry()
+        self._earlier = self._registry.active()
+        self._registry.changed.connect(self._look)
+
+    def _look(self):
+        if any(all(handle is not old for old in self._earlier)
+               for handle in self._registry.active()):
+            self.busy_seen = True
 
     def stop(self):
-        self._timer.stop()
+        self._registry.changed.disconnect(self._look)
 
 
 # -- 1. the worst one: network I/O in a click handler ----------------------
@@ -1080,3 +1081,27 @@ def test_a_hostile_settings_widget_cannot_block_a_close(qtbot):
     screen._settings_model._widgets["_hostile"] = _Hostile()
     screen.close()          # must not raise
     assert screen.active_jobs() == 0
+
+
+def test_the_busy_watcher_sees_a_job_of_no_length_and_ignores_earlier_ones(
+        qapp):
+    """A job gone before the event loop turns counts; an earlier one does not."""
+    from PySide6.QtCore import Signal
+
+    from spacr.qt.bridge import registry
+
+    class Job(QObject):
+        changed = Signal()
+
+    runs = registry()
+    earlier = runs.register(Job())
+    busy = _BusyWatcher()
+    try:
+        runs.changed.emit()
+        assert not busy.busy_seen
+        brief = runs.register(Job())
+        runs.unregister(brief)
+        assert busy.busy_seen
+    finally:
+        busy.stop()
+        runs.unregister(earlier)
