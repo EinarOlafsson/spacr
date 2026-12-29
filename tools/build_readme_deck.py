@@ -79,6 +79,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import hashlib
 import json
 import shutil
 import subprocess
@@ -449,6 +450,7 @@ def stamp_title(folder: Path, version: Optional[str] = None) -> Optional[str]:
             slides = [folder / s["image"] for s in manifest["slides"]]
             pdf_from(slides, pdf)
     manifest["version"] = version
+    manifest["title_sha256"] = hashlib.sha256((folder / first["image"]).read_bytes()).hexdigest()
     manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False)
                              + "\n", encoding="utf-8")
     # The viewer carries its own copy of the manifest, so a stamp rewrites it

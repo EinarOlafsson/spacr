@@ -126,6 +126,17 @@ def test_the_title_slide_is_restamped_with_the_version(tmp_path):
     assert (tmp_path / "spacr_deck.pdf").is_file()
 
 
+def test_the_published_title_slide_shows_the_current_version():
+    """A version raised by hand left 1.6.0.0 on the picture, up to 1.6.0.5."""
+    import hashlib
+
+    manifest = json.loads((deck.OUT / "slides.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == deck.current_version(), "run tools/build_readme_deck.py --stamp"
+    picture = (deck.OUT / manifest["slides"][0]["image"]).read_bytes()
+    assert manifest["title_sha256"] == hashlib.sha256(picture).hexdigest(), (
+        "the number was changed without drawing the picture; run tools/build_readme_deck.py --stamp")
+
+
 def test_the_stamp_swaps_only_the_title_page_of_the_vector_pdf(tmp_path):
     """Item 589: the published PDF is LibreOffice's, with vector text. A
     version bump replaces its first page with the stamped picture, at the
