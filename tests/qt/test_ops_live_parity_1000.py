@@ -153,7 +153,7 @@ def test_every_missing_input_has_its_own_sentence():
              for reason, detail in reasons.items()}
     assert len(set(texts.values())) == len(texts)
     assert "{" not in "".join(texts.values())
-    assert "2 genes" in texts["few_genes"] and "10 cells" in texts["few_genes"]
+    assert "2 genes" in texts["few_genes"] and "11 cells" in texts["few_genes"]
 
 
 def test_a_running_tab_shows_it_in_the_tab(qtbot, panel):

@@ -3,7 +3,7 @@ EVERY OPS LIVE TAB GIVES THE RIGHT DATA, SHARP ZOOMABLE IMAGES AND INTERACTIVE Q
 ================================================================================
 
 Lifecycle: new
-Status: PARTLY DONE: the graph test is on nightly; hover values, the live-equals-run test, the zoom test and the screenshots are open (checked against ba45fce888 on 2026-12-30). Earlier status: not started
+Status: PARTLY DONE: built and tested on train-1712-ops-live (2026-12-30): live equals run for every tab, zoom reads the tiles, hover values, screenshots; open are the comparison with real Cellpose masks on a GPU and the maintainer's look at the screenshots. Earlier status: the graph test is on nightly
 Requested: 2026-12-22 — "I'd like you to add one spacer progress list item to
            test the ops live tabs and make sure that all images and analyses
            that are performed in the live view generate the right data, that
@@ -75,3 +75,62 @@ DELIBERATELY NOT DONE
 Nothing yet.
 
 2026-12-25 (train 1626): tests/qt/test_ops_live_graphs_are_qt_1227.py added: no matplotlib in the OPS live code, every graph of every tab is a pyqtgraph PlotWidget with mouse zoom/pan, a keyed scatter reports clicks. Open: hover value tiles (no hover handler exists yet), the live-equals-run and zoom-quality tests, screenshots.
+
+2026-12-30 (branch train-1712-ops-live):
+
+Tests. tests/test_ops_live_matches_run_1227.py runs a plain run of all phases
+on the tiles the preview shows and compares every tab with its tables: tile
+and field placements, cycle shifts, the call of every nucleus under five
+decode settings, every read (ops_reads), every column of the cell table, merge
+links and distances, gene and guide tables, clusters and Voyager3 roles.
+tests/qt/test_ops_live_zoom_quality_1227.py compares the pixels on screen with
+the pixels of the tile files. tests/qt/test_ops_live_graphs_are_qt_1227.py
+moves the mouse over one graph of every kind and reads the value box.
+
+Differences between the preview and a run, each fixed by calling the function
+of the run:
+- On the bundled test data every tab failed (OldSettingsStampError: its settings
+  file is stamped 931). It is now read as it ran. Merge then failed because the
+  stored masks record no weights; they are read as they are.
+- On the default folder layout Merge, Clustering and Voyager3 failed with
+  FileNotFoundError: the cell table and the mask pass were looked for in the
+  layout of before. The mask pass was also copied to a place no phase reads,
+  so a cell cut by a field seam could count once per field.
+- Spots: without the rule (a) decode the raw reads voted and the winner was
+  matched, while a run matches each read and lets the guides vote; the drawn
+  base calls were unmixed twice; ops_sbs_cell_method and the ring rule were not
+  passed on.
+- Objects: no flat-field maps, further nuclei, pathogens or organelles, and
+  centroids in crop pixels. The kept masks ignored a change of the pairing
+  settings.
+- Merge: distances and the map used the placement before the merge.
+- Clustering: the non-targeting guides were left out of the clustering, a gene
+  at exactly ops_profile_min_cells was kept (a run asks for more), and
+  ops_cluster_seed was not read.
+- Graphs: negative cycle shifts were cut off at 0.
+
+Known limits: a crop is decoded at the entered thresholds; ops_decode_threshold_mode
+auto tunes over a well, and the tab says so. A nucleus or cell cut by the crop
+border is another object than in the run. Maps that do not exist yet are not
+built; the tab says so. The aggregate cluster benchmark always asks for more
+than 10 cells, whatever ops_profile_min_cells is; the tab follows the setting,
+as cluster_search does. Two new interface texts have no translation.
+
+Real data (OPS end-to-end test data, tile 321, 400 px crop, Cellpose-SAM
+cpsam_v2 on the CPU) against the outputs stored with it, whose masks were made
+with cpsam_v1: tile offsets are identical; of 356 stored nuclei inside the
+crop 324 have a preview nucleus within 3 px; 223 of these are called on both
+sides, 213 with the same guide (95.5 %). Of the inner cells of fields 1264 and
+1255, 297 of 302 and 125 of 125 have a twin; the median difference is 1.9 and
+1.7 % in cell area and 0.2 % in mean AF750. The weights and the crop both
+differ here, so this does not say which of the two causes the rest.
+
+Look, after the screenshots: the value box stays inside the plot; ranges are
+fitted once the graph has its size; cells per gene by rank has a log axis (the
+non-targeting row hid every gene); the heatmap has the colours of its colour
+bar; unmatched cells are amber; a fitted picture is averaged, so outlines are
+not dashed; long table headers wrap; the numbers beside the thumbnails fit.
+
+Screenshots of every tab at fit, zoomed and with the value box:
+/media/carruthers/mnt3/claude/worktrees/scratch_agents/train-1712-ops-live/shots
+(Voyager3 there shows a stub answer: no AI or UniProt was asked).
