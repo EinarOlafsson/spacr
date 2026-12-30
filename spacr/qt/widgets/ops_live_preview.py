@@ -1128,6 +1128,7 @@ class _QtGraph(QWidget):
                        1.05 if position.y() > frame.center().y() else -0.05))
         box.setPos(place.x(), place.y())
         box.show()
+        box.updateTransform(force=True)
 
     def leaveEvent(self, event):                            # noqa: N802
         """Hide the value box when the mouse leaves the graph."""
