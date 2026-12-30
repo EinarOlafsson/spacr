@@ -144,9 +144,10 @@ _SWITCH_QUESTIONS = frozenset({"channel", "mask_dim"})
 def _names_a_plane(value) -> bool:
     """Whether a channel value names a plane of the stack.
 
-    The form's rule (:func:`spacr.qt.screens.settings_model._names_a_plane`),
-    restated so the grid does not import the settings panel: ``None``,
-    ``False``, blank and ``"none"`` name no plane; ``0`` is the first plane.
+    ``None``, blank and ``"none"`` name no plane; ``0`` is the first plane.
+    ``False`` names none either: a boolean reaches here only from a settings
+    file, and reading it as plane zero would switch an object on because
+    someone wrote "no". The settings panel uses this function too.
 
     :param value: the channel setting's value.
     """

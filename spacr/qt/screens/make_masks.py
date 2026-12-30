@@ -217,10 +217,10 @@ from shiboken6 import isValid
 
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.flow import _titled_group
-from ..widgets.eliding import ElidingLabel
+from ..widgets.eliding import ElidingLabel, _wrapped_document
 from ..widgets.fold_strip import FoldStrip
 from ..widgets.section import Section
-from ..widgets.toggle import Toggle
+from ..widgets.toggle import Toggle, _BlindSwitch
 from .app_screen import ModuleHeader
 
 LOG = logging.getLogger("spacr.qt.make_masks")
@@ -1559,21 +1559,6 @@ class _SourceLabel(QLabel):
                  + margins.left() + margins.right())
         return QSize(max(1, min(base.width(), floor)), base.height())
 
-    def _document(self, width: int):
-        """The text laid out at ``width``: at word boundaries, or anywhere
-        inside a word too long for the line, such as a path."""
-        from PySide6.QtGui import QTextDocument, QTextOption
-
-        document = QTextDocument()
-        document.setDefaultFont(self.font())
-        document.setDocumentMargin(0)
-        option = QTextOption(self.alignment())
-        option.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
-        document.setDefaultTextOption(option)
-        document.setPlainText(self.text())
-        document.setTextWidth(max(1, width))
-        return document
-
     def _is_a_path(self) -> bool:
         """Whether the line shows an opened folder or file."""
         import re as _re
@@ -1603,7 +1588,7 @@ class _SourceLabel(QLabel):
         """
         margins = self.contentsMargins()
         inner = width - margins.left() - margins.right()
-        return (int(self._document(inner).size().height() + 0.999)
+        return (int(_wrapped_document(self, inner).size().height() + 0.999)
                 + margins.top() + margins.bottom())
 
     def paintEvent(self, event):                   # noqa: N802 (Qt naming)
@@ -1630,7 +1615,7 @@ class _SourceLabel(QLabel):
                 return
             painter.setPen(self.palette().color(self.foregroundRole()))
             painter.translate(rect.topLeft())
-            self._document(rect.width()).drawContents(painter)
+            _wrapped_document(self, rect.width()).drawContents(painter)
         finally:
             painter.end()
 
@@ -13863,7 +13848,7 @@ def _import_the_cold_modules() -> None:
         _warm_import(name)
 
 
-class MakeMasksScreen(QWidget):
+class MakeMasksScreen(_BlindSwitch, QWidget):
     """Qt widget for the Make Masks app — the successor to Tk ModifyMaskApp.
 
     Owns the canvas, the tools panel, and the file-navigation state; see
@@ -17380,24 +17365,6 @@ class MakeMasksScreen(QWidget):
             "Ranked {count} fields by segmentation uncertainty, the most "
             "uncertain first.", count=len(scores)))
 
-    def _set_blind_checked(self, on: bool) -> None:
-        """Move the Blind switch without asking it to act."""
-        button = getattr(self, "_btn_blind", None)
-        if button is None:
-            return
-        button.blockSignals(True)
-        button.setChecked(bool(on))
-        button.blockSignals(False)
-
-    def _on_blind_toggled(self, checked: bool) -> None:
-        """Start blinding, or ask to unblind; undo the click if refused."""
-        if checked and self._blind is None:
-            if not self._start_blind():
-                self._set_blind_checked(False)
-        elif not checked and self._blind is not None:
-            if not self._end_blind():
-                self._set_blind_checked(True)
-
     def _field_pairs(self) -> list:
         """``(folder, file name)`` of every open field, in the order offered."""
         folders = self._field_folders or [self._folder] * len(
@@ -20286,6 +20253,32 @@ class MakeMasksScreen(QWidget):
         self._status_label.setText("Zoomed — press Esc to reset" if zoomed
                                      else "Zoom reset")
 
+    def _step_history(self, step: str) -> None:
+        """Move the mask one edit along its history and record the move.
+
+        :param step: ``"undo"`` or ``"redo"``; also the word in the ledger.
+        """
+        if self._canvas.label_time_busy:
+            return
+        if self._canvas.mode == MODE_BOX:
+            self._restore_box_history(getattr(self._box_history, step)())
+            return
+        mask = getattr(self._history, step)()
+        if mask is None or self._canvas.mask is None:
+            return
+        changed = self._diff(self._canvas.mask, mask)
+        self._canvas.mask = mask
+        if self._canvas.mode == MODE_LABEL_TIME:
+            self._label_time_edited = True
+        self._canvas.manual_ids = self._manual_id_history.get(self._manual_mask_key(mask), False)
+        if self._lineage is not None or self._lineage_format:
+            self._canvas.manual_ids = True
+        self._canvas.refresh()
+        self._record(step, None, changed)
+        self._refresh_history_buttons()
+        if self._layers:
+            self._refresh_layer_overlay()
+
     def _on_undo(self):
         """Step the mask back one edit, and record that as an edit itself.
 
@@ -20295,49 +20288,11 @@ class MakeMasksScreen(QWidget):
         data, and a history that can be quietly tidied is not evidence of
         anything.
         """
-        if self._canvas.label_time_busy:
-            return
-        if self._canvas.mode == MODE_BOX:
-            self._restore_box_history(self._box_history.undo())
-            return
-        prev = self._history.undo()
-        if prev is None or self._canvas.mask is None:
-            return
-        changed = self._diff(self._canvas.mask, prev)
-        self._canvas.mask = prev
-        if self._canvas.mode == MODE_LABEL_TIME:
-            self._label_time_edited = True
-        self._canvas.manual_ids = self._manual_id_history.get(self._manual_mask_key(prev), False)
-        if self._lineage is not None or self._lineage_format:
-            self._canvas.manual_ids = True
-        self._canvas.refresh()
-        self._record("undo", None, changed)
-        self._refresh_history_buttons()
-        if self._layers:
-            self._refresh_layer_overlay()
+        self._step_history("undo")
 
     def _on_redo(self):
         """Restore the most recently undone edit, recorded as a ``redo``."""
-        if self._canvas.label_time_busy:
-            return
-        if self._canvas.mode == MODE_BOX:
-            self._restore_box_history(self._box_history.redo())
-            return
-        nxt = self._history.redo()
-        if nxt is None or self._canvas.mask is None:
-            return
-        changed = self._diff(self._canvas.mask, nxt)
-        self._canvas.mask = nxt
-        if self._canvas.mode == MODE_LABEL_TIME:
-            self._label_time_edited = True
-        self._canvas.manual_ids = self._manual_id_history.get(self._manual_mask_key(nxt), False)
-        if self._lineage is not None or self._lineage_format:
-            self._canvas.manual_ids = True
-        self._canvas.refresh()
-        self._record("redo", None, changed)
-        self._refresh_history_buttons()
-        if self._layers:
-            self._refresh_layer_overlay()
+        self._step_history("redo")
 
     def _refresh_history_buttons(self):
         """Enable undo and redo from what the history actually holds."""

@@ -63,8 +63,10 @@ from ..widgets.barcode_regex import BarcodeRegexWidget
 from ..widgets.channel_mapping import ChannelMappingWidget
 from ..widgets.class_editor import ClassEditorWidget
 from ..widgets.database_set import DatabaseSetWidget
+from ..widgets.eliding import _wrapped_document
 from ..widgets.external_mask_inputs import ExternalMaskInputWidget
 from ..widgets.file_list import FilePathListWidget, PairedFileTableWidget
+from ..widgets.object_settings_grid import _names_a_plane
 from ..widgets.row_exclusion import RowExclusionEditor
 from ..widgets.toggle import Toggle
 from ...object_roles import ORGANELLE_ROLES, setting_label
@@ -442,27 +444,6 @@ def _connect_value_changed(widget, handler) -> bool:
             signal.connect(handler)
             return True
     return False
-
-
-def _names_a_plane(value: Any) -> bool:
-    """True when a channel or mask-dim setting names a plane of the stack.
-
-    ``False`` is not a plane. A boolean reaches here only from a settings
-    file that put one in a channel, and ``int(False)`` would read it as plane
-    zero -- which would switch an object on because someone wrote "no".
-    """
-    if value is None or isinstance(value, bool):
-        return False
-    if isinstance(value, (int, float)):
-        return True
-    text = str(value).strip()
-    if not text or text.lower() == "none":
-        return False
-    try:
-        float(text)
-    except ValueError:
-        return False
-    return True
 
 
 #: How many organelle slots a panel builds controls for.
@@ -9088,6 +9069,17 @@ CHANNEL_LIST_KEYS = frozenset({
 })
 
 
+def _chosen_data(combo: QComboBox) -> Optional[str]:
+    """The stored value behind the chosen entry of ``combo``, or ``None``.
+
+    :param combo: the menu; None is returned while nothing is chosen.
+    """
+    index = combo.currentIndex()
+    if index < 0:
+        return None
+    return combo.itemData(index)
+
+
 class _RegressionBackendField(QWidget):
     """Backend selector with availability and compatibility guidance.
 
@@ -9156,10 +9148,7 @@ class _RegressionBackendField(QWidget):
 
     def get_value(self) -> Optional[str]:
         """The chosen backend, as the label the settings CSV stores."""
-        index = self.combo.currentIndex()
-        if index < 0:
-            return None
-        return self.combo.itemData(index)
+        return _chosen_data(self.combo)
 
     def set_value(self, value: Any) -> None:
         """Select whatever ``value`` names -- label, short name or alias.
@@ -9655,23 +9644,6 @@ class _ExampleFilenameLabel(QLabel):
         """Whether the label is now too narrow for its longest word."""
         return bool(self.text()) and self.width() < self._natural_width()
 
-    def _document(self, width: int):
-        """The text laid out at ``width``, breaking inside a word that does not fit.
-
-        :param width: the inner width in pixels.
-        """
-        from PySide6.QtGui import QTextDocument, QTextOption
-
-        document = QTextDocument()
-        document.setDefaultFont(self.font())
-        document.setDocumentMargin(0)
-        option = QTextOption(self.alignment())
-        option.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
-        document.setDefaultTextOption(option)
-        document.setPlainText(self.text())
-        document.setTextWidth(max(1, width))
-        return document
-
     def minimumSizeHint(self) -> QSize:            # noqa: N802 (Qt casing)
         """Ask for about twenty characters, not the whole filename."""
         base = super().minimumSizeHint()
@@ -9691,7 +9663,7 @@ class _ExampleFilenameLabel(QLabel):
             return super().heightForWidth(width)
         margins = self.contentsMargins()
         inner = width - margins.left() - margins.right()
-        return (int(self._document(inner).size().height() + 0.999)
+        return (int(_wrapped_document(self, inner).size().height() + 0.999)
                 + margins.top() + margins.bottom())
 
     def setText(self, text: str) -> None:          # noqa: N802 (Qt casing)
@@ -9709,7 +9681,7 @@ class _ExampleFilenameLabel(QLabel):
         :param point: a position in widget coordinates.
         """
         rect = self.contentsRect()
-        document = self._document(rect.width())
+        document = _wrapped_document(self, rect.width())
         local = point - rect.topLeft()
         return max(0, document.documentLayout().hitTest(local, Qt.FuzzyHit))
 
@@ -9761,7 +9733,7 @@ class _ExampleFilenameLabel(QLabel):
                                    QPalette, QTextCharFormat, QTextCursor)
 
         rect = self.contentsRect()
-        document = self._document(rect.width())
+        document = _wrapped_document(self, rect.width())
         context = QAbstractTextDocumentLayout.PaintContext()
         palette = self.palette()
         context.palette.setColor(QPalette.Text,
@@ -9909,10 +9881,7 @@ class _MetadataTypeField(QWidget):
 
     def get_value(self) -> Optional[str]:
         """The chosen convention, as the settings CSV stores it."""
-        index = self.combo.currentIndex()
-        if index < 0:
-            return None
-        return self.combo.itemData(index)
+        return _chosen_data(self.combo)
 
     def set_value(self, value: Any) -> None:
         """Select whatever ``value`` names.

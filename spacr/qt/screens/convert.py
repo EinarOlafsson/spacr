@@ -416,6 +416,8 @@ class ConvertScreen(ScreenJobs, QWidget):
         True so a 40-minute conversion does not freeze the window.
     """
 
+    _FAILURE_PREFIX = "Conversion failed"
+
     #: Emitted with True/False when a scan or a conversion settles.
     job_finished = Signal(bool)
     #: Internal relay so the completion handler runs on the GUI thread.
@@ -1032,14 +1034,3 @@ class ConvertScreen(ScreenJobs, QWidget):
         self._busy = False
         self._progress_bar.setVisible(False)
         self._set_status(str(exc) or exc.__class__.__name__, error=True)
-
-    def _on_worker_error_text(self, text: str) -> None:
-        """Clear the busy state and report a worker failure given as text.
-
-        :param text: the worker's error output; only its last line is shown,
-            which for a traceback is the exception itself.
-        """
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
-        self._busy = False
-        self._progress_bar.setVisible(False)
-        self._set_status(f"Conversion failed: {line}", error=True)

@@ -2410,6 +2410,18 @@ def theme_background_path(theme: str, width: int = 0, height: int = 0):
     return None
 
 
+def _current_background_path():
+    """The picture of the theme on screen, or ``None``.
+
+    ``None`` for a theme without one, and when the preferences cannot be
+    read: a missing wallpaper must not stop a screen from being built.
+    """
+    try:
+        return theme_background_path(resolve_effective_theme())
+    except Exception:
+        return None
+
+
 def resolve_effective_theme() -> str:
     """Return the theme to render — one of :data:`PALETTE_THEMES`.
 

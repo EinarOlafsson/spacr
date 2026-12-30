@@ -95,6 +95,7 @@ from ..i18n import tr
 from ..widgets.measurements_example import install_test_data_button
 from ..theme import (
     SPACING,
+    _show_status,
     active_palette,
     make_transparent,
     mark_surface,
@@ -2004,12 +2005,7 @@ class PowerScreen(QWidget):
         inline stylesheet, so it comes from the live palette and survives a
         theme switch. See :func:`_power_qss`.
         """
-        self._status.setProperty("spacrError", "true" if error else "false")
-        style = self._status.style()
-        if style is not None:
-            style.unpolish(self._status)
-            style.polish(self._status)
-        self._status.setText(str(text))
+        _show_status(self._status, str(text), error)
 
     def status_is_error(self) -> bool:
         """Whether the status line is currently showing a failure. For tests."""

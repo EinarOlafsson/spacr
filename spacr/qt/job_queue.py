@@ -925,7 +925,9 @@ class JobQueueController(QObject):
 
     def _on_worker_error_text(self, text: str) -> None:
         """Keep the last line of a worker failure for the settle step."""
-        self._worker_error = (text or "").strip().splitlines()[-1] if text else "unknown error"
+        from .bridge import _last_error_line
+
+        self._worker_error = _last_error_line(text)
 
     def _on_job_settled(self, ok: bool = True) -> None:
         """Finish the job that ran. Always on the GUI thread."""

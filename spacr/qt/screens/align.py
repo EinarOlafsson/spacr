@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 from ..widgets.toggle import Toggle
 
 from ... import align as align_mod
-from ..bridge import ScreenJobs
+from ..bridge import ScreenJobs, _last_error_line
 from ..i18n import tr
 from ..theme import SPACING, active_palette, make_transparent, paint_panel
 from ..widgets import Divider
@@ -833,6 +833,6 @@ class AlignScreen(ScreenJobs, QWidget):
         A traceback's final line is the message; the frames above it are noise in
         a status bar, and the full text is already in the log.
         """
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
+        line = _last_error_line(text)
         self._busy = False
         self._set_status(f"Align failed: {line}", error=True)

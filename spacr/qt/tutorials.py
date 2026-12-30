@@ -56,21 +56,27 @@ def _resource(files, name: str):
         return Path(__file__).resolve().parents[1] / "resources" / name
 
 
+def _bundled_table(section: str) -> Dict[str, dict]:
+    """One table of the bundled lesson index; ``{}`` when it cannot be read.
+
+    :param section: ``"lessons"`` or ``"coming_soon"``.
+    """
+    try:
+        import json
+        from importlib.resources import files
+
+        raw = _resource(files, "tutorial_index.json")
+        rows = json.loads(raw.read_text(encoding="utf-8")).get(section) or {}
+        return {str(k): v for k, v in rows.items() if isinstance(v, dict)}
+    except Exception:                                            # noqa: BLE001
+        return {}
+
+
 def _index() -> Dict[str, dict]:
     """The bundled table, read once. ``{}`` when it cannot be read."""
     global _INDEX
     if _INDEX is None:
-        try:
-            import json
-            from importlib.resources import files
-
-            raw = _resource(files, "tutorial_index.json")
-            data = json.loads(raw.read_text(encoding="utf-8"))
-            lessons = data.get("lessons") or {}
-            _INDEX = {str(k): v for k, v in lessons.items()
-                      if isinstance(v, dict)}
-        except Exception:                                        # noqa: BLE001
-            _INDEX = {}
+        _INDEX = _bundled_table("lessons")
     return _INDEX
 
 
@@ -78,17 +84,7 @@ def _coming_soon() -> Dict[str, dict]:
     """The bundled table of archived module lessons, read once."""
     global _COMING_SOON
     if _COMING_SOON is None:
-        try:
-            import json
-            from importlib.resources import files
-
-            raw = _resource(files, "tutorial_index.json")
-            data = json.loads(raw.read_text(encoding="utf-8"))
-            rows = data.get("coming_soon") or {}
-            _COMING_SOON = {str(k): v for k, v in rows.items()
-                            if isinstance(v, dict)}
-        except Exception:                                        # noqa: BLE001
-            _COMING_SOON = {}
+        _COMING_SOON = _bundled_table("coming_soon")
     return _COMING_SOON
 
 

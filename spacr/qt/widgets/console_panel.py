@@ -56,6 +56,7 @@ from ..ai.worker import StreamWorker, make_stream_thread
 from ..i18n import retranslate_widget_tree, tr
 from ..theme import FONT_SIZE, QSS_FONT_FAMILY, SPACING, _painting_palette, active_palette
 from ..verbose_logger import console_write, console_write_in_progress
+from .ai_chat_panel import _EnterSends
 from .flash import Flash
 from .. import _after
 
@@ -1237,7 +1238,7 @@ class _Bubble(QFrame):
 
 
 
-class _ChatInput(QTextEdit):
+class _ChatInput(_EnterSends, QTextEdit):
     """Multi-line chat input: Enter sends, Shift+Enter inserts a newline.
 
     :param parent: parent widget; ownership only.
@@ -1250,16 +1251,6 @@ class _ChatInput(QTextEdit):
         super().__init__(parent)
         self.setMinimumHeight(CHAT_MIN_HEIGHT)
         self.setAcceptRichText(False)
-
-    def keyPressEvent(self, event: QKeyEvent):
-        """Emit ``submitted`` on plain Enter; forward Shift+Enter as newline."""
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
-            if event.modifiers() & Qt.ShiftModifier:
-                super().keyPressEvent(event)
-                return
-            self.submitted.emit()
-            return
-        super().keyPressEvent(event)
 
     def canInsertFromMimeData(self, source) -> bool:
         """Reject file/URL drops. A plain QTextEdit answers yes to a dropped file and
@@ -2958,14 +2949,10 @@ class ConsolePanel(QWidget):
         """Drop entries whose QThread has already exited (isRunning
         returns False) OR whose C++ was already deleted by Qt's
         deferred-delete queue. Both are safe to forget."""
-        alive = []
-        for thread, worker in self._retired:
-            try:
-                if thread.isRunning():
-                    alive.append((thread, worker))
-            except RuntimeError:
-                pass
-        self._retired = alive
+        from ..bridge import thread_has_stopped
+
+        self._retired = [pair for pair in self._retired
+                         if not thread_has_stopped(pair[0])]
 
     def is_ai_streaming(self) -> bool:
         """Return True while an AI response is being streamed."""

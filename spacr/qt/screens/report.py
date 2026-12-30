@@ -44,8 +44,8 @@ from PySide6.QtWidgets import (
 )
 
 from ... import report as rep
-from ..bridge import make_thread, thread_has_stopped
-from ..bridge import ScreenJobs
+from ..bridge import (ScreenJobs, _last_error_line, make_thread,
+                      thread_has_stopped)
 from ..i18n import tr
 from ..theme import SPACING, active_palette
 from ..widgets import Divider
@@ -873,8 +873,7 @@ class ReportScreen(ScreenJobs, QWidget):
         :param text: the worker's error output; only its last line is shown,
             which for a traceback is the exception itself.
         """
-        lines = (text or "").strip().splitlines()
-        line = lines[-1] if lines else "unknown error"
+        line = _last_error_line(text)
         self._busy = False
         self._set_status(f"Report failed: {line}", error=True)
 

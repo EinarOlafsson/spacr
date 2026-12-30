@@ -382,3 +382,30 @@ class Toggle(QCheckBox):
         self.update()
 
     knobPos = Property(float, _get_knob_pos, _set_knob_pos)
+
+
+class _BlindSwitch:
+    """The Blind switch of a scoring screen, mixed in before ``QWidget``.
+
+    The screen provides ``_blind`` (the running session, or None), the button
+    ``_btn_blind``, and ``_start_blind`` and ``_end_blind``, which return
+    False when the change was refused.
+    """
+
+    def _set_blind_checked(self, on: bool) -> None:
+        """Move the Blind switch without asking it to act."""
+        button = getattr(self, "_btn_blind", None)
+        if button is None:
+            return
+        button.blockSignals(True)
+        button.setChecked(bool(on))
+        button.blockSignals(False)
+
+    def _on_blind_toggled(self, checked: bool) -> None:
+        """Start blinding, or ask to unblind; undo the click if refused."""
+        if checked and self._blind is None:
+            if not self._start_blind():
+                self._set_blind_checked(False)
+        elif not checked and self._blind is not None:
+            if not self._end_blind():
+                self._set_blind_checked(True)
