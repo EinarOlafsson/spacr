@@ -9,7 +9,6 @@ empty files: indexing reads names only.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -92,20 +91,23 @@ def test_run_ops_refuses_before_reading_a_pixel(tmp_path, layout, extra, refusal
         ops_engine.run_ops(settings, wells=["A1"], phases=("phenotype",))
 
 
-PLATE_B = Path("/nas_mnt/data/ops/OpticalPooledScreens_data/screenA/"
-               "20200202_6W-LaC024B/phenotype/images/input")
-PROOF_RUN = Path("/nas_mnt/data/sync/papers/BMCspacr/reanalysis/"
-                 "proof_stage1_stage2/ready_check/out/run_reports/B_ph2/"
-                 "A1.phenotype.json")
+def test_a_plate_shaped_like_funks_plate_b_is_indexed_as_its_one_acquisition(tmp_path):
+    """Six wells whose second acquisition covers other fields, with folders of plate B's names.
 
-
-@pytest.mark.skipif(not (PLATE_B / FIRST).is_dir(),
-                    reason="Funk et al. 2022 plate B is not mounted")
-def test_plate_b_with_the_setting_indexes_what_the_proof_check_placed():
+    Plate B itself (Funk et al. 2022, 20200202_6W-LaC024B) is no longer on disk.
+    """
+    fields = {FIRST: range(12), SECOND: range(3, 15)}
+    for group, sites in fields.items():
+        folder = tmp_path / group
+        folder.mkdir()
+        for well in ("A1", "A2", "A3", "B1", "B2", "B3"):
+            for site in sites:
+                for token in CHANNELS[group]:
+                    (folder / f"20X_{group}_{well}_{token}_Site-{site}.tif").touch()
     with pytest.raises(ValueError, match=f"carry channel A594: {SECOND} and {FIRST}"):
-        ops_engine._index_tiles(str(PLATE_B), "uncycled")
-    chosen = ops_engine._index_tiles(str(PLATE_B), "uncycled", FIRST)
-    assert chosen == ops_engine._index_tiles(str(PLATE_B / FIRST), "uncycled")
-    if PROOF_RUN.is_file():
-        report = json.loads(PROOF_RUN.read_text(encoding="utf-8"))
-        assert len(chosen["A1"][1]) == report["report"]["phenotype"]["tiles_found"]
+        ops_engine._index_tiles(str(tmp_path), "uncycled")
+    for group, sites in fields.items():
+        chosen = ops_engine._index_tiles(str(tmp_path), "uncycled", group)
+        assert chosen == ops_engine._index_tiles(str(tmp_path / group), "uncycled")
+        assert sorted(chosen) == ["A1", "A2", "A3", "B1", "B2", "B3"]
+        assert all(sorted(cycles[1]) == list(sites) for cycles in chosen.values())

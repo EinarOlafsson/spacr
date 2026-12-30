@@ -37,3 +37,7 @@ fields); placement reads nothing else from phenotype_source, so it is the
 proof check's placement.
 
 2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.
+
+2026-12-30, train-1723-small. The test on the raw images of plate B was skipped, because they are no longer on disk. It now
+indexes a made-up plate of six wells with the same folder and file names. Indexing reads names only, so it tests the same
+thing, except the comparison with the number of tiles of the proof run, whose report is gone too.
