@@ -1,6 +1,12 @@
 """Item 1297: the findings 3 to 9 of the independent review of 1.6.0.6, one part per finding."""
 from __future__ import annotations
 
+import ast
+import inspect
+import json
+import os
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -131,7 +137,7 @@ def test_a_field_segmented_again_gets_a_new_mask_pass(tmp_path, monkeypatch):
         return found
 
     untouched = ops_engine._well_dir(str(run), "A1") + "/phenotype_maskpass/site-1.parquet"
-    before = maps.os.stat(untouched).st_mtime_ns
+    before = os.stat(untouched).st_mtime_ns
     with monkeypatch.context() as patch:
         patch.setattr(maps._Model, "eval", fewer)
         patch.setattr(ops_engine, "_ph_mask_paths", lambda *rest, **named: {
@@ -141,7 +147,164 @@ def test_a_field_segmented_again_gets_a_new_mask_pass(tmp_path, monkeypatch):
     again, passed = labels()
     assert len(again[0]) < len(masks[0]) and again[1] == masks[1]
     assert again == passed
-    assert maps.os.stat(untouched).st_mtime_ns == before, "the other field is not passed again"
+    assert os.stat(untouched).st_mtime_ns == before, "the other field is not passed again"
+
+
+# Finding 5: every option a well records reaches its rescued cells.
+
+_REGISTERED = {"ops_ph_register_files": "ncc", "ops_ph_secondary_channels": "AF750"}
+_GRANULARITY = {"ops_ph_profile_features": "granularity", "ops_ph_granularity_subsample": 0.5}
+
+#: Per recorded option: the settings of the measurement and the other ones of a later run.
+OPTIONS = {
+    "flatfield": ({"ops_flatfield": "exact"}, {}),
+    "funk_features": ({"ops_ph_funk_features": True}, {}),
+    "zernike": ({"ops_ph_zernike": True}, {}),
+    "profile_features": ({"ops_ph_profile_features": "edge_intensity"}, {}),
+    "cytoskeleton_channels": ({"ops_ph_cytoskeleton_channels": "GFP"}, {}),
+    "granularity_subsample": (_GRANULARITY, {**_GRANULARITY, "ops_ph_granularity_subsample": 0.25}),
+    "measure_gpu": ({"ops_ph_measure_gpu": True}, {}),
+    "outside_rule": ({"ops_ph_profile_features": "outside", "ops_ph_profile_outside_rule": "background"},
+                     {"ops_ph_profile_features": "outside", "ops_ph_profile_outside_rule": "object"}),
+    "granularity_prefilter": ({**_GRANULARITY, "ops_ph_granularity_prefilter": "smooth"}, _GRANULARITY),
+    "foci": ({"ops_ph_profile_features": "foci", "pixel_size_um": 0.3, "foci_tophat_radius_px": 5},
+             {"ops_ph_profile_features": "foci", "pixel_size_um": 0.3, "foci_tophat_radius_px": 9}),
+    "feature_definitions": ({}, {"ops_ph_feature_definitions": 1}),
+    "min_channel_coverage": ({"ops_ph_min_channel_coverage": 0.9}, {}),
+    "shifted_pixels": ({**_REGISTERED, "ops_ph_shifted_pixels": "recorded"}, _REGISTERED),
+    "secondary": (_REGISTERED, {"ops_ph_register_files": "none"}),
+    "warp": (_REGISTERED, {**_REGISTERED, "ops_ph_secondary_warp": "translation"}),
+}
+
+
+def _recorded_option_names():
+    """Every option ``ph_measure`` can record, read from the code that makes the record."""
+    def keys(node):
+        """The names a dict display holds, the dicts it unpacks included."""
+        for key, value in zip(node.keys, node.values):
+            if key is not None:
+                yield key.value
+                continue
+            for part in ast.walk(value):
+                if isinstance(part, ast.Dict):
+                    yield from (k.value for k in part.keys if k is not None)
+                elif isinstance(part, ast.Call) and getattr(part.func, "id", "").endswith("_option"):
+                    helper = ast.parse(inspect.getsource(getattr(ops_engine, part.func.id)))
+                    for back in (n.value for n in ast.walk(helper) if isinstance(n, ast.Return)):
+                        for shown in ([back.body, back.orelse] if isinstance(back, ast.IfExp) else [back]):
+                            yield from keys(shown)
+
+    source = ast.parse(inspect.getsource(ops_engine._ph_measure_options))
+    found = set(keys(next(n.value for n in ast.walk(source) if isinstance(n, ast.Return))))
+    for node in ast.walk(ast.parse(inspect.getsource(ops_engine._ph_fields))):
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store) \
+                and getattr(node.value, "id", "") == "options":
+            found.add(node.slice.value)
+    return found
+
+
+def test_every_option_a_well_records_is_tested_here():
+    """A new option of ``ph_measure`` belongs in ``OPTIONS``, so that it is shown to reach the rescue.
+
+    ``objects`` is the exception: a rescued cell has no masks of further objects.
+    """
+    assert _recorded_option_names() == {*OPTIONS, "objects"}
+
+
+@pytest.fixture
+def measured_well(tmp_path, monkeypatch):
+    """``measure(settings) -> (options, task)`` of ``ph_measure`` on one field, recorded as it does."""
+    from spacr import ops_flatfield
+    from spacr.project_layout import Layout
+
+    db, root = str(tmp_path / "measurements.db"), str(tmp_path)
+    maps._place(db, ["A1"])
+    write_table(db, "ops_phenotype_registration", pd.DataFrame([{
+        "plate": maps.PLATE, "well": "A1", "site": site, "token": "AF750", "dy": 4.25, "dx": -6.0,
+        "m11": 1.0, "m12": 0.001, "m21": 0.0, "m22": 1.0, "route": "direct", "method": "pc",
+        "fallback": 0} for site in maps.PLACED]))
+    monkeypatch.setattr(ops_flatfield, "load_flat_maps", lambda folder, channels: (
+        {}, {}, {"md5": {c: f"map of {c}" for c in channels}}))
+    folder = Layout.of(root).phenotype_cells("A1")
+    os.makedirs(folder)
+
+    def task(settings, reads, options, flat_folder):
+        """The task of field 0."""
+        return ops_engine._ph_measure_task(
+            settings, options, site=0, files=None, channels=maps.CHANNELS, mask_path="m",
+            cell_path="c", store_source={}, flat_folder=flat_folder, secondary=reads.get(0))
+
+    def measure(settings):
+        """What the phase does before it measures a field."""
+        reads = ops_engine._ph_field_reads(db, maps.PLATE, "A1", settings)
+        options = ops_engine._ph_measure_options(settings, bool(reads),
+                                                 ops_engine._ph_reads_warp(reads, settings))
+        flat = None
+        if ops_engine._ph_flatfield_mode(settings) == "exact":
+            flat = ops_engine._ph_flat_folder(settings, root)
+            options["flatfield"] = ops_flatfield.load_flat_maps(flat, maps.CHANNELS)[2]["md5"]
+        Path(folder, "part_options.json").unlink(missing_ok=True)
+        ops_engine._ph_options_marker(folder, options)
+        pd.DataFrame({"site": [0], "label": [1], **(
+            {"feature_definitions": [options["feature_definitions"]]}
+            if "feature_definitions" in options else {})}).to_parquet(ops_engine._ph_cells_path(root, "A1"))
+        return options, task(settings, reads, options, flat)
+
+    def rescue(settings):
+        """What the rescue of a later run with ``settings`` measures with."""
+        reads, options, flat = ops_engine._ph_rescue_measurement(settings, root, maps.PLATE, "A1", {})
+        return options, task(settings, reads, options, flat)
+
+    return measure, rescue
+
+
+@pytest.mark.parametrize("back", [False, True])
+@pytest.mark.parametrize("option", sorted(OPTIONS))
+def test_a_recorded_option_reaches_the_rescued_cells(measured_well, option, back):
+    """Measured with the one value and rescued under the other, in both directions."""
+    measure, rescue = measured_well
+    plain = {"ops_flatfield": "none", "ops_ph_register_files": "none",
+             "ops_ph_channels": ",".join(maps.CHANNELS)}
+    first, later = ({**plain, **part} for part in OPTIONS[option][::-1 if back else 1])
+    unlike, _task = measure(later)
+    options, task = measure(first)
+    assert options.get(option) != unlike.get(option), "the case varies the option"
+    found, made = rescue(later)
+    assert json.loads(json.dumps(found)) == json.loads(json.dumps(options))
+    assert json.loads(json.dumps(made)) == json.loads(json.dumps(task))
+    assert json.loads(json.dumps(rescue(first))) == json.loads(json.dumps([options, task])), (
+        "the same settings change nothing")
+
+
+def test_maps_other_than_those_of_the_measurement_are_refused(measured_well, monkeypatch):
+    from spacr import ops_flatfield
+
+    measure, rescue = measured_well
+    settings = {"ops_flatfield": "exact", "ops_ph_channels": ",".join(maps.CHANNELS)}
+    measure(settings)
+    monkeypatch.setattr(ops_flatfield, "load_flat_maps", lambda folder, channels: (
+        {}, {}, {"md5": {c: "another map" for c in channels}}))
+    with pytest.raises(ValueError, match="not those the cells of the well were measured with"):
+        rescue(settings)
+
+
+def test_the_rescue_of_a_run_measures_with_the_recorded_options(tmp_path, monkeypatch):
+    from spacr.project_layout import Layout
+
+    folder = Path(Layout.of(str(tmp_path)).phenotype_cells("A1"))
+    folder.mkdir(parents=True)
+    (folder / "part_options.json").write_text(json.dumps({"min_channel_coverage": 0.7, "zernike": True}))
+    kept, tasks = ops_engine._ph_measure_rescues, []
+
+    def measuring(made, *rest, **named):
+        """Keep the tasks of the rescue."""
+        tasks.extend(made.values())
+        return kept(made, *rest, **named)
+
+    monkeypatch.setattr(ops_engine, "_ph_measure_rescues", measuring)
+    _db, report = seam._run(tmp_path, seam.NORMAL + [seam.SEAM], raw=False, monkeypatch=monkeypatch)
+    assert report["cells_rescued"] == 1
+    assert [(task["min_channel_coverage"], task["zernike"]) for task in tasks] == [(0.7, True)]
 
 
 # Finding 6: two merged copies of the same two cells own nothing.
@@ -243,18 +406,18 @@ def test_labels_of_an_earlier_rescue_are_removed(tmp_path, monkeypatch):
         _write_stack_field(writer, ops_engine._ph_field_name(seam.PLATE, "A1", site), np.full(
             (seam.SIDE, seam.SIDE, 2), site + 1, np.uint16), ["DAPI", "GFP"])
     seam._run(tmp_path, seam.NORMAL + [seam.SEAM], raw=False, monkeypatch=monkeypatch)
-    labels = maps.os.path.join(plate_store_path(str(tmp_path)), field_key("A1", 1), "labels")
-    assert "cell_rescued" in maps.os.listdir(labels)
+    labels = os.path.join(plate_store_path(str(tmp_path)), field_key("A1", 1), "labels")
+    assert "cell_rescued" in os.listdir(labels)
     cells = pd.read_parquet(ops_engine._ph_cross_field_path(str(tmp_path), "A1"))
     cells = cells[~cells["owner_status"].eq("rescued") | cells["site"].eq(0)].copy()
     cells["owner_status"] = "owned"
     call = dict(cells=cells, destination=str(tmp_path), plate=seam.PLATE, well="A1", settings={},
                 transforms={}, radius=10)
     ops_engine._ph_rescue_nearest(**call, dry_run=True)
-    assert "cell_rescued" in maps.os.listdir(labels)
+    assert "cell_rescued" in os.listdir(labels)
     ops_engine._ph_rescue_nearest(**call)
-    assert not maps.os.path.isfile(ops_engine._ph_rescued_path(str(tmp_path), "A1"))
-    assert not [name for name in maps.os.listdir(labels) if name.endswith("_rescued")]
+    assert not os.path.isfile(ops_engine._ph_rescued_path(str(tmp_path), "A1"))
+    assert not [name for name in os.listdir(labels) if name.endswith("_rescued")]
 
 
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

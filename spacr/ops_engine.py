@@ -13601,8 +13601,8 @@ def _ph_cells_definitions(sources) -> Dict[str, set]:
         for path, names in sources}
 
 
-def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
-    """The recorded measuring options of a well with a shifted channel; None for another well or without a record.
+def _ph_recorded_options(run: str, well: str) -> Optional[Dict[str, Any]]:
+    """The options ``ph_measure`` recorded for a well (``part_options.json``); None without a record.
 
     :param run: the run folder.
     :param well: the well.
@@ -13613,9 +13613,19 @@ def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
-        measured_with = json.load(handle)
-    moved = measured_with.get("secondary")
-    return measured_with if moved or measured_with.get("warp") else None
+        return json.load(handle)
+
+
+def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
+    """The recorded measuring options of a well with a shifted channel; None for another well or without a record.
+
+    :param run: the run folder.
+    :param well: the well.
+    """
+    measured_with = _ph_recorded_options(run, well)
+    if measured_with is None:
+        return None
+    return measured_with if measured_with.get("secondary") or measured_with.get("warp") else None
 
 
 def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tuple[str, ...]]]:
@@ -14078,7 +14088,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
         ``n_nuclei`` column.
     """
     fold = (_ph_pairing_options(settings) or {}).get("extra_nuclei") == "drop_exclude"
-    recorded = bool(_ph_channel_map(secondary)) and _ph_records_pixels(settings)
+    recorded = bool(_ph_channel_map(secondary)) and options.get("shifted_pixels") == "recorded"
     return {"site": site, "files": files, "channels": channels,
             "mask_path": mask_path, "cell_path": cell_path,
             **store_source,
@@ -26169,6 +26179,64 @@ def _ph_rescue_reads(settings: Mapping[str, Any], destination: str, plate: str, 
     return _ph_field_reads(run_db_path(destination), plate, well, settings, files)
 
 
+def _ph_rescue_measurement(settings: Mapping[str, Any], destination: str, plate: str, well: str,
+                           files: Mapping[int, Any]) -> Tuple[Dict[int, Any], Dict[str, Any], Optional[str]]:
+    """How the rescued cells of a well are measured: as its own cells were (item 1297).
+
+    A rescued cell joins the cells ``ph_measure`` measured, so EVERY option
+    recorded for the well (``part_options.json``) holds for it, whatever the
+    settings of a later run say. The record is taken over whole: an option
+    that is added to :func:`_ph_measure_options` needs no line here. An option
+    the record does not name was off. The feature definitions are those of
+    the cell table (:func:`_ph_with_cells_definitions`). Without a record the
+    settings decide.
+
+    :param settings: the OPS settings.
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param files: ``{site: tile files}``, or empty with stored fields.
+    :returns: ``(reads, options, flat_folder)``: the read spec of every field
+        (:func:`_ph_rescue_reads`), the measuring options and the folder of
+        the flat-field maps, or None.
+    :raises ValueError: when the flat-field maps are not those the well was
+        measured with.
+    """
+    recorded = _ph_recorded_options(destination, well)
+    settings = _ph_with_cells_definitions(settings, destination, well)
+    if recorded is None:
+        reads = _ph_rescue_reads(settings, destination, plate, well, files)
+        return (reads, _ph_measure_options(settings, bool(reads), _ph_reads_warp(reads, settings)),
+                _ph_flat_folder(settings, destination)
+                if _ph_flatfield_mode(settings) == "exact" else None)
+    moved, warp = recorded.get("secondary") or {}, recorded.get("warp")
+    settings["ops_ph_secondary_channels"] = ",".join(moved.get("channels") or ()) or None
+    if warp:
+        settings.update(ops_ph_register_files="ncc", ops_ph_secondary_warp=warp["mode"],
+                        ops_ph_secondary_warp_order=warp["order"])
+    elif _ph_register_files(settings) == "ncc":
+        settings["ops_ph_register_files"] = "none"  # read by the whole-pixel shift
+    reads = _ph_rescue_reads(settings, destination, plate, well, files) if moved or warp else {}
+    options = {**_ph_measure_options({}), **recorded}
+    options.pop("objects", None)  # a rescued cell has no masks of further objects
+    options.pop("feature_definitions", None)
+    options.update(_ph_feature_definitions_option(settings))
+    if not recorded.get("flatfield"):
+        return reads, options, None
+    from .ops_flatfield import load_flat_maps
+
+    folder, channels = _ph_flat_folder(settings, destination), _ph_channels(settings)
+    now, then = ({str(k).upper(): v for k, v in digests.items()} for digests in (
+        load_flat_maps(folder, channels)[2]["md5"], recorded["flatfield"]))
+    other = [c for c in channels if now.get(str(c).upper()) != then.get(str(c).upper())]
+    if other:
+        raise ValueError(
+            f"{plate} {well}: the flat-field maps in {folder} are not those the cells of the well "
+            f"were measured with ({', '.join(other)}), so its rescued cells cannot be measured the "
+            "same way. Set ops_flatfield_maps to the maps of the measurement, or run ph_measure again")
+    return reads, options, folder
+
+
 def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
     """``ops_rescue_max_clipped``, checked: the clip cut of a seam rescue, or None.
 
@@ -26260,8 +26328,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     ``1 + the highest label of the field's masks`` onwards, in the order
     of ``(source field, source label)``, so the ids are the same on every
     run; it is measured by :func:`_ph_measure_table` from the nearest
-    field's own pixels only, with the phase's options
-    (:func:`_ph_measure_options`). It then owns the cell:
+    field's own pixels only, with the options its well was measured with
+    (:func:`_ph_rescue_measurement`). It then owns the cell:
     ``owner_status`` ``'rescued'``, ``rescue_source_field`` and
     ``rescue_source_label`` naming the copy it came from.
 
@@ -26566,13 +26634,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     measured: Dict[int, Any] = {}
     new_rows = []
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
-    reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
-    options = None if dry_run else _ph_measure_options(
-        _ph_with_cells_definitions(settings, destination, well),
-        warp=_ph_reads_warp(reads, settings))
-    flat_folder = (_ph_flat_folder(settings, destination)
-                   if not dry_run and _ph_flatfield_mode(settings) == "exact"
-                   else None)
+    reads, options, flat_folder = (({}, None, None) if dry_run else _ph_rescue_measurement(
+        settings, destination, plate, well, files))
     from .ops_field_store import plate_store_path
 
     def unplaced(box, mask, placed):
