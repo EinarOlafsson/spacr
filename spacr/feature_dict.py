@@ -1567,14 +1567,21 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     ),
     "skeleton_length": PropertyInfo(
         "morphology",
-        "Pixel count of the skeleton of this channel's bright ridges inside "
-        "the cell (alpha). Not a filament length.",
+        "Number of pixels left when the parts of the cell that are brighter "
+        "than their surroundings in this channel are thinned to one pixel "
+        "width (alpha). Not a filament length.",
         "px (pixels; an unspaced skeleton pixel count)",
         "skimage.morphology.skeletonize + regionprops area sum in "
         "spacr.measure._analyze_cytoskeleton",
         "Written for the cell when profile_features names cytoskeleton; no "
-        "preset does. It misses most stress fibres in phalloidin images and "
-        "does not resolve single microtubules at 20X. "
+        "preset does. It counts any bright part, a line or not. It finds "
+        "lines only where they stand alone: drawn parallel lines are found "
+        "at 20 pixels distance and missed at 8 pixels or less, whatever the "
+        "magnification. It misses most stress fibres in phalloidin images, "
+        "and at 20X or below, where neighbouring microtubules lie within a "
+        "few pixels, it says nothing about their number or length. In a cell "
+        "of one constant value it counts rounding errors. filament_length "
+        "measures lines. "
         "A filament pixel is brighter than the local mean of the cell (35 px "
         "window) by more than the cell's 90th percentile less its median. "
         "Skeleton pieces shorter than 8 px are left out as noise. "
@@ -1586,12 +1593,53 @@ KNOWN_PROPERTIES: dict[str, PropertyInfo] = {
     ),
     "skeleton_branch_points": PropertyInfo(
         "morphology",
-        "Number of skeleton pixels with 3 or more skeleton neighbours — a "
-        "count of branch points of the bright ridges (alpha).",
+        "Number of skeleton pixels with 3 or more skeleton neighbours, "
+        "several per meeting point (alpha). Not a number of filament "
+        "branches.",
         "count",
         "8-neighbour convolution of the skeleton in "
         "spacr.measure._analyze_cytoskeleton",
-        "Written with skeleton_length; feature_definitions changes it too.",
+        "Written with skeleton_length, with the same limits; "
+        "feature_definitions changes it too. filament_branch_points counts "
+        "each meeting point of lines once.",
+    ),
+    "filament_length": PropertyInfo(
+        "morphology",
+        "Total length of the bright lines of this channel inside the cell, "
+        "found with a ridge filter (alpha).",
+        "px (pixels; no spacing is applied)",
+        "spacr.measure._measure_filaments",
+        "Written for the cell when profile_features names filaments; no "
+        "preset does. Sato's ridge filter (sigma 1, 1.5 and 2 px, lines of "
+        "about 2 to 5 px width) runs on each cell alone. A line is a crest "
+        "of the image whose response is 2.7 times that of its surroundings "
+        "in the cell, so gain and offset do not change it; pieces under 10 "
+        "px and centrelines within 3 px of the cell border are left out, "
+        "cortical actin at the border with them. Drawn parallel lines are "
+        "found at 5 px distance and missed at 3 px or less, so at 20X single "
+        "microtubules are not resolved. Faint lines and crossings are "
+        "counted short: 0.36, 0.72 and 0.85 of the drawn length for lines 5, "
+        "10 and 20 times as high as the noise. A bundle counts as one line. "
+        "Not compared with hand-traced cells. The sizes are in "
+        "pixels, so values of two magnifications are not comparable, "
+        "whatever measurement_units says.",
+    ),
+    "filament_density": PropertyInfo(
+        "morphology",
+        "filament_length per pixel of the cell more than 3 px from its "
+        "border (alpha).",
+        "px / px^2 (no spacing is applied)",
+        "spacr.measure._measure_filaments",
+        "Written with filament_length. 0 when no pixel of the cell is that "
+        "far from the border.",
+    ),
+    "filament_branch_points": PropertyInfo(
+        "morphology",
+        "Number of places where the lines of filament_length meet (alpha).",
+        "count",
+        "spacr.measure._measure_filaments",
+        "Written with filament_length. Lines are often interrupted at "
+        "crossings, so the number is a lower bound.",
     ),
     "puncta_count": PropertyInfo(
         "intensity",
@@ -2519,6 +2567,10 @@ _set_scope(
     _scope(_CELL_ONLY, CHANNEL_SINGLE,
            when="profile_features names cytoskeleton; 2-D runs only."))
 _set_scope(
+    ("filament_length", "filament_density", "filament_branch_points"),
+    _scope(_CELL_ONLY, CHANNEL_SINGLE,
+           when="profile_features names filaments; 2-D runs only."))
+_set_scope(
     ("puncta_count", "puncta_area_fraction"),
     _scope(_ALL_OBJECTS, CHANNEL_SINGLE,
            when="profile_features includes colocalisation_extra; 2-D runs "
@@ -2598,7 +2650,8 @@ _SHAPE_KEYS = ("eccentricity", "solidity", "extent", "euler_number",
                "zernike_<i>", "feret_diameter_max", "major_axis_length",
                "minor_axis_length", "perimeter", "equivalent_diameter_area",
                "convex_area", "area_bbox", "skeleton_length",
-               "skeleton_branch_points",
+               "skeleton_branch_points", "filament_length",
+               "filament_density", "filament_branch_points",
                "organelle_summary_organelle_mean_eccentricity",
                "organelle_summary_organelle_std_eccentricity",
                "organelle_summary_organelle_mean_solidity",
@@ -2619,7 +2672,9 @@ _SPREAD_KEYS = ("std_intensity", "skew_intensity", "kurtosis_intensity",
                 "frac_high90", "frac_low10")
 _TEXTURE_KEYS = ("homogeneity_distance_<d>", "blur", "entropy_intensity",
                  "gini_intensity", "cv_intensity", "std_intensity",
-                 "skeleton_length", "skeleton_branch_points")
+                 "skeleton_length", "skeleton_branch_points",
+                 "filament_length", "filament_density",
+                 "filament_branch_points")
 _DISTANCE_KEYS = ("distance_to_nucleus", "distance_to_pathogen",
                   "distance_to_own_boundary", "distance_to_field_edge",
                   "centre_to_<other>_surface",
@@ -2644,6 +2699,7 @@ _COLOC_KEYS = ("Pearson_correlation", "M1_correlation_<t>",
                "M2_correlation_<t>")
 _COUNT_KEYS = ("organelle_summary_organelle_count", "before_filtration",
                "after_filtration", "timelapse", "skeleton_branch_points",
+               "filament_branch_points",
                "maxima_count")
 
 #: The concept vocabulary. Order is the order the panel lists them in.

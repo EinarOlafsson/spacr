@@ -877,43 +877,17 @@ def _skeleton_rows(array, mask, channel, *, object_support=True,
     return properties_list
 
 
-def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
-                         feature_definitions=None):
-    """Skeleton of the bright ridges in each cell and selected channel (alpha).
+def _cytoskeleton_channels(channels, channel_names, count):
+    """The image channel indices a ``cytoskeleton_channels`` setting selects, each once.
 
-    The skeleton marks bright ridges. In phalloidin images it misses most
-    stress fibres, and at 20X it does not resolve single microtubules, so
-    ``skeleton_length`` is not a filament length. No preset of
-    ``profile_features`` selects it; a list has to name ``cytoskeleton``.
-
-    :param labels: Two-dimensional cell label mask; zero is background.
-    :param image: Intensity image with channels last, or a single 2-D plane.
     :param channels: Channel indices, names, or a comma-separated selection.
-        ``None`` selects every channel. Repeated selections are measured once.
-    :param channel_names: One name per image channel, required when selecting
-        channels by name. Name matching ignores case and surrounding spaces.
-    :param feature_definitions: 2, the default, takes the pixels brighter
-        than the local mean of the cell by more than its 90th percentile less
-        its median, and leaves out skeleton pieces shorter than 8 pixels. 1
-        subtracts that distance and keeps every piece, as before settings
-        schema 1254, which selects nearly every pixel of a cell.
-    :returns: One row per positive cell label in ascending order, with
-        ``label``, ``channel_<c>_skeleton_length`` and
-        ``channel_<c>_skeleton_branch_points`` for each selected index.
-        Background-only and single-positive-pixel objects receive zeros.
-        The caller adds the ``cell_`` prefix and uses only the cell mask.
+        ``None`` selects every channel.
+    :param channel_names: One name per image channel, or None.
+    :param count: how many channels the image has.
     :raises ValueError: When a selected channel is absent or invalid.
-
-    Each object is measured by :func:`_analyze_cytoskeleton` in its bounding
-    box enlarged by 24 pixels and clipped to the field. Other objects are
-    zeroed by the same helper before local thresholding.
     """
     from .qt.i18n import tr
 
-    original_image = np.asarray(image)
-    labels, image, present = _profile_inputs(labels, original_image)
-    image = original_image[..., None] if original_image.ndim == 2 else original_image
-    count = image.shape[-1]
     if channel_names is not None:
         names = channel_names.split(',') if isinstance(channel_names, str) else list(channel_names)
         names = [str(name).strip().lower() for name in names]
@@ -948,6 +922,45 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
                     channel=value))
         if index not in selected:
             selected.append(index)
+    return selected
+
+
+def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
+                         feature_definitions=None):
+    """Skeleton of the bright ridges in each cell and selected channel (alpha).
+
+    The skeleton marks bright ridges. In phalloidin images it misses most
+    stress fibres, and at 20X it does not resolve single microtubules, so
+    ``skeleton_length`` is not a filament length. No preset of
+    ``profile_features`` selects it; a list has to name ``cytoskeleton``.
+
+    :param labels: Two-dimensional cell label mask; zero is background.
+    :param image: Intensity image with channels last, or a single 2-D plane.
+    :param channels: Channel indices, names, or a comma-separated selection.
+        ``None`` selects every channel. Repeated selections are measured once.
+    :param channel_names: One name per image channel, required when selecting
+        channels by name. Name matching ignores case and surrounding spaces.
+    :param feature_definitions: 2, the default, takes the pixels brighter
+        than the local mean of the cell by more than its 90th percentile less
+        its median, and leaves out skeleton pieces shorter than 8 pixels. 1
+        subtracts that distance and keeps every piece, as before settings
+        schema 1254, which selects nearly every pixel of a cell.
+    :returns: One row per positive cell label in ascending order, with
+        ``label``, ``channel_<c>_skeleton_length`` and
+        ``channel_<c>_skeleton_branch_points`` for each selected index.
+        Background-only and single-positive-pixel objects receive zeros.
+        The caller adds the ``cell_`` prefix and uses only the cell mask.
+    :raises ValueError: When a selected channel is absent or invalid.
+
+    Each object is measured by :func:`_analyze_cytoskeleton` in its bounding
+    box enlarged by 24 pixels and clipped to the field. Other objects are
+    zeroed by the same helper before local thresholding.
+    """
+    original_image = np.asarray(image)
+    labels, image, present = _profile_inputs(labels, original_image)
+    image = original_image[..., None] if original_image.ndim == 2 else original_image
+    count = image.shape[-1]
+    selected = _cytoskeleton_channels(channels, channel_names, count)
     columns = {'label': present}
     for channel in selected:
         columns[f'channel_{channel}_skeleton_length'] = np.zeros(len(present))
@@ -966,6 +979,206 @@ def measure_cytoskeleton(labels, image, channels=None, *, channel_names=None,
             if measured:
                 for statistic in ('skeleton_length', 'skeleton_branch_points'):
                     columns[f'channel_{channel}_{statistic}'][row] = measured[0][statistic]
+    return pd.DataFrame(columns)
+
+
+#: The filament measurement (:func:`_measure_filaments`, item 1264), all in
+#: pixels: it does not know the pixel size, so filaments of another width in
+#: pixels, as at another magnification, answer differently.
+#: Sigmas of the Gaussians of the ridge filter: lines of about 2 to 5 px width.
+FILAMENT_SIGMAS = (1.0, 1.5, 2.0)
+#: A centreline nearer than this to the object's border is not counted: the
+#: outline of a cell is a bright line of its own (cortical actin, a rim).
+FILAMENT_BORDER = 3
+#: The response along a line, over that of its surroundings in the same cell. A
+#: ratio of two responses of one image: neither gain nor offset changes it.
+#: 2.7 was chosen on images without filaments (feature_list/1264).
+FILAMENT_THRESHOLD = 2.7
+#: Pixels to either side along the line over which its response is averaged.
+FILAMENT_REACH = 3
+#: Sigma of the window that holds a line's surroundings.
+FILAMENT_SURROUNDINGS = 6.0
+#: Shortest connected centreline, in pixels, that counts.
+FILAMENT_MIN_PIECE = 10
+_FILAMENT_STATISTICS = ('filament_length', 'filament_density', 'filament_branch_points')
+
+
+def _filled_outside(plane, inside):
+    """``plane`` with the pixels outside the object replaced by the local mean of the object.
+
+    Each outside pixel takes the mean of the object's pixels around the
+    nearest object pixel (Gaussian, sigma 3), so the object's outline is no
+    step and what lies outside it, background or a neighbour, has no say.
+    """
+    weight = gaussian_filter(inside.astype(np.float64), 3.0, truncate=3.0)
+    mean = (gaussian_filter(np.where(inside, plane, 0.0), 3.0, truncate=3.0)
+            / np.maximum(weight, np.finfo(float).tiny))
+    nearest = distance_transform_edt(~inside, return_distances=False,
+                                     return_indices=True)
+    return np.where(inside, plane, mean[tuple(nearest)])
+
+
+def _ridge_response(plane, where, sigmas=FILAMENT_SIGMAS):
+    """Sato's multi-scale ridge response, its direction, and the crests of the ridges.
+
+    The response is that of :func:`skimage.filters.sato` for bright ridges:
+    the largest over ``sigmas`` of sigma squared times the downward curvature
+    across the line. It is computed here because the direction is needed too,
+    and with kernels cut at 5 sigma, where scikit-image goes to 100 sigma.
+
+    :param plane: a 2-D float image.
+    :param where: the pixels to test for a crest.
+    :returns: ``(response, angle, crest)``: ``angle`` points across the ridge
+        (from the row axis), and ``crest`` marks the pixels of ``where`` at
+        which the smoothed image is higher than one pixel to either side
+        across the ridge. A step edge, such as the outline of a nucleus,
+        gives a response and no crest.
+    """
+    from scipy.ndimage import map_coordinates
+
+    response = np.zeros(plane.shape)
+    angle = np.zeros(plane.shape)
+    crest = np.zeros(plane.shape, bool)
+    rows, columns = np.nonzero(where)
+    for sigma in sigmas:
+        smooth = partial(gaussian_filter, sigma=sigma / np.sqrt(2.0), truncate=5.0)
+        down, right = smooth(plane, order=(1, 0)), smooth(plane, order=(0, 1))
+        rr, rc, cc = (smooth(down, order=(1, 0)), smooth(down, order=(0, 1)),
+                      smooth(right, order=(0, 1)))
+        curved = sigma ** 2 * np.maximum(
+            np.hypot((rr - cc) / 2, rc) - (rr + cc) / 2, 0.0)
+        across = 0.5 * np.arctan2(2 * rc, rr - cc) + np.pi / 2
+        level = smooth(smooth(plane))
+        dy, dx = np.cos(across[rows, columns]), np.sin(across[rows, columns])
+        sides = [map_coordinates(level, (rows + sign * dy, columns + sign * dx),
+                                 order=1, mode='nearest') for sign in (1, -1)]
+        on_top = np.zeros(plane.shape, bool)
+        on_top[rows, columns] = level[rows, columns] > np.maximum(*sides)
+        stronger = curved > response
+        response = np.where(stronger, curved, response)
+        angle = np.where(stronger, across, angle)
+        crest = np.where(stronger, on_top, crest)
+    return response, angle, crest
+
+
+def _filament_centrelines(plane, inside):
+    """The centrelines of the bright lines in one object, one pixel wide.
+
+    :param plane: the image, a 2-D array.
+    :param inside: the object's boolean mask; pixels that are not finite are
+        left out of it.
+    :returns: ``(lines, interior)``, boolean images: the centrelines, and the
+        pixels more than :data:`FILAMENT_BORDER` from the object's border,
+        the only ones a centreline is counted in.
+
+    A pixel belongs to a line when it is within a pixel of a crest
+    (:func:`_ridge_response`) and its ridge response, averaged
+    :data:`FILAMENT_REACH` pixels to either side along the line, exceeds that
+    of its surroundings by :data:`FILAMENT_THRESHOLD`. The surroundings are
+    the interior pixels under a Gaussian of :data:`FILAMENT_SURROUNDINGS`, by
+    the squared mean of the square root, which a few strong lines raise less
+    than a mean. Noise and texture raise their own surroundings, so they do
+    not pass. The lines are thinned, and pieces under
+    :data:`FILAMENT_MIN_PIECE` pixels are dropped.
+    """
+    from scipy.ndimage import map_coordinates
+
+    margin = 8
+    inside = np.pad(inside & np.isfinite(plane), margin)
+    interior = distance_transform_edt(inside) > FILAMENT_BORDER
+    lines = np.zeros(inside.shape, bool)
+    crop = (slice(margin, -margin),) * 2
+    if interior.any():
+        filled = _filled_outside(np.pad(np.asarray(plane, np.float64), margin), inside)
+        response, angle, crest = _ridge_response(filled, inside)
+        around = np.where(interior, response, 0.0)
+        window = partial(gaussian_filter, truncate=3.0)
+        level = (window(np.sqrt(around), FILAMENT_SURROUNDINGS)
+                 / np.maximum(window(interior.astype(np.float64), FILAMENT_SURROUNDINGS),
+                              np.finfo(float).tiny)) ** 2
+        # Rounding in a flat image is no ridge.
+        level = np.maximum(level, 1e-9 * np.abs(filled).max())
+        along = 0.5 * np.arctan2(window(around * np.sin(2 * angle), 2.0),
+                                 window(around * np.cos(2 * angle), 2.0)) + np.pi / 2
+        near = binary_dilation(crest, np.ones((3, 3), bool)) & inside
+        rows, columns = np.nonzero(near)
+        steps = np.arange(-FILAMENT_REACH, FILAMENT_REACH + 1)[:, None]
+        points = (rows + steps * np.cos(along[rows, columns]),
+                  columns + steps * np.sin(along[rows, columns]))
+        weight = map_coordinates(interior.astype(np.float64), points, order=1)
+        mean = ((map_coordinates(response, points, order=1) * weight).sum(0)
+                / np.maximum(weight.sum(0), 1e-9))
+        lines[rows, columns] = mean > FILAMENT_THRESHOLD * level[rows, columns]
+        lines = morphology.skeletonize(lines) & binary_dilation(crest) & interior
+        pieces, _count = ndimage_label(lines, structure=np.ones((3, 3)))
+        long_enough = np.bincount(pieces.ravel()) >= FILAMENT_MIN_PIECE
+        long_enough[0] = False
+        lines = long_enough[pieces]
+    return lines[crop], interior[crop]
+
+
+def _centreline_length(lines):
+    """The length in pixels of lines one pixel wide: 0.948 per straight step, 1.340 per diagonal.
+
+    Kulpa's (1977) weights, which are right on average over all directions,
+    where a count of pixels is up to 29 percent short on a diagonal. A
+    diagonal step counts only where no straight steps join the two pixels.
+    """
+    straight = (np.count_nonzero(lines[1:] & lines[:-1])
+                + np.count_nonzero(lines[:, 1:] & lines[:, :-1]))
+    a, b, c, d = lines[:-1, :-1], lines[:-1, 1:], lines[1:, :-1], lines[1:, 1:]
+    diagonal = np.count_nonzero(a & d & ~b & ~c) + np.count_nonzero(b & c & ~a & ~d)
+    return 0.948 * straight + 1.340 * diagonal
+
+
+def _filament_branch_points(lines):
+    """The number of places where lines meet: groups of pixels with 3 or more line neighbours."""
+    line = lines.astype(np.uint8)
+    neighbours = convolve(line, np.ones((3, 3), dtype=np.uint8), mode='constant', cval=0) - line
+    return ndimage_label((line == 1) & (neighbours >= 3), structure=np.ones((3, 3)))[1]
+
+
+def _measure_filaments(labels, image, channels=None, *, channel_names=None):
+    """Length, density and branch points of the bright lines in each cell and channel.
+
+    The ``filaments`` block of ``profile_features`` (item 1264), which no
+    preset selects. Each cell is filtered alone, with its surroundings
+    replaced by its own local mean (:func:`_filled_outside`), so the
+    background, the neighbours and the cell outline give no line.
+
+    :param labels: Two-dimensional cell label mask; zero is background.
+    :param image: Intensity image with channels last, or a single 2-D plane.
+    :param channels: as :func:`measure_cytoskeleton`.
+    :param channel_names: as :func:`measure_cytoskeleton`.
+    :returns: One row per positive label in ascending order: ``label`` and,
+        per selected channel, ``channel_<c>_filament_length`` (pixels),
+        ``channel_<c>_filament_density`` (that length over the pixels more
+        than :data:`FILAMENT_BORDER` from the cell's border, 0 when there are
+        none) and ``channel_<c>_filament_branch_points``.
+    """
+    image = np.asarray(image)
+    image = image[..., None] if image.ndim == 2 else image
+    labels, _image, present = _profile_inputs(labels, None)
+    selected = _cytoskeleton_channels(channels, channel_names, image.shape[-1])
+    boxes = _label_bounding_boxes(labels)
+
+    def _measured(channel):
+        """One row per cell of :data:`_FILAMENT_STATISTICS` in ``channel``."""
+        rows = np.zeros((len(present), len(_FILAMENT_STATISTICS)))
+        for row, label in enumerate(present):
+            box = _box_for(boxes, label)
+            window = _whole_field_window(labels.shape) if box is None else box
+            lines, interior = _filament_centrelines(
+                image[window][..., channel], labels[window] == label)
+            length = _centreline_length(lines)
+            rows[row] = (length, length / max(np.count_nonzero(interior), 1),
+                         _filament_branch_points(lines))
+        return rows
+
+    columns = {'label': present}
+    for channel, rows in zip(selected, _field_map(_measured, selected)):
+        for statistic, values in zip(_FILAMENT_STATISTICS, rows.T):
+            columns[f'channel_{channel}_{statistic}'] = values
     return pd.DataFrame(columns)
 
 
@@ -3781,7 +3994,7 @@ def _intensity_measurements(
         empty adds nothing; the blocks it names,
         :data:`MEASURE_BLOCK_FAMILIES`, switch ``calculate_correlation`` and
         ``radial_dist`` on, each computed once when both name it;
-        ``cytoskeleton`` measures cells only, using
+        ``cytoskeleton`` and ``filaments`` measure cells only, using
         ``cytoskeleton_channels`` and ``channel_names``),
         ``profile_optional_families`` (the slow
         families ``'profiling'`` adds, :func:`profile_optional_families`),
@@ -4007,6 +4220,14 @@ def _intensity_measurements(
             column: f'cell_{column}' for column in skeleton.columns
             if column != 'label'})
         dfs[0].append(skeleton)
+
+    if 'filaments' in blocks and ndim == 2:
+        filaments = _measure_filaments(
+            cell_mask, channel_arrays, settings.get('cytoskeleton_channels'),
+            channel_names=settings.get('channel_names'))
+        dfs[0].append(filaments.rename(columns={
+            column: f'cell_{column}' for column in filaments.columns
+            if column != 'label'}))
 
     families = tuple(name for name in selected
                      if name != 'neighbours' and name not in blocks)
@@ -6247,9 +6468,11 @@ PROFILE_FEATURE_OPTIONAL = (
 #: phenotype path switch them the same way: ``coloc_block`` is the per-object
 #: Pearson, Manders and overlap block of :func:`_calculate_correlation_object_level`
 #: (the ``calculate_correlation`` setting), ``legacy_radial`` the six-bin radial
-#: distribution of :func:`_calculate_radial_distribution` (``radial_dist``).
+#: distribution of :func:`_calculate_radial_distribution` (``radial_dist``),
+#: ``cytoskeleton`` and ``filaments`` the lines in each cell
+#: (:func:`measure_cytoskeleton`, :func:`_measure_filaments`).
 #: ``'profiling'`` and ``'all'`` name none of them.
-MEASURE_BLOCK_FAMILIES = ('coloc_block', 'legacy_radial', 'cytoskeleton')
+MEASURE_BLOCK_FAMILIES = ('coloc_block', 'legacy_radial', 'cytoskeleton', 'filaments')
 
 #: Profiling families measured only when a ``profile_features`` list names
 #: them: ``'profiling'``, ``'all'`` and ``profile_optional_families`` add none

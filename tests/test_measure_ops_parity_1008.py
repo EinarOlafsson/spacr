@@ -83,8 +83,8 @@ def _columns(tables):
 
 
 def test_the_blocks_are_names_of_profile_features_and_not_of_its_presets():
-    """Keep all three explicit blocks outside the profiling presets."""
-    assert M.MEASURE_BLOCK_FAMILIES == ("coloc_block", "legacy_radial", "cytoskeleton")
+    """Keep every explicit block outside the profiling presets."""
+    assert M.MEASURE_BLOCK_FAMILIES == ("coloc_block", "legacy_radial", "cytoskeleton", "filaments")
     assert M.profile_feature_families(["legacy_radial", "edge_intensity", "coloc_block"]) == (
         "edge_intensity", "coloc_block", "legacy_radial")
     assert M.profile_feature_families("coloc_block,profiling")[-1] == "coloc_block"
