@@ -68477,7 +68477,7 @@ Read by ``_well_of``.
 ops_max_failed_field_share
 --------------------------
 
-The share (0 to 1) of the fields of a well that a phase may leave out because an image file could not be read (a truncated or damaged TIFF). Each is read twice, then skipped and listed under failed_fields in ops_report.json. Fields that earlier runs left out and that are still unprocessed count too. The total is the fields of the well in the tile index, or the fields selected by ops_sites or ops_ph_sites. Above this share the well fails with the count, the total and the first paths. 0 allows none; 1 allows any number. Default 0.01 (1 %).
+The share (0 to 1) of the fields of a well that a phase may leave out. A field counts when an image file could not be read (a truncated or damaged TIFF) or when it is in the raw files and missing in the output of the phase. A file is read twice, then the field is skipped and listed under failed_fields in ops_report.json. Fields that earlier runs left out and that are still unprocessed count too. The total is the fields of the well in the tile index, or the fields selected by ops_sites or ops_ph_sites. Above this share the well fails with the count, the total and the first paths. 0 allows none; 1 allows any number. Default 0.01 (1 %).
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -76084,7 +76084,7 @@ Read by ``_ph_channels``, ``ops_defaults``, ``check``.
 ops_ph_cytoskeleton_channels
 ----------------------------
 
-Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton block in ops_ph_profile_features, which no preset selects. The block marks bright ridges: it misses most stress fibres and does not resolve single microtubules at 20X, so skeleton_length is not a filament length. None measures every channel when cytoskeleton is selected; otherwise this setting has no effect. Default None. Alpha.
+Image channel indices or names from ops_ph_channels for the cell-only cytoskeleton and filaments blocks in ops_ph_profile_features, which no preset selects. The cytoskeleton block marks pixels brighter than their surroundings: it misses most stress fibres and does not resolve single microtubules at 20X, so skeleton_length is not a filament length; filaments finds lines with a ridge filter. None measures every channel when one of the two is selected; otherwise this setting has no effect. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -80699,7 +80699,7 @@ Read by ``_phenotype``, ``_phenotype_seeded``, ``_test_settings``, ``ops_default
 ops_ph_profile_features
 -----------------------
 
-Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, including colocalisation_otsu, but excludes measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (bright ridges in ops_ph_cytoskeleton_channels, not filament length) and foci (count, area share and contrast of bright spots). Empty measures exactly as before. Default None. Alpha.
+Add the same per-object measurements as Measure to the nucleus, cell and cytoplasm. 'profiling' selects fast profiling families; ops_ph_profile_optional_families adds slow families. 'all' includes every profiling family, not the measurement blocks. Lists also accept coloc_block (Pearson, Manders and overlap), legacy_radial (six radial bins), cytoskeleton (bright ridges) and filaments (length and density of lines), both in ops_ph_cytoskeleton_channels, and foci (count, area share and contrast of spots). Empty measures exactly as before. Default None. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -86652,7 +86652,7 @@ Read by ``ops_defaults``.
 ops_ph_shifted_pixels
 ---------------------
 
-(str) - Which pixels the features and crops of a shifted channel are made from. 'recorded': each pixel is the nearest pixel of the image as it was recorded, so the channel lies at most half a pixel off along each axis, and frac_high90 and frac_low10 compare with the percentiles of the pixels that have an image. 'resampled': a shift by a fraction of a pixel mixes neighbouring pixels (ops_ph_secondary_warp_order), which changes fine texture by a different amount in each field. Masks are made from the resampled image with both values. Default 'recorded'. Item 1295. Alpha.
+Which pixels the features and crops of a shifted channel are made from. 'recorded': each pixel is the nearest pixel of the image as it was recorded, so the channel lies at most half a pixel off along each axis, and frac_high90 and frac_low10 compare with the percentiles of the pixels that have an image. 'resampled': a shift by a fraction of a pixel mixes neighbouring pixels (ops_ph_secondary_warp_order), which changes fine texture by a different amount in each field. Masks are made from the resampled image with both values. Default 'recorded'. Item 1295. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -95833,7 +95833,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``, ``_rescue_left_out``, ``profile_cel
 ops_profile_left_out_features
 -----------------------------
 
-(list) - Measured columns that no profile is made from, as name patterns: \* stands for any text and [1-6] for one character of a range. The per-cell tables keep the columns. Used by the aggregate phase (guide and gene tables, gene test, TVN, clustering), the profile phase and the fusion with an embedding. The default leaves out steps 11 to 16 of the granularity spectrum of every channel and compartment: they describe the field more than the cell. A step is one pixel of the sieved image, 1 / ops_ph_granularity_subsample pixels of the field, so another magnification or subsampling may need another limit. An empty list uses every column. Default ['\*_granularity_1[1-6]']. Item 1296. Alpha.
+Measured columns that no profile is made from, as name patterns: \* stands for any text and [1-6] for one character of a range. The per-cell tables keep the columns. Used by the aggregate phase (guide and gene tables, gene test, TVN, clustering), the profile phase and the fusion with an embedding. The default leaves out steps 11 to 16 of the granularity spectrum of every channel and compartment: they describe the field more than the cell. A step is one pixel of the sieved image, 1 / ops_ph_granularity_subsample pixels of the field, so another magnification or subsampling may need another limit. An empty list uses every column. Default ['\*_granularity_1[1-6]']. Item 1296. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``

@@ -1,7 +1,7 @@
 1265 — A SEQUENCING FIELD THE STITCH CANNOT PLACE IS REPORTED, AND ANCHORED ON ANOTHER CYCLE
 ============================================================================================
 Lifecycle: new
-Status: built on train-1708-failed-fields, not merged; setting text of ops_max_failed_field_share to be updated
+Status: built on train-1708-failed-fields, not merged; setting text of ops_max_failed_field_share updated in English and nine languages on train-1722-texts (2026-12-30), awaiting the upload of the translation reviews
 
 Request (1.6.0.4 list, 2026-12-25). One field with a motion-smeared cycle 1 image could not be placed by the stitch. It is
 missing from geometry, SBS cells and decode; only the log says so ("1 site(s) the stitch did not place are skipped"), while
@@ -56,3 +56,12 @@ Open.
 - The text of ops_max_failed_field_share names unreadable files only; it needs the fields missing in the output, in
   English and the nine translations.
 - The live preview leaves out the tiles anchored on another cycle and says so.
+
+2026-12-30, texts (branch train-1722-texts).
+- English: the help text of ops_max_failed_field_share now says that a field counts when an image file could not be read
+  or when it is in the raw files and missing in the output of the phase (ops_settings.py; tools/settings_flow.py --rst run).
+- Translations: the text is reviewed in nine languages with 15 other texts (see the translation reviews of train 1722 in the
+  local spacr-translations clone). The pin in docs/translation_reviews_revision.json points to a local commit that is not
+  published yet; the upload needs the maintainer's permission.
+- Open: the seven nested helpers of spacr.ops_engine._anchor_elsewhere are registered in api_docs_arrivals_2026-12-25.json
+  on this branch (their blocks are translated in the same reviews).

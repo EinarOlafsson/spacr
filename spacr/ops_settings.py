@@ -4730,9 +4730,11 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "finishes. Default False. Alpha.",
     "ops_max_failed_field_share":
         "(float) - The share (0 to 1) of the fields of a well that a phase may "
-        "leave out because an image file could not be read (a truncated or "
-        "damaged TIFF). Each is read twice, then skipped and listed under "
-        "failed_fields in ops_report.json. Fields that earlier runs left out "
+        "leave out. A field counts when an image file could not be read (a "
+        "truncated or damaged TIFF) or when it is in the raw files and missing "
+        "in the output of the phase. A file is read twice, then the field is "
+        "skipped and listed under failed_fields in ops_report.json. "
+        "Fields that earlier runs left out "
         "and that are still unprocessed count too. The total is the fields of "
         "the well in the tile index, or the fields selected by ops_sites or "
         "ops_ph_sites. Above this share the well fails with the count, the "
