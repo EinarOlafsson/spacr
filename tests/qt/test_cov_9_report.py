@@ -16,7 +16,8 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QFileDialog
 
-from spacr.qt.screens.report import ReportScreen, _has_stopped
+from spacr.qt.bridge import thread_has_stopped as _has_stopped
+from spacr.qt.screens.report import ReportScreen
 
 pytestmark = pytest.mark.qt
 
