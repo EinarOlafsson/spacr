@@ -398,8 +398,9 @@ def _ruled_prefix_decoy_library(library: PrefixLibrary, k: int = 4, seed: int = 
         None leaves no decoy out.
     :returns: a :class:`PrefixLibrary` holding the keys and the decoys; its
         summary adds ``decoys``, ``decoy_k`` and ``decoy_seed`` and, with a
-        rule, ``decoys_left_out`` and ``decoy_multiplicity``, the k of the
-        false-call rate.
+        rule, ``decoys_left_out``, ``decoy_multiplicity``, the k of the
+        false-call rate, and ``guides_under_rule``, how many keys of the
+        whitelist the same rule would leave out (item 1297).
     """
     decoys, left_out, multiplicity = _matched_decoys(
         library.keys, int(k), int(seed), rule or NO_DECOY_RULE, library.positions)
@@ -407,7 +408,8 @@ def _ruled_prefix_decoy_library(library: PrefixLibrary, k: int = 4, seed: int = 
     out.summary = {**library.summary, "decoys": len(decoys),
                    "decoy_k": int(k), "decoy_seed": int(seed)}
     if rule is not None and rule != NO_DECOY_RULE:
-        out.summary.update(decoys_left_out=len(left_out), decoy_multiplicity=multiplicity)
+        out.summary.update(decoys_left_out=len(left_out), decoy_multiplicity=multiplicity,
+                           guides_under_rule=len(_barcodes_left_out(library.keys, rule, library.positions)))
     return out
 
 
@@ -4446,7 +4448,8 @@ def _prefix_decoy_calls(cells: pd.DataFrame, matching: PrefixLibrary, *, rule: _
     calls = {str(name): int(n) for name, n in hit["prefix"].value_counts().items()
              if matching.callable_keys.get(name, ("", ""))[1] == DECOY_GENE} if len(hit) else {}
     return _decoy_call_report(calls, real=real, k=k, scale=scale, decoys=decoys, rule=rule,
-                             positions=matching.positions, calibrated=calibrated)
+                             positions=matching.positions, calibrated=calibrated,
+                             guides_under_rule=matching.summary.get("guides_under_rule"))
 
 
 def _calibrate_fixed(rows: Sequence[Mapping[str, Any]], chosen: Mapping[str, Any], decoy_k: int,

@@ -1,0 +1,66 @@
+1297 — FINDINGS 3 TO 9 OF THE INDEPENDENT REVIEW OF 1.6.0.6
+==============================================================================
+Lifecycle: new
+Status: DONE on branch train-1719-review (WS, 2026-12-30), not yet on nightly; two neighbouring cases are open (last part)
+
+The Home review of 1.6.0.6 (2026-12-30) left seven findings open. Each was reproduced with a small test that fails without the
+fix (tests/test_findings_of_the_1606_review_1297.py). No setting, column or schema was added. A finished project is not
+changed until a phase is run again.
+
+Finding 3, FIXED. The channels of a later acquisition (ops_ph_secondary_channels, when empty) were filled in only by a call that
+reads tiles. With the stacks DAPI-GFP-A594 and A594-AF750, ph_ownership called alone gave A594 of a rescued cell the shift of
+the second stack. The one reader of the setting, _ph_secondary_names, now takes them from ops_ph_acquisitions itself.
+Affected: rescued cells, columns of a channel that both acquisitions hold as part of one file each, in projects whose settings
+have ops_ph_acquisitions and an empty ops_ph_secondary_channels and whose ownership ran in a call of its own. They are the rows
+of ops_phenotype_rescued_<well>.parquet (owner_status 'rescued' in the store); the phases of each call are in the run record.
+
+Finding 4, FIXED. A field that was segmented again kept its mask pass (phenotype_maskpass/site-<n>.parquet), and ownership worked
+with the labels of the old masks. The part is now removed with the cell table of the field, before the field is segmented.
+Affected: the ownership of such fields, so which copies are owned or whole. They are the fields whose labels in
+ops_maskpass_<well>.parquet (rows without rescue_source_field) differ from those in ops_phenotype_cells_<well>.parquet. Remove
+their parts, then run ph_masks and ph_ownership.
+
+Finding 5, FIXED. A rescued cell took the options of today's settings; only the feature definitions came from its well. Now the
+whole record of the well (part_options.json) holds for it: _ph_rescue_measurement takes it over as it is, so a new option needs
+no line there. An option that the record does not name was off. That covers the limit of coverage, recorded or resampled pixels,
+the flat field, the profiling families and their parameters, the registration route and warp, and the GPU. Flat-field maps other
+than those of the measurement stop the rescue with an error. A test reads the names of the recorded options from the code and
+fails for one without a case; each case measures under one value and rescues under the other, in both directions. The one
+exception is 'objects': a rescued cell has no masks of further objects. A well without a record follows the settings, as before.
+Affected: rescued cells whose ownership ran with other settings than ph_measure. Compare part_options.json with the settings of
+the ph_ownership or reown-fields call in the run record; ph_ownership again measures them by the record.
+
+Finding 6, FIXED. A field can hold several cells as one (a merged copy). When two such copies in two fields were linked, the first
+was taken away and the second stayed owner beside the cells it covers: two real cells had three owners. Linked merged copies now
+all own nothing. The plan to move a merged copy into another field is withdrawn too. A merged copy without any linked copy keeps
+owning with the flag 'merged', as decided in item 1139; it was moved and lost that flag, and now stays, with rescue_failed
+'merged'.
+Affected: the wrong owner had owner_status 'split_in_source' or 'rescued', so the table alone does not show it. "spacr store
+reown-fields RUN --settings FILE --dry-run" gives owners_changed per well; without --dry-run it corrects the owners and the store.
+How many cells of the finished plates are affected was not counted.
+
+Finding 7, FIXED. A well that needed no rescue any more removed its table of rescued cells and left the label images cell_rescued
+and nucleus_rescued in fov.ome.zarr. They are now removed. No measured value was wrong.
+Affected: "spacr store publish-fields RUN --dry-run" counts such fields as removed; without --dry-run it removes the labels.
+
+Finding 8, FIXED. The rule of item 1267 leaves out decoys close to the guide scaffold. A real guide that meets the rule is kept
+and called, and no decoy like it is counted, so the false-call rate does not describe its calls. The number of these guides is
+now reported as guides_under_rule: under decoy_calls in decode_fdr_<well>.json and fdr_<plate>_<well>.json, in the library
+summary of a spacer-prefix run, and by decoy_rates_of_run for a finished run. No call and no rate changes. A run without the
+rule reports nothing.
+
+Finding 9, FIXED (seen twice in real runs). A stopped flat-field sample of a plate with two acquisitions could not go on. The
+sampled well was placed anew without its stored shifts, and the store refused to empty secondary_dy and secondary_dx
+(NulledColumnError). When the stop came right after the registration of the first well, the second well failed instead ("one table
+has one schema"). The sample may now empty its own rows, and a registration that is taken over from the store writes the
+shifts of the second acquisition into ops_phenotype again. A sample stopped at three points gives the rows, maps and cells of an
+undisturbed run, byte for byte in the maps.
+Affected: no stored value; the run stopped with the error. Start the same run again; the build folder need not be removed.
+Found with it and FIXED: when every well of such a plate is placed before the first is registered, the first registration was
+refused with the same "one table has one schema". The secondary_* columns of ops_phenotype are now declared in
+store_columns.ADDED_COLUMNS, as those of the merge are. The types and values of the columns do not change.
+
+Open, seen on the way and not changed:
+- The phase phenotype run again on a registered well of a plate with several wells is refused with the same NulledColumnError.
+  Here the refusal protects the shifts under the 'shift_*' rules, so it needs a decision and not only an exemption.
+- ops_ph_texture is not recorded in part_options.json, so a rescue under another value of it is not noticed.

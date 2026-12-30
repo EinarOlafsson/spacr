@@ -91,7 +91,9 @@ _COVERAGE: Dict[str, str] = {"secondary_coverage": "float",
 #: call name two or more genes, null in a well decoded before.
 #: ``phenotype``: the transform the merge solves for a field. The
 #: first well merged adds these columns while other wells are placed and not
-#: merged yet, as when all wells are placed before any is merged.
+#: merged yet, as when all wells are placed before any is merged. In the same
+#: way the first well registered adds the ``secondary_*`` columns, the shift of
+#: the second acquisition (item 1297).
 ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
     "merge": {**_OWNER_PROVENANCE, "sbs_depth_px": "double"},
     "cell": {**_OWNER_PROVENANCE, "field": "int32", "n_nuclei": "int32",
@@ -112,7 +114,11 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
         "refined", "refined_inliers", "refined_residual_px", "refined_scale",
         "refined_rotation_deg", "refined_offset_y", "refined_offset_x",
         "refined_shift_px", "align_a11", "align_a12", "align_a21", "align_a22",
-        "align_ty", "align_tx", "align_tile_groups")},
+        "align_ty", "align_tx", "align_tile_groups",
+        "secondary_dy", "secondary_dx", "secondary_fallback", "secondary_raw_dy",
+        "secondary_raw_dx", "secondary_ncc", "secondary_ncc_applied",
+        "secondary_fit_dy", "secondary_fit_dx", "secondary_fit_residual")},
+        "secondary_method": "string",
         "align_model": "string", "align_device": "string",
         "align_tile_transforms": "string"},
     "barcodes": {"two_genes": "int8"},

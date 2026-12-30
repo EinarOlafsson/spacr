@@ -3114,12 +3114,13 @@ def _rule_decoys(rule: Dict[str, Any], library: Sequence[str]) -> List[str]:
     :param rule: from :func:`decode_rule`, which stores the :func:`_decoy_rule` of
         the run as ``decoy_rule`` when it leaves decoys out or counts those
         built. It gets ``decoy_multiplicity``, the k
-        of the false-call rate, and ``decoys_left_out``, their number, when
-        ``decoy_rule`` is in it.
+        of the false-call rate, ``decoys_left_out``, their number, and
+        ``guides_under_rule``, how many guides of the library the same rule
+        would leave out (item 1297), when ``decoy_rule`` is in it.
     :param library: the guide barcodes.
     :returns: the decoys, empty with ``decoy_k`` 0.
     """
-    from .ops_sbs import _matched_decoys
+    from .ops_sbs import _barcodes_left_out, _matched_decoys
 
     if int(rule["decoy_k"]) < 1:
         return []
@@ -3127,7 +3128,8 @@ def _rule_decoys(rule: Dict[str, Any], library: Sequence[str]) -> List[str]:
     decoys, left_out, multiplicity = _matched_decoys(
         library, int(rule["decoy_k"]), rule["decoy_seed"], chosen)
     if chosen != NO_DECOY_RULE:
-        rule.update(decoy_multiplicity=multiplicity, decoys_left_out=len(left_out))
+        rule.update(decoy_multiplicity=multiplicity, decoys_left_out=len(left_out),
+                    guides_under_rule=len(_barcodes_left_out(sorted(set(library)), chosen)))
     return decoys
 
 
@@ -3143,7 +3145,8 @@ def _decoy_multiplicity(rule: Mapping[str, Any]):
 def _decoy_call_report(calls: Mapping[str, int], *, real: int, k, scale: float,
                       decoys: Sequence[str], rule: _DecoyRule,
                       positions: Optional[Sequence[int]] = None,
-                      calibrated: bool = False) -> Dict[str, Any]:
+                      calibrated: bool = False,
+                      guides_under_rule: Optional[int] = None) -> Dict[str, Any]:
     """Which decoys a well called, and its false-call rate without the ones near the scaffold (item 1267).
 
     :param calls: decoy barcode to the cells called as it.
@@ -3157,12 +3160,18 @@ def _decoy_call_report(calls: Mapping[str, int], *, real: int, k, scale: float,
     :param calibrated: whether ``scale`` was measured against these decoy
         calls (never-barcode calibration). It then grows as decoys are left
         out, so the calibrated rate stays and only the plain rate falls.
+    :param guides_under_rule: how many guides of the library the rule of the
+        run would leave out if they were decoys; None when the run has no
+        rule. Such a guide is kept and called. It can take the reads a decoy
+        beside the scaffold takes, and no decoy like it is counted, so the
+        rate does not describe its calls (item 1297).
     :returns: ``called``, ``most_frequent``, its ``most_frequent_calls`` and
         ``most_frequent_share_pct``, ``one_decoy_dominates`` (above
         :data:`DECOY_SHARE_WARN_PCT` with :data:`DECOY_SHARE_WARN_CALLS` calls
         or more), and for the decoys the rule leaves out ``left_out_decoys``,
         ``left_out_calls`` and ``left_out_share_pct``; ``fdr_per_100`` with
-        and ``fdr_per_100_without`` without them. The second rate counts the
+        and ``fdr_per_100_without`` without them, and ``guides_under_rule`` when
+        given. The second rate counts the
         calls as they were made; a new decode can also call the cells these
         decoys took.
     """
@@ -3187,7 +3196,8 @@ def _decoy_call_report(calls: Mapping[str, int], *, real: int, k, scale: float,
             "left_out_decoys": len(left_out), "left_out_calls": gone,
             "left_out_share_pct": round(100.0 * gone / total, 2) if total else 0.0,
             "fdr_per_100": round(with_all, 3) if k else None,
-            "fdr_per_100_without": round(without, 3) if kept_k else None}
+            "fdr_per_100_without": round(without, 3) if kept_k else None,
+            **({} if guides_under_rule is None else {"guides_under_rule": int(guides_under_rule)})}
 
 
 def decoy_rates_of_run(destination: str, settings: Mapping[str, Any],
@@ -3247,7 +3257,8 @@ def decoy_rates_of_run(destination: str, settings: Mapping[str, Any],
             calls = read_table_columns(source, ["mapped_guide", "is_decoy"])
             hit = calls.loc[calls["is_decoy"].astype(bool), "mapped_guide"].value_counts()
             found_calls = _decoy_call_report({str(n): int(c) for n, c in hit.items()},
-                                            decoys=decoys, **options)
+                                            decoys=decoys,
+                                            guides_under_rule=found.get("guides_under_rule"), **options)
         rows.append({"plate": report.get("plate"), "well": report.get("well"),
                      "assigned": int(report["assigned"]), **found_calls})
     return pd.DataFrame(rows)
@@ -6897,7 +6908,8 @@ def _write_well_reports(db: str, plate: str, well: str, decoded: Sequence[Mappin
                     if hit["decoy"]),
             real=report["assigned"], k=k, scale=float(rule["fdr_scale"]), decoys=decoys,
             rule=_DecoyRule(**rule["decoy_rule"]) if rule.get("decoy_rule") else NO_DECOY_RULE,
-            calibrated=str((calibration or {}).get("method", "")).startswith("never"))
+            calibrated=str((calibration or {}).get("method", "")).startswith("never"),
+            guides_under_rule=rule.get("guides_under_rule"))
         _warn_one_decoy(well, report["decoy_calls"])
     report["split_read_concordance"] = _well_split_concordance(decoded, rule)
     cap = (rule.get("threshold_choice") or {}).get("fdr_max",

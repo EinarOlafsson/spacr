@@ -8545,12 +8545,16 @@ def _ph_secondary_names(settings: Mapping[str, Any]) -> List[str]:
         acquisition lists and ``ops_ph_reimage_measure`` does not name: such
         a channel is measured from the first acquisition, and its re-image is
         only registered. A setting naming GFP on Funk plates D, F and
-        025A therefore gives the run an empty setting gives.
+        025A therefore gives the run an empty setting gives. An empty setting
+        names :func:`_ph_later_channels`, also in a call that reads no tile
+        (item 1297).
     """
     names = [c.upper() for c in _ph_names(settings.get("ops_ph_secondary_channels"))]
-    acquisitions = _ph_acquisitions(settings) if names else None
+    acquisitions = _ph_acquisitions(settings)
     if acquisitions is None:
         return names
+    if not names:
+        return _ph_later_channels(acquisitions)
     first = set(acquisitions["folders"][0][1])
     measured = set(acquisitions.get("measure_reimage") or ())
     return [c for c in names if c not in first or c in measured]
@@ -11258,10 +11262,16 @@ def _ph_register_sample(db: str, plate: str, well: str, phenotype_files, sites: 
 
 
 def _ph_write_sample(db: str, plate: str, well: str, placed, moved) -> None:
-    """Replace a sampled well's ``ops_phenotype`` rows and, when given, its registration rows."""
+    """Replace a sampled well's ``ops_phenotype`` rows and, when given, its registration rows.
+
+    A sample that goes on after a stop is placed anew without the shifts it
+    was stored with, so every column stored for the well may be emptied (item 1297).
+    """
     for table, frame in (("ops_phenotype", placed), (_PH_REGISTER_TABLE, moved)):
         if frame is not None and len(frame):
-            _replace_well_rows(db, table, frame, plate, well, allow_nulled=tuple(frame.columns))
+            stored = _well_rows(db, table, plate, well)
+            _replace_well_rows(db, table, frame, plate, well, allow_nulled=tuple(
+                {*frame.columns, *(() if stored is None else stored.columns)}))
 
 
 def _ph_segment_sample(db: str, plate: str, well: str, phenotype_files,
@@ -12816,6 +12826,11 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     return report
 
 
+def _ph_maskpass_part(destination: str, well: str, site: int) -> str:
+    """Where the mask pass of one field is kept."""
+    return os.path.join(_well_dir(destination, well), "phenotype_maskpass", f"site-{int(site)}.parquet")
+
+
 def _ph_mask_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     """The mask pass of one field; the ``ph_masks`` worker."""
     from .ops_flatfield import mask_pass
@@ -12889,7 +12904,7 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
     os.makedirs(part_dir, exist_ok=True)
     _ph_options_marker(part_dir, options)
 
-    parts = {s: os.path.join(part_dir, f"site-{s}.parquet") for s in sites}
+    parts = {s: _ph_maskpass_part(destination, well, s) for s in sites}
 
     tasks = [{"site": s, "mask_path": mask_paths[s],
               "part_path": parts[s], "flat_folder": flat_folder,
@@ -13625,8 +13640,8 @@ def _ph_cells_definitions(sources) -> Dict[str, set]:
         for path, names in sources}
 
 
-def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
-    """The recorded measuring options of a well with a shifted channel; None for another well or without a record.
+def _ph_recorded_options(run: str, well: str) -> Optional[Dict[str, Any]]:
+    """The options ``ph_measure`` recorded for a well (``part_options.json``); None without a record.
 
     :param run: the run folder.
     :param well: the well.
@@ -13637,9 +13652,19 @@ def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
-        measured_with = json.load(handle)
-    moved = measured_with.get("secondary")
-    return measured_with if moved or measured_with.get("warp") else None
+        return json.load(handle)
+
+
+def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
+    """The recorded measuring options of a well with a shifted channel; None for another well or without a record.
+
+    :param run: the run folder.
+    :param well: the well.
+    """
+    measured_with = _ph_recorded_options(run, well)
+    if measured_with is None:
+        return None
+    return measured_with if measured_with.get("secondary") or measured_with.get("warp") else None
 
 
 def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tuple[str, ...]]]:
@@ -14102,7 +14127,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
         ``n_nuclei`` column.
     """
     fold = (_ph_pairing_options(settings) or {}).get("extra_nuclei") == "drop_exclude"
-    recorded = bool(_ph_channel_map(secondary)) and _ph_records_pixels(settings)
+    recorded = bool(_ph_channel_map(secondary)) and options.get("shifted_pixels") == "recorded"
     return {"site": site, "files": files, "channels": channels,
             "mask_path": mask_path, "cell_path": cell_path,
             **store_source,
@@ -14430,6 +14455,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 "measurements are removed and the fields are measured from the new masks: "
                 "{sites}", well=well, count=len(stale_parts),
                 sites=", ".join(str(s) for s in stale_parts[:20])))
+    if mask_folder == "phenotype_masks":
+        for site in todo:  # ph_masks keeps a part it finds, and it describes the masks of before
+            passed = _ph_maskpass_part(destination, well, site)
+            if os.path.isfile(passed):
+                os.remove(passed)
     to_measure = ({s for s in sites if not os.path.isfile(cell_path(s))
                    and (s in stored_masks or s in todo)}
                   if measure else set())
@@ -20463,6 +20493,12 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         if not untried:
             resumed = {"resumed": len(set(sites) & {int(s) for s in stored["site"]}), "qc": qc,
                        **({"unreadable": still_lost} if still_lost else {})}
+            if spec["secondary"] and not any(_ph_stored_shifts(rows).values()):
+                # the well was placed anew after its files were registered (item 1297)
+                _ph_register_secondary_columns(
+                    db, plate, well, rows, stored, spec["secondary"],
+                    sorted({t for inventory in inventories.values()
+                            for t, entry in inventory["files"].items() if entry["set"] == "within"}))
             if local:
                 _ph_exclusion_check(resumed, stored, well, settings, phenotype_files)
             _ph_register_refuse(plate, well, qc, resumed)
@@ -26333,6 +26369,64 @@ def _ph_rescue_reads(settings: Mapping[str, Any], destination: str, plate: str, 
     return _ph_field_reads(run_db_path(destination), plate, well, settings, files)
 
 
+def _ph_rescue_measurement(settings: Mapping[str, Any], destination: str, plate: str, well: str,
+                           files: Mapping[int, Any]) -> Tuple[Dict[int, Any], Dict[str, Any], Optional[str]]:
+    """How the rescued cells of a well are measured: as its own cells were (item 1297).
+
+    A rescued cell joins the cells ``ph_measure`` measured, so EVERY option
+    recorded for the well (``part_options.json``) holds for it, whatever the
+    settings of a later run say. The record is taken over whole: an option
+    that is added to :func:`_ph_measure_options` needs no line here. An option
+    the record does not name was off. The feature definitions are those of
+    the cell table (:func:`_ph_with_cells_definitions`). Without a record the
+    settings decide.
+
+    :param settings: the OPS settings.
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param files: ``{site: tile files}``, or empty with stored fields.
+    :returns: ``(reads, options, flat_folder)``: the read spec of every field
+        (:func:`_ph_rescue_reads`), the measuring options and the folder of
+        the flat-field maps, or None.
+    :raises ValueError: when the flat-field maps are not those the well was
+        measured with.
+    """
+    recorded = _ph_recorded_options(destination, well)
+    settings = _ph_with_cells_definitions(settings, destination, well)
+    if recorded is None:
+        reads = _ph_rescue_reads(settings, destination, plate, well, files)
+        return (reads, _ph_measure_options(settings, bool(reads), _ph_reads_warp(reads, settings)),
+                _ph_flat_folder(settings, destination)
+                if _ph_flatfield_mode(settings) == "exact" else None)
+    moved, warp = recorded.get("secondary") or {}, recorded.get("warp")
+    settings["ops_ph_secondary_channels"] = ",".join(moved.get("channels") or ()) or None
+    if warp:
+        settings.update(ops_ph_register_files="ncc", ops_ph_secondary_warp=warp["mode"],
+                        ops_ph_secondary_warp_order=warp["order"])
+    elif _ph_register_files(settings) == "ncc":
+        settings["ops_ph_register_files"] = "none"  # read by the whole-pixel shift
+    reads = _ph_rescue_reads(settings, destination, plate, well, files) if moved or warp else {}
+    options = {**_ph_measure_options({}), **recorded}
+    options.pop("objects", None)  # a rescued cell has no masks of further objects
+    options.pop("feature_definitions", None)
+    options.update(_ph_feature_definitions_option(settings))
+    if not recorded.get("flatfield"):
+        return reads, options, None
+    from .ops_flatfield import load_flat_maps
+
+    folder, channels = _ph_flat_folder(settings, destination), _ph_channels(settings)
+    now, then = ({str(k).upper(): v for k, v in digests.items()} for digests in (
+        load_flat_maps(folder, channels)[2]["md5"], recorded["flatfield"]))
+    other = [c for c in channels if now.get(str(c).upper()) != then.get(str(c).upper())]
+    if other:
+        raise ValueError(
+            f"{plate} {well}: the flat-field maps in {folder} are not those the cells of the well "
+            f"were measured with ({', '.join(other)}), so its rescued cells cannot be measured the "
+            "same way. Set ops_flatfield_maps to the maps of the measurement, or run ph_measure again")
+    return reads, options, folder
+
+
 def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
     """``ops_rescue_max_clipped``, checked: the clip cut of a seam rescue, or None.
 
@@ -26358,7 +26452,7 @@ def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
 #: ``'nearest_missed'`` carries one in ``rescue_failed``.
 _RESCUE_FAILURES = ("outside_nearest_field", "no_masks", "no_nucleus",
                     "overlaps_cell", "no_images", "not_measured",
-                    "clipped_rescue", "blank_in_nearest_field")
+                    "clipped_rescue", "blank_in_nearest_field", "merged")
 
 #: Item 1286: the largest share of a rescued cell's pixels that may be 0 in every
 #: channel of the nearest field. In the PERISCOPE wells with a black strip a
@@ -26424,8 +26518,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     ``1 + the highest label of the field's masks`` onwards, in the order
     of ``(source field, source label)``, so the ids are the same on every
     run; it is measured by :func:`_ph_measure_table` from the nearest
-    field's own pixels only, with the phase's options
-    (:func:`_ph_measure_options`). It then owns the cell:
+    field's own pixels only, with the options its well was measured with
+    (:func:`_ph_rescue_measurement`). It then owns the cell:
     ``owner_status`` ``'rescued'``, ``rescue_source_field`` and
     ``rescue_source_label`` naming the copy it came from.
 
@@ -26455,7 +26549,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cell shows that one of its copies is several cells segmented as one,
     :func:`_ph_split_merged` takes that copy away, its nearest field is
     measured again and :func:`_ph_split_pieces` decides it anew, so the plan
-    made before is withdrawn.
+    made before is withdrawn. So is the plan of a merged copy itself (item
+    1297); one that keeps owning has ``rescue_failed`` ``'merged'``.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/rescue.ome.zarr``
     (:func:`_ph_rescue_path`), the same masks as the labels ``cell_rescued``
@@ -26526,10 +26621,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
     if missed.empty:
-        if not dry_run and os.path.isfile(_ph_rescued_path(destination, well)):
-            with _ph_rescue_lock(destination, well):
-                _ph_drop_leftover_rescues(destination, well, ())
-            _ph_write_rescued_rows(destination, plate, well, {}, [])
+        if not dry_run:
+            from .ops_field_store import _publish_rescued_labels
+
+            if os.path.isfile(_ph_rescued_path(destination, well)):
+                with _ph_rescue_lock(destination, well):
+                    _ph_drop_leftover_rescues(destination, well, ())
+                _ph_write_rescued_rows(destination, plate, well, {}, [])
+            _publish_rescued_labels(destination, plate, str(well))
         return cells, counts
     reader = labels if labels is not None else _ph_label_reader(
         destination, plate, well, settings)
@@ -26696,11 +26795,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         cells, pieces, fixed = _ph_split_pieces(cells, centres, centroid,
                                                 unplaced=unplaced)
         redone = set(missed["component"].astype(int)) & set(cells.loc[
-            cells["owner_status"].isin(("split_in_source", "cut_single",
-                                        "cut_everywhere")), "component"].astype(int))
+            cells["owner_status"].isin(("split_in_source", "cut_single", "cut_everywhere", "merged")),
+            "component"].astype(int))
         for component in redone:
             failed.pop(component, None)
             further_of.pop(component, None)
+        failed.update(dict.fromkeys(redone & set(cells.loc[
+            cells["owner_status"].eq("merged") & cells["owner_field"].notna(),
+            "component"].astype(int)), "merged"))
         unsegmented -= redone
         kept = {target: [item for item in planned if item[0] not in redone]
                 for target, planned in plans.items()}
@@ -26722,13 +26824,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     measured: Dict[int, Any] = {}
     new_rows = []
     files = {} if dry_run else _ph_rescue_files(settings, destination, well)
-    reads = {} if dry_run else _ph_rescue_reads(settings, destination, plate, well, files)
-    options = None if dry_run else _ph_measure_options(
-        _ph_with_cells_definitions(settings, destination, well),
-        warp=_ph_reads_warp(reads, settings))
-    flat_folder = (_ph_flat_folder(settings, destination)
-                   if not dry_run and _ph_flatfield_mode(settings) == "exact"
-                   else None)
+    reads, options, flat_folder = (({}, None, None) if dry_run else _ph_rescue_measurement(
+        settings, destination, plate, well, files))
     from .ops_field_store import plate_store_path
 
     def unplaced(box, mask, placed):
@@ -27033,7 +27130,9 @@ def _ph_split_merged(cells, merged):
     whole copy (:data:`spacr.ops_merge._OWNER_TIE_PX` ties to the lower
     field, then label) and are ``'split_in_source'`` too, or, with no whole
     copy, the edge-exclusion status. A merged copy that is its component's
-    only copy keeps owning, flagged ``'merged'``.
+    only copy keeps owning, flagged ``'merged'``. Copies that are linked and
+    all merged own nothing, each excluded (item 1297): until then the last
+    one of them stayed owner beside the cells it covers.
 
     :param cells: the owner table.
     :param merged: ``(constituent component, field, merged label)``.
@@ -27043,12 +27142,20 @@ def _ph_split_merged(cells, merged):
     counts = {"split_in_source": 0, "merged_excluded": 0, "merged_kept": 0}
     split = {int(c) for c, _s, _l in merged}
     next_id = int(cells["component"].max()) + 1
+    reduced: set = set()
     for site, label in sorted({(int(s), int(l)) for _c, s, l in merged}):
         row = (cells["site"] == site) & (cells["label"] == label)
         if not row.any():
             continue
         component = int(cells.loc[row, "component"].iloc[0])
         rest = (cells["component"] == component) & ~row
+        if not rest.any() and component in reduced:
+            cells.loc[row, "n_copies"] = 1
+            cells.loc[row, ["owner_field", "owner_label"]] = np.nan
+            cells.loc[row, "owner_status"] = "merged"
+            cells.loc[row, "owner_fallback"] = False
+            counts["merged_excluded"] += 1
+            continue
         if not rest.any():
             cells.loc[row, "owner_status"] = "merged"
             counts["merged_kept"] += 1
@@ -27058,6 +27165,7 @@ def _ph_split_merged(cells, merged):
         cells.loc[row, "owner_status"] = "merged"
         cells.loc[row, "owner_fallback"] = False
         next_id += 1
+        reduced.add(component)
         counts["merged_excluded"] += 1
         cells.loc[rest, "n_copies"] = int(rest.sum())
         whole = cells[rest & cells["whole"].astype(bool)]
