@@ -64,6 +64,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Mapping, Optional, Tuple
 
 from PySide6.QtCore import QObject, Signal
 
+from ..measurement_store import _named
 from ..selection import DataFilter, ObjectRequest, Selection, as_key_index
 
 if TYPE_CHECKING:
@@ -739,6 +740,7 @@ def object_database_context(path: Any) -> Dict[str, str]:
     :returns: ``{"db_path": path}`` for a ``.db`` file, otherwise ``{}``.
     """
     text = str(path or "").strip()
+    text = _named(text)
     if not text or not text.lower().endswith(".db"):
         return {}
     return {"db_path": text}

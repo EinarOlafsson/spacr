@@ -105,6 +105,7 @@ from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.data_filter_panel import DataFilterPanel, classify_columns
 from ..widgets.derived_table_source import DerivedTableSource
 from ..widgets.graph_builder import GraphBuilderPanel
+from ..widgets.file_list import _measurement_filter
 from ..widgets.measurements_example import (
     EXAMPLE_TABLE,
     install_test_data_button,
@@ -602,7 +603,7 @@ class _PngListAnnotationSaves:
         elif columns and any(_keyable(entry[0].columns) for entry in self._unsaved.values()):
             button.setEnabled(True)
             button.setToolTip(tr("Write the annotation columns to png_list in each plate's "
-                                 "measurements.db, matched by prcfo, so Classify can train on them."))
+                                 "measurement database, matched by prcfo, so Classify can train on them."))
         elif columns:
             button.setEnabled(False)
             button.setToolTip(tr("This table has no prcfo column and no plate, row, column, field "
@@ -793,7 +794,8 @@ class GraphBuilderScreen(DerivedTableSource, _PngListAnnotationSaves, QWidget):
 
         load = QPushButton("Load table…", self)
         load.setObjectName("PrimaryButton")
-        load.setToolTip("A measurements.db, or a CSV of measurements")
+        load.setToolTip(
+            "A spaCR project (spacr.duckdb), an older measurements.db, or a CSV table")
         load.clicked.connect(self.choose_table)
         head.addWidget(load)
         save_graph = QPushButton("Save chart…", self)
@@ -1026,7 +1028,7 @@ class GraphBuilderScreen(DerivedTableSource, _PngListAnnotationSaves, QWidget):
         """Ask which table in the project to use."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurement table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

@@ -4771,7 +4771,9 @@ def _mil_frame_from_db(db_path: str, labels: Any = None, *,
     from .agreement import PNG_TABLE
 
     stored = stored_embeddings
-    if stored is None and os.path.exists(str(db_path)):
+    from .measurement_store import exists as _measurements_exist
+
+    if stored is None and _measurements_exist(db_path):
         try:
             stored = tabular.read_database(
                 db_path, _EMBEDDING_TABLE, canonicalise=False, report=None,

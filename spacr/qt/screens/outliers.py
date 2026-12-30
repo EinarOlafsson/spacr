@@ -119,6 +119,7 @@ _METHOD_LABELS = (
     (METHOD_MAHALANOBIS, "Mahalanobis — robust multivariate (MCD)"),
 )
 from ..widgets.toggle import Toggle
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import (SortableTableItem, _spare_items,
                                       install_sorting, table_item)
 from ..app_catalog import declared_app, register_declared
@@ -207,7 +208,8 @@ class OutliersScreen(TablePathLoader, QWidget):
 
         load = QPushButton("Load table…", self)
         load.setObjectName("PrimaryButton")
-        load.setToolTip("A measurements.db, or a CSV of measurements")
+        load.setToolTip(
+            "A spaCR project (spacr.duckdb), an older measurements.db, or a CSV table")
         load.clicked.connect(self.choose_table)
         head.addWidget(load)
         example = install_test_data_button(
@@ -423,7 +425,7 @@ class OutliersScreen(TablePathLoader, QWidget):
         """Ask for a file, then :meth:`load_path` it."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurement table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

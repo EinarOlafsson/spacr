@@ -35,17 +35,6 @@ HOST_KEY = "umap"
 FOLDED_APPS: Tuple[str, ...] = ("image_scatter", "pca")
 
 
-#: Where a measurements database sits relative to a project folder, best
-#: first. Written out here rather than imported because the one existing
-#: resolver is private to :mod:`spacr.qt.dnd_handlers` and answers a
-#: different question -- what a DROPPED path means -- while this one only
-#: has to turn a settings value into a file.
-DATABASE_CANDIDATES: Tuple[Tuple[str, ...], ...] = (
-    ("measurements", "measurements.db"),
-    ("measurements.db",),
-)
-
-
 def source_path(screen) -> str:
     """The project folder ``screen`` is pointed at, or "".
 
@@ -92,15 +81,17 @@ def measurements_database(source: str) -> str:
     source = str(source or "").strip()
     if not source:
         return ""
-    source = os.path.abspath(os.path.expanduser(source))
-    if os.path.isfile(source):
-        return source if source.lower().endswith(
-            (".db", ".sqlite", ".sqlite3")) else ""
-    for parts in DATABASE_CANDIDATES:
-        candidate = os.path.join(source, *parts)
-        if os.path.isfile(candidate):
-            return candidate
-    return ""
+    from ... import store
+    from ..widgets.file_list import is_database_path
+
+    try:
+        found = store.locate(source)
+    except FileNotFoundError:
+        return ""
+    catalog = os.path.join(found, store.CATALOG)
+    if os.path.isfile(catalog):
+        return catalog
+    return found if is_database_path(found) else ""
 
 
 def _build_image_scatter(host_window: Optional[QWidget] = None,

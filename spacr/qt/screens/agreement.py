@@ -77,6 +77,7 @@ from ..theme import SPACING, active_palette
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from .db_browser import resolve_db_path
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import (
     _retire_table_cells, _reuse_list_items, _spare_table_item, install_sorting,
     table_item,
@@ -208,8 +209,10 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
         src_row = QHBoxLayout()
         src_row.setSpacing(SPACING["sm"])
         self._path_edit = QLineEdit(self)
-        self._path_edit.setPlaceholderText("measurements.db or run folder")
-        self._path_edit.setToolTip("…/measurements/measurements.db  — or a run folder")
+        self._path_edit.setPlaceholderText(
+            "A store project folder, a run folder, or a measurements.db.")
+        self._path_edit.setToolTip(
+            "A store project folder, a run folder, or a measurements.db.")
         self._path_edit.setClearButtonEnabled(True)
         self._path_edit.returnPressed.connect(self._on_open_typed_path)
         self._btn_pick_db = QPushButton("Choose database…", self)
@@ -377,7 +380,7 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
         """Ask for a measurements database and open whatever is chosen."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open measurements database", "",
-            "SQLite databases (*.db *.sqlite *.sqlite3);;All files (*)")
+            _measurement_filter())
         if path:
             self.set_database(path)
 

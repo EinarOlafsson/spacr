@@ -79,6 +79,7 @@ from ..linked_selection import LinkedView
 from ..theme import SPACING, active_palette, make_transparent, paint_panel
 from ..widgets import Card, Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
+from ..widgets.file_list import _measurement_filter
 from ..widgets.measurements_example import (
     EXAMPLE_MEASUREMENT, install_test_data_button,
 )
@@ -757,7 +758,8 @@ class PlateViewScreen(LinkedView, QWidget):
         self._path_edit = QLineEdit(self)
         self._path_edit.setPlaceholderText(
             "measurements.db")
-        self._path_edit.setToolTip("…/measurements/measurements.db  — or a run folder")
+        self._path_edit.setToolTip(
+            "A store project folder, a run folder, or a measurements.db.")
         self._path_edit.setClearButtonEnabled(True)
         self._path_edit.returnPressed.connect(self._on_open_typed_path)
         self._btn_pick_db = QPushButton("Choose database…", self)
@@ -932,7 +934,7 @@ class PlateViewScreen(LinkedView, QWidget):
         """Ask for a measurements database and open it."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Choose a measurements database", self._path_edit.text() or
-            os.path.expanduser("~"), "SQLite databases (*.db);;All files (*)")
+            os.path.expanduser("~"), _measurement_filter())
         if path:
             self._path_edit.setText(path)
             self.open_database(path)

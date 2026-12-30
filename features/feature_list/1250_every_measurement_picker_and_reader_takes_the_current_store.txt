@@ -1,7 +1,7 @@
 1250: every module that reads measurements lists and reads the project's current store
 
 Lifecycle: new
-Status: PARTLY DONE: migration, size-proxy replication, AnnData export and the Annotate pickers are on nightly; the other file pickers and readers are built on branch tr1650-current-store-pickers, not landed (checked against ba45fce888 on 2026-12-30). Earlier status: open
+Status: done on train 1713 (all file pickers and readers take the current store; not yet on nightly). Earlier status: PARTLY DONE
 Owner: WS train 1650
 Related: 976 (crop readers on the store), 1191 (measurement_store paths), 1221 (a store opens from any folder).
 
@@ -21,3 +21,19 @@ Now:
 Checked on the example plate (50,009 cells, 465 MB): the merged rows before and after are equal; 10 min.
 2026-12-26, train 1678: Annotate "Add plate", "Add measurements databases" and "Learn from well labels" list
 spacr.duckdb; they had no "All files" entry. Open: the other file dialogs list it only under "All files".
+
+After 1.6.0.2 (train 1650), also:
+- widgets/file_list._measurement_filter is the one filter of every measurement picker and lists
+  spacr.duckdb; only its label is translated. The translated conversion-map filters held broken patterns.
+- measurement_store.project_of, store_folder and _locator, database_concurrency.connect and io._read_db
+  take spacr.duckdb and project folders, so Image Scatter, Model Explanation, filename merging and the
+  missing-path question read the store; Lineage, Image UMAP's folded views and the drop targets take it.
+- align.save_coordinates writes into the store, not into a stray measurements.db beside it.
+Decided: OPS projects (no pathogen, prcf, plateID or png_list) are not patched module by module; one
+shared adapter follows. Left as found: resume, report and Data Manager code that looks for *.db by name.
+2026-12-30, train 1713: the 1250 commit (51fe466be6) is on this train, cherry-picked with three conflicts (Annotate, Embeddings,
+file_list) resolved to the shared filter; the 1678 "All files" workaround is gone because every picker lists spacr.duckdb.
+tests/one_implementation_baseline.json only falls (measurements_db_path 166 to 161, three screens leave the list, dnd_handlers 11 to 10).
+Added tests: a sealed store and a project holding a store plus a different older measurements.db (the store wins) are loaded by four
+table screens through the store file, the measurements folder and the project folder, and by the foreign, missing-path readers.
+Left as found: sp_stats feature drop, measure/utils/convert writers, foreign.py (their own tables), resume/report/Data Manager by name.

@@ -40,6 +40,7 @@ from ..widgets.data_filter_panel import DataFilterPanel
 from ..widgets.feature_explorer import FeatureExplorerPanel
 from ..widgets.feature_rank import ExplorerSpec
 from ..widgets.collapsible_splitter import CollapsibleSplitter
+from ..widgets.file_list import _measurement_filter
 from ..widgets.formula_editor import FormulaPanel
 from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
@@ -206,7 +207,7 @@ class FeatureExplorerScreen(TablePathLoader, QWidget):
         """Ask which table in the project to rank."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurement table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

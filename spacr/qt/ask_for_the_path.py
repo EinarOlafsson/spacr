@@ -243,10 +243,12 @@ def ask_for_a_database_column(
     if chooser is None:
         from PySide6.QtWidgets import QFileDialog
 
+        from .widgets.file_list import _measurement_filter
+
         def chooser(title, start=""):
             """Open the database file dialog. Injected for testing."""
             path, _filter = QFileDialog.getOpenFileName(
-                parent, title, start, "Databases (*.db *.sqlite);;All (*)")
+                parent, title, start, _measurement_filter())
             return path
 
     if pick is None:

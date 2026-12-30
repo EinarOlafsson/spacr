@@ -39,6 +39,7 @@ from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.data_filter_panel import DataFilterPanel
 from ..widgets.formula_editor import FormulaPanel
 from ..widgets.trellis_view import TrellisPanelWidget
+from ..widgets.file_list import _measurement_filter
 from ..widgets.trellis_spec import TrellisSpec
 from .graph_builder import TablePathLoader
 from .app_screen import ModuleHeader
@@ -116,7 +117,8 @@ class TrellisScreen(TablePathLoader, QWidget):
 
         load = QPushButton("Load table…", self)
         load.setObjectName("PrimaryButton")
-        load.setToolTip("A measurements.db, or a CSV of measurements")
+        load.setToolTip(
+            "A spaCR project (spacr.duckdb), an older measurements.db, or a CSV table")
         load.clicked.connect(self.choose_table)
         head.addWidget(load)
         example = install_test_data_button(
@@ -183,7 +185,7 @@ class TrellisScreen(TablePathLoader, QWidget):
         """Ask which table in the project to plot."""
         path, _ = QFileDialog.getOpenFileName(
             self, "Open a measurement table", "",
-            "Measurements (*.db *.sqlite *.csv *.tsv);;All files (*)")
+            _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
 

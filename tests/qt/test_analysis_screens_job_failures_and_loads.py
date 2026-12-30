@@ -162,10 +162,12 @@ def test_the_lineage_screen_reports_every_load_collision_and_open(
         for table, frame in _lineage_frames().items():
             frame.to_sql(table, connection, index=False)
 
+    empty = tmp_path / "empty"
+    empty.mkdir()
     for case_id, text in [("no database named", ""),
                           ("a path that is not a file",
                            str(tmp_path / "not_here.db")),
-                          ("a folder, not a file", str(tmp_path))]:
+                          ("a folder without measurements", str(empty))]:
         with subtests.test(msg=f"load: {case_id}"):
             screen = fresh()
             screen._db.setText(text)

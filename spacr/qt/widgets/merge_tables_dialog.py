@@ -44,6 +44,7 @@ from ...merge_tables import MergeError, aggregation_for
 from ...object_roles import _has_anchor, _table_role_and_run, is_one_row_per_cell
 from ..i18n import tr
 from ..job_runner import JobRunner
+from .file_list import _measurement_filter
 from .sortable_table import (
     install_sorting, table_item, _hold_sorting_for_fill, _retire_table_cells,
     _spare_table_item)
@@ -528,7 +529,7 @@ class MergeTablesDialog(QDialog):
         start = str(found[0]) if found else str(Path(self.path).resolve().parent)
         path, _ = QFileDialog.getOpenFileName(
             self, tr("Merge original filenames"), start,
-            tr("Conversion maps (*.csv *.db *.sqlite *.sqlite3);;All files (*)"))
+            _measurement_filter("*.csv", label="Tables"))
         if path:
             self._filename_map = {"map_path": str(Path(path).resolve()),
                                   "output_column": "original_filename"}

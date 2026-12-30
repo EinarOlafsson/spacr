@@ -185,6 +185,7 @@ from ..widgets.fold_strip import FoldStrip
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from .map_barcodes import FoldOpener, restate_fold_button
 
+from ..widgets.file_list import _measurement_filter
 from ..widgets.test_data_chooser import TestDataChooser  # noqa: F401
 
 #: Imported at module level rather than inside the handler because the tile
@@ -4507,7 +4508,9 @@ def _plate_of_source(src: str) -> str:
     if not text:
         return ""
     path = os.path.normpath(text)
-    if os.path.basename(path) != "measurements.db":
+    from ...measurement_store import _named
+
+    if os.path.basename(_named(path)) != "measurements.db":
         return text
     parent = os.path.dirname(path)
     if os.path.basename(parent) == "measurements":
@@ -7599,15 +7602,13 @@ class AnnotateScreen(QWidget):
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
                 self, tr("Choose another plate database"),
-                self._starting_folder(), tr("SQLite databases (*.db)").replace(
-                    "(*.db", "(spacr.duckdb *.db"))
+                self._starting_folder(), _measurement_filter())
         if not path:
             return False
-        path = os.path.abspath(str(path))
-        locator = "measurements.db"
-        if os.path.basename(path) == "spacr.duckdb":
-            path = os.path.join(os.path.dirname(path), locator)
-        if (os.path.basename(path) != locator or
+        from ...measurement_store import _named
+
+        path = _named(os.path.abspath(str(path)))
+        if (os.path.basename(path) != "measurements.db" or
                 os.path.basename(os.path.dirname(path)) != "measurements"):
             self._status_label.setText(tr(
                 "Choose a plate's measurements/measurements.db file."))

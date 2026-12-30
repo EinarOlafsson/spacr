@@ -24,6 +24,7 @@ from ..linked_selection import has_object_opener, open_objects
 from ..theme import SPACING, mark_surface
 from .app_screen import ModuleHeader
 from ..widgets.collapsible_splitter import FoldSection
+from ..widgets.file_list import _measurement_filter
 from ..widgets.sortable_table import (
     _retire_table_cells, _spare_table_item, install_sorting, table_item)
 
@@ -135,7 +136,7 @@ class _PathRow(QWidget):
             path = QFileDialog.getExistingDirectory(self, "Choose folder")
         else:
             path, _ = QFileDialog.getOpenFileName(
-                self, "Choose file", "", "Data (*.csv *.db *.sqlite);;All files (*)")
+                self, "Choose file", "", _measurement_filter("*.csv"))
         if path:
             self.setText(path)
 

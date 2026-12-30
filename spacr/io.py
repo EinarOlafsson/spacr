@@ -6114,6 +6114,12 @@ def _read_and_join_tables(db_path, table_names=None,
     from .utils import (PNG_CROP_MODE_BY_ID_COLUMN, PNG_OBJECT_ID_COLUMNS,
                         TIME_COLUMN_ALIASES, object_label_from_png_id,
                         _time_column)
+    from .measurement_store import _locator
+
+    try:
+        db_path = _locator(db_path)
+    except FileNotFoundError:
+        pass
     ensure_database_schema(db_path)
 
     from . import store as _store
@@ -7671,7 +7677,14 @@ def _read_db(db_loc, tables, columns=None, where=None):
     if backend != 'postgres' and isinstance(db_loc, (str, os.PathLike)):
         db_loc = os.path.abspath(
             os.path.expanduser(os.path.expandvars(os.fspath(db_loc))))
-        from .measurement_store import exists as _measurements_exist, store_folder
+        from .measurement_store import _locator, exists as _measurements_exist, store_folder
+        if ((os.path.isdir(db_loc) and backend == 'sqlite')
+                or os.path.basename(db_loc) == 'spacr.duckdb'):
+            try:
+                db_loc = _locator(db_loc)
+                backend = 'sqlite'
+            except FileNotFoundError:
+                pass
         if backend == 'sqlite' and (store_folder(db_loc) is not None or (
                 not os.path.isfile(db_loc) and _measurements_exist(db_loc))):
             from .measurement_store import read as _store_read, tables as _store_tables

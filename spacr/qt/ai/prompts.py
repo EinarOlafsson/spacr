@@ -98,7 +98,7 @@ def _navigation_context() -> str:
         'to copy the preview settings into the main form, then use Actions > Run for the full '
         'analysis. Preview and propagation do not process the full dataset. Next open Measure '
         'on the project containing the generated merged arrays to produce '
-        'measurements/measurements.db. Make Masks edits masks; it is a different tool. '
+        'measurements/spacr.duckdb. Make Masks edits masks; it is a different tool. '
         'Other modules have their own controls; do not claim all have this preview flow.\n'
         'For other tasks, choose the appropriate available tool: Import/Format Converter or '
         'External Masks for data preparation; Make Masks for curation; Measure for features; '
@@ -131,9 +131,11 @@ def _spacr_context() -> str:
         "  1. Prepare microscopy images in Import/Format Converter and "
         "generate segmentation masks and merged arrays in Mask.\n"
         "  2. Measure per-object features and create image crops in Measure, "
-        "saving measurements in SQLite (`measurements/measurements.db`, "
-        "table `png_list` plus tables such as `cell`, `nucleus`, `pathogen`, "
-        "and `cytoplasm`).\n"
+        "saving measurements in the project's store, the DuckDB file "
+        "`measurements/spacr.duckdb` (table `png_list` plus tables such as "
+        "`cell`, `nucleus`, `pathogen`, and `cytoplasm`). Projects made "
+        "before the store hold an SQLite `measurements/measurements.db`, "
+        "which spaCR still reads.\n"
         "  3. Assign training labels to crops in Annotate.\n"
         "  4. Use Classify's Computer Vision or Tabular Machine Learning "
         "tools to train and apply compatible classifiers.\n"

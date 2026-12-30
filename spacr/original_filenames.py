@@ -30,6 +30,13 @@ _YOKOGAWA = re.compile(
 )
 
 
+def _is_measurements(path) -> bool:
+    """Whether ``path`` is a measurement project or database rather than a CSV map."""
+    return _measurements_exist(path) and (
+        path.is_dir() or path.name == "spacr.duckdb"
+        or path.suffix.lower() in (".db", ".sqlite", ".sqlite3"))
+
+
 def discover_maps(db_path) -> list[Path]:
     """Find known map names beside a database and up to three parent folders.
 
@@ -46,11 +53,11 @@ def discover_maps(db_path) -> list[Path]:
     folders = [folder, *list(folder.parents)[:3]]
     found = [candidate for parent in folders for name in MAP_NAMES
              if (candidate := parent / name).is_file()]
-    if _measurements_exist(path) and path.suffix.lower() in (".db", ".sqlite", ".sqlite3"):
+    if _is_measurements(path):
         try:
             from . import store
 
-            with store.open(str(path), verify="none") as opened:
+            with store.open(store.locate(path), verify="none") as opened:
                 exists = "conversion_map" in opened.tables()
             if exists:
                 found.append(path)
@@ -208,12 +215,16 @@ def _map_payload(path):
     invalidate it.
     """
     map_table = None
-    if path.suffix.lower() in (".db", ".sqlite", ".sqlite3"):
+    if _is_measurements(path):
         try:
             from . import store
 
-            with store.open(str(path), verify="none") as opened:
+            with store.open(store.locate(path), verify="none") as opened:
                 stored = store._table_frame(opened, "conversion_map")
+            stored = stored.rename(columns={
+                name: given for name, given in (
+                    ("plateID", "plate"), ("wellID", "well"), ("fieldID", "field"),
+                    ("chanID", "channel")) if given not in stored.columns})
             stored = stored.fillna("").astype(str)
             stored = stored.reindex(sorted(stored.columns), axis=1)
             stored = stored.sort_values(list(stored.columns), kind="stable")

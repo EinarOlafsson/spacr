@@ -1405,7 +1405,7 @@ class AnnotateDropHandler(DropHandler):
         :param path: the dropped file or folder.
         :returns: True when this handler can use ``path`` as-is.
         """
-        if path.is_file() and path.suffix.lower() == ".db":
+        if path.is_file() and (path.suffix.lower() == ".db" or path.name == "spacr.duckdb"):
             return True
         if path.is_dir():
             return _measurements_exist(path / "measurements" / "measurements.db")
@@ -1434,7 +1434,7 @@ class AnnotateDropHandler(DropHandler):
         :param path: the dropped file or folder.
         :param screen: the screen to wire the drop into.
         """
-        if path.is_file() and path.suffix.lower() == ".db":
+        if path.is_file():
             path = (path.parent.parent
                     if path.parent.name == "measurements"
                     else path.parent)
@@ -2190,7 +2190,7 @@ class MeasurementsDropHandler(DropHandler):
         :returns: True when this handler can use ``path`` as-is.
         """
         if path.is_file():
-            return path.name == "measurements.db"
+            return path.name in ("measurements.db", "spacr.duckdb")
         if path.is_dir():
             return (
                 _measurements_exist(path / "measurements" / "measurements.db")
@@ -2220,11 +2220,7 @@ class MeasurementsDropHandler(DropHandler):
         """
         if path.is_file():
             return path if _is_database_path(path) else None
-        for candidate in (path / "measurements" / "measurements.db",
-                          path / "measurements.db"):
-            if candidate.is_file():
-                return candidate
-        return None
+        return _measurement_database(path)
 
     def apply(self, path: Path, screen) -> None:
         """
@@ -2342,7 +2338,7 @@ class SourceDropHandler(DropHandler):
 
     _DATA_EXTS = {
         ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".czi", ".nd2",
-        ".lif", ".npy", ".npz", ".csv", ".db", ".sqlite", ".sqlite3",
+        ".lif", ".npy", ".npz", ".csv", ".db", ".sqlite", ".sqlite3", ".duckdb",
         ".fastq", ".fq", ".gz", ".tar",
     }
 
@@ -2401,16 +2397,14 @@ class SourceDropHandler(DropHandler):
 
 def _measurement_database(path: Path) -> Optional[Path]:
     """Return a canonical measurements database at or immediately below path."""
-    if path.is_file() and path.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+    if path.is_file() and _is_database_path(path):
         return path
     if not path.is_dir():
         return None
-    for candidate in (
-        path / "measurements.db",
-        path / "measurements" / "measurements.db",
-    ):
-        if _measurements_exist(candidate):
-            return candidate
+    for folder in (path, path / "measurements"):
+        if _measurements_exist(folder / "measurements.db"):
+            return next((folder / name for name in ("measurements.db", "spacr.duckdb")
+                         if (folder / name).is_file()), folder / "measurements.db")
     return None
 
 
@@ -3773,7 +3767,7 @@ class TableDropHandler(LayoutDropHandler):
 
     kinds = (_kinds.MEASUREMENTS_DB,)
     form = _ch.PATH
-    suffixes = _ch.DB_SUFFIXES + (".csv", ".tsv", ".parquet", ".txt")
+    suffixes = _ch.DB_SUFFIXES + ("spacr.duckdb", ".csv", ".tsv", ".parquet", ".txt")
 
     def deliver(self, screen, value: str, target) -> None:
         """Ask which table, then load it.
