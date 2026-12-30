@@ -137,7 +137,7 @@ def world(tmp_path_factory, request):
             "ops_flatfield": "none",
             "ops_flatfield_build": "phases", "ops_library": str(root / "library.csv"),
             "ops_design": str(root / "design.csv"), "ops_profile_min_cells": 1,
-            **OLD_CALL_SETTINGS}
+            "ops_cluster_resolutions": "1.0", **OLD_CALL_SETTINGS}
     run = root / "finished"
     first = {**base, "dst_root": str(run), "phenotype_source": None}
     ops_engine.run_ops(first, phases=("stitch",), library=out.library)

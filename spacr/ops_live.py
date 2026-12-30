@@ -20,7 +20,6 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from .ops_settings import ops_setting
 
 import numpy as np
-from .project_layout import run_file as _run_file
 
 _STEPS: Tuple[str, ...] = ("align", "spots", "objects", "merge", "cluster",
                            "voyager3")
@@ -355,6 +354,27 @@ def _test_settings(root: Path) -> Dict[str, Any]:
     return settings
 
 
+def _as_it_ran(settings: Dict[str, Any]) -> Dict[str, Any]:
+    """The test data's settings read as the run that made its stored outputs read them.
+
+    The shipped file is stamped with an older settings schema. A run refuses
+    such a file unless a replay is asked for, and read without its stamp its
+    decode preset would be overruled by the values the file only repeats.
+    The keys it does not set take the defaults of its day. The file does not
+    record its stock Cellpose-SAM weights, so those are today's default.
+
+    :param settings: from :func:`_test_settings`, edited in place.
+    :returns: ``settings``, without the stamp.
+    """
+    from .ops_settings import OPS_DEFAULTS
+    from .settings import _replay_stamped_settings
+
+    _replay_stamped_settings(settings, known=OPS_DEFAULTS)
+    if settings.get("ops_cellpose_model") == "replay":
+        settings["ops_cellpose_model"] = OPS_DEFAULTS["ops_cellpose_model"]
+    return settings
+
+
 def _same(first: Any, second: Any) -> bool:
     """Whether a form value says the same as a default.
 
@@ -378,7 +398,7 @@ def _effective_settings(form: Mapping[str, Any]
     :returns: ``(settings, test root)``. With a sequencing folder on the form
         the form is used as it is; the test root is the test data folder the
         sequencing folder lies in, if any. Without one the test data's shipped
-        settings are the base and every form value that differs from the OPS
+        settings, read as they ran (:func:`_as_it_ran`), are the base and every form value that differs from the OPS
         default is laid over them, so an edit on the form is what the preview
         tests.
     """
@@ -393,7 +413,7 @@ def _effective_settings(form: Mapping[str, Any]
     root = _test_data_root()
     if root is None:
         return form, None
-    settings = _test_settings(root)
+    settings = _as_it_ran(_test_settings(root))
     for key, value in form.items():
         if key in _PATH_KEYS and not value:
             continue
@@ -544,7 +564,8 @@ def _live_int(settings: Mapping[str, Any], key: str, fallback: int) -> int:
 class _Context:
     """What every tab of one preview pass shares.
 
-    :ivar settings: the effective settings, before the workspace overrides.
+    :ivar settings: the effective settings as a run completes them
+        (:func:`spacr.ops_engine._run_settings`), before the workspace overrides.
     :ivar test_root: the test data folder when it is the input, else None.
     :ivar folder: the preview workspace.
     :ivar well: the well shown.
@@ -575,6 +596,9 @@ def _context(form: Mapping[str, Any], cache: Optional[dict] = None,
     if not settings.get("genotype_source"):
         raise ValueError("no genotype_source and no OPS test data")
     folder = _workspace(settings)
+    from .ops_engine import _run_settings
+
+    settings = _run_settings(settings)
     settings["_live_root"] = str(root or settings.get("genotype_source"))
     cache = cache if cache is not None else {}
     return _Context(settings=settings, test_root=root, folder=folder,
@@ -761,22 +785,18 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     bottom = max(y for y, _x in tiles.values()) + shape[0]
     right = max(x for _y, x in tiles.values()) + shape[1]
     step = _MOSAIC_STEP
-    mosaic = np.zeros((int((bottom - top) // step) + 1,
-                       int((right - left) // step) + 1), np.float32)
-    for site, (y, x) in tiles.items():
-        dapi = _read(ctx, _plane_sources(index[reference][site]).get(_NUCLEAR))
-        _check(cancelled)
-        if dapi is None:
-            continue
-        small = _downsample(dapi, step)
-        oy, ox = int((y - top) // step), int((x - left) // step)
-        h = min(small.shape[0], mosaic.shape[0] - oy)
-        w = min(small.shape[1], mosaic.shape[1] - ox)
-        mosaic[oy:oy + h, ox:ox + w] = np.maximum(mosaic[oy:oy + h, ox:ox + w],
-                                                  small[:h, :w])
+    tile_sources = {site: _plane_sources(index[reference][site]).get(_NUCLEAR)
+                    for site in tiles}
+    mosaic = _mosaic_window({"tiles": tiles, "tile_shape": shape,
+                             "tile_sources": tile_sources},
+                            (top, left, bottom, right), step)
+    _check(cancelled)
     fields: List[Dict[str, Any]] = []
     if placed is not None and not placed.empty:
+        from .ops_engine import _ph_field_reads
+
         ph_files = _ph_index(ctx)
+        reads = _ph_field_reads(db, plate, ctx.well, ctx.settings, ph_files)
         for row in placed.itertuples():
             site = int(row.site)
             centre = (float(row.centre_y), float(row.centre_x))
@@ -788,12 +808,10 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
                            "scale": float(row.scale),
                            "rotation": float(row.rotation_deg),
                            "shape": (int(row.field_height), int(row.field_width)),
-                           "files": ph_files.get(site)})
+                           "files": ph_files.get(site), "reads": reads.get(site)})
     sample_field = _sample_field(ctx, fields)
     crop_site, crop = _sbs_crop(tiles, shape, sample_field,
                                 ctx.test_root is not None)
-    tile_sources = {site: _plane_sources(index[reference][site]).get(_NUCLEAR)
-                    for site in tiles}
     channels = _base_channels(ctx.settings)
     planes: Dict[int, Optional[list]] = {}
     raw: Dict[int, Optional[list]] = {}
@@ -995,7 +1013,10 @@ def _mosaic_window(result: Mapping[str, Any], window: Tuple[float, float, float,
     """The stitched nuclear stain over part of the block, at a chosen resolution.
 
     Read from the tiles themselves, so a zoomed view stays sharp where the
-    whole-block mosaic, drawn every ``result['step']`` pixels, is coarse.
+    whole-block mosaic, drawn every ``result['step']`` pixels, is coarse. Every
+    tile is averaged on the grid of the window, so an output pixel holds the
+    mean of the well pixels it covers in whichever tile it is read from; at
+    ``step`` 1 it is the tile pixel itself.
 
     :param result: the Align & stitch result; its ``tile_sources``,
         ``tiles`` and ``tile_shape`` are read.
@@ -1012,7 +1033,8 @@ def _mosaic_window(result: Mapping[str, Any], window: Tuple[float, float, float,
                     max(1, int(np.ceil((right - left) / step)))), np.float32)
     height, width = result["tile_shape"]
     for site, (y, x) in result["tiles"].items():
-        y0, x0 = max(top, y), max(left, x)
+        y0 = max(top, top + np.ceil((y - top) / step) * step)
+        x0 = max(left, left + np.ceil((x - left) / step) * step)
         y1, x1 = min(bottom, y + height), min(right, x + width)
         if y1 <= y0 or x1 <= x0:
             continue
@@ -1028,9 +1050,10 @@ def _mosaic_window(result: Mapping[str, Any], window: Tuple[float, float, float,
             if len(_PLANES) >= 8:
                 _PLANES.pop(next(iter(_PLANES)))
             _PLANES[key] = plane
-        part = plane[int(y0 - y):int(y1 - y), int(x0 - x):int(x1 - x)]
+        row, column = int(round(y0 - y)), int(round(x0 - x))
+        part = plane[row:row + int(round(y1 - y0)), column:column + int(round(x1 - x0))]
         small = _downsample(part, step) if step > 1 else np.asarray(part, np.float32)
-        oy, ox = int((y0 - top) // step), int((x0 - left) // step)
+        oy, ox = int(round((y0 - top) / step)), int(round((x0 - left) / step))
         h = min(small.shape[0], out.shape[0] - oy)
         w = min(small.shape[1], out.shape[1] - ox)
         if h > 0 and w > 0:
@@ -1064,20 +1087,22 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
     Mirrors the option block of :func:`spacr.ops_engine._decode` for one
     field in manual threshold mode, with the engine's own readers. The auto
     threshold mode tunes over a whole well, so a crop is decoded at the
-    entered thresholds.
+    entered thresholds; ``mode`` in the result names the mode a run uses.
 
     :param settings: effective settings before preview workspace overrides.
     :param library: production guide sequences.
     :param well: production well when known; never methods then read its
         saved scale from dst_root without calibrating the preview crop.
-    :returns: the task keys every field shares, ``rule`` and the decoys.
+    :returns: the task keys every field shares, ``mode``, the resolved
+        ``settings``, ``rule`` and the decoys.
     """
-    from .ops_decode import decode_rule, resolve_settings, _rule_decoys, _reported_fdr_scale
+    from .ops_decode import (decode_rule, resolve_settings, ring_without_cells, _rule_decoys,
+                             _reported_fdr_scale)
     from .ops_engine import (_CHANNEL_REGISTRATION, _CHANNEL_REGISTRATIONS,
                              _CROSSTALK, _CROSSTALK_METHODS, _FOOTPRINT,
                              _SINGLE_READ_QUALITY, _THRESHOLD_READS,
                              _cell_rule, _edge_margin_setting, _registration_settings,
-                             _setting_number, _spot_detector)
+                             _sbs_cell_options, _setting_number, _spot_detector)
     from .ops_sbs import _read_mode_setting
 
     settings = resolve_settings(settings)
@@ -1122,6 +1147,10 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
             rule_a["read_mode"] = read_mode
     else:
         rule_a = None
+    sbs_options = _sbs_cell_options(settings)
+    if (rule_a is not None and (rule_a.get("ring") or {}).get("require_cell_label")
+            and sbs_options is None):
+        rule_a = ring_without_cells(rule_a, "ops_sbs_cell_method is 'off' and makes no cells")
     return {
         "task": {"threshold": threshold, "footprint": footprint,
                  "store_reads": True, "spot_detector": _spot_detector(settings),
@@ -1129,8 +1158,10 @@ def _decode_options(settings: Mapping[str, Any], library: Sequence[str], *,
                  "registration": registration, "rule_a": rule_a,
                  "edge_margin": edge_margin,
                  **({"read_mode": read_mode} if read_mode != "log" else {}),
+                 **({"sbs_cells": sbs_options} if sbs_options else {}),
                  "diagnostics_folder": None, "dapi": None},
-        "rule": rule, "min_reads": min_reads, "min_fraction": min_fraction,
+        "mode": str(ops_setting(settings, "ops_decode_threshold_mode")).strip().lower(),
+        "settings": settings, "rule": rule, "min_reads": min_reads, "min_fraction": min_fraction,
         "mismatches": mismatches, "decoys": decoys,
     }
 
@@ -1144,14 +1175,14 @@ def _run_spots(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     :func:`spacr.ops_engine._decode_field` on the crop, with the task
     :func:`_decode_options` builds.
 
-    :returns: the crop's DAPI, nuclei, spots, read calls and per-cell calls.
+    :returns: the crop's DAPI, nuclei, spots, read calls and per-cell calls. The
+        reads are called and the nuclei voted for by the functions of the
+        decode (:func:`spacr.ops_decode.field_reads`,
+        :func:`spacr.ops_engine._voted_calls`).
     """
     from scipy import ndimage
 
     from . import ops_engine as engine
-    from .ops_sbs import (assign_reads_to_objects, call_reads,
-                          correct_to_library)
-
     align = _result(ctx, "align", cancelled)
     index, reference = _sbs_index(ctx)
     site, crop = _genotyped_crop(ctx, align)
@@ -1207,6 +1238,8 @@ def _run_spots(ctx: _Context, cancelled=None) -> Dict[str, Any]:
             if plane is not None:
                 crop_planes[(cycle, name)] = plane[y0:y0 + size, x0:x0 + size]
     _check(cancelled)
+    if options["task"].get("sbs_cells"):
+        crop_planes[(reference, engine._NUCLEAR)] = dapi
     written = _write_crop(ctx.folder / "spots_crop", crop_planes)
     cache_folder = ctx.folder / "spots_cache"
     task = {
@@ -1215,8 +1248,11 @@ def _run_spots(ctx: _Context, cancelled=None) -> Dict[str, Any]:
                    for cycle in cycles},
         "centroids": centroids, "areas": areas,
         "ids": labels.astype(np.int64), "owned": np.ones(len(labels), bool),
-        "cache_folder": str(cache_folder), **options["task"],
+        "cache_folder": str(cache_folder), "channel_names": list(channels),
+        **options["task"],
         "gpu": bool(ops_setting(ctx.settings, "ops_gpu")),
+        **({"sbs_dapi": written[(reference, engine._NUCLEAR)]}
+           if options["task"].get("sbs_cells") else {}),
     }
     previous = (engine._LIBRARY, engine._DECOYS)
     try:
@@ -1230,14 +1266,25 @@ def _run_spots(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     if result.get("rule_a") is not None:
         evidence_path = cache_folder / f"site{int(site):04d}.npz"
+        from .ops_decode import field_reads, matcher_for
         from .ops_field_cache import load_field_cache
 
+        rule = {key: value for key, value in options["task"]["rule_a"].items() if key != "ring"}
         with load_field_cache(str(evidence_path)) as saved:
-            peaks = saved["peaks"].astype(float)
-            strength = saved["strength"].astype(float)
-            values = saved["values"].astype(np.float32)
-        keep = strength >= float(options["task"]["threshold"])
-        peaks, strength, values = peaks[keep], strength[keep], values[keep]
+            evidence = {name: saved[name] for name in saved.files}
+        if rule.get("read_mode") == "raw":
+            evidence["values"] = evidence["values_raw"]
+        found = field_reads(
+            evidence, rule, sorted(set(library)),
+            matcher_for(frozenset(library), frozenset(options["decoys"]))[0],
+            threshold=rule["threshold"], footprint=rule["footprint"],
+            max_distance=rule["max_distance"], min_fraction=rule["min_fraction"],
+            single_read_quality=rule["single_read_quality"],
+            crosstalk=str(task.get("crosstalk") or "none"))
+        keep = found["selected"]
+        peaks = evidence["peaks"].astype(float)[keep]
+        strength = evidence["strength"].astype(float)[keep]
+        letters, quality = found["codes"], found["quality"]
         for object_id, call in sorted(result["rule_a"].get("calls", {}).items()):
             rows.append({"object_id": int(object_id),
                          "guide": str(call.get("guide") or ""),
@@ -1250,36 +1297,28 @@ def _run_spots(ctx: _Context, cancelled=None) -> Dict[str, Any]:
                          "pixels": str(call.get("source")) == "pixel_fallback"})
     else:
         peaks = np.asarray(result.get("peaks", np.zeros((0, 2))), float)
-        values = np.asarray(result.get("intensities",
-                                       np.zeros((0, len(cycles), 4))), np.float32)
+        letters, quality = result["calls"], result["quality"]
         strength = np.full(len(peaks), np.nan)
-        assigned = assign_reads_to_objects(
-            np.asarray(result["ids"]), result["calls"], quality=result["quality"],
-            min_reads=options["min_reads"], min_fraction=options["min_fraction"])
-        distinct = sorted({row["barcode"] for row in assigned.values()})
-        mapped = dict(zip(distinct, correct_to_library(
-            distinct, library, max_distance=options["mismatches"]))) if library else {}
+        assigned, mapped, _reads, _objects = engine._voted_calls(
+            result["ids"], letters, quality, library, rule=options["rule"],
+            mismatches=options["mismatches"], min_reads=options["min_reads"],
+            min_fraction=options["min_fraction"], settings=options["settings"])
         for object_id, row in sorted(assigned.items()):
             rows.append({"object_id": int(object_id),
-                         "guide": str(mapped.get(row["barcode"]) or ""),
+                         "guide": str(mapped.get(object_id) or ""),
                          "barcode": str(row["barcode"]), "reads": int(row["reads"]),
                          "agreeing": int(row["agreeing"]),
                          "fraction": float(row["fraction"]),
                          "quality": float(row["quality"] or 0.0), "decoy": False,
                          "pixels": False})
-    from .ops_engine import _BASES, _crosstalk_arguments
-
-    letters, quality = (call_reads(values, bases=_BASES, gpu=False,
-                                   **_crosstalk_arguments(task))
-                        if len(values) else ([], np.zeros(0)))
     return {
         "site": site, "crop": crop, "dapi": dapi, "nuclei": nuclei,
         "peaks": peaks, "strength": strength, "reads": list(letters),
         "read_quality": np.asarray(quality, float), "cells": rows,
         "n_nuclei": int(len(labels)), "n_cycles": int(result.get("n_cycles") or 0),
         "rule": "rule (a)" if result.get("rule_a") is not None else options["rule"],
-        "threshold": float(options["task"]["threshold"]),
-        "library": len(library),
+        "threshold": float(options["task"]["threshold"]), "mode": options["mode"],
+        "library": len(library), "centroids": centroids, "ids": labels,
     }
 
 
@@ -1289,9 +1328,11 @@ def _run_objects(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     The region is the sequencing crop Spots & genotyping reads
     (:func:`_genotyped_crop`); each placed phenotype field over it is cut to
     the part the crop covers (:func:`_region_windows`), up to the Objects
-    Sample (``ops_live_ph_fields``), and segmented and measured as the
-    ``ph_segment`` and ``ph_measure`` phases do. Without a placed field the
-    first phenotype field is cropped at its middle.
+    Sample (``ops_live_ph_fields``), and segmented and measured by the
+    functions of the ``ph_segment`` and ``ph_measure`` phases, with the plate's
+    flat-field maps when they exist. Centroids are in field pixels, as a run
+    writes them. Without a placed field the first phenotype field is cropped
+    at its middle.
 
     :returns: one part per field, each with its crop, nuclei, cells, extra
         object layers and cell table; the first part's keys are repeated at
@@ -1301,7 +1342,6 @@ def _run_objects(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     import pandas as pd
 
     from . import ops_engine as engine
-    from .ops_sample import measure_phenotype_field
 
     align = _result(ctx, "align", cancelled)
     channels = engine._ph_channels(ctx.settings)
@@ -1326,36 +1366,23 @@ def _run_objects(ctx: _Context, cancelled=None) -> Dict[str, Any]:
         if window is None:
             row, column, size = _ph_crop_window(info, bool(ctx.test_root))
             window = (row, column, size, size)
-        row, column, height, width = window
-        part_crop = np.ascontiguousarray(stack[row:row + height, column:column + width])
-        nuclei, cells = _ph_masks(ctx, field_info, key, info["shape"], window,
-                                  part_crop, channels, cancelled)
-        layers: Dict[str, np.ndarray] = {}
+        top, left, height, width = window
+        part_crop = np.ascontiguousarray(stack[top:top + height, left:left + width])
+        nuclei, cells, objects, record = _ph_masks(
+            ctx, field_info, key, info["shape"], window, part_crop, channels, cancelled)
+        layers: Dict[str, np.ndarray] = dict(objects)
         for layer in _OBJECT_LAYERS:
             layers.update(layer(ctx.settings, part_crop, channels, nuclei, cells) or {})
-        table = measure_phenotype_field(
-            nuclei, cells, part_crop, channels,
-            texture=bool(ctx.settings.get("ops_ph_texture", True)),
-            funk_features=bool(ctx.settings.get("ops_ph_funk_features", False)),
-            zernike=bool(ctx.settings.get("ops_ph_zernike", False)),
-            gpu=bool(ctx.settings.get("ops_ph_measure_gpu", False)),
-            profile_features=engine._ph_profile_features(ctx.settings),
-            granularity_subsample=float(
-                engine._ph_granularity_subsample(ctx.settings) or 1.0),
-            feature_definitions=ctx.settings.get("ops_ph_feature_definitions"),
-            granularity_prefilter=ctx.settings.get("ops_ph_granularity_prefilter"),
-            foci={k: v for k, v in (engine._ph_foci_option(ctx.settings).get("foci")
-                                    or {}).items() if k != "foci_parameters"})
-        if ops_setting(ctx.settings, "ops_ph_extra_nuclei") == "drop_exclude":
-            further = engine._ph_further_nuclei(nuclei, cells)
-            table = table[~table["label"].isin(further)].reset_index(drop=True)
+        measured, corrected = _ph_measured_crop(ctx, stack, window, channels)
+        table = _ph_measure_crop(ctx, field_info["site"], nuclei, cells, objects, measured,
+                                 channels, record)
+        for column, start in (("centroid_row", top), ("centroid_col", left),
+                              ("nucleus_centroid_y", top), ("nucleus_centroid_x", left)):
+            if column in table.columns:
+                table[column] = table[column] + start
         _check(cancelled)
-        if "site" not in table.columns:
-            table.insert(0, "site", int(field_info["site"]))
-        else:
-            table["site"] = int(field_info["site"])
         parts.append({"site": int(field_info["site"]),
-                      "window": (row, column, height, width),
+                      "window": (top, left, height, width),
                       "stack": part_crop, "nuclei": nuclei, "cells": cells,
                       "layers": layers, "table": table})
     first = parts[0]
@@ -1364,16 +1391,24 @@ def _run_objects(ctx: _Context, cancelled=None) -> Dict[str, Any]:
             "channels": list(channels), "nuclei": first["nuclei"],
             "cells": first["cells"], "layers": first["layers"], "table": joined,
             "parts": parts, "sbs_site": int(site), "sbs_crop": tuple(crop),
+            "uncorrected": engine._ph_flatfield_mode(ctx.settings) == "exact" and not corrected,
+            "maps": engine._ph_flat_folder(ctx.settings, _run_root(ctx)),
             "cell_channel": str(ctx.settings.get("ops_ph_cell_channel") or "AF750")}
 
 
 def _ph_masks(ctx: _Context, field_info: Mapping[str, Any], key: tuple,
               shape: Tuple[int, int], window: Tuple[int, int, int, int],
               crop: np.ndarray, channels: Sequence[str], cancelled=None
-              ) -> Tuple[np.ndarray, np.ndarray]:
-    """The nuclei and cells of one phenotype crop, kept until a segmentation setting changes."""
+              ) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray], Dict[str, Any]]:
+    """The masks of one phenotype crop, kept until a segmentation setting changes.
+
+    :returns: ``(nuclei, cells, objects, record)``: the paired masks, the
+        pathogen and organelle masks the settings ask for, and the pairing
+        record of :func:`spacr.ops_engine._ph_segment_field`.
+    """
     from . import ops_engine as engine
 
+    flat = engine._ph_segment_flat(ctx.settings, _run_root(ctx), channels)
     masks_key = json.dumps([key, shape, window] + [
         ctx.settings.get(name) for name in (
             "ops_ph_nucleus_model", "ops_ph_cell_model", "ops_ph_nucleus_diameter",
@@ -1382,7 +1417,10 @@ def _ph_masks(ctx: _Context, field_info: Mapping[str, Any], key: tuple,
             "ops_ph_tile_batch", "mask_inference_precision", "batch_size",
             "ops_ph_cell_channel", "ops_gpu", "ops_ph_extra_nuclei")] + [
         engine._resolved_weights_md5(ctx.settings, name)
-        for name in ("ops_ph_nucleus_model", "ops_ph_cell_model")], default=str)
+        for name in ("ops_ph_nucleus_model", "ops_ph_cell_model")] + [
+        ctx.settings.get("ops_ph_spanning_merge"),
+        engine._ph_pairing_options(ctx.settings), engine._ph_object_options(ctx.settings),
+        flat and flat["md5"]], default=str)
     held = ctx.cache.setdefault("_ph_masks", {})
     if not isinstance(held, dict):
         held = ctx.cache["_ph_masks"] = {}
@@ -1403,12 +1441,84 @@ def _ph_masks(ctx: _Context, field_info: Mapping[str, Any], key: tuple,
     with _array_batches([field_info['site']], load_crop, ctx.settings,
                         gpu=bool(ops_setting(ctx.settings, "ops_gpu"))) as resident:
         for _site, image, _metadata, field_count in resident:
+            record: Dict[str, Any] = {}
             nuclei, cells, _paired = engine._ph_segment_field(
-                image, channels, models, ctx.settings, field_count=field_count)
+                image, channels, models, ctx.settings, field_count=field_count,
+                pairing_record=record,
+                flat=_crop_planes(engine._ph_flat_planes(flat["folder"], channels, shape)[:2],
+                                  window) if flat else None)
+            objects = engine._ph_segment_objects(
+                image, channels, ctx.settings, bool(ops_setting(ctx.settings, "ops_gpu")),
+                ctx.cache.setdefault("_ph_object_models", {}), field_count=field_count)
     if len(held) >= 9:
         held.pop(next(iter(held)))
-    held[masks_key] = (nuclei, cells)
-    return nuclei, cells
+    held[masks_key] = (nuclei, cells, objects, record)
+    return held[masks_key]
+
+
+def _run_root(ctx: _Context) -> str:
+    """The run folder on the form, where a finished run keeps its maps, else the workspace."""
+    return str(ctx.settings.get("dst_root") or ctx.folder)
+
+
+def _crop_planes(maps, window: Tuple[int, int, int, int]):
+    """The part of the plate's flat-field planes under a crop: ``(planes, offsets)``."""
+    planes, offsets = maps
+    top, left, height, width = window
+    return ({name: plane[top:top + height, left:left + width]
+             for name, plane in planes.items()}, offsets)
+
+
+def _ph_measured_crop(ctx: _Context, stack: np.ndarray, window: Tuple[int, int, int, int],
+                      channels: Sequence[str]) -> Tuple[np.ndarray, bool]:
+    """The pixels ``ph_measure`` measures in one crop, and whether they are flat-field corrected.
+
+    With ``ops_flatfield`` 'exact' a run divides the field by the maps of
+    the plate first. Without complete maps yet, the raw pixels are measured.
+    """
+    from . import ops_engine as engine
+    from .ops_flatfield import correct_field
+
+    top, left, height, width = window
+    crop = np.ascontiguousarray(stack[top:top + height, left:left + width])
+    if engine._ph_flatfield_mode(ctx.settings) != "exact":
+        return crop, False
+    try:
+        maps = engine._ph_flat_planes(engine._ph_flat_folder(ctx.settings, _run_root(ctx)),
+                                      channels, stack.shape[:2])[:2]
+    except (FileNotFoundError, ValueError):
+        return crop, False
+    return correct_field(crop, *_crop_planes(maps, window), channels), True
+
+
+def _ph_measure_crop(ctx: _Context, site: int, nuclei: np.ndarray, cells: np.ndarray,
+                     objects: Mapping[str, np.ndarray], pixels: np.ndarray,
+                     channels: Sequence[str], record: Mapping[str, Any]):
+    """The cell table of one crop, by the measurement of the ``ph_measure`` phase.
+
+    :param record: the pairing record of :func:`_ph_masks`.
+    :returns: :func:`spacr.ops_engine._ph_measure_table`'s table, its
+        centroids in crop pixels.
+    """
+    from . import ops_engine as engine
+
+    pairing = engine._ph_pairing_options(ctx.settings)
+    extra = (pairing or {}).get("extra_nuclei", "drop")
+    folder = ctx.folder / "objects_crop"
+    folder.mkdir(parents=True, exist_ok=True)
+    counts = engine._ph_cell_counts_path(str(folder), site)
+    engine._ph_write_cell_counts(counts, record.get("nuclei_per_cell") or {}, extra)
+    fragments = None
+    if engine._ph_lists_fragments(pairing):
+        fragments = engine._ph_fragments_path(str(folder), site)
+        engine._ph_write_fragments(fragments, ctx.well, site, record)
+    task = engine._ph_measure_task(
+        ctx.settings, engine._ph_measure_options(ctx.settings), site=int(site), files=None,
+        channels=list(channels), mask_path="", cell_path="", store_source={},
+        flat_folder=None, objects=list(objects), fragments_path=fragments,
+        one_row_per_cell=extra == "keep_all", counts_path=counts)
+    masks = {"nuclei": nuclei, "cells": cells, **objects}
+    return engine._ph_measure_table({**task, "loaded": (pixels, masks)})[0]
 
 
 def _ph_stack(ctx: _Context, field_info: Mapping[str, Any],
@@ -1429,7 +1539,7 @@ def _ph_stack(ctx: _Context, field_info: Mapping[str, Any],
         return held[key], key
     unreadable: list = []
     stack = engine._ph_read_field(field_info["files"], list(channels), unreadable,
-                                  None)
+                                  field_info.get("reads"))
     if stack is None:
         raise ValueError(f"phenotype field {field_info['site']} could not be "
                          f"read: {unreadable[:1]}")
@@ -1693,7 +1803,9 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
 
     For the test data these are its stored step outputs (``reference/``);
     for a user's data, the same tables of the user's finished run
-    (``dst_root``), read and copied, never written.
+    (``dst_root``), read and copied, never written. The ownership table of an
+    earlier pass is dropped, so the merge decides again which field owns a
+    cell cut by a field seam, from these cells and this mask pass.
 
     :param block: the sequencing tiles of the region shown; the regions
         tier keeps one reference set per block under ``reference/regions``.
@@ -1704,9 +1816,15 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
 
     import pandas as pd
 
-    from .ops_engine import _ph_cells_path, _replace_well_rows
+    from .ops_engine import (_ph_cells_path, _ph_cross_field_path, _ph_maskpass_path,
+                             _replace_well_rows)
+    from .project_layout import well_dir
 
     target = _ph_cells_path(str(ctx.folder), ctx.well)
+    live_maskpass = _ph_maskpass_path(str(ctx.folder), ctx.well)
+    owners = _ph_cross_field_path(str(ctx.folder), ctx.well)
+    if os.path.isfile(owners):
+        os.remove(owners)
     if ctx.test_root is not None:
         ref = ctx.test_root / "reference"
         regions = ref / "regions"
@@ -1720,7 +1838,7 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
                                ctx.well)
         shutil.copy(ref / "phenotype" / f"ops_phenotype_cells_{ctx.well}.parquet",
                     target)
-        masks = ctx.folder / ctx.well / "phenotype_masks"
+        masks = Path(well_dir(str(ctx.folder), ctx.well)) / "phenotype_masks"
         masks.mkdir(parents=True, exist_ok=True)
         _copy_plate_store(ref / "phenotype", ctx.folder)
         source = ref / "phenotype" / "phenotype_masks"
@@ -1757,10 +1875,11 @@ def _aggregation_inputs(ctx: _Context, db: str, plate: str,
         shutil.copy(rescued, live_rescued)
     elif os.path.isfile(live_rescued):
         os.remove(live_rescued)
-    maskpass = _run_file(run, f"ops_maskpass_{ctx.well}.parquet")
+    maskpass = _ph_maskpass_path(run, ctx.well)
     if os.path.isfile(maskpass):
-        shutil.copy(maskpass, os.path.join(str(ctx.folder),
-                                           f"ops_maskpass_{ctx.well}.parquet"))
+        shutil.copy(maskpass, live_maskpass)
+    elif os.path.isfile(live_maskpass):
+        os.remove(live_maskpass)
     return {"kind": "run", "path": run, "masks": False}
 
 
@@ -1772,7 +1891,9 @@ def _run_merge(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     (:func:`_aggregation_inputs`).
 
     :returns: the merge report, matched pairs near the sample, the share
-        matched per field and the gene table.
+        matched per field, the gene and guide tables, the cells where the merge
+        placed them and, with ``ops_profile_normalisation`` 'tvn', the
+        profiles a run clusters instead (``clustered``).
     """
     import pandas as pd
 
@@ -1785,6 +1906,7 @@ def _run_merge(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     used = _aggregation_inputs(ctx, db, plate, align.get("block"))
     settings = _preview_settings(ctx.settings, ctx.folder)
     settings["ops_sites"] = align["sample_block"]
+    settings["ops_pool_wells"] = ctx.well
     phases = ["ph_masks", "merge"] if used.get("masks") else ["merge"]
     report = run_ops(settings, wells=[ctx.well], phases=phases)
     _check(cancelled)
@@ -1796,34 +1918,37 @@ def _run_merge(ctx: _Context, cancelled=None) -> Dict[str, Any]:
 
     genes = read_ops_output(outputs, "genes")
     genes = genes if genes is not None else pd.DataFrame()
+    guides = read_ops_output(outputs, "guides")
+    clustered = None
+    if outputs.get("genes_tvn_csv"):
+        from .tabular import read_table
+
+        clustered = tuple(read_table(outputs[f"{name}_tvn_csv"], canonicalise=False, report=None)
+                          for name in ("genes", "guides"))
     merged = _rows(db, "ops_merge", plate, ctx.well)
     objects = _rows(db, "ops_objects", plate, ctx.well)
-    cells = pd.read_parquet(os.path.join(str(ctx.folder),
-                                         f"ops_phenotype_cells_{ctx.well}.parquet"),
+    from .ops_engine import _ph_cells_path
+
+    cells = pd.read_parquet(_ph_cells_path(str(ctx.folder), ctx.well),
                             columns=["site", "label", "centroid_row", "centroid_col"])
-    by_site = {f["site"]: f for f in align["fields"]}
-    per_field = []
-    points = []
-    for site, group in cells.groupby("site"):
-        info = by_site.get(int(site))
-        if info is None:
-            continue
-        well_xy = _ph_to_well(info, group[["centroid_row", "centroid_col"]].to_numpy(float))
-        points.append(pd.DataFrame({"site": int(site), "label": group["label"].to_numpy(),
-                                    "y": well_xy[:, 0], "x": well_xy[:, 1]}))
-        matched = (0 if merged is None or merged.empty
-                   else int((merged["site"] == site).sum()))
-        per_field.append({"site": int(site), "cells": int(len(group)),
-                          "matched": int(matched)})
-    placed = pd.concat(points, ignore_index=True) if points else pd.DataFrame()
+    from .ops_engine import _ph_merged_points
+
+    shown_sites = {int(f["site"]) for f in align["fields"]}
+    placed = _ph_merged_points(db, plate, ctx.well, ctx.settings,
+                               cells[cells["site"].astype(int).isin(shown_sites)])
+    matched = (merged["site"].astype(int).value_counts() if merged is not None
+               and not merged.empty else {})
+    per_field = [{"site": int(site), "cells": int(count), "matched": int(matched.get(site, 0))}
+                 for site, count in placed["site"].astype(int).value_counts().sort_index().items()]
     shown = _live_int(ctx.settings, "ops_live_merge_fields", 0)
     if shown > 0:
         per_field = sorted(per_field, key=lambda f: -f["cells"])[:shown]
     profiles = _profiles_root() if ctx.test_root is not None else None
     if profiles is not None:
-        genes, used = _profile_genes(ctx.settings, profiles), {
-            "kind": "profiles", "path": str(profiles), "base": used}
-    return {"report": merge_report, "used": used, "genes": genes,
+        (genes, guides), clustered = _profile_genes(ctx.settings, profiles), None
+        used = {"kind": "profiles", "path": str(profiles), "base": used}
+    return {"report": merge_report, "used": used, "genes": genes, "guides": guides,
+            "clustered": clustered,
             "merged": merged, "objects": objects, "cells": placed,
             "per_field": per_field, "align": align,
             "control_prefix": str(ctx.settings.get("ops_control_prefix") or "nontargeting"),
@@ -1855,7 +1980,7 @@ def _profile_genes(settings: Mapping[str, Any], root: Path):
 
     :param settings: read for ``ops_control_prefix`` and ``ops_aggregate_level``.
     :param root: from :func:`_profiles_root`.
-    :returns: one row per gene with ``n_cells``.
+    :returns: ``(genes, guides)``, each row with ``n_cells``.
     """
     import pandas as pd
 
@@ -1873,7 +1998,7 @@ def _profile_genes(settings: Mapping[str, Any], root: Path):
                                              ).reset_index(drop=True)], axis=1)
     level = str(settings.get("ops_aggregate_level") or "guides").strip().lower()
     guides = aggregate_guides(scored, features, guide="sgRNA", gene="gene")
-    return aggregate_genes(guides, features, level=level, cells=scored)
+    return aggregate_genes(guides, features, level=level, cells=scored), guides
 
 
 def _string_score(genes: Sequence[str], labels, prefix: str) -> Optional[Dict[str, float]]:
@@ -1906,45 +2031,48 @@ def _first(value: Any, cast, fallback):
 
 
 def _run_cluster(ctx: _Context, cancelled=None) -> Dict[str, Any]:
-    """Embed the aggregated genes and cluster them as the sweep does.
+    """Embed the aggregated genes and cluster them as the aggregate phase does.
 
-    :func:`spacr.ops_clusters.embed_profiles`, then
+    The rows are those a run clusters (:func:`spacr.ops_clusters.benchmark_rows`):
+    every gene with more than ``ops_profile_min_cells`` cells and every
+    non-targeting guide, which is clustered with the genes and left out of
+    what the tab shows. Then :func:`spacr.ops_clusters.embed_profiles`,
     :func:`~spacr.ops_clusters.gene_graph` and
-    :func:`~spacr.ops_clusters.leiden_partitions` at the first graph,
-    resolution and seed the settings name. Without the ``clustering`` extra
-    the embedding is shown and the clusters are not.
+    :func:`~spacr.ops_clusters.leiden_partitions` at the first graph and
+    resolution the settings name. The seed is ``ops_cluster_seed`` for the
+    PHATE graph and the first of ``ops_cluster_seeds`` for the kNN graph, which
+    only the cluster sweep builds. Without the ``clustering`` extra the
+    embedding is shown and the clusters are not.
 
     :returns: the genes, their embedding, the clusters and what ran.
     """
     import pandas as pd
-    from .ops_clusters import embed_profiles
+    from .ops_clusters import _is_control, benchmark_rows, embed_profiles
+    from .ops_engine import _ph_feature_columns
 
     merged = _result(ctx, "merge", cancelled)
-    genes = merged["genes"]
+    genes, guides = merged.get("clustered") or (merged["genes"], merged["guides"])
     if genes is None or genes.empty:
         raise _NotReady("genes")
     floor = int(_first(ctx.settings.get("ops_profile_min_cells"), int, 0))
-    kept = genes
-    if "n_cells" in genes.columns:
-        kept = genes[genes["n_cells"] >= floor]
-    prefix = str(ctx.settings.get("ops_control_prefix") or "nontargeting").lower()
-    names = kept["gene"].astype(str)
-    kept = kept[~names.str.lower().str.startswith(prefix)].reset_index(drop=True)
+    prefix = str(ctx.settings.get("ops_control_prefix") or "nontargeting")
+    names = (_ph_feature_columns(genes.columns) if merged.get("clustered") is None
+             else [c for c in genes.columns if c.startswith("PC_")])
+    numeric = [c for c in names if pd.api.types.is_numeric_dtype(genes[c])]
+    kept = benchmark_rows(genes, guides, numeric, min_cells=floor, control_prefix=prefix)
+    control = _is_control(kept["gene"], prefix)
     most = _live_int(ctx.settings, "ops_live_genes", 0)
-    if most > 0 and len(kept) > most and "n_cells" in kept.columns:
-        kept = kept.sort_values("n_cells", ascending=False, kind="stable"
-                                ).head(most).reset_index(drop=True)
-    numeric = [c for c in kept.columns
-               if c not in ("gene", "n_cells", "n_guides", "sgRNA")
-               and pd.api.types.is_numeric_dtype(kept[c])
-               and not c.startswith(("p_", "q_", "n_"))]
-    if len(kept) < 5 or not numeric:
-        raise _NotReady("few_genes", n=len(kept), floor=floor)
-    seed = int(_first(ctx.settings.get("ops_cluster_seeds"), int,
-                      _first(ctx.settings.get("ops_cluster_seed"), int, 42)))
-    components, n_components, n_features = embed_profiles(kept, numeric, seed=seed)
+    if 0 < most < int((~control).sum()):
+        busiest = kept[~control].sort_values("n_cells", ascending=False, kind="stable").head(most)
+        kept = pd.concat([busiest, kept[control]], ignore_index=True)
+        control = _is_control(kept["gene"], prefix)
+    if int((~control).sum()) < 5 or not numeric:
+        raise _NotReady("few_genes", n=int((~control).sum()), floor=floor)
+    components, n_components, n_features = embed_profiles(kept, numeric)
     _check(cancelled)
     kind = str(_first(ctx.settings.get("ops_cluster_graph"), str, "phate")).lower()
+    seed = int(_first(ctx.settings.get(
+        "ops_cluster_seed" if kind == "phate" else "ops_cluster_seeds"), int, 42))
     k = int(_first(ctx.settings.get("ops_cluster_knn"), int, 12))
     resolution = float(_first(ctx.settings.get("ops_cluster_resolutions"), float, 1.0))
     labels = None
@@ -1956,9 +2084,10 @@ def _run_cluster(ctx: _Context, cancelled=None) -> Dict[str, Any]:
         labels = leiden_partitions(graph, [resolution], [seed])[(seed, resolution)]
     except ImportError:
         note = "install the clustering extra (pip install spacr[clustering]) to see the clusters"
+    kept, components = kept[~control].reset_index(drop=True), components[~control]
+    labels = None if labels is None else np.asarray(labels)[~control]
     return {"genes": kept["gene"].astype(str).tolist(), "components": components,
-            "n_cells": (kept["n_cells"].to_numpy(float).tolist()
-                        if "n_cells" in kept.columns else None),
+            "n_cells": kept["n_cells"].to_numpy(float).tolist(),
             "string": _string_score(kept["gene"].astype(str).tolist(), labels, prefix),
             "n_components": n_components, "n_features": n_features,
             "labels": labels, "kind": kind, "k": k, "resolution": resolution,

@@ -7537,6 +7537,74 @@ def _apply_auto_thresholds(db, plate, well, rule_a, thresholds, decoded,
     return chosen_rule
 
 
+def _voted_calls(ids, calls, quality, library: Sequence[str], *, rule: str, mismatches: int,
+                 min_reads: int, min_fraction: float, settings: Mapping[str, Any]):
+    """One barcode per nucleus from its reads, without the item-873 decode rules.
+
+    The one vote of :func:`_decode` and of the OPS live preview.
+
+    :param ids: the object of each read.
+    :param calls: the called string of each read.
+    :param quality: the quality of each read.
+    :param library: the guide barcodes.
+    :param rule: ``'mapped'``: each read is matched to a guide and the guides
+        vote; ``'agree'``: the raw strings vote and the winner is matched.
+    :param mismatches: the mismatches a read may carry under ``'mapped'``.
+    :param min_reads: the agreeing reads a call needs.
+    :param min_fraction: the share of the votes a call needs.
+    :param settings: read for ``ops_single_read_quality``.
+    :returns: ``(assigned, mapped, reads_mapped, objects_with_mapped)``: the
+        call of each object, its guide, and under ``'mapped'`` the number of
+        matched reads and of objects holding one, else None.
+    """
+    from .ops_sbs import assign_reads_to_objects, correct_to_library
+
+    all_ids, all_calls, all_quality = np.asarray(ids, np.int64), list(calls), quality
+    reads_mapped = None
+    if rule == "mapped":
+        calls_seen = sorted(set(all_calls))
+        to_guide = dict(zip(calls_seen, correct_to_library(
+            calls_seen, library, max_distance=mismatches)))
+        guides = [to_guide[code] or "" for code in all_calls]
+        matched = np.fromiter((bool(g) for g in guides), dtype=bool,
+                              count=len(guides))
+        reads_mapped = int(matched.sum())
+        assigned = assign_reads_to_objects(
+            np.where(matched, all_ids, 0), guides, quality=all_quality,
+            min_reads=min_reads, min_fraction=min_fraction)
+        totals = Counter(all_ids.tolist())
+        raw: Dict[int, Counter] = {}
+        for index in np.flatnonzero(matched):
+            object_id = int(all_ids[index])
+            row = assigned.get(object_id)
+            if row is not None and guides[index] == row["barcode"]:
+                raw.setdefault(object_id, Counter())[all_calls[index]] += 1
+        mapped = {}
+        single_q = float(_setting_number(
+            settings.get("ops_single_read_quality"),
+            "ops_single_read_quality", _SINGLE_READ_QUALITY))
+        assigned = {object_id: row for object_id, row in assigned.items()
+                    if row["agreeing"] > 1
+                    or (row["quality"] or 0.0) >= single_q}
+        for object_id, row in assigned.items():
+            row["reads"] = totals[object_id]
+            guide = row["barcode"]
+            row["barcode"] = raw[object_id].most_common(1)[0][0]
+            mapped[object_id] = guide
+        objects_with_mapped = int(len(np.unique(all_ids[matched])))
+    else:
+        assigned = assign_reads_to_objects(
+            all_ids, all_calls, quality=all_quality, min_reads=min_reads,
+            min_fraction=min_fraction)
+        distinct = sorted({row["barcode"] for row in assigned.values()})
+        corrected = (dict(zip(distinct, correct_to_library(distinct, library)))
+                     if library else {})
+        mapped = {object_id: corrected.get(row["barcode"])
+                  for object_id, row in assigned.items()}
+        objects_with_mapped = None
+    return assigned, mapped, reads_mapped, objects_with_mapped
+
+
 def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
             settings: Mapping[str, Any], gpu: bool,
             library: Sequence[str], cells_only: bool = False,
@@ -7617,7 +7685,6 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     import pandas as pd
     from scipy.spatial import cKDTree
 
-    from .ops_sbs import assign_reads_to_objects, correct_to_library
     from .ops_store import objects_ready
 
     from .ops_decode import (CALL_RULES, _call_rule_needs_rules, call_rule_setting,
@@ -7979,48 +8046,9 @@ def _decode(db: str, plate: str, well: str, cycle_files, reference: int,
     for r in decoded:
         for object_id in np.unique(r["ids"]):
             cycles_of[int(object_id)] = r["n_cycles"]
-    reads_mapped = None
-    if rule == "mapped":
-        calls_seen = sorted(set(all_calls))
-        to_guide = dict(zip(calls_seen, correct_to_library(
-            calls_seen, library, max_distance=mismatches)))
-        guides = [to_guide[code] or "" for code in all_calls]
-        matched = np.fromiter((bool(g) for g in guides), dtype=bool,
-                              count=len(guides))
-        reads_mapped = int(matched.sum())
-        assigned = assign_reads_to_objects(
-            np.where(matched, all_ids, 0), guides, quality=all_quality,
-            min_reads=min_reads, min_fraction=min_fraction)
-        totals = Counter(all_ids.tolist())
-        raw: Dict[int, Counter] = {}
-        for index in np.flatnonzero(matched):
-            object_id = int(all_ids[index])
-            row = assigned.get(object_id)
-            if row is not None and guides[index] == row["barcode"]:
-                raw.setdefault(object_id, Counter())[all_calls[index]] += 1
-        mapped = {}
-        single_q = float(_setting_number(
-            settings.get("ops_single_read_quality"),
-            "ops_single_read_quality", _SINGLE_READ_QUALITY))
-        assigned = {object_id: row for object_id, row in assigned.items()
-                    if row["agreeing"] > 1
-                    or (row["quality"] or 0.0) >= single_q}
-        for object_id, row in assigned.items():
-            row["reads"] = totals[object_id]
-            guide = row["barcode"]
-            row["barcode"] = raw[object_id].most_common(1)[0][0]
-            mapped[object_id] = guide
-        objects_with_mapped = int(len(np.unique(all_ids[matched])))
-    else:
-        assigned = assign_reads_to_objects(
-            all_ids, all_calls, quality=all_quality, min_reads=min_reads,
-            min_fraction=min_fraction)
-        distinct = sorted({row["barcode"] for row in assigned.values()})
-        corrected = (dict(zip(distinct, correct_to_library(distinct, library)))
-                     if library else {})
-        mapped = {object_id: corrected.get(row["barcode"])
-                  for object_id, row in assigned.items()}
-        objects_with_mapped = None
+    assigned, mapped, reads_mapped, objects_with_mapped = _voted_calls(
+        all_ids, all_calls, all_quality, library, rule=rule, mismatches=mismatches,
+        min_reads=min_reads, min_fraction=min_fraction, settings=settings)
     frame = pd.DataFrame([{
         "plate": plate, "well": well, "object_id": object_id,
         "barcode": row["barcode"], "quality": row["quality"],
@@ -13049,14 +13077,19 @@ def _ph_measure_table(task: Mapping[str, Any]):
 
     :param task: as :func:`_ph_measure_field` takes it; ``staged``, when
         set, is the field's stack staged by :class:`spacr.ops_run_infra.FieldStager`,
-        read in place of the raw files.
+        read in place of the raw files; ``loaded``, when set, is
+        ``(stack, masks)`` held in memory, already corrected, measured in
+        place of the files and the mask file (the OPS live preview, which
+        measures part of a field).
     """
     from . import ops_sample
 
     unreadable: list = []
     spec, corrected = _ph_with_flat(task.get("secondary"), task.get("flat_folder"),
                                     task["channels"], task["channels"])
-    if task.get("store_field"):
+    if task.get("loaded"):
+        stack = task["loaded"][0]
+    elif task.get("store_field"):
         found = _ph_stored_field(task["store_field"], task["channels"],
                                  spec, unreadable)
         stack = None if found is None else found[0]
@@ -13068,7 +13101,9 @@ def _ph_measure_table(task: Mapping[str, Any]):
                                spec)
     if stack is None:
         return None, unreadable, None
-    if task.get("store_field"):
+    if task.get("loaded"):
+        saved = task["loaded"][1]
+    elif task.get("store_field"):
         from .ops_field_store import read_ph_masks
 
         saved = read_ph_masks(task["mask_path"], names=["nuclei", "cells",
@@ -24402,6 +24437,60 @@ def _ph_field_record_transform(record: Mapping[str, Any]):
     return scale, _ph_rotation(degrees), offset
 
 
+def _ph_merged_points(db: str, plate: str, well: str, settings: Mapping[str, Any],
+                      cells: pd.DataFrame) -> pd.DataFrame:
+    """The well position the merge gave every phenotype nucleus, from its stored placement.
+
+    The placement of :func:`_ph_align_fields` read back from the
+    ``ops_phenotype`` rows of the merge: the tile-group affines of a
+    ``'tile_affine'`` merge, else the re-solved similarity, else the placement
+    before the merge.
+
+    :param db: the measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: read for ``ops_tile_origin``.
+    :param cells: ``site``, ``label``, ``centroid_row`` and ``centroid_col``.
+    :returns: ``site``, ``label``, ``y`` and ``x`` of the cells of every placed
+        field, in the row order of ``cells`` within each field.
+    """
+    import pandas as pd
+
+    from .ops_merge import field_to_well, tile_affine_to_well
+
+    placed = _well_rows(db, "ops_phenotype", plate, well)
+    records = ({} if placed is None else
+               {int(r["site"]): r for r in placed.to_dict("records")})
+    centres = tile_index = None
+    parts = []
+    for site, group in cells.groupby("site", sort=True):
+        record = records.get(int(site))
+        if record is None:
+            continue
+        points = group[["centroid_row", "centroid_col"]].to_numpy(float)
+        a11 = record.get("align_a11")
+        if record.get("align_model") == "tile_affine" and a11 is not None \
+                and np.isfinite(float(a11)):
+            if centres is None:
+                centres, sites = _ph_tile_centres(
+                    db, plate, well,
+                    tile_origin_rule(ops_setting(settings, "ops_tile_origin")))
+                tile_index = {int(s): i for i, s in enumerate(sites)}
+            field = (1.0, np.array([[a11, record["align_a12"]],
+                                    [record["align_a21"], record["align_a22"]]], float),
+                     np.array([record["align_ty"], record["align_tx"]], float))
+            groups = {tile_index[int(row[0])]: (1.0, np.array(row[2:6], float).reshape(2, 2),
+                                                np.array(row[6:8], float))
+                      for row in json.loads(record.get("align_tile_transforms") or "[]")}
+            moved = tile_affine_to_well(points, field, groups, centres)
+        else:
+            moved = field_to_well(points, _ph_field_record_transform(record))
+        parts.append(pd.DataFrame({"site": int(site), "label": group["label"].to_numpy(),
+                                   "y": moved[:, 0], "x": moved[:, 1]}))
+    return (pd.concat(parts, ignore_index=True) if parts
+            else pd.DataFrame(columns=["site", "label", "y", "x"]))
+
+
 def _ph_pair_intersections(cells_a: np.ndarray, transform_a,
                            cells_b: np.ndarray, transform_b):
     """``(label_a, label_b, pixels)`` for every pair of labels two fields share.
@@ -30896,6 +30985,29 @@ def _warn_preset_conflicts(settings: Mapping[str, Any]) -> None:
         _warn_about_preset_conflicts(settings, preset, OPS_DEFAULTS, name, selector)
 
 
+def _run_settings(settings: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The settings a run reads: checked, renamed, replayed when stamped, defaults filled in.
+
+    The first step of :func:`run_ops`, and of the OPS live preview, whose
+    direct calls then read the values its runs read.
+
+    :param settings: the settings as given; not changed.
+    :returns: the completed settings.
+    :raises OldSettingsStampError: for settings of an older schema without
+        ``ops_replay_old_settings``.
+    """
+    from . import ops_settings  # noqa: F401
+    from .settings import (_fold_renamed_settings, _keys_with_a_value,
+                           _replay_stamped_settings, check_settings_stamp,
+                           record_explicit_keys)
+
+    check_settings_stamp(settings or {})
+    given = _fold_renamed_settings(dict(settings or {}))
+    _replay_stamped_settings(given, known=OPS_DEFAULTS)
+    settings = ops_defaults(record_explicit_keys(given, _keys_with_a_value(given)))
+    return _resolve_replay_weights(settings)
+
+
 @_in_pipeline_figures
 @_run_with_raw_exclusions()
 @_run_with_held_wells()
@@ -31022,16 +31134,7 @@ def run_ops(settings: Mapping[str, Any], *,
     :raises ValueError: when the source holds no tiles this can name, an
         unknown phase or well is asked for, or a phase's input is missing.
     """
-    from . import ops_settings  # noqa: F401
-    from .settings import (_fold_renamed_settings, _keys_with_a_value,
-                           _replay_stamped_settings, check_settings_stamp,
-                           record_explicit_keys)
-
-    check_settings_stamp(settings or {})
-    given = _fold_renamed_settings(dict(settings or {}))
-    _replay_stamped_settings(given, known=OPS_DEFAULTS)
-    settings = ops_defaults(record_explicit_keys(given, _keys_with_a_value(given)))
-    settings = _resolve_replay_weights(settings)
+    settings = _run_settings(settings)
     if _asks_rebuild(settings, phases) and not _FULL_REOWN.get():
         token = _FULL_REOWN.set(True)
         try:
