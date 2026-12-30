@@ -1,7 +1,7 @@
 1264 — FILAMENTS ARE FOUND WITH A RIDGE FILTER
 ==============================================
 Lifecycle: new
-Status: open
+Status: IMPLEMENTED ON A BRANCH (train-1710-ridge), not landed. OPEN: the comparison with hand-traced cells; 4 changed help texts need their translations.
 
 Request (1.6.0.4 list, 2026-12-25). The skeleton columns threshold a channel against its local mean. With the sign
 corrected (item 1252) they give 0 on a nuclear stain, but they miss most visible stress fibres in phalloidin images and
@@ -11,3 +11,56 @@ Wanted: a multi-scale ridge filter (Frangi, Sato or a comparable one from scikit
 columns. Bar: on hand-traced cells the found length and position agree with the tracing; noise and a channel without
 filaments give about 0; the runtime per 10,000 cells is stated. Until then the description of the skeleton columns says
 what they measure and at which resolution they mean nothing.
+
+2026-12-30, BUILT
+  New block filaments of profile_features and ops_ph_profile_features (alpha). It is measured only when a list
+  names it: 'profiling', 'all' and the defaults do not, so no run and no store changes unless it is asked for
+  (MEASURE_BLOCK_FAMILIES, as for cytoskeleton). spacr store can add it to a finished project (family filaments).
+  Cells only, 2-D only, in the channels of cytoskeleton_channels / ops_ph_cytoskeleton_channels. No new setting.
+  Columns: cell_<channel>_filament_length (px), _filament_density (length per pixel of the cell more than 3 px
+  from its border), _filament_branch_points. spacr/measure.py, _measure_filaments.
+  How: each cell alone; the pixels outside it are replaced by its own local mean. Sato's ridge response (sigma 1,
+  1.5, 2 px; equal to skimage.filters.sato within 1e-5 of its maximum). A line is a crest of the smoothed image, so
+  a step edge is none, whose response, averaged 3 px to either side along the line, is 2.7 times that of its
+  surroundings in the cell. That threshold is a ratio: gain and offset do not change the result. Centrelines
+  within 3 px of the border and pieces under 10 px are left out. All sizes are pixels, constants in measure.py.
+
+  FILTERS COMPARED (same images, same steps around the filter; thresholds of Frangi and Meijering set to the same
+  mean false length as Sato, 0.6 to 0.7 px per 1,000 px2; images not used to choose the constants)
+                                          Sato    Frangi   Meijering   skeleton columns
+    found / drawn length, 4 lines, SNR 5   0.36    0.30     0.24        0.01
+    ... SNR 10                             0.72    0.66     0.60        0.05
+    ... SNR 20                             0.85    0.80     0.79        0.29
+    14 crossing lines, SNR 10              0.30    0.19     0.18        0.01
+    parallel lines 5.5 to 8 px apart       0.75    0.59     0.69        0.00
+    found pixels within 2 px of a line     1.00    1.00     0.98-1.00   0.09-1.00
+    px per cell: noise                     0.0     0.5      0.4         1.1
+      flat image                           0.0     0.0      0.0         236
+      bright rim (0.5, 2, 6 x background)  0.7     2.1      2.6         9.6
+      drawn nucleus, 15 % texture          4.4     0.2      1.8         0.0
+      real DNA stain, 150 cells            0.3     0.0      0.2         0.0
+      real actin, pixels shuffled          0.9     2.5      0.7         0.2
+      real actin, 150 cells                26.4    18.4     19.6        24.6
+    SNR: peak of a line over the pixel noise. Sato was chosen: most of the length at the same false length, and
+    its response is linear in the contrast (Frangi's default gamma and Meijering's scaling use the image maximum).
+    Its weak side is a coarse chromatin texture (drawn nucleus).
+  Threshold 2.7: with 2.5 noise gave 4.9 px per cell of 5,300 px2, with 2.7 0.6; real actin fell from 32 to 24 px.
+  Resolution: drawn parallel lines are found at 5 px distance (0.94 or more) and missed at 3 px or less. The
+  skeleton columns find them at 20 px (0.79 or more) and miss them at 8 px or less.
+  Runtime: 37 CPU seconds per 10,000 cells and channel on real cells of 1,700 px2 (skeleton columns: 13); five
+  channels: about 3 CPU minutes per 10,000 cells.
+  Limits: a rim whose crest lies more than 3 px inside the border counts as a line. Position and length agree on
+  drawn lines only. In real actin many visible faint or dense fibres are missed and some cortical bundles count.
+
+  PRESENT COLUMNS: 45 tables (Measure, OPS, definitions 1 and 2; no families, 'profiling', and all with blocks) are
+  identical to the commit before, value for value. The entries of skeleton_length and skeleton_branch_points in
+  spacr/feature_dict.py now say what they count and from which distance they find lines. Found on the way, not
+  changed: in a cell of one constant value skeleton_length counts rounding errors (236 px per cell).
+
+  FIGURE for the maintainer: twelve real cells of CP257A W1 (12 even steps of length among 150 random cells) with
+  the lines found on actin and on DNA. These are not hand tracings. Scratch folder
+  /media/carruthers/mnt3/claude/worktrees/scratch_agents/train-1710-ridge/filaments_on_real_actin_CP257A_W1.png
+
+  STILL OPEN: the bar "on hand-traced cells the found length and position agree with the tracing" is not tested;
+  no tracing exists. Needed: about 20 phalloidin cells traced by hand (as centrelines), then the comparison.
+  Tests: tests/test_measure_filaments_1264.py.

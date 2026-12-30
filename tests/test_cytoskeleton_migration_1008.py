@@ -104,9 +104,9 @@ def test_schema958_runtime_arrivals_are_exact_canonical_sources(monkeypatch):
     assert contract['schema'] == 1
     rows = contract['sources']
     tree = ast.parse((root / 'spacr/measure.py').read_text())
-    function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
-                    and node.name == 'measure_cytoskeleton')
-    messages = {node.args[0].value for node in ast.walk(function)
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                 and node.name in ('measure_cytoskeleton', '_cytoskeleton_channels')]
+    messages = {node.args[0].value for function in functions for node in ast.walk(function)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == 'tr' and node.args and isinstance(node.args[0], ast.Constant)}
     expected = {('ui', message) for message in messages} | {
