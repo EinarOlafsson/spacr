@@ -56,6 +56,9 @@ has one schema"). The sample may now empty its own rows, and a registration that
 shifts of the second acquisition into ops_phenotype again. A sample stopped at three points gives the rows, maps and cells of an
 undisturbed run, byte for byte in the maps.
 Affected: no stored value; the run stopped with the error. Start the same run again; the build folder need not be removed.
+Found with it and FIXED: when every well of such a plate is placed before the first is registered, the first registration was
+refused with the same "one table has one schema". The secondary_* columns of ops_phenotype are now declared in
+store_columns.ADDED_COLUMNS, as those of the merge are. The types and values of the columns do not change.
 
 Open, seen on the way and not changed:
 - The phase phenotype run again on a registered well of a plate with several wells is refused with the same NulledColumnError.
