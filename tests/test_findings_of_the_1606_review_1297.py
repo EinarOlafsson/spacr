@@ -142,7 +142,8 @@ def test_a_field_segmented_again_gets_a_new_mask_pass(tmp_path, monkeypatch):
         patch.setattr(maps._Model, "eval", fewer)
         patch.setattr(ops_engine, "_ph_mask_paths", lambda *rest, **named: {
             site: path for site, path in stored(*rest, **named).items() if int(site) != 0})
-        maps._run(run, tiles, ["A1"], ("ph_segment",), **plain)
+        # the hidden masks of field 0 also count as a field without output (item 1265)
+        maps._run(run, tiles, ["A1"], ("ph_segment",), **plain, ops_max_failed_field_share=1)
     maps._run(run, tiles, ["A1"], ("ph_masks",), **plain)
     again, passed = labels()
     assert len(again[0]) < len(masks[0]) and again[1] == masks[1]

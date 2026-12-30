@@ -424,6 +424,7 @@ def test_one_implementation_parses_the_second_acquisition_shift():
                     and node.value.id == "secondary" and isinstance(node.slice, ast.Constant)
                     and node.slice.value in ("dy", "dx")):
                 spec_readers.add((path.name, name))
+    readers -= {("store_columns.py", None)}  # the declaration of the columns, no reader (item 1297)
     assert readers <= _SECONDARY_COLUMN_FUNCTIONS, readers - _SECONDARY_COLUMN_FUNCTIONS
     assert shifters == {("ops_engine.py", "_ph_apply_transform")}, shifters
     assert {name for _file, name in spec_readers} <= _SPEC_SHIFT_FUNCTIONS, spec_readers

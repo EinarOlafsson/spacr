@@ -462,10 +462,10 @@ def test_the_registration_reads_several_fields_at_once_and_gives_the_same(tmp_pa
     assert three[3] == one[3] and len(one[3]) > 10
 
 
-def test_ph_measure_asks_each_raw_file_once_before_its_first_field(tmp_path, monkeypatch):
-    """A later run of ``ph_measure`` alone: only the headers are read, several files at a time.
+def test_a_later_ph_measure_opens_no_raw_file(tmp_path, monkeypatch):
+    """A later run of ``ph_measure`` alone takes the pixels and the registration from the project (item 1283).
 
-    The well has one damaged file, for which it was registered a second time, file by file.
+    The well has one damaged file, for which it was registered a second time, file by file, before.
     """
     tiles = tmp_path / "tiles"
     plate = _funk_well(tiles)
@@ -474,12 +474,7 @@ def test_ph_measure_asks_each_raw_file_once_before_its_first_field(tmp_path, mon
         with monkeypatch.context() as patch:
             report = _phases(tmp_path / "run", tiles, plate, patch, 3, phases, seen)
     assert report["ph_fields"]["ph_measure"]["measured"] == len(SITES) - 1
-    good = {n: c for n, c in seen["check"][0].items() if f"Site-{CUT}." not in n}
-    assert len(good) == 3 * (len(SITES) - 1) and set(good.values()) == {1}
-    assert seen["check"][1] > 1.5
-    assert not seen["registration"][0] and not seen["fields"][0]
-    assert report["ph_secondary"]["resumed"] == len(SITES) - 1
-    assert [f"Site-{CUT}." in path for path, _why in report["ph_secondary"]["unreadable"]] == [True]
+    assert not any(counts for counts, *_rest in seen.values()), seen
 
 
 def test_a_repaired_file_registers_the_well_again(tmp_path, monkeypatch):
