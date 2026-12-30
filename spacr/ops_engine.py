@@ -8517,12 +8517,16 @@ def _ph_secondary_names(settings: Mapping[str, Any]) -> List[str]:
         acquisition lists and ``ops_ph_reimage_measure`` does not name: such
         a channel is measured from the first acquisition, and its re-image is
         only registered. A setting naming GFP on Funk plates D, F and
-        025A therefore gives the run an empty setting gives.
+        025A therefore gives the run an empty setting gives. An empty setting
+        names :func:`_ph_later_channels`, also in a call that reads no tile
+        (item 1297).
     """
     names = [c.upper() for c in _ph_names(settings.get("ops_ph_secondary_channels"))]
-    acquisitions = _ph_acquisitions(settings) if names else None
+    acquisitions = _ph_acquisitions(settings)
     if acquisitions is None:
         return names
+    if not names:
+        return _ph_later_channels(acquisitions)
     first = set(acquisitions["folders"][0][1])
     measured = set(acquisitions.get("measure_reimage") or ())
     return [c for c in names if c not in first or c in measured]
