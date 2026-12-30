@@ -11226,10 +11226,16 @@ def _ph_register_sample(db: str, plate: str, well: str, phenotype_files, sites: 
 
 
 def _ph_write_sample(db: str, plate: str, well: str, placed, moved) -> None:
-    """Replace a sampled well's ``ops_phenotype`` rows and, when given, its registration rows."""
+    """Replace a sampled well's ``ops_phenotype`` rows and, when given, its registration rows.
+
+    A sample that goes on after a stop is placed anew without the shifts it
+    was stored with, so every column stored for the well may be emptied (item 1297).
+    """
     for table, frame in (("ops_phenotype", placed), (_PH_REGISTER_TABLE, moved)):
         if frame is not None and len(frame):
-            _replace_well_rows(db, table, frame, plate, well, allow_nulled=tuple(frame.columns))
+            stored = _well_rows(db, table, plate, well)
+            _replace_well_rows(db, table, frame, plate, well, allow_nulled=tuple(
+                {*frame.columns, *(() if stored is None else stored.columns)}))
 
 
 def _ph_segment_sample(db: str, plate: str, well: str, phenotype_files,
@@ -20338,6 +20344,12 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                    and not (stored["method"].astype(str) == "edge").any())
         if not untried:
             resumed = {"resumed": len(sites), "qc": qc}
+            if spec["secondary"] and ("secondary_dy" not in rows or rows["secondary_dy"].isna().all()):
+                # the well was placed anew after its files were registered (item 1297)
+                _ph_register_secondary_columns(
+                    db, plate, well, rows, stored, spec["secondary"],
+                    sorted({t for inventory in inventories.values()
+                            for t, entry in inventory["files"].items() if entry["set"] == "within"}))
             if local:
                 _ph_exclusion_check(resumed, stored, well, settings, phenotype_files)
             _ph_register_refuse(plate, well, qc, resumed)
