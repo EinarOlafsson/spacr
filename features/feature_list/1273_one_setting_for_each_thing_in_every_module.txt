@@ -1,0 +1,27 @@
+1273 — ONE SETTING FOR EACH THING IN EVERY MODULE
+==============================================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: open
+
+Request (Einar, 2026-12-26, through the Home session): "Do an audit of the spacer settings for each module and make sure
+that there are no redundant settings that cover overlapping things. In these cases, reduce the settings down to 1, and
+that setting takes over the function of all of the redundancy."
+
+For 1.6.0.4. The Home session makes the audit, read-only on nightly 91c02f71da: for each module the settings that overlap,
+the one that stays, how the old ones map to it, defaults, conflicts, and the places in code, GUI, CLI and docs. The
+work machine implements it afterwards. The single cross-validation setting is already in 1.6.0.2.
+
+Rules.
+1. Old settings files keep working and give the same result. The old name is read, mapped and named in the log.
+2. Two old settings that contradict each other are refused with a clear message, never resolved silently. Two names that
+   differ only because one holds an untouched default are not a contradiction when the file can tell them apart.
+3. The GUI, the CLI help and the docs show only the setting that stays.
+
+Check. One test for each merged pair: the old name alone, both names equal, both names in conflict, and the new name alone.
+A replay of the reference settings files gives the same outputs as before.
+
+Audit (2026-12-26, read at 91c02f71da, only partly confirmed by running): 69 findings, masks and Measure 23, analysis 28,
+OPS 18. Lists: private repository spacr-software-paper, branch handoff-settings-audit, handoff/settings_audit_1226/.
+Order: settings that are ignored without a message; small merges; medium merges; large or risky merges last, each with its
+own identity run. Highest risk: the barcode and ops_prefix_* twins. The Funk and PERISCOPE settings files must resolve to
+exactly the same values before and after. A setting that looks dead is confirmed at runtime before it is removed.

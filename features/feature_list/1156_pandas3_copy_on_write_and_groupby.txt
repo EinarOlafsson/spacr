@@ -3,7 +3,7 @@ PANDAS 3 COPY-ON-WRITE AND GROUPBY.APPLY FAILURES ON CI ARE FIXED, PANDAS 2 BEHA
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-04 on branch ws-1156; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-04 on branch ws-1156; not pushed)
 Requested: 2026-12-04 — item 1156 (P2 bug) from the nightly CI triage CI_RED_2026-12-04.md: test_ops_profile_pipeline_879, test_ops_brieflow_aggregate_1141c (x3) and test_ops_cell_cycle_990 (x2) fail only on CI, which resolves pandas 3.
 Owner:     WS "spacr work" (work item 1156)
 

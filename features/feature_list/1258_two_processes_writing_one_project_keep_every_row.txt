@@ -1,7 +1,7 @@
 1258 — TWO PROCESSES WRITING ONE PROJECT KEEP EVERY ROW
 =======================================================
 Lifecycle: new
-Status: in progress
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress
 Owner: WS train 1658 (for 1.6.0.3)
 Related: 1072 (register lock), 1133 and 1163 (roll-back of waiting parts), 1170 (widening), 1261 (found by the row check).
 

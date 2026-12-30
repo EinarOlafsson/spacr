@@ -3,7 +3,7 @@ PHENOTYPE REGISTRATION: ROTATION OF A SECOND ACQUISITION (ITEM 1219)
 ================================================================================
 
 Lifecycle: new
-Status:    in work on branch ws-1219-rotation; not pushed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: the corner estimator on real plates B and C. Earlier status: in work on branch ws-1219-rotation; not pushed.
 Requested: 2026-12-13, follow-up to items 1212, 1212b and 1212c.
 Owner:     WS "spacr work"
 

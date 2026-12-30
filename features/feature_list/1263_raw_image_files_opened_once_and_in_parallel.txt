@@ -1,0 +1,21 @@
+1263 — RAW IMAGE FILES ARE OPENED ONCE AND SEVERAL AT A TIME
+============================================================
+Lifecycle: new
+Status: PARTLY DONE: one shared parallel reader of raw files is on nightly and serves the genotyping; the wait before the first ph_segment image is open (checked against ba45fce888 on 2026-12-30). Earlier status: open
+
+Request (1.6.0.4 list, 2026-12-25). Before an OPS run on cropped cpg images decodes, it opens every input TIFF one
+after the other, and more than once (checks, reproducibility hashes, placement). On a network drive each open costs a
+round trip: measured 150 ms per file one at a time against 34 ms with six at once, and about 22,000 files per job, so
+the step took an hour instead of about 13 minutes on a busy drive.
+
+Wanted.
+- Each raw file is opened once per run for its header, size and hash; later steps reuse that record.
+- The files are opened several at a time, with the number taken from a visible worker setting.
+- Results and recorded hashes stay identical. The same reader serves OPS, Make Masks and Import (one implementation).
+- A test counts the opens per file, and one with an artificial delay per open shows the gain.
+
+Added 2026-12-26 (Home session, from Funk production; nothing changes there): before the first image, ph_segment reads raw
+files for about 53 minutes per well while the GPU is idle (three wells: 44 GB at about 50 MB/s, one process, from an SSD).
+Which step reads is not known yet. Wanted: find the reader, open each file once, read with several threads, and start to
+segment the first fields while the rest is still read. For comparison, ph_measure over the NAS: 23 minutes before the
+first field, 46 seconds with a parallel read-ahead.

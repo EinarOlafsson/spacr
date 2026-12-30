@@ -2,7 +2,7 @@
 THE SPACER-PREFIX DECODE RUNS ITS SITES IN PROCESSES (ITEM 1224)
 ================================================================================
 Lifecycle: new
-Status:    built on branch ws-decode-parallel.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-decode-parallel.
 Requested: 2026-12-14. One process decoded the 82 sites of a cropped-site
            (PERISCOPE) well one after another: 2.2 minutes per site, 3 hours
            per well, with 99 wells waiting.

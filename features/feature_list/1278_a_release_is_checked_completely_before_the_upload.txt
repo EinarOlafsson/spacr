@@ -1,0 +1,31 @@
+1278 — A RELEASE IS CHECKED COMPLETELY BEFORE THE UPLOAD TO PYPI
+==============================================================================
+Lifecycle: new
+Status: PARTLY DONE: the check before the upload is on nightly; installer and container builds before the version, and moving the docker tag latest only for the highest version, need a change of the workflow files by the maintainer (checked against ba45fce888 on 2026-12-30). Earlier status: in progress (2026-12-27, train 1696, version 1.6.0.3)
+
+What happened. 1.6.0.2 was uploaded to PyPI on 2026-12-27 at 00:42. The next job looked for the release commit in the package
+description and stopped, because the short description of item 1233 has no such link. The GitHub release, installers, containers
+and DOI were skipped. The files on PyPI are those built from a330ebaba4 (same SHA-256 as the artifact of the run).
+
+Done in 1.6.0.3. setup.py adds the commit to the description, as a comment the page does not show. The check of the published
+package also runs before the upload, on the built wheel. The container test accepts both project layouts; the Apptainer job
+would have failed after publication.
+
+Plan names since then: 1.6.0.3 is this fix, 1.6.0.4 is everything planned before for 1.6.0.3.
+
+Left, for 1.6.0.4. The first slide of the info deck and the readme cover show 1.6.0.0. The installer and container builds should
+run for every release candidate before the version is given, not only after the upload (needs a change of the workflow files by
+the maintainer).
+
+2026-12-27, Home session: the version on the first slide of the deck and on the readme cover comes in 1.6.0.4 together with item
+1274, and the release step or a test keeps it current from then on.
+
+2026-12-27, a release page for 1.6.0.2 (Einar, through the Home session: "Write the release for 1.6.0.2"). Read in the code:
+- docker-images.yml runs on every tag v* and moves latest, cpu, cuda and cuda12.4, whatever the version. A tag v1.6.0.2 made
+  after 1.6.0.3 moves them back. Its run has to be cancelled. Later: move them only for the highest version (workflow file,
+  maintainer).
+- Zenodo numbers versions by arrival, so a later page would become the last version of the concept DOI. The repository has to be
+  switched off at Zenodo for that moment (Einar).
+- The news panel sorts by publication date, so the page has to appear on the same UTC day as 1.6.0.3.
+- After the page exists: refresh spacr/resources/release_notes.json on nightly before 1.6.0.4, and remove WITHOUT_RELEASE_PAGE
+  from the news test.

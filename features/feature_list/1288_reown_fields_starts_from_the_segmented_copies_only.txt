@@ -1,0 +1,19 @@
+1288 spacr store reown-fields starts from the segmented copies only
+
+Lifecycle: new
+Status: done (on nightly 2026-12-28, for the version after 1.6.0.4; its release notes must name it)
+Found by: paper session, Funk plate A B1, dry run (fields 338 and 569)
+
+Fault: a run before item 1277 could rescue a cell twice. reown-fields removed
+only the owner of a rescued cell, so the row of the first rescue stayed,
+became a cell of its own, and the new rescue got the same (site, label).
+
+Fix: rows a rescue added are the owners of rescued cells and every row that the
+mask pass marks (rescue_source_field there is set on added rows only; in the
+ownership table it is set on every copy). Repeated (site, label) pairs and rows
+above the highest mask label are refused by name before anything is written, on a
+dry run too, and in ph_ownership.
+
+Check of stored data: PERISCOPE 110 wells, 80,727,447 rows: 0 repeated pairs, 0
+leftovers. Funk production: 0 repeated pairs (B1, checked by master).
+Tests: tests/test_reown_drops_every_rescued_row_1288.py

@@ -3,7 +3,7 @@
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch ws-1214-ratchet (base ff37b8a04b); not pushed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-1214-ratchet (base ff37b8a04b); not pushed.
 Requested: 2026-12-12; tile-batch detection and batch 8 requested 2026-12-13.
 Owner:     WS "spacr work"
 

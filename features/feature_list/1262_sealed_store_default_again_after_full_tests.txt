@@ -1,0 +1,16 @@
+1262 — THE SEALED SINGLE-FILE STORE BECOMES THE DEFAULT AGAIN AFTER FULL TESTS
+==============================================================================
+Lifecycle: new
+Status: open
+
+Request (1.6.0.4 list, 2026-12-25). In 1.6.0.2 a finished v2 OPS run no longer seals its store by default (item 1259):
+a sealed project did not open again after a label was added, and the Database Browser, filter lists, exports,
+transactions and parallel readers failed on it even without a label. One file per project stays the layout the
+maintainer asked for, so the switch is temporary.
+
+Bar for making it the default again. All of these pass on a sealed project, with and without labels:
+- every module, every reader and every writer (labels, gates, predictions, embeddings, aggregate, a second run of all
+  wells and of one well);
+- two readers at once, a reader during a write and during sealing;
+- a kill and a full disk at every step of seal and unseal, and the folder sync after unseal;
+- spacr store reorganize --apply, with the crops read back afterwards.

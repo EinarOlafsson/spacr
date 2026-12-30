@@ -1,7 +1,7 @@
 1259 — SEALED PROJECTS OPEN IN EVERY MODULE; REORGANIZE MAPS EVERY RECORD PATH
 ==============================================================================
 Lifecycle: new
-Status: in progress
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress
 Owner: WS train 1659
 Related: 1234 (layout v2, sealing), 1191 (SQL session of a store project), 1101 (reads on one
          catalog generation), 1262 (sealing as the default again)

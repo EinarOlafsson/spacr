@@ -3,7 +3,7 @@ HOSTED TESTS OF 2026-12-13, AND CUT TIFF TILES THE NEWER LIBRARY PADS (ITEM 1220
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch ws-ci-green.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-ci-green.
 Requested: 2026-12-13 (the release needs a passing hosted run).
 Owner:     WS "spacr work"
 

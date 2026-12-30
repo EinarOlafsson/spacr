@@ -1,0 +1,14 @@
+1265 — A SEQUENCING FIELD THE STITCH CANNOT PLACE IS REPORTED, AND ANCHORED ON ANOTHER CYCLE
+============================================================================================
+Lifecycle: new
+Status: open
+
+Request (1.6.0.4 list, 2026-12-25). One field with a motion-smeared cycle 1 image could not be placed by the stitch. It is
+missing from geometry, SBS cells and decode; only the log says so ("1 site(s) the stitch did not place are skipped"), while
+ops_report has failed_fields [] and missing 0.
+
+Wanted.
+- ops_report lists and counts, per phase, every field that is in the raw files and missing in the output, with the reason;
+  a warning at the end of the run, and an error above a set share.
+- The stitch anchors a field on another cycle when the reference cycle is unusable there, and records which one it used.
+- Tests: a tile with a blurred reference cycle and good other cycles is placed correctly; one blurred in all cycles is reported.

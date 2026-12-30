@@ -1,0 +1,26 @@
+1284 — FLAT_INFO.JSON SAYS FOR EACH VALUE WHICH FIELDS IT COMES FROM
+==============================================================================
+Lifecycle: new
+Status: done (2026-12-27, nightly 3725ed5bbd)
+
+Found on Funk plate A. flatfield/flat_info.json has n_fields 204 and wells_available ["A1"] at the top, and in built_from six
+wells with 816 fields. Both are true, for different things: the top fields are written by the first step (ph_flatfield), which
+measures block means of whole fields; the final maps come from the objects of the second step (ph_flatfield_objects), which writes
+built_from. A Methods text took the first pair for the maps and had to be withdrawn.
+
+Also found, from the code (df39bff6d0 and 1.6.0.4): the CAMERA OFFSET of the final maps still comes from the first step. It is the
+0.1th percentile of the 16 x 16 pixel block means of those fields (build_flat_maps), kept by mark_pending and used by
+ph_flatfield_objects unless ops_flatfield_dark is set. The record says offset_source "ph_flatfield" and does not name the fields.
+
+To do:
+1. The first step writes its fields under one name of their own (for example offset_measured_on: wells, fields, percentile). The
+   top-level n_fields, wells_available and fields_by_well describe the final maps once these exist.
+2. Every map record names the fields and wells of its offset beside those of the map.
+3. The offset is measured on the wells the maps are built from, not on those present at the first call. This changes values:
+   new runs only, with a settings version.
+4. ops_ph_tables_<plate>.json: "wells" lists all wells of the tables, not only the last one.
+Measured on Funk plate A (Home, 2026-12-27): the same percentile on the 136 map fields of each well differs by at most 2.4 counts
+(A594) from well to well, and changes corner over centre by at most 0.2 %. No harm to repair there, so points 1 and 2 come first
+and point 3 is optional. Equal wells do not show that the value is the true dark level; it is the darkest part of real fields.
+Old records stay as they are; the reader explains both blocks.
+Done: points 1 and 2. Point 4 was already solved by item 1231. Point 3 left out (optional, see above).

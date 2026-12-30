@@ -3,7 +3,7 @@ FIELD REFILL KEEPS THE UNTOUCHED FIELD PLACEMENTS FIXED
 ================================================================================
 
 Lifecycle: new
-Status:    done (1168, 1168b, 1168c built 2026-12-05 on branch ws-1168; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (1168, 1168b, 1168c built 2026-12-05 on branch ws-1168; not pushed)
 Requested: 2026-12-05 - item 1168 (bug/feature, P2), maintainer, from the plate A refill of well B1 on
            Home. Re-running the well phases after a refill of 3 recovered fields moved every untouched
            field (mean 0.53 px, max 3.2 px in well_x/well_y); 2,896 of 1.59 M cells (0.18 %) changed

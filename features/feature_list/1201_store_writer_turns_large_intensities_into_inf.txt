@@ -3,7 +3,7 @@ THE STORE WRITER SILENTLY TURNS LARGE INTENSITIES INTO +INF (FLOAT16 OVERFLOW)
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-09 on branch ws-1201; not pushed).
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-09 on branch ws-1201; not pushed).
 Requested: 2026-12-09 (P1, data loss), found by the paper session, relayed by master.
            Ahead of 1200, behind the PERISCOPE wells.
 Owner:     WS "spacr work"

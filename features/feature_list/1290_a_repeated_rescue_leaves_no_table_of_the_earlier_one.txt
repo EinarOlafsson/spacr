@@ -1,0 +1,17 @@
+1290 a repeated rescue leaves no table of the earlier one
+
+Lifecycle: new
+Status: done, on nightly c0c8024e3c (2026-12-29)
+Found by: the PERISCOPE recompute of item 1279, stopped at CP186C W3
+
+The rescue at a field seam decides the whole well anew each time it runs. Its table of all rescued cells was replaced, but the
+per-field tables (phenotype_rescue/site-<n>.parquet) of fields it no longer moves a cell into stayed. The recompute of the corrected
+features measures the cells of the well, found no values for the rows of such a table and refused the well. Nothing wrong was stored:
+the results use the table of all rescued cells. PERISCOPE: 10 wells of CP186C, F, G and H.
+
+Built: the rescue removes its tables of other fields, also when no cell is missed any more (then the table of all rescued cells goes
+too, which had stayed). spacr store recompute-features passes over a rescue table none of whose cells is in the well, and still refuses one
+that holds only some of them. Tests: tests/test_leftover_rescue_tables_1290.py (3).
+
+PERISCOPE: CP186C F G H are recomputed last, with 1.6.0.4 plus the recompute part (8e2c5f2ee0). CP186C gets its old values back first
+(5 of 6 wells were done), since a recompute is not continued with other code.

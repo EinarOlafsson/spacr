@@ -1,0 +1,17 @@
+1268 — EACH SEQUENCING CYCLE IS CHECKED FOR INFORMATION BEFORE THE DECODE
+==========================================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: open
+
+Request (1.6.0.4 list, 2026-12-25). In one well of a public screen the last sequencing cycle repeated the cycle before it, and
+that cycle was weak too. The number of reads was normal, the false discovery rate was 12 instead of 0.7 %, and no message said why.
+
+Wanted, per well and per field, in the decode report:
+- for each cycle the share of reads whose base is the right one given the other cycles; chance level is 25 %;
+- the similarity of each cycle to the one before it, channel by channel;
+- a warning that names the cycle when it is near chance, repeats another cycle, or is far below the same cycle in the other
+  wells of the plate; the warning proposes the setting that leaves the cycle out;
+- the decoy multiplicity of a shorter prefix is the number of decoys that could be built, not the number asked for: at 10
+  bases only 47,932 of 314,084 were built and the reported rate was several times too low;
+- run B looks guides up at one prefix length per plate and drops the calls of a well decoded at another length without a
+  message: it reads the length per well, or refuses.

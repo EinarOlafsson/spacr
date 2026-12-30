@@ -3,7 +3,7 @@ EVERY OPS LIVE TAB GIVES THE RIGHT DATA, SHARP ZOOMABLE IMAGES AND INTERACTIVE Q
 ================================================================================
 
 Lifecycle: new
-Status:    not started
+Status: PARTLY DONE: the graph test is on nightly; hover values, the live-equals-run test, the zoom test and the screenshots are open (checked against ba45fce888 on 2026-12-30). Earlier status: not started
 Requested: 2026-12-22 — "I'd like you to add one spacer progress list item to
            test the ops live tabs and make sure that all images and analyses
            that are performed in the live view generate the right data, that

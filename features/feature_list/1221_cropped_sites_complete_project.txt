@@ -2,7 +2,7 @@
 A CROPPED-SITE RUN GIVES A COMPLETE SPACR PROJECT (ITEM 1221)
 ================================================================================
 Lifecycle: new
-Status:    built on branch ws-periscope-full.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-periscope-full.
 Requested: 2026-12-14. PERISCOPE is analysed with the spaCR command line
            only, and its output works with every downstream module.
 

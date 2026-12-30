@@ -1,7 +1,7 @@
 1281: a seam cell has one rescue plan, the one for its final nearest field
 
 Lifecycle: new
-Status: done on branch train-1698 (from the PERISCOPE pin 3256076bc3); landing by the coordinator
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done on branch train-1698 (from the PERISCOPE pin 3256076bc3); landing by the coordinator
 Owner: WS train 1698
 Related: 1139 (seam rescue), 1139f (split pieces and the guard), 1181 (rescue_biased), 1229 (PERISCOPE re-run).
 

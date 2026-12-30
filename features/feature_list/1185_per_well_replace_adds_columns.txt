@@ -3,7 +3,7 @@ A PER-WELL OPS REPLACE ADDS NEW NULLABLE COLUMNS; THE OTHER WELLS GET THEM AS NU
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-06 on branch ws-1185; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-06 on branch ws-1185; not pushed)
 Requested: 2026-12-06 - item 1185 (P1 bug, blocks a production plate run). A B1 well refill on an
            existing plate store (commit 296729b7f6) stopped at the merge phase: StoreError
            "merge/plate=20200202_6W-LaC024A/well=B1/part-1.parquet: column(s) owner_status,

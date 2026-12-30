@@ -1,0 +1,18 @@
+1286 — A SEAM CELL IS NOT RESCUED WHERE THE NEAREST FIELD HAS NO IMAGE
+==============================================================================
+Lifecycle: new
+Status: done (in 1.6.0.4, 2026-12-28; the three PERISCOPE wells are repaired under item 1229)
+
+The seam rescue (item 1139) gives a cell to its nearest field and measures it there. It asked whether the cell lies inside the
+field, not whether the field has an image there. In three PERISCOPE wells fields 51 to 55 or 41 to 45 have a black strip of 600
+to 810 pixels. 3,874 cells were moved into it and measured as 0 in every channel: CP186C W3 1,732, CP186F W2 1,331, CP186G W2
+811. No other of the 110 wells and no ordinary cell. Funk (master, read only): 0 of 29,871 rescued rows are 0 in every channel.
+
+Rule: not rescued when more than 1 % of its pixels are 0 in every channel of the nearest field. In 15 fields looked at, a rescued
+cell had either no such pixel or more than 1 %. The cell stays with its source field, rescue_failed 'blank_in_nearest_field'.
+The rule reads pixels, so it covers a placed
+field that is partly blank; a field that is not placed was never a rescue target ('no_masks'). A dry run reads no image and cannot tell. A well without a refused cell gives the same result as before.
+Test: tests/test_rescue_needs_an_image_1286.py. Real data: CP186C W3 field 55, 590 of 607 refused; field 41, 0 of 90.
+
+Open: land on nightly; repair the three wells (ph_ownership, merge, crops, tables), a production run that needs the maintainer's
+word; the crop check of the re-run counts these cells as a NOTE until then.

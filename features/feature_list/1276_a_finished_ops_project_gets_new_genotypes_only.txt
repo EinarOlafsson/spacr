@@ -1,0 +1,73 @@
+1276 — A FINISHED OPS PROJECT GETS NEW GENOTYPES AND KEEPS ITS MEASUREMENTS
+==============================================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built, waits for the test at Home (2026-12-26, train 1694, for 1.6.0.4)
+
+Request. Einar, 2026-12-26, on item 1271: "This should be the new default and implemented on all plates even those that have
+already been analyzed". The Home session asked for one path that does this together with the more_reads vote (item 1272).
+
+Wanted.
+1. One spaCR command that decodes a finished project again with its stored masks, stitching and registration, with
+   ops_read_edge_margin 'valid_pixels' and the more_reads rule.
+2. It rewrites only the genotype columns, in every table that carries them, and the tables computed from them (per guide and
+   per gene). Object keys, masks, measurements and crops are not touched.
+3. The run record keeps the old run and adds the new one: version, both settings, counts of cells whose call changed.
+4. The new decode is complete and checked before any table is replaced. A stop at any point leaves the old project readable.
+   A sealed store is unsealed first and sealed again.
+
+To find out first. Which tables carry a genotype; whether the seam ownership or the crop folders depend on it; whether the
+stored files are enough or the raw sequencing images are needed; time and disk space per well.
+
+Proof. On a copy of one real Funk well: every measurement column and every crop is byte for byte the same; the genotype equals
+that of a full new run with the same settings; the counts agree in all tables; a run stopped half way leaves the old state.
+No production plate before that, and not without the OK of Einar for the date.
+
+2026-12-26, points from the Home session, to settle from the code before anything is built:
+- What depends on the genotype or on the called reads: merge, links and ownership, crop_index, interphase and cell-cycle
+  counts, aggregate, funnel and reports, genotype_confidence, QC files. What depends is computed again by the same command;
+  the rest is shown to be identical. Links and ownership should not depend on it (nuclei and masks stay); that is to be proven.
+- Several wells of one plate are decoded side by side, so the store fixes C1 to C4 of item 1258 are a condition.
+- Estimate of the paper session for all 45 Funk wells: about 3 days when only the genotype is rewritten, about 8 days when
+  ph_post and ph_plate run again. Not checked here.
+
+2026-12-26, dependency check done (code reading, nothing built; full map: WS mnt3/claude/1276/dependency_map.md):
+- Does not depend on the genotype: stitch, phenotype, segmentation, measuring, flat-field, masks, ownership with seam rescue,
+  links, object keys, fov.ome.zarr. Crops and crop_index neither, unless ops_crop_per_guide is set.
+- Depends: decode and vote, the genotype rates of the field-rate table, sgRNA / gene / call_source / genotype_rule in the cell,
+  nucleus and cytoplasm tables, and per plate aggregate, guide and gene tables, TVN, feature QC, funnel, reports, confidence,
+  profiles and clusters. The mitotic call changes for every cell, because its scale comes from the genotyped cells.
+- The raw sequencing tiles are needed. The field caches hold only the old border.
+- The existing phases are not a safe path: decode replaces ops_barcodes at once, and ph_tables without aggregate writes the
+  old genotype again without a warning.
+- C1 to C4 of item 1258 are in train 1670. Still missing for wells side by side in one project: finish() of the first well
+  deletes cache/ of the others; a sealed store is sealed again by every process; two decode files have no lock;
+  genotype_confidence rewrites ops_barcodes for all wells.
+- The command of item 1272 votes from the field caches, so it cannot give valid_pixels alone; its replace and backup code can
+  be used.
+Proof of independence, on copies of one real well: ownership and links with the stored calls, shuffled, halved and no calls are
+equal row for row.
+Open for decision: mitotic scale (old one kept, or new as a full run); more_reads by guide or by gene (built: guide, item 1272
+says gene).
+
+2026-12-26, facts and choices from the Home session (settings read there for plate A A2 and plate B A3; one generator makes all):
+- 45 Funk wells: layout v1, one project per plate, not sealed, ops_crop_per_guide not set, no genotype_confidence, thresholds
+  manual (315), ops_mitotic_source 'rule', raw sequencing tiles kept, SBS cells from stored Cellpose masks (reused).
+- 'ph_post' is the launcher name for ph_masks, ph_ownership, merge; 'ph_plate' for ph_tables, ph_crops, report. Of ph_post only
+  the genotype rates of the field-rate table remain. Also needed per plate: aggregate.
+- Mitotic calls get the new scale, as a full new run gives; the number of changed calls is reported per well. more_reads
+  compares guides. Both are technical choices of the Home session, which tells Einar.
+- Decode on plate B: 1.6 to 2.4 h per well with stored Cellpose cells. 45 wells one after another: 72 to 108 h, 3 to 4.5 days,
+  for the decode alone. How much wells side by side save is not measured.
+- The four gaps for wells side by side are fixed with this item. No run before Einar confirms the date.
+
+2026-12-26, built (train 1694, b169527b50): spacr ops revote-genotypes <run> --plate P --wells W --rule more_reads --from-tiles,
+a dry run unless --apply. Equal to a full new run on synthetic data and on 3 fields of plate A A1. Links and ownership do not
+depend on the calls (synthetic and small real data). On 4 tiles of A1 the code of the production decode (df39bff6d0) and the
+present code give the same 12,297 calls. Net effect of both new rules on small samples: +6.1 % (A1) and +6.6 % (B3) calls.
+Limit: a kill between the store and the files beside it leaves new tables with old files until the command is run again.
+Left: the test at Home (dry run on plate A B3 and plate B A1, a whole well with phenotype on a copy, wells side by side, a kill).
+
+2026-12-27, first dry run at Home (plate A B3): refused, nothing written; the staging folder of the tiles no longer exists. Added
+to the item: --sequencing-source for a plate folder with all wells; before the decode a comparison of fields, cycles and files
+per cycle and field with the stored run; and as a condition of --apply (Home session): the old rules, decoded from the given
+tiles, reproduce the stored calls on every field of the well. The first difference stops the well before anything is replaced.

@@ -3,7 +3,7 @@ THE DECODE REPORT LISTS ABSENT TILES IN unreadable, WITH A REASON
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-08 on branch ws-1196; not pushed).
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-08 on branch ws-1196; not pushed).
 Requested: 2026-12-08 (maintainer, P3). Paper plate B B3 (reference f914cb63a6): an ABSENT tile (file
            not on disk, never indexed, source None) put its cycle in missing, its position NaN, its base N
            and the site in cycles_missing, but NOT in the decode report unreadable list, while a truncated

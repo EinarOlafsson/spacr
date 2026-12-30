@@ -3,7 +3,7 @@ AN EXPLICIT PRINCIPAL-COMPONENT COUNT FOR THE EMBEDDING PROFILE STEP
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-10 on branch ws-1205; not pushed). Embedding default to be
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-10 on branch ws-1205; not pushed). Embedding default to be
            confirmed by 1167f Stage B on Home.
 Requested: 2026-12-10 (P2), paper item 1167f, relayed by master.
 Owner:     WS "spacr work"

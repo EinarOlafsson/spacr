@@ -3,7 +3,7 @@ spaCR FEATURES -- NEW, AND FUTURE
 Canonical discovery: features/FEATURE_LIST.md
 ================================================================================
 
-Regenerated 2026-12-25 by `tools/build_instruction_index.py`, from the files in
+Regenerated 2026-12-30 by `tools/build_instruction_index.py`, from the files in
 these globs and nothing else:
 
   features/feature_list/*.txt
@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-871 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+914 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2348,5 +2348,91 @@ NEW FEATURES
        1241_cpg_refused_sites_searched_around_their_neighbours_shift.txt
   1242  1242: the false-call model of the decode QC is kept per well, and for the plate only when every well is in
        1242_ops_false_call_model_per_well_and_whole_plate.txt
+  1243  MEASURE RERUNS, RESUMES AND INTERRUPTED RUNS KEEP ONE SET OF ROWS PER FIELD
+       1243_measure_reruns_resumes_and_interrupted_runs_keep_one_set_of_rows.txt
+  1244  1244: independent review of Make Masks: repeated, interrupted and partial runs
+       1244_make_masks_review_repeated_interrupted_and_partial_runs.txt
+  1245  1245: classification review: class order, held-out data and crop identity
+       1245_classification_review_class_order_held_out_data_and_crop_identity.txt
+  1246  1246: timelapse results that were wrong, lost or stale (independent review)
+       1246_timelapse_review_wrong_lost_and_stale_results.txt
+  1247  1247: Annotate and the Database Browser never lose, misplace or silently replace a label
+       1247_annotate_and_database_browser_never_lose_or_misplace_a_label.txt
+  1248  1248: plots, tests and hit lists keep the groups, pairs and families they name
+       1248_plotting_and_statistics_keep_groups_pairs_and_families.txt
+  1249  1249: four findings of the OPS mathematics review, each behind a setting whose default keeps the present result
+       1249_ops_math_review_fdr_estimate_shift_margin_interpolation_robust_stitch.txt
+  1250  1250: every module that reads measurements lists and reads the project's current store
+       1250_every_measurement_picker_and_reader_takes_the_current_store.txt
+  1252  MEASURE FEATURE DEFECTS: ENTROPY, SKELETON, CYTOPLASM RING, HOMOGENEITY, GRANULARITY, FOCI
+       1252_measure_feature_defects_entropy_skeleton_cytoplasm_ring_homogeneity.txt
+  1253  1253: cells rescued at field seams are measured among their neighbours, flagged when fragmented, and published with the images
+       1253_ops_rescued_cells_measured_among_their_neighbours_flagged_and_published.txt
+  1254  1254: a phenotype field whose alignment failed can be kept from linking and owning cells; the merge writes link and genotype rates per field
+       1254_ops_failed_alignment_fields_and_per_field_rates.txt
+  1255  1255: a finished project's named feature families are recomputed and only their columns replaced
+       1255_recompute_named_feature_families_of_a_finished_project.txt
+  1256  1256: the usable sites of a cropped well are decided once, on the whole well
+       1256_cpg_usable_sites_are_decided_once_on_the_whole_well.txt
+  1258  TWO PROCESSES WRITING ONE PROJECT KEEP EVERY ROW
+       1258_two_processes_writing_one_project_keep_every_row.txt
+  1259  SEALED PROJECTS OPEN IN EVERY MODULE; REORGANIZE MAPS EVERY RECORD PATH
+       1259_sealed_projects_open_and_reorganize_maps_every_path.txt
+  1261  INTEGER CELL KEYS ARE NEVER ROUNDED THROUGH FLOAT64
+       1261_integer_cell_keys_are_never_rounded_through_float64.txt
+  1262  THE SEALED SINGLE-FILE STORE BECOMES THE DEFAULT AGAIN AFTER FULL TESTS
+       1262_sealed_store_default_again_after_full_tests.txt
+  1263  RAW IMAGE FILES ARE OPENED ONCE AND SEVERAL AT A TIME
+       1263_raw_image_files_opened_once_and_in_parallel.txt
+  1264  FILAMENTS ARE FOUND WITH A RIDGE FILTER
+       1264_filaments_found_with_a_ridge_filter.txt
+  1265  A SEQUENCING FIELD THE STITCH CANNOT PLACE IS REPORTED, AND ANCHORED ON ANOTHER CYCLE
+       1265_skipped_ops_fields_are_reported_and_anchored_on_another_cycle.txt
+  1267  NO DECOY BARCODE IS CLOSE TO THE GUIDE SCAFFOLD
+       1267_no_decoy_barcode_close_to_the_guide_scaffold.txt
+  1268  EACH SEQUENCING CYCLE IS CHECKED FOR INFORMATION BEFORE THE DECODE
+       1268_each_sequencing_cycle_is_checked_for_information.txt
+  1269  A LATER RUN KEEPS THE REPORT BLOCKS OF EARLIER PHASES
+       1269_a_later_run_keeps_the_report_blocks_of_earlier_phases.txt
   1270  1270 TEXTS SAY WHO MADE THE LABELS
        1270_texts_say_who_made_the_labels.txt
+  1271  READS ARE KEPT WHEREVER EVERY SEQUENCING CYCLE HAS PIXELS
+       1271_reads_are_kept_wherever_every_cycle_has_pixels.txt
+  1272  1272: A SECOND GENOTYPE CALL RULE, THE TWO-GENE FLAG AND A GENOTYPE REVOTE
+       1272_call_rule_more_reads_and_genotype_revote.txt
+  1273  ONE SETTING FOR EACH THING IN EVERY MODULE
+       1273_one_setting_for_each_thing_in_every_module.txt
+  1274  THE README AND THE WEBSITE STATE FACTS ONLY
+       1274_readme_and_website_state_facts_only.txt
+  1275  THE OPS GENE PROFILES AND CLUSTERS ARE THE SAME ON EVERY RUN
+       1275_ops_gene_profiles_are_the_same_on_every_run.txt
+  1276  A FINISHED OPS PROJECT GETS NEW GENOTYPES AND KEEPS ITS MEASUREMENTS
+       1276_a_finished_ops_project_gets_new_genotypes_only.txt
+  1277  FILE CACHE COUNTS AS FREE MEMORY WHEN THE NUMBER OF WORKERS IS CHOSEN
+       1277_file_cache_counts_as_free_memory.txt
+  1278  A RELEASE IS CHECKED COMPLETELY BEFORE THE UPLOAD TO PYPI
+       1278_a_release_is_checked_completely_before_the_upload.txt
+  1279  THE FIVE FAULTY FEATURE FAMILIES ARE REDONE ON FINISHED FUNK WELLS
+       1279_the_five_faulty_feature_families_are_redone_on_finished_funk_wells.txt
+  1281  1281: a seam cell has one rescue plan, the one for its final nearest field
+       1281_ops_a_seam_cell_has_one_rescue_plan_that_of_its_final_nearest_field.txt
+  1282  A REGISTRATION THAT CAN READ NO FILE KEEPS THE STORED CHANNEL SHIFTS
+       1282_a_registration_that_reads_nothing_keeps_the_stored_shifts.txt
+  1283  ONCE THE PIXELS ARE IN THE STORE, THE TILE FOLDER IS NO INPUT
+       1283_stored_pixels_make_the_tile_folder_no_input.txt
+  1284  FLAT_INFO.JSON SAYS FOR EACH VALUE WHICH FIELDS IT COMES FROM
+       1284_flat_info_says_for_each_value_which_fields_it_comes_from.txt
+  1285  "+DIRTY" MEANS CHANGED CODE, AND THE RECORD NAMES THE FILES
+       1285_the_dirty_mark_means_changed_code_and_names_the_files.txt
+  1286  A SEAM CELL IS NOT RESCUED WHERE THE NEAREST FIELD HAS NO IMAGE
+       1286_a_seam_cell_is_not_rescued_where_the_field_has_no_image.txt
+  1288  1288 spacr store reown-fields starts from the segmented copies only
+       1288_reown_fields_starts_from_the_segmented_copies_only.txt
+  1289  1289 an object outside a shifted channel's image has no value of that channel
+       1289_an_object_outside_a_moved_channel_has_no_value_there.txt
+  1290  1290 a repeated rescue leaves no table of the earlier one
+       1290_a_repeated_rescue_leaves_no_table_of_the_earlier_one.txt
+  1291  1291 wells with two rules for pixels without an image are not pooled
+       1291_wells_with_two_rules_for_missing_pixels_are_not_pooled.txt
+  1292  1292 a cell that is rescued and refused at once is not written
+       1292_a_cell_rescued_and_refused_at_once_is_not_written.txt

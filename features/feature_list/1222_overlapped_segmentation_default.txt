@@ -2,7 +2,7 @@
 PHENOTYPE SEGMENTATION OVERLAPS CPU AND GPU WORK BY DEFAULT (ITEM 1222)
 ================================================================================
 Lifecycle: new
-Status:    built on branch ws-flat-parallel.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-flat-parallel.
 Requested: 2026-12-14. The uncorrected segmentation pass of a plate that builds
            its own maps is slow: one process alternates between GPU and CPU.
 

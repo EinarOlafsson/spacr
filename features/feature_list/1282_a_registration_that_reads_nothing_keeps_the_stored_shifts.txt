@@ -1,7 +1,7 @@
 1282 — A REGISTRATION THAT CAN READ NO FILE KEEPS THE STORED CHANNEL SHIFTS
 ==============================================================================
 Lifecycle: new
-Status: in progress (2026-12-27, for 1.6.0.4)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress (2026-12-27, for 1.6.0.4)
 
 Found on the Funk plates, in a test before any run. The raw phenotype files of finished wells were deleted, but their folder
 still lists every name as a broken link. The crop phase (ph_crops, also part of ph_plate) then registered the channels anew,

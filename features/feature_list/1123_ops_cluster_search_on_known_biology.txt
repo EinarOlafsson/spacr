@@ -3,7 +3,7 @@ THE OPS PROFILE PATH SEARCHES CLUSTERINGS AND MAPS AND PICKS THE BEST ON KNOWN B
 ================================================================================
 
 Lifecycle: new
-Status:    in progress (alpha, default OFF; built 2026-12-02 on branch ws-offload-ws-ops-cluster-1123)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: a real run through the scheduler and the effect of ops_cluster_search_apply. Earlier status: in progress (alpha, default OFF; built 2026-12-02 on branch ws-offload-ws-ops-cluster-1123)
 Requested: 2026-12-01 — "try everything and see what gets the best score" (the positive control is how well KNOWN INTERACTING PROTEINS and known gene sets cluster together); OPS clustering + map options with an automatic search scored on known biology. Design: /media/carruthers/mnt2/spacr/evidence/design_1123/DESIGN.md
 Owner:     WS "spacr work" (work item 1123 in the WS task list)
 

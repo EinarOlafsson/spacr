@@ -3,7 +3,7 @@ A NANOSECOND-ONLY MTIME DIFFERENCE IS VERIFIED BY DIGEST, NOT REPORTED AS AN OUT
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-05 on branch ws-1169; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-05 on branch ws-1169; not pushed)
 Requested: 2026-12-05 - item 1169 (P1 bug, store robustness). A store copied with cp -a or rsync -t
            onto a filesystem that keeps microseconds but not nanoseconds raised "files changed outside
            spaCR" for every untouched part (same size 16,967,589 bytes, recorded mtime_ns ...268531504,

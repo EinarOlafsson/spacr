@@ -3,7 +3,7 @@ ONE EMBEDDING MODULE: FOUR EMBEDDERS, ONE PATH, ONE STORE TABLE EACH
 ================================================================================
 
 Lifecycle: new
-Status:    step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open.
+Status: PARTLY DONE: steps 1 and 2 and the embedder bench are on nightly (alpha); steps 3 (training) to 5 are open (checked against ba45fce888 on 2026-12-30). Earlier status: step 2 built (2026-12-10 on branch ws-1204b, WS; not pushed). Step 1 on nightly. Steps 3-5 open.
            Step 3 part 2 (the embedder bench, spacr/embedder_bench.py) built 2026-12-10 on branch
            ws-1204-s3-bench (WS; not pushed; lands after 1.6.0.0).
            DECISION 2026-12-10 (Einar): spaCRem is TUNED PER RUN; the stock upload is cancelled (see

@@ -1,0 +1,14 @@
+1277 — FILE CACHE COUNTS AS FREE MEMORY WHEN THE NUMBER OF WORKERS IS CHOSEN
+==============================================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress (2026-12-26, train 1693, for 1.6.0.4)
+
+Found in the PERISCOPE re-run. A job with a memory limit (40 GB) decoded CP257F W1 with 1 worker instead of up to 8, because
+10.9 GB looked free. 31 of the 36 GB in use were file cache, which the system releases when a program needs memory. spaCR
+counted only one of the two kinds of cache (inactive_file); a file read twice belongs to the other (active_file).
+
+Effect: speed only. The number of workers does not change the calls. Over the wells of the re-run it chose 1 to 5 workers.
+
+Fix: both kinds count as free, without the part that is not yet on disk. It applies to every step that sizes itself by free
+memory under a limit (OPS decode, mask batches, worker guard).
+The PERISCOPE re-run keeps its pinned code.

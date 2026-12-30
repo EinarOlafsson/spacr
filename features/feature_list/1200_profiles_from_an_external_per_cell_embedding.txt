@@ -3,7 +3,7 @@ GENE AND GUIDE PROFILES FROM AN EXTERNAL PER-CELL EMBEDDING, AT PLATE SCALE
 ================================================================================
 
 Lifecycle: new
-Status:    in progress (2026-12-09, WS)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress (2026-12-09, WS)
 Requested: 2026-12-09 (P1), paper session for item 1167f, filed at the request of master.
 Owner:     WS "spacr work"
 

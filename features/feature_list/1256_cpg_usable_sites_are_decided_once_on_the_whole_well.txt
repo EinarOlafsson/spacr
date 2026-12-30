@@ -1,7 +1,7 @@
 1256: the usable sites of a cropped well are decided once, on the whole well
 
 Lifecycle: new
-Status: in progress (held for after 1.6.0.2)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress (held for after 1.6.0.2)
 Owner: WS train 1656
 Related: 1221 (nearly empty sites are left out), 1229, 1241 (PERISCOPE re-run).
 

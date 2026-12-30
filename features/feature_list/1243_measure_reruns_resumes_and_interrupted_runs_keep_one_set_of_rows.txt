@@ -1,7 +1,7 @@
 1243 — MEASURE RERUNS, RESUMES AND INTERRUPTED RUNS KEEP ONE SET OF ROWS PER FIELD
 ===================================================================================
 Lifecycle: new
-Status: in progress
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: the crop key of streamed time-lapse crops needs a decision. Earlier status: in progress
 Owner: WS train 1643
 Related: 1084 and 0aj (crop index in the one store), 1028/1029/1024/1214 (nuclei per cell),
          1211 (NulledColumnError), 898 (vacuole tables).

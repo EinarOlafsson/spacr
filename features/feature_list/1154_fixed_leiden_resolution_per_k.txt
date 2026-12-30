@@ -3,7 +3,7 @@ THE OPS GUIDE-BOOTSTRAP CONSENSUS CAN RUN LEIDEN AT ONE FIXED RESOLUTION PER TAR
 ================================================================================
 
 Lifecycle: new
-Status:    built 2026-12-04 on branch ws-1154 (alpha, default OFF)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: the acceptance run on the A1c inputs. Earlier status: built 2026-12-04 on branch ws-1154 (alpha, default OFF)
 Requested: 2026-12-04 — Paper: design D A1c (S12F; profile_design_d/a1c_run.py, a1c_fixed_resolutions) bisects the Leiden resolution ONCE per K on the non-resampled profile (seed 42) and reuses it for every redraw and replicate; the spaCR consensus bisects its own resolution in every redraw.
 Owner:     WS "spacr work" (work item 1154 in the WS task list)
 

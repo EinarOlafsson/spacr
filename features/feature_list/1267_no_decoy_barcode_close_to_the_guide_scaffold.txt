@@ -1,0 +1,18 @@
+1267 — NO DECOY BARCODE IS CLOSE TO THE GUIDE SCAFFOLD
+=======================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: open
+
+Found by item 1249 (2026-12-25). In a spacer-prefix screen one decoy barcode was a single letter away from the constant
+guide scaffold. Reads that run into the scaffold are called as that decoy: it held 22 to 45 % of all decoy calls in 98 of 99
+wells, so the reported false discovery rate was too high by that share (0.775 instead of 0.540 % in one well).
+In a second library the decoy equal to the scaffold start held 17 to 23 % of the decoy calls, and a T-rich decoy 9 to 13 %.
+
+Wanted.
+- Decoys and never-barcode controls within one substitution of the scaffold, of the vector beside the guide, or with a long
+  run of one letter are not used; the scaffold is a setting with the common SpCas9 scaffolds as default.
+- The decoy multiplicity k is corrected for the barcodes left out.
+- Decoys are never dropped by their observed count, because that would bias the rate.
+- The report names the share of decoy calls that the most frequent decoy holds, and warns above about 5 %.
+- For existing runs both rates are given, with and without the decoys this rule leaves out.
+- Old settings replay the old decoy set. Results change in the reported rate, and in calls where thresholds are automatic.

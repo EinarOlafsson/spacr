@@ -3,7 +3,7 @@ WEIGHTED HU MOMENTS BLOW UP ON DEGENERATE OBJECTS (1E39 TO 1E68 INSTEAD OF NAN)
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-10 on branch ws-1202; 1202b narrowed rule built 2026-12-10 on branch ws-1202b; not pushed).
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-10 on branch ws-1202; 1202b narrowed rule built 2026-12-10 on branch ws-1202b; not pushed).
 Requested: 2026-12-10 (P2, measurement bug), found by the paper session, relayed by master.
 Owner:     WS "spacr work"
 

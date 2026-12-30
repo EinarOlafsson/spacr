@@ -3,7 +3,7 @@ OWNERSHIP USES ONE DETERMINISTIC TRANSFORM PER RUN, NEVER THE HISTORY OF AN EARL
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-05 on branch ws-1168, after items 1168/1168b/1168c; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-05 on branch ws-1168, after items 1168/1168b/1168c; not pushed)
 Requested: 2026-12-05 - item 1172 (P1), maintainer, after the paper session's read-only check of plate A
            on Home (exact matches, residual 0.000 px): A3 and B1 all seed; A1 1,271 refined + 10 seed,
            A2 1,271 refined + 9 seed; the seed fields are exactly the refills' recovered fields and the

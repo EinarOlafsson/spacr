@@ -3,7 +3,7 @@ THE LAST PYTHON 3.11 FLOOR-ONLY FAILURES (PIXEL AND STORE EQUALITY) ARE RESOLVED
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-04 on branch ws-1160 on top of ws-1157; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-04 on branch ws-1160 on top of ws-1157; not pushed)
 Requested: 2026-12-04 — item 1160 (P3): the remaining py3.11 floor failures (crop_cutter_1076, annotate PNG, decode_cache, store_hardening, fixture_formats_1111). For each decide with evidence: (a) the output really differs at the floor, so raise the floor in setup.py and the constraints together; (b) the test is over-strict about bit-identical bytes, so compare decoded pixels or use a documented tolerance. Never just skip.
 Owner:     WS "spacr work" (work item 1160)
 

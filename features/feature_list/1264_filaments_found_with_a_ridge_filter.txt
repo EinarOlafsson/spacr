@@ -1,0 +1,13 @@
+1264 — FILAMENTS ARE FOUND WITH A RIDGE FILTER
+==============================================
+Lifecycle: new
+Status: open
+
+Request (1.6.0.4 list, 2026-12-25). The skeleton columns threshold a channel against its local mean. With the sign
+corrected (item 1252) they give 0 on a nuclear stain, but they miss most visible stress fibres in phalloidin images and
+do not resolve single microtubules at 20X, so the length must not be read as filament length.
+
+Wanted: a multi-scale ridge filter (Frangi, Sato or a comparable one from scikit-image) inside the object only, as new
+columns. Bar: on hand-traced cells the found length and position agree with the tracing; noise and a channel without
+filaments give about 0; the runtime per 10,000 cells is stated. Until then the description of the skeleton columns says
+what they measure and at which resolution they mean nothing.

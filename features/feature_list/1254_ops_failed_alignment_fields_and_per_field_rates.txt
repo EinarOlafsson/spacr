@@ -1,7 +1,7 @@
 1254: a phenotype field whose alignment failed can be kept from linking and owning cells; the merge writes link and genotype rates per field
 
 Lifecycle: new
-Status: implemented on branch 1654-failed-align, not landed
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: 'keep' or 'drop' as the default of ops_failed_field_links needs a decision. Earlier status: implemented on branch 1654-failed-align, not landed
 Owner: WS train 1654
 Related: 861 (ops_drop_failed_fields), 1172 (seed placement), 1240 (unchecked placement), 1241 (refused CPG sites).
 

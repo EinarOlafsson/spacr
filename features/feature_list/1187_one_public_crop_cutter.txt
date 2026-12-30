@@ -3,7 +3,7 @@ ONE PUBLIC CROP CUTTER FOR OPS PROJECTS; THE PH_CROPS PHASE CALLS IT
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-06 on branch ws-1187; not pushed).
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-06 on branch ws-1187; not pushed).
 Requested: 2026-12-06 (maintainer, P2, one implementation). To cut cell crops outside a full OPS
            run (an existing project and a list of wells/fields) the paper session had to call the
            private spacr.ops_engine._ph_crop_field / _ph_write_crop_pool. Build ONE public crop-cutter

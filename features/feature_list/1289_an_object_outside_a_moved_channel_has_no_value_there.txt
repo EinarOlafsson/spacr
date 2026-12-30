@@ -1,0 +1,17 @@
+1289 an object outside a shifted channel's image has no value of that channel
+
+Lifecycle: new
+Status: decided by Einar 2026-12-29 ("Correct spacr and reananalyze"): one pixel without an image empties the channel for the object; default 1, schema 1289; on nightly c0c8024e3c; Funk proof at Home open
+Found by: Home session, Funk; count from secondary_partial
+
+The shift that aligns a phenotype channel leaves a rim without an image, measured as 0. 13 Funk wells, 16,151,586 owned cells: 31,708
+have a minimum under 50 counts, 10,319 a median under 50, nearly all A594 or AF750; plate B 1,373 to 1,844 per well. PERISCOPE: no moved
+channel, 0 cells.
+
+Built: setting ops_ph_min_channel_coverage (default None = as before). Below the limit the columns of that channel, alone or with another,
+are empty for the cell, nucleus or cytoplasm concerned; asked for each object, since a nucleus can lie wholly in the rim of a cell covered by
+half. New columns secondary_coverage_<channel>. Finished projects: spacr store empty-uncovered --min-coverage X [--apply | --restore], no
+new measurement, old values kept. Tests: tests/test_values_outside_a_moved_channel_1289.py (10).
+
+To do after the decision: default, settings schema number, translations and generated pages, feature dictionary entry, release notes; a dry run
+on a Funk well (Home). Known limit: the ring outside an object is judged by the object, not by its own pixels.

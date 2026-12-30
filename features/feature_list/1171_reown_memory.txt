@@ -3,7 +3,7 @@ REOWN-FIELDS MEMORY: THE STORE PASS HOLDS ONE ROW GROUP, NOT THE WELL
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-05 on branch ws-1170, after item 1170; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-05 on branch ws-1170, after item 1170; not pushed)
 Requested: 2026-12-05 - item 1171 (P2). The plate-A A1 reown-fields (about 1.6 M cells, 1,271 fields,
            per-copy table 36 GB) peaked at 43.8 GB RSS for one well. Profile reown-fields per phase (owner
            pass, rescue measurement, rescued table write, store re-stream, schema backfill) with a phase

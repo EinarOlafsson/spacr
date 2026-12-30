@@ -3,7 +3,7 @@ ADDITIVE SCHEMA EVOLUTION: NEW NULLABLE COLUMNS ARE BACKFILLED IN EVERY PART IN 
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-05 on branch ws-1170; not pushed)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-05 on branch ws-1170; not pushed)
 Requested: 2026-12-05 - item 1170 (P1 bug, blocks a real run). `spacr store reown-fields RUN --well A1
            --workers 4` on a staged plate-A store (wells A1-A3, B1-B3) ran 1 h 59 min, then failed with
            rc 1 (clean rollback): StoreError "tables/cell/plate=.../well=A1/part-1.parquet: column(s)

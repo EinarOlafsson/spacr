@@ -1,7 +1,7 @@
 1245: classification review: class order, held-out data and crop identity
 
 Lifecycle: new
-Status: fixed on a branch, not landed (release freeze)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: fixed on a branch, not landed (release freeze)
 Owner: WS train 1645
 Related: 1240-1242 (reviews of 2026-12-25).
 

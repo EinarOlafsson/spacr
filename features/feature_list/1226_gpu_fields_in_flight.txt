@@ -2,7 +2,7 @@
 SEVERAL PHENOTYPE FIELDS ON THE GPU AT ONCE (ITEM 1226)
 ================================================================================
 Lifecycle: new
-Status:    built on branch ws-gpu-fields.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-gpu-fields.
 Requested: 2026-12-15. Maintainer: with the fast phenotype segmentation of
            OPS (ops_ph_segment_overlap, on by default), spaCR reads the usable
            VRAM and runs as many fields at once as fit, on any card size, with

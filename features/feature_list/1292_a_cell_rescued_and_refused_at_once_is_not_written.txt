@@ -1,0 +1,10 @@
+1292 a cell that is rescued and refused at once is not written
+
+Lifecycle: new
+Status: done, on nightly c0c8024e3c (2026-12-29)
+Found by: paper session, 7 owned cells of 14 Funk wells; PERISCOPE 1 (CP186A W3 50/10494)
+
+Cause: item 1277/1281, two rescue plans for one cell. The outdated plan was carried out, the refusal of the new one was written beside it.
+The withdrawn plan prevents it; ph_ownership now also stops before it writes a table with such a cell.
+Test: tests/test_withdrawn_rescue_plan_1281.py.
+PERISCOPE CP186A W3 repaired 2026-12-29 (Einar: "Repair all seven"), checked over all cells of the plate. Funk: seven cells, by Home.

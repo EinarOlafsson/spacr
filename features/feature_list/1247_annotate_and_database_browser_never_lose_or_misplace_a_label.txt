@@ -1,7 +1,7 @@
 1247: Annotate and the Database Browser never lose, misplace or silently replace a label
 
 Lifecycle: new
-Status: fixed on branch ws-1647-annotate-review (train 1647), not landed
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: fixed on branch ws-1647-annotate-review (train 1647), not landed
 Owner: WS train 1647
 Related: 512 (judgements), 610 (Suggest), 1017 (merge), 1099 (crop sets), 1148 (crop keys), 1211 (withdrawn labels)
 

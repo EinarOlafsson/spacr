@@ -4,7 +4,7 @@ FALLBACK DEFAULT AND PER-SOURCE FDR, DECOYS DECLARED OFF)
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch ws-1214-l2; not pushed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-1214-l2; not pushed.
 Requested: 2026-12-11 (design note evidence/1214_design_note.md, decisions A-C
            approved by the coordinator); part C reprioritised 2026-12-11 after
            audit S1 on plate A failed in all 6 wells.

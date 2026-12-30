@@ -3,7 +3,7 @@ A WRITE NEVER REPLACES A COLUMN'S VALUES WITH NULLS WITHOUT AN ERROR
 ================================================================================
 
 Lifecycle: new
-Status:    built and landed on nightly in cc2fa239bd (2026-12-10, WS), labelled "1210" in its
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built and landed on nightly in cc2fa239bd (2026-12-10, WS), labelled "1210" in its
            commit message; renumbered to 1211 because 1210 is the split-nuclei/micronuclei
            design item. Release blocker for 1.6.0.0, fixed.
 Requested: 2026-12-10 (P1), master 1 after paper found plate A wells A1/A2 with `mitotic`

@@ -1,0 +1,28 @@
+1275 — THE OPS GENE PROFILES AND CLUSTERS ARE THE SAME ON EVERY RUN
+==============================================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress (2026-12-26, built on train-1690, held for 1.6.0.4)
+
+Request (Home session, 2026-12-26), for 1.6.0.4. The paper cites one spaCR version, and its results must equal the output
+of that version (Einar). The OPS gene profiles of plate A, A3, made again from the same inputs with the same code: 3 of
+1,072 components have the opposite sign, the others differ by up to 0.064, and the cosines between genes by up to 0.0011
+(r 0.9999947). A2 was exactly equal. Likely cause, not proven: the number of CPU threads in the decomposition.
+
+Wanted.
+1. The cause, proven with the same input on 1, 2, 4 and 8 threads.
+2. A fixed number of threads for the decomposition, or the number recorded in the run and used again from the settings.
+3. A fixed rule for the sign of each component.
+4. The same for every later step with a seed: embedding, neighbours, Leiden, consensus.
+
+Check. Two runs with different thread limits give equal gene profiles and equal clusters. If exact equality across machines
+is not possible, the documentation states the tolerance.
+
+On hold, 2026-12-26 (Home session): the profile phase of an OPS run already fixes the BLAS threads (ops_deterministic_blas,
+ops_blas_threads). The difference came from a script that calls cells_to_profiles directly. A thread test follows. The
+item may shrink to: cells_to_profiles applies the same rule when it is called directly, and each component has a fixed
+sign.
+
+2026-12-26, train 1690, held for 1.6.0.4. Proven at Home: the same thread count gives identical values, 1, 2 and 4 threads
+differ (cosines between genes by at most 0.0016, 3 of 1,072 components change sign). A direct call of cells_to_profiles
+now runs at the default of ops_blas_threads (2) unless the caller chose a number, and info["blas_threads"] records it. A
+test shows the difference without it and equality with it. No rule for the sign: at a fixed count the sign does not change.

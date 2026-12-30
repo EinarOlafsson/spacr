@@ -3,7 +3,7 @@ ITEM 1176: WHY cell_tvn_nt PROFILES MOVED UP TO 3.4e-3 BETWEEN 0ad8e8f9c2 AND 3e
 ================================================================================
 
 Lifecycle: new
-Status:    INVESTIGATED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: INVESTIGATED 2026-12-07 on branch ws-batchA (from origin/nightly 284e03e8ba); not pushed.
            Ledger note only; no code change (not a bug).
 Requested: 2026-12-07 (maintainer, P3, investigation).
 Owner:     WS lane ws-batchA.

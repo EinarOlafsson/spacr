@@ -1,0 +1,22 @@
+1285 — "+DIRTY" MEANS CHANGED CODE, AND THE RECORD NAMES THE FILES
+==============================================================================
+Lifecycle: new
+Status: done (2026-12-27, nightly 3725ed5bbd)
+
+Every run record holds the spaCR commit, with "+dirty" when the checkout differs from it. run_journal._git_hash decides that by
+`git status --porcelain`, which also lists files git does not know. On the Funk production checkout one such file, a marker of
+the launcher (.final_funk_catalogs_warm), gave "+dirty" to records although no tracked file was changed. A reader takes the mark
+as "the code was edited".
+
+To do:
+1. "+dirty" only when a tracked file is changed, or when an unknown Python file lies inside the spacr package: such a file can be
+   imported, so it is code. Any other unknown file does not count.
+2. The record gets a new key with the changed files and their status letters (the first 20 and the number), and the number of
+   unknown files. The meaning of older records is not changed.
+   The hash has a field of its own without "+dirty", in full length, so that no reader has to cut the mark off.
+3. When git does not answer within 3 seconds the stamp is empty today; the record says so instead of nothing.
+4. The comparison of two stamps in ops_run_infra, which looks only at the ending, follows the new rule and keeps the old one for
+   old records.
+Tests: clean tree; unknown marker file; unknown module inside spacr; changed tracked file; staged change.
+Seen on the Funk runs: the mark followed the marker file (2 records before it unmarked, 20 after it marked), while the launcher
+refuses to start when a tracked file is changed (git status --porcelain -uno).

@@ -1,0 +1,37 @@
+1271 — READS ARE KEPT WHEREVER EVERY SEQUENCING CYCLE HAS PIXELS
+==============================================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: the new reads of Funk plates A to C. Earlier status: in progress (2026-12-26, train 1668, held for 1.6.0.4)
+
+Request (Einar, 2026-12-26, through the Home session, about reads lost at the image edges): "Fix this Make a progress
+list item."
+
+Cause. The decode cuts one margin, 5 + ceil(largest shift of any cycle or channel), from all four sides of a field. The
+largest shift in one direction removes a strip on every side, also where all cycles have pixels. Where the shift of a
+cycle and of a channel add up, the margin is too small (item 1249, F4).
+
+Wanted.
+1. A mask of valid pixels per cycle and channel, from the signed total shift in y and x, less the reach of the filters.
+   A read is kept where every used plane is valid.
+2. An option, off by default: a read with one missing cycle is also kept when the rest is unique in the library. It
+   carries a flag.
+3. A setting that keeps the old rule for old settings files, so finished screens replay unchanged.
+
+Proof. A synthetic field with known signed shifts: reads are found up to the exact limit on each side, and none comes from
+zero-filled pixels. The old rule gives identical calls on a real field. On a few plate A fields: matching reads in the
+outer 30 px, their share that matches the library against further inside, and the decoy rate there. New runs use the mask
+rule only if this holds. Expected gain: at most 0.4 % of owned nuclei.
+
+2026-12-26, train 1668 (c325910bef): part 1 is done as ops_read_edge_margin 'valid_pixels'; the default is unchanged. On
+100 fields of LaC024F B3: 17,109 reads added (84.7 % match the library), 6,811 dropped (52.9 %), 233 more cells called
+(0.065 % of owned nuclei), 0.18 % of the calls further inside change. The old rule is identical on 8 fields. Part 2 is not
+built: it could reach at most 0.04 % of the owned nuclei. Open: plate A fields, the default, translations.
+
+2026-12-26, decision (Einar, question tool, about 15:20): "This should be the new default and implemented on all plates even
+those that have already been analyzed". This replaces point 3 of "Wanted" for the finished screens: 'valid_pixels' is the
+default (built, train 1668), and the plates that are already analysed are decoded again with it.
+Reach: the rule acts in the decode from raw images, so it concerns the Funk plates. PERISCOPE is read from pre-cropped
+images with a fixed border of 5 px (ops_prefix), where no strip depends on a shift; nothing changes there.
+Left: one new decode per Funk plate after the plate runs in progress, together with the more_reads vote of item 1272, so each
+plate is redone once. A settings file saved before version 1271 replays 'largest_shift'; the new run must set
+ops_read_edge_margin = 'valid_pixels'. First on a copy of one plate, compared with its stored calls.

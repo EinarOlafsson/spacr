@@ -1,7 +1,7 @@
 1261 — INTEGER CELL KEYS ARE NEVER ROUNDED THROUGH FLOAT64
 ==========================================================
 Lifecycle: new
-Status: in progress
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: in progress
 Owner: WS train 1658
 Related: 1148 (object_key names one object in every table), 1229 (PERISCOPE re-run),
          1258 (two writers of one store; its row check found this).

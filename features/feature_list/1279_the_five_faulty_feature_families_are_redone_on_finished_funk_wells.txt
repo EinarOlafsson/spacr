@@ -1,0 +1,35 @@
+1279 — THE FIVE FAULTY FEATURE FAMILIES ARE REDONE ON FINISHED FUNK WELLS
+==============================================================================
+Lifecycle: new
+Status: in progress (2026-12-27, train 1697, for 1.6.0.4)
+
+Request. Einar, 2026-12-27, through the Home session: "The 5 faulty measurement families need to be redone on plate a not just
+excluded".
+
+The families (Home session, FEATURE_REFERENCE_CHECK_20261225):
+1. *_entropy_intensity and *_mode_intensity (24 columns): fixed number of levels. Built (1252), recomputed by the command (1255).
+2. *_homogeneity_distance_* (36): object pixels only, four directions. Built, recomputed by the command.
+3. Neighbour and *_outside_* columns of cells rescued at seams, and of the ordinary cells beside them. Built (1253), recomputed.
+4. Skeleton columns (8). The corrected ones still miss most filaments. Home proposes to remove them on Funk. Decision: Einar.
+5. cytoplasm_*_outside_* (32) and cytoplasm_enclosed: 99.2 % the same pixels as the cell ring. Home proposes to remove them.
+   Decision: Einar. Einar asked for all five to be redone, so nothing is removed without a clear answer.
+The GH2AX foci columns come later; they need counts by Einar first.
+
+Conditions. An unchanged family is reproduced bit for bit before anything is replaced; rows are matched by object key; changed
+rows carry a definition version; old and new values are never pooled unnoticed; images and labels of every finished well stay.
+
+Plan. For all 45 Funk wells after the production, together with item 1276: first the families, then the genotypes, so the plate
+tables are made once. Proof on a copy of one well first. No run without the date from Einar.
+
+To build. A way to remove named columns with a record of the reason; a refusal when wells or plates with different definitions
+are pooled; a measured time per Funk well.
+
+2026-12-27, answers of Einar (through the Home session):
+4. Skeleton: "Remove from Funk". Record, backup, restore. The corrected version stays an option in spaCR; the ridge filter stays
+   an item (1264).
+5. Cytoplasm: "Instead of measuring outside measure 5px inside for the cytoplasm. Keep the outside measurement for the other
+   object types. But cytoplasm should be inside instead of outside". New columns cytoplasm_<channel>_inside_*: cytoplasm pixels
+   at most 5 px from the cell border, counted as in the outside ring; nucleus and other holes are no border and not in the ring;
+   thinner cytoplasm gives what is there; no pixel gives NULL. The outside ring of the other objects stays.
+Granularity (Home session): the stored columns stay, since they match CellProfiler; averaging before sampling is an option that
+Funk does not use.

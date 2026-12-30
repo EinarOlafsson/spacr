@@ -1,0 +1,12 @@
+1269 — A LATER RUN KEEPS THE REPORT BLOCKS OF EARLIER PHASES
+=============================================================
+Lifecycle: new
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: open
+
+Found by item 1256 (2026-12-25). In the cropped layout every run adds the stitch phase, and the engine then writes the well
+report afresh with only the phases it ran: a run of ph_ownership and merge removed the prefix_decode and ph_masks blocks from
+ops_report.json. Tables and result files are not affected.
+
+Wanted: a phase that did not run keeps its block, with the time and code version it was made with; a test runs the phases one
+at a time and all at once and compares the reports.
+Also here: a resumed OPS run with the merged export on empties the image_rows table (found by item 1259), which is a real loss.

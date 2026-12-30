@@ -3,7 +3,7 @@ THE STORE ADDS DECLARED NULLABLE COLUMNS FOR EVERY WRITER; UNDECLARED ONES ARE R
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-06 on branch ws-1185b; not pushed). Folds in item 1185b.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-06 on branch ws-1185b; not pushed). Folds in item 1185b.
 Requested: 2026-12-06 (maintainer, P1). Production failure on c075b6cc1c, the B1 refill at the
            ph_crops phase: StoreError "crop_index/plate=20200202_6W-LaC024A/well=B1/part-1.parquet:
            column(s) crop_key, object_key are not in the other parts of crop_index". Path: _ph_crops ->

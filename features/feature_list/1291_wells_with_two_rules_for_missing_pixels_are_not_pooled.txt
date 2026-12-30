@@ -1,0 +1,8 @@
+1291 wells with two rules for pixels without an image are not pooled
+
+Lifecycle: new
+Status: done, on nightly c0c8024e3c (2026-12-29)
+Asked by: Home session
+
+Aggregate and TVN refuse wells of which only some follow the rule of item 1289 (ops_ph_min_channel_coverage), name them and give the
+command. The correction of item 1289 records its limit in the record of each well. Tests: tests/test_wells_of_two_coverage_rules_1291.py.

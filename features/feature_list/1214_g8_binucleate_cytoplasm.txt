@@ -3,7 +3,7 @@
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch ws-1214-g8 (nightly ff37b8a04b); not pushed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-1214-g8 (nightly ff37b8a04b); not pushed.
 Requested: 2026-12-12 (design note evidence/1214_design_note.md, section 8.5)
 Owner:     WS "spacr work"
 

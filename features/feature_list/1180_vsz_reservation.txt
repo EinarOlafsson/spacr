@@ -2,7 +2,7 @@ THE MEASUREMENT SQL SESSION CACHE IS BOUNDED SO VIRTUAL SIZE STAYS BOUNDED
 ==========================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED AND VALIDATED on branch ws-1180 (from origin/nightly); not pushed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: IMPLEMENTED AND VALIDATED on branch ws-1180 (from origin/nightly); not pushed.
 Requested: CI verdict ba39326c7f (min-deps ENOMEM on fork, pytest main VSZ 300-780 GB, RSS 1.5 GB).
 
 PROBLEM

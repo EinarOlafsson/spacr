@@ -1,0 +1,19 @@
+1283 — ONCE THE PIXELS ARE IN THE STORE, THE TILE FOLDER IS NO INPUT
+==============================================================================
+Lifecycle: new
+Status: in progress (2026-12-27: seam rescue and repair-inf done, nightly 3725ed5bbd; ph_crops still needs the folder and stops without it)
+
+Principle: a step that works on a finished well takes images, masks and channel shifts from the project (fov.ome.zarr and the
+store). It does not list or open the raw tile folder. A tile folder of a finished run can be empty, missing, full of broken
+links, or hold some files of a field and not others; none of these states may change a result.
+
+Found on 2026-12-27 on the state of the Funk plates, in tests before any run:
+- recompute-features took the images from the store, but matched the stored shifts to the files in the folder. With some files
+  gone, the shift of that channel was not applied. Fixed (item 1279, second part).
+- ph_crops registered the channels anew and stored an empty table. Fixed: it stops now (item 1282). It should not need the
+  folder at all.
+- The seam rescue (ph_ownership) leaves out the shift of a channel whose file is not listed. Open.
+- `repair-inf` with old code still matches shifts to the files it finds. Open.
+
+Done when: every step that runs on a finished well gives the same result in all five states of the folder (complete, missing,
+empty, broken links, some files of each field gone), shown by one test over all these steps.

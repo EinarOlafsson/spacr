@@ -3,7 +3,7 @@
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch labels-provenance-1663 (train 1663); not landed.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: the model cards need a decision. Earlier status: built on branch labels-provenance-1663 (train 1663); not landed.
 Requested: 2026-12-25, for release 1.6.0.2
 Owner:     WS "spacr work"
 

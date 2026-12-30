@@ -1,7 +1,7 @@
 1246: timelapse results that were wrong, lost or stale (independent review)
 
 Lifecycle: new
-Status: fixes on branch ws-1646-timelapse-review, not landed (release freeze)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30); open: calcium wells without a peak and btrack one-frame tracks need a decision. Earlier status: fixes on branch ws-1646-timelapse-review, not landed (release freeze)
 Owner: WS train 1646
 
 Second round (2026-12-25), from real runs of Make Masks on a small movie with the installed trackers:

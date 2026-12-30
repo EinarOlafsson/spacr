@@ -2,7 +2,7 @@ MEASURE FEATURE DEFECTS: ENTROPY, SKELETON, CYTOPLASM RING, HOMOGENEITY, GRANULA
 ==========================================================================================
 
 Lifecycle: new
-Status: IMPLEMENTED ON A BRANCH (train 1652), not landed; 9 translations pending.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: IMPLEMENTED ON A BRANCH (train 1652), not landed; 9 translations pending.
 Requested: maintainer, 2026-12-25, after an external review of the measurement features.
 Related: 1253 (train 1653: findings M3, M7, rescued cells), 1008 (cytoskeleton), 941.
 

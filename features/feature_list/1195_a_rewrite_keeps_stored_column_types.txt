@@ -3,7 +3,7 @@ A REWRITE OF A REGISTERED PART KEEPS EVERY COLUMN'S STORED TYPE; STORE-DIFF AND 
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-07 on branch ws-1195; not pushed).
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-07 on branch ws-1195; not pushed).
 Requested: 2026-12-07 (maintainer, P1; a production store is affected). A plate A well B1 refill
            writeback on 6a9a732c6d against /nas_mnt/data/bmc_reanalysis/funk_plateA wrote B1
            correctly, but the 1190/1192 backfill that rewrote 20 parts of OTHER wells (cell,

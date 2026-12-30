@@ -3,7 +3,7 @@ DECLARED ADDED COLUMNS CARRY THEIR TYPES; THE NULL TYPE NEVER REACHES A TABLE
 ================================================================================
 
 Lifecycle: new
-Status:    done (built 2026-12-07 on branch ws-1192; not pushed).
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: done (built 2026-12-07 on branch ws-1192; not pushed).
 Requested: 2026-12-07 (maintainer, P1; blocks a production plate writeback). A strict compare on
            95f6db30bf (item 1190) found that a B1 refill whose owner_status held only nulls stored
            owner_status in the Parquet/DuckDB NULL type, in the B1 merge part AND in every part the

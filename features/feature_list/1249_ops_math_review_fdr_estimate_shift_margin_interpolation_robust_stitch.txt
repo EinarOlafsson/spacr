@@ -1,7 +1,7 @@
 1249: four findings of the OPS mathematics review, each behind a setting whose default keeps the present result
 
 Lifecycle: new
-Status: open (branch train-1649, waits for the end of the release freeze and for 9 translations of 4 settings)
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: open (branch train-1649, waits for the end of the release freeze and for 9 translations of 4 settings)
 Owner: WS train 1649
 Related: 1014 (never-barcode calibration), 1129 (one FDR scale), 1214 (subpixel cycles, stitch, per-source FDR).
 

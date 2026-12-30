@@ -3,7 +3,7 @@ A RUN WRITES NO NPZ MASK FILE ANY MORE (ITEM 1223)
 ================================================================================
 
 Lifecycle: new
-Status:    built on branch ws-no-npz.
+Status: DONE, on nightly (checked against ba45fce888 on 2026-12-30). Earlier status: built on branch ws-no-npz.
 Requested: 2026-12-14 (maintainer rule: npz is deprecated, every mask is OME-Zarr; for 1.6.0.0).
 Owner:     WS "spacr work"
 
