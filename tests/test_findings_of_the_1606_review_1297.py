@@ -104,4 +104,44 @@ def test_the_ownership_alone_reads_a_shared_channel_unmoved(tmp_path, monkeypatc
     assert sorted(asked[0]) == list(maps.PLACED)
 
 
+# Finding 4: a field that is segmented again passes through ph_masks again.
+
+def test_a_field_segmented_again_gets_a_new_mask_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(maps, "WELLS", ("A1",))
+    tiles = maps._write_plate(tmp_path / "tiles", sites=2, wells=("A1",))
+    run, plain = tmp_path / "run", {"ops_flatfield": "none", "ops_ph_segment_flatfield": False}
+
+    def labels():
+        """``{site: labels}`` of the masks and of the mask pass."""
+        passed = pd.read_parquet(ops_engine._ph_maskpass_path(str(run), "A1"))
+        paths = ops_engine._ph_mask_paths(str(run), maps.PLATE, "A1", {"plate": maps.PLATE})
+        return [{site: set(np.unique(ops_engine._ph_read_masks(path)["cells"]).tolist()) - {0}
+                 for site, path in paths.items()},
+                {site: set(passed.loc[passed["site"] == site, "label"]) for site in paths}]
+
+    maps._run(run, tiles, ["A1"], ("ph_segment", "ph_masks"), **plain)
+    masks, passed = labels()
+    assert masks == passed
+    stored, kept = ops_engine._ph_mask_paths, maps._Model.eval
+
+    def fewer(self, image, *rest, **named):
+        """The same objects without those of the upper half."""
+        found = kept(self, image, *rest, **named)
+        found[0][:maps.SIZE // 2] = 0
+        return found
+
+    untouched = ops_engine._well_dir(str(run), "A1") + "/phenotype_maskpass/site-1.parquet"
+    before = maps.os.stat(untouched).st_mtime_ns
+    with monkeypatch.context() as patch:
+        patch.setattr(maps._Model, "eval", fewer)
+        patch.setattr(ops_engine, "_ph_mask_paths", lambda *rest, **named: {
+            site: path for site, path in stored(*rest, **named).items() if int(site) != 0})
+        maps._run(run, tiles, ["A1"], ("ph_segment",), **plain)
+    maps._run(run, tiles, ["A1"], ("ph_masks",), **plain)
+    again, passed = labels()
+    assert len(again[0]) < len(masks[0]) and again[1] == masks[1]
+    assert again == passed
+    assert maps.os.stat(untouched).st_mtime_ns == before, "the other field is not passed again"
+
+
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py

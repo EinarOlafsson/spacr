@@ -12794,6 +12794,11 @@ def _ph_flatfield_objects(plate: str, wells: Sequence[str], phenotype_index,
     return report
 
 
+def _ph_maskpass_part(destination: str, well: str, site: int) -> str:
+    """Where the mask pass of one field is kept."""
+    return os.path.join(_well_dir(destination, well), "phenotype_maskpass", f"site-{int(site)}.parquet")
+
+
 def _ph_mask_field(task: Mapping[str, Any]) -> Dict[str, Any]:
     """The mask pass of one field; the ``ph_masks`` worker."""
     from .ops_flatfield import mask_pass
@@ -12867,7 +12872,7 @@ def _ph_masks(plate: str, well: str, settings: Mapping[str, Any],
     os.makedirs(part_dir, exist_ok=True)
     _ph_options_marker(part_dir, options)
 
-    parts = {s: os.path.join(part_dir, f"site-{s}.parquet") for s in sites}
+    parts = {s: _ph_maskpass_part(destination, well, s) for s in sites}
 
     tasks = [{"site": s, "mask_path": mask_paths[s],
               "part_path": parts[s], "flat_folder": flat_folder,
@@ -14401,6 +14406,11 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 "measurements are removed and the fields are measured from the new masks: "
                 "{sites}", well=well, count=len(stale_parts),
                 sites=", ".join(str(s) for s in stale_parts[:20])))
+    if mask_folder == "phenotype_masks":
+        for site in todo:  # ph_masks keeps a part it finds, and it describes the masks of before
+            passed = _ph_maskpass_part(destination, well, site)
+            if os.path.isfile(passed):
+                os.remove(passed)
     to_measure = ({s for s in sites if not os.path.isfile(cell_path(s))
                    and (s in stored_masks or s in todo)}
                   if measure else set())
