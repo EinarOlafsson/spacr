@@ -26363,10 +26363,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                    & cells["is_owner"].astype(bool)]
     counts["nearest_missed_before"] = int(missed["component"].nunique())
     if missed.empty:
-        if not dry_run and os.path.isfile(_ph_rescued_path(destination, well)):
-            with _ph_rescue_lock(destination, well):
-                _ph_drop_leftover_rescues(destination, well, ())
-            _ph_write_rescued_rows(destination, plate, well, {}, [])
+        if not dry_run:
+            from .ops_field_store import _publish_rescued_labels
+
+            if os.path.isfile(_ph_rescued_path(destination, well)):
+                with _ph_rescue_lock(destination, well):
+                    _ph_drop_leftover_rescues(destination, well, ())
+                _ph_write_rescued_rows(destination, plate, well, {}, [])
+            _publish_rescued_labels(destination, plate, str(well))
         return cells, counts
     reader = labels if labels is not None else _ph_label_reader(
         destination, plate, well, settings)

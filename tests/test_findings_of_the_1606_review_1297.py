@@ -219,4 +219,29 @@ def test_the_plan_of_a_merged_copy_is_withdrawn(tmp_path, monkeypatch):
     assert rescued["rescue_source_field"].astype(int).tolist() == [0, 0]
 
 
+# Finding 7: a well that needs no rescue any more loses the labels of the earlier one.
+
+def test_labels_of_an_earlier_rescue_are_removed(tmp_path, monkeypatch):
+    from spacr.image_store import _stack_writer, _write_stack_field, field_key
+    from spacr.ops_field_store import plate_store_path
+
+    writer = _stack_writer(str(tmp_path), seam.PLATE)
+    for site in (0, 1):
+        _write_stack_field(writer, ops_engine._ph_field_name(seam.PLATE, "A1", site), np.full(
+            (seam.SIDE, seam.SIDE, 2), site + 1, np.uint16), ["DAPI", "GFP"])
+    seam._run(tmp_path, seam.NORMAL + [seam.SEAM], raw=False, monkeypatch=monkeypatch)
+    labels = maps.os.path.join(plate_store_path(str(tmp_path)), field_key("A1", 1), "labels")
+    assert "cell_rescued" in maps.os.listdir(labels)
+    cells = pd.read_parquet(ops_engine._ph_cross_field_path(str(tmp_path), "A1"))
+    cells = cells[~cells["owner_status"].eq("rescued") | cells["site"].eq(0)].copy()
+    cells["owner_status"] = "owned"
+    call = dict(cells=cells, destination=str(tmp_path), plate=seam.PLATE, well="A1", settings={},
+                transforms={}, radius=10)
+    ops_engine._ph_rescue_nearest(**call, dry_run=True)
+    assert "cell_rescued" in maps.os.listdir(labels)
+    ops_engine._ph_rescue_nearest(**call)
+    assert not maps.os.path.isfile(ops_engine._ph_rescued_path(str(tmp_path), "A1"))
+    assert not [name for name in maps.os.listdir(labels) if name.endswith("_rescued")]
+
+
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
