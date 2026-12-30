@@ -233,7 +233,7 @@ def test_pca_screen_filters_only_a_loaded_table(qtbot, caplog, subtests):
         screen.set_frame(features)
         link.set_filter(DataFilter([CategoryFilter("no_such_column", ("x",))]))
         caplog.clear()
-        with caplog.at_level("INFO", logger="spacr.qt.screens.pca"):
+        with caplog.at_level("INFO", logger="spacr.qt.screens.graph_builder"):
             got = screen._filtered()
         assert len(got) == len(features)
         assert "the shared filter does not apply to this table" in caplog.text
