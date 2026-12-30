@@ -1678,19 +1678,6 @@ class ControlChartScreen(TablePathLoader, QWidget):
         return _read_control_chart_table(path, table)
 
 
-    def _on_frame_loaded(self, payload) -> None:
-        """Show a freshly loaded frame, labelled with its file, table and shape.
-
-        :param payload: the worker's ``(table_name, frame)`` pair.
-        """
-        chosen, frame = payload
-        path = self._path or ""
-        suffix = f" · {chosen}" if chosen else ""
-        self.set_frame(
-            frame,
-            label=f"{os.path.basename(path)}{suffix} · {len(frame):,} rows "
-                  f"× {len(frame.columns)} columns")
-
     def _on_table_picked(self, name: str) -> None:
         """Reload the current database at a newly chosen table.
 

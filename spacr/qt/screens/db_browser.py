@@ -149,11 +149,11 @@ from ...selection import (
     Selection,
     with_object_type,
 )
-from ..bridge import make_thread, _wait_serving_the_interface
+from ..bridge import make_thread, _wait_serving_the_interface, StatusLine
 from ..i18n import tr
 from ..linked_selection import LinkedView
 from ..preferences import get_db_browser_editable
-from ..theme import SPACING, active_palette
+from ..theme import SPACING
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.measurements_example import (
@@ -913,7 +913,7 @@ def _job_lane(kind: str) -> str:
     return "count" if kind == "count" else "main"
 
 
-class DbBrowserScreen(LinkedView, QWidget):
+class DbBrowserScreen(StatusLine, LinkedView, QWidget):
     """Browser for a spaCR measurement project — read-only by default.
 
     The project is a spaCR store project or an older ``measurements.db``;
@@ -1254,15 +1254,6 @@ class DbBrowserScreen(LinkedView, QWidget):
             lambda *_: self._update_controls())
         self._raw_toggle.toggled.connect(lambda *_: self._update_controls())
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message (test/introspection helper)."""

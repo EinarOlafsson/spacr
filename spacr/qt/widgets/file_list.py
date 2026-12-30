@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 from .. import path_probe
 from ..i18n import tr
+from .measure_input_table import _dropped_paths
 from .sortable_table import (_retire_table_cells, _spare_items,
                              _spare_table_item, _wipe,
                              install_sorting, table_item)
@@ -1014,18 +1015,7 @@ class PairedFileTableWidget(QWidget):
         self.status.setText(" ".join(parts) or self._EMPTY_STATUS)
 
 
-    @staticmethod
-    def _dropped(event):
-        """Return the local file paths carried by a drag.
-
-        :param event: the Qt drag event.
-        :returns: local paths in URL order, or an empty list when no local
-            file URLs are present. Paths are not checked for existence here.
-        """
-        mime = event.mimeData()
-        if not mime.hasUrls():
-            return []
-        return [os.path.normpath(url.toLocalFile()) for url in mime.urls() if url.isLocalFile()]
+    _dropped = staticmethod(_dropped_paths)
 
     def dragEnterEvent(self, event):  # noqa: N802 - Qt name
         """Accept a drag carrying files this table can take.
@@ -1744,17 +1734,7 @@ class FilePathListWidget(QWidget):
                 f"{count} file{'s' if count != 1 else ''} selected")
 
 
-    @staticmethod
-    def _urls(event) -> List[str]:
-        """The local file paths a drag carries.
-
-        :param event: the Qt drag event.
-        :returns: the paths, empty when the drag carries none.
-        """
-        mime = event.mimeData()
-        if not mime.hasUrls():
-            return []
-        return [os.path.normpath(url.toLocalFile()) for url in mime.urls() if url.isLocalFile()]
+    _urls = staticmethod(_dropped_paths)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
         """Accept a drag carrying file URLs.

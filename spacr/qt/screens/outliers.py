@@ -437,16 +437,6 @@ class OutliersScreen(TablePathLoader, QWidget):
         self._report_failure(message)
 
 
-    def _on_frame_loaded(self, payload) -> None:
-        """Hand a worker-read frame to the screen. GUI thread only."""
-        chosen, frame = payload
-        path = self._path or ""
-        suffix = f" · {chosen}" if chosen else ""
-        self.set_frame(
-            frame,
-            label=f"{os.path.basename(path)}{suffix} · {len(frame):,} rows "
-                  f"× {len(frame.columns)} columns")
-
     def _on_table_picked(self, name: str) -> None:
         """Reload the current database at a newly chosen table.
 

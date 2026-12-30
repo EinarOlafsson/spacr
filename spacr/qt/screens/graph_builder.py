@@ -248,7 +248,7 @@ class TablePathLoader:
     The one implementation shared by the Control chart, Feature explorer,
     Outliers, PCA, Tabulate and Trellis screens. The host provides
     ``_table_picker`` (a combo box), ``_source`` (a status label), ``_jobs`` (a
-    :class:`~spacr.qt.job_runner.JobRunner`) and ``_on_frame_loaded``; it may
+    :class:`~spacr.qt.job_runner.JobRunner`) and ``set_frame(frame, *, label)``; it may
     override :meth:`_read_frame` to read the table its own way and
     :meth:`_report_load_failure` to show a listing failure elsewhere.
     """
@@ -298,6 +298,47 @@ class TablePathLoader:
         self._jobs.submit(
             lambda p=path, t=chosen: (t, read(p, t)),
             self._on_frame_loaded)
+
+    def _on_frame_loaded(self, payload) -> None:
+        """Show a freshly loaded frame, labelled with its file, table and shape.
+
+        :param payload: the worker's ``(table_name, frame)`` pair.
+        """
+        chosen, frame = payload
+        path = self._path or ""
+        suffix = f" · {chosen}" if chosen else ""
+        self.set_frame(
+            frame,
+            label=f"{os.path.basename(path)}{suffix} · {len(frame):,} rows "
+                  f"× {len(frame.columns)} columns")
+
+    def _show_frame(self, frame: pd.DataFrame, label: str = "") -> None:
+        """The body of ``set_frame`` for a screen with a formula panel.
+
+        :param frame: the table; it is also handed to the formula panel.
+        :param label: source caption; empty shows the row and column counts.
+        """
+        self._frame = frame
+        self.formulas.set_frame(frame)
+        self._push_frame()
+        self._source.setText(
+            label or f"{len(frame):,} rows × {len(frame.columns)} columns")
+
+    def _filtered(self) -> Optional[pd.DataFrame]:
+        """The shared filter applied, or the whole frame if it cannot be.
+
+        A filter written against another table should not empty this screen,
+        and is reported in the log rather than swallowed.
+
+        :returns: the visible rows, or ``None`` when nothing is loaded.
+        """
+        if self._frame is None:
+            return None
+        try:
+            return self._link.visible(self._frame)
+        except Exception as exc:
+            LOG.info("the shared filter does not apply to this table: %s", exc)
+            return self._frame
 
     def _read_frame(self, path: str, table: Optional[str]) -> pd.DataFrame:
         """Read one table on the worker thread; no widget is touched here.

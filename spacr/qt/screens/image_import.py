@@ -82,8 +82,8 @@ from PySide6.QtWidgets import (
 )
 
 from ... import image_import as imp
-from ..bridge import ScreenJobs
-from ..theme import SPACING, active_palette
+from ..bridge import ScreenJobs, StatusLine
+from ..theme import SPACING
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.sortable_table import install_sorting
@@ -394,7 +394,7 @@ class AnswerModel(QAbstractTableModel):
         return str(section + 1)
 
 
-class ImageImportScreen(ScreenJobs, QWidget):
+class ImageImportScreen(StatusLine, ScreenJobs, QWidget):
     """Choose a folder, read the proposal, answer what it asks, import.
 
     :param parent: parent widget.
@@ -677,15 +677,6 @@ class ImageImportScreen(ScreenJobs, QWidget):
             module=tr("Mask Generation") if module == "mask" else tr("Measure"),
             manifest=result.manifest))
         return True
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message."""

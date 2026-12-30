@@ -70,9 +70,9 @@ from PySide6.QtWidgets import (
 
 from ... import agreement as agree
 from ...agreement import _fmt_kappa, _fmt_pct as _format_pct
-from ..bridge import ScreenJobs, StopJobsOnClose
+from ..bridge import ScreenJobs, StopJobsOnClose, StatusLine
 from ..hidpi import scaled_for
-from ..theme import SPACING, active_palette
+from ..theme import SPACING
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from .db_browser import resolve_db_path
@@ -113,7 +113,7 @@ def _cell(text: str, table: Optional[QTableWidget] = None) -> QTableWidgetItem:
     return item
 
 
-class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
+class AgreementScreen(StatusLine, ScreenJobs, StopJobsOnClose, QWidget):
     """Inter-annotator agreement over the annotation columns of a database.
 
     :param threaded: compute the report on a worker thread (the default).
@@ -327,15 +327,6 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
         self._status.setWordWrap(True)
         self._status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         outer.addWidget(self._status)
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message (test/introspection helper)."""
