@@ -26168,7 +26168,7 @@ def _ph_rescue_max_clipped(settings: Mapping[str, Any]) -> Optional[float]:
 #: ``'nearest_missed'`` carries one in ``rescue_failed``.
 _RESCUE_FAILURES = ("outside_nearest_field", "no_masks", "no_nucleus",
                     "overlaps_cell", "no_images", "not_measured",
-                    "clipped_rescue", "blank_in_nearest_field")
+                    "clipped_rescue", "blank_in_nearest_field", "merged")
 
 #: Item 1286: the largest share of a rescued cell's pixels that may be 0 in every
 #: channel of the nearest field. In the PERISCOPE wells with a black strip a
@@ -26265,7 +26265,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     cell shows that one of its copies is several cells segmented as one,
     :func:`_ph_split_merged` takes that copy away, its nearest field is
     measured again and :func:`_ph_split_pieces` decides it anew, so the plan
-    made before is withdrawn.
+    made before is withdrawn. So is the plan of a merged copy itself (item
+    1297); one that keeps owning has ``rescue_failed`` ``'merged'``.
 
     Writes (not on a dry run) ``<well>/phenotype_rescue/rescue.ome.zarr``
     (:func:`_ph_rescue_path`), the same masks as the labels ``cell_rescued``
@@ -26506,11 +26507,14 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
         cells, pieces, fixed = _ph_split_pieces(cells, centres, centroid,
                                                 unplaced=unplaced)
         redone = set(missed["component"].astype(int)) & set(cells.loc[
-            cells["owner_status"].isin(("split_in_source", "cut_single",
-                                        "cut_everywhere")), "component"].astype(int))
+            cells["owner_status"].isin(("split_in_source", "cut_single", "cut_everywhere", "merged")),
+            "component"].astype(int))
         for component in redone:
             failed.pop(component, None)
             further_of.pop(component, None)
+        failed.update(dict.fromkeys(redone & set(cells.loc[
+            cells["owner_status"].eq("merged") & cells["owner_field"].notna(),
+            "component"].astype(int)), "merged"))
         unsegmented -= redone
         kept = {target: [item for item in planned if item[0] not in redone]
                 for target, planned in plans.items()}
@@ -26843,7 +26847,9 @@ def _ph_split_merged(cells, merged):
     whole copy (:data:`spacr.ops_merge._OWNER_TIE_PX` ties to the lower
     field, then label) and are ``'split_in_source'`` too, or, with no whole
     copy, the edge-exclusion status. A merged copy that is its component's
-    only copy keeps owning, flagged ``'merged'``.
+    only copy keeps owning, flagged ``'merged'``. Copies that are linked and
+    all merged own nothing, each excluded (item 1297): until then the last
+    one of them stayed owner beside the cells it covers.
 
     :param cells: the owner table.
     :param merged: ``(constituent component, field, merged label)``.
@@ -26853,12 +26859,20 @@ def _ph_split_merged(cells, merged):
     counts = {"split_in_source": 0, "merged_excluded": 0, "merged_kept": 0}
     split = {int(c) for c, _s, _l in merged}
     next_id = int(cells["component"].max()) + 1
+    reduced: set = set()
     for site, label in sorted({(int(s), int(l)) for _c, s, l in merged}):
         row = (cells["site"] == site) & (cells["label"] == label)
         if not row.any():
             continue
         component = int(cells.loc[row, "component"].iloc[0])
         rest = (cells["component"] == component) & ~row
+        if not rest.any() and component in reduced:
+            cells.loc[row, "n_copies"] = 1
+            cells.loc[row, ["owner_field", "owner_label"]] = np.nan
+            cells.loc[row, "owner_status"] = "merged"
+            cells.loc[row, "owner_fallback"] = False
+            counts["merged_excluded"] += 1
+            continue
         if not rest.any():
             cells.loc[row, "owner_status"] = "merged"
             counts["merged_kept"] += 1
@@ -26868,6 +26882,7 @@ def _ph_split_merged(cells, merged):
         cells.loc[row, "owner_status"] = "merged"
         cells.loc[row, "owner_fallback"] = False
         next_id += 1
+        reduced.add(component)
         counts["merged_excluded"] += 1
         cells.loc[rest, "n_copies"] = int(rest.sum())
         whole = cells[rest & cells["whole"].astype(bool)]
