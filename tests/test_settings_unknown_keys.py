@@ -144,3 +144,21 @@ def test_gui_notice_only_with_alpha(monkeypatch, alpha):
 
 
 pytestmark = pytest.mark.usefixtures("replay_old_settings")
+
+
+def test_the_layout_and_cache_settings_are_known():
+    """``spacr.project_layout`` reads both; the run said "Unknown setting 'output_layout' ignored" and used it."""
+    from spacr.settings import unknown_setting_keys
+
+    given = {"output_layout": "v1", "keep_cache": True, "output_layuot": "v1"}
+    for app in ("", "ops", "mask", "measure"):
+        assert [key for key, _near in unknown_setting_keys(given, app)] == ["output_layuot"]
+
+
+def test_the_retired_registration_switch_says_which_value_to_use():
+    """Followed as a plain rename, 'none' would stack two acquisitions without alignment."""
+    from spacr.validate import _check_retired_keys
+
+    said = " ".join(f"{p.message} {p.fix}" for p in _check_retired_keys(
+        {"ops_ph_secondary_registration": "none"}))
+    assert "'shift_ncc'" in said and "Do not set 'none'" in said

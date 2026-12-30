@@ -2602,7 +2602,9 @@ SEMANTIC_FOLD_MEANINGS.update({
 #: The OPS settings of item 1273 (``ops_settings.MERGED_OPS_SETTINGS``).
 SEMANTIC_FOLD_MEANINGS.update({
     "ops_ph_secondary_registration": (
-        "it counts only where ops_ph_register_files is 'none': 'phase_correlation' becomes one of its 'shift_' rules"),
+        "it counts only where ops_ph_register_files is 'none', and 'phase_correlation' is then "
+        "'shift_ncc' (or 'shift_running_median'). A file that names 'ncc' needs no change. Do not set 'none' "
+        "in its place: the second acquisition would be read without alignment"),
     "ops_ph_secondary_accept": (
         "it says which 'shift_' rule of ops_ph_register_files is meant"),
     "ops_ph_secondary_fallback": (
@@ -2802,10 +2804,12 @@ RECORD_ONLY_PREFIXES = ('_comment', '_meta')
 
 def _known_keys_for_app(app=''):
     """Every settings key spaCR reads for ``app`` (the generic set when blank)."""
+    from .project_layout import KEEP_CACHE_SETTING, LAYOUT_SETTING
     from .validate import _APP_EXTRA_KEYS, _known_setting_keys, _module_default_keys
 
     return (_known_setting_keys() | _APP_EXTRA_KEYS.get(app, frozenset())
-            | _module_default_keys(app) | {'model_metadata'})
+            | _module_default_keys(app)
+            | {'model_metadata', LAYOUT_SETTING, KEEP_CACHE_SETTING})
 
 
 def unknown_setting_keys(settings, app=''):
