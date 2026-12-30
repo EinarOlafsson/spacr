@@ -373,6 +373,10 @@ def run_cpg_measure(settings: Mapping[str, Any],
         wells.append((plate, well, well_id, sites, shifts))
     folder = os.path.join(_reports_dir(destination), "cpg_measure")
     os.makedirs(folder, exist_ok=True)
+    from .measure import _measured_families, _measured_families_lines
+
+    for line in _measured_families_lines(_measured_families({**settings, **stamped}, "ops")):
+        say(line)
     result: Dict[str, Any] = {"tables": {}, "shifts": {}, "mode": mode, "cells": 0,
                               "border_cells": 0}
     for plate, well, well_id, sites, shifts in wells:

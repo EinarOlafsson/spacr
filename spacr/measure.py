@@ -6574,6 +6574,67 @@ def profile_feature_families(value, optional=None):
                  if name in wanted)
 
 
+#: The settings that switch a measuring block on, by project kind (``ops`` or
+#: ``classic``, the Measure module); every other block is a name of
+#: ``profile_features``.
+_BLOCK_SETTINGS = {
+    'ops': {'texture': 'ops_ph_texture', 'zernike': 'ops_ph_zernike',
+            'funk': 'ops_ph_funk_features'},
+    'classic': {'texture': 'homogeneity', 'zernike': 'zernike', 'funk': 'funk_object_features',
+                'legacy_radial': 'radial_dist', 'coloc_block': 'calculate_correlation',
+                'neighbours': 'spatial_measurements', 'object_distances': 'object_distances'}}
+
+#: The blocks Measure always runs, whatever its settings.
+_ALWAYS_MEASURED = ('outside', 'periphery')
+
+
+def _measured_families(settings, kind):
+    """The feature families a run measures and those that are off (item 1299).
+
+    :param settings: the settings of the run, defaults filled in.
+    :param kind: ``ops`` or ``classic``, a key of :data:`_BLOCK_SETTINGS`.
+    :returns: ``{"measured": [family], "off": {family: setting}}``: the
+        switches of :data:`_BLOCK_SETTINGS`, then the families of
+        :data:`PROFILE_FEATURE_FAMILIES`, :data:`PROFILE_FEATURE_NAMED` and
+        :data:`MEASURE_BLOCK_FAMILIES`; ``setting`` is the one that switches
+        the family on. Intensity and shape have no switch and are not listed.
+    """
+    prefix = 'ops_ph_' if kind == 'ops' else ''
+    switches = _BLOCK_SETTINGS[kind]
+    chosen = profile_feature_families(settings.get(f'{prefix}profile_features'),
+                                      settings.get(f'{prefix}profile_optional_families'))
+    always = _ALWAYS_MEASURED if kind == 'classic' else ()
+    measured, off = [], {}
+    for name in dict.fromkeys((*switches, *PROFILE_FEATURE_FAMILIES, *PROFILE_FEATURE_NAMED,
+                               *MEASURE_BLOCK_FAMILIES)):
+        setting = switches.get(name)
+        on = bool(setting and settings.get(setting, setting == 'ops_ph_texture'))
+        if kind == 'classic' and name == 'zernike' and settings.get(setting) is None:
+            on = _zernike_is_available()
+        if on or name in chosen or name in always:
+            measured.append(name)
+        else:
+            off[name] = setting or f'{prefix}profile_features'
+    return {'measured': measured, 'off': off}
+
+
+def _measured_families_lines(families):
+    """The log lines of :func:`_measured_families`: what is measured, then what is off by setting.
+
+    :param families: the result of :func:`_measured_families`.
+    :returns: one line, or two when a family is off.
+    """
+    lines = ['feature families measured: '
+             + ', '.join(['intensity', 'shape', *families['measured']])]
+    by_setting = {}
+    for name, setting in families['off'].items():
+        by_setting.setdefault(setting, []).append(name)
+    if by_setting:
+        lines.append('feature families off, by the setting that switches them on: ' + '; '.join(
+            f"{setting}: {', '.join(names)}" for setting, names in by_setting.items()))
+    return lines
+
+
 def measure_block_families(families):
     """The blocks of :data:`MEASURE_BLOCK_FAMILIES` a family list names.
 
@@ -19940,6 +20001,10 @@ def measure_crop(settings):
 
                 for note in _unused_measure_settings(settings):
                     print(note)
+                if settings.get('save_measurements', True):
+                    for line in _measured_families_lines(
+                            _measured_families(settings, 'classic')):
+                        print(f'Measure: {line}')
                 if settings['timelapse_objects'] == 'nucleus':
                     if not settings['cell_mask_dim'] is None:
                         tlo = settings['timelapse_objects']

@@ -1,0 +1,26 @@
+1299 — A RUN THAT MEASURES NAMES THE FEATURE FAMILIES THAT ARE ON AND OFF
+==============================================================================
+Lifecycle: new
+Status: DONE on branch train-1723-small (WS, 2026-12-30), not yet on nightly
+
+Found 2026-12-30: 19 plates were measured with a small set of features. ops_ph_profile_features was empty, ops_ph_zernike and
+ops_ph_funk_features were off, and nothing in the log or the report said so.
+
+Built.
+- An OPS run whose phases include ph_measure prints two lines before the first well: the families that are measured, and the
+  families that are off, grouped by the setting that switches them on. The second line is left out when nothing is off. The
+  lines are information, not a warning. The phase cpg_measure prints the same lines.
+- ops_report.json of each measured well holds them as ph_fields.ph_measure.feature_families:
+  {"measured": [family], "off": {family: setting}}. The file is written when the well is finished, so during the first well
+  only the log has them.
+- Measure prints the same two lines with its own settings (homogeneity, radial_dist, calculate_correlation, ...).
+
+One function, spacr.measure._measured_families, reads the family lists of spacr.measure and the switches of
+_BLOCK_SETTINGS. That table was in spacr.store_inf_repair (spacr store recompute) and moved to spacr.measure; recompute reads
+it from there. Intensity and shape have no switch and are always named as measured.
+
+No setting, column or measured value changed.
+Test: tests/test_measured_families_are_named_1299.py compares the named families with the columns a run writes.
+
+Limits: Measure names the families of a 2-D field; for a 3-D mask it says per field, as before, which of them it skips.
+A refill of single fields does not print the lines again.

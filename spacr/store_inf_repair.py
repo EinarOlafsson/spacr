@@ -2139,18 +2139,6 @@ def _changed_families(parts: "_Parts", without: Sequence[str] = ()) -> List[str]
 #: The first feature definitions that write a family, where that is not the first.
 _FAMILY_SINCE = {"inside_ring": 2}
 
-#: The settings that switch a measuring block on, by project kind; every other
-#: block is a name of ``profile_features``.
-_BLOCK_SETTINGS: Dict[str, Dict[str, str]] = {
-    "ops": {"texture": "ops_ph_texture", "zernike": "ops_ph_zernike",
-            "funk": "ops_ph_funk_features"},
-    "classic": {"texture": "homogeneity", "zernike": "zernike", "funk": "funk_object_features",
-                "legacy_radial": "radial_dist", "coloc_block": "calculate_correlation",
-                "neighbours": "spatial_measurements", "object_distances": "object_distances"}}
-
-#: The blocks Measure always runs, whatever its settings.
-_ALWAYS_MEASURED = ("outside", "periphery")
-
 
 def _with_blocks(kind: str, settings: Mapping[str, Any], blocks: Sequence[str]) -> Dict[str, Any]:
     """The recorded settings with measuring blocks switched on that the project was measured without.
@@ -2161,8 +2149,9 @@ def _with_blocks(kind: str, settings: Mapping[str, Any], blocks: Sequence[str]) 
     :returns: a copy; equal to ``settings`` when every block was on.
     :raises spacr.store.StoreError: for a block this kind of project does not measure.
     """
-    from .measure import (MEASURE_BLOCK_FAMILIES, PROFILE_FEATURE_FAMILIES,
-                          PROFILE_FEATURE_NAMED, profile_feature_families)
+    from .measure import (_ALWAYS_MEASURED, _BLOCK_SETTINGS, MEASURE_BLOCK_FAMILIES,
+                          PROFILE_FEATURE_FAMILIES, PROFILE_FEATURE_NAMED,
+                          profile_feature_families)
     from .store import StoreError
 
     prefix = "ops_ph_" if kind == "ops" else ""

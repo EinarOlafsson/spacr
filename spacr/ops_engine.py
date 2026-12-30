@@ -15356,6 +15356,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "stage_peak_files": stager.peak_files if stager else None,
             "stage_peak_bytes": stager.peak_bytes if stager else None}
     if measure:
+        from .measure import _measured_families
+
         tick = time.perf_counter()
         if not streamed:
             tasks = [measure_task(s) for s in sites
@@ -15412,6 +15414,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "mitotic_scale_cleared": scale_cleared,
             "workers": workers, "cells": int(written["rows"]),
             "features": len(_ph_feature_columns(written["columns"])),
+            "feature_families": _measured_families(settings, "ops"),
             "measure_seconds_per_field": (
                 round(float(np.mean([r["seconds"] for r in measured])), 2)
                 if measured else None),
@@ -32145,6 +32148,11 @@ def run_ops(settings: Mapping[str, Any], *,
         _require_decoys(settings)
     if _REFILL_SITES.get() is None and not _FLAT_STAGED.get():
         _write_run_record(destination, settings, phases, wells, library)
+        if "ph_measure" in phases:
+            from .measure import _measured_families, _measured_families_lines
+
+            for line in _measured_families_lines(_measured_families(settings, "ops")):
+                _say(line)
     if _ph_staged(settings, phases, destination):
         return _ph_staged_run(settings, wells=wells, phases=phases, library=library)
     if "decode" in phases:
