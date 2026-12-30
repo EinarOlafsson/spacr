@@ -337,6 +337,10 @@ default after a higher-numbered item takes the next free number:
   of that channel. Files stamped before 1289 keep ``None``, which measures the
   missing pixels as 0. ``spacr store empty-uncovered`` applies the rule to a
   finished project without measuring it again.
+  Since 1.6.0.7 (item 1294) the radial distribution around a nucleus also
+  needs the whole cell inside the image, and a local binary pattern the pixels
+  within its radius beside the object. A project measured or corrected with
+  1.6.0.6 gets this with another ``spacr store empty-uncovered``.
 - 1271 (item 1271, barcode reads at the border of a field):
   ``ops_read_edge_margin`` is ``'valid_pixels'``: a read is called where every cycle and channel has pixels, less the reach of the
   spot filters (6 px), so each side of a field has its own border. Files

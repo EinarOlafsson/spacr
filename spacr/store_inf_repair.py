@@ -5473,7 +5473,7 @@ def _empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (),
             reader = _OpsFields(job)
             for plate, well in todo:
                 report["objects"][f"{plate}/{well}"] = {
-                    f"{name} {channel}" + (" outside" if part == "outside" else ""): len(v)
+                    f"{name} {channel}" + ("" if part == "object" else f" {part}"): len(v)
                     for (name, channel, part), v
                     in _uncovered_cells(job, reader, plate, well, workers, say).items()}
         report["wells"] = {

@@ -1,0 +1,29 @@
+1294 — A KEPT VALUE OF A SHIFTED CHANNEL WAS MEASURED WITHOUT A PIXEL THAT HAS NO IMAGE
+==============================================================================
+Lifecycle: new
+Status: PARTLY DONE: radial distribution and local binary patterns built 2026-12-30 (branch train-1716, WS); Gabor,
+granularity, foci and the two field-wide shares are open
+
+Found 2026-12-30 by the Home review of 1.6.0.6. Item 1289 asks for each object whether a shifted channel covers it. Some
+columns read pixels beside the object they are named after, so a covered object kept a value made with the rim (0).
+
+Every column was tested: the channel was set to 0 outside the object, then outside the object grown by 1, 2, 3 ... pixels.
+- Radial distribution (nucleus_rad_dist_<channel>_bin_*): reads the whole cell. FIXED: empty when the cell is not covered.
+- Local binary patterns (*_<channel>_lbp_r1_*, lbp_r2_*): read 1 and 2 pixels beside the object, diagonals included.
+  FIXED: empty when such a pixel has no image. With a limit below 1, which accepts pixels without an image, only the
+  object itself is asked.
+- Outside ring: 5 pixels, right since 1289.
+- Intensity, moments, edge, periphery, Haralick, PFTAS, homogeneity, colocalisation, Zernike, cytoskeleton: read the object
+  only.
+
+The one rule is ops_engine._ph_uncovered; the measurement and spacr store empty-uncovered both use it.
+Test: tests/test_columns_that_read_beside_their_object_1294.py measures one field with the whole image and with a rim; every
+value the rule keeps must be the value of the whole image. Without the fix it fails for the two families above.
+
+Open (off by default in the profiling set, or a changed definition):
+- texture_gabor and granularity read far beyond the object (more than 100 pixels at full precision); foci read up to about
+  17 pixels with the default sizes. A covered object near the rim keeps values made with it.
+- frac_high90 and frac_low10 are shares above and below the 90th and 10th percentile of the whole field. The zeros of the rim
+  count in these percentiles, so the values of EVERY cell of the field move a little. Taking the percentiles from the
+  covered pixels changes the values of all cells of such fields; needs a measurement or a recompute.
+- cell_<class>_<channel>_* of a further object (pathogen, organelle) that reaches out of its cell.
