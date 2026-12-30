@@ -739,7 +739,8 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     """
     from .ops_compose import tile_origin_rule, tile_origins
     from .ops_cycles import align_field
-    from .ops_engine import _base_channels, _NUCLEAR, _plane_sources, run_ops
+    from .ops_engine import (_base_channels, _geometry_anchors, _NUCLEAR, _plane_sources,
+                             run_ops)
 
     from .ops_engine import _ops_sites
 
@@ -775,6 +776,11 @@ def _run_align(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     if geometry is None or geometry.empty:
         raise ValueError("the stitch placed no tile of the sample block")
     geometry = geometry[geometry["cycle"] == reference]
+    elsewhere = _geometry_anchors(geometry)
+    if elsewhere:
+        notes.append("not shown, because the stitch anchored them on another cycle: "
+                     f"tiles {sorted(elsewhere)}")
+        geometry = geometry[~geometry["site"].isin(list(elsewhere))]
     tiles = tile_origins({int(r.site): (float(r.y), float(r.x))
                           for r in geometry.itertuples()},
                          tile_origin_rule(ops_setting(ctx.settings,

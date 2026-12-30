@@ -497,6 +497,8 @@ def test_placement_and_the_tables_run_in_the_same_call(whole, tiles, tmp_path, m
                 "ops_ph_channels": ",".join(CHANNELS), "ops_ph_downsample": 1,
                 "ops_ph_cell_model": "cyto3", "ops_ph_texture": False, "n_workers": 1,
                 "ops_gpu": False, "ops_flatfield_fields": 40, "ops_align_tile_min_nuclei": 20,
+                # The placement above places 2 of the 4 fields, which item 1265 counts.
+                "ops_max_failed_field_share": 1.0,
                 **ROUTE}
     assert OPS_DEFAULTS["ops_align_model"] == "tile_affine"
     with base._threshold_models() as fed:

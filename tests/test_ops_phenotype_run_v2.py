@@ -491,7 +491,7 @@ def test_a_field_segmented_again_is_measured_again(measured, monkeypatch):
         return {site: path for site, path in found.items() if int(site) != 0}
 
     monkeypatch.setattr(ops_engine, "_ph_mask_paths", without_site_0)
-    _run(measured, ("ph_segment", "ph_measure"))
+    _run(measured, ("ph_segment", "ph_measure"), ops_max_failed_field_share=1.0)
     again = pd.read_parquet(part)
     assert len(again) and (again["nucleus_area"] > 0).all()
     cells = pd.read_parquet(ops_engine._ph_cells_path(run, "A1"))

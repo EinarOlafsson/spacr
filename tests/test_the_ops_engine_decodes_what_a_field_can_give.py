@@ -13,6 +13,7 @@ DAPI-CY3-A594-CY5-CY7 stack, later cycles one file per base channel.
 """
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -257,7 +258,7 @@ def test_a_well_decoded_in_worker_processes_counts_its_fields_out(tmp_path, caps
 
     Twenty-five fields are placed but only the nuclear tile of one was ever
     acquired, so every field is skipped for its unreadable reference. The
-    well still finishes: its report lists all 25 reasons, and its
+    report of the well lists all 25 reasons, and its
     ``ops_barcodes`` holds no rows rather than being left unwritten.
     """
     raw = tmp_path / "raw" / "c1"
@@ -268,8 +269,12 @@ def test_a_well_decoded_in_worker_processes_counts_its_fields_out(tmp_path, caps
     settings, db = _well(tmp_path, sites, 64)
     _objects(db, [(y + 32, x + 32) for y, x in sites.values()], 80.0)
 
-    decode = ops_engine.run_ops({**settings, "n_workers": 2},
-                                phases=("decode",))["wells"]["A1"]["decode"]
+    # A field that was not decoded counts in the share since item 1265, so a
+    # well without one ends in an error; its report and its rows are written first.
+    with pytest.raises(ValueError, match="1 of 1 fields were left out.*not decoded"):
+        ops_engine.run_ops({**settings, "n_workers": 2}, phases=("decode",))
+    [written] = tmp_path.rglob("ops_report.json")
+    decode = json.loads(written.read_text(encoding="utf-8"))["decode"]
 
     assert decode["workers"] == 2
     assert decode["fields"] == 25 and decode["fields_decoded"] == 0

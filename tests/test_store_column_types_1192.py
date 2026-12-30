@@ -102,7 +102,7 @@ def test_declared_returns_the_types():
     assert declared("crop_index") == {"crop_key": "string",
                                       "object_key": "int64"}
     assert declared("ops_cross_field")["nucleus_touches_field_edge"] == "bool"
-    assert declared("geometry") == {}
+    assert declared("reads") == {}
     held = declared("merge")
     held["owner_status"] = "int64"
     assert declared("merge")["owner_status"] == "string"

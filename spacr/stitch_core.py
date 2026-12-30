@@ -938,7 +938,7 @@ def ops_seed_from_db(db: str, plate: str, well: str, *,
     :returns: the seed, as :func:`load_placement_seed` returns it.
     :raises ValueError: when the well has no ``ops_geometry`` rows.
     """
-    from .ops_engine import _compose_canvas, _well_rows
+    from .ops_engine import _compose_canvas, _geometry_anchors, _well_rows
 
     frame = _well_rows(db, "ops_geometry", plate, well)
     if frame is None or frame.empty:
@@ -948,11 +948,14 @@ def ops_seed_from_db(db: str, plate: str, well: str, *,
     placements = {int(row.site): (float(row.y), float(row.x))
                   for row in frame.itertuples()}
     shape = (int(frame["tile_height"].iloc[0]), int(frame["tile_width"].iloc[0]))
+    anchors = _geometry_anchors(frame)
     seed = {
         "schema": PLACEMENT_SCHEMA, "schema_version": PLACEMENT_SCHEMA_VERSION,
         "plate": str(plate), "well": str(well), "acquisition": "sbs",
         "cycle": int(frame["cycle"].iloc[0]) if cycle is None else int(cycle),
         "tile_shape": list(shape), "dtype": None, "n_tiles_in_well": None,
+        **({"tile_anchors": {str(site): one for site, one in anchors.items()}}
+           if anchors else {}),
         "tiles": [{"site": site, "y": y, "x": x}
                   for site, (y, x) in sorted(placements.items())],
         "origin": [float(frame["origin_y"].iloc[0]),
