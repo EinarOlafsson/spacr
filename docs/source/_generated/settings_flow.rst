@@ -77466,7 +77466,7 @@ Read by ``_ph_merged``, ``ops_defaults``.
 ops_ph_min_channel_coverage
 ---------------------------
 
-(float, 0 to 1, or None) - Smallest share of an object that a shifted channel must cover. The shift that aligns a channel leaves a rim without an image. Below the limit the features of that channel, alone or with another channel, are left empty for the cell, nucleus or cytoplasm; the cell, its genotype and its other channels stay. The features of the ring around an object are left empty when a pixel within its reach has no image. Default 1: every pixel needs an image. Below 1, and with None, pixels without an image are measured as 0. Item 1289. Alpha.
+Smallest share of an object that a shifted channel must cover. The shift that aligns a channel leaves a rim without an image. Below the limit the features of that channel, alone or with another channel, are left empty for the cell, nucleus or cytoplasm; the cell, its genotype and its other channels stay. The features of the ring around an object are left empty when a pixel within its reach has no image. Default 1: every pixel needs an image. Below 1, and with None, pixels without an image are measured as 0. Item 1289. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
