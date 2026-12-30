@@ -1162,7 +1162,7 @@ def _measure_filaments(labels, image, channels=None, *, channel_names=None):
     selected = _cytoskeleton_channels(channels, channel_names, image.shape[-1])
     boxes = _label_bounding_boxes(labels)
 
-    def measured(channel):
+    def _measured(channel):
         """One row per cell of :data:`_FILAMENT_STATISTICS` in ``channel``."""
         rows = np.zeros((len(present), len(_FILAMENT_STATISTICS)))
         for row, label in enumerate(present):
@@ -1176,7 +1176,7 @@ def _measure_filaments(labels, image, channels=None, *, channel_names=None):
         return rows
 
     columns = {'label': present}
-    for channel, rows in zip(selected, _field_map(measured, selected)):
+    for channel, rows in zip(selected, _field_map(_measured, selected)):
         for statistic, values in zip(_FILAMENT_STATISTICS, rows.T):
             columns[f'channel_{channel}_{statistic}'] = values
     return pd.DataFrame(columns)
