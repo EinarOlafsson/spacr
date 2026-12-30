@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import difflib
 import os
-from typing import Dict, Iterable, List, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
 #: Near-misses offered before the full list. Three: enough for the plural
 #: typo, the singular typo and the case slip, few enough that the sentence
@@ -123,6 +123,18 @@ def available(paths) -> List[str]:
             if column not in seen:
                 seen.append(column)
     return seen
+
+
+def first_column(frame, *names: str) -> Optional[str]:
+    """Return the first of ``names`` that is a column of ``frame``, or ``None``.
+
+    :param frame: the table.
+    :param names: candidate column names, in order of preference.
+    """
+    for name in names:
+        if name in frame.columns:
+            return name
+    return None
 
 
 def suggest(name, columns: Iterable[str]) -> List[str]:

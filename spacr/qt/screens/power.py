@@ -90,6 +90,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...cli import _unique_keys
 from ..app_catalog import declared_app, register_declared
 from ..i18n import tr
 from ..widgets.measurements_example import install_test_data_button
@@ -171,16 +172,6 @@ def _arrayed_plan_finite_tree(value):
     elif isinstance(value, list):
         for child in value:
             _arrayed_plan_finite_tree(child)
-
-
-def _arrayed_plan_unique_keys(pairs):
-    """Build a dictionary from decoded JSON key/value pairs, rejecting duplicate keys."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f'duplicate saved-plan key: {key}')
-        result[key] = value
-    return result
 
 
 LOG = logging.getLogger(__name__)
@@ -1497,7 +1488,7 @@ class PowerScreen(QWidget):
             return False
         try:
             with open(path, encoding="utf-8") as handle:
-                plan = json.load(handle, object_pairs_hook=_arrayed_plan_unique_keys)
+                plan = json.load(handle, object_pairs_hook=_unique_keys("saved-plan key"))
             inputs, pilot, columns, values, index = self._validate_arrayed_plan(plan)
             designs = pd.DataFrame(plan["designs"])
         except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:

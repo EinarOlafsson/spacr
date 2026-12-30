@@ -2519,15 +2519,6 @@ def _describe_table(connection: 'sqlite3.Connection', table: str,
     return f'{table}: {count} row(s), field(s) {shown}'
 
 
-def _sample(values: Iterable[str], limit: int = 4) -> str:
-    """A few values, in order, for an error message."""
-    ordered = sorted(str(v) for v in values)
-    shown = ', '.join(ordered[:limit])
-    if len(ordered) > limit:
-        shown += f', … ({len(ordered) - limit} more)'
-    return shown or 'none'
-
-
 def _may_write_canonical(connection: 'sqlite3.Connection',
                          object_type: str) -> Tuple[bool, int]:
     """``(may this importer write <object>, rows it already holds)``.
@@ -2837,7 +2828,7 @@ def _check_destination(db_path: str, plan: ImportPlan, object_type: str,
                 f'shares no field with them — they are two different '
                 f'experiments, and nothing was written.\n'
                 f'  already there:\n{held}\n'
-                f'  being imported: field(s) {_sample(planned)}\n'
+                f'  being imported: field(s) {resume._sample_fields(planned)}\n'
                 f'  Import into a new destination (dst=...), or point this '
                 f'import at the project these fields belong to. Nothing here '
                 f'will overwrite an existing measurement table.')

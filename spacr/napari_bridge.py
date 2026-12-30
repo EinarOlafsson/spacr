@@ -187,12 +187,9 @@ def napari_available() -> bool:
     Uses :func:`importlib.util.find_spec` without importing napari, so a
     screen can disable a button before the user presses it.
     """
-    from importlib.util import find_spec
+    from .regression_backends import package_installed
 
-    try:
-        return find_spec("napari") is not None
-    except (ImportError, ValueError):
-        return False
+    return package_installed("napari")
 
 
 

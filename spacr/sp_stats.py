@@ -87,6 +87,7 @@ from scipy.stats import chi2_contingency, fisher_exact
 import itertools
 import re
 from .multiple_testing import _multipletests, _posthoc_dunn
+from .columns import first_column
 from .batch_correction import MAD_SCALE_ROUNDED, _center as _frame_center, _scale as _frame_scale
 
 _ENGINE_TEST_NAMES = {
@@ -1487,8 +1488,7 @@ def _read_compound_map(source) -> pd.DataFrame:
             out["row_index"] = rows
             out["column_index"] = cols
             keep &= rows.notna() & cols.notna()
-            if plate_qc._first_column(frame, ("plateID", "plate_name",
-                                              "plate")) or (
+            if first_column(frame, "plateID", "plate_name", "plate") or (
                     "prc" in frame.columns):
                 out["plateID"] = located["plateID"].astype(str)
     out = out[keep].reset_index(drop=True)

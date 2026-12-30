@@ -67,17 +67,17 @@ def test_a_short_field_list_is_shown_whole(tmp_path):
 
 def test_a_long_value_sample_says_how_many_it_left_out():
     """Line 2490. The count is the useful part -- "4 of 6" versus "4 of 600"."""
-    from spacr.foreign import _sample
+    from spacr.resume import _sample_fields as _sample
 
     text = _sample([f"g{i}" for i in range(10)], limit=4)
 
     assert text.startswith("g0, g1, g2, g3")
-    assert "(6 more)" in text
+    assert "(+6 more)" in text
 
 
 def test_a_short_value_sample_is_listed_in_full():
     """The other side, and the empty case, which must read as 'none'."""
-    from spacr.foreign import _sample
+    from spacr.resume import _sample_fields as _sample
 
     assert _sample(["b", "a"]) == "a, b"
     assert _sample([]) == "none"

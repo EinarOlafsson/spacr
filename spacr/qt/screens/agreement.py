@@ -45,7 +45,6 @@ Design notes:
 """
 from __future__ import annotations
 
-import math
 import os
 from typing import Any, Dict, List, Optional
 
@@ -71,6 +70,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import agreement as agree
+from ...agreement import _fmt_kappa as format_kappa, _fmt_pct as _format_pct
 from ..bridge import ScreenJobs, StopJobsOnClose
 from ..hidpi import scaled_for
 from ..theme import SPACING, active_palette
@@ -95,34 +95,6 @@ PREVIEW_PX = 260
 
 _KAPPA_HEADERS = ("annotator A", "annotator B", "n compared", "abstentions",
                   "raw agreement", "κ", "interpretation")
-
-
-def format_kappa(value: Any) -> str:
-    """Render a κ for display, or ``"undefined"`` when it is NaN.
-
-    :param value: a κ, possibly ``nan``.
-    :returns: signed 3-decimal string, or ``"undefined"``.
-    """
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return "undefined"
-    return "undefined" if math.isnan(v) else f"{v:+.3f}"
-
-
-def _format_pct(value: Any) -> str:
-    """Render a fraction as a percentage.
-
-    :param value: the fraction.
-    :returns: it to one decimal place, or ``"n/a"`` for anything
-        unparseable or NaN -- an agreement that could not be computed is not
-        0%.
-    """
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return "n/a"
-    return "n/a" if math.isnan(v) else f"{v:.1%}"
 
 
 def _cell(text: str, table: Optional[QTableWidget] = None) -> QTableWidgetItem:

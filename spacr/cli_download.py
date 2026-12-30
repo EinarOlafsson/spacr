@@ -678,21 +678,6 @@ def cmd_download(args: argparse.Namespace, *, out=None, err=None) -> int:
     return EXIT_OK
 
 
-class _Parser(argparse.ArgumentParser):
-    """ArgumentParser whose usage errors exit 2 through the same path as ours."""
-
-    def error(self, message: str) -> None:  # type: ignore[override]
-        """Print a usage error and terminate with the CLI usage status.
-
-        :param message: Argument error to write after the usage line.
-        :returns: Never returns normally.
-        :raises SystemExit: Always, with :data:`EXIT_USAGE`.
-        """
-        self.print_usage(sys.stderr)
-        print(f"error: {message}", file=sys.stderr)
-        raise SystemExit(EXIT_USAGE)
-
-
 def build_parser() -> argparse.ArgumentParser:
     """Return the ``spacr-download`` argument parser.
 
@@ -701,6 +686,8 @@ def build_parser() -> argparse.ArgumentParser:
     matplotlib.
     """
     keys = ", ".join(s.key for s in EXAMPLE_SETS)
+    from .cli import _Parser
+
     parser = _Parser(
         prog="spacr-download",
         description="Download spaCR's published example data. With no "

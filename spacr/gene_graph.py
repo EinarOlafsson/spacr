@@ -285,10 +285,9 @@ def get_gene_graph_default_settings(settings: Optional[Mapping[str, Any]] = None
     :param settings: settings given so far; a key already present is kept.
     :returns: a new dict with every ``gene_graph_*`` key.
     """
-    merged = dict(settings or {})
-    for key, value in _DEFAULTS.items():
-        merged.setdefault(key, json.loads(json.dumps(value)))
-    return merged
+    from .settings import _filled_defaults
+
+    return _filled_defaults(settings, _DEFAULTS)
 
 
 def _register() -> None:

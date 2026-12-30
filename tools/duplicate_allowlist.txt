@@ -5,38 +5,27 @@
 # only makes a line stale. Shrink or delete a line when its cluster is merged; never add a
 # line without a maintainer decision. Phase-1 state of D1 (2026-12-16, branch ws-dedup).
 spacr._segmentation_backends:_backends_root | spacr.plugins:_plugin_home
-spacr._segmentation_backends:_importable | spacr.plaque_papers:_importable
-spacr.agreement:_fmt_kappa | spacr.agreement:_fmt_pct | spacr.qt.screens.agreement:_format_pct | spacr.qt.screens.agreement:format_kappa
 spacr.align:_human_bytes | spacr.qt.widgets.model_zoo_picker:_human_bytes_local
-spacr.anndata_export.__init__:_default_tables_dir | spacr.anndata_export.__init__:default_out_path
 spacr.annotation_dataset:AnnotationSet | spacr.barcode_search:BarcodeHit | spacr.barcode_search:ProposedMapping | spacr.cli_download:Piece | spacr.data_manager:PruneSkip | spacr.feature_dict:PropertyInfo | spacr.figure_style:SavedFigureAppearance | spacr.figures.stats:Assumption | spacr.figures.style:AxesGeometry | spacr.illumination:PreparedIllumination | spacr.image_stitch:Placement | spacr.import_plan:Renamed | spacr.layers:SurfaceFinish | spacr.measure:_PopulationCut | spacr.measure:_WoundAxis | spacr.measure_hooks:RegisteredHook | spacr.measurement_scan:MeasurementEffect | spacr.multiple_testing:MethodSpec | spacr.ops_objects:WindowObject | spacr.plate_qc:GradientStats | spacr.plate_qc:RingStats | spacr.qt._magnifier_drag:_StrokeOutcome | spacr.qt.folder_metadata:NameMapping | spacr.qt.mask_engine:FailedBound | spacr.qt.mask_engine:FilterRemoval | spacr.qt.mask_engine:PrimarySecondaryReport | spacr.qt.mask_engine:Recrop | spacr.qt.resource_cleanup:_BudgetEntry | spacr.qt.screens.lineage:_BuiltLineage | spacr.qt.screens.make_masks:_CompareRequest | spacr.qt.screens.make_masks:_FieldChannels | spacr.qt.screens.make_masks:_LayersRequest | spacr.qt.screens.make_masks:_PromptRequest | spacr.qt.screens.make_masks:_ThresholdHistogramRequest | spacr.qt.screens.make_masks:_WandRequest | spacr.qt.screens.map_barcodes:BarcodeSearchPlan | spacr.qt.sound_synth:BedBar | spacr.qt.widgets.ambient:Blob | spacr.qt.widgets.ambient:Cell | spacr.qt.widgets.ambient:Curtain | spacr.qt.widgets.ambient:Disc | spacr.qt.widgets.ambient:Form | spacr.qt.widgets.ambient:Motion | spacr.qt.widgets.ambient:Source | spacr.qt.widgets.fractal_travel:CameraState | spacr.qt.widgets.gate_editor:_ClusterRun | spacr.qt.widgets.umap_figure_settings:Field
 spacr.architecture_training:architecture_defaults | spacr.embedding_profiles:embedding_profiles_defaults | spacr.gene_classes:gene_class_defaults | spacr.moa_benchmark:moa_benchmark_defaults | spacr.public_datasets:public_dataset_defaults | spacr.published_reference:published_reference_defaults
-spacr.batch:Job.duration_s | spacr.batch:QueueResult.duration_s
 spacr.batch_correction:_a_prior | spacr.batch_correction:_b_prior
 spacr.chaining:DropChoice | spacr.fit_resources:_ModeSelection | spacr.plugins:PluginDiagnostic | spacr.plugins:ReportSectionContribution
-spacr.cli:_Parser | spacr.cli_download:_Parser
 spacr.cli:_absorb_registered_gui_only | spacr.qt.screens.settings_model:_absorb_registered_api_modules
-spacr.cli:_archive_metadata_object | spacr.qt.mask_engine:_yolo_unique_object | spacr.qt.screens.power:_arrayed_plan_unique_keys
 spacr.database_schema:_commit_migration | spacr.database_schema:_rollback_migration
 spacr.deep_spacr:visualize_integrated_gradients | spacr.deep_spacr:visualize_smooth_grad
 spacr.embedder:_listed | spacr.screen_staging:_names
 spacr.external_masks:MaskMatch | spacr.feature_dict:Concept | spacr.layers:RenderScale | spacr.metadata_resolution:MetadataRequest | spacr.metadata_resolution:ResolutionResult | spacr.pipeline_v2:StackFile | spacr.plugins:ReportContext | spacr.point_spread:Objective | spacr.psf_pipeline:_CalibratedUnmixResult | spacr.qt.resonance:Moment | spacr.qt.screens.graph_builder:_Loaded | spacr.qt.screens.make_masks:_LookupRequest | spacr.qt.widgets.gate_spec:ClusterCandidate | spacr.qt.widgets.plate_layout:PlateTemplate | spacr.qt.widgets.power_design:Caveat | spacr.regression_panels:PanelNarrative | spacr.timeflows_model:_Pair | spacr.zstack:TrackBackend
 spacr.feature_dict:FeatureScope | spacr.qt.screens.make_masks:_EnhanceRequest
-spacr.figures.distributions:_column | spacr.figures.panels:_column | spacr.plate_qc:_first_column | spacr.trial_metrics:_first_column
 spacr.flowview.items:_MissingQtItem | spacr.flowview.panel:_MissingQtWidget
 spacr.flowview.model:NodeState | spacr.qt.plate_queue:Status
 spacr.flowview.panel:FlowViewPanel.reset_user_height | spacr.qt.widgets.console_panel:_StdoutBlock.reset_user_height
 spacr.flowview.panel:_PanelHeightGrip.mouseMoveEvent | spacr.qt.widgets.console_panel:_BlockHeightHandle.mouseMoveEvent | spacr.qt.widgets.object_settings_grid:_GridHeightGrip.mouseMoveEvent
-spacr.foreign:_sample | spacr.resume:_sample_fields
-spacr.gene_function:get_gene_function_default_settings | spacr.gene_graph:get_gene_graph_default_settings | spacr.gene_knowledge:get_gene_knowledge_default_settings
 spacr.gene_function:main | spacr.gene_graph:main
-spacr.hits:_fmt | spacr.qt.screens.hit_list:_number
 spacr.install_cleanup:_linux_online_update_record | spacr.install_cleanup:_macos_online_update_record | spacr.install_cleanup:_windows_online_update_record
-spacr.install_cleanup:_macos_digest | spacr.psf_pipeline:_digest | spacr.timelapse:_event_source_hash
+spacr.install_cleanup:_macos_digest | spacr.psf_pipeline:_digest
 spacr.layers:CanvasLink.subscribe | spacr.layers:LayerStack.subscribe
 spacr.layers:CanvasLink.unsubscribe | spacr.layers:LayerStack.unsubscribe
 spacr.moa_benchmark:main | spacr.published_reference:main
-spacr.napari_bridge:napari_available | spacr.regression_annotation:xgboost_available
 spacr.ops_engine:_ph_crop_format | spacr.ops_engine:_ph_image_format
 spacr.ops_engine:_ph_register_refuse | spacr.ops_engine:_ph_secondary_refuse
 spacr.ops_engine:read_run_record | spacr.ops_reference:reference_versions
@@ -44,8 +33,6 @@ spacr.ops_prefix:_site_nuclei | spacr.ops_prefix:site_labels
 spacr.plate_qc:parse_column_label | spacr.plate_qc:parse_row_label
 spacr.plot:spacrGraph._create_box_plot | spacr.plot:spacrGraph._create_violin_plot
 spacr.plot:spacrGraph._create_jitter_box_plot | spacr.plot:spacrGraph._create_jitter_plot
-spacr.public_datasets:_pick | spacr.published_reference:_pick
-spacr.qt.ai.issue_report:_optional_version | spacr.run_journal:_pkg_version
 spacr.qt.app:_call_screen_factory | spacr.qt.prerun:_call
 spacr.qt.app:_declared_constant | spacr.qt.widgets.fold_strip:_sibling_constant
 spacr.qt.bridge:_StreamRedirector.flush | spacr.qt.bridge:_StreamRedirector.idle_flush
