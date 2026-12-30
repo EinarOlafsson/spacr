@@ -430,3 +430,57 @@ def test_annotate_adds_a_store_plate_to_a_similarity_search(qtbot, plates):
     qtbot.addWidget(screen)
     assert screen._on_add_similarity_plate(plates["store file"])
     assert screen._similar_sources == [plates["store by its older name"]]
+
+
+@pytest.fixture(scope="module")
+def sealed_and_both(tmp_path_factory):
+    """``{"sealed": ..., "both": ...}``: a sealed store, and a project that holds a store
+    and an older measurements.db whose rows differ (the store must win)."""
+    from spacr import store_seal
+
+    root = tmp_path_factory.mktemp("item1250b")
+    found = {}
+    for name in ("sealed", "both"):
+        folder = root / name / "plate1" / "measurements"
+        folder.mkdir(parents=True)
+        measurement_store.ensure_store(str(folder / "measurements.db"))
+        for table, frame in _tables().items():
+            measurement_store.write_rows(str(folder), table, frame)
+        measurement_store.forget_sessions()
+        found[name] = folder
+    store_seal.seal(str(found["sealed"]))
+    assert store_seal.is_sealed(str(found["sealed"]))
+    stale = _tables()["cell"].assign(cell_area=-1.0, cell_mean=-1.0)
+    with sqlite3.connect(found["both"] / "measurements.db") as con:
+        stale.to_sql("cell", con, index=False)
+    con.close()
+    store.release_shared()
+    measurement_store.forget_sessions()
+    return found
+
+
+@pytest.mark.parametrize("project", ("sealed", "both"))
+@pytest.mark.parametrize("where", ("store file", "measurements folder", "project folder"))
+@pytest.mark.parametrize("module", ("outliers", "pca", "graph_builder", "gate_editor"))
+def test_a_sealed_or_doubled_project_loads_the_store(qtbot, monkeypatch, sealed_and_both,
+                                                     module, where, project):
+    folder = sealed_and_both[project]
+    path = {"store file": folder / "spacr.duckdb", "measurements folder": folder,
+            "project folder": folder.parent}[where]
+    screen = _screen(module, TABLE_SCREENS[module], qtbot)
+    shown = []
+    monkeypatch.setattr(screen, "set_frame", lambda frame, **_kw: shown.append(frame))
+    screen.load_path(str(path), "cell")
+    assert shown, screen._source.text()
+    _same(shown[-1], "cell")
+
+
+@pytest.mark.parametrize("project", ("sealed", "both"))
+def test_the_readers_of_a_sealed_or_doubled_project_take_the_store(sealed_and_both, project):
+    from spacr.foreign import read_measurements
+    from spacr.qt.ask_for_the_path import columns_in, tables_in
+
+    path = str(sealed_and_both[project] / "spacr.duckdb")
+    _same(read_measurements(path, "cell"), "cell")
+    assert {"cell", "nucleus", "png_list"} <= set(tables_in(path))
+    assert {"prcfo", "cell_area"} <= set(columns_in(path, "cell"))
