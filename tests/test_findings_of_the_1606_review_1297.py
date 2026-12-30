@@ -216,7 +216,20 @@ def test_the_plan_of_a_merged_copy_is_withdrawn(tmp_path, monkeypatch):
         relink._obj((0,), [(*SECOND, 10)], [(*SECOND, 4)]), *blob], cut=(1, 3))
     assert _ends_owned_once(table).empty
     rescued = pd.read_parquet(ops_engine._ph_rescued_path(str(tmp_path / "run"), "A1"))
-    assert rescued["rescue_source_field"].astype(int).tolist() == [0, 0]
+    moved = rescued[["rescue_source_field", "rescue_source_label"]].astype(int).values.tolist()
+    assert sorted(m for m in moved if m[1] > 2) == [[0, 3], [0, 4]]
+
+
+def test_a_merged_copy_that_keeps_owning_is_not_moved(tmp_path, monkeypatch):
+    """The only merged copy lies in field 1 and field 2 is its nearest; it stays, and says why."""
+    _report, table = _seam_run(tmp_path / "run", monkeypatch, [
+        relink._obj((0,), [(*FIRST, 10)], [(*FIRST, 4)]),
+        relink._obj((0,), [(*SECOND, 10)], [(*SECOND, 4)]),
+        relink._obj((1,), BLOB, [(112.5, 164.0, 4)], shift={1: (40.0, 0.0)}),
+        relink._obj((2,), [(235.0, 250.0, 12)], [(235.0, 250.0, 5)])], cut=(9, 9))
+    blob, = table[(table["site"] == 1) & (table["label"] == 3)].to_dict("records")
+    assert (blob["owner_status"], blob["owner_field"], blob["rescue_failed"]) == ("merged", 1, "merged")
+    assert blob["is_owner"] and blob["nearest_field"] == 2 and blob["n_copies"] == 1
 
 
 # Finding 7: a well that needs no rescue any more loses the labels of the earlier one.
