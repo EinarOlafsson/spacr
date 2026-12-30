@@ -43,6 +43,7 @@ REMOVED = (
     ("spacr.qt.screens.hit_list", "_number", "spacr.hits._fmt"),
     ("spacr.timelapse", "_event_source_hash", "spacr.checkpoint.file_hash"),
     ("spacr.flowview.panel", "_MissingQtWidget", "spacr.flowview.items._MissingQtItem"),
+    ("spacr.screen_staging", "_names", "spacr.embedder._listed"),
 )
 
 

@@ -93,7 +93,7 @@ from ..widgets.model_card_viewer import ModelCardViewer
 
 from ... import model_cards
 from ... import model_zoo as zoo
-from ..bridge import make_thread, _wait_serving_the_interface
+from ..bridge import make_thread, _wait_serving_the_interface, ScreenJobs, StatusLine
 from ..i18n import tr
 from ..hidpi import logical_size, scaled_for
 from ..theme import (RADIUS, SPACING, active_palette,
@@ -533,7 +533,7 @@ def _tooltip_prose(entry) -> str:
     return "\n".join(lines) + "\n\n" + card
 
 
-class ModelZooScreen(QWidget):
+class ModelZooScreen(StatusLine, QWidget):
     """Browse, verify, download and benchmark models supported by spaCR.
 
     :param parent: Qt parent.
@@ -858,14 +858,6 @@ class ModelZooScreen(QWidget):
         self._status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         outer.addWidget(self._status)
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Never a QMessageBox — a modal hangs a headless run."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """The inline status message (test/introspection helper)."""
@@ -1873,33 +1865,9 @@ class ModelZooScreen(QWidget):
         self._update_controls()
         self.job_finished.emit(ok)
 
-    def _retire_finished_jobs(self) -> None:
-        """Retire every job whose QThread has stopped. GUI thread only.
-
-        A BOUND METHOD, not a closure — the rule ``make_thread`` states and
-        then relies on for its own ``handle.retire``. With a closure PySide6
-        makes the QThread itself the receiver, and ``make_thread`` connects
-        ``thread.finished -> thread.deleteLater`` FIRST; slots run in
-        connection order, so the DeferredDelete is posted ahead of the
-        closure's metacall and Qt discards queued events for a destroyed
-        receiver. The job was then never retired, ``active_jobs()`` never
-        returned to zero, and every ``waitUntil(active_jobs() == 0)`` sat
-        there until it timed out with the QThread's C++ half already gone.
-
-        It sweeps rather than naming a sender for the same reason: by the
-        time this runs, the emitter may be exactly what is gone, and
-        ``QObject.sender()`` is null for a queued call whose emitter was
-        destroyed.
-        """
-        from ..bridge import thread_has_stopped
-
-        for thread, _worker in list(self._jobs):
-            if thread_has_stopped(thread):
-                self._retire_job(thread)
-
-    def _retire_job(self, thread) -> None:
-        """Release *this* job's refs once its own event loop has exited."""
-        self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
+    # The one lifecycle of ScreenJobs; this screen has its own _run_job.
+    _retire_finished_jobs = ScreenJobs._retire_finished_jobs
+    _retire_job = ScreenJobs._retire_job
 
     def active_jobs(self) -> int:
         """How many worker threads are still winding down."""

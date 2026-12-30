@@ -153,10 +153,9 @@ def embedding_profiles_defaults(settings: Optional[Mapping[str, Any]] = None) ->
     :param settings: settings given so far; a key already present is kept.
     :returns: a new dict with every key of this module.
     """
-    merged = dict(settings or {})
-    for key, value in _DEFAULTS.items():
-        merged.setdefault(key, value)
-    return merged
+    from .settings import _filled_defaults
+
+    return _filled_defaults(settings, _DEFAULTS)
 
 
 def _register() -> None:

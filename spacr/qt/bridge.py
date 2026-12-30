@@ -3090,13 +3090,35 @@ class ScreenJobs:
         :param thread: the QThread to forget.
         """
         self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
-        if self._thread is thread:
+        if getattr(self, "_thread", None) is thread:
             self._thread = None
             self._worker = None
 
     def active_jobs(self) -> int:
         """How many compute threads are still winding down."""
         return len(self._jobs)
+
+
+class StatusLine:
+    """The inline status line of a screen: ``_set_status`` writes ``self._status``.
+
+    The host provides the ``_status`` label and ``last_error``.
+    """
+
+    def _set_status(self, text: str, error: bool = False) -> None:
+        """Report inline. Deliberately never a QMessageBox: a modal dialog
+        would hang a headless run (and did, in MakeMasksScreen).
+
+        :param text: the message.
+        :param error: show it in the error colour and keep it in ``last_error``.
+        """
+        from .theme import active_palette
+
+        self.last_error = text if error else ""
+        palette = active_palette()
+        colour = palette["error"] if error else palette["fg_muted"]
+        self._status.setStyleSheet(f"color: {colour};")
+        self._status.setText(text)
 
 
 class StopJobsOnClose:

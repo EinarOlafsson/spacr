@@ -75,9 +75,9 @@ from PySide6.QtWidgets import (
 )
 
 from ... import convert as cvt
-from ..bridge import ScreenJobs
+from ..bridge import ScreenJobs, StatusLine
 from ..i18n import tr
-from ..theme import SPACING, active_palette
+from ..theme import SPACING
 from ..widgets import Divider, Toggle
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.sortable_table import install_sorting
@@ -407,7 +407,7 @@ class PlanTableModel(QAbstractTableModel):
         return str(section + 1)
 
 
-class ConvertScreen(ScreenJobs, QWidget):
+class ConvertScreen(StatusLine, ScreenJobs, QWidget):
     """Pick a source tree, review the mapping, convert, read the summary.
 
     :param parent: parent widget.
@@ -608,15 +608,6 @@ class ConvertScreen(ScreenJobs, QWidget):
         from .settings_model import retarget_field_tooltips
         retarget_field_tooltips(self)
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message (test/introspection helper)."""

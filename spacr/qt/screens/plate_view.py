@@ -74,7 +74,7 @@ from PySide6.QtWidgets import (
 
 from ... import plate_qc as pqc
 from ...selection import DataFilter
-from ..bridge import emit_safely, make_thread
+from ..bridge import emit_safely, make_thread, ScreenJobs, StatusLine
 from ..linked_selection import LinkedView
 from ..theme import SPACING, active_palette, make_transparent, paint_panel
 from ..widgets import Card, Divider
@@ -619,7 +619,7 @@ class PlateGridWidget(QWidget):
 
 
 
-class PlateViewScreen(LinkedView, QWidget):
+class PlateViewScreen(StatusLine, LinkedView, QWidget):
     """Plate heatmap + edge-effect QC for a spaCR measurements database.
 
     Joins the shared population through :class:`~spacr.qt.linked_selection.
@@ -886,15 +886,6 @@ class PlateViewScreen(LinkedView, QWidget):
         self._status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         outer.addWidget(self._status)
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message (test/introspection helper)."""
@@ -1485,36 +1476,9 @@ class PlateViewScreen(LinkedView, QWidget):
         self._update_controls()
         self.job_finished.emit(ok)
 
-    def _retire_finished_jobs(self) -> None:
-        """Retire every job whose QThread has stopped. GUI thread only.
-
-        A BOUND METHOD, not a closure — the rule ``make_thread`` states and
-        then relies on for its own ``handle.retire``. With a closure PySide6
-        makes the QThread itself the receiver, and ``make_thread`` connects
-        ``thread.finished -> thread.deleteLater`` FIRST; slots run in
-        connection order, so the DeferredDelete is posted ahead of the
-        closure's metacall and Qt discards queued events for a destroyed
-        receiver. The job was then never retired, ``active_jobs()`` never
-        returned to zero, and every ``waitUntil(active_jobs() == 0)`` sat
-        there until it timed out with the QThread's C++ half already gone.
-
-        It sweeps rather than naming a sender for the same reason: by the
-        time this runs, the emitter may be exactly what is gone, and
-        ``QObject.sender()`` is null for a queued call whose emitter was
-        destroyed.
-        """
-        from ..bridge import thread_has_stopped
-
-        for thread, _worker in list(self._jobs):
-            if thread_has_stopped(thread):
-                self._retire_job(thread)
-
-    def _retire_job(self, thread) -> None:
-        """Release *this* job's refs once its own event loop has exited."""
-        self._jobs = [(t, w) for (t, w) in self._jobs if t is not thread]
-        if self._thread is thread:
-            self._thread = None
-            self._worker = None
+    # The one lifecycle of ScreenJobs; this screen has its own _run_job.
+    _retire_finished_jobs = ScreenJobs._retire_finished_jobs
+    _retire_job = ScreenJobs._retire_job
 
     def active_jobs(self) -> int:
         """How many worker threads are still winding down."""

@@ -68,6 +68,7 @@ from ...volcano_style import (
     validate_style,
 )
 from .collapsible_splitter import CollapsibleSplitter
+from .measure_input_table import _dropped_paths
 from .sortable_table import install_sorting, table_item, _reuse_list_items
 
 #: What an optional column menu calls "leave this unset". Spelled once,
@@ -1422,18 +1423,7 @@ class VolcanoExplorer(QWidget):
             f"available under Colour & shape mapping.")
 
 
-    @staticmethod
-    def _dropped_paths(event) -> list[str]:
-        """The usable paths out of a drop.
-
-        :param event: the Qt drop event.
-        :returns: the paths, empty when the drop carries none.
-        """
-        mime = event.mimeData()
-        if not mime.hasUrls():
-            return []
-        return [os.path.normpath(url.toLocalFile()) for url in mime.urls()
-                if url.isLocalFile()]
+    _dropped_paths = staticmethod(_dropped_paths)
 
     def dragEnterEvent(self, event):  # noqa: N802 - Qt name
         """Accept a drag carrying a table this explorer can plot.

@@ -11,7 +11,6 @@ spacr._segmentation_backends:_backends_root | spacr.plugins:_plugin_home
 spacr.align:_human_bytes | spacr.qt.widgets.model_zoo_picker:_human_bytes_local
 # unrelated dataclasses; only the shape is the same.
 spacr.annotation_dataset:AnnotationSet | spacr.barcode_search:BarcodeHit | spacr.barcode_search:ProposedMapping | spacr.cli_download:Piece | spacr.data_manager:PruneSkip | spacr.feature_dict:PropertyInfo | spacr.figure_style:SavedFigureAppearance | spacr.figures.stats:Assumption | spacr.figures.style:AxesGeometry | spacr.illumination:PreparedIllumination | spacr.image_stitch:Placement | spacr.import_plan:Renamed | spacr.layers:SurfaceFinish | spacr.measure:_PopulationCut | spacr.measure:_WoundAxis | spacr.measure_hooks:RegisteredHook | spacr.measurement_scan:MeasurementEffect | spacr.multiple_testing:MethodSpec | spacr.ops_objects:WindowObject | spacr.plate_qc:GradientStats | spacr.plate_qc:RingStats | spacr.qt._magnifier_drag:_StrokeOutcome | spacr.qt.folder_metadata:NameMapping | spacr.qt.mask_engine:FailedBound | spacr.qt.mask_engine:FilterRemoval | spacr.qt.mask_engine:PrimarySecondaryReport | spacr.qt.mask_engine:Recrop | spacr.qt.resource_cleanup:_BudgetEntry | spacr.qt.screens.lineage:_BuiltLineage | spacr.qt.screens.make_masks:_CompareRequest | spacr.qt.screens.make_masks:_FieldChannels | spacr.qt.screens.make_masks:_LayersRequest | spacr.qt.screens.make_masks:_PromptRequest | spacr.qt.screens.make_masks:_ThresholdHistogramRequest | spacr.qt.screens.make_masks:_WandRequest | spacr.qt.screens.map_barcodes:BarcodeSearchPlan | spacr.qt.sound_synth:BedBar | spacr.qt.widgets.ambient:Blob | spacr.qt.widgets.ambient:Cell | spacr.qt.widgets.ambient:Curtain | spacr.qt.widgets.ambient:Disc | spacr.qt.widgets.ambient:Form | spacr.qt.widgets.ambient:Motion | spacr.qt.widgets.ambient:Source | spacr.qt.widgets.fractal_travel:CameraState | spacr.qt.widgets.gate_editor:_ClusterRun | spacr.qt.widgets.umap_figure_settings:Field
-spacr.architecture_training:architecture_defaults | spacr.embedding_profiles:embedding_profiles_defaults | spacr.gene_classes:gene_class_defaults | spacr.moa_benchmark:moa_benchmark_defaults | spacr.public_datasets:public_dataset_defaults | spacr.published_reference:published_reference_defaults
 # two formulas: shape and scale of the inverse-gamma prior.
 spacr.batch_correction:_a_prior | spacr.batch_correction:_b_prior
 # unrelated dataclasses; only the shape is the same.
@@ -20,7 +19,6 @@ spacr.chaining:DropChoice | spacr.fit_resources:_ModeSelection | spacr.plugins:P
 spacr.cli:_absorb_registered_gui_only | spacr.qt.screens.settings_model:_absorb_registered_api_modules
 # opposite operations: commit and rollback.
 spacr.database_schema:_commit_migration | spacr.database_schema:_rollback_migration
-spacr.embedder:_listed | spacr.screen_staging:_names
 # unrelated dataclasses; only the shape is the same.
 spacr.external_masks:MaskMatch | spacr.feature_dict:Concept | spacr.layers:RenderScale | spacr.metadata_resolution:MetadataRequest | spacr.metadata_resolution:ResolutionResult | spacr.pipeline_v2:StackFile | spacr.plugins:ReportContext | spacr.point_spread:Objective | spacr.psf_pipeline:_CalibratedUnmixResult | spacr.qt.resonance:Moment | spacr.qt.screens.graph_builder:_Loaded | spacr.qt.screens.make_masks:_LookupRequest | spacr.qt.widgets.gate_spec:ClusterCandidate | spacr.qt.widgets.plate_layout:PlateTemplate | spacr.qt.widgets.power_design:Caveat | spacr.regression_panels:PanelNarrative | spacr.timeflows_model:_Pair | spacr.zstack:TrackBackend
 # unrelated dataclasses; only the shape is the same.
@@ -48,10 +46,8 @@ spacr.qt.preferences:_ambient_blink_percent | spacr.qt.preferences:_field_popup_
 spacr.qt.preferences:_set_ambient_blink_percent | spacr.qt.preferences:_set_field_popup_wave_frequency
 # unrelated dataclasses; only the shape is the same.
 spacr.qt.resonance:NowPlaying | spacr.qt.sound_synth:Rendered | spacr.qt.widgets.gate_spec:Handle | spacr.run_dashboard.service:Operation
-spacr.qt.bridge:ScreenJobs._retire_job | spacr.qt.screens.plate_view:PlateViewScreen._retire_job
 # Agreement also clears its results; the messages differ.
 spacr.qt.screens.agreement:AgreementScreen._on_worker_error_text | spacr.qt.screens.db_browser:DbBrowserScreen._on_worker_error_text
-spacr.qt.screens.agreement:AgreementScreen._set_status | spacr.qt.screens.align:AlignScreen._set_status | spacr.qt.screens.convert:ConvertScreen._set_status | spacr.qt.screens.db_browser:DbBrowserScreen._set_status | spacr.qt.screens.foreign:ForeignScreen._set_status | spacr.qt.screens.image_import:ImageImportScreen._set_status | spacr.qt.screens.model_compare:ModelCompareScreen._set_status | spacr.qt.screens.model_zoo:ModelZooScreen._set_status | spacr.qt.screens.plate_view:PlateViewScreen._set_status | spacr.qt.screens.report:ReportScreen._set_status | spacr.qt.screens.train_compare:TrainCompareScreen._set_status
 # different attributes, signals and start text.
 spacr.qt.screens.align:AlignScreen.__init__ | spacr.qt.screens.convert:ConvertScreen.__init__ | spacr.qt.screens.foreign:ForeignScreen.__init__ | spacr.qt.screens.image_import:ImageImportScreen.__init__
 # left and right click give different classes.
@@ -62,8 +58,6 @@ spacr.qt.screens.app_screen:AppScreen._on_toggle_per_core | spacr.qt.screens.mak
 spacr.qt.screens.app_screen:AppScreen._page_fill_under | spacr.qt.widgets.home:HomePage._page_fill_under
 # two base classes, each with its own _page_fill_for_a_frame; a shared body needs a mixin in both.
 spacr.qt.screens.app_screen:AppScreen.paintEvent | spacr.qt.widgets.home:HomePage.paintEvent
-spacr.qt.screens.control_chart:ControlChartScreen._on_frame_loaded | spacr.qt.screens.feature_explorer:FeatureExplorerScreen._on_frame_loaded | spacr.qt.screens.outliers:OutliersScreen._on_frame_loaded | spacr.qt.screens.pca:PCAScreen._on_frame_loaded | spacr.qt.screens.tabulate:TabulateScreen._on_frame_loaded | spacr.qt.screens.trellis:TrellisScreen._on_frame_loaded
-spacr.qt.screens.feature_explorer:FeatureExplorerScreen.set_frame | spacr.qt.screens.trellis:TrellisScreen.set_frame
 # different column tables and index.
 spacr.qt.screens.foreign:ColumnMapModel.headerData | spacr.qt.screens.image_import:AnswerModel.headerData
 # the next action differs: open_source and load.
@@ -72,10 +66,8 @@ spacr.qt.screens.image_scatter:ImageScatterScreen._choose_db | spacr.qt.screens.
 spacr.qt.screens.make_masks:MakeMasksScreen._on_layer_required | spacr.qt.screens.make_masks:MakeMasksScreen._on_layer_visible
 # different host key, object name and page.
 spacr.qt.screens.map_barcodes:install_spatial_map_switch | spacr.qt.screens.mask:install_spatial_masks_switch
-spacr.qt.screens.model_zoo:ModelZooScreen._retire_finished_jobs | spacr.qt.screens.plate_view:PlateViewScreen._retire_finished_jobs | spacr.qt.screens.train_compare:TrainCompareScreen._retire_finished_jobs
 # no matching row gives None in one and the index itself in the other.
 spacr.qt.screens.model_zoo:ModelZooScreen._row_of_group | spacr.qt.widgets.plaque_preview:PlaquePreviewPanel._view_row
-spacr.qt.screens.pca:PCAScreen._filtered | spacr.qt.screens.tabulate:TabulateScreen._filtered
 # different panels: PCA and pivot table.
 spacr.qt.screens.pca:PCAScreen.set_frame | spacr.qt.screens.tabulate:TabulateScreen.set_frame
 # overwrite is True in one and False in the other, on purpose.
@@ -88,7 +80,6 @@ spacr.qt.widgets.ai_chat_panel:AIChatPanel._open_batched_error | spacr.qt.widget
 spacr.qt.widgets.ambient:_BufferedEngine.blit | spacr.qt.widgets.ambient:_StarsOnGraphics.blit
 # two control-chart rules: inside and beyond one sigma.
 spacr.qt.widgets.control_chart:_rule_7 | spacr.qt.widgets.control_chart:_rule_8
-spacr.qt.widgets.file_list:FilePathListWidget._urls | spacr.qt.widgets.file_list:PairedFileTableWidget._dropped | spacr.qt.widgets.volcano_explorer:VolcanoExplorer._dropped_paths
 # different button groups and defaults: plane axis and drag mode.
 spacr.qt.widgets.gate_editor:GateEditorPanel.anchor_axis | spacr.qt.widgets.gate_editor:GateEditorPanel.drag_mode
 # different model, scale source and text: MixedLM and OLS.

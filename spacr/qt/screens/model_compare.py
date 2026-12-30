@@ -85,7 +85,7 @@ from PySide6.QtWidgets import (
 from ..widgets.toggle import Toggle
 
 from ... import model_compare as mc
-from ..bridge import make_thread
+from ..bridge import make_thread, StatusLine
 from ..bridge import ScreenJobs, StopJobsOnClose
 from ..hidpi import logical_size, scaled_for
 from ..theme import (RADIUS, SPACING, active_palette,
@@ -385,7 +385,7 @@ class _ModelPanel(QGroupBox):
             widget.setEnabled(enabled)
 
 
-class ModelCompareScreen(ScreenJobs, StopJobsOnClose, QWidget):
+class ModelCompareScreen(StatusLine, ScreenJobs, StopJobsOnClose, QWidget):
     """Compare two segmentation models on the same handful of fields.
 
     :param parent: Qt parent.
@@ -589,15 +589,6 @@ class ModelCompareScreen(ScreenJobs, StopJobsOnClose, QWidget):
         table.setObjectName(RESULT_TABLE_NAME)
         _read_only_result_table(table)
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message (test/introspection helper)."""

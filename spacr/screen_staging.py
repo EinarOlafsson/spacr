@@ -54,6 +54,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, 
 
 import numpy as np
 import pandas as pd
+from .embedder import _listed
 
 logger = logging.getLogger(__name__)
 
@@ -209,15 +210,6 @@ def _register() -> None:
 _register()
 
 
-def _names(value: Any) -> List[str]:
-    """A list of names from a comma-separated string or a sequence."""
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [part.strip() for part in value.split(',') if part.strip()]
-    return [str(part).strip() for part in value if str(part).strip()]
-
-
 def _cellvoyager_name(plate: str, well: str, field: int, channel: int, time_point: int = 1) -> str:
     """The cellvoyager name of one raw image."""
     return f'{plate}_{well}_T{time_point:04d}F{field:03d}L01A01Z01C{channel:02d}.tif'
@@ -268,7 +260,7 @@ def import_plate(settings: Mapping[str, Any]) -> Dict[str, Any]:
     mode = str(settings['import_mode']).strip().lower()
     if mode not in IMPORT_MODES:
         raise ValueError(f'import_mode must be one of {IMPORT_MODES}, not {mode!r}')
-    wells = set(_names(settings.get('import_wells')))
+    wells = set(_listed(settings.get('import_wells')))
     rows: List[Tuple[str, str]] = []
     fields: Set[Tuple[str, int]] = set()
     if settings.get('import_map'):
@@ -459,7 +451,7 @@ def control_wells(metadata: Any, *, columns: Any = ('plate', 'well', 'compound')
     """
     from .tabular import read_table
 
-    names = _names(columns)
+    names = _listed(columns)
     if len(names) != 3:
         raise ValueError(f'name three metadata columns (plate, well, treatment), not {names}')
     table = metadata if isinstance(metadata, pd.DataFrame) else read_table(
@@ -496,7 +488,7 @@ def _unprefixed_summary_columns(frame: pd.DataFrame, features: Sequence[str]) ->
 
 def _percentile_pair(value: Any) -> List[float]:
     """The control percentiles as quantiles, from '1,99' or a pair."""
-    parts = [float(part) for part in _names(value)] if not isinstance(value, (list, tuple)) \
+    parts = [float(part) for part in _listed(value)] if not isinstance(value, (list, tuple)) \
         else [float(part) for part in value]
     if not parts or any(not 0.0 <= part <= 100.0 for part in parts):
         raise ValueError(f'control percentiles must lie in 0-100, not {value!r}')
@@ -551,7 +543,7 @@ def aggregate_wells(parquet_files: Iterable[Any], dst: Any, *,
     """
     from .tabular import read_table, write_table
 
-    chosen = [level.strip().lower() for level in _names(levels)]
+    chosen = [level.strip().lower() for level in _listed(levels)]
     unknown = [level for level in chosen if level not in AGGREGATE_LEVELS]
     if unknown:
         raise ValueError(f'aggregate levels must be among {AGGREGATE_LEVELS}, not {unknown}')
@@ -635,7 +627,7 @@ def _aggregate_levels(settings: Mapping[str, Any]) -> List[str]:
     if mode not in AGGREGATION_DEFAULTS:
         raise ValueError(f'aggregation_defaults must be one of {AGGREGATION_DEFAULTS}, '
                          f'not {mode!r}')
-    levels = [level.strip().lower() for level in _names(settings['aggregate_levels'])]
+    levels = [level.strip().lower() for level in _listed(settings['aggregate_levels'])]
     if mode == 'per_feature' and 'well_default' not in levels:
         levels.append('well_default')
     return levels
@@ -643,7 +635,7 @@ def _aggregate_levels(settings: Mapping[str, Any]) -> List[str]:
 
 def _phases(value: Any) -> List[str]:
     """The phases to run, in :data:`PHASES` order."""
-    chosen = [phase.lower() for phase in _names(value)]
+    chosen = [phase.lower() for phase in _listed(value)]
     unknown = [phase for phase in chosen if phase not in PHASES]
     if unknown:
         raise ValueError(f'screen_phases must be among {PHASES}, not {unknown}')

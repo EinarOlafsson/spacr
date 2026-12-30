@@ -157,11 +157,7 @@ class TrellisScreen(TablePathLoader, QWidget):
             panel.
         :param label: source caption; empty shows the row and column counts.
         """
-        self._frame = frame
-        self.formulas.set_frame(frame)
-        self._push_frame()
-        self._source.setText(
-            label or f"{len(frame):,} rows × {len(frame.columns)} columns")
+        self._show_frame(frame, label)
 
     def _push_frame(self) -> None:
         """Hand the table *plus its computed columns* to everything below.
@@ -188,16 +184,6 @@ class TrellisScreen(TablePathLoader, QWidget):
             _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
-
-    def _on_frame_loaded(self, payload) -> None:
-        """Hand a worker-read frame to the panel. GUI thread only."""
-        chosen, frame = payload
-        path = self._path or ""
-        suffix = f" · {chosen}" if chosen else ""
-        self.set_frame(
-            frame,
-            label=f"{os.path.basename(path)}{suffix} · {len(frame):,} rows "
-                  f"× {len(frame.columns)} columns")
 
     def _on_load_failed(self, message: str) -> None:
         """Log and show a failed table load.

@@ -12,6 +12,8 @@ Status:    phase 1 rebuilt on nightly and landed with train 1613 (nightly
            tools/duplicate_allowlist.txt.
            or kept apart as separate operations (6, 8). 62 Qt clusters
            merged 2026-12-30 (branch train-1714-dup-qt), see the last note.
+           2026-12-30: groups 7, 16, 44, 62, 72, 75, 82, 84, 113 merged
+           (branch train-1721-dup-rest), see the last note.
 Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
            (newest) implementation is the single owner; other callers switch to
            it even if their output changes (a bug fix, listed here for the
@@ -409,3 +411,32 @@ OPEN
     IndexError; the file was being edited elsewhere.
   - GraphSpec.from_dict was not moved to graph_spec._spec_from_payload: its
     list of accepted keys differs from the fields of the class.
+
+2026-12-30, rest of the triage list (branch train-1721-dup-rest)
+  Groups 7, 16, 44, 62, 72, 75, 82, 84, 113 merged; their lines are gone from
+  tools/duplicate_allowlist.txt. Test: tests/qt/test_one_implementation_dedup_1721_qt.py
+  (old loop against the new call for the six defaults, labels, filter, drop paths;
+  mutating the status colours makes it fail). screen_staging._names is listed in
+  tests/test_no_caller_of_a_removed_name.py.
+  - 7: the six *_defaults call settings._filled_defaults. It copies values through
+    JSON; the six tables hold only JSON values, checked value and type.
+  - 16: screen_staging uses embedder._listed.
+  - 44, 82: ModelZoo, PlateView and TrainCompare take _retire_finished_jobs and
+    _retire_job from ScreenJobs (assigned, not inherited, they keep their own run
+    method). ScreenJobs._retire_job reads _thread with getattr, because two of
+    the three have none.
+  - 62: the eleven _set_status are one bridge.StatusLine mixin. All eleven bodies
+    were line for line the same (docstring wording only). The palette is read
+    from spacr.qt.theme at call time; no test patched the per-screen name.
+  - 72, 75, 84: TablePathLoader (graph_builder) now owns _on_frame_loaded,
+    _filtered and _show_frame (the body of set_frame of Feature explorer and
+    Trellis; both keep their own set_frame and its docstring). The shared-filter
+    log line now comes from the graph_builder logger, not pca / tabulate.
+  - 113: file_list (two) and volcano_explorer use measure_input_table._dropped_paths
+    as a static method. It also skips a local URL with an empty path, which the
+    copies kept (a path of "." after normpath); no other difference.
+  Open:
+  - tests/qt/test_cov_9_report.py imports spacr.qt.screens.report._has_stopped,
+    which does not exist on the base either: the file fails to collect.
+  - PCA.set_frame / Tabulate.set_frame (group 39) and the groups on files that were
+    locked (ops_*, crop_store, store) are not part of this change.

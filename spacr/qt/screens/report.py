@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import report as rep
-from ..bridge import (ScreenJobs, _last_error_line, make_thread,
+from ..bridge import (ScreenJobs, _last_error_line, make_thread, StatusLine,
                       thread_has_stopped)
 from ..i18n import tr
 from ..theme import SPACING, active_palette
@@ -76,7 +76,7 @@ _STATUS_COLOURS = {
 }
 
 
-class ReportScreen(ScreenJobs, QWidget):
+class ReportScreen(StatusLine, ScreenJobs, QWidget):
     """Build a shareable HTML/PDF report from a finished run folder.
 
     :param parent: Qt parent.
@@ -877,15 +877,6 @@ class ReportScreen(ScreenJobs, QWidget):
         self._busy = False
         self._set_status(f"Report failed: {line}", error=True)
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """The inline status line, for tests and for the tutorial engine."""

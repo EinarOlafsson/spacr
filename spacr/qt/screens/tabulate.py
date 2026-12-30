@@ -202,21 +202,6 @@ class TabulateScreen(TablePathLoader, QWidget):
         self._source.setText(
             label or f"{len(frame):,} rows × {len(frame.columns)} columns")
 
-    def _filtered(self) -> Optional[pd.DataFrame]:
-        """Narrow the loaded frame to the rows the shared filter allows.
-
-        :returns: the visible rows, ``None`` when nothing is loaded, and the
-            whole frame when the filter does not apply here -- a filter written
-            against another table should not empty this screen.
-        """
-        if self._frame is None:
-            return None
-        try:
-            return self._link.visible(self._frame)
-        except Exception as exc:
-            LOG.info("the shared filter does not apply to this table: %s", exc)
-            return self._frame
-
     def choose_table(self) -> None:
         """Ask which table in the project to use."""
         path, _ = QFileDialog.getOpenFileName(
@@ -224,16 +209,6 @@ class TabulateScreen(TablePathLoader, QWidget):
             _measurement_filter("*.csv", "*.tsv"))
         if path:
             self.load_path(path)
-
-    def _on_frame_loaded(self, payload) -> None:
-        """Hand a worker-read frame to the pivot. GUI thread only."""
-        chosen, frame = payload
-        path = self._path or ""
-        suffix = f" · {chosen}" if chosen else ""
-        self.set_frame(
-            frame,
-            label=f"{os.path.basename(path)}{suffix} · {len(frame):,} rows "
-                  f"× {len(frame.columns)} columns")
 
     def _on_load_failed(self, message: str) -> None:
         """Report a failed read inline. Never a modal — a dialog nobody can

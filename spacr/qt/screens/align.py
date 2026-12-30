@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 from ..widgets.toggle import Toggle
 
 from ... import align as align_mod
-from ..bridge import ScreenJobs, _last_error_line
+from ..bridge import ScreenJobs, _last_error_line, StatusLine
 from ..i18n import tr
 from ..theme import SPACING, active_palette, make_transparent, paint_panel
 from ..widgets import Divider
@@ -287,7 +287,7 @@ class TileLayoutWidget(QWidget):
         self.tile_clicked.emit(-1)
 
 
-class AlignScreen(ScreenJobs, QWidget):
+class AlignScreen(StatusLine, ScreenJobs, QWidget):
     """The Align & Stitch tool.
 
     :param parent: parent widget.
@@ -544,15 +544,6 @@ class AlignScreen(ScreenJobs, QWidget):
             self._blend_combo: "blend",
         })
 
-
-    def _set_status(self, text: str, error: bool = False) -> None:
-        """Report inline. Deliberately never a QMessageBox — a modal dialog
-        would hang a headless run (and did, in MakeMasksScreen)."""
-        self.last_error = text if error else ""
-        palette = active_palette()
-        colour = palette["error"] if error else palette["fg_muted"]
-        self._status.setStyleSheet(f"color: {colour};")
-        self._status.setText(text)
 
     def status_text(self) -> str:
         """Current inline status message (test/introspection helper)."""
