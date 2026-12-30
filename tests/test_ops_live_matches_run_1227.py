@@ -294,6 +294,8 @@ def test_a_cell_away_from_the_crop_border_is_the_cell_of_the_run(plain):
         if (height, width) == (TILE, TILE):
             continue
         run = cells[cells["site"] == part["site"]]
+        assert part["table"]["centroid_row"].between(top, top + height).all()
+        assert part["table"]["centroid_col"].between(left, left + width).all()
         for row in part["table"].to_dict("records"):
             y, x = row["centroid_row"] - top, row["centroid_col"] - left
             if min(y, x, height - y, width - x) < 24:

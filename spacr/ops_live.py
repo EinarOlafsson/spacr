@@ -1890,6 +1890,9 @@ def _run_merge(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     the ``aggregate`` phase in the preview workspace, on the aggregation set
     (:func:`_aggregation_inputs`).
 
+    The stored masks of the test data record no Cellpose weights, so they are
+    read with ``ops_reuse_unprovenanced_objects``.
+
     :returns: the merge report, matched pairs near the sample, the share
         matched per field, the gene and guide tables, the cells where the merge
         placed them and, with ``ops_profile_normalisation`` 'tvn', the
@@ -1907,6 +1910,8 @@ def _run_merge(ctx: _Context, cancelled=None) -> Dict[str, Any]:
     settings = _preview_settings(ctx.settings, ctx.folder)
     settings["ops_sites"] = align["sample_block"]
     settings["ops_pool_wells"] = ctx.well
+    if used.get("masks"):
+        settings["ops_reuse_unprovenanced_objects"] = True
     phases = ["ph_masks", "merge"] if used.get("masks") else ["merge"]
     report = run_ops(settings, wells=[ctx.well], phases=phases)
     _check(cancelled)
