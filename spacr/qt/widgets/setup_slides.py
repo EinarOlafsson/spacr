@@ -1487,13 +1487,9 @@ class SetupSlides(QDialog):
 
     def answers(self) -> Dict[str, Any]:
         """What the slides currently say."""
-        out: Dict[str, Any] = {}
-        for key, editor in self._editors.items():
-            if isinstance(editor, QComboBox):
-                out[key] = editor.currentData()
-            else:
-                out[key] = bool(editor.isChecked())
-        return out
+        from ..setup_screen import _answers_from
+
+        return _answers_from(self._editors)
 
     def accept(self) -> None:
         """Close the slides and record that they have been seen.
@@ -1501,12 +1497,9 @@ class SetupSlides(QDialog):
         Recorded, so first-run guidance does not greet a returning user as a
         new one.
         """
-        from ..setup_screen import apply, current_version, mark_answered
+        from ..setup_screen import _apply_and_log, current_version, mark_answered
 
-        trouble = apply(self.answers())
-        if trouble:
-            LOG.warning("some setup answers were refused: %s",
-                        "; ".join(trouble))
+        _apply_and_log(self.answers(), LOG)
         self._record_the_agreement()
         mark_answered(current_version())
         super().accept()

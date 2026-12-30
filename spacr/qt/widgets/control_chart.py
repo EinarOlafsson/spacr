@@ -180,7 +180,8 @@ import numpy as np
 import pandas as pd
 from statistics import NormalDist as _NormalDist
 
-from .graph_spec import CATEGORICAL, CONTINUOUS, column_kinds
+from .graph_spec import (CATEGORICAL, CONTINUOUS, _spec_from_payload,
+                         column_kinds)
 
 __all__ = [
     "ControlChartError",
@@ -782,16 +783,10 @@ class ControlChartSpec:
         :param payload: a mapping as written by :meth:`to_dict`; unknown keys
             are ignored and missing ones take their defaults.
         """
-        fields = {"value", "plate", "order", "control_column",
-                  "control_levels", "positive_levels", "negative_levels",
-                  "estimator", "rules", "baseline_n", "baseline_plates",
-                  "baseline_before", "reestimate"}
-        known = {k: v for k, v in dict(payload).items() if k in fields}
-        for key in ("control_levels", "positive_levels", "negative_levels",
-                    "baseline_plates", "rules"):
-            if key in known:
-                known[key] = tuple(known[key] or ())
-        return cls(**known)
+        return _spec_from_payload(
+            cls, payload,
+            ("control_levels", "positive_levels", "negative_levels",
+             "baseline_plates", "rules"))
 
     def to_json(self) -> str:
         """:meth:`to_dict` as sorted JSON."""

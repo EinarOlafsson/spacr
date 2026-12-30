@@ -30,7 +30,6 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAccessible, QAccessibleActionInterface, QColor,
                            QIcon, QImage, QImageReader, QPalette, QPixmap)
 from PySide6.QtWidgets import (
-    QAccessibleWidget,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -48,6 +47,7 @@ from ..hidpi import device_ratio, scaled_for
 from ..i18n import tr
 from ..job_runner import JobRunner
 from ..theme import active_palette
+from .ai_toggle_label import _AccessibleNamedLabel
 from .flash import FLASH_MS, Flash
 from .live_preview import _ZoomView
 from .sortable_table import _spare_items, _wipe
@@ -1118,11 +1118,9 @@ class _ClearFiguresLabel(QLabel):
 
     def changeEvent(self, event):
         """Follow the live outline preference while keeping painting cheap."""
-        if event.type() in (QEvent.StyleChange, QEvent.PaletteChange):
-            from .figure_grid_view import _strong_focus_style
+        from .figure_grid_view import _follow_focus_style
 
-            self._strong_focus_ring = _strong_focus_style()
-            self.update()
+        _follow_focus_style(self, event)
         super().changeEvent(event)
 
     def focusInEvent(self, event):
@@ -1181,19 +1179,12 @@ class _ClearFiguresLabel(QLabel):
         super().keyPressEvent(event)
 
 
-class _AccessibleClearFigures(QAccessibleWidget):
+class _AccessibleClearFigures(_AccessibleNamedLabel):
     """Expose the existing clear control as an accessible button."""
 
     def __init__(self, widget):
         """Keep normal widget navigation with the control's button role."""
         super().__init__(widget, QAccessible.Button)
-
-    def text(self, kind):
-        """Use an explicit accessible name or the current translated label."""
-        if kind == QAccessible.Name:
-            widget = self.widget()
-            return widget.accessibleName() or widget.text()
-        return super().text(kind)
 
     def actionNames(self):
         """Offer Press and normal widget actions only while enabled."""

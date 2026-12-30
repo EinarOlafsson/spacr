@@ -26,7 +26,6 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
-    QKeyEvent,
     QTextBlockFormat,
     QTextCursor,
     QTextLayout,
@@ -420,10 +419,9 @@ class _TopicBar(QFrame):
 
     def _panel(self):
         """The owning :class:`ConsolePanel`, or None."""
-        node = self.parentWidget()
-        while node is not None and not hasattr(node, "toggle_section"):
-            node = node.parentWidget()
-        return node
+        from .figure_grid_view import _sectioned_panel
+
+        return _sectioned_panel(self)
 
     def _activate(self) -> None:
         """Fold or unfold this section, if the panel is still there."""
@@ -451,10 +449,10 @@ class _TopicBar(QFrame):
 
         :param event: the key event.
         """
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
-            self._activate()
-            return
-        super().keyPressEvent(event)
+        from .figure_grid_view import _activate_on_key
+
+        if not _activate_on_key(self, event):
+            super().keyPressEvent(event)
 
     def _copy_section(self) -> None:
         """Put this section on the clipboard, asking the panel for its span."""

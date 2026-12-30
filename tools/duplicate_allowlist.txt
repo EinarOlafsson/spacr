@@ -72,45 +72,10 @@ spacr.qt.screens.pca:PCAScreen.set_frame | spacr.qt.screens.tabulate:TabulateScr
 spacr.qt.screens.settings_model:SettingsWidgets._on_organelle_diameter_changed | spacr.qt.screens.settings_model:SettingsWidgets._on_organelle_type_changed
 spacr.qt.synthetic:generate_crop_demo | spacr.qt.synthetic:generate_measure_demo
 spacr.qt.widgets.ai_chat_panel:AIChatPanel._open_batched_error | spacr.qt.widgets.console_panel:ConsolePanel._open_batched_error
-spacr.qt.widgets.ai_toggle_label:_AccessibleAiToggle.text | spacr.qt.widgets.figure_queue:_AccessibleClearFigures.text
-spacr.qt.widgets.ambient:AmbientWidget._backdrop_origin | spacr.qt.widgets.dna_rain:DnaRainWidget._backdrop_origin
-spacr.qt.widgets.ambient:AmbientWidget._paint_base | spacr.qt.widgets.dna_rain:DnaRainWidget._clear
-spacr.qt.widgets.ambient:AuroraEngine.buffer_size | spacr.qt.widgets.ambient:DriftEngine.buffer_size | spacr.qt.widgets.ambient:_DataArtEngine.buffer_size
 spacr.qt.widgets.ambient:_BufferedEngine.blit | spacr.qt.widgets.ambient:_StarsOnGraphics.blit
-spacr.qt.widgets.ambient:_as_pixmap | spacr.qt.widgets.dna_rain:_as_pixmap
-spacr.qt.widgets.cell_montage_view:CellMontageView._column_count | spacr.qt.widgets.cell_montage_view:_WellTab.column_count
-spacr.qt.widgets.cell_montage_view:CellMontageView.count_csvs | spacr.qt.widgets.cell_montage_view:CellMontageView.score_csvs
-spacr.qt.widgets.cell_montage_view:_Thumb.changeEvent | spacr.qt.widgets.figure_queue:_ClearFiguresLabel.changeEvent
-spacr.qt.widgets.cell_montage_view:_Thumb.keyPressEvent | spacr.qt.widgets.figure_grid_view:_FigureCell.keyPressEvent
-spacr.qt.widgets.cell_montage_view:_WellTab.clear | spacr.qt.widgets.measure_preview:MeasurePreviewPanel._clear_grid
-spacr.qt.widgets.console_panel:_TopicBar._panel | spacr.qt.widgets.figure_grid_view:_SectionHeader._view
-spacr.qt.widgets.console_panel:_TopicBar.keyPressEvent | spacr.qt.widgets.figure_grid_view:_SectionHeader.keyPressEvent
-spacr.qt.widgets.control_chart:ControlChartSpec.from_dict | spacr.qt.widgets.outlier_model:OutlierSpec.from_dict | spacr.qt.widgets.pivot_spec:PivotSpec.from_dict
 spacr.qt.widgets.control_chart:_rule_7 | spacr.qt.widgets.control_chart:_rule_8
-spacr.qt.widgets.fast_plots:FastPlot.radar_frame | spacr.qt.widgets.fast_plots:FastPlot.ranked_frame
-spacr.qt.widgets.feature_rank:ExplorerSpec.from_dict | spacr.qt.widgets.pca_model:PCASpec.from_dict
-spacr.qt.widgets.figure_grid_view:_FigureCell.changeEvent | spacr.qt.widgets.figure_grid_view:_SectionHeader.changeEvent
 spacr.qt.widgets.file_list:FilePathListWidget._urls | spacr.qt.widgets.file_list:PairedFileTableWidget._dropped | spacr.qt.widgets.volcano_explorer:VolcanoExplorer._dropped_paths
-spacr.qt.widgets.fractal_cascade:_prime_kernels | spacr.qt.widgets.fractal_space:_prime_kernels | spacr.qt.widgets.fractal_travel:_prime_kernels
-spacr.qt.widgets.fractal_cascade:_use_spacrs_kernel_cache | spacr.qt.widgets.fractal_space:_use_spacrs_kernel_cache | spacr.qt.widgets.fractal_travel:_use_spacrs_kernel_cache
 spacr.qt.widgets.gate_editor:GateEditorPanel.anchor_axis | spacr.qt.widgets.gate_editor:GateEditorPanel.drag_mode
-spacr.qt.widgets.gate_spec:BoxGate.with_threshold | spacr.qt.widgets.gate_spec:RectGate.with_threshold
-spacr.qt.widgets.gate_spec:CylinderGate.with_threshold | spacr.qt.widgets.gate_spec:PrismGate.with_threshold
-spacr.qt.widgets.live_preview:LivePreviewPanel.refresh_model_choices | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.refresh_model_choices
-spacr.qt.widgets.live_preview:_boundary_mask | spacr.qt.widgets.segmentation_views:boundary_of
-spacr.qt.widgets.measurement_scan_panel:ordered_columns | spacr.qt.widgets.sweep_runs:ordered_columns
-spacr.qt.widgets.model_share_dialog:ContributeMasksDialog._on_uploaded | spacr.qt.widgets.plaque_preview:ContributeDialog._on_uploaded
-spacr.qt.widgets.motility_preview:MotilityPreviewPanel._release_worker | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel._release_worker
-spacr.qt.widgets.motility_preview:MotilityPreviewPanel.closeEvent | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.closeEvent
-spacr.qt.widgets.motility_preview:MotilityPreviewPanel.propagate_settings | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.propagate_settings
-spacr.qt.widgets.motility_preview:_MotilityWorker | spacr.qt.widgets.timelapse_preview:_TimelapseWorker
-spacr.qt.widgets.motility_preview:_MotilityWorker.run | spacr.qt.widgets.timelapse_preview:_TimelapseWorker.run
-spacr.qt.widgets.organize_for_measure:_VolumePathEdit.dragEnterEvent | spacr.qt.widgets.organize_for_measure:_VolumePathEdit.dropEvent
-spacr.qt.widgets.outlier_model:OutlierResult.flagged_wells | spacr.qt.widgets.outlier_model:OutlierResult.unscored_wells
-spacr.qt.widgets.picture_export:_CanvasScene.dragEnterEvent | spacr.qt.widgets.picture_export:_CanvasScene.dragMoveEvent
-spacr.qt.widgets.qc_field_browser:_FieldOverview._browse | spacr.qt.widgets.qc_field_browser:_OverviewMetadataWizard._browse
-spacr.qt.widgets.setup_dialog:SetupDialog.accept | spacr.qt.widgets.setup_slides:SetupSlides.accept
-spacr.qt.widgets.setup_dialog:SetupDialog.answers | spacr.qt.widgets.setup_slides:SetupSlides.answers
 spacr.regression_qc:_scale_mixedlm | spacr.regression_qc:_scale_ols
 spacr.report:_fmt_bytes | spacr.workspace:_human_size
 spacr.schema:_check_plate | spacr.schema:escape_filename_component

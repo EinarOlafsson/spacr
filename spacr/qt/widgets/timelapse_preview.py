@@ -77,6 +77,7 @@ from .preview_controls import (
 )
 from .preview_contract import (
     PREVIEW_CANCEL_TEXT, PREVIEW_RUN_TEXT, LivePreviewContract,
+    _propagate_to_run, _release_retired_worker, _wait_for_workers,
     preview_cellpose_model, preview_failure_message,
 )
 from .toggle import Toggle
@@ -85,8 +86,12 @@ from ..job_runner import JobRunner
 
 from .live_preview import (
     DIAMETER_TOOLTIP,
+    _FALLBACK_MODELS,  # noqa: F401 -- the tests read it here
+    _PassWorker,
+    _add_new_models,
     _boundary_mask,
     _DiameterSpinBox,
+    _model_menu,
     _model_the_run_would_use,
     _offer_the_run_model,
     _select_channel,
@@ -1137,68 +1142,15 @@ def movie_field_payload(**kwargs) -> Dict[str, Any]:
         return {"error": str(exc), "source": str(kwargs.get("path", ""))}
 
 
-class _TimelapseWorker(QThread):
-    """Runs one preview pass off the GUI thread.
+class _TimelapseWorker(_PassWorker):
+    """Runs one preview pass off the GUI thread."""
 
-    Mirrors ``live_preview._PreviewWorker`` exactly: every exception is
-    caught inside :meth:`run` and re-emitted as an error *string*, so
-    nothing ever propagates out of a Qt thread's ``run()``.
-    """
+    _NAME = "timelapse"
+    _LOG = LOG
 
-    finished_result = Signal(object, str)
-
-    def __init__(self, request: TimelapseRequest, parent=None):
-        """Prepare the worker.
-
-        :param request: everything the pass needs, READ ON THE WORKER THREAD
-            rather than here -- so it must not be mutated after the worker
-            is started; build a new request instead.
-        :param parent: parent object; ownership only. It does NOT keep the
-            thread alive across a parent's destruction, so the panel still
-            has to wait for the thread itself.
-        """
-        super().__init__(parent)
-        self._request = request
-
-    def run(self):
-        """Run one preview pass and emit its result, or the failure text.
-
-        A failure is emitted rather than raised: this runs on a worker thread,
-        where an exception has nobody to catch it.
-        """
-        try:
-            self.finished_result.emit(run_preview_pass(self._request), "")
-        except Exception as e:
-            LOG.info("timelapse preview failed: %s", e, exc_info=True)
-            self.finished_result.emit(None, str(e))
-
-
-
-#: Last resort if `spacr.settings` cannot be reached at all — a stub in
-#: sys.modules, a partially-installed tree. A dropdown with nothing in it
-#: is a dead end, so there is always something here.
-_FALLBACK_MODELS = ("cpsam", "cyto3", "cyto2", "nuclei")
-
-
-def _model_menu():
-    """What the Cellpose model combo offers, read from the Cellpose API.
-
-    Delegates to :func:`spacr.settings.cellpose_model_menu`, which asks
-    ``cellpose.models`` for its stock list plus any checkpoint the user
-    registered, then appends the accepted-but-mapped legacy spellings so a
-    saved preview setting still loads.
-
-    Wrapped because this is a *widget*: it must build even when
-    ``spacr.settings`` is a stand-in (a test that stubs the descriptions
-    table does exactly that). It degrades to the shipped list rather than
-    to an empty combo.
-    """
-    try:
-        from ...settings import cellpose_model_menu
-        menu = tuple(cellpose_model_menu())
-    except Exception:
-        return _FALLBACK_MODELS
-    return menu or _FALLBACK_MODELS
+    def _pass(self, request):
+        """Run :func:`run_preview_pass` on ``request``."""
+        return run_preview_pass(request)
 
 
 def open_sequence_payload(path, max_frames: int = 12,
@@ -2594,11 +2546,7 @@ class TimelapsePreviewPanel(LivePreviewContract, QWidget):
 
     def propagate_settings(self) -> None:
         """Push the current settings to the main panel, if wired."""
-        if self._propagate_cb is not None:
-            try:
-                self._propagate_cb(self.settings_for_propagation())
-            except Exception:
-                LOG.debug("propagate_settings failed", exc_info=True)
+        _propagate_to_run(self, LOG)
 
     def apply_settings(self, settings: dict) -> None:
         """Seed the preview from the main Timelapse settings dict.
@@ -2871,15 +2819,7 @@ class TimelapsePreviewPanel(LivePreviewContract, QWidget):
         whole mask stack until the panel itself died. Unparenting hands
         ownership back to Python. Mirrors ``LivePreviewPanel._release_worker``.
         """
-        old = self._retired_worker
-        self._retired_worker = None
-        if old is None:
-            return
-        try:
-            old.wait()
-            old.setParent(None)
-        except RuntimeError:
-            LOG.debug("worker already deleted", exc_info=True)
+        _release_retired_worker(self, LOG)
 
     def _result_token(self):
         """The generation the result now landing belongs to."""
@@ -3423,12 +3363,7 @@ class TimelapsePreviewPanel(LivePreviewContract, QWidget):
         """
         self._stop_playback()
         self.shutdown()
-        for worker in (self._worker, getattr(self, "_retired_worker", None)):
-            if worker is not None:
-                try:
-                    worker.wait(5000)
-                except RuntimeError:
-                    LOG.debug("worker already deleted", exc_info=True)
+        _wait_for_workers(self, LOG)
         super().closeEvent(event)
 
     def refresh_model_choices(self) -> None:
@@ -3445,12 +3380,7 @@ class TimelapsePreviewPanel(LivePreviewContract, QWidget):
         an entry is never removed, so a value the user picked cannot vanish
         under them because a probe came back thinner.
         """
-        wanted = _model_menu()
-        have = {self._model_box.itemText(i)
-                for i in range(self._model_box.count())}
-        for index, name in enumerate(wanted):
-            if name not in have:
-                self._model_box.insertItem(index, name)
+        _add_new_models(self._model_box, _model_menu())
 
     def showEvent(self, event):  # noqa: N802 (Qt naming)
         """Refresh the model list whenever the panel comes back on screen.

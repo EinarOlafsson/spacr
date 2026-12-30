@@ -76,7 +76,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -99,6 +99,26 @@ __all__ = [
     "Scales", "scales_for",
     "RenderData", "prepare_data",
 ]
+
+
+def _spec_from_payload(cls, payload: Mapping[str, Any],
+                       tuples: Tuple[str, ...] = ()):
+    """Rebuild a spec dataclass from the plain data its ``to_dict`` wrote.
+
+    Unknown keys are ignored and missing ones take their defaults, so a spec
+    saved by another build still opens. The constructor still validates.
+
+    :param cls: the spec's dataclass.
+    :param payload: the saved mapping.
+    :param tuples: the fields that JSON turned into lists.
+    :returns: an instance of ``cls``.
+    """
+    names = {f.name for f in fields(cls) if f.init}
+    known = {k: v for k, v in dict(payload).items() if k in names}
+    for name in tuples:
+        if name in known:
+            known[name] = tuple(known[name] or ())
+    return cls(**known)
 
 
 class SpecError(ValueError):

@@ -94,11 +94,9 @@ def ordered_columns(frame) -> list:
     :param frame: the frame whose columns are ordered; ``None`` returns an
         empty list.
     """
-    if frame is None:
-        return []
-    have = list(frame.columns)
-    first = [name for name in PREFERRED_COLUMNS if name in have]
-    return first + [name for name in have if name not in first]
+    from .sweep_runs import _preferred_first
+
+    return _preferred_first(frame, PREFERRED_COLUMNS)
 
 
 

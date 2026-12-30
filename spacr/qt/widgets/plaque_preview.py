@@ -3165,13 +3165,9 @@ class ContributeDialog(QDialog):
 
     def _on_uploaded(self, url: Any) -> None:
         """The upload finished."""
-        self._uploading = False
-        from .model_share_dialog import _sent_html
+        from .model_share_dialog import _finish_upload
 
-        url = str(url or "")
-        self.status.setText(_sent_html(url))
-        self._refresh()
-        self.uploaded.emit(url)
+        _finish_upload(self, url)
 
 
 def seed_well_boxes(path: Any, settings: Dict[str, Any], *,

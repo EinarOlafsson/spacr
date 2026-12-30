@@ -181,6 +181,21 @@ def _take_item(layout, index):
     return widget, nested
 
 
+def _clear_grid(grid, orphan: bool = False) -> None:
+    """Empty ``grid`` and schedule every widget it held for deletion.
+
+    :param grid: the layout.
+    :param orphan: also take each widget out of its parent at once, so it
+        is gone from the panel before the deferred deletion runs.
+    """
+    while grid.count():
+        widget, _nested = _take_item(grid, 0)
+        if widget is not None:
+            if orphan:
+                widget.setParent(None)
+            widget.deleteLater()
+
+
 def _take_every_item(layout):
     """Empty ``layout``, delete the items it made and return what they held.
 

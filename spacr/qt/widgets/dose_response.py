@@ -1231,11 +1231,9 @@ class DoseResponseSpec:
         :param payload: mapping as written by :meth:`to_dict`; only the spec's
             own field names are used.
         """
-        fields = {"concentration", "response", "group", "ci_method",
-                  "confidence", "unit", "direction", "allow_non_monotone",
-                  "max_reversal", "model"}
-        known = {k: v for k, v in dict(payload).items() if k in fields}
-        return cls(**known)
+        from .graph_spec import _spec_from_payload
+
+        return _spec_from_payload(cls, payload)
 
     def to_json(self) -> str:
         """:meth:`to_dict` as sorted JSON."""

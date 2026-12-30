@@ -197,3 +197,26 @@ def current() -> Dict[str, Any]:
         except Exception:                                    # noqa: BLE001
             continue
     return out
+
+
+def _answers_from(editors: Dict[str, Any]) -> Dict[str, Any]:
+    """The current value of every preference control.
+
+    :param editors: question key -> its combo box or check box.
+    """
+    from PySide6.QtWidgets import QComboBox
+
+    return {key: (editor.currentData() if isinstance(editor, QComboBox)
+                  else bool(editor.isChecked()))
+            for key, editor in editors.items()}
+
+
+def _apply_and_log(answers: Dict[str, Any], log) -> None:
+    """:func:`apply` the answers and log the ones that were refused.
+
+    :param answers: question key -> answer.
+    :param log: the logger of the window that asked.
+    """
+    trouble = apply(answers)
+    if trouble:
+        log.warning("some setup answers were refused: %s", "; ".join(trouble))

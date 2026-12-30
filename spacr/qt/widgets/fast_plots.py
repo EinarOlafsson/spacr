@@ -1365,6 +1365,21 @@ class _CategoricalAxis(pg.AxisItem if HAVE_PYQTGRAPH else object):
             painter.restore()
 
 
+def _name_value_frame(pair):
+    """``(names, values)`` as the two-column frame the figure bundle writes.
+
+    :param pair: the pair a plot keeps, or ``None`` when it drew none.
+    :returns: the frame, or ``None``.
+    """
+    if pair is None:
+        return None
+    import pandas as pd
+
+    names, values = pair
+    return pd.DataFrame({"name": list(names),
+                         "value": [float(v) for v in values]})
+
+
 class FastPlot(QWidget):
     """A pyqtgraph plot with the controls every plot here wants.
 
@@ -5071,14 +5086,7 @@ class FastPlot(QWidget):
         labels and its numbers, and without this the folder beside the
         figure would hold an empty ``data.csv``.
         """
-        ranked = getattr(self, "_ranked", None)
-        if ranked is None:
-            return None
-        import pandas as pd
-
-        names, heights = ranked
-        return pd.DataFrame({"name": list(names),
-                             "value": [float(v) for v in heights]})
+        return _name_value_frame(getattr(self, "_ranked", None))
 
 
     def add_curve(self, x, y, *, colour=None, width: float = 2.0,
@@ -5399,14 +5407,7 @@ class FastPlot(QWidget):
 
     def radar_frame(self):
         """The last radar as a frame, or ``None``. What the bundle writes."""
-        radar = getattr(self, "_radar", None)
-        if radar is None:
-            return None
-        import pandas as pd
-
-        names, radii = radar
-        return pd.DataFrame({"name": list(names),
-                             "value": [float(v) for v in radii]})
+        return _name_value_frame(getattr(self, "_radar", None))
 
     def add_line(self, *, x=None, y=None, colour: str = "#C44E52",
                  style=Qt.DashLine, width: float = 1.5, label: str = ""):

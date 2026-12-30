@@ -2782,12 +2782,9 @@ class MeasurePreviewPanel(LivePreviewContract, QWidget):
         leaving them to the garbage collector keeps a plate's worth of image
         data alive across every re-preview.
         """
-        from .flow import _take_item
+        from .flow import _clear_grid
 
-        while self._grid.count():
-            widget, _nested = _take_item(self._grid, 0)
-            if widget is not None:
-                widget.deleteLater()
+        _clear_grid(self._grid)
 
     def _category_header(self, text: str, entries: List[tuple[int, dict]]) -> QLabel:
         """One heading row for a phenotype block.
