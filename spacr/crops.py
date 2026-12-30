@@ -5275,7 +5275,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     :param db: the run database; None is the project's (:func:`spacr.ports.run_db_path`).
     :param phenotype_index: the run's phenotype tiles (``well -> acquisition
         -> site -> files``), first written to ``fov.ome.zarr``; None (outside
-        a run) cuts from the fields already stored there.
+        a run) cuts from the fields already stored there, as does None for
+        one well (item 1283).
     :param tables: the run's ``ph_tables`` report; its store's ``cell`` table
         gives the owned cells. None works ownership out from the well tables.
     :param register: with ``out`` given, write the ``crop_index`` rows to the
@@ -5430,9 +5431,13 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             continue
         if os.path.isfile(cell_path):
             oe._ph_require_cross_field_table(destination, well, settings)
-        if phenotype_index is None:
+        from_project = phenotype_index is None or (
+            well in phenotype_index and phenotype_index[well] is None)
+        if from_project:
             stored_fields = _project_stored_fields(destination, plate, well, channels)
-            files = {site: None for site in stored_fields}
+            left = (oe._ph_excluded_sites(oe._ph_registration_rows(db, plate, well))
+                    if oe._ph_registration_wanted(settings) else {})
+            files = {site: None for site in stored_fields if site not in left}
         else:
             files = (phenotype_index.get(well) or {})
             files = files.get(min(files), {}) if files else {}
@@ -5449,7 +5454,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         rescued_sites = oe._ph_rescued_sites(destination, well)
         secondary = oe._ph_field_reads(db, plate, well, settings, files)
         mask_paths = oe._ph_mask_paths(destination, plate, well, settings)
-        if phenotype_index is None:
+        if from_project:
             from .image_store import _merged_store_path
 
             field_report = {"store": str(_merged_store_path(destination)),

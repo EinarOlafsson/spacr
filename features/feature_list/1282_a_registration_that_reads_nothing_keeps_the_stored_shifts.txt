@@ -12,5 +12,7 @@ Fix: the registration stops and writes nothing when a field that has stored shif
 could be read. The message names the first field and file.
 Production (Funk) keeps its pinned code: no ph_crops or ph_plate step after the raw files of a well are deleted.
 
-Also seen: ops_ph_tables_<plate>.json lists under "wells" only the last well. To be corrected later.
+Also seen: ops_ph_tables_<plate>.json lists under "wells" only the last well. Checked 2026-12-30: not so in the present code. Item
+1231 (fd096847e9, 2026-12-24) corrected it; a plate run one well at a time with older code, such as a pinned one, still shows it.
+A test with the real phase was added (test_the_record_of_ph_tables_holds_every_well).
 Tests: tests/test_registration_keeps_stored_shifts_1282.py

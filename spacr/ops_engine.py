@@ -8508,6 +8508,16 @@ def _ph_later_channels(acquisitions: Mapping[str, Any]) -> List[str]:
     return out
 
 
+def _ph_name_later_channels(settings: Dict[str, Any], acquisitions: Mapping[str, Any]) -> None:
+    """Fill an empty ``ops_ph_secondary_channels`` of a run with several acquisitions.
+
+    :param settings: the settings of the run, changed in place.
+    :param acquisitions: :func:`_ph_acquisitions`.
+    """
+    if len(acquisitions["folders"]) > 1 and not settings.get("ops_ph_secondary_channels"):
+        settings["ops_ph_secondary_channels"] = ",".join(_ph_later_channels(acquisitions))
+
+
 def _ph_secondary_names(settings: Mapping[str, Any]) -> List[str]:
     """THE reader of ``ops_ph_secondary_channels``: the channels measured from a later acquisition.
 
@@ -24004,7 +24014,8 @@ def _ph_crops(db: str, plate: str, wells: Sequence[str], phenotype_index,
     :param db: the measurements database.
     :param plate: the plate name.
     :param wells: the wells run.
-    :param phenotype_index: the phenotype tile index.
+    :param phenotype_index: the phenotype tile index; a well with None is
+        cut from the fields stored in the project (:func:`_ph_project_fields`).
     :param settings: read for ``ops_crop_per_guide``, ``ops_crop_size``,
         ``crop_margin_px``, ``crop_zero_outside``, ``ops_crop_channels``,
         ``ops_crop_flatfield``, ``ops_crop_seed``,
@@ -31214,9 +31225,12 @@ def run_ops(settings: Mapping[str, Any], *,
     phenotype_root = settings.get("phenotype_source")
     phenotype_index: Dict[str, Any] = {}
     out_acquisitions = None
-    wants_tiles = any(p in phases for p in ("phenotype", "ph_segment",
-                                            "ph_measure", "ph_flatfield",
-                                            "ph_merged", "ph_crops"))
+    project_fields = {} if cropped else _ph_project_fields(
+        db, plate, chosen, settings, destination, phases)
+    wants_tiles = any(p in phases for p in _PH_TILE_PHASES) and (
+        not project_fields or set(project_fields) != set(chosen))
+    if project_fields and _ph_acquisitions(settings) is not None:
+        _ph_name_later_channels(settings, _ph_acquisitions(settings))
     if cropped and wants_tiles:
         phenotype_index = cropped.phenotype
     elif wants_tiles and phenotype_root:
@@ -31233,10 +31247,7 @@ def run_ops(settings: Mapping[str, Any], *,
             out_acquisitions = {"folders": acquisitions["folders"],
                                 "register_on": acquisitions["register_on"],
                                 "ignored_files": ignored}
-            if (len(acquisitions["folders"]) > 1
-                    and not settings.get("ops_ph_secondary_channels")):
-                settings["ops_ph_secondary_channels"] = ",".join(
-                    _ph_later_channels(acquisitions))
+            _ph_name_later_channels(settings, acquisitions)
         else:
             phenotype_index = (
                 _cached_tile_index(destination, str(phenotype_root), "uncycled",
@@ -31254,6 +31265,8 @@ def run_ops(settings: Mapping[str, Any], *,
         if acquisitions is None:
             _one_acquisition(phenotype_index, "phenotype_source",
                              str(phenotype_root))
+        phenotype_index = {w: tiles for w, tiles in phenotype_index.items()
+                           if w not in project_fields}
         _publish_raw_exclusions(
             _raw_exclusions(phenotype_index, chosen, "phenotype_source",
                             workers=_raw_read_threads(settings, "phenotype_source")))
@@ -31361,7 +31374,7 @@ def run_ops(settings: Mapping[str, Any], *,
     only_qc = set(phases) <= {"decode_qc", "compare_calls"}
     well_list = [] if only_qc else list(chosen)
     if not well_phases and phenotype_index and not sequencing:
-        well_list = [w for w in well_list if w in phenotype_index]
+        well_list = [w for w in well_list if w in phenotype_index or w in project_fields]
     for well_number, well in enumerate(well_list, start=1):
         folder = _well_dir(destination, well)
         report_path = os.path.join(folder, "ops_report.json")
@@ -31505,7 +31518,8 @@ def run_ops(settings: Mapping[str, Any], *,
                                                phenotype_index.get(well)))
         if "ph_merged" in phases:
             report["ph_merged"] = _ph_merged(
-                db, plate, well, registered_index.get(well) or {}, settings,
+                db, plate, well, {0: {site: {} for site in project_fields[well]}}
+                if well in project_fields else registered_index.get(well) or {}, settings,
                 destination)
         if "ph_flatfield" in out:
             report["ph_flatfield"] = _flat_record(out["ph_flatfield"])
@@ -31637,7 +31651,8 @@ def run_ops(settings: Mapping[str, Any], *,
             ((out.get("aggregate") or {}).get("outputs") or {}).get(
                 "cells_table"))
     if "ph_crops" in phases:
-        out["ph_crops"] = _ph_crops(db, plate, chosen, registered_index,
+        out["ph_crops"] = _ph_crops(db, plate, chosen,
+                                    {**registered_index, **dict.fromkeys(project_fields)},
                                     settings, destination,
                                     tables=out.get("ph_tables"))
     if (not only_qc
@@ -31834,6 +31849,60 @@ def _expand_rebuild(names: Tuple[str, ...]) -> Tuple[str, ...]:
 #: The well phases that read the decode tables after the decode, which
 #: ``ops_decode_threshold_mode`` 'dataset' may decode again at the end.
 _AFTER_DECODE_PHASES = ("merge", "ph_merged")
+
+
+#: The phases that read phenotype pixels and can take all of them from a finished
+#: project (item 1283), and every phase that reads the phenotype tile folder.
+_PH_PROJECT_PHASES = ("ph_merged", "ph_crops")
+_PH_TILE_PHASES = ("phenotype", "ph_segment", "ph_measure", "ph_flatfield", *_PH_PROJECT_PHASES)
+
+
+def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapping[str, Any],
+                       destination: str, phases: Sequence[str]) -> Dict[str, List[int]]:
+    """The wells this run takes from the project and not from the tile folder, with their fields (item 1283).
+
+    Once every field with masks has its planes in ``fov.ome.zarr``, the
+    images, masks and channel shifts (``ops_phenotype_registration``) of the
+    well are read from the project. The tile folder is not listed and the
+    files are not registered again, so its state changes no result.
+
+    :param db: the measurements database.
+    :param plate: the plate name.
+    :param wells: the wells of the run.
+    :param settings: the OPS settings.
+    :param destination: the run folder.
+    :param phases: the phases of the run.
+    :returns: ``well -> fields``, without the fields the registration left
+        out. Empty when a phase of the run makes something from the tiles, or
+        when a merge or ownership phase of the run may ask the tiles for stage
+        positions (``ops_merge_strategy`` ``'stitch'`` or ``'auto'`` with
+        ``ops_merge_stitch_source`` ``'metadata'``); a well with a field
+        that is not stored is absent and is read from the folder.
+    """
+    from .crops import _project_stored_fields
+    from .ops_field_store import plate_store_path
+
+    asked = set(phases) & set(_PH_TILE_PHASES)
+    if not asked or not asked <= set(_PH_PROJECT_PHASES):
+        return {}
+    if {"merge", "ph_ownership"} & set(phases) and not settings.get("ops_merge_stage_positions"):
+        merge = _merge_strategy_options(settings)
+        if merge["strategy"] in ("stitch", "auto") and merge["stitch_source"] == "metadata":
+            return {}
+    store = plate_store_path(destination)
+    out: Dict[str, List[int]] = {}
+    for well in wells:
+        masks = _ph_mask_paths(destination, plate, well, settings)
+        stored = _project_stored_fields(destination, plate, well, _ph_channels(settings))
+        if not masks or not set(masks) <= set(stored):
+            continue
+        if "ph_merged" in asked and not all(
+                _ph_store_source(store, plate, well, site, path) for site, path in masks.items()):
+            continue
+        gone = (_ph_excluded_sites(_ph_registration_rows(db, plate, well))
+                if _ph_registration_wanted(settings) else {})
+        out[well] = [site for site in stored if site not in gone]
+    return out
 
 
 def _dataset_mode(settings: Mapping[str, Any]) -> bool:
