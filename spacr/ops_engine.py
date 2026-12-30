@@ -12919,6 +12919,11 @@ def _ph_channel_coverage(secondary: Optional[Mapping[str, Any]], channels: Seque
 #: :func:`spacr.measure._outside_ring_selections`.
 _PH_RING_WIDTH = 5
 
+#: Columns that read pixels beside their object (item 1294): the text in their
+#: name and how far they read, in pixels along rows, columns and diagonals.
+#: A local binary pattern of radius r compares each pixel with those r away.
+_PH_READS_BESIDE = {"lbp_r1": 1, "lbp_r2": 2}
+
 
 def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.ndarray],
                   covered: Mapping[str, np.ndarray], limit: float
@@ -12932,6 +12937,12 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
     asked apart: a pixel without an image within its reach is enough, whatever
     lies there, so the answer does not depend on the cells around.
 
+    Some columns read more than the object they are named after (item 1294).
+    The radial distribution around the nucleus averages the whole cell, so it
+    is asked for the cell. The local binary patterns read
+    :data:`_PH_READS_BESIDE` pixels beside the object; where every pixel must
+    have an image (``limit`` 1), those must have one too.
+
     :param nuclei: nucleus labels, nucleus ``k`` in cell ``k``.
     :param cells: cell labels.
     :param others: the labels of the further objects, which are no cytoplasm.
@@ -12939,7 +12950,8 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
     :param limit: the smallest share of an object's pixels, 0 to 1, that is enough.
     :returns: ``{(object, channel, part): labels}``; the object is ``cell``,
         ``nucleus`` or ``cytoplasm``, the part ``object`` (a share below
-        ``limit``) or ``outside`` (the ring).
+        ``limit``), ``outside`` (the ring), ``rad_dist`` (the cell of the
+        nucleus) or a key of :data:`_PH_READS_BESIDE`.
     """
     from scipy import ndimage
 
@@ -12952,6 +12964,9 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
              "cytoplasm": _derive_cytoplasm(cells, [nuclei, *others])}
     near = {channel: ndimage.binary_dilation(~here, iterations=_PH_RING_WIDTH)
             for channel, here in covered.items()}
+    beside = {(channel, part): ndimage.binary_dilation(~here, np.ones((3, 3), bool), iterations=reach)
+              for channel, here in covered.items()
+              for part, reach in _PH_READS_BESIDE.items() if float(limit) >= 1}
     for name, mask in masks.items():
         flat = np.asarray(mask).ravel().astype(np.int64)
         total = np.bincount(flat)
@@ -12963,6 +12978,11 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
             found[name, channel, "object"] = np.flatnonzero(short)
             ring = np.unique(np.asarray(mask)[near[channel]]).astype(np.int64)
             found[name, channel, "outside"] = ring[ring > 0]
+            for part in (p for c, p in beside if c == channel):
+                read = np.unique(np.asarray(mask)[beside[channel, part]]).astype(np.int64)
+                found[name, channel, part] = read[read > 0]
+    for channel in covered:
+        found["nucleus", channel, "rad_dist"] = found["cell", channel, "object"]
     return found
 
 
@@ -12970,12 +12990,13 @@ def _ph_channel_columns(columns: Sequence[str], name: str, channel: str,
                         part: str = "object") -> List[str]:
     """The feature columns of one object that are made from ``channel``, alone or with another (item 1289).
 
-    :param part: ``object`` for all of them, ``outside`` for those of the outside ring.
+    :param part: ``object`` for all of them, else the text between underscores
+        that names a part of :func:`_ph_uncovered`, such as ``outside``.
     """
     token = re.compile(rf"(?<![a-z0-9]){re.escape(str(channel).lower())}(?![a-z0-9])")
     return [c for c in columns if str(c).startswith(f"{name}_")
             and token.search(str(c).lower()[len(name):])
-            and (part == "object" or "_outside_" in str(c))]
+            and (part == "object" or f"_{part}_" in str(c))]
 
 
 def _ph_empty_uncovered(table, nuclei: np.ndarray, cells: np.ndarray, others,
