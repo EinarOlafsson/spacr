@@ -5448,6 +5448,8 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         cells, left_out, chosen = selection
         rescued_sites = oe._ph_rescued_sites(destination, well)
         secondary = oe._ph_field_reads(db, plate, well, settings, files)
+        crop_reads = ({site: oe._ph_recorded_pixels(spec) for site, spec in secondary.items()}
+                      if oe._ph_records_pixels(settings) else secondary)
         mask_paths = oe._ph_mask_paths(destination, plate, well, settings)
         if phenotype_index is None:
             from .image_store import _merged_store_path
@@ -5468,7 +5470,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
                   "crop_channels": crop_channels,
                   "mask_path": mask_paths[site], "crop_format": crop_format,
                   "labels": labels, "size": size, "flat_folder": flat_folder,
-                  "masks": with_masks, "secondary": secondary.get(site),
+                  "masks": with_masks, "secondary": crop_reads.get(site),
                   "flat_mean_one": options["flat_mean_one"],
                   "margin": margin, "zero_outside": zero_outside,
                   "plate": plate, "well": well, "save": save,

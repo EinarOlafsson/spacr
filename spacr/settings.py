@@ -2851,7 +2851,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1289
+SETTINGS_SCHEMA_VERSION = 1295
 #: The settings version of item 1253 (rescued cells measured among the cells
 #: around them): the one place to change when the row below is renumbered;
 #: :data:`SETTINGS_SCHEMA_VERSION` is the highest version of all rows.
@@ -2988,6 +2988,7 @@ DEFAULT_CHANGES = {
            'ops_decoy_multiplicity': 'asked'},
     1271: {'ops_read_edge_margin': 'largest_shift'},
     1289: {'ops_ph_min_channel_coverage': None},
+    1295: {'ops_ph_shifted_pixels': 'resampled'},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3779,6 +3780,11 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1295 is item 1295: ``ops_ph_shifted_pixels`` is new and
+    ``'recorded'``: a shifted phenotype channel is measured on its recorded
+    pixels. Files stamped before get ``'resampled'``, which mixes
+    neighbouring pixels where the shift is no whole number of pixels.
 
     Version 1289 is item 1289: ``ops_ph_min_channel_coverage`` is new and 1.
     An object with a pixel outside the image of a shifted phenotype channel
@@ -11267,6 +11273,7 @@ ALPHA_FEATURES = {
                      'ops_ph_register_weak_ncc', 'ops_ph_register_max_residual',
                      'ops_ph_register_linear', 'ops_ph_secondary_warp',
                      'ops_ph_secondary_warp_order', 'ops_ph_min_channel_coverage',
+                     'ops_ph_shifted_pixels',
                      'ops_ph_measure_gpu',
                      'ops_crop_flat_mean_one'),
     },

@@ -331,6 +331,17 @@ default after a higher-numbered item takes the next free number:
   still takes the preset's values for the two keys when they hold the
   defaults of its day.
 
+- 1295 (item 1295, the pixels of a shifted phenotype channel):
+  ``ops_ph_shifted_pixels`` is new and ``'recorded'``. Features and crops of a
+  shifted channel are made from the nearest recorded pixel, so the channel is
+  at most half a pixel off along each axis against the others; this also holds
+  for correlations between channels. ``frac_high90`` and ``frac_low10`` compare
+  with the percentiles of the pixels that have an image. Files stamped before
+  1295 get ``'resampled'``: a shift by a fraction of a pixel mixes neighbouring
+  pixels, by a different amount in each field, which changes local binary
+  patterns, granularity and other fine texture. Masks are made from the
+  resampled image with both values, so they stay valid. Wells measured with
+  both values are not pooled.
 - 1289 (item 1289, the rim of a shifted phenotype channel):
   ``ops_ph_min_channel_coverage`` is new and ``1``. A cell, nucleus or
   cytoplasm with a pixel outside the image of a shifted channel has no value
