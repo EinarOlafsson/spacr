@@ -443,7 +443,7 @@ SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
      "Each neighbour pair is counted from both sides, so a total counts it "
      "twice; the per-cell mean is the local density."),
     (r"^n_[a-z_]+$|(^|_)(count|[a-z]+_count|n_objects|"
-     r"skeleton_branch_points)$", "mean_sum",
+     r"skeleton_branch_points|filament_branch_points)$", "mean_sum",
      "A count per cell: the per-cell mean compares wells with different "
      "numbers of cells, and <column>_sum keeps the total."),
     (r"(^|_)(fraction|frac_at_d_\d+|mean_frac_\d+|frac_high\d+|frac_low\d+|"
@@ -453,6 +453,9 @@ SUMMARY_AGGREGATION_RULES: Tuple[Tuple[str, str, str], ...] = (
      r"puncta_overlap_ji)(_|$)", "mean",
      "A share bounded by 0 and 1: the mean is the expected share per cell "
      "and has no heavy tail, where the median of many zeros hides a shift."),
+    (r"(^|_)filament_(length|density)$", "mean",
+     "0 in every cell without a filament: the mean shows a change in few "
+     "cells, where the median of many zeros hides it."),
     (r"(^|_)(haralick|pftas|lbp|gabor|granularity|homogeneity|blur)(_|$)",
      "median",
      "A per-cell texture statistic; the median, as Brieflow and "
