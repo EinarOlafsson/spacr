@@ -1163,6 +1163,7 @@ def _measure_filaments(labels, image, channels=None, *, channel_names=None):
     boxes = _label_bounding_boxes(labels)
 
     def measured(channel):
+        """One row per cell of :data:`_FILAMENT_STATISTICS` in ``channel``."""
         rows = np.zeros((len(present), len(_FILAMENT_STATISTICS)))
         for row, label in enumerate(present):
             box = _box_for(boxes, label)
