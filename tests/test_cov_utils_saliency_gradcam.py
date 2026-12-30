@@ -222,3 +222,50 @@ def test_recommend_target_layers_picks_last_conv():
     assert all_layers == ["features.0"]
     assert recommended == [all_layers[-1]]
     assert "features.0" in get_submodules(model)
+
+
+# ---------------------------------------------------------------------------
+# percentile_normalize: flat channels, integer images, unchanged float values
+# ---------------------------------------------------------------------------
+
+def _both_normalizers():
+    from spacr.utils import GradCAMGenerator, SaliencyMapGenerator
+    return [cls.__new__(cls).percentile_normalize
+            for cls in (GradCAMGenerator, SaliencyMapGenerator)]
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64", "uint8", "uint16"])
+def test_percentile_normalize_gives_a_flat_channel_zeros_and_no_nan(dtype):
+    img = np.zeros((20, 20, 3), dtype=dtype)
+    img[..., 0] = 7                                    # constant
+    img[..., 1] = 7
+    img[0, 0, 1] = 200                                 # one bright pixel on a flat ground
+    img[..., 2] = np.arange(400).reshape(20, 20) % 251
+    for normalize in _both_normalizers():
+        with np.errstate(all="raise"):
+            out = normalize(img)
+        assert np.isfinite(out).all()
+        assert (out[..., 0] == 0).all()
+        assert out[0, 0, 1] == 1 and out[..., 1].sum() == 1
+        assert out[..., 2].min() == 0 and out[..., 2].max() == 1
+
+
+@pytest.mark.parametrize("dtype", ["uint8", "uint16", "int32"])
+def test_percentile_normalize_keeps_fractions_of_an_integer_image(dtype):
+    img = (np.arange(300) % 256).reshape(10, 10, 3).astype(dtype)
+    for normalize in _both_normalizers():
+        out = normalize(img)
+        assert np.array_equal(out, normalize(img.astype("float64")))
+        assert ((out > 0) & (out < 1)).mean() > 0.9
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_percentile_normalize_leaves_an_ordinary_float_image_as_it_was(dtype):
+    img = np.random.default_rng(0).normal(size=(16, 16, 3)).astype(dtype)
+    old = np.zeros_like(img)
+    for c in range(3):
+        low, high = np.percentile(img[:, :, c], 2), np.percentile(img[:, :, c], 98)
+        old[:, :, c] = np.clip((img[:, :, c] - low) / (high - low), 0, 1)
+    for normalize in _both_normalizers():
+        out = normalize(img)
+        assert out.dtype == img.dtype and np.array_equal(out, old)

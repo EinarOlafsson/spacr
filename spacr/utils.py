@@ -7515,6 +7515,30 @@ def _activation_grid(X, maps, predictions, *, overlay, normalize, normalizer, ca
         return fig
 
 
+def _percentile_normalize(img, lower_percentile=2, upper_percentile=98):
+    """Stretch each channel of ``img`` between two of its percentiles, clipped to ``[0, 1]``.
+
+    In a channel whose two percentiles are equal, the pixels above that value
+    become 1 and all others 0. An integer or boolean image gives ``float64``;
+    a floating-point image keeps its type.
+
+    :param img: channels-last image array.
+    :param lower_percentile: percentile that becomes 0.
+    :param upper_percentile: percentile that becomes 1.
+    """
+    floating = np.issubdtype(img.dtype, np.floating)
+    img_normalized = np.zeros(img.shape, dtype=img.dtype if floating else np.float64)
+    for c in range(img.shape[2]):
+        channel = img[:, :, c]
+        low = np.percentile(channel, lower_percentile)
+        high = np.percentile(channel, upper_percentile)
+        if high == low:
+            img_normalized[:, :, c] = channel > low
+        else:
+            img_normalized[:, :, c] = np.clip((channel - low) / (high - low), 0, 1)
+    return img_normalized
+
+
 class SaliencyMapGenerator:
     """Generate saliency maps and predictions for a binary classifier.
 
@@ -7594,8 +7618,9 @@ class SaliencyMapGenerator:
             draws the map alone. Default ``True``.
         :param normalize: percentile-stretch the input image only; the saliency
             map is always drawn raw. Has no effect unless ``overlay`` is true,
-            and a channel that is flat between its 2nd and 98th percentiles
-            divides by zero and comes out ``NaN``. Default ``False``.
+            and in a channel that is flat between its 2nd and 98th percentiles
+            the pixels above that value are 1 and the others 0. Default
+            ``False``.
         :returns: the Matplotlib ``Figure``.
         """
         return _activation_grid(
@@ -7608,14 +7633,7 @@ class SaliencyMapGenerator:
 
         :param img: channels-last image array to normalize.
         """
-        img_normalized = np.zeros_like(img)
-
-        for c in range(img.shape[2]):
-            low = np.percentile(img[:, :, c], lower_percentile)
-            high = np.percentile(img[:, :, c], upper_percentile)
-            img_normalized[:, :, c] = np.clip((img[:, :, c] - low) / (high - low), 0, 1)
-
-        return img_normalized
+        return _percentile_normalize(img, lower_percentile, upper_percentile)
 
 class GradCAMGenerator:
     """Grad-CAM (and variants) map generator for binary classifiers.
@@ -7736,8 +7754,9 @@ class GradCAMGenerator:
             draws the map alone. Default ``True``.
         :param normalize: percentile-stretch the input image only; the Grad-CAM
             map is always drawn raw. Has no effect unless ``overlay`` is true,
-            and a channel that is flat between its 2nd and 98th percentiles
-            divides by zero and comes out ``NaN``. Default ``False``.
+            and in a channel that is flat between its 2nd and 98th percentiles
+            the pixels above that value are 1 and the others 0. Default
+            ``False``.
         :returns: the Matplotlib ``Figure``.
         """
         return _activation_grid(
@@ -7750,14 +7769,7 @@ class GradCAMGenerator:
 
         :param img: channels-last image array to normalize.
         """
-        img_normalized = np.zeros_like(img)
-
-        for c in range(img.shape[2]):
-            low = np.percentile(img[:, :, c], lower_percentile)
-            high = np.percentile(img[:, :, c], upper_percentile)
-            img_normalized[:, :, c] = np.clip((img[:, :, c] - low) / (high - low), 0, 1)
-
-        return img_normalized
+        return _percentile_normalize(img, lower_percentile, upper_percentile)
 
 def preprocess_image(image_path, normalize=True, image_size=224, channels=None):
     """Load and preprocess ``image_path`` into a batched tensor ready for classification.
