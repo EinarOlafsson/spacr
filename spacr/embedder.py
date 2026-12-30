@@ -1052,8 +1052,6 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
     """
     import pandas as pd
 
-    from . import store
-
     keys = pd.DataFrame(keys).reset_index(drop=True)
     values = np.asarray(result.values, dtype=np.float32)
     if values.ndim != 2 or len(keys) != values.shape[0]:
@@ -1061,6 +1059,62 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
     missing = [c for c in ("plate", "well") if c not in keys]
     if missing:
         raise EmbedderError(f"the keys need the column(s) {', '.join(missing)}")
+    target = _embedding_target(project, choice, result, recipe=recipe, scope=scope, members=members,
+                               training_run_id=training_run_id, incomplete_plates=incomplete_plates,
+                               loaded=loaded, input_policy=input_policy, context=context,
+                               crop_geometries=crop_geometries)
+    rows = 0
+    for (plate, well), at in keys.groupby(["plate", "well"], sort=True).indices.items():
+        _write_embedding_well(target, str(plate), str(well), keys.iloc[at].reset_index(drop=True),
+                              [values[at]])
+        rows += len(at)
+    return _publish_embedding(target, rows=rows)
+
+
+def write_embedding_blocks(project: Any, choice: EmbedderChoice, result: EmbeddingResult,
+                           keys: Any, blocks: Any, *, recipe: str = "stock", scope: str = "plate",
+                           members: Sequence[str] = (), training_run_id: Optional[str] = None,
+                           incomplete_plates: Sequence[str] = (),
+                           loaded: Optional[Mapping[str, Any]] = None, input_policy: Any = None,
+                           context: Optional[bool] = None,
+                           crop_geometries: Sequence[str] = ()) -> Dict[str, Any]:
+    """:func:`write_embedding_table` for ONE well whose vectors arrive a block at a time (item 1293).
+
+    The same table, record and checks; the vectors are appended to the well's part as ``blocks``
+    yields them, so the well is never held whole. Nothing is visible to readers until every
+    block is written and the part is registered; a block count that does not give ``keys``'s
+    rows aborts the part.
+
+    :param result: carries the spec, columns and dimensions only; its ``values`` may be empty.
+    :param keys: a DataFrame, one row per vector, of one ``plate`` and one ``well``.
+    :param blocks: an iterable of ``(rows, dims)`` float arrays, in ``keys`` order.
+    :returns: the record, as :func:`write_embedding_table`.
+    :raises spacr.embedder.EmbedderError: as :func:`write_embedding_table`, and when ``keys``
+        holds more than one well or the blocks do not add up to the keys.
+    """
+    import pandas as pd
+
+    keys = pd.DataFrame(keys).reset_index(drop=True)
+    missing = [c for c in ("plate", "well") if c not in keys]
+    if missing:
+        raise EmbedderError(f"the keys need the column(s) {', '.join(missing)}")
+    wells = keys[["plate", "well"]].drop_duplicates()
+    if len(wells) != 1:
+        raise EmbedderError(f"write_embedding_blocks writes one well, the keys name {len(wells)}")
+    target = _embedding_target(project, choice, result, recipe=recipe, scope=scope, members=members,
+                               training_run_id=training_run_id, incomplete_plates=incomplete_plates,
+                               loaded=loaded, input_policy=input_policy, context=context,
+                               crop_geometries=crop_geometries)
+    _write_embedding_well(target, str(wells.plate.iloc[0]), str(wells.well.iloc[0]), keys, blocks)
+    return _publish_embedding(target, rows=len(keys))
+
+
+def _embedding_target(project: Any, choice: EmbedderChoice, result: EmbeddingResult, *,
+                      recipe: str, scope: str, members: Sequence[str],
+                      training_run_id: Optional[str], incomplete_plates: Sequence[str],
+                      loaded: Optional[Mapping[str, Any]], input_policy: Any,
+                      context: Optional[bool], crop_geometries: Sequence[str]) -> Dict[str, Any]:
+    """The table, run and record a write belongs to, after the table's earlier record agrees."""
     record = provenance_record(choice, result, recipe=recipe, scope=scope, members=members,
                                training_run_id=training_run_id,
                                incomplete_plates=incomplete_plates, loaded=loaded,
@@ -1075,21 +1129,68 @@ def write_embedding_table(project: Any, choice: EmbedderChoice, result: Embeddin
                 f"{table} already holds vectors made another way ({', '.join(differs)} "
                 "differ); write to another project or remove the table first")
     run_id = f"{table}-{record['fingerprint']}-{str(record['weights_sha256'] or 'none')[:12]}"
-    frame = pd.concat([keys, pd.DataFrame(values, columns=[
-        f"emb_{i:04d}" for i in range(values.shape[1])])], axis=1)
-    wells = set(earlier.get("wells", [])) if earlier else set()
     record["crop_geometries"] = sorted(set(earlier.get("crop_geometries", []) if earlier else [])
                                        | {str(g) for g in crop_geometries})
-    for (plate, well), part in frame.groupby(["plate", "well"], sort=True):
-        store.write_table(root, table, part.reset_index(drop=True), plate=str(plate),
-                          well=str(well), run_id=run_id, sort_by=())
-        wells.add(f"{plate}/{well}")
-    store.register(root, run={"run_id": run_id, "settings": record})
-    record.update(table=table, run_id=run_id, rows=int(len(frame)), wells=sorted(wells))
-    path = _record_path(root, table)
+    return {"root": root, "table": table, "record": record, "run_id": run_id,
+            "wells": set(earlier.get("wells", [])) if earlier else set()}
+
+
+def _write_embedding_well(target: Mapping[str, Any], plate: str, well: str, keys: Any,
+                          blocks: Any) -> None:
+    """Append one well's keys and vectors to its part of the table, a block at a time.
+
+    The key columns are typed once from the whole well, so a block whose keys are all null
+    does not change a column's type. Rows are written in ``keys`` order; the part is hidden
+    until :func:`spacr.store.register` (:func:`_publish_embedding`).
+    """
+    import pyarrow as pa
+
+    from . import store
+
+    names = None
+    at = 0
+    keys_arrow = store._arrow_table(keys)
+    with store.writer(target["root"], target["table"], plate=plate, well=well,
+                      run_id=target["run_id"], sort_by=()) as part:
+        for values in blocks:
+            values = np.asarray(values, dtype=np.float32)
+            if names is None or len(names) != values.shape[1]:
+                names = [f"emb_{i:04d}" for i in range(values.shape[1])]
+            if at + len(values) > len(keys):
+                raise EmbedderError(f"{plate}/{well}: more vectors than the {len(keys)} key rows")
+            here = keys_arrow.slice(at, len(values))
+            # one table in one step: appending 3,840 columns one by one copies the schema each time
+            part.append(pa.Table.from_arrays(
+                list(here.columns) + [pa.array(values[:, j]) for j in range(values.shape[1])],
+                names=list(here.column_names) + names))
+            at += len(values)
+        if at != len(keys):
+            raise EmbedderError(f"{plate}/{well}: {at} vectors for {len(keys)} key rows")
+    target["wells"].add(f"{plate}/{well}")
+
+
+def _publish_embedding(target: Mapping[str, Any], *, rows: int) -> Dict[str, Any]:
+    """Register the parts written, then write the record that lists the wells (readers' marker)."""
+    from . import store
+
+    root, record = target["root"], dict(target["record"])
+    store.register(root, run={"run_id": target["run_id"], "settings": record})
+    record.update(table=target["table"], run_id=target["run_id"], rows=int(rows),
+                  wells=sorted(target["wells"]))
+    path = _record_path(root, target["table"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+    _atomic_text(path, json.dumps(record, indent=1, default=str))
     return record
+
+
+def _atomic_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` so a reader sees the old file or the whole new one."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
 
 
 def compare_embeddings(reference: Any, ours: Any, *, min_cosine: float = 0.9999,
@@ -1648,12 +1749,24 @@ class _PolicyStack:
 
         return crop_store.read_crops(self.project, rows, context=context)
 
-    def prepared(self, index: Any) -> List[PreparedCrop]:
-        """The prepared crops of the rows at ``index`` (a slice or integers), in that order."""
+    def read(self, index: Any) -> List[Any]:
+        """The saved crops ``(pixels, mask)`` of the rows at ``index``, read in ONE call of the reader.
+
+        One call opens every image field the rows touch once, however many rows there are
+        (item 1293); :meth:`prepare` then turns them into network input a few at a time.
+        """
         chosen = (self.rows[index] if isinstance(index, slice)
                   else [self.rows[int(i)] for i in np.asarray(index).ravel()])
+        return list(self.reader(chosen, context=self.context))
+
+    def prepare(self, crops: Sequence[Any]) -> List[PreparedCrop]:
+        """The crops :meth:`read` returned, as network input under the policy."""
         return [prepare_crop(pixels, mask, self.policy, channels=self.channels)
-                for pixels, mask in self.reader(chosen, context=self.context)]
+                for pixels, mask in crops]
+
+    def prepared(self, index: Any) -> List[PreparedCrop]:
+        """The prepared crops of the rows at ``index`` (a slice or integers), in that order."""
+        return self.prepare(self.read(index))
 
     def __len__(self) -> int:
         """The number of crops."""
@@ -1727,40 +1840,74 @@ def _stack_spec(stack: _PolicyStack, spec: EmbeddingSpec, run: Any,
                             seed=_emb._SCALE_SEED, read_batch=_emb._SCALE_READ_BATCH)
 
 
-def _encode_rows(stack: _PolicyStack, members: Sequence[int], spec: EmbeddingSpec, run: Any,
-                 chunk: int, *, token_budget: int = DEFAULT_TOKEN_BUDGET
-                 ) -> Tuple[EmbeddingResult, List[Dict[str, int]]]:
-    """The crops ``members`` of ``stack`` encoded at most ``chunk`` at a time, as one result.
+#: Cells read and kept at a time while embedding (item 1293): the crops of one block are read in
+#: one call, so each image field is opened once per block, and the vectors of the block are
+#: written as one part. ``chunk`` larger than this makes the block as large as ``chunk``.
+EMBED_BLOCK_CELLS = 4096
 
-    Shared by :func:`embed_project` and the embedder bench. An encoder with a patch grid
-    reads each crop on its own grid (:func:`embed_prepared`, ``token_budget`` padded tokens
-    per pass); the others take the square stack through :func:`spacr.embeddings.embed_array`,
-    in steps capped by the pixel block of :mod:`spacr.embeddings`.
 
-    :returns: ``(result, per-crop records of prepare_crop)`` in ``members`` order.
+def _block_size(chunk: int) -> int:
+    """The cells of one block for a run that encodes ``chunk`` crops at a time."""
+    return max(int(chunk), int(EMBED_BLOCK_CELLS))
+
+
+def _encode_blocks(stack: _PolicyStack, members: Sequence[int], spec: EmbeddingSpec, run: Any,
+                   chunk: int, *, token_budget: int = DEFAULT_TOKEN_BUDGET,
+                   block: Optional[int] = None, skip: Optional[Callable[[int], bool]] = None):
+    """Yield ``(block number, EmbeddingResult, per-crop records)`` for ``members``, a block at a time.
+
+    The crops of a block are read once (:meth:`_PolicyStack.read`) and encoded at most ``chunk``
+    at a time, so memory holds one block, not the well. An encoder with a patch grid reads each
+    crop on its own grid (:func:`embed_prepared`, ``token_budget`` padded tokens per pass); the
+    others take the square stack through :func:`spacr.embeddings.embed_array`, in steps capped by
+    the pixel block of :mod:`spacr.embeddings`. A block for which ``skip(number)`` is true is not
+    read or encoded (a resumed run).
     """
     on_grid = hasattr(run, "encode_grid")
     step = int(chunk)
     if not on_grid:
         per_crop = max(1, stack.shape[1] * stack.shape[2] * stack.shape[3])
         step = max(1, min(step, max(spec.batch_size, _emb._EMBED_BLOCK_PIXELS // per_crop)))
-    parts, sizes = [], []
-    for start in range(0, len(members), step):
-        crops = stack.prepared(np.asarray(members[start:start + step]))
-        sizes.extend(c.record for c in crops)
-        if on_grid:
-            values = embed_prepared(crops, run, token_budget=token_budget)
-            parts.append(EmbeddingResult(
-                values=values, columns=_emb.embedding_column_names(
-                    values.shape[1], stack.channels, CHANNEL_PROJECT),
-                spec=spec, n_channels=len(stack.channels), per_channel_dims=int(values.shape[1])))
-        else:
-            parts.append(embed_array(np.stack([c.pixels for c in crops]), spec, encoder=run))
-    result = EmbeddingResult(values=np.concatenate([p.values for p in parts]),
-                             columns=parts[0].columns, spec=parts[0].spec,
-                             n_channels=parts[0].n_channels,
-                             per_channel_dims=parts[0].per_channel_dims)
-    return result, sizes
+    block = _block_size(chunk) if block is None else max(1, int(block))
+    for number, first in enumerate(range(0, len(members), block)):
+        if skip is not None and skip(number):
+            continue
+        saved = stack.read(np.asarray(members[first:first + block]))
+        parts, sizes = [], []
+        for start in range(0, len(saved), step):
+            crops = stack.prepare(saved[start:start + step])
+            sizes.extend(c.record for c in crops)
+            if on_grid:
+                values = embed_prepared(crops, run, token_budget=token_budget)
+                parts.append(EmbeddingResult(
+                    values=values, columns=_emb.embedding_column_names(
+                        values.shape[1], stack.channels, CHANNEL_PROJECT),
+                    spec=spec, n_channels=len(stack.channels), per_channel_dims=int(values.shape[1])))
+            else:
+                parts.append(embed_array(np.stack([c.pixels for c in crops]), spec, encoder=run))
+        del saved
+        yield number, EmbeddingResult(
+            values=np.concatenate([p.values for p in parts]), columns=parts[0].columns,
+            spec=parts[0].spec, n_channels=parts[0].n_channels,
+            per_channel_dims=parts[0].per_channel_dims), sizes
+
+
+def _encode_rows(stack: _PolicyStack, members: Sequence[int], spec: EmbeddingSpec, run: Any,
+                 chunk: int, *, token_budget: int = DEFAULT_TOKEN_BUDGET
+                 ) -> Tuple[EmbeddingResult, List[Dict[str, int]]]:
+    """The crops ``members`` of ``stack`` encoded, as one result held in memory.
+
+    Used by the embedder bench, whose crop sets are small; :func:`embed_project` keeps no
+    whole well and takes :func:`_encode_blocks` itself.
+
+    :returns: ``(result, per-crop records of prepare_crop)`` in ``members`` order.
+    """
+    found = list(_encode_blocks(stack, members, spec, run, chunk, token_budget=token_budget))
+    sizes = [s for _n, _r, block_sizes in found for s in block_sizes]
+    first = found[0][1]
+    return EmbeddingResult(values=np.concatenate([r.values for _n, r, _s in found]),
+                           columns=first.columns, spec=first.spec, n_channels=first.n_channels,
+                           per_channel_dims=first.per_channel_dims), sizes
 
 
 def _row_keys(rows: Sequence[Mapping[str, Any]]):
@@ -1803,6 +1950,126 @@ def _embedding_store(project: Any, store: Any) -> Path:
 
     found = store_folder(measurements_db_path(os.fspath(project)))
     return Path(found) if found else _store_root(project)
+
+
+class _EmbeddingParts:
+    """The vectors of one well, kept on disk a block at a time while they are made (item 1293).
+
+    Folder ``<store>/embeddings/_parts/<table>/<plate>__<well>/`` holds ``identity.json`` (what
+    the vectors are made from) and, per block, ``values-<n>.npy`` (float32) and ``sizes-<n>.npy``
+    (int32 ``crop_height, crop_width, input_height, input_width``). A block counts as done when its
+    values file exists; each file is written under a temporary name and renamed, the values last,
+    so a killed run leaves whole blocks and at most a temporary file. The folder is under
+    ``embeddings/`` beside the record, never in a table folder, and the record lists a well only
+    after its table is registered: a reader never sees a half-finished well as finished.
+
+    :param root: the store folder.
+    :param table: the embedding table name.
+    :param plate: the plate.
+    :param well: the well.
+    :param identity: what the vectors depend on (:func:`_parts_identity`); parts made under other
+        identity are never continued.
+    """
+
+    def __init__(self, root: Path, table: str, plate: str, well: str,
+                 identity: Mapping[str, Any]) -> None:
+        """Open or start the folder; refuse parts of another identity."""
+        self.folder = root / "embeddings" / "_parts" / table / f"{plate}__{well}"
+        self.identity = json.loads(json.dumps(identity, default=str))
+        path = self.folder / "identity.json"
+        if path.exists():
+            found = json.loads(path.read_text(encoding="utf-8"))
+            differs = sorted(k for k in set(found) | set(self.identity)
+                             if found.get(k) != self.identity.get(k))
+            if differs:
+                raise EmbedderError(
+                    f"{plate}/{well}: the parts already written in {self.folder} were made with "
+                    f"other {', '.join(differs)}; a run never continues from them. Run with the "
+                    "same choice, input and cells, or delete that folder to start this well again")
+        else:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            _atomic_text(path, json.dumps(self.identity, indent=1, sort_keys=True))
+        for stale in self.folder.glob(".*.tmp"):
+            stale.unlink()
+
+    def done(self, number: int) -> bool:
+        """Whether block ``number`` is written whole."""
+        return (self.folder / f"values-{number:06d}.npy").exists() \
+            and (self.folder / f"sizes-{number:06d}.npy").exists()
+
+    def save(self, number: int, values: np.ndarray, sizes: np.ndarray) -> None:
+        """Write block ``number``: sizes first, values last, each by rename."""
+        for name, array in (("sizes", sizes), ("values", values)):
+            tmp = self.folder / f".{name}-{number:06d}.{os.getpid()}.tmp"
+            with open(tmp, "wb") as handle:
+                np.save(handle, array, allow_pickle=False)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, self.folder / f"{name}-{number:06d}.npy")
+
+    def keep_meta(self, result: EmbeddingResult) -> None:
+        """Keep the columns and widths of the vectors (once), for a run that continues."""
+        path = self.folder / "meta.json"
+        if not path.exists():
+            _atomic_text(path, json.dumps({
+                "columns": list(result.columns), "n_channels": int(result.n_channels),
+                "per_channel_dims": int(result.per_channel_dims)}))
+
+    def meta(self, spec: EmbeddingSpec) -> EmbeddingResult:
+        """An :class:`EmbeddingResult` without vectors: what the record needs of them."""
+        found = json.loads((self.folder / "meta.json").read_text(encoding="utf-8"))
+        return EmbeddingResult(values=np.empty((0, len(found["columns"])), np.float32),
+                               columns=tuple(found["columns"]), spec=spec,
+                               n_channels=found["n_channels"],
+                               per_channel_dims=found["per_channel_dims"])
+
+    def blocks(self) -> int:
+        """The number of blocks written."""
+        return len(list(self.folder.glob("values-*.npy")))
+
+    def values(self, number: int) -> np.ndarray:
+        """The vectors of block ``number`` (float32)."""
+        return np.load(self.folder / f"values-{number:06d}.npy", allow_pickle=False)
+
+    def sizes(self, number: int) -> np.ndarray:
+        """The crop and input sizes of block ``number``."""
+        return np.load(self.folder / f"sizes-{number:06d}.npy", allow_pickle=False)
+
+    def remove(self) -> None:
+        """Delete the folder once the well is in the store and listed in its record."""
+        for path in sorted(self.folder.iterdir()):
+            path.unlink()
+        self.folder.rmdir()
+        for parent in (self.folder.parent, self.folder.parent.parent):
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+
+
+_SIZE_NAMES = ("crop_height", "crop_width", "input_height", "input_width")
+
+
+def _parts_identity(choice: EmbedderChoice, spec: EmbeddingSpec, policy: InputPolicy,
+                    loaded: Optional[Mapping[str, Any]], keys: Any, *, context: bool,
+                    block: int, token_budget: int, recipe: str, scope: str,
+                    members: Sequence[str], training_run_id: Optional[str]) -> Dict[str, Any]:
+    """What a well's vectors depend on, to compare before parts are continued (item 1293).
+
+    The choice, the spec's fingerprint and channel scale, the weights record, the input policy,
+    context, block size, token budget, recipe, scope and the digest of the well's cells
+    (their keys in order).
+    """
+    import pandas as pd
+
+    cells = hashlib.sha256(
+        pd.util.hash_pandas_object(keys.astype(str), index=False).to_numpy().tobytes()).hexdigest()
+    return {"choice": dataclasses.asdict(choice), "fingerprint": spec.fingerprint(),
+            "channel_scale": None if spec.channel_scale is None else [float(v) for v in spec.channel_scale],
+            "weights": weights_record(choice, spec, loaded), "policy": policy.policy_hash,
+            "context": bool(context), "block": int(block), "token_budget": int(token_budget),
+            "recipe": recipe, "scope": scope, "members": [str(m) for m in members],
+            "training_run_id": training_run_id, "cells": cells, "n_cells": int(len(keys))}
 
 
 def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
@@ -1905,17 +2172,38 @@ def embed_project(project: Any, choice: EmbedderChoice, *, store: Any = None,
         if f"{plate}/{well}" in done:
             skipped.append(f"{plate}/{well}")
             continue
-        result, sizes = _encode_rows(stack, members_here, spec, run, chunk,
-                                     token_budget=token_budget)
         keys = _row_keys([rows[i] for i in members_here])
-        for name in ("crop_height", "crop_width", "input_height", "input_width"):
-            keys[name] = np.asarray([s[name] for s in sizes], dtype=np.int32)
         geometries = sorted({str(rows[i]["geometry"]) for i in members_here
                              if not crop_store._missing(rows[i].get("geometry"))})
-        record = write_embedding_table(
-            root, choice, result, keys, recipe=recipe, scope=scope, members=members,
-            training_run_id=training_run_id, loaded=loaded, input_policy=policy,
-            context=context, crop_geometries=geometries)
+        block = _block_size(chunk)
+        parts = _EmbeddingParts(
+            root, embedding_table(choice.name), plate, well,
+            _parts_identity(choice, spec, policy, loaded, keys, context=context, block=block,
+                            token_budget=token_budget, recipe=recipe, scope=scope,
+                            members=members, training_run_id=training_run_id))
+        resumed = sum(1 for n in range(0, len(members_here), block) if parts.done(n // block))
+        if resumed:
+            say(f"embedding {choice.name}: {plate} {well}: continuing after {resumed} finished blocks")
+        for number, result, sizes in _encode_blocks(stack, members_here, spec, run, chunk,
+                                                    token_budget=token_budget, block=block,
+                                                    skip=parts.done):
+            parts.keep_meta(result)
+            parts.save(number, np.asarray(result.values, dtype=np.float32),
+                       np.asarray([[s[name] for name in _SIZE_NAMES] for s in sizes],
+                                  dtype=np.int32))
+            del result
+        n_blocks = parts.blocks()
+        if n_blocks != -(-len(members_here) // block):
+            raise EmbedderError(f"{plate}/{well}: {n_blocks} blocks in {parts.folder} for "
+                                f"{len(members_here)} cells")
+        sized = np.concatenate([parts.sizes(n) for n in range(n_blocks)])
+        for j, name in enumerate(_SIZE_NAMES):
+            keys[name] = sized[:, j].astype(np.int32)
+        record = write_embedding_blocks(
+            root, choice, parts.meta(spec), keys, (parts.values(n) for n in range(n_blocks)),
+            recipe=recipe, scope=scope, members=members, training_run_id=training_run_id,
+            loaded=loaded, input_policy=policy, context=context, crop_geometries=geometries)
+        parts.remove()
         embedded.append(f"{plate}/{well}")
         written += len(members_here)
         say(f"embedding {choice.name}: {plate} {well}: {len(members_here)} crops")
