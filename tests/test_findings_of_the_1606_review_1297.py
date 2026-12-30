@@ -420,4 +420,40 @@ def test_labels_of_an_earlier_rescue_are_removed(tmp_path, monkeypatch):
     assert not [name for name in os.listdir(labels) if name.endswith("_rescued")]
 
 
+# Finding 8: the report says how many real guides meet the rule that leaves decoys out.
+
+def test_the_guides_under_the_decoy_rule_are_reported(tmp_path, monkeypatch):
+    from spacr import ops_decode, ops_prefix, ops_sbs
+    from tests import test_ops_decoys_near_scaffold_1267 as decoys
+    from tests.test_ops_spacer_prefix_decode_920 import library_table
+
+    guides = [g for g in decoys._guides(400, 10) if g not in set(
+        ops_sbs._barcodes_left_out(decoys._guides(400, 10), ops_sbs._DecoyRule()))]
+    guides += [decoys.NEAR[:10], "ACTTTTTTTC"]
+    assert len(ops_sbs._barcodes_left_out(guides, ops_sbs._DecoyRule())) == 2
+    library = tmp_path / "library.csv"
+    library_table([(g + "ACGTACGTAC", f"G{i}") for i, g in enumerate(guides)]).to_csv(library, index=False)
+
+    def barcode(settings):
+        """What the report of a well takes from the rule of a barcode run."""
+        return ops_decode._cached_rule(ops_decode._replay_settings(settings), guides, read_threshold=50.0,
+                                       single_read_quality=0.0, pixel_quality=0.1)[0].get("guides_under_rule")
+
+    def prefix(settings):
+        """What a spacer-prefix run writes for a well without a decoy call."""
+        chosen = ops_prefix.prefix_settings(ops_decode._replay_settings(
+            {**settings, "ops_library": str(library), "ops_prefix_length": 10}))
+        matching = ops_prefix._prefix_library_of(chosen)[1]
+        return ops_prefix._prefix_decoy_calls(
+            pd.DataFrame(columns=["prefix", "gene", "decoy", "quality"]), matching, k=4, scale=1.0,
+            rule=ops_prefix._chosen_decoy_rule(chosen), real=5, calibrated=False).get("guides_under_rule")
+
+    for decode in (barcode, prefix):
+        assert decode({}) == 2
+        assert decode(decoys.OFF) is None and decode(decoys.OLD) is None
+    call = dict(real=5, k=4, scale=1.0, decoys=["ACGTACGTAC"], rule=ops_sbs._DecoyRule())
+    assert ops_decode._decoy_call_report({}, guides_under_rule=0, **call)["guides_under_rule"] == 0
+    assert "guides_under_rule" not in ops_decode._decoy_call_report({}, **call)
+
+
 SPACR_TEST_LAYOUT = "v1"  # asserts the v1 folders; see tests/conftest.py
