@@ -4419,6 +4419,7 @@ def _regress_profile_cells(values: List[np.ndarray], metas: List[pd.DataFrame], 
             "covariate_scale": made["scale"].tolist()}
 
 
+@_at_a_fixed_thread_count
 def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[str], None]] = None,
                         state: str = "interphase_rule", classifier: Optional[Mapping[str, Any]] = None
                         ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:

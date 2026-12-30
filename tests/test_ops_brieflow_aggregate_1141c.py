@@ -252,13 +252,16 @@ def test_brieflow_aggregate_equals_brieflows_code_on_the_same_cells(tmp_path):
     (``np.random.permutation``), and with no whitening epsilon a one-ulp change before TVN moves the
     single-precision profiles by about 1e-3, so the tolerance is the spread between Brieflow's code run with
     and without that shuffle. In the same row order the filtered cells agree exactly and the per-cell PCA to one ulp.
+    Brieflow's code runs at the number of BLAS threads the recipe holds: its result changes with that number.
     """
     folder = _write_cells(tmp_path / "cells")
     settings = {"ops_profile_cells": str(folder), "plate": "P1",
                 "ops_profile_min_cells": 10, "ops_profile_recipe": "brieflow_aggregate"}
     genes, _guides, info = T.profile_cell_tables(settings)
     assert info["tvn_whiten_epsilon"] == 0.0 and info["recipe"] == T.profile_recipe("brieflow_aggregate")
-    want = _brieflow_reference(folder)
+    with T._pinned_blas(True, info["blas_threads"]):
+        want = _brieflow_reference(folder)
+        unshuffled = _brieflow_reference(folder, permute=False)
     got = genes.set_index("gene")
     assert sorted(got.index) == sorted(want.index)
     assert any(g.startswith("nontargeting_nt") for g in got.index)
@@ -267,7 +270,7 @@ def test_brieflow_aggregate_equals_brieflows_code_on_the_same_cells(tmp_path):
     assert got.n_cells.to_dict() == want.loc[got.index].n_cells.to_dict()
     a = got[pcs].to_numpy(np.float64)
     b = want.loc[got.index, pcs].to_numpy(np.float64)
-    own = _brieflow_reference(folder, permute=False).loc[got.index, pcs].to_numpy(np.float64)
+    own = unshuffled.loc[got.index, pcs].to_numpy(np.float64)
     spread = np.abs(own - b).max()
     assert np.abs(a - b).max() <= 3 * spread + 1e-6
     assert np.abs(a - b).max() < 1e-3 * max(1.0, np.abs(b).max())

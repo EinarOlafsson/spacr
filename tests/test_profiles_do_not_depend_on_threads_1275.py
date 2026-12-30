@@ -1,4 +1,9 @@
 """Item 1275: a direct call of cells_to_profiles gives the same profile whatever number of threads the process has."""
+import os
+import platform
+import subprocess
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -72,3 +77,63 @@ def test_a_run_that_chose_its_own_number_keeps_it(monkeypatch):
     with T._pinned_blas(False):
         assert _profile()[2]["blas_threads"] is None
     assert _profile()[2]["blas_threads"] == 2 and T._BLAS_CHOICE.get() is None
+
+
+_RECIPE_RUN = """
+import sys
+import threadpoolctl
+from spacr import ops_tvn as T
+genes, guides, info = T.profile_cell_tables({"ops_profile_cells": sys.argv[1], "plate": "P1",
+                                             "ops_profile_min_cells": 10, "ops_profile_recipe": sys.argv[3]})
+genes.to_parquet(sys.argv[2] + "_genes.parquet")
+guides.to_parquet(sys.argv[2] + "_guides.parquet")
+blas = [p["num_threads"] for p in threadpoolctl.threadpool_info() if p["user_api"] == "blas"]
+print("THREADS", max(blas), info["blas_threads"])
+"""
+
+
+@pytest.mark.parametrize("recipe", ["brieflow_aggregate", "cell_tvn_nt"])
+def test_a_recipe_is_equal_in_processes_of_1_and_8_threads(tmp_path, recipe):
+    """The whole of profile_cell_tables in two processes.
+
+    With OpenBLAS's Haswell kernel, which the hosted machines use, the recipe brieflow_aggregate differs by
+    0.007 between 1 and 8 threads when the number is not held; with the AVX-512 kernel it does not differ.
+    """
+    from tests.test_ops_brieflow_aggregate_1141c import _write_cells
+
+    if (os.cpu_count() or 1) < 2:
+        pytest.skip("this computer has one CPU")
+    cells = _write_cells(tmp_path / "cells")
+    process_threads = set()
+    for threads in ("1", "8"):
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path),
+               **{name: threads for name in T._BLAS_THREAD_VARIABLES}}
+        if platform.machine().lower() in ("x86_64", "amd64"):
+            env["OPENBLAS_CORETYPE"] = "Haswell"
+        done = subprocess.run([sys.executable, "-c", _RECIPE_RUN, str(cells), str(tmp_path / threads), recipe],
+                              env=env, capture_output=True, text=True, timeout=600)
+        assert done.returncode == 0, done.stderr[-3000:]
+        told = done.stdout.split("THREADS ")[1].split()
+        process_threads.add(told[0])
+        assert told[1] == "2"
+    assert len(process_threads) == 2, "the two processes have different limits"
+    for table in ("genes", "guides"):
+        one, eight = (pd.read_parquet(tmp_path / f"{threads}_{table}.parquet") for threads in ("1", "8"))
+        pd.testing.assert_frame_equal(one, eight, check_exact=True)
+
+
+def test_the_filter_and_the_impute_run_at_the_held_number(tmp_path, monkeypatch):
+    from tests.test_ops_brieflow_aggregate_1141c import _write_cells
+
+    seen, well = [], T._profile_well
+
+    def watched(*args, **kwargs):
+        seen.append(T._BLAS_CHOICE.get())
+        return well(*args, **kwargs)
+
+    monkeypatch.setattr(T, "_profile_well", watched)
+    with threadpoolctl.threadpool_limits(limits=1):
+        info = T.profile_cell_tables({"ops_profile_cells": str(_write_cells(tmp_path / "cells")), "plate": "P1",
+                                      "ops_profile_min_cells": 10,
+                                      "ops_profile_recipe": "brieflow_aggregate"})[2]
+    assert seen == [(2,)] * 3 and info["blas_threads"] == 2

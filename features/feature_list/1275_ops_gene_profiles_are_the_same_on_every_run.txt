@@ -26,3 +26,12 @@ sign.
 differ (cosines between genes by at most 0.0016, 3 of 1,072 components change sign). A direct call of cells_to_profiles
 now runs at the default of ops_blas_threads (2) unless the caller chose a number, and info["blas_threads"] records it. A
 test shows the difference without it and equality with it. No rule for the sign: at a fixed count the sign does not change.
+
+2026-12-30, train-1723-small. The test of the recipe 'brieflow_aggregate' (tests/test_ops_brieflow_aggregate_1141c.py) passed
+with 1 and 2 OpenBLAS threads and failed with 4 and 8 (0.0067). Reproduced with OpenBLAS's Haswell kernel, which the hosted
+machines use; with the AVX-512 kernel of the WS nothing depends on the threads. The recipe did not move: since the change above
+its profiles are equal at 1, 2, 4 and 8 threads (2 are used). Brieflow's code in the test, the reference, ran at the number of
+the process and moved by up to 0.0066. It now runs at the number the recipe records, and the test passes at 1, 2, 4 and 8.
+The fixed number now holds for all of profile_cell_tables, the filter, the impute and the guide weighting included, and not only
+for cells_to_profiles inside it. The profiles of both recipes in the tests did not change by it. A test runs both recipes in a
+process of 1 and one of 8 threads and compares them exactly; without the fixed number it fails.
