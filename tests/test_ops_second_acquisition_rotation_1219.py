@@ -239,7 +239,8 @@ def _given(tmp_path, monkeypatch, gradient, noise=0.3, grid=20, measured=None, a
         return {"shape": FULL, "pairs": out}
 
     monkeypatch.setattr(ops_engine, "_ph_site_pairs", pairs)
-    return db, index, LAYOUTS["B"]
+    #: One field at a time: the noise of ``pairs`` is drawn in field order.
+    return db, index, {**LAYOUTS["B"], "ops_ph_stage_threads": 1}
 
 
 def _turn(mrad):

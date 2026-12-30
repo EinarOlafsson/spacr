@@ -40,7 +40,7 @@ from .ops_settings import (MERGED_RECORD_KEY, OPS_DEFAULTS, ops_defaults, ops_se
                            penetrance_mode, sbs_pixel_mode)
 from .ops_compose import (paste_origin, tile_centres, tile_origin_rule,
                           tile_origins, tile_to_well, well_to_tile)
-from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Mapping,
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, Iterator, List, Mapping,
                     Optional, Sequence, Tuple)
 
 import numpy as np
@@ -9089,7 +9089,7 @@ def _ph_with_flat(secondary: Optional[Mapping[str, Any]], folder: Optional[str],
 
 def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
                      unreadable: list, secondary: Optional[Mapping[str, Any]] = None,
-                     axes_out: Optional[list] = None
+                     axes_out: Optional[list] = None, held: Optional[dict] = None
                      ) -> Optional[Tuple[List[np.ndarray], set, Tuple[int, int]]]:
     """The acquired planes of one phenotype field per channel, as the tiles hold them.
 
@@ -9104,6 +9104,9 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
     :param axes_out: when given, the axis letters tifffile names for each
         returned plane (its leading axes then ``YX``; ``''`` when the file
         names none) are appended, in channel order (item 1138).
+    :param held: ``path -> (array, axes)`` of the files read so far, kept by
+        a caller that asks for one field several times, so that each file is
+        opened once (item 1263).
     :returns: ``(planes, transforms)``: the array of each channel
         ``(..., Y, X)`` exactly as stored (every leading plane, no
         projection, no transform), and ``channel -> transform`` of the
@@ -9112,7 +9115,7 @@ def _ph_field_planes(files: Mapping[str, str], channels: Sequence[str],
     """
     sources = _ph_channel_sources(files, (secondary or {}).get("channels"))
     transforms = _ph_channel_map(secondary, files)
-    cache: Dict[str, Tuple[np.ndarray, str]] = {}
+    cache: Dict[str, Tuple[np.ndarray, str]] = {} if held is None else held
     planes = []
     for channel in channels:
         source = sources.get(channel)
@@ -9202,8 +9205,8 @@ def _ph_projected(planes: Sequence[np.ndarray], channels: Sequence[str],
 
 
 def _ph_read_field(files: Mapping[str, str], channels: Sequence[str],
-                   unreadable: list, secondary: Optional[Mapping[str, Any]] = None
-                   ) -> Optional[np.ndarray]:
+                   unreadable: list, secondary: Optional[Mapping[str, Any]] = None,
+                   held: Optional[dict] = None) -> Optional[np.ndarray]:
     """One phenotype field as ``(H, W, C)`` float32, focal planes maxed.
 
     :param files: ``channel token -> path`` for the site.
@@ -9215,13 +9218,14 @@ def _ph_read_field(files: Mapping[str, str], channels: Sequence[str],
         files) and the transform of each file (:func:`_ph_field_transforms`).
         The form of stamps before item 1212, ``{"channels", "dy", "dx"}``,
         moves those channels by the whole-pixel shift.
+    :param held: as for :func:`_ph_field_planes`.
     :returns: the stack, or None when any channel is missing or unreadable.
 
     THE FOCAL PLANES ARE MAXIMUM-PROJECTED, which is what Funk et al.'s
     ``apply_illumination_correction(zproject=True)`` does before their
     segmentation: the reference plate's phenotype files hold four.
     """
-    found = _ph_field_planes(files, channels, unreadable, secondary)
+    found = _ph_field_planes(files, channels, unreadable, secondary, held=held)
     if found is None:
         return None
     planes, transforms = found
@@ -18127,6 +18131,41 @@ def _ph_store_secondary(db: str, plate: str, well: str, rows,
     return table
 
 
+def _ph_register_fields(work: Callable[[int, list], Any], sites: Sequence[int],
+                        files: Mapping[int, Mapping[str, str]], settings: Mapping[str, Any],
+                        unreadable: list, label: str) -> Iterator[Tuple[int, Any]]:
+    """Read and register fields of a well several at a time, handed on in the order of ``sites`` (item 1263).
+
+    The registration reads every phenotype file of the well before the first
+    field can be segmented: the shift of a rejected field, the rotation and
+    the check that may stop the well are taken from all fields together. A
+    field is worked on by one thread from its files to its estimate, so the
+    images of at most ``ops_ph_stage_threads`` fields are in memory.
+
+    :param work: ``work(site, unreadable)`` of one field, on a reader thread;
+        it returns numbers, no image.
+    :param sites: the fields, in order.
+    :param files: ``site -> {token: path}``, for the progress line.
+    :param settings: read for ``ops_ph_stage_threads`` (:func:`_raw_read_threads`).
+    :param unreadable: gets the ``(path, reason)`` pairs in the order of ``sites``.
+    :param label: the start of the progress line.
+    """
+    from .raw_integrity import RawLoadProgress, _read_in_order
+
+    progress = RawLoadProgress(len(sites), label)
+
+    def one(site):
+        """One field with its own list of unreadable files."""
+        lost: list = []
+        return work(site, lost), lost
+
+    threads = _raw_read_threads(settings, "phenotype_source")
+    for site, (value, lost) in zip(sites, _read_in_order(one, sites, threads)):
+        unreadable.extend(lost)
+        progress.advance(paths=files[site].values())
+        yield site, value
+
+
 def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
                          settings: Mapping[str, Any]) -> Dict[str, Any]:
     """Register every placed field's second acquisition; store the shifts.
@@ -18192,12 +18231,16 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
     history: List[Tuple[int, int]] = []
     found: Dict[int, Dict[str, Any]] = {}
     unreadable: list = []
-    for site in sorted(int(s) for s in rows["site"]):
-        if site not in files:
-            continue
-        shift = _ph_register_secondary(
-            files[site], spec["channels"], spec["window"], unreadable,
+
+    def estimate(site, lost):
+        """:func:`_ph_register_secondary` of one field."""
+        return _ph_register_secondary(
+            files[site], spec["channels"], spec["window"], lost,
             **({"upsample": _PH_SECONDARY_UPSAMPLE} if by_ncc else {}))
+
+    for site, shift in _ph_register_fields(
+            estimate, [s for s in sorted(int(s) for s in rows["site"]) if s in files], files,
+            settings, unreadable, f"{plate} {well} registration"):
         if shift is None:
             continue
         if by_ncc and not shift.get("shared", True):
@@ -18240,9 +18283,16 @@ def _ph_secondary_shifts(db: str, plate: str, well: str, phenotype_files,
             if value["fallback"] and fit is not None:
                 value["dy"] = int(round(value["fit_dy"]))
                 value["dx"] = int(round(value["fit_dx"]))
-                value["ncc_applied"] = _ph_secondary_ncc_at(
-                    files[site], spec["channels"], spec["window"],
-                    value["dy"], value["dx"], unreadable)
+
+        def applied(site, lost):
+            """:func:`_ph_secondary_ncc_at` of one field that takes the shift of the model."""
+            return _ph_secondary_ncc_at(files[site], spec["channels"], spec["window"],
+                                        found[site]["dy"], found[site]["dx"], lost)
+
+        for site, ncc in _ph_register_fields(
+                applied, [s for s in sorted(found) if found[s]["fallback"] and fit is not None],
+                files, settings, unreadable, f"{plate} {well} registration check"):
+            found[site]["ncc_applied"] = ncc
     method = "ncc" if by_ncc else "running_median"
     table = _ph_store_secondary(db, plate, well, rows, found, method, by_ncc)
     report = {"registered": len(found),
@@ -19358,12 +19408,17 @@ def _ph_site_pairs(files: Mapping[str, str], inventory: Mapping[str, Any],
     higher, before the rule is checked.
     """
     cache: Dict[Any, Any] = {}
+    stacks: Dict[str, Any] = {}
 
     def plane(token, name):
-        """The max-projected plane ``name`` of file ``token``, read once per field; None when the file cannot be read."""
+        """The max-projected plane ``name`` of file ``token``, read once per field; None when the file cannot be read.
+
+        A file of several channels is kept while the field is registered, so it is opened once (item 1263).
+        """
         key = (token, name)
         if key not in cache:
-            found = _ph_read_field({token: files[token]}, (name,), unreadable)
+            found = _ph_read_field({token: files[token]}, (name,), unreadable,
+                                   **({"held": stacks} if "-" in token else {}))
             if found is None:
                 return None
             cache[key] = found[..., 0]
@@ -20181,7 +20236,9 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     second acquisition, the pair of the file holding its first channel to
     the ``secondary_*`` columns of ``ops_phenotype``, whole pixels, as
     before. A well whose stored rows cover every placed field under the
-    same rules is not registered again; its QC is checked from them. The
+    same rules is not registered again; its QC is checked from them. A field
+    without rows is tried first, and when its files still cannot be read the
+    stored rows stand (item 1263). The
     exception is a well whose stored rows fail the QC and hold no edge
     estimate while ``ops_ph_register_estimators`` names ``'edge'`` (a run
     from before item 1212b): it is registered again.
@@ -20238,16 +20295,34 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     if local:
         rules.add(_ph_weak_rule(spec["weak_ncc"]))
     stored = _well_rows(db, _PH_REGISTER_TABLE, plate, well)
+
+    def estimate(site, lost):
+        """:func:`_ph_site_pairs` of one field."""
+        return _ph_site_pairs(files[site], inventories[tuple(sorted(files[site]))], spec, lost)
+
+    still_lost: list = []
+
+    def nothing_new():
+        """Whether every field has stored rows, or has none and its files still cannot be read (item 1263).
+
+        One damaged file had every later phase read the whole well again.
+        """
+        known = {int(s) for s in stored["site"]}
+        return all(estimated is None for _site, estimated in _ph_register_fields(
+            estimate, [s for s in sites if s not in known], files, settings, still_lost,
+            f"{plate} {well} registration, fields without rows"))
+
     if (stored is not None and not stored.empty
             and _ph_same_fallback(stored, spec)
             and _ph_same_linear(stored, infield)
-            and set(sites) <= set(int(s) for s in stored["site"])
-            and set(stored["rule"].astype(str)) <= rules):
+            and set(stored["rule"].astype(str)) <= rules
+            and nothing_new()):
         qc = _ph_register_qc(stored, spec)
         untried = (qc["status"] == "fail" and "edge" in spec["estimators"]
                    and not (stored["method"].astype(str) == "edge").any())
         if not untried:
-            resumed = {"resumed": len(sites), "qc": qc}
+            resumed = {"resumed": len(set(sites) & {int(s) for s in stored["site"]}), "qc": qc,
+                       **({"unreadable": still_lost} if still_lost else {})}
             if local:
                 _ph_exclusion_check(resumed, stored, well, settings, phenotype_files)
             _ph_register_refuse(plate, well, qc, resumed)
@@ -20255,11 +20330,13 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
     unreadable: list = []
     found: Dict[str, Dict[int, Dict[str, Any]]] = {}
     shape = None
-    for site in sites:
-        inventory = inventories[tuple(sorted(files[site]))]
-        estimated = _ph_site_pairs(files[site], inventory, spec, unreadable)
+
+    for site, estimated in _ph_register_fields(
+            estimate, sites, files, settings, unreadable,
+            f"{plate} {well} registration"):
         if estimated is None:
             continue
+        inventory = inventories[tuple(sorted(files[site]))]
         shape = shape or estimated["shape"]
         for token, record in estimated["pairs"].items():
             entry = inventory["files"][token]
@@ -20270,6 +20347,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
             found.setdefault(token, {})[site] = record
     models: Dict[str, Any] = {}
     warp_mode, warp_order = _ph_secondary_warp(settings)
+    moved: Dict[int, Dict[str, Tuple[Mapping[str, Any], str]]] = {}
     for token, by_site in sorted(found.items()):
         model = _ph_register_model(rows, by_site, shape,
                                    spec["neighbours"] if local else None,
@@ -20279,17 +20357,25 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         models[token] = model
         for site, record in by_site.items():
             if record["fallback"] and np.isfinite(record["dy"]):
-                inventory = inventories[tuple(sorted(files[site]))]
                 matrix = tuple(tuple(float(v) for v in row) for row in model["matrix"])
                 applied = (_ph_transform_record(float(np.rint(record["dy"])),
                                                 float(np.rint(record["dx"])))
                            if warp_mode == "translation" else
                            _ph_transform_record(record["dy"], record["dx"], matrix, warp_order))
-                ncc = _ph_site_pairs(files[site], inventory, spec, unreadable,
-                                     only={token: (applied, record["method"])})
-                record["ncc_applied"] = np.nan if ncc is None else ncc[token]
+                moved.setdefault(site, {})[token] = (applied, record["method"])
             else:
                 record["ncc_applied"] = record["ncc_after"] if not record["fallback"] else np.nan
+
+    def check(site, lost):
+        """The NCC of one field's pairs at the transforms taken from other fields."""
+        return _ph_site_pairs(files[site], inventories[tuple(sorted(files[site]))], spec, lost,
+                              only=moved[site])
+
+    for site, nccs in _ph_register_fields(
+            check, sorted(moved), files, settings, unreadable,
+            f"{plate} {well} registration check"):
+        for token in moved[site]:
+            found[token][site]["ncc_applied"] = np.nan if nccs is None else nccs[token]
     table_rows = []
     for site in sites:
         inventory = inventories[tuple(sorted(files[site]))]

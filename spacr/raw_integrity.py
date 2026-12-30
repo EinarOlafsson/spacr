@@ -43,6 +43,7 @@ import statistics
 import sys
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -685,13 +686,36 @@ def _read_files(read: Callable[[str], Any], paths: Iterable[str]) -> List[Any]:
     :param paths: the files.
     :returns: the values; the first exception in path order is raised.
     """
-    paths = list(paths)
-    workers = min(_READ_WORKERS.get(), len(paths))
+    return list(_read_in_order(read, paths))
+
+
+def _read_in_order(read: Callable[[Any], Any], items: Iterable[Any],
+                   workers: Optional[int] = None) -> Iterator[Any]:
+    """``read(item)`` of every item in the order given, each handed on when its turn comes (item 1263).
+
+    The readers run ahead of the caller by at most twice the number of
+    threads, so what is held stays bounded whatever the number of items.
+
+    :param read: called once per item, on a reader thread when there are several.
+    :param items: files, or fields of several files.
+    :param workers: how many are read at once; None for the number of :func:`_reading_files`.
+    :returns: an iterator of the values; an exception is raised at its item,
+        and what was not started then is not read.
+    """
+    items = list(items)
+    workers = min(_READ_WORKERS.get() if workers is None else int(workers), len(items))
     if workers <= 1:
-        return [read(path) for path in paths]
+        yield from map(read, items)
+        return
     pool = ThreadPoolExecutor(workers, thread_name_prefix="spacr-raw-read")
     try:
-        return list(pool.map(read, paths))
+        ahead: deque = deque()
+        for item in items:
+            if len(ahead) >= 2 * workers:
+                yield ahead.popleft().result()
+            ahead.append(pool.submit(read, item))
+        while ahead:
+            yield ahead.popleft().result()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
 

@@ -1,7 +1,7 @@
 1263 — RAW IMAGE FILES ARE OPENED ONCE AND SEVERAL AT A TIME
 ============================================================
 Lifecycle: new
-Status: PARTLY DONE: one shared parallel reader of raw files is on nightly and serves the genotyping; the wait before the first ph_segment image is open (checked against ba45fce888 on 2026-12-30). Earlier status: open
+Status: BUILT on train-1711-open-once (2026-12-30), not yet run on a real well: the registration of the phenotype files, which read the well before the first ph_segment image, reads several fields at once. Open: see the note of 2026-12-30
 
 Request (1.6.0.4 list, 2026-12-25). Before an OPS run on cropped cpg images decodes, it opens every input TIFF one
 after the other, and more than once (checks, reproducibility hashes, placement). On a network drive each open costs a
@@ -19,3 +19,29 @@ files for about 53 minutes per well while the GPU is idle (three wells: 44 GB at
 Which step reads is not known yet. Wanted: find the reader, open each file once, read with several threads, and start to
 segment the first fields while the rest is still read. For comparison, ph_measure over the NAS: 23 minutes before the
 first field, 46 seconds with a parallel read-ahead.
+
+Note 2026-12-30 (train-1711-open-once). Opens and bytes traced on a synthetic well of 12 fields, in the layouts of Funk
+plates A (three files per field) and B (two acquisitions).
+- The reader before the first ph_segment image is the registration of the phenotype files (_ph_register_well_files,
+  ops_ph_register_files 'ncc', the default). It opened every file of every field in full, on one thread, one field after
+  the other. ph_segment itself already read ahead and started after its first fields.
+- Before the first ph_measure field only the headers are read, one open per file, ops_ph_stage_threads at a time (already
+  on nightly). One case was worse: a well with a single unreadable phenotype file was registered again, from all its
+  files, by every later phase, because the damaged field has no stored row. Whether this was the case in the 23-minute
+  run is not known.
+Built.
+- Fields are read and registered ops_ph_stage_threads at a time (default 4) and handed on in site order
+  (raw_integrity._read_in_order, now also under _read_files). The second registration rule (shift_*) uses the same loop.
+- A file of several channels is opened once by the registration, also when two of its channels are used.
+- A field that takes its shift from other fields is read once more for its check value, for all its files together.
+- A well with an unreadable file: its fields without rows are tried first; if they still cannot be read the stored rows
+  stand. A repaired file registers the whole well again, as before.
+- The registration prints the progress line of the raw reads.
+Memory: at most ops_ph_stage_threads fields are held by the registration. Measured with fields of 2960 x 2960 px, 4 planes,
+280 MB of files each: 0.34 GB with 1 thread, 1.35 GB with 4.
+Results: registration table, field table, exclusions, cell table and all 181 files of fov.ome.zarr are the same with the
+code before and after, for both layouts, with rejected fields and a cut file in the well.
+Not possible without changing results: segmenting the first fields while others are still registered. The shift of a
+rejected field, the rotation and scale, and the check that may stop the well are taken from all fields.
+Open: a run that registers reads the pixels of each file twice (registration, then ph_segment) and opens it a third time
+for its header; the well does not fit in memory between the two. Not measured on a real well or a network drive.
