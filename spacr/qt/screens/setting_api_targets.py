@@ -2734,6 +2734,7 @@ SETTING_API_TARGETS_BY_MODULE = {
     'ops_ph_profile_features': {'spacr.ops_engine': ('', False)},
     'ops_ph_profile_optional_families': {'spacr.ops_engine': ('', False)},
     'ops_ph_profile_outside_rule': {'spacr.ops_engine': ('', False)},
+    'ops_ph_register_files': {'spacr.ops_engine': ('', False)},
     'ops_ph_register_riders': {'spacr.ops_engine': ('', False)},
     'ops_ph_register_sources': {'spacr.ops_engine': ('', False)},
     'ops_ph_secondary_channels': {'spacr.ops_engine': ('run_ops', True)},

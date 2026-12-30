@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-914 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+919 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2436,3 +2436,13 @@ NEW FEATURES
        1291_wells_with_two_rules_for_missing_pixels_are_not_pooled.txt
   1292  1292 a cell that is rescued and refused at once is not written
        1292_a_cell_rescued_and_refused_at_once_is_not_written.txt
+  1293  1293 embeddings are written in parts, and a stopped run continues
+       1293_embeddings_are_written_in_parts.txt
+  1294  A KEPT VALUE OF A SHIFTED CHANNEL WAS MEASURED WITHOUT A PIXEL THAT HAS NO IMAGE
+       1294_columns_that_read_beside_their_object.txt
+  1295  A SHIFTED CHANNEL IS MEASURED ON ITS RECORDED PIXELS
+       1295_a_shifted_channel_is_measured_on_its_recorded_pixels.txt
+  1296  GRANULARITY STEPS 11 TO 16 ARE LEFT OUT OF THE PROFILES
+       1296_granularity_steps_11_to_16_are_left_out_of_the_profiles.txt
+  1297  FINDINGS 3 TO 9 OF THE INDEPENDENT REVIEW OF 1.6.0.6
+       1297_findings_of_the_1606_review.txt
