@@ -73,6 +73,8 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 
 import pandas as pd
 
+from .published_reference import _pick
+
 #: Key the settings of this module are registered under.
 APP_KEY = 'public_datasets'
 
@@ -232,20 +234,6 @@ def archive_base_url(archive: str, accession: str) -> str:
         return f'https://data.broadinstitute.org/bbbc/{accession}/'
     raise ValueError(f'no address is known for archive {archive!r}; '
                      f'expected one of {ARCHIVES[:3]} or a base URL')
-
-
-def _pick(columns: Iterable[str], names: Sequence[str]) -> Optional[str]:
-    """The first column whose lower-case name is in ``names``.
-
-    :param columns: the table's column names.
-    :param names: accepted names, in order of preference.
-    :returns: the column as spelled in the table, or None.
-    """
-    lowered = {str(column).strip().lower(): column for column in columns}
-    for name in names:
-        if name in lowered:
-            return lowered[name]
-    return None
 
 
 def _safe_relative(path: str) -> str:

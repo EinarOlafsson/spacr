@@ -1,6 +1,6 @@
 """Time-series tracking, motility analysis, and trajectory utilities."""
 
-import cv2, os, re, glob, random, sqlite3, hashlib
+import cv2, os, re, glob, random, sqlite3
 from .project_layout import reports_dir as _layout_reports_dir
 from .project_layout import classic_dir as _layout_dir
 from .project_layout import classic_project as _layout_project
@@ -41,6 +41,7 @@ except ImportError:
     from numpy import trapz
     
 from spacr import schema
+from spacr.checkpoint import file_hash
 from spacr.image_colors import read_image_rgb, rgb_to_cv2
 from spacr.utils import _LazyModule, debug
 
@@ -2498,15 +2499,6 @@ def _event_read_annotations(path):
     return ann
 
 
-def _event_source_hash(path):
-    """Hash one tracker export without holding its whole table in memory."""
-    digest = hashlib.sha256()
-    with open(path, 'rb') as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _event_fields(tracks_dir, object_type, prefix):
     """The tracks tables of one object and tracker, by field name.
 
@@ -2929,7 +2921,7 @@ def _event_detection(tracks_dir, object_type, prefix, *, annotations=None,
                 backend = rows['tracker_backend'].fillna('').astype(str)
                 digest = rows['track_source_sha256'].fillna('').astype(str)
                 if backend.ne('').any() or digest.ne('').any():
-                    expected = _event_source_hash(fields[field])
+                    expected = file_hash(fields[field])
                     if not (backend.eq(prefix) & digest.eq(expected)).all():
                         raise ValueError(tr(
                             'Event annotations for {field} belong to another tracker CSV.',

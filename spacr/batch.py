@@ -210,6 +210,14 @@ def _parse_iso(text: Any) -> Optional[datetime]:
         return None
 
 
+def _elapsed_s(started: Any, finished: Any) -> Optional[float]:
+    """Seconds between two :func:`_now_iso` stamps, or None if either is missing."""
+    start, end = _parse_iso(started), _parse_iso(finished)
+    if start is None or end is None:
+        return None
+    return (end - start).total_seconds()
+
+
 def fmt_duration(seconds: Optional[float]) -> str:
     """Format a duration in seconds as a short string.
 
@@ -360,10 +368,7 @@ class Job:
     @property
     def duration_s(self) -> Optional[float]:
         """Wall-clock seconds the job took, or None if it never finished."""
-        start, end = _parse_iso(self.started), _parse_iso(self.finished)
-        if start is None or end is None:
-            return None
-        return (end - start).total_seconds()
+        return _elapsed_s(self.started, self.finished)
 
     @property
     def elapsed_s(self) -> Optional[float]:
@@ -1206,10 +1211,7 @@ class QueueResult:
     @property
     def duration_s(self) -> Optional[float]:
         """Wall-clock seconds the queue took."""
-        start, end = _parse_iso(self.started), _parse_iso(self.finished)
-        if start is None or end is None:
-            return None
-        return (end - start).total_seconds()
+        return _elapsed_s(self.started, self.finished)
 
 
     def summary(self) -> str:

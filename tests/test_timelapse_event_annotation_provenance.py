@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from spacr import timelapse
+from spacr.checkpoint import file_hash
 from spacr.tabular import write_table
 
 
@@ -20,7 +21,7 @@ def _input(tmp_path):
     row = {"field": "field", "track_id": 7, "frame": 1,
            "event": "mitosis", "object": "cell",
            "tracker_backend": "trackpy",
-           "track_source_sha256": timelapse._event_source_hash(tracks)}
+           "track_source_sha256": file_hash(tracks)}
     return tracks_dir, tracks, annotations, row
 
 
@@ -83,7 +84,7 @@ def test_detector_checks_each_annotated_field_against_its_own_tracker(
     second = tracks.with_name("trackpy_tracks_cell_second.csv")
     second.write_bytes(tracks.read_bytes() + b"\n")
     other = dict(row, field="second",
-                 track_source_sha256=timelapse._event_source_hash(second))
+                 track_source_sha256=file_hash(second))
     write_table(pd.DataFrame([row, other]), annotations, canonicalise=False)
     monkeypatch.setattr(timelapse, "_event_field_inputs",
                         lambda *_args: (pd.DataFrame(), None))

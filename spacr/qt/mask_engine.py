@@ -71,6 +71,7 @@ from ..project_layout import classic_dir as _layout_dir
 import stat
 import tempfile
 from collections import deque
+from functools import partial
 from numbers import Integral
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Tuple
@@ -78,6 +79,7 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 import imageio.v2 as imageio
 import numpy as np
 
+from ..cli import _unique_keys
 from ..curation import LOG_SUFFIX, CurationLog
 from ..curation_queue import SEG_SUFFIX
 from ..tiff_io import TIFF_READ_ERRORS, write_tiff
@@ -1658,16 +1660,6 @@ def _yolo_source_hash(source: Path) -> str:
     return digest.hexdigest()
 
 
-def _yolo_unique_object(pairs) -> dict:
-    """Refuse duplicate JSON keys rather than silently taking the last one."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate YOLO annotation key: {key}")
-        result[key] = value
-    return result
-
-
 def _yolo_read_json(path: Path):
     """Read strict JSON from one project or export metadata file."""
     try:
@@ -1680,7 +1672,7 @@ def _yolo_read_json(path: Path):
             os.close(descriptor)
             raise ValueError(f"YOLO metadata is not a regular file: {path}")
         with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
-            return json.load(handle, object_pairs_hook=_yolo_unique_object)
+            return json.load(handle, object_pairs_hook=partial(_unique_keys, "YOLO annotation key"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"invalid YOLO metadata: {path}") from exc
 

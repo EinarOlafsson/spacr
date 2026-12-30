@@ -1019,12 +1019,9 @@ def prepare(request: AnnotationRequest,
 
 def xgboost_available() -> bool:
     """Return whether XGBoost can be imported."""
-    from importlib.util import find_spec
+    from .regression_backends import package_installed
 
-    try:
-        return find_spec("xgboost") is not None
-    except (ImportError, ValueError):
-        return False
+    return package_installed("xgboost")
 
 
 def _estimator(model: str, seed: int) -> Tuple[Any, str]:

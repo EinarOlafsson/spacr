@@ -553,16 +553,15 @@ def _env_lines() -> List[str]:
 def _optional_version(pkg: str) -> str:
     """Report an optional package's version for the issue body.
 
+    Reads it afresh, not from the memo a run record uses, so an extra
+    installed in this session is reported.
+
     :param pkg: the distribution name.
-    :returns: its version, or a marker saying it is not installed -- which
-        is itself worth knowing in a bug report, since half of spaCR's
-        failures are a missing extra.
+    :returns: its version, or ``"not installed"``.
     """
-    try:
-        from importlib.metadata import version as _v
-        return _v(pkg)
-    except Exception:
-        return "not installed"
+    from ...run_journal import _pkg_version
+
+    return _pkg_version.__wrapped__(pkg)
 
 
 #: How much of spaCR AI's analysis goes into an issue.

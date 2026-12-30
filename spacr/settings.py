@@ -1,6 +1,7 @@
 """Defaults, types, categories, descriptions, and validation for settings."""
 
 import inspect
+import json
 import logging
 import sys
 import os, ast
@@ -852,6 +853,18 @@ def _merge_declarations(app_key, types_, tips, cats, description):
                 f"{app_key!r} already has a description; edit that one "
                 "rather than registering a second")
         descriptions[app_key] = description
+
+
+def _filled_defaults(settings, defaults):
+    """A new settings dict: ``settings`` plus a copy of every missing default.
+
+    :param settings: settings given so far, or ``None``; a key already present is kept.
+    :param defaults: ``{key: value}``, of values that JSON can store.
+    """
+    merged = dict(settings or {})
+    for key, value in defaults.items():
+        merged.setdefault(key, json.loads(json.dumps(value)))
+    return merged
 
 
 def unregister_defaults(app_key):

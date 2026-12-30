@@ -4054,6 +4054,23 @@ def _position_colourbars(ax, renderer) -> None:
         right = bounds.x1 if bounds is not None else right + 0.18 * figure.dpi
 
 
+def _style_colour_bar(fig):
+    """Put a seaborn heatmap's colour bar into the house style.
+
+    ``sns.heatmap`` builds its own axes for the bar AFTER the figure exists,
+    with matplotlib's default black ticks and a full frame. On spaCR's dark
+    ground that frame is a white box around the ramp; the style draws no
+    boxes and the ink follows the theme.
+    """
+    if len(fig.axes) < 2:
+        return
+    ink = resolve_ink(theme_target())
+    bar = fig.axes[-1]
+    bar.tick_params(colors=ink, labelsize=TYPE_SCALE['tick'])
+    for spine in bar.spines.values():
+        spine.set_visible(False)
+
+
 def attach_colourbar(ax, mappable, *, label: str, unit=None, constant_colour=None):
     """Add a readable color key without mutating source normalization, arrays or limits.
 

@@ -58,6 +58,7 @@ import sys
 import time
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 __all__ = [
@@ -2597,12 +2598,20 @@ class _Parser(argparse.ArgumentParser):
         raise SystemExit(EXIT_USAGE)
 
 
-def _archive_metadata_object(pairs):
-    """Return a JSON object from ``pairs``, rejecting duplicate field names."""
+def _unique_keys(what: str, pairs: Sequence[Tuple[str, Any]]) -> Dict[str, Any]:
+    """Return the JSON object made of ``pairs``, rejecting a repeated key.
+
+    With ``what`` bound by :func:`functools.partial` this is an
+    ``object_pairs_hook`` of :func:`json.loads`.
+
+    :param what: how the error names a key, e.g. ``"metadata field"``.
+    :param pairs: the keys and values of one object, in file order.
+    :raises ValueError: ``duplicate <what>: <key>``.
+    """
     values = {}
     for key, value in pairs:
         if key in values:
-            raise ValueError(f"duplicate metadata field: {key}")
+            raise ValueError(f"duplicate {what}: {key}")
         values[key] = value
     return values
 
@@ -2650,7 +2659,7 @@ def _cmd_archive_package(argv):
             raw = args.metadata_json
         if len(raw.encode("utf-8")) > 1024 * 1024:
             raise ValueError("metadata JSON exceeds 1 MiB")
-        form = json.loads(raw, object_pairs_hook=_archive_metadata_object)
+        form = json.loads(raw, object_pairs_hook=partial(_unique_keys, "metadata field"))
         if not isinstance(form, dict):
             raise ValueError("metadata JSON must be an object")
         if any(value is not None and not isinstance(value, str)

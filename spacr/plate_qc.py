@@ -83,6 +83,7 @@ import numpy as np
 import pandas as pd
 
 from . import schema
+from .columns import _first_column
 from .measurement_store import exists as _measurements_exist
 
 __all__ = [
@@ -571,14 +572,6 @@ def _prc_parts(series: pd.Series) -> Optional[pd.DataFrame]:
     }, index=series.index)
 
 
-def _first_column(df: pd.DataFrame, names: Sequence[str]) -> Optional[str]:
-    """Return the first candidate column present in ``df``, or ``None``."""
-    for name in names:
-        if name in df.columns:
-            return name
-    return None
-
-
 def _identify_wells(df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
     """Return ``df`` plus ``plateID``/``rowID``/``columnID`` columns.
 
@@ -591,9 +584,9 @@ def _identify_wells(df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
     notes: List[str] = []
     out = df.copy()
 
-    row_col = _first_column(out, ("rowID", "row_name", "row"))
-    col_col = _first_column(out, ("columnID", "column_name", "column"))
-    plate_col = _first_column(out, ("plateID", "plate_name", "plate"))
+    row_col = _first_column(out, "rowID", "row_name", "row")
+    col_col = _first_column(out, "columnID", "column_name", "column")
+    plate_col = _first_column(out, "plateID", "plate_name", "plate")
 
     if row_col and col_col:
         source = f"{row_col}/{col_col}"

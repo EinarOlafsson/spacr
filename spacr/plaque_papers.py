@@ -859,12 +859,9 @@ def _importable(module: str) -> bool:
     :param module: a top-level module name.
     :returns: True when it is on this interpreter's path.
     """
-    from importlib.util import find_spec
+    from .regression_backends import package_installed
 
-    try:
-        return find_spec(module) is not None
-    except (ImportError, ValueError):
-        return False
+    return package_installed(module)
 
 
 def reader_environment() -> Optional[str]:

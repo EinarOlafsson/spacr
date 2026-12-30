@@ -1140,17 +1140,22 @@ def disagreements(db_path: str, columns: Sequence[str],
 
 
 
+def _fmt_value(value: Any, spec: str, missing: str) -> str:
+    """Format a number with ``spec``, or return ``missing`` for NaN or no number."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return missing
+    return missing if math.isnan(v) else format(v, spec)
+
+
 def _fmt_kappa(value: Any) -> str:
     """Format κ with a sign and three decimals, or return ``undefined``.
 
     :param value: value coercible to a float; invalid values and NaN have no
         reportable κ.
     """
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return "undefined"
-    return "undefined" if math.isnan(v) else f"{v:+.3f}"
+    return _fmt_value(value, "+.3f", "undefined")
 
 
 def _fmt_pct(value: Any) -> str:
@@ -1159,11 +1164,7 @@ def _fmt_pct(value: Any) -> str:
     :param value: fraction coercible to a float; invalid values and NaN are
         unavailable.
     """
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return "n/a"
-    return "n/a" if math.isnan(v) else f"{v:.1%}"
+    return _fmt_value(value, ".1%", "n/a")
 
 
 def format_agreement(report: AgreementReport) -> str:

@@ -498,7 +498,7 @@ class HitListScreen(QWidget):
 
     def _fill_table(self, hit_list: HitList) -> None:
         """Redraw the table from a list."""
-        from ...hits import FLAG_MEANING
+        from ...hits import FLAG_MEANING, _fmt
 
         hits = list(hit_list)
         rows = _reuse_tree_items(self._table, len(hits))
@@ -508,8 +508,8 @@ class HitListScreen(QWidget):
             agreement = ("—" if math.isnan(hit.agreement)
                          else f"{hit.agreement:.0%}")
             texts = [
-                str(hit.rank), hit.gene, hit.name, _number(hit.effect),
-                interval, _number(hit.p_value), _number(hit.q_value),
+                str(hit.rank), hit.gene, hit.name, _fmt(hit.effect),
+                interval, _fmt(hit.p_value), _fmt(hit.q_value),
                 f"{hit.n_agree}/{hit.n_guides}", agreement,
                 hit.condition or "—", ", ".join(hit.flags) or "",
             ]
@@ -651,20 +651,6 @@ class HitListScreen(QWidget):
         """
         self._jobs.shutdown()
         super().closeEvent(event)
-
-
-def _number(value: Any) -> str:
-    """Format a number for a table cell; an em dash for a missing one."""
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    if not math.isfinite(number):
-        return "—"
-    if number and (abs(number) < 1e-3 or abs(number) >= 1e5):
-        return f"{number:.3g}"
-    return f"{number:.4g}"
-
 
 
 def connect_investigation(screen, host) -> bool:

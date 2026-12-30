@@ -13,6 +13,7 @@ from typing import Callable, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
+from ..columns import _first_column
 from .panels import Panel
 from .style import (ROLES, WEIGHTS, annotate, figure_style, reference_line,
                     theme_target)
@@ -45,21 +46,13 @@ MODERATELY_SKEWED = 1.0
 
 
 
-def _column(frame, names) -> Optional[str]:
-    """The first of ``names`` this frame has."""
-    for name in names:
-        if name in frame.columns:
-            return name
-    return None
-
-
 def fraction_column(frame) -> Optional[str]:
     """Return the first known guide-share column in ``frame``, or None.
 
     :param frame: table whose columns are searched for a known guide-share
         name.
     """
-    return _column(frame, FRACTION_COLUMNS)
+    return _first_column(frame, *FRACTION_COLUMNS)
 
 
 def well_column(frame) -> Optional[str]:
@@ -67,7 +60,7 @@ def well_column(frame) -> Optional[str]:
 
     :param frame: table whose columns are searched for a known well identifier.
     """
-    return _column(frame, WELL_COLUMNS)
+    return _first_column(frame, *WELL_COLUMNS)
 
 
 def response_column(frame, column: Optional[str] = None) -> Optional[str]:
@@ -89,7 +82,7 @@ def response_column(frame, column: Optional[str] = None) -> Optional[str]:
                if str(frame[name].dtype).startswith(("float", "int"))]
     if len(numeric) == 1:
         return numeric[0]
-    return _column(frame, RESPONSE_COLUMNS)
+    return _first_column(frame, *RESPONSE_COLUMNS)
 
 
 def _finite(values) -> np.ndarray:

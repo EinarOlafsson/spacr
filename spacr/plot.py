@@ -8329,8 +8329,13 @@ class spacrGraph:
 
         ax.figure.canvas.draw()
         
-    def _create_bar_plot(self, ax):
-        """Draw bars with consistent width and error bars matched to displayed categories."""
+    def _grouped_setup(self, ax):
+        """Label the y axis and return the seaborn arguments the grouped plots share.
+
+        With several data columns every group and column pair is one category
+        (``Combined Group``) and the y axis reads ``Value``; with one, the
+        groups are the categories and the y axis carries the column name.
+        """
         if len(self.data_column) > 1:
             self.df_melted['Combined Group'] = (self.df_melted[self.grouping_column].astype(str) + " - " + self.df_melted['Data Column'].astype(str))
             x_axis_column = 'Combined Group'
@@ -8343,18 +8348,34 @@ class spacrGraph:
             hue = self.hue
             plot_order = self.order
 
-        plot_hue = hue or x_axis_column
-        plot_palette = self._plot_palette(len(plot_order))
-        show_legend = hue is not None
+        return dict(data=self.df_melted, x=x_axis_column, y='Value',
+                    hue=hue or x_axis_column, palette=self._plot_palette(len(plot_order)),
+                    legend=hue is not None, ax=ax, order=plot_order)
+
+    def _finish_grouped_axes(self, ax):
+        """Name the x axis, keep one legend entry per label and apply the log scales."""
+        ax.set_xlabel(self.grouping_column)
+
+        handles, labels = ax.get_legend_handles_labels()
+        unique_labels = dict(zip(labels, handles))
+        if unique_labels:
+            ax.legend(unique_labels.values(), unique_labels.keys(), loc='best')
+
+        if self.log_y:
+            ax.set_yscale('log')
+        if self.log_x:
+            ax.set_xscale('log')
+
+    def _create_bar_plot(self, ax):
+        """Draw bars with consistent width and error bars matched to displayed categories."""
+        grouped = self._grouped_setup(ax)
         summary_df = self.df_melted.groupby(
-            [x_axis_column], observed=False
+            [grouped['x']], observed=False
         ).agg(mean=('Value', 'mean'), std=('Value', 'std'),
               sem=('Value', 'sem'), count=('Value', 'count')).reset_index()
         self.summary_df = summary_df.copy()
-        sns.barplot(saturation=1,
-            data=self.df_melted, x=x_axis_column, y='Value',
-            hue=plot_hue, palette=plot_palette, legend=show_legend, ax=ax,
-            dodge=self.jitter_bar_dodge, errorbar=None, order=plot_order)
+        sns.barplot(saturation=1, dodge=self.jitter_bar_dodge, errorbar=None,
+                    **grouped)
         
         if len(self.data_column) > 1:
             bars = [bar for bar in ax.patches if isinstance(bar, plt.Rectangle)]
@@ -8364,12 +8385,12 @@ class spacrGraph:
                 bar.set_x(bar.get_x() - target_width / 2)
             
         bars = [bar for bar in ax.patches if isinstance(bar, plt.Rectangle)]
-        summary_by_label = summary_df.set_index(x_axis_column)
+        summary_by_label = summary_df.set_index(grouped['x'])
         for bar in bars:
             if not bar.get_width():
                 continue
             x_bar = bar.get_x() + bar.get_width() / 2
-            row = summary_by_label.loc[plot_order[int(round(x_bar))]]
+            row = summary_by_label.loc[grouped['order'][int(round(x_bar))]]
             err = self._error_half_width(row)
             if err is None:
                 continue
@@ -8385,40 +8406,12 @@ class spacrGraph:
 
     def _create_jitter_plot(self, ax):
         """Helper method to create a jitter plot (strip plot) with consistent spacing."""
-        if len(self.data_column) > 1:
-            self.df_melted['Combined Group'] = (self.df_melted[self.grouping_column].astype(str)  + " - " + self.df_melted['Data Column'].astype(str))
-            x_axis_column = 'Combined Group'
-            hue = None
-            plot_order = [f"{g} - {c}" for g in self.order for c in self.data_column]
-            ax.set_ylabel('Value')
-        else:
-            x_axis_column = self.grouping_column
-            ax.set_ylabel(self.data_column[0])
-            hue = self.hue
-            plot_order = self.order
-
-        plot_hue = hue or x_axis_column
-        plot_palette = self._plot_palette(len(plot_order))
-        show_legend = hue is not None
+        grouped = self._grouped_setup(ax)
         self.summary_df = self.df_melted.copy()
         alpha, size = self._point_look(16)
-        sns.stripplot(
-            data=self.df_melted, x=x_axis_column, y='Value',
-            hue=plot_hue, palette=plot_palette, legend=show_legend,
-            dodge=self.jitter_bar_dodge, jitter=self._jitter(), ax=ax,
-            alpha=alpha, size=size, order=plot_order)
-    
-        ax.set_xlabel(self.grouping_column)
-       
-        handles, labels = ax.get_legend_handles_labels()
-        unique_labels = dict(zip(labels, handles))
-        if unique_labels:
-            ax.legend(unique_labels.values(), unique_labels.keys(), loc='best')
-
-        if self.log_y:
-            ax.set_yscale('log')
-        if self.log_x:
-            ax.set_xscale('log')
+        sns.stripplot(dodge=self.jitter_bar_dodge, jitter=self._jitter(),
+                      alpha=alpha, size=size, **grouped)
+        self._finish_grouped_axes(ax)
 
     def _create_line_graph(self, ax):
         """Helper method to create a line graph with one line per group.
@@ -8527,109 +8520,33 @@ class spacrGraph:
         
     def _create_box_plot(self, ax):
         """Helper method to create a box plot with consistent spacing."""
-        if len(self.data_column) > 1:
-            self.df_melted['Combined Group'] = (self.df_melted[self.grouping_column].astype(str) + " - " + self.df_melted['Data Column'].astype(str))
-            x_axis_column = 'Combined Group'
-            hue = None
-            plot_order = [f"{g} - {c}" for g in self.order for c in self.data_column]
-            ax.set_ylabel('Value')
-        else:
-            x_axis_column = self.grouping_column
-            ax.set_ylabel(self.data_column[0])
-            hue = self.hue
-            plot_order = self.order
-
-        plot_hue = hue or x_axis_column
-        plot_palette = self._plot_palette(len(plot_order))
-        show_legend = hue is not None
+        grouped = self._grouped_setup(ax)
         self.summary_df = self.df_melted.copy()
-        sns.boxplot(saturation=1,
-            data=self.df_melted, x=x_axis_column, y='Value',
-            hue=plot_hue, palette=plot_palette, legend=show_legend,
-            ax=ax, order=plot_order)
-
-        ax.set_xlabel(self.grouping_column)
-
-        handles, labels = ax.get_legend_handles_labels()
-        unique_labels = dict(zip(labels, handles))
-        if unique_labels:
-            ax.legend(unique_labels.values(), unique_labels.keys(), loc='best')
-
-        if self.log_y:
-            ax.set_yscale('log')
-        if self.log_x:
-            ax.set_xscale('log')
+        sns.boxplot(saturation=1, **grouped)
+        self._finish_grouped_axes(ax)
     
     def _create_violin_plot(self, ax):
         """Helper method to create a violin plot with consistent spacing."""
-        if len(self.data_column) > 1:
-            self.df_melted['Combined Group'] = (self.df_melted[self.grouping_column].astype(str) + " - " + self.df_melted['Data Column'].astype(str))
-            x_axis_column = 'Combined Group'
-            hue = None
-            plot_order = [f"{g} - {c}" for g in self.order for c in self.data_column]
-            ax.set_ylabel('Value')
-        else:
-            x_axis_column = self.grouping_column
-            ax.set_ylabel(self.data_column[0])
-            hue = self.hue
-            plot_order = self.order
-
-        plot_hue = hue or x_axis_column
-        plot_palette = self._plot_palette(len(plot_order))
-        show_legend = hue is not None
+        grouped = self._grouped_setup(ax)
         self.summary_df = self.df_melted.copy()
-        sns.violinplot(saturation=1,
-            data=self.df_melted, x=x_axis_column, y='Value',
-            hue=plot_hue, palette=plot_palette, legend=show_legend,
-            ax=ax, order=plot_order)
-    
-        ax.set_xlabel(self.grouping_column)
-        ax.set_ylabel('Value')
-    
-        handles, labels = ax.get_legend_handles_labels()
-        unique_labels = dict(zip(labels, handles))
-        if unique_labels:
-            ax.legend(unique_labels.values(), unique_labels.keys(), loc='best')
-
-        if self.log_y:
-            ax.set_yscale('log')
-        if self.log_x:
-            ax.set_xscale('log')
+        sns.violinplot(saturation=1, **grouped)
+        self._finish_grouped_axes(ax)
 
     def _create_jitter_bar_plot(self, ax):
         """Helper method to create a bar plot with consistent bar thickness and centered error bars."""
-        if len(self.data_column) > 1:
-            self.df_melted['Combined Group'] = (self.df_melted[self.grouping_column].astype(str) + " - " + self.df_melted['Data Column'].astype(str))
-            x_axis_column = 'Combined Group'
-            hue = None
-            plot_order = [f"{g} - {c}" for g in self.order for c in self.data_column]
-            ax.set_ylabel('Value')
-        else:
-            x_axis_column = self.grouping_column
-            ax.set_ylabel(self.data_column[0])
-            hue = self.hue
-            plot_order = self.order
-
-        plot_hue = hue or x_axis_column
-        plot_palette = self._plot_palette(len(plot_order))
-        show_legend = hue is not None
+        grouped = self._grouped_setup(ax)
         summary_df = self.df_melted.groupby(
-            [x_axis_column], observed=False
+            [grouped['x']], observed=False
         ).agg(mean=('Value', 'mean'), std=('Value', 'std'),
               sem=('Value', 'sem')).reset_index()
         self.summary_df = summary_df
-        sns.barplot(saturation=1,
-            data=self.df_melted, x=x_axis_column, y='Value',
-            hue=plot_hue, palette=plot_palette, legend=show_legend, ax=ax,
-            dodge=self.jitter_bar_dodge, errorbar=None, order=plot_order)
+        sns.barplot(saturation=1, dodge=self.jitter_bar_dodge, errorbar=None,
+                    **grouped)
         alpha, size = self._point_look(16)
         if self._points_overlaid():
-            sns.stripplot(
-                data=self.df_melted, x=x_axis_column, y='Value',
-                hue=plot_hue, palette=plot_palette, legend=show_legend,
-                dodge=self.jitter_bar_dodge, jitter=self._jitter(), ax=ax,
-                alpha=alpha, edgecolor='none', linewidth=0, size=size,
-                order=plot_order)
+            sns.stripplot(dodge=self.jitter_bar_dodge, jitter=self._jitter(),
+                          alpha=alpha, edgecolor='none', linewidth=0, size=size,
+                          **grouped)
         
         if len(self.data_column) > 1:
             bars = [bar for bar in ax.patches if isinstance(bar, plt.Rectangle)]
@@ -8648,46 +8565,15 @@ class spacrGraph:
 
     def _create_jitter_box_plot(self, ax):
         """Helper method to create a box plot with consistent spacing."""
-        if len(self.data_column) > 1:
-            self.df_melted['Combined Group'] = (self.df_melted[self.grouping_column].astype(str) + " - " + self.df_melted['Data Column'].astype(str))
-            x_axis_column = 'Combined Group'
-            hue = None
-            plot_order = [f"{g} - {c}" for g in self.order for c in self.data_column]
-            ax.set_ylabel('Value')
-        else:
-            x_axis_column = self.grouping_column
-            ax.set_ylabel(self.data_column[0])
-            hue = self.hue
-            plot_order = self.order
-
-        plot_hue = hue or x_axis_column
-        plot_palette = self._plot_palette(len(plot_order))
-        show_legend = hue is not None
+        grouped = self._grouped_setup(ax)
         self.summary_df = self.df_melted.copy()
-        sns.boxplot(saturation=1,
-            data=self.df_melted, x=x_axis_column, y='Value',
-            hue=plot_hue, palette=plot_palette, legend=show_legend,
-            ax=ax, order=plot_order)
+        sns.boxplot(saturation=1, **grouped)
         alpha, size = self._point_look(12)
         if self._points_overlaid():
-            sns.stripplot(
-                data=self.df_melted, x=x_axis_column, y='Value',
-                hue=plot_hue, palette=plot_palette, legend=show_legend,
-                dodge=self.jitter_bar_dodge, jitter=self._jitter(), ax=ax,
-                alpha=alpha, edgecolor='none', linewidth=0, size=size,
-                order=plot_order)
-    
-        ax.set_xlabel(self.grouping_column)
-
-        handles, labels = ax.get_legend_handles_labels()
-        unique_labels = dict(zip(labels, handles))
-        if unique_labels:
-            ax.legend(unique_labels.values(), unique_labels.keys(), loc='best')
-
-        if self.log_y:
-            ax.set_yscale('log')
-        if self.log_x:
-            ax.set_xscale('log')
+            sns.stripplot(dodge=self.jitter_bar_dodge, jitter=self._jitter(),
+                          alpha=alpha, edgecolor='none', linewidth=0, size=size,
+                          **grouped)
+        self._finish_grouped_axes(ax)
         
     def _save_results(self):
         """Save figure, stats, and all data used to generate the plot."""

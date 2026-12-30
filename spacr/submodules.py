@@ -64,7 +64,7 @@ acquisition metadata that defines that scale.
 """
 
 import seaborn as sns
-import os, random, sqlite3, re, time, shutil, itertools, logging
+import functools, os, random, sqlite3, re, time, shutil, itertools, logging
 from .project_layout import reports_dir as _layout_reports_dir
 from .project_layout import classic_file as _layout_file
 from .project_layout import classic_dir as _layout_dir
@@ -122,8 +122,9 @@ from . import schema
 from .figures.style import (ROLES, TYPE_SCALE, SERIES, BAR_FRAC, Palette, annotate,
                             apply_axes_style, apply_colourbar_theme, attach_colourbar, categorical_slot_defaults,
                             condition_plot, ensure_reference_contrast, external_legend, figure_style, heatmap_cmap, heatmap_image,
-                            pack_axes_geometry, reference_line, resolve_ink, resolve_style,
-                            rotate_ticks, styled_reference_line, theme_target)
+                            pack_axes_geometry, reference_line, resolve_style,
+                            rotate_ticks, styled_reference_line, theme_target,
+                            _style_colour_bar)
 from .plot import save_figure
 from .qt.i18n import tr
 
@@ -279,23 +280,6 @@ def _assay_composition_style(ax, *, caption, legend_title, cmap='viridis', denom
     errors = [artist for container in ax.containers if isinstance(container, ErrorbarContainer)
               for artist in (*container.lines[1], *container.lines[2])]
     ensure_reference_contrast(ax, artists=errors)
-
-
-def _style_colour_bar(fig):
-    """Put a seaborn heatmap's colour bar into the house style.
-
-    ``sns.heatmap`` builds its own axes for the bar AFTER the figure exists,
-    with matplotlib's default black ticks and a full frame. On spaCR's dark
-    ground that frame is a white box around the ramp; the style draws no
-    boxes and the ink follows the theme.
-    """
-    if len(fig.axes) < 2:
-        return
-    ink = resolve_ink(theme_target())
-    bar = fig.axes[-1]
-    bar.tick_params(colors=ink, labelsize=TYPE_SCALE['tick'])
-    for spine in bar.spines.values():
-        spine.set_visible(False)
 
 
 #: How many image/label pairs :func:`train_cellpose` previews before training.
@@ -1813,12 +1797,16 @@ def _recruitment_control_specs(df, settings):
     return specs, names, figures
 
 
-def _recruitment_panels(*args, **kwargs):
-    """Run :func:`_recruitment_panels_impl` under the outlier-point policy of the settings."""
+def _under_outlier_policy(impl, settings_at, /, *args, **kwargs):
+    """Call ``impl`` under the outlier-point policy of the settings it is given.
+
+    :param impl: the function to call with ``args`` and ``kwargs``.
+    :param settings_at: position of ``settings`` among ``args``.
+    """
     from .assay_panels import outlier_policy
-    settings = args[1] if len(args) > 1 else kwargs['settings']
+    settings = args[settings_at] if len(args) > settings_at else kwargs['settings']
     with outlier_policy(_outlier_points_method(settings)):
-        return _recruitment_panels_impl(*args, **kwargs)
+        return impl(*args, **kwargs)
 
 
 def _recruitment_panels_impl(df, settings, results_dir):
@@ -1865,6 +1853,9 @@ def _recruitment_panels_impl(df, settings, results_dir):
     return out
 
 
+_recruitment_panels = functools.partial(_under_outlier_policy, _recruitment_panels_impl, 1)
+
+
 def _report_grouping(df, settings):
     """Report x-axis column, order and labels for analyze_recruitment.
 
@@ -1908,14 +1899,6 @@ def _report_grouping(df, settings):
             vals = [first.at[g, c] for c in parts if pd.notna(first.at[g, c])]
             shown[g] = ', '.join(str(labels.get(v, str(v).replace('_', ' '))) for v in vals)
     return group, order, shown, add_group, (None if rep == 'condition' else rep)
-
-
-def _recruitment_report(*args, **kwargs):
-    """Run :func:`_recruitment_report_impl` under the outlier-point policy of the settings."""
-    from .assay_panels import outlier_policy
-    settings = args[2] if len(args) > 2 else kwargs['settings']
-    with outlier_policy(_outlier_points_method(settings)):
-        return _recruitment_report_impl(*args, **kwargs)
 
 
 def _recruitment_tile_config(df, settings, channels=None):
@@ -2058,6 +2041,9 @@ def _recruitment_report_impl(df_unfiltered, df, settings, results_dir, filter_lo
         filter_steps=_report_filter_steps(filter_log, frames['unfiltered'], group))
     print(f"Recruitment report: {res['pdf']} ({res['n_pages']} pages), legend {res['legend']}")
     return res
+
+
+_recruitment_report = functools.partial(_under_outlier_policy, _recruitment_report_impl, 2)
 
 
 def _replication_filters_active(settings):
@@ -2312,14 +2298,6 @@ def _replication_bin_labels(bins, user_labels, default_labels=None):
     return out
 
 
-def _replication_panels(*args, **kwargs):
-    """Run :func:`_replication_panels_impl` under the outlier-point policy of the settings."""
-    from .assay_panels import outlier_policy
-    settings = args[1] if len(args) > 1 else kwargs['settings']
-    with outlier_policy(_outlier_points_method(settings)):
-        return _replication_panels_impl(*args, **kwargs)
-
-
 def _replication_panel_specs(table, settings, bin_column, bins, value, value_label, legend_title,
                              default_bin_labels=None, panels=None):
     """Specs of the replication panels: per ``panels`` entry, stacked bins
@@ -2389,6 +2367,9 @@ def _replication_panels_impl(table, settings, bin_column, bins, value, value_lab
         raise KeyError(f"figures refer to unknown panel id(s) {bad}; known: {sorted(specs)}")
     return _write_panels_and_figures(specs, names, os.path.join(output_dir, 'panels'),
                                      os.path.join(output_dir, 'figures'), figures)
+
+
+_replication_panels = functools.partial(_under_outlier_policy, _replication_panels_impl, 1)
 
 
 def _replication_tile_config(df, settings):
@@ -2490,12 +2471,7 @@ def _replication_report_impl(settings, unfiltered, filtered, group_column, bin_c
     return res
 
 
-def _replication_report(*args, **kwargs):
-    """Run :func:`_replication_report_impl` under the outlier-point policy of the settings."""
-    from .assay_panels import outlier_policy
-    settings = args[0] if args else kwargs['settings']
-    with outlier_policy(_outlier_points_method(settings)):
-        return _replication_report_impl(*args, **kwargs)
+_replication_report = functools.partial(_under_outlier_policy, _replication_report_impl, 0)
 
 
 def analyze_recruitment(settings):

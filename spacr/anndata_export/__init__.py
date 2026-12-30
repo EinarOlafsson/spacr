@@ -2430,11 +2430,7 @@ def _default_tables_dir(src: Union[str, os.PathLike],
     ``<project>/results/<project name>_tables``, with the object table
     appended to the name for a single-table export.
     """
-    root = _project_root(resolve_db_path(src), None)
-    name = os.path.basename(root.rstrip(os.sep)) or "spacr"
-    if single_table:
-        name = f"{name}_{single_table}"
-    return os.path.join(_layout_reports_dir(root), f"{name}_tables")
+    return default_out_path(src, single_table)[:-len(".h5ad")] + "_tables"
 
 
 def anndata_export_settings(settings: Optional[Mapping[str, Any]] = None

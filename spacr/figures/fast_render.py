@@ -258,9 +258,9 @@ def _control_groups(frame, effect) -> tuple:
     called "negative" on screen and "nc" in the paper figure is the same
     disagreement in a smaller place.
     """
-    from .panels import _column
+    from ..columns import _first_column
 
-    condition = _column(frame, "condition", "control", "class")
+    condition = _first_column(frame, "condition", "control", "class")
     if effect is None or condition is None:
         return {}, {}
     names = {"nc": "negative", "pc": "positive", "control": "control",

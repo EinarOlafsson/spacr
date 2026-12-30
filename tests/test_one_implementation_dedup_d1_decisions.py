@@ -219,3 +219,97 @@ def test_align_registers_strips_with_the_ops_phase_correlation():
     again = ops_register.phase_correlate(a, b, gpu=False, whiten=True)
     assert (whitened.dy, whitened.dx, whitened.peak_ratio) == (again.dy, again.dx, again.peak_ratio)
 
+
+
+# ---------------------------------------------------------------------------
+# The duplicate groups merged on 2026-12-30
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("columns, label", [(["v1"], "v1"), (["v1", "v2"], "Value")])
+def test_every_grouped_plot_names_the_y_axis_the_same_way(columns, label):
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    from spacr.plot import spacrGraph
+
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame({"g": np.repeat(["a", "b"], 8), "v1": rng.normal(5, 1, 16),
+                          "v2": rng.normal(6, 1, 16)})
+    graph = spacrGraph(frame, "g", columns, graph_type="bar")
+    graph.create_plot()
+    for kind in ("bar", "box", "violin", "jitter", "jitter_box", "jitter_bar"):
+        fig, ax = plt.subplots()
+        getattr(graph, f"_create_{kind}_plot")(ax)
+        assert (kind, ax.get_ylabel(), ax.get_xlabel()) == (kind, label, "g")
+        plt.close(fig)
+    plt.close("all")
+
+
+def test_a_repeated_json_key_is_refused_in_the_words_of_its_file():
+    import json
+    from functools import partial
+
+    from spacr.cli import _unique_keys
+
+    for what in ("metadata field", "YOLO annotation key", "saved-plan key"):
+        hook = partial(_unique_keys, what)
+        assert json.loads('{"a": 1, "b": {"a": 2}}', object_pairs_hook=hook) == {"a": 1, "b": {"a": 2}}
+        with pytest.raises(ValueError, match=f"^duplicate {what}: a$"):
+            json.loads('{"a": 1, "a": 2}', object_pairs_hook=hook)
+
+
+@pytest.mark.parametrize("module, name", [
+    ("gene_function", "get_gene_function_default_settings"),
+    ("gene_graph", "get_gene_graph_default_settings"),
+    ("gene_knowledge", "get_gene_knowledge_default_settings")])
+def test_gene_defaults_keep_what_is_set_and_are_copies(module, name):
+    import importlib
+    import json
+
+    owner = importlib.import_module(f"spacr.{module}")
+    fill = getattr(owner, name)
+    first, given = next(iter(owner._DEFAULTS)), {}
+    assert fill(given) == json.loads(json.dumps(owner._DEFAULTS)) and given == {}
+    assert fill({first: "mine"})[first] == "mine"
+    for value in fill().values():
+        if isinstance(value, (list, dict)):
+            value.clear()
+    assert fill() == json.loads(json.dumps(owner._DEFAULTS))
+
+
+def test_an_outlier_policy_wrapper_finds_the_settings_by_place_or_name(monkeypatch):
+    from functools import partial
+
+    from spacr import assay_panels, submodules
+
+    seen = []
+
+    class Policy:
+        def __init__(self, method):
+            seen.append(method)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(assay_panels, "outlier_policy", Policy)
+    monkeypatch.setattr(submodules, "_outlier_points_method", lambda settings: settings["m"])
+    run = partial(submodules._under_outlier_policy, lambda *a, **k: (a, k), 1)
+    assert run("x", {"m": "one"}, 3) == (("x", {"m": "one"}, 3), {})
+    assert run("x", settings={"m": "two"}) == (("x",), {"settings": {"m": "two"}})
+    assert seen == ["one", "two"]
+
+
+def test_the_issue_report_reads_a_version_afresh(monkeypatch):
+    from importlib import metadata
+
+    from spacr import run_journal
+    from spacr.qt.ai.issue_report import _optional_version
+
+    name = "a-package-installed-later"
+    assert _optional_version(name) == run_journal._pkg_version(name) == "not installed"
+    monkeypatch.setattr(metadata, "version", lambda _name: "1.2")
+    assert _optional_version(name) == "1.2"
+    assert run_journal._pkg_version(name) == "not installed"
+    run_journal._pkg_version.cache_clear()

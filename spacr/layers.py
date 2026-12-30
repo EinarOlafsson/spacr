@@ -1295,6 +1295,24 @@ class OrthoViews:
 
 
 
+def _add_listener(listeners: list, listener: Callable) -> Callable:
+    """Append ``listener`` to ``listeners`` unless it is there; return it."""
+    if not callable(listener):
+        raise LayerError(f"a listener must be callable, got {listener!r}")
+    if listener not in listeners:
+        listeners.append(listener)
+    return listener
+
+
+def _drop_listener(listeners: list, listener: Callable) -> bool:
+    """Remove ``listener`` from ``listeners``; ``True`` if it was there."""
+    try:
+        listeners.remove(listener)
+    except ValueError:
+        return False
+    return True
+
+
 class CanvasLink:
     """Several canvases held on the same world window.
 
@@ -1556,22 +1574,14 @@ class CanvasLink:
         :param listener: Callable receiving the identifier of the panel that
             changed; it is retained by strong reference.
         """
-        if not callable(listener):
-            raise LayerError(f"a listener must be callable, got {listener!r}")
-        if listener not in self._listeners:
-            self._listeners.append(listener)
-        return listener
+        return _add_listener(self._listeners, listener)
 
     def unsubscribe(self, listener: Callable[[str], None]) -> bool:
         """Remove a listener; return ``True`` if this call removed it.
 
         :param listener: Previously subscribed callback to remove.
         """
-        try:
-            self._listeners.remove(listener)
-        except ValueError:
-            return False
-        return True
+        return _drop_listener(self._listeners, listener)
 
     def _emit(self, key: str) -> None:
         """Tell every listener that one panel moved.
@@ -4137,22 +4147,14 @@ class LayerStack:
         :param listener: Callable receiving each :class:`LayerEvent`; it is
             retained by strong reference.
         """
-        if not callable(listener):
-            raise LayerError(f"a listener must be callable, got {listener!r}")
-        if listener not in self._listeners:
-            self._listeners.append(listener)
-        return listener
+        return _add_listener(self._listeners, listener)
 
     def unsubscribe(self, listener: Listener) -> bool:
         """Remove a listener; return ``True`` if this call removed it.
 
         :param listener: Previously subscribed event callback to remove.
         """
-        try:
-            self._listeners.remove(listener)
-        except ValueError:
-            return False
-        return True
+        return _drop_listener(self._listeners, listener)
 
     def _emit(self, event: LayerEvent) -> None:
         """Tell every subscriber the stack has changed.

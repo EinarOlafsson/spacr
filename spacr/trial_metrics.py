@@ -41,13 +41,7 @@ from typing import Any, Mapping, Optional
 import numpy as np
 import pandas as pd
 
-
-def _first_column(frame: pd.DataFrame, *names: str) -> Optional[str]:
-    """Return the first candidate present in ``frame``, or ``None``."""
-    for name in names:
-        if name in frame.columns:
-            return name
-    return None
+from .columns import _first_column
 
 
 def _numeric(frame: pd.DataFrame, column: Optional[str]) -> np.ndarray:

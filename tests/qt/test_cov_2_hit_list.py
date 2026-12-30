@@ -143,8 +143,10 @@ def test_a_cell_that_is_not_a_number_is_shown_as_it_stands():
     and must not be silently replaced by a missing-value marker, which would
     hide that something unexpected is in the table.
     """
-    assert screen_module._number("not a number") == "not a number"
-    assert screen_module._number(None) == "None"
-    assert screen_module._number(float("nan")) == "—"
-    assert screen_module._number(0.5) == "0.5"
-    assert screen_module._number(1e-6) == "1e-06"
+    from spacr.hits import _fmt
+
+    assert _fmt("not a number") == "not a number"
+    assert _fmt(None) == "None"
+    assert _fmt(float("nan")) == "—"
+    assert _fmt(0.5) == "0.5"
+    assert _fmt(1e-6) == "1e-06"

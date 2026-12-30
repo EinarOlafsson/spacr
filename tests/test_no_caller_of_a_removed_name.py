@@ -33,6 +33,16 @@ REMOVED = (
     ("spacr.qt.annotate_engine", "_ensure_cache_budget_sweep", "spacr.crops._ensure_cache_budget_sweep"),
     ("spacr.qt.widgets.timelapse_movie", "_ensure_cache_budget_sweep", "spacr.crops._ensure_cache_budget_sweep"),
     ("spacr.qt.widgets.timelapse_preview", "_ensure_cache_budget_sweep", "spacr.crops._ensure_cache_budget_sweep"),
+    ("spacr.cli", "_archive_metadata_object", "spacr.cli._unique_keys"),
+    ("spacr.qt.mask_engine", "_yolo_unique_object", "spacr.cli._unique_keys"),
+    ("spacr.qt.screens.power", "_arrayed_plan_unique_keys", "spacr.cli._unique_keys"),
+    ("spacr.figures.distributions", "_column", "spacr.columns._first_column"),
+    ("spacr.figures.panels", "_column", "spacr.columns._first_column"),
+    ("spacr.cli_download", "_Parser", "spacr.cli._Parser"),
+    ("spacr.foreign", "_sample", "spacr.resume._sample_fields"),
+    ("spacr.qt.screens.hit_list", "_number", "spacr.hits._fmt"),
+    ("spacr.timelapse", "_event_source_hash", "spacr.checkpoint.file_hash"),
+    ("spacr.flowview.panel", "_MissingQtWidget", "spacr.flowview.items._MissingQtItem"),
 )
 
 
