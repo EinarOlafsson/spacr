@@ -348,6 +348,17 @@ MERGED 2026-12-30 (train-1715-dup-core; numbers of the 147-group list)
          panel and report wrappers.
   147    utils._percentile_normalize <- SaliencyMapGenerator, GradCAMGenerator.
 
+MEASURED 2026-12-30
+  - spacrGraph, six graph types, one and two data columns, linear and log y:
+    the pixels and summary tables equal those of the base commit.
+  - spacr-download: importing the module loads 135 modules as before; building
+    its parser (--help) now loads spacr.cli too, 173 modules for 137, about
+    25 ms more.
+  - spacr/: 424 lines added, 770 removed.
+  Open: groups 7 and 16 of the list (MERGE) are not done; group 7 can use
+  settings._filled_defaults. The docstrings of both plot_activation_grid
+  methods changed, so their translations are out of date.
+
 RELEASE NOTES (2026-12-30)
   - Bug fix: saliency and Grad-CAM grids drawn with normalize=True. A channel
     that is flat between its 2nd and 98th percentile gave NaN; it is now 0,

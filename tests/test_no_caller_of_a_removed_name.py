@@ -38,8 +38,6 @@ REMOVED = (
     ("spacr.qt.screens.power", "_arrayed_plan_unique_keys", "spacr.cli._unique_keys"),
     ("spacr.figures.distributions", "_column", "spacr.columns._first_column"),
     ("spacr.figures.panels", "_column", "spacr.columns._first_column"),
-    ("spacr.plate_qc", "_first_column", "spacr.columns._first_column"),
-    ("spacr.trial_metrics", "_first_column", "spacr.columns._first_column"),
     ("spacr.cli_download", "_Parser", "spacr.cli._Parser"),
     ("spacr.foreign", "_sample", "spacr.resume._sample_fields"),
     ("spacr.qt.screens.hit_list", "_number", "spacr.hits._fmt"),
