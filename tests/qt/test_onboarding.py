@@ -102,6 +102,26 @@ def test_default_tour_has_at_least_five_steps():
 # Recent runs on the home page
 # ---------------------------------------------------------------------------
 
+def _recent_runs_texts(qtbot, win):
+    """Open Home's Recent runs folder and return its texts once the journal is read.
+
+    The folder is shut on a first start. Home reads the journal on a worker
+    when the folder is opened. Only the panel's own labels are returned: the
+    News panel shows the newest release notes, whose text names modules.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QLabel
+    aside = win._startup._navigator_aside
+    folder = aside._navigator_folders["Recent runs"]
+    assert folder.shut
+    with qtbot.waitSignal(aside._journal_jobs.job_finished, timeout=30000) as read:
+        folder.set_shut(False)
+    assert read.args == [True]
+    # the hint shown before the journal was read is deleted when Qt returns to its event loop
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return [w.text() for w in aside._recent.findChildren(QLabel)]
+
+
 def test_home_page_shows_empty_hint_when_history_empty(
         qtbot, qt_theme_applied, tmp_path, monkeypatch,
 ):
@@ -113,8 +133,7 @@ def test_home_page_shows_empty_hint_when_history_empty(
     from spacr.qt.app import MainWindow
     win = MainWindow()
     qtbot.addWidget(win)
-    from PySide6.QtWidgets import QLabel
-    labels = [w.text() for w in win.findChildren(QLabel)]
+    labels = _recent_runs_texts(qtbot, win)
     # Card header IS present ("RECENT RUNS") but body should carry the
     # "No runs yet" hint.
     assert any("RECENT RUNS" in lbl for lbl in labels)
@@ -131,13 +150,10 @@ def test_home_page_shows_recent_runs_when_history_present(
     from spacr.qt.app import MainWindow
     win = MainWindow()
     qtbot.addWidget(win)
-    from PySide6.QtWidgets import QLabel
-    labels = [w.text() for w in win.findChildren(QLabel)]
-    # The insights dashboard should show the card header AND a row
-    # containing the mask app_key (rendered inside a monospace
-    # QPushButton in the Recent-runs card).
+    labels = _recent_runs_texts(qtbot, win)
     assert any("RECENT RUNS" in lbl for lbl in labels)
-    assert any("mask" in lbl for lbl in labels)
+    assert "Mask" in labels, "the run is a row with the name of its module"
+    assert "No runs yet." not in labels
 
 
 # ---------------------------------------------------------------------------
