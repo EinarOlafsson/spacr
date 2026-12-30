@@ -20368,7 +20368,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
                    and not (stored["method"].astype(str) == "edge").any())
         if not untried:
             resumed = {"resumed": len(sites), "qc": qc}
-            if spec["secondary"] and ("secondary_dy" not in rows or rows["secondary_dy"].isna().all()):
+            if spec["secondary"] and not any(_ph_stored_shifts(rows).values()):
                 # the well was placed anew after its files were registered (item 1297)
                 _ph_register_secondary_columns(
                     db, plate, well, rows, stored, spec["secondary"],
