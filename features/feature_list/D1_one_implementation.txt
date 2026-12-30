@@ -10,6 +10,8 @@ Status:    phase 1 rebuilt on nightly and landed with train 1613 (nightly
            2026-12-30: 25 more groups of the 147 in the allowlist merged on
            train-1715-dup-core; every group that stays has its reason in
            tools/duplicate_allowlist.txt.
+           or kept apart as separate operations (6, 8). 62 Qt clusters
+           merged 2026-12-30 (branch train-1714-dup-qt), see the last note.
 Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
            (newest) implementation is the single owner; other callers switch to
            it even if their output changes (a bug fix, listed here for the
@@ -382,3 +384,28 @@ OPEN
   - hyperparam._save_array_atomic and io._save_array_atomic are two atomic
     .npy writers (fsync and temp naming differ); .npy writing is being
     retired, so they were left.
+
+2026-12-30, SPACR/QT (branch train-1714-dup-qt)
+  62 clusters of the 147 in the triage list merged and removed from
+  tools/duplicate_allowlist.txt. Public names, and private names that tests
+  or other modules use, stay as short calls to the owner.
+  Changes a user can see:
+  - The Timelapse live view offers the model menu of the Mask live view,
+    without cyto2, cyto3 and nuclei (all load cpsam). A saved setting that
+    names one of them, or cyto, is still shown and kept. "cyto" was replaced
+    by cpsam in both views before, although a run accepts it.
+  Bugs fixed (tests/qt/test_one_implementation_dedup_1714_qt.py):
+  - A worker error text of blanks only raised IndexError in Convert, Foreign,
+    Image import, Align, Data manager and the job queue. They now say
+    "unknown error" (spacr.qt.bridge._last_error_line).
+  Looked at, not a bug:
+  - The AI chat panel ignores show_raw on purpose: the option belongs to the
+    console panel (057f535ed1); the argument came with the shared batch
+    signal (fe3038f9de). It is now named _show_raw and the reason is stated.
+  - The gate console handled Shift+Enter like the other two chat boxes, only
+    written differently. All three use ai_chat_panel._EnterSends.
+  Open:
+  - spacr/qt/screens/plate_view.py _on_worker_error_text has the same
+    IndexError; the file was being edited elsewhere.
+  - GraphSpec.from_dict was not moved to graph_spec._spec_from_payload: its
+    list of accepted keys differs from the fields of the class.

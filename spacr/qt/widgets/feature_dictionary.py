@@ -78,6 +78,7 @@ from ...feature_dict import (
 
 from ...object_roles import ORGANELLE_ROLES
 from ...schema import object_type_summary
+from ..first_run import find_menu as _find_menu
 from ..gil_priority import (_stop_watching_application_events,
                             _watch_application_events)
 from ..i18n import tr
@@ -652,35 +653,6 @@ def register() -> bool:
         LOG.exception("Could not register the Feature Dictionary QSS")
     return ok
 
-
-
-def _find_menu(window: QMainWindow, title: str) -> Optional[QMenu]:
-    """The window's menu-bar menu titled ``title``, ignoring ``&``.
-
-    Found through ``findChildren`` rather than by walking the menu bar's
-    actions and calling ``QAction.menu()``. That reading is the obvious one
-    and it does not survive: the QMenu wrapper it returns is only valid while
-    the QAction wrapper it came off is alive, so the menu went stale the
-    moment the action list fell out of scope — "Internal C++ object
-    (PySide6.QtWidgets.QMenu) already deleted" on the very next line, and,
-    when the wrappers were kept alive to work around it, a segfault during
-    the next event dispatch. ``findChildren`` hands back children the menu
-    bar owns in C++, which stay valid for as long as the window does.
-    """
-    try:
-        bar = window.menuBar()
-        if bar is None:
-            return None
-        menus = bar.findChildren(QMenu)
-    except Exception:
-        return None
-    for menu in menus:
-        try:
-            if menu.title().replace("&", "") == title:
-                return menu
-        except RuntimeError:
-            continue
-    return None
 
 
 def install_help_action(window: QMainWindow) -> Optional[QAction]:

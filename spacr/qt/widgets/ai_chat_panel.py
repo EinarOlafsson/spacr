@@ -788,7 +788,23 @@ class _ProvidersDialog(QDialog):
 
 
 
-class _ChatInput(QTextEdit):
+class _EnterSends:
+    """Enter sends, Shift+Enter inserts a newline.
+
+    Mixed in before the text edit of every chat box, which declares the
+    ``submitted`` signal.
+    """
+
+    def keyPressEvent(self, event: QKeyEvent):
+        """Emit ``submitted`` on plain Enter; forward Shift+Enter as newline."""
+        if (event.key() in (Qt.Key_Return, Qt.Key_Enter)
+                and not event.modifiers() & Qt.ShiftModifier):
+            self.submitted.emit()
+            return
+        super().keyPressEvent(event)
+
+
+class _ChatInput(_EnterSends, QTextEdit):
     """Multi-line input: Enter sends, Shift+Enter inserts a newline.
 
     :param parent: parent widget; ownership only.
@@ -802,18 +818,6 @@ class _ChatInput(QTextEdit):
         self.setMinimumHeight(56)
         self.setMaximumHeight(140)
         self.setAcceptRichText(False)
-
-    def keyPressEvent(self, event: QKeyEvent):
-        """Emit ``submitted`` on plain Enter; forward Shift+Enter as newline."""
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
-            if event.modifiers() & Qt.ShiftModifier:
-                super().keyPressEvent(event)
-                return
-            self.submitted.emit()
-            return
-        super().keyPressEvent(event)
-
-
 
 class AIChatPanel(QWidget):
     """Full chat panel — embed inside a QDockWidget or any container.
@@ -1106,14 +1110,10 @@ class AIChatPanel(QWidget):
         A pair whose C++ object Qt already deleted raises RuntimeError on
         ``isRunning()`` — that is also safe to drop.
         """
-        alive = []
-        for thread, worker in self._retired:
-            try:
-                if thread.isRunning():
-                    alive.append((thread, worker))
-            except RuntimeError:
-                pass
-        self._retired = alive
+        from ..bridge import thread_has_stopped
+
+        self._retired = [pair for pair in self._retired
+                         if not thread_has_stopped(pair[0])]
 
     def is_streaming(self) -> bool:
         """Return True while a response is being streamed."""
@@ -1192,8 +1192,13 @@ class AIChatPanel(QWidget):
         if not _batch_widget_error(self, traceback_text, active_app):
             self._open_error_flow_now(traceback_text, active_app)
 
-    def _open_batched_error(self, text, active_app, show_raw, provider_name, diagnostics):
-        """Recheck the selected provider and network before a delayed request."""
+    def _open_batched_error(self, text, active_app, _show_raw, provider_name, diagnostics):
+        """Recheck the selected provider and network before a delayed request.
+
+        ``_show_raw`` is part of the signal shared with the console panel.
+        Only the console can hide the traceback; this chat always shows the
+        message it sent, and its ``open_error_flow`` has no such option.
+        """
         from ... import crashreport
         provider = self._current_provider()
         policy = crashreport._ERROR_POLICY_CACHE.get("affirmed_policy") or {}

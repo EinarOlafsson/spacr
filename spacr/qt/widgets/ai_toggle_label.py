@@ -376,7 +376,18 @@ class AiToggleLabel(QLabel):
         self._apply_elision()
 
 
-class _AccessibleAiToggle(QAccessibleWidget):
+class _AccessibleNamedLabel(QAccessibleWidget):
+    """A label used as a control, announced by its accessible name or text."""
+
+    def text(self, kind):
+        """Use an explicit accessible name or the full translated label."""
+        if kind == QAccessible.Name:
+            widget = self.widget()
+            return widget.accessibleName() or widget.text()
+        return super().text(kind)
+
+
+class _AccessibleAiToggle(_AccessibleNamedLabel):
     """Expose the existing label's toggle semantics to assistive clients."""
 
     def __init__(self, widget):
@@ -390,13 +401,6 @@ class _AccessibleAiToggle(QAccessibleWidget):
         state.checked = bool(getattr(self.widget(), "_on", False))
         state.readOnly = False
         return state
-
-    def text(self, kind):
-        """Use an explicit accessible name or the full translated label."""
-        if kind == QAccessible.Name:
-            widget = self.widget()
-            return widget.accessibleName() or widget.text()
-        return super().text(kind)
 
     def actionNames(self):
         """Offer toggle and normal widget actions while the control is enabled."""

@@ -55,7 +55,6 @@ strip it already had, in either registration order.
 from __future__ import annotations
 
 import html
-import inspect
 import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
@@ -72,6 +71,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from .chaining import _widget_value
 
 LOG = logging.getLogger("spacr.qt.prerun")
 
@@ -252,28 +253,6 @@ def _widgets(screen) -> Dict[str, QWidget]:
     """
     model = getattr(screen, "_settings_model", None)
     return getattr(model, "_widgets", None) or {}
-
-
-def _widget_value(widget) -> Any:
-    """What a settings widget currently holds, or None.
-
-    Prefers the ``get_value`` contract every list and scalar editor in
-    :mod:`spacr.qt.screens.settings_model` implements, and falls back to
-    ``text()`` for a plain ``QLineEdit``.
-    """
-    getter = getattr(widget, "get_value", None)
-    if callable(getter):
-        try:
-            return getter()
-        except Exception:
-            return None
-    text = getattr(widget, "text", None)
-    if callable(text):
-        try:
-            return text()
-        except Exception:
-            return None
-    return None
 
 
 def _src_of(screen) -> Any:
@@ -1722,22 +1701,12 @@ _INNER: Dict[str, Any] = {}
 def _call(factory, app_key: str, host):
     """Invoke a screen factory with the arguments it declares.
 
-    The same contract ``spacr.qt.app._call_screen_factory`` implements, by
-    inspection rather than by calling and retrying on ``TypeError`` — a retry
-    cannot tell a wrong call from a ``TypeError`` raised inside a factory that
-    was called correctly, and would then build the screen twice.
+    See :func:`spacr.qt.app._call_screen_factory`, imported here on use
+    because ``app`` imports this module.
     """
-    kwargs: Dict[str, Any] = {}
-    try:
-        params = inspect.signature(factory).parameters
-    except (TypeError, ValueError):
-        params = {}
-    takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD
-                    for p in params.values())
-    for wanted, value in (("app_key", app_key), ("host", host)):
-        if takes_any or wanted in params:
-            kwargs[wanted] = value
-    return factory(**kwargs)
+    from .app import _call_screen_factory
+
+    return _call_screen_factory(factory, app_key, host)
 
 
 def _base_screen(app_key: str, host=None):

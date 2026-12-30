@@ -1221,14 +1221,3 @@ class ImageImportScreen(ScreenJobs, QWidget):
         self._busy = False
         self._progress_bar.setVisible(False)
         self._set_status(str(exc) or exc.__class__.__name__, error=True)
-
-    def _on_worker_error_text(self, text: str) -> None:
-        """Clear the busy state and report a worker failure given as text.
-
-        :param text: the worker's error output; only its last line is shown,
-            which for a traceback is the exception itself.
-        """
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
-        self._busy = False
-        self._progress_bar.setVisible(False)
-        self._set_status(f"Import failed: {line}", error=True)

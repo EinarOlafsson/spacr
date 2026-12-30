@@ -2664,6 +2664,22 @@ class Curtain:
     color: int
 
 
+def _native_buffer_size(engine, width: int, height: int) -> Tuple[int, int]:
+    """The render size at ``engine``'s Detail, within its pixel ceiling.
+
+    For the engines that sample native display pixels. The others divide by
+    a scale instead, see :meth:`_BufferedEngine.buffer_size`.
+
+    :param engine: an engine with ``resolution`` and ``max_pixels``.
+    :param width: the display width in pixels.
+    :param height: the display height in pixels.
+    """
+    detail = min(1.0, engine.resolution)
+    bw, bh = max(1, int(width * detail)), max(1, int(height * detail))
+    scale = min(1.0, math.sqrt(engine.max_pixels / (bw * bh)))
+    return max(1, int(bw * scale)), max(1, int(bh * scale))
+
+
 class AuroraEngine(_GraphicsBackend, _BufferedEngine):
     """Folded curtains of vertical rays, rippling along their own length.
 
@@ -2697,10 +2713,7 @@ class AuroraEngine(_GraphicsBackend, _BufferedEngine):
 
     def buffer_size(self, width: int, height: int) -> Tuple[int, int]:
         """Sample native display pixels within the actual screen budget."""
-        detail = min(1.0, self.resolution)
-        bw, bh = max(1, int(width * detail)), max(1, int(height * detail))
-        scale = min(1.0, math.sqrt(self.max_pixels / (bw * bh)))
-        return max(1, int(bw * scale)), max(1, int(bh * scale))
+        return _native_buffer_size(self, width, height)
 
     def buffer_scale(self, width: int, height: int) -> float:
         """Report the aurora sampling ratio for explicit detail controls."""
@@ -3766,10 +3779,7 @@ class DriftEngine(_StarsOnGraphics, _GraphicsBackend, AmbientEngine):
 
     def buffer_size(self, width: int, height: int) -> Tuple[int, int]:
         """Sample dots at the chosen Detail within the display pixel ceiling."""
-        detail = min(1.0, self.resolution)
-        bw, bh = max(1, int(width * detail)), max(1, int(height * detail))
-        scale = min(1.0, math.sqrt(self.max_pixels / (bw * bh)))
-        return max(1, int(bw * scale)), max(1, int(bh * scale))
+        return _native_buffer_size(self, width, height)
 
     def paint(self, painter: QPainter, width: int, height: int) -> None:
         """Draw the same population through the selected pixel resolution."""
@@ -7886,10 +7896,7 @@ class _DataArtEngine(_GraphicsBackend, _BufferedEngine):
 
     def buffer_size(self, width: int, height: int) -> Tuple[int, int]:
         """Sample native display pixels within the actual screen budget."""
-        detail = min(1.0, self.resolution)
-        bw, bh = max(1, int(width * detail)), max(1, int(height * detail))
-        scale = min(1.0, math.sqrt(self.max_pixels / (bw * bh)))
-        return max(1, int(bw * scale)), max(1, int(bh * scale))
+        return _native_buffer_size(self, width, height)
 
     def buffer_scale(self, width: int, height: int) -> float:
         """Report the native art sampling ratio for explicit blur controls."""
@@ -11768,6 +11775,51 @@ class _HeldRows(QObject):
         return layer
 
 
+def _backdrop_origin(widget) -> QPoint:
+    """Top-left of ``widget``'s backdrop in the widget's own coordinates.
+
+    The window paints its wallpaper centred on itself
+    (``background-position: center center`` in the QSS, which does not
+    repeat), and this has to land on exactly the same pixels or the
+    picture visibly jumps at the widget's edge. So: centre the image on the
+    window, then subtract where the widget sits inside it.
+
+    :param widget: a widget holding its wallpaper in ``_backdrop``.
+    """
+    pixmap = widget._backdrop
+    window = widget.window()
+    x = (window.width() - pixmap.width()) // 2
+    y = (window.height() - pixmap.height()) // 2
+    offset = widget.mapTo(window, QPoint(0, 0))
+    return QPoint(x - offset.x(), y - offset.y())
+
+
+def _paint_backdrop(widget, painter: QPainter, rect: QRect, colour) -> None:
+    """Paint what sits under an animation: the backdrop over a flat colour.
+
+    Any part of ``rect`` the backdrop does not reach -- a window wider than
+    the wallpaper -- still gets the flat colour, so the widget stays fully
+    opaque and ``WA_OpaquePaintEvent`` remains honest.
+
+    :param widget: a widget with ``_backdrop`` and ``_backdrop_origin()``.
+    :param painter: the painter to draw with.
+    :param rect: the part to paint.
+    :param colour: the flat colour.
+    """
+    pixmap = widget._backdrop
+    if pixmap is None:
+        painter.fillRect(rect, colour)
+        return
+    origin = widget._backdrop_origin()
+    covered = rect.intersected(
+        QRect(origin.x(), origin.y(), pixmap.width(), pixmap.height()))
+    if covered != rect:
+        painter.fillRect(rect, colour)
+    if not covered.isEmpty():
+        painter.drawPixmap(covered, pixmap,
+                           covered.translated(-origin.x(), -origin.y()))
+
+
 class AmbientWidget(QWidget):
     """The live backdrop: paints an :class:`AmbientEngine` at a capped rate.
 
@@ -13515,18 +13567,7 @@ class AmbientWidget(QWidget):
         than the wallpaper — still gets the flat colour, so the widget stays
         fully opaque and ``WA_OpaquePaintEvent`` remains honest.
         """
-        pixmap = self._backdrop
-        if pixmap is None:
-            painter.fillRect(rect, self._background)
-            return
-        origin = self._backdrop_origin()
-        covered = rect.intersected(
-            QRect(origin.x(), origin.y(), pixmap.width(), pixmap.height()))
-        if covered != rect:
-            painter.fillRect(rect, self._background)
-        if not covered.isEmpty():
-            painter.drawPixmap(covered, pixmap,
-                               covered.translated(-origin.x(), -origin.y()))
+        _paint_backdrop(self, painter, rect, self._background)
 
     def _backdrop_origin(self) -> QPoint:
         """Top-left of the backdrop in this widget's own coordinates.
@@ -13536,12 +13577,7 @@ class AmbientWidget(QWidget):
         repeat), and this has to land on exactly the same pixels or the
         picture visibly jumps at the widget's edge.
         """
-        pixmap = self._backdrop
-        window = self.window()
-        x = (window.width() - pixmap.width()) // 2
-        y = (window.height() - pixmap.height()) // 2
-        offset = self.mapTo(window, QPoint(0, 0))
-        return QPoint(x - offset.x(), y - offset.y())
+        return _backdrop_origin(self)
 
     def _still_key(self, size) -> tuple:
         """What a kept still frame is valid for: size, engine and clock.

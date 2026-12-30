@@ -140,7 +140,7 @@ from PySide6.QtWidgets import (
 )
 from ..widgets.percentile_pair import (
     DECIMALS as PERCENTILE_DECIMALS)
-from ..widgets.toggle import Toggle
+from ..widgets.toggle import Toggle, _BlindSwitch
 from ..widgets.sortable_table import (_retire_table_cells, _spare_table_item,
                                       install_sorting)
 from ..i18n import tr
@@ -177,7 +177,7 @@ from ..annotate_engine import (
 from ..linked_selection import (register_object_opener,
                                 unregister_object_opener)
 from .. import iconset, path_probe, prefs
-from ..theme import SPACING, palette_for, register_widget_qss
+from ..theme import SPACING, active_palette, palette_for, register_widget_qss
 from ..widgets.column_picker import attach_column_picker
 from ..widgets import Divider, EmptyState
 from ..widgets.flow import FlowLayout, _alive, _titled_group
@@ -778,11 +778,7 @@ def tile_palette() -> Dict[str, str]:
     at module scope — a hard-coded gray is invisible on one of the two
     themes.
     """
-    try:
-        from ..preferences import resolve_effective_theme
-        return palette_for(resolve_effective_theme())
-    except Exception:
-        return palette_for("dark")
+    return active_palette()
 
 
 def resting_border_color() -> str:
@@ -5922,7 +5918,7 @@ def _hidden_on_purpose(widget: QWidget) -> bool:
                 and widget.isHidden())
 
 
-class AnnotateScreen(QWidget):
+class AnnotateScreen(_BlindSwitch, QWidget):
     """Main Qt widget for the annotate app.
 
     :param parent: parent widget.
@@ -7836,24 +7832,6 @@ class AnnotateScreen(QWidget):
         except (RuntimeError, TypeError):
             pass
         _retire(worker)
-
-    def _set_blind_checked(self, on: bool) -> None:
-        """Move the Blind switch without asking it to act."""
-        button = getattr(self, "_btn_blind", None)
-        if button is None:
-            return
-        button.blockSignals(True)
-        button.setChecked(bool(on))
-        button.blockSignals(False)
-
-    def _on_blind_toggled(self, checked: bool) -> None:
-        """Start blinding, or ask to unblind; undo the click if refused."""
-        if checked and self._blind is None:
-            if not self._start_blind():
-                self._set_blind_checked(False)
-        elif not checked and self._blind is not None:
-            if not self._end_blind():
-                self._set_blind_checked(True)
 
     def _start_blind(self) -> bool:
         """Shuffle the population on screen under a new blinding key.

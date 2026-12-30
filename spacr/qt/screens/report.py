@@ -44,8 +44,8 @@ from PySide6.QtWidgets import (
 )
 
 from ... import report as rep
-from ..bridge import make_thread
-from ..bridge import ScreenJobs
+from ..bridge import (ScreenJobs, _last_error_line, make_thread,
+                      thread_has_stopped)
 from ..i18n import tr
 from ..theme import SPACING, active_palette
 from ..widgets import Divider
@@ -54,21 +54,6 @@ from ..widgets.measurements_example import install_test_data_button
 from ..widgets.sortable_table import _reuse_list_items
 
 __all__ = ["ReportScreen", "FORMATS", "FIGURE_CAP_RANGE"]
-
-
-def _has_stopped(thread) -> bool:
-    """True when ``thread`` is finished, never started, or already deleted.
-
-    ``None`` counts as stopped. So does a QThread whose C++ half PySide6 has
-    already taken away: asking it anything raises ``RuntimeError``, and an
-    object that no longer exists is certainly not still running.
-    """
-    if thread is None:
-        return True
-    try:
-        return not thread.isRunning()
-    except RuntimeError:
-        return True
 
 
 #: Output formats offered, mapping the label to ``build_report``'s ``fmt``.
@@ -864,8 +849,8 @@ class ReportScreen(ScreenJobs, QWidget):
         strongest possible evidence that holding a reference to it is no
         longer keeping anything alive.
         """
-        self._jobs = [(t, w) for (t, w) in self._jobs if not _has_stopped(t)]
-        if _has_stopped(self._thread):
+        self._jobs = [(t, w) for (t, w) in self._jobs if not thread_has_stopped(t)]
+        if thread_has_stopped(self._thread):
             self._thread = None
             self._worker = None
 
@@ -888,8 +873,7 @@ class ReportScreen(ScreenJobs, QWidget):
         :param text: the worker's error output; only its last line is shown,
             which for a traceback is the exception itself.
         """
-        lines = (text or "").strip().splitlines()
-        line = lines[-1] if lines else "unknown error"
+        line = _last_error_line(text)
         self._busy = False
         self._set_status(f"Report failed: {line}", error=True)
 

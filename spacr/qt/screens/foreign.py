@@ -1279,18 +1279,6 @@ class ForeignScreen(ScreenJobs, QWidget):
         self._progress_bar.setVisible(False)
         self._set_status(str(exc) or exc.__class__.__name__, error=True)
 
-    def _on_worker_error_text(self, text: str) -> None:
-        """Show a worker's traceback without closing the screen.
-
-        :param text: the traceback.
-        """
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
-        self._busy = False
-        self._progress_bar.setVisible(False)
-        self._set_status(f"Import failed: {line}", error=True)
-
-
-
 from .app_screen import ModuleHeader
 from .map_barcodes import build_registered_screen
 

@@ -184,6 +184,58 @@ def preview_cellpose_model(model_name: Any, gpu: Optional[bool] = None):
             model=model_name)) from exc
 
 
+def _release_retired_worker(panel, log) -> None:
+    """Free the worker of a panel whose thread has already exited.
+
+    The worker is parented to the panel, so C++ owns it and it would
+    otherwise hold its data until the panel itself died. Unparenting hands
+    ownership back to Python.
+
+    :param panel: a live view holding the worker in ``_retired_worker``.
+    :param log: the panel's logger.
+    """
+    old = panel._retired_worker
+    panel._retired_worker = None
+    if old is None:
+        return
+    try:
+        old.wait()
+        old.setParent(None)
+    except RuntimeError:
+        log.debug("worker already deleted", exc_info=True)
+
+
+def _wait_for_workers(panel, log) -> None:
+    """Wait for a panel's running and retired worker, up to 5 s each.
+
+    A ``QThread`` collected while it is still running aborts the whole
+    process, and a worker outlives the emit that produced its result by a
+    few instructions.
+
+    :param panel: a live view that is about to close.
+    :param log: the panel's logger.
+    """
+    for worker in (panel._worker, getattr(panel, "_retired_worker", None)):
+        if worker is not None:
+            try:
+                worker.wait(5000)
+            except RuntimeError:
+                log.debug("worker already deleted", exc_info=True)
+
+
+def _propagate_to_run(panel, log) -> None:
+    """Hand a panel's settings to its propagate callback, if it has one.
+
+    :param panel: the live view.
+    :param log: the panel's logger; a failing callback is logged there.
+    """
+    if panel._propagate_cb is not None:
+        try:
+            panel._propagate_cb(panel.settings_for_propagation())
+        except Exception:
+            log.debug("propagate_settings failed", exc_info=True)
+
+
 class LivePreviewContract:
     """The shared behaviour of every live-view panel, implemented once.
 

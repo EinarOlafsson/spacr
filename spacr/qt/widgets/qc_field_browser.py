@@ -5789,6 +5789,19 @@ class _OverviewImageSettings(QDialog):
         super().closeEvent(event)
 
 
+def _choose_source(panel) -> None:
+    """Ask for an image folder and scan it; a cancelled dialog keeps the old one.
+
+    :param panel: a widget with a ``source`` field and ``_scan``.
+    """
+    from PySide6.QtWidgets import QFileDialog
+
+    path = QFileDialog.getExistingDirectory(panel, tr("Image source"))
+    if path:
+        panel.source.setText(path)
+        panel._scan()
+
+
 class _FieldOverview(QWidget):
     """Shared, lazily loaded plate and field overview for both mask modules."""
 
@@ -10801,11 +10814,7 @@ class _FieldOverview(QWidget):
 
     def _browse(self):
         """Ask for a source without touching the filesystem on the GUI thread."""
-        from PySide6.QtWidgets import QFileDialog
-        value = QFileDialog.getExistingDirectory(self, tr("Image source"))
-        if value:
-            self.source.setText(value)
-            self._scan()
+        _choose_source(self)
 
     def _metadata(self):
         """Reuse the import workbench to preview and accept a filename pattern."""
@@ -14987,11 +14996,7 @@ class _OverviewMetadataWizard(QWidget):
 
     def _browse(self):
         """Choose another folder while preserving the old source on cancellation."""
-        from PySide6.QtWidgets import QFileDialog
-        path = QFileDialog.getExistingDirectory(self, tr("Image source"))
-        if path:
-            self.source.setText(path)
-            self._scan()
+        _choose_source(self)
 
     def _choose_more_sources(self, *_):
         """Pick one or more further folders and add them to the source.

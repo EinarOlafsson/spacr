@@ -1930,6 +1930,22 @@ def button_accent_text(palette: Optional[dict] = None) -> str:
     return palette.get("fg", constant)
 
 
+def _show_status(label, text: str, wrong: bool, prop: str = "spacrError") -> None:
+    """Write a status line and repolish it so its error style takes effect.
+
+    :param label: the ``QLabel`` of the status line.
+    :param text: message to show.
+    :param wrong: style the line as an error.
+    :param prop: the dynamic property the screen's stylesheet selects on.
+    """
+    label.setText(text)
+    label.setProperty(prop, "true" if wrong else "false")
+    style = label.style()
+    if style is not None:
+        style.unpolish(label)
+        style.polish(label)
+
+
 def active_palette() -> dict:
     """The palette for the theme that is **on screen right now**.
 

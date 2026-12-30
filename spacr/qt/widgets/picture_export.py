@@ -1367,10 +1367,7 @@ class _CanvasScene(QGraphicsScene):
 
     def dragMoveEvent(self, event):
         """Keep accepting while the drag is over the page."""
-        if _canvas_dropped_images(event.mimeData()):
-            event.acceptProposedAction()
-            return
-        event.ignore()
+        self.dragEnterEvent(event)
 
     def dropEvent(self, event):
         """Add the dropped images where they were dropped."""

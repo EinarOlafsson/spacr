@@ -75,6 +75,7 @@ from .preview_contract import (
     LivePreviewContract, preview_cellpose_model, preview_failure_message,
 )
 from .percentile_pair import DECIMALS as PERCENTILE_DECIMALS
+from .segmentation_views import boundary_of as _boundary_mask
 from .toggle import Toggle
 from ..i18n import set_translatable_items, tr
 from ..job_runner import JobRunner
@@ -515,16 +516,6 @@ def _to_uint8(img: np.ndarray, normalise: bool = True,
     return np.clip(255 * arr / full_max, 0, 255).astype(np.uint8)
 
 
-def _boundary_mask(mask: np.ndarray) -> np.ndarray:
-    """Return a bool array marking the 4-connected boundary of ``mask``."""
-    boundary = np.zeros(mask.shape, dtype=bool)
-    boundary[1:, :]  |= mask[1:, :]  != mask[:-1, :]
-    boundary[:-1, :] |= mask[:-1, :] != mask[1:, :]
-    boundary[:, 1:]  |= mask[:, 1:]  != mask[:, :-1]
-    boundary[:, :-1] |= mask[:, :-1] != mask[:, 1:]
-    return boundary
-
-
 def _labelled_boundary(mask: np.ndarray, thickness: int = 1) -> np.ndarray:
     """Return each outline pixel's positive object label.
 
@@ -929,6 +920,50 @@ class PreviewRequest:
     source_path:        str = ""
     cell_mask: Optional[np.ndarray] = field(default=None, repr=False)
     module: str = ""
+
+
+class _PassWorker(QThread):
+    """Runs one pass of a live view off the GUI thread.
+
+    Every exception is caught inside :meth:`run` and emitted as an error
+    string, so nothing propagates out of a Qt thread's ``run()``. A subclass
+    supplies :meth:`_pass` and names itself for the log.
+    """
+
+    finished_result = Signal(object, str)
+
+    #: What the log calls the pass, and the logger it is written to.
+    _NAME = "live"
+    _LOG = LOG
+
+    def __init__(self, request, parent=None):
+        """Prepare the worker.
+
+        :param request: everything the pass needs, READ ON THE WORKER THREAD
+            rather than here -- so it must not be mutated after the worker
+            is started; build a new request instead.
+        :param parent: parent object; ownership only. It does NOT keep the
+            thread alive across a parent's destruction, so the panel still
+            has to wait for the thread itself.
+        """
+        super().__init__(parent)
+        self._request = request
+
+    def _pass(self, request):
+        """The work: the result for ``request``."""
+        raise NotImplementedError
+
+    def run(self):
+        """Run the pass and emit its result, or the failure text.
+
+        A failure is emitted rather than raised: this runs on a worker thread,
+        where an exception has nobody to catch it.
+        """
+        try:
+            self.finished_result.emit(self._pass(self._request), "")
+        except Exception as e:
+            self._LOG.info("%s preview failed: %s", self._NAME, e, exc_info=True)
+            self.finished_result.emit(None, str(e))
 
 
 class _PreviewWorker(QThread):
@@ -2073,7 +2108,8 @@ def _is_a_real_model_name(value: str) -> bool:
     try:
         from ...settings import _CELLPOSE_ALIASES
 
-        return name in set(_CELLPOSE_ALIASES)
+        # The run also reads "cyto" as cpsam, though no menu ever listed it.
+        return name == "cyto" or name in set(_CELLPOSE_ALIASES)
     except Exception:                                        # noqa: BLE001
         return False
 
@@ -2312,10 +2348,12 @@ def _offer_the_run_model(combo: QComboBox, wanted: str,
 def _model_menu():
     """What the Cellpose model combo offers, read from the Cellpose API.
 
-    Delegates to :func:`spacr.settings.cellpose_model_menu`, which asks
+    Delegates to :func:`spacr.settings.cellpose_live_model_menu`, which asks
     ``cellpose.models`` for its stock list plus any checkpoint the user
-    registered, then appends the accepted-but-mapped legacy spellings so a
-    saved preview setting still loads.
+    registered. The retired spellings ('cyto', 'cyto2', 'cyto3', 'nuclei')
+    are left out, because all of them load cpsam; a saved setting that names
+    one is still shown, see :func:`_offer_the_run_model`. The Mask and the
+    Timelapse live view offer this one menu.
 
     Wrapped because this is a *widget*: it must build even when
     ``spacr.settings`` is a stand-in (a test that stubs the descriptions
@@ -2328,6 +2366,22 @@ def _model_menu():
     except Exception:
         return _FALLBACK_MODELS
     return menu or _FALLBACK_MODELS
+
+
+def _add_new_models(combo: QComboBox, wanted) -> None:
+    """Insert the models of ``wanted`` that ``combo`` does not list yet.
+
+    Additive: the current selection is never changed and an entry is never
+    removed, so a value the user picked, or one a saved setting named, stays
+    listed when a later probe returns fewer models.
+
+    :param combo: the model dropdown.
+    :param wanted: the menu, in order.
+    """
+    have = {combo.itemText(i) for i in range(combo.count())}
+    for index, name in enumerate(wanted):
+        if name not in have:
+            combo.insertItem(index, name)
 
 
 def _combo_value(combo: QComboBox) -> str:
@@ -6287,12 +6341,7 @@ class LivePreviewPanel(LivePreviewContract, QWidget):
         removed, so a value the user picked stays listed when a later probe
         returns fewer models.
         """
-        wanted = _model_menu()
-        have = {self._model_box.itemText(i)
-                for i in range(self._model_box.count())}
-        for index, name in enumerate(wanted):
-            if name not in have:
-                self._model_box.insertItem(index, name)
+        _add_new_models(self._model_box, _model_menu())
 
     def showEvent(self, event):  # noqa: N802 (Qt naming)
         """Refresh the model list whenever the panel comes back on screen.

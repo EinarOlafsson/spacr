@@ -44,6 +44,29 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QProgressBar, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
 
+def _wrapped_document(label: QLabel, width: int):
+    """The text of ``label`` laid out at ``width``.
+
+    It breaks at word boundaries, or inside a word that is too long for the
+    line, such as a path or a filename.
+
+    :param label: the label whose text, font and alignment are used.
+    :param width: the inner width in pixels.
+    :returns: a ``QTextDocument``.
+    """
+    from PySide6.QtGui import QTextDocument, QTextOption
+
+    document = QTextDocument()
+    document.setDefaultFont(label.font())
+    document.setDocumentMargin(0)
+    option = QTextOption(label.alignment())
+    option.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+    document.setDefaultTextOption(option)
+    document.setPlainText(label.text())
+    document.setTextWidth(max(1, width))
+    return document
+
+
 class ElidingLabel(QLabel):
     """A QLabel that elides rather than clips.
 

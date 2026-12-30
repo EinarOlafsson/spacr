@@ -653,13 +653,22 @@ class _VolumePathEdit(QLineEdit):
         self.setAcceptDrops(True)
         self.setPlaceholderText(tr("Drop a file or paste its path"))
 
+    def _dragged_file(self, event) -> Optional[str]:
+        """The one local file a drag carries, or ``None`` if it is not wanted.
+
+        :param event: a Qt drag-enter or drop event.
+        """
+        paths = _mime_paths(event.mimeData())
+        if not self.isReadOnly() and len(paths) == 1 and os.path.isfile(paths[0]):
+            return paths[0]
+        return None
+
     def dragEnterEvent(self, event):
         """Accept a drag of exactly one local file onto an editable field.
 
         :param event: the Qt drag-enter event.
         """
-        paths = _mime_paths(event.mimeData())
-        if not self.isReadOnly() and len(paths) == 1 and os.path.isfile(paths[0]):
+        if self._dragged_file(event) is not None:
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -676,9 +685,9 @@ class _VolumePathEdit(QLineEdit):
 
         :param event: the Qt drop event.
         """
-        paths = _mime_paths(event.mimeData())
-        if not self.isReadOnly() and len(paths) == 1 and os.path.isfile(paths[0]):
-            self.setText(paths[0])
+        path = self._dragged_file(event)
+        if path is not None:
+            self.setText(path)
             event.acceptProposedAction()
         else:
             event.ignore()

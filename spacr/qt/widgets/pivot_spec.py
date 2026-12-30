@@ -71,7 +71,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .graph_spec import MISSING_LEVEL, _level_series, _sort_key
+from .graph_spec import (MISSING_LEVEL, _level_series, _sort_key,
+                         _spec_from_payload)
 
 __all__ = [
     "PivotError", "MISSING_LEVEL",
@@ -318,12 +319,7 @@ class PivotSpec:
         :param payload: what :meth:`to_dict` produced.
         :returns: the rebuilt spec.
         """
-        fields = {"rows", "cols", "values", "aggs", "quantile"}
-        known = {k: v for k, v in dict(payload).items() if k in fields}
-        for key in ("rows", "cols", "values", "aggs"):
-            if key in known:
-                known[key] = tuple(known[key] or ())
-        return cls(**known)
+        return _spec_from_payload(cls, payload, ("rows", "cols", "values", "aggs"))
 
     def to_json(self) -> str:
         """This spec as JSON text, keys sorted so the file is diffable.

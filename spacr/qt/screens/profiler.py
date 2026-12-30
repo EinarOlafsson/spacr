@@ -68,7 +68,7 @@ from PySide6.QtWidgets import (
 from ...profiler import (LINKS, Profile, from_coefficients, profile,
                          response_scale, sensitivity)
 from ..job_runner import JobRunner
-from ..theme import (SPACING, active_palette, block_surface,
+from ..theme import (SPACING, _show_status, active_palette, block_surface,
                      mark_surface, register_widget_qss)
 from .app_screen import ModuleHeader
 from ..widgets.collapsible_splitter import CollapsibleSplitter
@@ -772,12 +772,7 @@ class ProfilerScreen(QWidget):
 
     def _set_status(self, text: str, *, problem: bool) -> None:
         """Write the status strip and repolish it for the problem colour."""
-        self._status.setText(text)
-        self._status.setProperty("problem", "true" if problem else "false")
-        style = self._status.style()
-        if style is not None:
-            style.unpolish(self._status)
-            style.polish(self._status)
+        _show_status(self._status, text, problem, prop="problem")
 
 
     def is_busy(self) -> bool:

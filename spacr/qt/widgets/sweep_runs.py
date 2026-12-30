@@ -417,6 +417,19 @@ def _is_ok(row) -> bool:
     return text == "ok"
 
 
+def _preferred_first(frame, preferred) -> list:
+    """The columns of ``frame``: those in ``preferred`` first, then the rest.
+
+    :param frame: the frame; ``None`` returns an empty list.
+    :param preferred: the column names to put first, in order.
+    """
+    if frame is None:
+        return []
+    have = list(frame.columns)
+    first = [name for name in preferred if name in have]
+    return first + [name for name in have if name not in first]
+
+
 def ordered_columns(frame) -> list:
     """``PREFERRED_COLUMNS`` that this frame has, then everything else.
 
@@ -427,11 +440,7 @@ def ordered_columns(frame) -> list:
     :param frame: the frame whose columns are ordered; ``None`` returns an
         empty list.
     """
-    if frame is None:
-        return []
-    have = list(frame.columns)
-    first = [name for name in PREFERRED_COLUMNS if name in have]
-    return first + [name for name in have if name not in first]
+    return _preferred_first(frame, PREFERRED_COLUMNS)
 
 
 class SweepRunsPanel(QWidget):

@@ -235,13 +235,9 @@ class SetupDialog(QDialog):
 
     def answers(self) -> Dict[str, Any]:
         """Return the current value of every displayed preference control."""
-        out: Dict[str, Any] = {}
-        for key, editor in self._editors.items():
-            if isinstance(editor, QComboBox):
-                out[key] = editor.currentData()
-            else:
-                out[key] = bool(editor.isChecked())
-        return out
+        from ..setup_screen import _answers_from
+
+        return _answers_from(self._editors)
 
     def accept(self) -> None:
         """Apply displayed preferences and record setup completion.
@@ -249,12 +245,9 @@ class SetupDialog(QDialog):
         Each preference is applied independently. Rejected values are logged
         without discarding other valid selections.
         """
-        from ..setup_screen import apply, current_version, mark_answered
+        from ..setup_screen import _apply_and_log, current_version, mark_answered
 
-        trouble = apply(self.answers())
-        if trouble:
-            LOG.warning("some setup answers were refused: %s",
-                        "; ".join(trouble))
+        _apply_and_log(self.answers(), LOG)
         mark_answered(current_version())
         super().accept()
 

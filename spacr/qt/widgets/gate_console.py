@@ -26,13 +26,14 @@ import traceback
 from typing import Callable, Optional
 
 import pandas as pd
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTextEdit,
     QVBoxLayout, QWidget,
 )
 
 from ..theme import SPACING, register_widget_qss
+from .ai_chat_panel import _EnterSends
 
 #: Floor for the console transcript. Roughly ten lines at the default font,
 #: which is enough to read a traceback without scrolling -- the case where
@@ -51,7 +52,7 @@ CONSOLE_MIN_WIDTH = 320
 CHAT_VISIBLE_LINES = 3
 
 
-class _ChatInput(QPlainTextEdit):
+class _ChatInput(_EnterSends, QPlainTextEdit):
     """A chat box that is several lines tall and still sends on Enter.
 
     :ivar submitted: emitted when the user presses Enter without Shift.
@@ -73,14 +74,6 @@ class _ChatInput(QPlainTextEdit):
     def setPlaceholderText(self, text):     # noqa: N802 (Qt naming)
         """QPlainTextEdit spells this the same; kept for clarity."""
         super().setPlaceholderText(text)
-
-    def keyPressEvent(self, event):         # noqa: N802 (Qt naming)
-        """Enter sends; Shift+Enter inserts a newline."""
-        if (event.key() in (Qt.Key_Return, Qt.Key_Enter)
-                and not (event.modifiers() & Qt.ShiftModifier)):
-            self.submitted.emit()
-            return
-        super().keyPressEvent(event)
 
 LOG = logging.getLogger("spacr.qt.gate_console")
 

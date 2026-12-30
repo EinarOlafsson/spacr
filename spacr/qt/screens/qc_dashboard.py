@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..job_runner import JobRunner
-from ..theme import SPACING, register_widget_qss
+from ..theme import SPACING, _show_status, register_widget_qss
 from .app_screen import ModuleHeader
 from ..widgets.collapsible_splitter import FoldSection
 from ..widgets.measurements_example import install_test_data_button
@@ -543,12 +543,7 @@ class QCDashboardScreen(QWidget):
         :param text: message to show.
         :param is_error: style the line as an error.
         """
-        self._status.setText(text)
-        self._status.setProperty("spacrError", "true" if is_error else "false")
-        style = self._status.style()
-        if style is not None:
-            style.unpolish(self._status)
-            style.polish(self._status)
+        _show_status(self._status, text, is_error)
 
     def status_text(self) -> str:
         """The status line. For tests."""

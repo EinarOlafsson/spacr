@@ -77,6 +77,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..hidpi import device_ratio, follow_device_ratio, scaled_for
+from ..theme import active_palette as _theme_palette
 from ..theme import (
     QSS_FONT_FAMILY,
     SPACING,
@@ -447,11 +448,7 @@ def active_palette() -> dict:
     (``MainWindow._rebuild_startup_page``), so resolving once per widget
     construction is enough.
     """
-    try:
-        from ..preferences import resolve_effective_theme
-        return palette_for(resolve_effective_theme())
-    except Exception:
-        return palette_for("dark")
+    return _theme_palette()
 
 _DEFAULT_HINT = "Hover a tile to see what it does."
 
@@ -2799,12 +2796,9 @@ class HomePage(QWidget):
         Only the image themes have one; every other theme paints over its
         own flat window colour.
         """
-        try:
-            from ..preferences import (resolve_effective_theme,
-                                       theme_background_path)
-            return theme_background_path(resolve_effective_theme())
-        except Exception:
-            return None
+        from ..preferences import _current_background_path
+
+        return _current_background_path()
 
     def _discard_ambient(self, widget=None) -> None:
         """Unparent an ambient widget an aborted install left behind.

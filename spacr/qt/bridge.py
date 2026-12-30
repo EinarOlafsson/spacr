@@ -122,10 +122,7 @@ class _StreamRedirector(io.TextIOBase):
 
     def idle_flush(self) -> None:
         """Emit any pending partial line — safe to call from the pump."""
-        with self._lock:
-            pending, self._buf = self._buf, ""
-        if pending:
-            self._safe_emit(pending)
+        self.flush()
 
     def _safe_emit(self, s: str) -> None:
         """Hand one line to the callback, swallowing anything it raises.
@@ -2951,6 +2948,16 @@ def make_thread(
 _install_parked_exit_hook()
 
 
+def _last_error_line(text) -> str:
+    """The last line of a worker's error output, which names the exception.
+
+    :param text: the error output; None or only blanks gives
+        ``"unknown error"``.
+    """
+    lines = (text or "").strip().splitlines()
+    return lines[-1] if lines else "unknown error"
+
+
 class ScreenJobs:
     """Run one callable at a time off the GUI thread, for a QWidget screen.
 
@@ -2963,6 +2970,22 @@ class ScreenJobs:
     signals, ``_update_controls``, ``_on_job_error`` and
     ``_on_worker_error_text``.
     """
+
+    #: What the status line says before the error of a failed job.
+    _FAILURE_PREFIX = "Import failed"
+
+    def _on_worker_error_text(self, text: str) -> None:
+        """Clear the busy state and report a worker failure given as text.
+
+        For the screens with a ``_progress_bar``; the others have their own.
+
+        :param text: the worker's error output; only its last line is shown,
+            which for a traceback is the exception itself.
+        """
+        self._busy = False
+        self._progress_bar.setVisible(False)
+        self._set_status(f"{self._FAILURE_PREFIX}: {_last_error_line(text)}",
+                         error=True)
 
     def _run_job(self, fn: Callable[[], Any],
                  on_done: Callable[[Any], None]) -> bool:

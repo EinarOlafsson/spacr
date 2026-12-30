@@ -890,7 +890,9 @@ class DataManagerScreen(QWidget):
 
         :param text: what went wrong.
         """
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
+        from ..bridge import _last_error_line
+
+        line = _last_error_line(text)
         self._note(line, warn=True)
 
     def _on_job_error(self, exc: Exception) -> None:

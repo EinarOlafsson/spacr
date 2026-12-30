@@ -38,50 +38,31 @@ spacr.ops_engine:_ph_register_refuse | spacr.ops_engine:_ph_secondary_refuse
 spacr.ops_prefix:_site_nuclei | spacr.ops_prefix:site_labels
 # the row parser also reads letters (A to AA), the column parser does not.
 spacr.plate_qc:parse_column_label | spacr.plate_qc:parse_row_label
-spacr.qt.app:_call_screen_factory | spacr.qt.prerun:_call
-spacr.qt.app:_declared_constant | spacr.qt.widgets.fold_strip:_sibling_constant
-spacr.qt.bridge:_StreamRedirector.flush | spacr.qt.bridge:_StreamRedirector.idle_flush
-spacr.qt.bridge:thread_has_stopped | spacr.qt.screens.report:_has_stopped
-spacr.qt.chaining:_widget_value | spacr.qt.prerun:_widget_value
-spacr.qt.crop_thumbs:CropThumbnails._pixmap_bytes | spacr.qt.widgets.figure_queue:FigureQueue._pixmap_bytes
-spacr.qt.first_run:find_menu | spacr.qt.recipes:_find_menu | spacr.qt.widgets.feature_dictionary:_find_menu
 # each getter wraps another original Qt method.
 spacr.qt.gui_scale:_guarded_app_style_sheet | spacr.qt.gui_scale:_guarded_widget_style_sheet
-spacr.qt.layer_viewer:LayerViewer._on_colormap | spacr.qt.layer_viewer:_LayerPanel._on_colormap
 # different loader, tooltip and download size.
 spacr.qt.make_masks_demo:install_test_data_button | spacr.qt.ops_stitch_demo:install_align_button
-spacr.qt.parascape:ParaScapeInstallDialog.closeEvent | spacr.qt.parascape:ParaScapeUpdateCheckDialog.closeEvent
 # different key, default and range (0 to 10, 0 to 60).
 spacr.qt.preferences:_ambient_blink_percent | spacr.qt.preferences:_field_popup_wave_frequency
 # different key and upper limit (10, 60).
 spacr.qt.preferences:_set_ambient_blink_percent | spacr.qt.preferences:_set_field_popup_wave_frequency
-spacr.qt.preview_registry:_StackWatcher | spacr.qt.recipes:_StackWatcher | spacr.qt.screens.map_barcodes:_StackWatcher
-spacr.qt.preview_registry:_StackWatcher.install_current | spacr.qt.recipes:_StackWatcher.install_current | spacr.qt.screens.map_barcodes:_StackWatcher.install_current
-spacr.qt.preview_registry:_insert_above_actions | spacr.qt.screens.map_barcodes:_insert_above_actions
 # unrelated dataclasses; only the shape is the same.
 spacr.qt.resonance:NowPlaying | spacr.qt.sound_synth:Rendered | spacr.qt.widgets.gate_spec:Handle | spacr.run_dashboard.service:Operation
 spacr.qt.bridge:ScreenJobs._retire_job | spacr.qt.screens.plate_view:PlateViewScreen._retire_job
 # Agreement also clears its results; the messages differ.
 spacr.qt.screens.agreement:AgreementScreen._on_worker_error_text | spacr.qt.screens.db_browser:DbBrowserScreen._on_worker_error_text
-spacr.qt.screens.agreement:AgreementScreen._prepare_table | spacr.qt.screens.model_compare:ModelCompareScreen._prepare_table
 spacr.qt.screens.agreement:AgreementScreen._set_status | spacr.qt.screens.align:AlignScreen._set_status | spacr.qt.screens.convert:ConvertScreen._set_status | spacr.qt.screens.db_browser:DbBrowserScreen._set_status | spacr.qt.screens.foreign:ForeignScreen._set_status | spacr.qt.screens.image_import:ImageImportScreen._set_status | spacr.qt.screens.model_compare:ModelCompareScreen._set_status | spacr.qt.screens.model_zoo:ModelZooScreen._set_status | spacr.qt.screens.plate_view:PlateViewScreen._set_status | spacr.qt.screens.report:ReportScreen._set_status | spacr.qt.screens.train_compare:TrainCompareScreen._set_status
 # different attributes, signals and start text.
 spacr.qt.screens.align:AlignScreen.__init__ | spacr.qt.screens.convert:ConvertScreen.__init__ | spacr.qt.screens.foreign:ForeignScreen.__init__ | spacr.qt.screens.image_import:ImageImportScreen.__init__
-spacr.qt.screens.annotate:AnnotateScreen._on_blind_toggled | spacr.qt.screens.make_masks:MakeMasksScreen._on_blind_toggled
 # left and right click give different classes.
 spacr.qt.screens.annotate:AnnotateScreen._on_thumb_left | spacr.qt.screens.annotate:AnnotateScreen._on_thumb_right
-spacr.qt.screens.annotate:AnnotateScreen._set_blind_checked | spacr.qt.screens.make_masks:MakeMasksScreen._set_blind_checked
-spacr.qt.screens.annotate:tile_palette | spacr.qt.widgets.home:active_palette
 # the Make Masks card also fits each bar to its column.
 spacr.qt.screens.app_screen:AppScreen._on_toggle_per_core | spacr.qt.screens.make_masks:_SystemCard._on_toggle_per_core
 # AppScreen also checks the DNA rain.
 spacr.qt.screens.app_screen:AppScreen._page_fill_under | spacr.qt.widgets.home:HomePage._page_fill_under
 # two base classes, each with its own _page_fill_for_a_frame; a shared body needs a mixin in both.
 spacr.qt.screens.app_screen:AppScreen.paintEvent | spacr.qt.widgets.home:HomePage.paintEvent
-spacr.qt.screens.app_screen:_theme_wallpaper | spacr.qt.widgets.home:HomePage._ambient_backdrop
 spacr.qt.screens.control_chart:ControlChartScreen._on_frame_loaded | spacr.qt.screens.feature_explorer:FeatureExplorerScreen._on_frame_loaded | spacr.qt.screens.outliers:OutliersScreen._on_frame_loaded | spacr.qt.screens.pca:PCAScreen._on_frame_loaded | spacr.qt.screens.tabulate:TabulateScreen._on_frame_loaded | spacr.qt.screens.trellis:TrellisScreen._on_frame_loaded
-spacr.qt.screens.convert:ConvertScreen._on_worker_error_text | spacr.qt.screens.foreign:ForeignScreen._on_worker_error_text | spacr.qt.screens.image_import:ImageImportScreen._on_worker_error_text
-spacr.qt.screens.experiment_design:ExperimentDesignScreen._set_status | spacr.qt.screens.power:PowerScreen._set_status | spacr.qt.screens.profiler:ProfilerScreen._set_status | spacr.qt.screens.qc_dashboard:QCDashboardScreen._set_status
 spacr.qt.screens.feature_explorer:FeatureExplorerScreen.set_frame | spacr.qt.screens.trellis:TrellisScreen.set_frame
 # different column tables and index.
 spacr.qt.screens.foreign:ColumnMapModel.headerData | spacr.qt.screens.image_import:AnswerModel.headerData
@@ -89,8 +70,6 @@ spacr.qt.screens.foreign:ColumnMapModel.headerData | spacr.qt.screens.image_impo
 spacr.qt.screens.image_scatter:ImageScatterScreen._choose_db | spacr.qt.screens.lineage:LineageScreen._choose_db
 # different layer key and follow-up: filter and overlay.
 spacr.qt.screens.make_masks:MakeMasksScreen._on_layer_required | spacr.qt.screens.make_masks:MakeMasksScreen._on_layer_visible
-spacr.qt.screens.make_masks:MakeMasksScreen._on_redo | spacr.qt.screens.make_masks:MakeMasksScreen._on_undo
-spacr.qt.screens.make_masks:_SourceLabel._document | spacr.qt.screens.settings_model:_ExampleFilenameLabel._document
 # different host key, object name and page.
 spacr.qt.screens.map_barcodes:install_spatial_map_switch | spacr.qt.screens.mask:install_spatial_masks_switch
 spacr.qt.screens.model_zoo:ModelZooScreen._retire_finished_jobs | spacr.qt.screens.plate_view:PlateViewScreen._retire_finished_jobs | spacr.qt.screens.train_compare:TrainCompareScreen._retire_finished_jobs
@@ -101,58 +80,17 @@ spacr.qt.screens.pca:PCAScreen._filtered | spacr.qt.screens.tabulate:TabulateScr
 spacr.qt.screens.pca:PCAScreen.set_frame | spacr.qt.screens.tabulate:TabulateScreen.set_frame
 # overwrite is True in one and False in the other, on purpose.
 spacr.qt.screens.settings_model:SettingsWidgets._on_organelle_diameter_changed | spacr.qt.screens.settings_model:SettingsWidgets._on_organelle_type_changed
-spacr.qt.screens.settings_model:_MetadataTypeField.get_value | spacr.qt.screens.settings_model:_RegressionBackendField.get_value
-spacr.qt.screens.settings_model:_names_a_plane | spacr.qt.widgets.object_settings_grid:_names_a_plane
-spacr.qt.screens.train_compare:_page_alpha | spacr.qt.widgets.graph_builder:page_alpha
 # different file name, settings and notes; both call _build_measure_dataset.
 spacr.qt.synthetic:generate_crop_demo | spacr.qt.synthetic:generate_measure_demo
-spacr.qt.tutorials:_coming_soon | spacr.qt.tutorials:_index
 # the console passes show_raw on, the chat panel does not take it.
 spacr.qt.widgets.ai_chat_panel:AIChatPanel._open_batched_error | spacr.qt.widgets.console_panel:ConsolePanel._open_batched_error
-spacr.qt.widgets.ai_chat_panel:AIChatPanel._prune_retired | spacr.qt.widgets.console_panel:ConsolePanel._prune_retired
-spacr.qt.widgets.ai_chat_panel:_ChatInput.keyPressEvent | spacr.qt.widgets.console_panel:_ChatInput.keyPressEvent
-spacr.qt.widgets.ai_toggle_label:_AccessibleAiToggle.text | spacr.qt.widgets.figure_queue:_AccessibleClearFigures.text
-spacr.qt.widgets.ambient:AmbientWidget._backdrop_origin | spacr.qt.widgets.dna_rain:DnaRainWidget._backdrop_origin
-spacr.qt.widgets.ambient:AmbientWidget._paint_base | spacr.qt.widgets.dna_rain:DnaRainWidget._clear
-spacr.qt.widgets.ambient:AuroraEngine.buffer_size | spacr.qt.widgets.ambient:DriftEngine.buffer_size | spacr.qt.widgets.ambient:_DataArtEngine.buffer_size
 # different composition modes: by theme, and always SourceOver.
 spacr.qt.widgets.ambient:_BufferedEngine.blit | spacr.qt.widgets.ambient:_StarsOnGraphics.blit
-spacr.qt.widgets.ambient:_as_pixmap | spacr.qt.widgets.dna_rain:_as_pixmap
-spacr.qt.widgets.cell_montage_view:CellMontageView._column_count | spacr.qt.widgets.cell_montage_view:_WellTab.column_count
-spacr.qt.widgets.cell_montage_view:CellMontageView.count_csvs | spacr.qt.widgets.cell_montage_view:CellMontageView.score_csvs
-spacr.qt.widgets.cell_montage_view:_Thumb.changeEvent | spacr.qt.widgets.figure_queue:_ClearFiguresLabel.changeEvent
-spacr.qt.widgets.cell_montage_view:_Thumb.keyPressEvent | spacr.qt.widgets.figure_grid_view:_FigureCell.keyPressEvent
-spacr.qt.widgets.cell_montage_view:_WellTab.clear | spacr.qt.widgets.measure_preview:MeasurePreviewPanel._clear_grid
-spacr.qt.widgets.console_panel:_TopicBar._panel | spacr.qt.widgets.figure_grid_view:_SectionHeader._view
-spacr.qt.widgets.console_panel:_TopicBar.keyPressEvent | spacr.qt.widgets.figure_grid_view:_SectionHeader.keyPressEvent
-spacr.qt.widgets.control_chart:ControlChartSpec.from_dict | spacr.qt.widgets.outlier_model:OutlierSpec.from_dict | spacr.qt.widgets.pivot_spec:PivotSpec.from_dict
 # two control-chart rules: inside and beyond one sigma.
 spacr.qt.widgets.control_chart:_rule_7 | spacr.qt.widgets.control_chart:_rule_8
-spacr.qt.widgets.fast_plots:FastPlot.radar_frame | spacr.qt.widgets.fast_plots:FastPlot.ranked_frame
-spacr.qt.widgets.feature_rank:ExplorerSpec.from_dict | spacr.qt.widgets.pca_model:PCASpec.from_dict
-spacr.qt.widgets.figure_grid_view:_FigureCell.changeEvent | spacr.qt.widgets.figure_grid_view:_SectionHeader.changeEvent
 spacr.qt.widgets.file_list:FilePathListWidget._urls | spacr.qt.widgets.file_list:PairedFileTableWidget._dropped | spacr.qt.widgets.volcano_explorer:VolcanoExplorer._dropped_paths
-spacr.qt.widgets.fractal_cascade:_prime_kernels | spacr.qt.widgets.fractal_space:_prime_kernels | spacr.qt.widgets.fractal_travel:_prime_kernels
-spacr.qt.widgets.fractal_cascade:_use_spacrs_kernel_cache | spacr.qt.widgets.fractal_space:_use_spacrs_kernel_cache | spacr.qt.widgets.fractal_travel:_use_spacrs_kernel_cache
 # different button groups and defaults: plane axis and drag mode.
 spacr.qt.widgets.gate_editor:GateEditorPanel.anchor_axis | spacr.qt.widgets.gate_editor:GateEditorPanel.drag_mode
-spacr.qt.widgets.gate_spec:BoxGate.with_threshold | spacr.qt.widgets.gate_spec:RectGate.with_threshold
-spacr.qt.widgets.gate_spec:CylinderGate.with_threshold | spacr.qt.widgets.gate_spec:PrismGate.with_threshold
-spacr.qt.widgets.live_preview:LivePreviewPanel.refresh_model_choices | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.refresh_model_choices
-spacr.qt.widgets.live_preview:_boundary_mask | spacr.qt.widgets.segmentation_views:boundary_of
-spacr.qt.widgets.measurement_scan_panel:ordered_columns | spacr.qt.widgets.sweep_runs:ordered_columns
-spacr.qt.widgets.model_share_dialog:ContributeMasksDialog._on_uploaded | spacr.qt.widgets.plaque_preview:ContributeDialog._on_uploaded
-spacr.qt.widgets.motility_preview:MotilityPreviewPanel._release_worker | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel._release_worker
-spacr.qt.widgets.motility_preview:MotilityPreviewPanel.closeEvent | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.closeEvent
-spacr.qt.widgets.motility_preview:MotilityPreviewPanel.propagate_settings | spacr.qt.widgets.timelapse_preview:TimelapsePreviewPanel.propagate_settings
-spacr.qt.widgets.motility_preview:_MotilityWorker | spacr.qt.widgets.timelapse_preview:_TimelapseWorker
-spacr.qt.widgets.motility_preview:_MotilityWorker.run | spacr.qt.widgets.timelapse_preview:_TimelapseWorker.run
-spacr.qt.widgets.organize_for_measure:_VolumePathEdit.dragEnterEvent | spacr.qt.widgets.organize_for_measure:_VolumePathEdit.dropEvent
-spacr.qt.widgets.outlier_model:OutlierResult.flagged_wells | spacr.qt.widgets.outlier_model:OutlierResult.unscored_wells
-spacr.qt.widgets.picture_export:_CanvasScene.dragEnterEvent | spacr.qt.widgets.picture_export:_CanvasScene.dragMoveEvent
-spacr.qt.widgets.qc_field_browser:_FieldOverview._browse | spacr.qt.widgets.qc_field_browser:_OverviewMetadataWizard._browse
-spacr.qt.widgets.setup_dialog:SetupDialog.accept | spacr.qt.widgets.setup_slides:SetupSlides.accept
-spacr.qt.widgets.setup_dialog:SetupDialog.answers | spacr.qt.widgets.setup_slides:SetupSlides.answers
 # different model, scale source and text: MixedLM and OLS.
 spacr.regression_qc:_scale_mixedlm | spacr.regression_qc:_scale_ols
 # an unreadable size is '-' in the report and '?' in the workspace.

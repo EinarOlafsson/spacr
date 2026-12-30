@@ -72,7 +72,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -95,7 +94,7 @@ from ..theme import (RADIUS, SPACING, active_palette,
 from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from ..widgets.sortable_table import (
-    _retire_table_cells, _spare_table_item, install_sorting, table_item)
+    _read_only_result_table, _retire_table_cells, _spare_table_item, install_sorting, table_item)
 
 __all__ = ["ModelCompareScreen", "FIELD_RANGE", "PREVIEW_PX"]
 
@@ -588,11 +587,7 @@ class ModelCompareScreen(ScreenJobs, StopJobsOnClose, QWidget):
     def _prepare_table(table: QTableWidget) -> None:
         """Common read-only look for every result table."""
         table.setObjectName(RESULT_TABLE_NAME)
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        table.setAlternatingRowColors(True)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        table.horizontalHeader().setStretchLastSection(True)
+        _read_only_result_table(table)
 
 
     def _set_status(self, text: str, error: bool = False) -> None:

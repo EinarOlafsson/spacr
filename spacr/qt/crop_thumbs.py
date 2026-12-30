@@ -96,6 +96,17 @@ def resolve_crop_path(path: str, db_path: str = "") -> str:
         return text
 
 
+def _pixmap_bytes(pixmap: Optional[QPixmap]) -> int:
+    """Storage represented by a pixmap, without copying its pixels."""
+    if pixmap is None or pixmap.isNull():
+        return 0
+    try:
+        return max(0, int(pixmap.width()) * int(pixmap.height())
+                   * int(pixmap.depth()) // 8)
+    except (AttributeError, TypeError, ValueError):
+        return 0
+
+
 class CropThumbnails:
     """A bounded LRU of decoded crop thumbnails.
 
@@ -108,6 +119,9 @@ class CropThumbnails:
     Not a ``QObject``, and holds no widget: a screen can own one, a test can
     drive one, and neither keeps the other alive.
     """
+
+    #: Storage of one picture; see :func:`spacr.qt.crop_thumbs._pixmap_bytes`.
+    _pixmap_bytes = staticmethod(_pixmap_bytes)
 
     def __init__(self, db_path: str = "", *, size: int = DEFAULT_SIZE,
                  capacity: int = DEFAULT_CAPACITY):
@@ -302,17 +316,6 @@ class CropThumbnails:
             old, _ = self._cache.popitem(last=False)
             self._last_used.pop(old, None)
             self._bytes.pop(old, None)
-
-    @staticmethod
-    def _pixmap_bytes(pixmap: Optional[QPixmap]) -> int:
-        """Storage represented by a pixmap, without copying its pixels."""
-        if pixmap is None or pixmap.isNull():
-            return 0
-        try:
-            return max(0, int(pixmap.width()) * int(pixmap.height())
-                       * int(pixmap.depth()) // 8)
-        except (AttributeError, TypeError, ValueError):
-            return 0
 
     def cache_budget_entries(self):
         """``(key, bytes, last use, in use)`` rows for the global sweep.

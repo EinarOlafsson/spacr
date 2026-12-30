@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout,
@@ -51,13 +51,14 @@ from .preview_controls import (
 )
 from .preview_contract import (
     PREVIEW_CANCEL_TEXT, PREVIEW_RUN_TEXT, LivePreviewContract,
+    _propagate_to_run, _release_retired_worker, _wait_for_workers,
     preview_failure_message,
 )
 from .toggle import Toggle
 from .. import path_probe
 from ..job_runner import JobRunner
 
-from .live_preview import numpy_to_qpixmap
+from .live_preview import _PassWorker, numpy_to_qpixmap
 
 LOG = logging.getLogger("spacr.qt.motility_preview")
 
@@ -613,39 +614,15 @@ def run_motility_pass(req: MotilityRequest):
         req.pathogen_plane, max_frames=req.max_frames)
 
 
-class _MotilityWorker(QThread):
-    """Reads merged arrays off the GUI thread.
+class _MotilityWorker(_PassWorker):
+    """Reads merged arrays off the GUI thread."""
 
-    Same contract as ``live_preview._PreviewWorker``: every exception is
-    caught inside :meth:`run` and emitted as a string; nothing escapes.
-    """
+    _NAME = "motility"
+    _LOG = LOG
 
-    finished_result = Signal(object, str)
-
-    def __init__(self, request: MotilityRequest, parent=None):
-        """Prepare the worker.
-
-        :param request: everything the pass needs, READ ON THE WORKER THREAD
-            rather than here -- so it must not be mutated after the worker
-            is started; build a new request instead.
-        :param parent: parent object; ownership only. It does NOT keep the
-            thread alive across a parent's destruction, so the panel still
-            has to wait for the thread itself.
-        """
-        super().__init__(parent)
-        self._request = request
-
-    def run(self):
-        """Run one motility pass and emit its result, or the failure text.
-
-        A failure is emitted rather than raised: this runs on a worker thread,
-        where an exception has nobody to catch it.
-        """
-        try:
-            self.finished_result.emit(run_motility_pass(self._request), "")
-        except Exception as e:
-            LOG.info("motility preview failed: %s", e, exc_info=True)
-            self.finished_result.emit(None, str(e))
+    def _pass(self, request):
+        """Run :func:`run_motility_pass` on ``request``."""
+        return run_motility_pass(request)
 
 
 
@@ -1264,11 +1241,7 @@ class MotilityPreviewPanel(LivePreviewContract, QWidget):
 
     def propagate_settings(self) -> None:
         """Push the current settings to the main panel, if wired."""
-        if self._propagate_cb is not None:
-            try:
-                self._propagate_cb(self.settings_for_propagation())
-            except Exception:
-                LOG.debug("propagate_settings failed", exc_info=True)
+        _propagate_to_run(self, LOG)
 
     def apply_settings(self, settings: dict) -> None:
         """Seed the preview from the main Motility settings dict.
@@ -1362,15 +1335,7 @@ class MotilityPreviewPanel(LivePreviewContract, QWidget):
         whole point table until the panel itself died. Unparenting hands
         ownership back to Python. Mirrors ``LivePreviewPanel._release_worker``.
         """
-        old = self._retired_worker
-        self._retired_worker = None
-        if old is None:
-            return
-        try:
-            old.wait()
-            old.setParent(None)
-        except RuntimeError:
-            LOG.debug("worker already deleted", exc_info=True)
+        _release_retired_worker(self, LOG)
 
     def _result_token(self):
         """The generation the result now landing belongs to."""
@@ -1711,12 +1676,7 @@ class MotilityPreviewPanel(LivePreviewContract, QWidget):
             running worker has been waited for (up to five seconds each).
         """
         self.shutdown()
-        for worker in (self._worker, getattr(self, "_retired_worker", None)):
-            if worker is not None:
-                try:
-                    worker.wait(5000)
-                except RuntimeError:
-                    LOG.debug("worker already deleted", exc_info=True)
+        _wait_for_workers(self, LOG)
         super().closeEvent(event)
 
 

@@ -278,6 +278,19 @@ def _sent_html(url: str) -> str:
     return html.escape(caption) + _link_line(url)
 
 
+def _finish_upload(dialog, url: Any) -> None:
+    """Show where an upload went and report it.
+
+    :param dialog: the contribute dialog that started the upload.
+    :param url: the page of the uploaded files.
+    """
+    dialog._uploading = False
+    url = str(url or "")
+    dialog.status.setText(_sent_html(url))
+    dialog._refresh()
+    dialog.uploaded.emit(url)
+
+
 class ContributeMasksDialog(QDialog):
     """Send images and their masks to a community dataset the user names.
 
@@ -614,11 +627,7 @@ class ContributeMasksDialog(QDialog):
 
     def _on_uploaded(self, url: Any) -> None:
         """The upload finished."""
-        self._uploading = False
-        url = str(url or "")
-        self.status.setText(_sent_html(url))
-        self._refresh()
-        self.uploaded.emit(url)
+        _finish_upload(self, url)
 
     def _on_failed(self, message: str) -> None:
         """The upload raised."""

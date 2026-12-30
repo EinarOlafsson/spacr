@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from PySide6.QtCore import QObject, Qt, QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QDialog,
@@ -58,7 +58,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QPushButton,
     QToolButton,
@@ -66,9 +65,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .first_run import find_menu as _find_menu
+from .i18n import tr
+from .preview_registry import _StackWatcher as _ScreenWatcher
 from .widgets.flow import FlowLayout
 from .widgets.sortable_table import _reuse_list_items
-from .i18n import tr
 from ..logging_util import _spacr_home
 from ..macro import _version as spacr_version
 from ..run_journal import _atomic_write_text
@@ -883,31 +884,6 @@ class _RecipeButtonHandler:
         open_recipes(self._screen, parent=self._button.window())
 
 
-def _find_menu(window: QMainWindow, title: str) -> Optional[QMenu]:
-    """The window's menu-bar menu titled ``title``, ignoring ``&``.
-
-    ``findChildren`` rather than walking ``menuBar().actions()`` and calling
-    ``QAction.menu()`` — see the note on
-    :func:`spacr.qt.widgets.feature_dictionary._find_menu`; the obvious
-    reading hands back a QMenu wrapper that dies with the QAction wrapper it
-    came off, and keeping the owners alive segfaults instead.
-    """
-    try:
-        bar = window.menuBar()
-        if bar is None:
-            return None
-        menus = bar.findChildren(QMenu)
-    except Exception:
-        return None
-    for menu in menus:
-        try:
-            if menu.title().replace("&", "") == title:
-                return menu
-        except RuntimeError:
-            continue
-    return None
-
-
 class _RecipeMenuHandler:
     """Bound-method target for the Help-menu entry."""
 
@@ -976,34 +952,15 @@ def install_help_action(window: QMainWindow) -> Optional[QAction]:
     return action
 
 
-class _StackWatcher(QObject):
+class _StackWatcher(_ScreenWatcher):
     """Adds the Recipes button to each settings screen as it is shown.
 
     A ``QObject`` parented to the window so the connection dies with the
     window, and the slot is a bound method rather than a closure.
     """
 
-    def __init__(self, window: QMainWindow):
-        """Install the recipe button into each screen as it is shown.
-
-        :param window: the main window whose stack is watched; also the
-            QObject parent.
-        """
-        super().__init__(window)
-        self._window = window
-
-    def on_current_changed(self, _index: int) -> None:
-        """Install into whatever screen the stack just switched to."""
-        self.install_current()
-
-    def install_current(self) -> Optional[QToolButton]:
-        """Install into the stack's current widget, if it has a strip."""
-        try:
-            screen = self._window._stack.currentWidget()
-        except Exception:
-            return None
-        if screen is None:
-            return None
+    def _install(self, screen):
+        """Give ``screen`` its Recipes button, if it has a place for one."""
         return install(screen)
 
 

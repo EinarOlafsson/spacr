@@ -230,7 +230,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .graph_spec import CONTINUOUS, column_kinds
+from .graph_spec import CONTINUOUS, _spec_from_payload, column_kinds
 
 __all__ = [
     "OutlierError",
@@ -702,15 +702,7 @@ class OutlierSpec:
         :param payload: mapping written by :meth:`to_dict`; only the spec's own
             field names are read, and the constructor still validates them.
         """
-        fields = {"features", "method", "k", "c", "alpha", "transform",
-                  "well_keys", "min_well_objects", "per_well",
-                  "support_fraction", "seed"}
-        known = {key: value for key, value in dict(payload).items()
-                 if key in fields}
-        for name in ("features", "well_keys"):
-            if name in known:
-                known[name] = tuple(known[name] or ())
-        return cls(**known)
+        return _spec_from_payload(cls, payload, ("features", "well_keys"))
 
     def to_json(self) -> str:
         """:meth:`to_dict` as sorted JSON."""
@@ -835,17 +827,17 @@ class OutlierResult:
         """Whether the across-well pass produced anything."""
         return bool(self.well_keys) and not self.wells.empty
 
-    def flagged_wells(self) -> Tuple[Any, ...]:
-        """The wells the across-well rule flagged, as key tuples.
+    def _wells_where(self, column: str, wanted: bool) -> Tuple[Any, ...]:
+        """The keys of the wells whose ``column`` is ``wanted``.
 
-        A one-column key yields plain scalars rather than one-tuples, because
-        ``prc`` is already the whole name of the well and wrapping it would
-        make every caller unwrap it.
+        :param column: a true/false column of :attr:`wells`; without it the
+            answer is empty.
+        :param wanted: the value to select.
+        :returns: plain scalars for a one-column key, otherwise tuples.
         """
-        if not self.has_wells or "well_outlier" not in self.wells.columns:
+        if not self.has_wells or column not in self.wells.columns:
             return ()
-        hit = self.wells.loc[
-            self.wells["well_outlier"].to_numpy(dtype=bool)]
+        hit = self.wells.loc[self.wells[column].to_numpy(dtype=bool) == wanted]
         keys = [k for k in self.well_keys if k in hit.columns]
         if not keys:
             return ()
@@ -853,19 +845,19 @@ class OutlierResult:
             return tuple(hit[keys[0]].tolist())
         return tuple(map(tuple, hit[keys].itertuples(index=False, name=None)))
 
+    def flagged_wells(self) -> Tuple[Any, ...]:
+        """The wells the across-well rule flagged, as key tuples.
+
+        A one-column key yields plain scalars rather than one-tuples, because
+        ``prc`` is already the whole name of the well and wrapping it would
+        make every caller unwrap it.
+        """
+        return self._wells_where("well_outlier", True)
+
     def unscored_wells(self) -> Tuple[Any, ...]:
         """The wells reported but not scored — too few objects, in the same
         key form as :meth:`flagged_wells`."""
-        if not self.has_wells or "well_scored" not in self.wells.columns:
-            return ()
-        rest = self.wells.loc[
-            ~self.wells["well_scored"].to_numpy(dtype=bool)]
-        keys = [k for k in self.well_keys if k in rest.columns]
-        if not keys:
-            return ()
-        if len(keys) == 1:
-            return tuple(rest[keys[0]].tolist())
-        return tuple(map(tuple, rest[keys].itertuples(index=False, name=None)))
+        return self._wells_where("well_scored", False)
 
     def object_frame(self, source: pd.DataFrame) -> pd.DataFrame:
         """``source`` with the flag columns **added**. Nothing is dropped.

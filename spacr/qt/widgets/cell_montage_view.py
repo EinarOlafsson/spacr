@@ -29,7 +29,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
@@ -1073,11 +1073,9 @@ class _Thumb(QLabel):
 
     def changeEvent(self, event):
         """Refresh the cached outline without reading preferences on paint."""
-        if event.type() in (QEvent.StyleChange, QEvent.PaletteChange):
-            from .figure_grid_view import _strong_focus_style
+        from .figure_grid_view import _follow_focus_style
 
-            self._strong_focus_ring = _strong_focus_style()
-            self.update()
+        _follow_focus_style(self, event)
         super().changeEvent(event)
 
 
@@ -1122,15 +1120,20 @@ class _Thumb(QLabel):
 
     def keyPressEvent(self, event):
         """Open the focused crop's provenance with Enter or Space."""
-        if (self.hasFocus()
-                and (event.modifiers() == Qt.NoModifier
-                     or (event.key() == Qt.Key_Enter
-                         and event.modifiers() == Qt.KeypadModifier))
-                and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space)):
-            self.clicked.emit(self.toolTip())
-            event.accept()
-            return
-        super().keyPressEvent(event)
+        from .figure_grid_view import _click_on_key
+
+        if not _click_on_key(self, event, self.toolTip()):
+            super().keyPressEvent(event)
+
+
+def _montage_columns() -> int:
+    """Cells per row: the user's preference, not the window's width."""
+    try:
+        from ..preferences import get_montage_columns
+
+        return max(1, int(get_montage_columns()))
+    except Exception:                                        # noqa: BLE001
+        return max(1, int(DEFAULT_MONTAGE_COLUMNS))
 
 
 class _WellTab(QWidget):
@@ -1277,12 +1280,7 @@ class _WellTab(QWidget):
 
     def column_count(self) -> int:
         """Cells per row: the user's preference, not the window's width."""
-        try:
-            from ..preferences import get_montage_columns
-
-            return max(1, int(get_montage_columns()))
-        except Exception:                                    # noqa: BLE001
-            return max(1, int(DEFAULT_MONTAGE_COLUMNS))
+        return _montage_columns()
 
     def _thumbnail_px_for(self, width: int, columns: int) -> int:
         """The thumbnail size that puts ``columns`` of them across ``width``.
@@ -1440,13 +1438,9 @@ class _WellTab(QWidget):
 
     def clear(self) -> None:
         """Empty the grid, leaving nothing of the previous fill behind."""
-        from .flow import _take_item
+        from .flow import _clear_grid
 
-        while self._grid.count():
-            widget, _nested = _take_item(self._grid, 0)
-            if widget is not None:
-                widget.setParent(None)
-                widget.deleteLater()
+        _clear_grid(self._grid, orphan=True)
 
 
 def _tooltip(row) -> str:
@@ -2076,12 +2070,10 @@ class CellMontageView(QWidget):
                     "on. Choose the screen median instead.")
         return self._unavailable
 
-    def count_csvs(self) -> Tuple[str, ...]:
-        """The count CSVs attached to the run's input table.
+    def _csv_column(self, name: str) -> Tuple[str, ...]:
+        """The files one column of the run's input table names, once each.
 
-        Read from the same provider as the databases. The input table's rows
-        are ``{"plate", "score", "count", "database"}``, so no run folder is
-        needed for the guide fractions.
+        :param name: the column, ``"count"`` or ``"score"``.
         """
         if self._database_provider is None:
             return ()
@@ -2092,11 +2084,20 @@ class CellMontageView(QWidget):
             return ()
         out: List[str] = []
         for row in rows or ():
-            path = row.get("count", "") if isinstance(row, dict) else ""
+            path = row.get(name, "") if isinstance(row, dict) else ""
             text = str(path or "").strip()
             if text and text not in out:
                 out.append(text)
         return tuple(out)
+
+    def count_csvs(self) -> Tuple[str, ...]:
+        """The count CSVs attached to the run's input table.
+
+        Read from the same provider as the databases. The input table's rows
+        are ``{"plate", "score", "count", "database"}``, so no run folder is
+        needed for the guide fractions.
+        """
+        return self._csv_column("count")
 
     def score_csvs(self) -> Tuple[str, ...]:
         """The score CSVs attached to the run's input table.
@@ -2111,20 +2112,7 @@ class CellMontageView(QWidget):
         those numbers. `load_montage_objects` joins them in memory when the
         database has none, and writes nothing.
         """
-        if self._database_provider is None:
-            return ()
-        try:
-            rows = self._database_provider()
-        except Exception:                                       # noqa: BLE001
-            LOG.debug("could not reach the input table", exc_info=True)
-            return ()
-        out: List[str] = []
-        for row in rows or ():
-            path = row.get("score", "") if isinstance(row, dict) else ""
-            text = str(path or "").strip()
-            if text and text not in out:
-                out.append(text)
-        return tuple(out)
+        return self._csv_column("score")
 
     def databases(self) -> Tuple[str, ...]:
         """The measurement databases attached to the run's input table.
@@ -3284,12 +3272,7 @@ class CellMontageView(QWidget):
 
     def _column_count(self) -> int:
         """Cells per row. The preference, not the tab's width."""
-        try:
-            from ..preferences import get_montage_columns
-
-            return max(1, int(get_montage_columns()))
-        except Exception:                                    # noqa: BLE001
-            return max(1, int(DEFAULT_MONTAGE_COLUMNS))
+        return _montage_columns()
 
     def _fill(self) -> None:
         """Open or refresh one tab per well, and write the summary.

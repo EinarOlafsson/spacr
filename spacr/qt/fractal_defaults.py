@@ -109,3 +109,21 @@ DEFAULT_MAGNIFIER_SIZE: float = 1.0
 #: The range the Magnifier size slider offers: a quarter of the usual
 #: lens, a small loupe, up to three times it.
 MAGNIFIER_SIZE_RANGE: Final[tuple] = (0.25, 3.0)
+
+
+def _use_spacrs_kernel_cache() -> None:
+    """Point numba's kernel cache at spaCR's folder before anything is decorated."""
+    try:
+        from spacr.logging_util import _numba_cache_folder
+    except Exception:
+        return
+    _numba_cache_folder()
+
+
+def _prime_kernels() -> None:
+    """Have the kernel cache filled by a helper process before a first compile."""
+    try:
+        from spacr.qt.widgets.ambient import _prime_before_first_kernel
+    except Exception:
+        return
+    _prime_before_first_kernel()

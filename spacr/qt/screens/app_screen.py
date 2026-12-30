@@ -947,12 +947,9 @@ def _theme_wallpaper():
 
     Never raises: no wallpaper is a cosmetic miss, not a broken screen.
     """
-    try:
-        from ..preferences import (resolve_effective_theme,
-                                   theme_background_path)
-        return theme_background_path(resolve_effective_theme())
-    except Exception:
-        return None
+    from ..preferences import _current_background_path
+
+    return _current_background_path()
 
 
 #: Settings that were renamed, mapped old -> new. A dict handed to a screen

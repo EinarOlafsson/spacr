@@ -43,7 +43,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .graph_spec import CATEGORICAL, UNPLOTTABLE, column_kinds
+from .graph_spec import (CATEGORICAL, UNPLOTTABLE, _spec_from_payload,
+                         column_kinds)
 from .pivot_spec import LOW_N
 
 __all__ = [
@@ -411,12 +412,7 @@ class ExplorerSpec:
         :param payload: what :meth:`to_dict` produced.
         :returns: the rebuilt spec.
         """
-        fields = {"label", "features", "statistic", "top", "bins",
-                  "n_permutations", "seed"}
-        known = {k: v for k, v in dict(payload).items() if k in fields}
-        if "features" in known:
-            known["features"] = tuple(known["features"] or ())
-        return cls(**known)
+        return _spec_from_payload(cls, payload, ("features",))
 
     def to_json(self) -> str:
         """This spec as JSON text, keys sorted so the file is diffable.

@@ -110,7 +110,7 @@ from typing import List, Optional, Tuple, Union
 from PySide6.QtCore import (QElapsedTimer, QEvent, QPoint, QRect, Qt, QTimer,
                             Signal)
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF,
-                           QImage, QPainter, QPen, QPixmap)
+                           QPainter, QPen, QPixmap)
 from PySide6.QtWidgets import (QGridLayout,
                                QHBoxLayout, QLabel, QPushButton, QSizePolicy,
                                QSlider, QWidget)
@@ -338,18 +338,9 @@ def _as_pixmap(value) -> Optional[QPixmap]:
     being constructed is a cosmetic miss, not a crash, and the rain
     falls back to its flat background colour.
     """
-    if value is None:
-        return None
-    try:
-        if isinstance(value, QPixmap):
-            pixmap = value
-        elif isinstance(value, QImage):
-            pixmap = QPixmap.fromImage(value)
-        else:
-            pixmap = QPixmap(str(value))
-    except Exception:
-        return None
-    return None if pixmap.isNull() else pixmap
+    from .ambient import _as_pixmap as coerce
+
+    return coerce(value)
 
 
 def _covers_opaquely(pixmap: Optional[QPixmap]) -> bool:
@@ -994,12 +985,9 @@ class DnaRainWidget(QWidget):
         centre the image on the *window*, then subtract where this
         widget sits inside it.
         """
-        pixmap = self._backdrop
-        window = self.window()
-        x = (window.width() - pixmap.width()) // 2
-        y = (window.height() - pixmap.height()) // 2
-        offset = self.mapTo(window, QPoint(0, 0))
-        return QPoint(x - offset.x(), y - offset.y())
+        from .ambient import _backdrop_origin
+
+        return _backdrop_origin(self)
 
     def _clear(self, painter: QPainter, rect: QRect) -> None:
         """Reset ``rect`` to whatever sits *under* the glyphs.
@@ -1009,18 +997,9 @@ class DnaRainWidget(QWidget):
         the wallpaper — still gets the flat colour, so the widget stays
         fully opaque and ``WA_OpaquePaintEvent`` remains honest.
         """
-        pixmap = self._backdrop
-        if pixmap is None:
-            painter.fillRect(rect, self._bg)
-            return
-        origin = self._backdrop_origin()
-        covered = rect.intersected(
-            QRect(origin.x(), origin.y(), pixmap.width(), pixmap.height()))
-        if covered != rect:
-            painter.fillRect(rect, self._bg)
-        if not covered.isEmpty():
-            painter.drawPixmap(covered, pixmap,
-                               covered.translated(-origin.x(), -origin.y()))
+        from .ambient import _paint_backdrop
+
+        _paint_backdrop(self, painter, rect, self._bg)
 
     def set_opacity(self, value: float) -> None:
         """Set glyph alpha in ``0..1``. Low keeps content in front legible.

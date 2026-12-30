@@ -131,7 +131,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .graph_spec import CONTINUOUS, column_kinds
+from .graph_spec import CONTINUOUS, _spec_from_payload, column_kinds
 
 __all__ = [
     "PCAError",
@@ -389,12 +389,7 @@ class PCASpec:
             ``n_components``, ``scaling``, ``nan_policy`` and
             ``structural_missing`` are read and any other key is ignored.
         """
-        fields = {"features", "n_components", "scaling", "nan_policy",
-                  "structural_missing"}
-        known = {k: v for k, v in dict(payload).items() if k in fields}
-        if "features" in known:
-            known["features"] = tuple(known["features"] or ())
-        return cls(**known)
+        return _spec_from_payload(cls, payload, ("features",))
 
     def to_json(self) -> str:
         """This spec as JSON text, keys sorted so the file is diffable.

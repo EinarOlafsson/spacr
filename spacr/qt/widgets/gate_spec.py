@@ -271,6 +271,30 @@ class Handle:
     corner: bool = False
 
 
+def _with_bounds(gate, names: Tuple[str, str], low: Optional[float],
+                 high: Optional[float]):
+    """``gate`` with one pair of bounds replaced, put in order.
+
+    :param gate: a gate dataclass.
+    :param names: its fields for the lower and the upper bound.
+    :param low: lower bound, or ``None`` to leave that side open.
+    :param high: upper bound, or ``None`` to leave that side open.
+    """
+    low, high = _ordered(low, high)
+    return replace(gate, **{names[0]: low, names[1]: high})
+
+
+def _side_names(gate, axes: str, column: str) -> Optional[Tuple[str, str]]:
+    """The two bound fields of the axis that shows ``column``, or ``None``.
+
+    :param gate: a gate with an ``x_column`` field and so on.
+    :param axes: its axes, ``"xy"`` or ``"xyz"``.
+    :param column: the measurement column.
+    """
+    return {getattr(gate, f"{axis}_column"): (f"{axis}_low", f"{axis}_high")
+            for axis in axes}.get(column)
+
+
 @dataclass(frozen=True)
 class Gate:
     """Base of the three gate shapes. Frozen: a gate is a value.
@@ -834,13 +858,9 @@ class RectGate(Gate):
         :param high: inclusive upper bound, or ``None`` for an open upper side.
         :raises GateError: when ``column`` is not one of this rectangle's axes.
         """
-        field_of = {self.x_column: ("x_low", "x_high"),
-                    self.y_column: ("y_low", "y_high")}
-        if column not in field_of:
-            return super().with_threshold(column, low, high)
-        low, high = _ordered(low, high)
-        low_name, high_name = field_of[column]
-        return replace(self, **{low_name: low, high_name: high})
+        names = _side_names(self, "xy", column)
+        return (super().with_threshold(column, low, high) if names is None
+                else _with_bounds(self, names, low, high))
 
     def translated(self, dx: float, dy: float) -> "RectGate":
         """Return a copy shifted along both measurement axes.
@@ -1603,14 +1623,9 @@ class BoxGate(Gate):
             bounds are swapped if given in reverse.
         :param high: upper bound, or ``None`` to leave that side open.
         """
-        field_of = {self.x_column: ("x_low", "x_high"),
-                    self.y_column: ("y_low", "y_high"),
-                    self.z_column: ("z_low", "z_high")}
-        if column not in field_of:
-            return super().with_threshold(column, low, high)
-        low, high = _ordered(low, high)
-        low_name, high_name = field_of[column]
-        return replace(self, **{low_name: low, high_name: high})
+        names = _side_names(self, "xyz", column)
+        return (super().with_threshold(column, low, high) if names is None
+                else _with_bounds(self, names, low, high))
 
     def to_rect(self) -> "RectGate":
         """The box seen from the front: its x and y, ignoring depth.
@@ -1891,8 +1906,7 @@ class CylinderGate(Gate):
         """
         if column != self.axis_column:
             return super().with_threshold(column, low, high)
-        low, high = _ordered(low, high)
-        return replace(self, axis_low=low, axis_high=high)
+        return _with_bounds(self, ("axis_low", "axis_high"), low, high)
 
     def to_ellipse(self) -> "EllipseGate":
         """The cylinder seen down its own axis: the oval that was drawn.
@@ -2101,8 +2115,7 @@ class PrismGate(Gate):
         """
         if column != self.axis_column:
             return super().with_threshold(column, low, high)
-        low, high = _ordered(low, high)
-        return replace(self, axis_low=low, axis_high=high)
+        return _with_bounds(self, ("axis_low", "axis_high"), low, high)
 
     def to_polygon(self) -> "PolygonGate":
         """The prism seen down its own axis -- see

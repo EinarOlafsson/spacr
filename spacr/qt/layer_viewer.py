@@ -838,6 +838,20 @@ class LayerListWidget(QListWidget):
 
 
 
+def _apply_colormap(stack, name: str) -> None:
+    """Draw the selected image layer of ``stack`` through another colormap.
+
+    :param stack: the layer stack.
+    :param name: the colormap's name; an unknown one is logged, not raised.
+    """
+    layer = stack.selected
+    if isinstance(layer, ImageLayer) and name:
+        try:
+            layer.set_colormap(name)
+        except LayerError:
+            LOG.exception("Could not set the colormap")
+
+
 class _LayerPanel(QWidget):
     """A napari-style layer list with the selected layer's controls.
 
@@ -1042,12 +1056,7 @@ class _LayerPanel(QWidget):
 
     def _on_colormap(self, name: str) -> None:
         """Draw the active image layer through another colormap."""
-        layer = self._stack.selected
-        if isinstance(layer, ImageLayer) and name:
-            try:
-                layer.set_colormap(name)
-            except LayerError:
-                LOG.exception("Could not set the colormap")
+        _apply_colormap(self._stack, name)
 
     def _on_limits(self, _value=None) -> None:
         """Apply the two contrast-limit boxes; an empty range is left alone."""
@@ -1282,12 +1291,7 @@ class LayerViewer(LinkedView, QWidget):
 
         :param text: the colormap's name.
         """
-        layer = self._stack.selected
-        if isinstance(layer, ImageLayer) and text:
-            try:
-                layer.set_colormap(text)
-            except LayerError:
-                LOG.exception("Could not set the colormap")
+        _apply_colormap(self._stack, text)
 
     def _reorder(self, move) -> None:
         """Move the selected layer, doing nothing when none is selected.

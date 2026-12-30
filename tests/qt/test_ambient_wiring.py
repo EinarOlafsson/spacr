@@ -208,6 +208,12 @@ def fake_ambient(monkeypatch):
     #: its backdrop covers opaquely, so a stand-in module must answer it.
     module._covers_opaquely = lambda pixmap: (
         pixmap is None or not pixmap.hasAlphaChannel())
+    #: 2026-12-30: the rain reads its picture and paints it under the glyphs
+    #: with the ambient module's own functions.
+    from spacr.qt.widgets import ambient as real
+
+    for name in ("_as_pixmap", "_backdrop_origin", "_paint_backdrop"):
+        setattr(module, name, getattr(real, name))
     module.calls = []
     module.ripple_count = 0
     module.ripple_vertical = []

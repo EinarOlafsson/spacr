@@ -1541,6 +1541,8 @@ class PlateViewScreen(LinkedView, QWidget):
         """
         if job_id and self._is_stale(job_id):
             return
-        line = (text or "").strip().splitlines()[-1] if text else "unknown error"
+        from ..bridge import _last_error_line
+
+        line = _last_error_line(text)
         self._busy = self._any_current()
         self._set_status(f"Plate view failed: {line}", error=True)

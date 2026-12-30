@@ -80,6 +80,66 @@ def _paint_strong_focus_ring(widget) -> None:
         painter.end()
 
 
+def _follow_focus_style(widget, event) -> None:
+    """Resolve the cached outline again when the live style or palette changes.
+
+    Called from ``changeEvent``, so painting never reads the preferences.
+
+    :param widget: the control; see :func:`_paint_strong_focus_ring`.
+    :param event: its change event.
+    """
+    if event.type() in (QEvent.StyleChange, QEvent.PaletteChange):
+        widget._strong_focus_ring = _strong_focus_style()
+        widget.update()
+
+
+def _click_on_key(widget, event, value) -> bool:
+    """Emit ``widget.clicked`` for an unmodified Return, Enter or Space.
+
+    :param widget: the tile the key was delivered to.
+    :param event: the key event; accepted when it activates the tile.
+    :param value: what ``clicked`` carries.
+    :returns: True when the key was used.
+    """
+    if (widget.hasFocus()
+            and (event.modifiers() == Qt.NoModifier
+                 or (event.key() == Qt.Key_Enter
+                     and event.modifiers() == Qt.KeypadModifier))
+            and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space)):
+        widget.clicked.emit(value)
+        event.accept()
+        return True
+    return False
+
+
+def _sectioned_panel(header):
+    """The panel a section header folds, or ``None``.
+
+    Found by walking up rather than stored: the header is built inside a
+    layout pass, and the panel is whichever ancestor knows how to toggle a
+    section.
+
+    :param header: the header widget.
+    """
+    node = header.parentWidget()
+    while node is not None and not hasattr(node, "toggle_section"):
+        node = node.parentWidget()
+    return node
+
+
+def _activate_on_key(header, event) -> bool:
+    """Activate a section header on Return, Enter or Space.
+
+    :param header: the header the key was delivered to.
+    :param event: the key event.
+    :returns: True when the key was used.
+    """
+    if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+        header._activate()
+        return True
+    return False
+
+
 def _letter_for(position: int) -> str:
     """A, B, ... Z, then AA. Publication lettering, not an index.
 
@@ -285,10 +345,7 @@ class _SectionHeader(QFrame):
         topic bar does it: the header is built inside a layout pass and the
         view is whichever ancestor knows how to toggle a section.
         """
-        node = self.parentWidget()
-        while node is not None and not hasattr(node, "toggle_section"):
-            node = node.parentWidget()
-        return node
+        return _sectioned_panel(self)
 
     def _activate(self) -> None:
         """Fold or unfold this section, if the view is still there."""
@@ -303,9 +360,7 @@ class _SectionHeader(QFrame):
 
     def changeEvent(self, event):
         """Refresh the cached outline when the live preference style changes."""
-        if event.type() in (QEvent.StyleChange, QEvent.PaletteChange):
-            self._strong_focus_ring = _strong_focus_style()
-            self.update()
+        _follow_focus_style(self, event)
         super().changeEvent(event)
 
     def focusInEvent(self, event):
@@ -336,10 +391,8 @@ class _SectionHeader(QFrame):
 
         :param event: the key event.
         """
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
-            self._activate()
-            return
-        super().keyPressEvent(event)
+        if not _activate_on_key(self, event):
+            super().keyPressEvent(event)
 
 
 class _AccessibleSectionHeader(QAccessibleWidget):
@@ -527,9 +580,7 @@ class _FigureCell(QFrame):
 
     def changeEvent(self, event):
         """Refresh the cached outline when the live preference style changes."""
-        if event.type() in (QEvent.StyleChange, QEvent.PaletteChange):
-            self._strong_focus_ring = _strong_focus_style()
-            self.update()
+        _follow_focus_style(self, event)
         super().changeEvent(event)
 
     def keyPressEvent(self, event):
@@ -537,15 +588,8 @@ class _FigureCell(QFrame):
 
         :param event: key event delivered to the figure tile.
         """
-        if (self.hasFocus()
-                and (event.modifiers() == Qt.NoModifier
-                     or (event.key() == Qt.Key_Enter
-                         and event.modifiers() == Qt.KeypadModifier))
-                and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space)):
-            self.clicked.emit(self.index)
-            event.accept()
-            return
-        super().keyPressEvent(event)
+        if not _click_on_key(self, event, self.index):
+            super().keyPressEvent(event)
 
     def mousePressEvent(self, event):  # noqa: N802 - Qt naming
         """Open the figure on a left click; leave a right click to the menu.

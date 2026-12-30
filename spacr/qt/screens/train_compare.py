@@ -183,24 +183,6 @@ def panel_canvas_class():
     return PanelCanvas
 
 
-def _page_alpha() -> float:
-    """The page-opacity preference as a plain float for matplotlib.
-
-    Matplotlib takes alpha as a number, not as a QSS colour, so the QSS
-    accessors are no help here. Degrades to the theme's designed scrim.
-    """
-    from ..theme import panel_alpha
-    theme = "dark"
-    opacity = None
-    try:
-        from ..preferences import get_pane_opacity, resolve_effective_theme
-        theme = resolve_effective_theme()
-        opacity = get_pane_opacity()
-    except Exception:
-        pass
-    return float(panel_alpha(theme, "surface_alt", opacity))
-
-
 def _active_palette() -> dict:
     """The palette the plot should be drawn in, defaulting to dark."""
     theme = "dark"
@@ -772,10 +754,12 @@ class TrainCompareScreen(QWidget):
     @staticmethod
     def _style_axes(ax, pal: dict) -> None:
         """Match the plot to the app palette so it doesn't glare."""
+        from ..widgets.graph_builder import page_alpha
+
         fig = ax.figure
         fig.patch.set_alpha(0.0)
         ax.patch.set_facecolor(pal["surface_alt"])
-        ax.patch.set_alpha(_page_alpha())
+        ax.patch.set_alpha(page_alpha())
         for spine in ax.spines.values():
             spine.set_color(pal["border"])
         ax.tick_params(colors=pal["fg_muted"])
