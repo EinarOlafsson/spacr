@@ -1251,6 +1251,28 @@ def test_every_tab_runs_on_the_test_data_from_its_stored_step_outputs(ots_data):
     assert align["fields"] and align["placement"] is not None
 
 
+def test_the_shipped_settings_of_an_older_schema_are_read_as_they_ran(ots_data):
+    """The test data is stamped with settings schema 931, which a run refuses
+    without a replay; every tab failed on it (item 1227)."""
+    path = ots_data.root / "settings" / "ops_testdata_settings.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "spacr_settings_version": 931}))
+    form = {"ops_live_well": "A1", "ops_read_threshold": 200.0}
+    ctx = ops_live._context(form)
+    assert ctx.settings["ops_tile_origin"] == "float", "the default of its day"
+    assert ctx.settings["ops_cellpose_model"] == ops_settings.OPS_DEFAULTS["ops_cellpose_model"]
+    assert ctx.settings["ops_read_threshold"] == 200.0, "an edit on the form still wins"
+    assert len(ops_live._run_step(form, "align", {})["fields"]) >= 4
+
+
+def test_the_stored_masks_of_the_test_data_are_read_without_a_weights_record(ots_data, monkeypatch):
+    """They record no Cellpose weights, and a machine that has the weights knows theirs."""
+    real = ops_engine._cellpose_provenance
+    monkeypatch.setattr(ops_engine, "_cellpose_provenance",
+                        lambda settings, key: {**real(settings, key), "md5": "0" * 32})
+    merge = ops_live._run_step({"ops_live_well": "A1", "ops_profile_min_cells": 1}, "merge", {})
+    assert merge["used"]["masks"] is True and len(merge["merged"]) > 0
+
+
 def test_the_test_data_reads_its_profiles_archive_when_it_is_there(ots_data, tmp_path):
     cache = {}
     form = {"ops_live_well": "A1", "ops_profile_min_cells": 1, "ops_aggregate_level": "cells"}
