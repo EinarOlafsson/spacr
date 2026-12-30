@@ -26,6 +26,12 @@ from .ops_flatfield import FLAT_MIN_OBJECTS
 #: would pull numpy, scipy and the whole OPS stack into every settings
 #: registration, including the GUI's; the two copies are held equal by
 #: tests/test_every_ops_setting_is_declared.py.
+#: The measured columns no profile is made from (item 1296): steps 11 to 16 of
+#: the granularity spectrum, of every channel and compartment. The default of
+#: ``ops_profile_left_out_features`` and what the ``coarse_granularity`` step
+#: of Measure's ``profiling_feature_selection`` leaves out.
+PROFILE_LEFT_OUT_FEATURES: Tuple[str, ...] = ("*_granularity_1[1-6]",)
+
 OPS_DEFAULTS: Dict[str, object] = {
     "genotype_source": None,
     "phenotype_source": None,
@@ -496,6 +502,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_profile_pca_variance": 0.99,
     "ops_profile_pca_components": None,
     "ops_profile_feature_weights": None,
+    "ops_profile_left_out_features": list(PROFILE_LEFT_OUT_FEATURES),
     "ops_profile_feature_selection": False,
     "ops_profile_feature_selection_min_agreement": 0.2,
     "ops_profile_feature_selection_max_correlation": 0.9,
@@ -1272,6 +1279,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_profile_pca_variance": (float, int),
     "ops_profile_pca_components": (type(None), int, float, str, list),
     "ops_profile_feature_weights": (dict, str, type(None)),
+    "ops_profile_left_out_features": (list, str, type(None)),
     "ops_profile_feature_selection": bool,
     "ops_profile_feature_selection_min_agreement": (float, int),
     "ops_profile_feature_selection_max_correlation": (float, int),
@@ -1956,7 +1964,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
     "Profile features & PCA": [
         "ops_profile_recipe", "ops_profile_impute", "ops_profile_outlier_filter",
         "ops_profile_pca_sample", "ops_profile_pca_variance", "ops_profile_pca_components",
-        "ops_profile_feature_weights",
+        "ops_profile_feature_weights", "ops_profile_left_out_features",
         "ops_profile_feature_selection", "ops_profile_feature_selection_min_agreement",
         "ops_profile_feature_selection_max_correlation",
     ],
@@ -3584,6 +3592,18 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "before the PCA and TVN of the profile phase. 0 leaves a family "
         "out. A prefix that matches no column is refused. Default None "
         "(no weights; the profiles are unchanged). Alpha.",
+    "ops_profile_left_out_features":
+        "(list) - Measured columns that no profile is made from, as name "
+        "patterns: * stands for any text and [1-6] for one character of a "
+        "range. The per-cell tables keep the columns. Used by the aggregate "
+        "phase (guide and gene tables, gene test, TVN, clustering), the "
+        "profile phase and the fusion with an embedding. The default leaves "
+        "out steps 11 to 16 of the granularity spectrum of every channel and "
+        "compartment: they describe the field more than the cell. A step is "
+        "one pixel of the sieved image, 1 / ops_ph_granularity_subsample "
+        "pixels of the field, so another magnification or subsampling may "
+        "need another limit. An empty list uses every column. Default "
+        "['*_granularity_1[1-6]']. Item 1296. Alpha.",
     "ops_profile_feature_selection":
         "(bool) - Choose the features of the profile without any reference "
         "labels before the PCA: keep a feature when two halves of each "

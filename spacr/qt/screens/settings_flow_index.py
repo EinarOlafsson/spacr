@@ -1847,6 +1847,7 @@ SETTINGS_WITH_A_FLOW_SECTION = frozenset({
     'ops_profile_guide_tvn_whiten_epsilon',
     'ops_profile_impute',
     'ops_profile_include_biased_rescues',
+    'ops_profile_left_out_features',
     'ops_profile_min_cells',
     'ops_profile_normalisation',
     'ops_profile_nt_grouping',

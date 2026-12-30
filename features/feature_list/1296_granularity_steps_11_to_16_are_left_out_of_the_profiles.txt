@@ -1,0 +1,42 @@
+1296 — GRANULARITY STEPS 11 TO 16 ARE LEFT OUT OF THE PROFILES
+==============================================================================
+Lifecycle: new
+Status: DONE on branch train-1718-granularity (WS, 2026-12-30), not landed; the new setting and one changed help text have
+no translations yet
+
+Decision of the coordinating session, 2026-12-30, from 1.36 million real cells: steps 11 to 16 describe the field more than the
+cell. Share of the variance between fields: 6 to 20 % at step 11, 23 to 62 % at 12 to 14; no usable spread at 15 and 16. The same
+cell in two overlapping fields agrees at r 0.16 to 0.39. The steps stay in the per-cell tables and are left out of the profiles,
+for all channels and compartments.
+
+Built: one rule, ops_tvn._without_left_out(columns, settings) -> (used, left out), order kept.
+- OPS: new setting ops_profile_left_out_features, a list of name patterns, default ['*_granularity_1[1-6]']; an empty list uses
+  every column. No existing setting could carry it: ops_profile_feature_weights takes prefixes only, refuses a prefix without a
+  column and does not reach the robust z tables; ops_profile_feature_selection is a switch.
+- Measure: the existing list profiling_feature_selection starts with a new step, 'coarse_granularity' (same rule and pattern).
+- Settings schema 1296. Older files get [] and the five earlier steps. A file that already lists its steps keeps them.
+- Used by: aggregate phase (robust z guide and gene tables, gene test, TVN, clustering), profile phase, fusion with an embedding,
+  the S arm of evaluate_s_plus_e and of the embedder bench cache, the gene preview of OPS Live.
+- The columns left out are listed: left_out_features in the aggregate report and in the info of the profiles, and
+  feature_qc_dropped.csv in Measure.
+
+Unchanged: the per-cell tables; a call that names its features (features=...); stored profiles, bench caches and classifiers, which
+hold their own column list. Not changed on purpose, as they build no profile: cell classifiers and UMAP on single cells, the
+mitotic and cell-cycle classifiers, the export of a training well (export_training_well), the feature screen. moa_evaluation and
+profile_retrieval score a given profile with its own columns.
+
+Behaviour to know:
+- ops_test_features naming a left-out column stops with a message that names both settings.
+- ops_drop_nonfinite_rows (off by default) counts only the columns used.
+- A bench cache made with all steps still opens; building it again into the same folder is refused as another cache.
+
+Pixels: a step is one pixel of the sieved image, 1 / subsample pixels of the field (0.25: step 3 is about 12 px, step 11 about 44).
+The pattern names step numbers and follows neither the subsampling nor the magnification. The background taken off before step 1 is
+an opening by a disc of radius 10 of the sieved image at every subsampling. On one synthetic image steps 15 and 16 were exactly 0
+at subsample 1 and 0.5, which fits the "no usable spread": steps above 10 hold what the background subtraction leaves. So the
+limit may follow the disc more than the magnification; not tested on real data.
+
+Test: tests/test_granularity_steps_left_out_of_profiles_1296.py. A plate with the steps gives, value for value, the tables of a
+plate without them (robust z, TVN, profile phase); with [] the tables have all steps and the other columns are equal.
+Mutations shown to fail: the rule leaving nothing out (11 of 13 tests); the float32/float64 choice made on the used columns only.
+Open: no run on real data in this item; whether the profiles get better was not measured here.

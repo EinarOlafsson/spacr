@@ -2426,7 +2426,8 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     :param settings: further profile settings (``ops_*``).
     :param table: the store table of the cells and their measured features.
     :param features: the measured features; None takes
-        :func:`spacr.ops_tvn.store_feature_columns`.
+        :func:`spacr.ops_tvn.store_feature_columns` without those
+        ``ops_profile_left_out_features`` in ``settings`` names.
     :param wells: the wells profiled; None takes all.
     :param scratch_dir: the scratch folder of the profiles.
     :param n_boot: bootstrap resamples over genes.
@@ -2463,8 +2464,10 @@ def evaluate_s_plus_e(project: Any, choice: EmbedderChoice, *, recipe: Any = "ce
     scored_pairs, reference_record = _reference_pairs(
         reference, reference_dir if reference_dir is not None else _settings_reference(settings)[1],
         pairs)
-    measured = [str(c) for c in (features if features is not None else
-                                 ops_tvn.store_feature_columns(str(root), table=table, wells=wells))]
+    if features is None:
+        features, _left = ops_tvn._without_left_out(
+            ops_tvn.store_feature_columns(str(root), table=table, wells=wells), settings)
+    measured = [str(c) for c in features]
     common = dict(recipe=recipe, memory_gb=memory_gb, settings=settings, table=table, wells=wells,
                   scratch_dir=scratch_dir, pca_components=pca_components, report=report, cells=cells,
                   on_missing_rows=on_missing_rows)

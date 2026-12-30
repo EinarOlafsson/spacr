@@ -523,7 +523,8 @@ def build_eval_cache(projects: Any, subset_spec: Any, out_dir: Any, *,
     :param pairs: ``{reference: pairs}`` given in place of reference files (tests).
     :param groups: ``{group: genes}`` in place of the CORUM file.
     :param features: the measured features S; None takes
-        :func:`spacr.ops_tvn.store_feature_columns` (common to every source).
+        :func:`spacr.ops_tvn.store_feature_columns` (common to every source)
+        without those ``ops_profile_left_out_features`` names.
     :param recipe: the profile recipe of every arm.
     :param profile_settings: the ``ops_*`` profile settings of every arm;
         None is :data:`TIER_PROFILE_SETTINGS`.
@@ -555,7 +556,8 @@ def build_eval_cache(projects: Any, subset_spec: Any, out_dir: Any, *,
     if features is None:
         common = None
         for i in parts:
-            found = ops_tvn.store_feature_columns(parts[i], table=spec.table)
+            found, _left = ops_tvn._without_left_out(
+                ops_tvn.store_feature_columns(parts[i], table=spec.table), resolved)
             common = found if common is None else [c for c in common if c in set(found)]
         measured = list(common or [])
     else:

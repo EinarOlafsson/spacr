@@ -331,6 +331,25 @@ default after a higher-numbered item takes the next free number:
   still takes the preset's values for the two keys when they hold the
   defaults of its day.
 
+- 1296 (item 1296, granularity steps left out of the profiles):
+  ``ops_profile_left_out_features`` is new and ``['*_granularity_1[1-6]']``:
+  steps 11 to 16 of the granularity spectrum of every channel and compartment
+  are not used for guide and gene tables, TVN profiles, clustering or the
+  fusion with an embedding. ``profiling_feature_selection`` of Measure begins
+  with ``'coarse_granularity'``, the same rule for its well profiles. The
+  per-cell tables keep all 16 steps. In 1.36 million cells, 6 to 20 % of the
+  variance of step 11 and 23 to 62 % of that of steps 12 to 14 lay between
+  fields, steps 15 and 16 had no usable spread, and the values of one cell in
+  two overlapping fields correlated at r 0.16 to 0.39. Files stamped before
+  1296 get an empty list and the five earlier selection steps, and use every
+  granularity step. A step is one pixel of the sieved image: with
+  ``ops_ph_granularity_subsample`` or ``profile_granularity_subsample`` 0.25,
+  step 3 removes structures of about 12 pixels of the field in radius, and
+  step 11 of about 44. The patterns name step numbers and do not follow the
+  subsampling or the magnification, so either may need another limit. The
+  background subtracted before step 1 is an opening by a disc of 10 pixels of
+  the sieved image, whatever the subsampling. A profile
+  or model made earlier keeps the columns it was made with.
 - 1295 (item 1295, the pixels of a shifted phenotype channel):
   ``ops_ph_shifted_pixels`` is new and ``'recorded'``. Features and crops of a
   shifted channel are made from the nearest recorded pixel, so the channel is

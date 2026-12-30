@@ -2139,7 +2139,7 @@ def get_measure_crop_settings(settings=None):
     settings.setdefault('profiling_negative_control', '')
     settings.setdefault('profiling_normalization', 'mad_robustize')
     settings.setdefault('profiling_feature_selection', [
-        'variance_threshold', 'frequency_threshold', 'correlation_threshold',
+        'coarse_granularity', 'variance_threshold', 'frequency_threshold', 'correlation_threshold',
         'drop_na_columns', 'drop_outliers'])
     settings.setdefault('profiling_correlation_threshold', 0.9)
     settings.setdefault('profiling_na_cutoff', 0.05)
@@ -2851,7 +2851,7 @@ def unknown_setting_keys(settings, app=''):
 
 SETTINGS_VERSION_KEY = 'spacr_settings_version'
 RESOLVED_PARAMETERS_KEY = 'spacr_resolved_parameters'
-SETTINGS_SCHEMA_VERSION = 1295
+SETTINGS_SCHEMA_VERSION = 1296
 #: The settings version of item 1253 (rescued cells measured among the cells
 #: around them): the one place to change when the row below is renumbered;
 #: :data:`SETTINGS_SCHEMA_VERSION` is the highest version of all rows.
@@ -2989,6 +2989,10 @@ DEFAULT_CHANGES = {
     1271: {'ops_read_edge_margin': 'largest_shift'},
     1289: {'ops_ph_min_channel_coverage': None},
     1295: {'ops_ph_shifted_pixels': 'resampled'},
+    1296: {'ops_profile_left_out_features': [],
+           'profiling_feature_selection': [
+               'variance_threshold', 'frequency_threshold',
+               'correlation_threshold', 'drop_na_columns', 'drop_outliers']},
 }
 _DEFAULT_CHANGE_EARLIER = {
     976: {'ops_ph_spanning_merge': (959, 'best_parent')},
@@ -3780,6 +3784,12 @@ def _fold_older_defaults(settings, version, known=None):
     field centre). Files stamped before keep ``'per_copy'`` (each copy's
     own centroid measured to its own field centre) and reproduce their
     owners. Versions 966 to 969 belong to other items.
+
+    Version 1296 is item 1296: ``ops_profile_left_out_features`` is new and
+    leaves steps 11 to 16 of the granularity spectrum out of the profiles, and
+    ``profiling_feature_selection`` begins with ``'coarse_granularity'``, the
+    same rule in Measure. Files stamped before get an empty list and the five
+    steps of their day, so their profiles use every step.
 
     Version 1295 is item 1295: ``ops_ph_shifted_pixels`` is new and
     ``'recorded'``: a shifted phenotype channel is measured on its recorded
@@ -8119,7 +8129,7 @@ tooltips = {
     "profiling_treatment_column": "(str or list) - The annotation column, or columns, naming what each well received. Wells that share them are replicates and are collapsed into one consensus profile. Use a plate-map column such as treatment, treatment and dose together, or columnID when each plate column holds one condition. Default columnID.",
     "profiling_negative_control": "(str or list) - Value or values of the first profiling_treatment_column that mark negative-control wells, for example DMSO or c1. Each plate is normalised against its own controls, and every treatment is scored for phenotypic activity, how well its replicates find each other among the controls. Blank normalises against all wells of a plate and skips the activity score. Default blank.",
     "profiling_normalization": "(str) - How each feature is put on a common scale, plate by plate, against the reference: the negative control, or every well when none is named. mad_robustize: median and 1.4826 x MAD, tolerant of outlier wells; standardize: mean and SD; robustize: median and IQR; ljosa_percentile: the 1st to 99th percentile of the plate's control cells scaled to 0 to 1, as Ljosa et al. 2013 (BBBC021); tvn: mad_robustize, then the kept features whitened on the control wells of all plates, as JUMP, needing a negative control; none: unchanged. Default mad_robustize.",
-    "profiling_feature_selection": "(list) - Feature-selection steps, run in order after normalisation: variance_threshold drops near-zero variance, frequency_threshold near-constant values, correlation_threshold the more redundant of each pair correlated above profiling_correlation_threshold, drop_na_columns features missing in over 5 % of wells, and drop_outliers any feature with an absolute value above 500. An empty list keeps every feature. Every dropped feature is listed with its reason in feature_qc_dropped.csv beside the profiles. Default all five.",
+    "profiling_feature_selection": "(list) - Feature-selection steps, run in order after normalisation: coarse_granularity drops steps 11 to 16 of the granularity spectrum, which describe the field more than the cell (one step is 1 / profile_granularity_subsample pixels), variance_threshold drops near-zero variance, frequency_threshold near-constant values, correlation_threshold the more redundant of each pair correlated above profiling_correlation_threshold, drop_na_columns features missing in over 5 % of wells, and drop_outliers any feature with an absolute value above 500. An empty list keeps every feature. Every dropped feature is listed with its reason in feature_qc_dropped.csv beside the profiles. Default all six.",
     "profiling_correlation_threshold": "(float) - Pearson correlation above which two features count as redundant in the correlation_threshold selection step. Of each such pair the feature more correlated with all others is removed. Lower values keep fewer, less redundant features. Default 0.9.",
     "profiling_na_cutoff": "(float) - Feature quality control after normalisation: a feature that is missing or infinite in more than this fraction of wells is dropped (drop_na_columns). 0.05 is 5 %. Needs drop_na_columns in profiling_feature_selection. Default 0.05.",
     "profiling_outlier_cutoff": "(float) - Feature quality control after normalisation: a feature whose largest absolute normalised value in any well exceeds this is dropped (drop_outliers); such values come from dividing by a near-zero control spread rather than from biology. Needs drop_outliers in profiling_feature_selection. Default 500.",
@@ -11241,6 +11251,7 @@ ALPHA_FEATURES = {
                      'ops_genotype_table', 'ops_pool_wells',
                      'ops_pool_interphase', 'ops_feature_qc',
                      'ops_feature_qc_relative_mad',
+                     'ops_profile_left_out_features',
                      'ops_ownership', 'ops_flatfield', 'ops_flatfield_maps',
                      'ops_flatfield_fields', 'ops_flatfield_field_list',
                      'ops_ph_funk_features', 'ops_ph_zernike',
