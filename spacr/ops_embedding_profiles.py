@@ -612,7 +612,8 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     :param table: the store table of the cells.
     :param wells: the wells to profile, as for :func:`spacr.ops_tvn.store_well_parts`; None takes all.
     :param features: the measured features fused with the embedding; None
-        takes :func:`spacr.ops_tvn.store_feature_columns`.
+        takes :func:`spacr.ops_tvn.store_feature_columns` without those
+        ``ops_profile_left_out_features`` in ``settings`` names.
     :param embedding_columns: the embedding columns of a Parquet source.
     :param cell_state: ``'interphase_rule'`` (the default) or ``'all'``.
     :param genotyped_only: leave out cells without a gene or a guide.
@@ -715,10 +716,12 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
     else:
         filters = (["mitotic"] if cell_state == "interphase_rule" else []) + _present_in_every_part(
             parts, ops_tvn.RESCUE_BIAS_COLUMNS)
-    measured = []
+    measured, left_out = [], []
     if fuse_with_features:
-        measured = [str(c) for c in (features if features is not None else
-                                     ops_tvn.store_feature_columns(parts, table=table))]
+        if features is None:
+            features, left_out = ops_tvn._without_left_out(
+                ops_tvn.store_feature_columns(parts, table=table), resolved)
+        measured = [str(c) for c in features]
     if isinstance(embedding_source, Mapping) and "table" in embedding_source \
             and embedding_source.get("store") is None:
         embedding_source = {**embedding_source, "store": store}
@@ -781,7 +784,7 @@ def profile_from_embedding(store: Any, embedding_source: Any, recipe: Union[str,
 
     peak = _peak_rss_gb()
     info = {**made, "recipe": resolved_recipe, "tvn_whiten_epsilon": epsilon, "cell_state": cell_state,
-            "features": len(measured), "memory_gb": memory_gb, "peak_rss_gb": round(peak, 3),
+            "features": len(measured), **({"left_out_features": left_out} if left_out else {}), "memory_gb": memory_gb, "peak_rss_gb": round(peak, 3),
             "embedding": {"kind": opened["kind"], "path": opened["path"], "dims": int(opened["dims"]),
                           "dtype": opened["dtype"], "largest_read_rows": int(largest),
                           "row_block": int(row_block), **joined},

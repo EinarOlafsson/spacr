@@ -2475,6 +2475,40 @@ def store_feature_columns(source: Any, *, table: str = "cells", wells: Optional[
     return found
 
 
+def _without_left_out(columns: Sequence[str], settings: Mapping[str, Any]) -> Tuple[List[str], List[str]]:
+    """``(used, left_out)``: the columns a profile is made from and those it leaves out (item 1296).
+
+    THE one rule of ``ops_profile_left_out_features``: the aggregate phase,
+    the profile phase, the fusion with an embedding, the S arms of the
+    embedder evaluations, the live preview and Measure's
+    ``coarse_granularity`` selection step all choose their columns here. Only
+    a builder that chooses its columns itself calls it; a caller that names
+    its features, and a stored model or profile, keeps them all.
+
+    :param columns: the candidate feature columns.
+    :param settings: read for ``ops_profile_left_out_features``: a list of
+        name patterns (:func:`fnmatch.fnmatchcase`) or their
+        comma-separated text. A mapping without the key takes the default;
+        None or an empty value leaves nothing out.
+    :returns: two lists, each in the order of ``columns``.
+    :raises ValueError: when the patterns leave no column of several.
+    """
+    from fnmatch import fnmatchcase
+
+    from .ops_engine import _ph_names
+    from .ops_settings import OPS_DEFAULTS
+
+    patterns = _ph_names(settings.get("ops_profile_left_out_features",
+                                      OPS_DEFAULTS["ops_profile_left_out_features"]))
+    used: List[str] = []
+    left_out: List[str] = []
+    for column in columns:
+        (left_out if any(fnmatchcase(str(column), p) for p in patterns) else used).append(column)
+    if left_out and not used:
+        raise ValueError(f"ops_profile_left_out_features {patterns} leaves no feature column for the profiles")
+    return used, left_out
+
+
 def _refuse_mixed_definitions(parts: Mapping[Tuple[str, str], Sequence[str]], features: Sequence[str]) -> None:
     """Refuse wells whose cells were measured with different feature definitions of a column used (item 1279),
     or of which only some have empty values where a shifted channel has no image (item 1291).
@@ -4443,6 +4477,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         (item 1177, off by default; :func:`profile_feature_weights`)
         multiplies each feature family's centre-scaled columns before the
         PCA, recorded as ``info["feature_weights"]`` only when set.
+        ``ops_profile_left_out_features`` (item 1296) names the columns no
+        profile is made from, listed in ``info["left_out_features"]``.
         ``ops_profile_feature_selection`` (item 1183, off by default;
         :func:`select_profile_features`, label-free) keeps the features whose
         guide-replicate agreement reaches
@@ -4487,7 +4523,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
     phase = str(settings.get("ops_profile_phase_filter") or "").strip() or None
     tables = _cell_tables(settings.get("ops_profile_cells"), str(settings.get("plate") or ""),
                           settings.get("ops_profile_wells"))
-    features = _ph_feature_columns(table_columns(tables[0][2], canonicalise=False))
+    features, unprofiled = _without_left_out(
+        _ph_feature_columns(table_columns(tables[0][2], canonicalise=False)), settings)
     _refuse_mixed_definitions({(plate, well): [path] for plate, well, path in tables}, features)
     timing: Dict[str, Any] = {"plates": sorted({t[0] for t in tables})}
     started = time.time()
@@ -4592,6 +4629,8 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
                  "tvn_whiten_epsilon": epsilon, "runtime": timing, **adjusted})
     if weighted is not None:
         info["feature_weights"] = weighted
+    if unprofiled:
+        info["left_out_features"] = unprofiled
     if "feature_selection" in info:
         names = list(features) if streamed else list(columns)
         record = info["feature_selection"]

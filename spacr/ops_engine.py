@@ -17133,6 +17133,11 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
     aggregate did. This is the deliberate whole-well recompute; a re-own or
     refill writeback reads the scale and never makes one.
 
+    The columns ``ops_profile_left_out_features`` names (item 1296; steps 11
+    to 16 of the granularity spectrum by default) are in none of the tables
+    and are listed under ``left_out_features`` in the report; the per-cell
+    tables keep them.
+
     THE FEATURES ARE REDUCED A BLOCK OF COLUMNS AT A TIME
     (``_PH_POOL_BLOCK``). Only the keys and the two mitotic-call columns of
     every cell are held at once. Each block is read from the per-well cell
@@ -17296,9 +17301,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         for name in schema.names:
             if name not in columns and not name.startswith("__index_level_"):
                 columns.append(name)
-    features = _ph_feature_columns(columns)
+    from .ops_tvn import _without_left_out
+
+    measured = _ph_feature_columns(columns)
+    features, left_out = _without_left_out(measured, settings)
     single = all(str(schema.field(name).type) == "float"
-                 for schema in schemas for name in features
+                 for schema in schemas for name in measured
                  if name in schema.names)
     anchor = [] if single else ["_ph_float64_anchor"]
     channels = [c.lower() for c in _ph_channels(settings)]
@@ -17486,6 +17494,12 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
             "ops_profile_normalisation must be robust_z or tvn; got {value}",
             value=normalisation))
     named = _ph_names(settings.get("ops_test_features"))
+    unused = [c for c in named if c in left_out]
+    if unused:
+        raise ValueError(
+            f"ops_test_features names {unused}, which "
+            "ops_profile_left_out_features leaves out of the guide and gene "
+            "tables; change one of the two settings")
     absent = [c for c in named if c not in features]
     if absent:
         raise ValueError(tr(
@@ -17703,6 +17717,7 @@ def _ph_aggregate(db: str, plate: str, wells: Sequence[str],
         "ambiguous_prefixes": ambiguous, "features": len(features),
         "feature_definitions": held_definitions,
         "features_dropped": degenerate,
+        **({"left_out_features": left_out} if left_out else {}),
         "mitotic_rule": {"dna": dna_column, "dna_z": mitotic_z,
                          "area": "nucleus_area", "area_z": 0.0}
         if mitotic_model is None else {

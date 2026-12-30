@@ -2081,9 +2081,9 @@ _PROFILE_TABLES = ("cell", "cytoplasm", "nucleus", "pathogen")
 _PROFILE_AGGREGATIONS = ("median", "mean")
 _PROFILE_NORMALIZATIONS = ("mad_robustize", "standardize", "robustize",
                            "ljosa_percentile", "none")
-_PROFILE_SELECTIONS = ("variance_threshold", "frequency_threshold",
-                       "correlation_threshold", "drop_na_columns",
-                       "drop_outliers")
+_PROFILE_SELECTIONS = ("coarse_granularity", "variance_threshold",
+                       "frequency_threshold", "correlation_threshold",
+                       "drop_na_columns", "drop_outliers")
 _PROFILE_DEFAULT_SELECTIONS = ("variance_threshold", "frequency_threshold",
                                "correlation_threshold", "drop_na_columns",
                                "drop_outliers")
@@ -3407,6 +3407,8 @@ def _feature_drop_list(result: "_ProfilingResult") -> pd.DataFrame:
                 reason = (f"variance {np.nanvar(column):.3g} not above "
                           f"{options.get('min_variance', 1e-6):g}"
                           if finite.any() else "variance undefined")
+            elif rule == "coarse_granularity":
+                reason = "granularity step that describes the field more than the cell"
             elif rule == "frequency_threshold":
                 reason = "near-constant: one value dominates the wells"
             else:
@@ -3432,6 +3434,10 @@ def _select_profile_features(
     steps kept, and are fitted on the ``reference`` rows (every row when
     ``None``):
 
+    * ``coarse_granularity``: steps 11 to 16 of the granularity spectrum
+      (item 1296), by the rule and the default of
+      ``ops_profile_left_out_features``
+      (:func:`spacr.ops_tvn._without_left_out`);
     * ``variance_threshold``: variance not above ``min_variance``;
     * ``frequency_threshold``: near-constant, by ``freq_cut`` and
       ``unique_cut``;
@@ -3440,7 +3446,7 @@ def _select_profile_features(
     * ``drop_na_columns``: missing in more than ``na_cutoff`` of rows;
     * ``drop_outliers``: an absolute value above ``outlier_cutoff``.
 
-    Each step and default matches pycytominer's ``feature_select``.
+    The five default steps match pycytominer's ``feature_select``.
 
     :param frame: one row per well.
     :param features: the candidate feature columns.
@@ -3467,7 +3473,11 @@ def _select_profile_features(
     excluded: Dict[str, List[str]] = {}
     for op in operations:
         values = rows.loc[:, kept].astype(float)
-        if op == "variance_threshold":
+        if op == "coarse_granularity":
+            from .ops_tvn import _without_left_out
+
+            dropped = _without_left_out(kept, {})[1]
+        elif op == "variance_threshold":
             dropped = _low_variance(values, min_variance)
         elif op == "frequency_threshold":
             dropped = _low_frequency(values, freq_cut, unique_cut)
@@ -6038,7 +6048,7 @@ def _profile_measurements(settings: Dict[str, Any], db_path: str, *,
         wells, features, group_columns=group_columns,
         negative_controls=controls, normalization=normalization,
         feature_selection=(
-            _PROFILE_DEFAULT_SELECTIONS
+            ("coarse_granularity", *_PROFILE_DEFAULT_SELECTIONS)
             if settings.get("profiling_feature_selection") is None
             else _as_list(settings.get("profiling_feature_selection"))),
         correlation_threshold=float(

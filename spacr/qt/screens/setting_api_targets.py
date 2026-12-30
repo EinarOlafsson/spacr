@@ -1278,6 +1278,7 @@ SETTING_API_TARGETS = {
     'ops_profile_guide_tvn_whiten_epsilon': ('spacr.ops_tvn', 'guide_tvn_options', True),
     'ops_profile_impute': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_include_biased_rescues': ('spacr.ops_tvn', 'profile_rescue_keep', True),
+    'ops_profile_left_out_features': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_min_cells': ('spacr.ops_cluster_search', 'cluster_search_phase', True),
     'ops_profile_normalisation': ('spacr.ops_settings', 'ops_defaults', True),
     'ops_profile_nt_grouping': ('spacr.ops_settings', 'ops_defaults', True),

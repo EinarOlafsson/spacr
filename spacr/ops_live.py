@@ -1862,9 +1862,10 @@ def _profile_genes(settings: Mapping[str, Any], root: Path):
     from .gene_measurement_compare import (aggregate_genes, aggregate_guides,
                                            robust_z_to_controls)
     from .ops_engine import _ph_feature_columns
+    from .ops_tvn import _without_left_out
 
     cells = pd.read_parquet(root / "profiles_cells.parquet")
-    features = [c for c in _ph_feature_columns(cells.columns)
+    features = [c for c in _without_left_out(_ph_feature_columns(cells.columns), settings)[0]
                 if pd.api.types.is_numeric_dtype(cells[c])]
     prefix = str(settings.get("ops_control_prefix") or "nontargeting").lower()
     control = cells["gene"].astype(str).str.lower().str.startswith(prefix)
