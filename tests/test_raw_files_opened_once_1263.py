@@ -315,3 +315,218 @@ def test_an_input_named_twice_is_hashed_once(tmp_path, monkeypatch):
     assert list(records) == ["0.bin", "1.bin", "2.bin", "3.bin"]
     assert records["2.bin"]["sha256"] == hashlib.sha256(bytes([2]) * 100).hexdigest()
     assert records["2.bin"]["setting_keys"] == ["a", "b"]
+
+
+# --- the registration before the first mask -------------------------------------
+
+REJECTED, CUT = 7, 10
+
+
+class _Spans(_Opens):
+    """As :class:`_Opens`, and keeps when each open waited."""
+
+    def __init__(self, folder, delay=0.0):
+        super().__init__(folder, delay)
+        self.spans = []
+
+    def __call__(self, file, *args, **kwargs):
+        start = time.monotonic()
+        handle = super().__call__(file, *args, **kwargs)
+        if isinstance(file, (str, os.PathLike)) and str(file).startswith(self.folder):
+            with self.lock:
+                self.spans.append((start, time.monotonic()))
+        return handle
+
+    def gain(self):
+        """The summed waits over the time in which at least one open waited: 1 for one open at a time."""
+        covered, end = 0.0, float("-inf")
+        for start, stop in sorted(self.spans):
+            covered += max(0.0, stop - max(start, end))
+            end = max(end, stop)
+        return sum(stop - start for start, stop in self.spans) / covered
+
+
+def _funk_well(folder):
+    """Twelve fields of three files, as Funk plate A: one with noise for A594, one with a cut file."""
+    import tests.test_ops_register_default_path_1212 as plate
+
+    folder.mkdir()
+    for site in SITES:
+        truth = plate._truth(site)
+        a594 = (np.random.default_rng(7).integers(0, 4000, (plate.SIZE,) * 2).astype(np.uint16)
+                if site == REJECTED else plate._moving(truth["A594"], (site % 3, -2)))
+        for name, image in (("DAPI-GFP", np.stack([truth["DAPI"], truth["GFP"]])),
+                            ("A594", a594), ("AF750", plate._moving(truth["AF750"], (site % 3, -2)))):
+            tifffile.imwrite(folder / f"20X_B_A1_{name}_Site-{site}.tif", image)
+    cut = folder / f"20X_B_A1_A594_Site-{CUT}.tif"
+    cut.write_bytes(cut.read_bytes()[:3000])
+    _aged(*folder.iterdir())
+    return plate
+
+
+def _phases(root, tiles, plate, monkeypatch, threads, phases, seen):
+    """Run the phases as a user does; ``seen[phase]`` gets the opens before its first field."""
+    from tests.test_ops_phenotype_run_v2 import PLATE, SETTINGS
+
+    raw_integrity._FILE_FACTS.clear()
+    db = str(root / "measurements.db")
+    if not root.exists():
+        root.mkdir()
+        frame = pd.DataFrame([{
+            "plate": PLATE, "well": "A1", "site": site, "centre_y": 1000.0 + 100 * (site // 4),
+            "centre_x": 1000.0 + 100 * (site % 4), "sbs_site": 0,
+            "is_anchor": int(site == 0)} for site in SITES])
+        from spacr.ops_store import write_table
+
+        write_table(db, "ops_phenotype", ops_engine._ph_transform_columns(
+            frame, 0.25, 0.0, (plate.SIZE,) * 2))
+    settings = {**SETTINGS, "dst_root": str(root), "phenotype_source": str(tiles),
+                "ops_ph_channels": plate.CHANNELS, "ops_ph_secondary_window": plate.SIZE,
+                "ops_ph_stage_threads": threads, "ops_ph_image_format": "ome-zarr",
+                "ops_max_failed_field_share": 0.5, "ops_ph_register_min_accepted": 0.5}
+    settings.pop("ops_ph_register_files")
+    opens = _Spans(tiles, delay=0.02)
+    monkeypatch.setattr(builtins, "open", opens)
+    monkeypatch.setattr(ops_engine, "_cellpose_model", lambda s, g, key="cellpose_model": (
+        plate._ThresholdModel(grow=0) if "nucleus" in key else plate._BodyModel()))
+    fields, now, most = ops_engine._ph_site_pairs, [], [0]
+
+    def pairs(*args, **kwargs):
+        now.append(1)
+        most[0] = max(most[0], len(now))
+        try:
+            return fields(*args, **kwargs)
+        finally:
+            now.pop()
+
+    monkeypatch.setattr(ops_engine, "_ph_site_pairs", pairs)
+    register, first = ops_engine._ph_register_well_files, ops_engine._ph_fields
+
+    def registering(*args, **kwargs):
+        seen["check"] = (Counter(opens.count), opens.gain(), 0)
+        opens.count.clear()
+        opens.spans.clear()
+        report = register(*args, **kwargs)
+        seen["registration"] = (Counter(opens.count), opens.gain() if opens.spans else None, most[0])
+        opens.count.clear()
+        opens.spans.clear()
+        return report
+
+    def segmenting(*args, **kwargs):
+        report = first(*args, **kwargs)
+        seen["fields"] = (Counter(opens.count), None, 0)
+        return report
+
+    monkeypatch.setattr(ops_engine, "_ph_register_well_files", registering)
+    monkeypatch.setattr(ops_engine, "_ph_fields", segmenting)
+    return ops_engine.run_ops(settings, phases=phases)["wells"]["A1"]
+
+
+def _plain(value):
+    """A report without what differs between two runs of the same work: times and folders."""
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items() if "seconds" not in str(k)}
+    return [_plain(v) for v in value] if isinstance(value, (list, tuple)) else value
+
+
+def test_the_registration_reads_several_fields_at_once_and_gives_the_same(tmp_path, monkeypatch):
+    """The reader before the first mask: one field after the other, now ``ops_ph_stage_threads`` at once."""
+    from spacr.ops_store import read_table
+
+    tiles = tmp_path / "tiles"
+    plate = _funk_well(tiles)
+    found = {}
+    for threads in (1, 3):
+        seen, root = {}, tmp_path / f"run_{threads}"
+        with monkeypatch.context() as patch:
+            report = _phases(root, tiles, plate, patch, threads, ("ph_segment",), seen)
+        found[threads] = (seen, _plain(report["ph_secondary"]), report["failed_fields"],
+                          read_table(str(root / "measurements.db"), "ops_phenotype_registration"),
+                          _stored(next(root.rglob("fov.ome.zarr")).parent))
+    (seen_one, *one), (seen, *three) = found[1], found[3]
+    opens, gain, fields = seen["registration"]
+    assert seen_one["registration"][1] == pytest.approx(1.0, abs=0.01)
+    assert gain > 1.5 and 2 <= fields <= 3 and seen_one["registration"][2] == 1
+    assert seen_one["registration"][0] == opens
+    again = {f"20X_B_A1_{name}_Site-{REJECTED}.tif" for name in ("DAPI-GFP", "A594")}
+    assert {name for name, count in opens.items() if count == 2} == again
+    assert set(opens.values()) == {1, 2}
+    assert set(seen["check"][0].values()) == {1} and seen["check"][1] > 1.5
+    assert set(seen["fields"][0].values()) == {1}
+    table = one[2]
+    assert set(table["site"]) == set(SITES) - {CUT}
+    assert set(table.loc[table["fallback"] == 1, "site"]) == {REJECTED}
+    assert table.loc[table["site"] == REJECTED, "ncc_applied"].notna().all()
+    assert one[0] == three[0] and one[0]["unreadable"] and one[1] == three[1]
+    pd.testing.assert_frame_equal(three[2], table, check_exact=True)
+    assert three[3] == one[3] and len(one[3]) > 10
+
+
+def test_ph_measure_asks_each_raw_file_once_before_its_first_field(tmp_path, monkeypatch):
+    """A later run of ``ph_measure`` alone: only the headers are read, several files at a time.
+
+    The well has one damaged file, for which it was registered a second time, file by file.
+    """
+    tiles = tmp_path / "tiles"
+    plate = _funk_well(tiles)
+    for phases in (("ph_segment",), ("ph_measure",)):
+        seen = {}
+        with monkeypatch.context() as patch:
+            report = _phases(tmp_path / "run", tiles, plate, patch, 3, phases, seen)
+    assert report["ph_fields"]["ph_measure"]["measured"] == len(SITES) - 1
+    good = {n: c for n, c in seen["check"][0].items() if f"Site-{CUT}." not in n}
+    assert len(good) == 3 * (len(SITES) - 1) and set(good.values()) == {1}
+    assert seen["check"][1] > 1.5
+    assert not seen["registration"][0] and not seen["fields"][0]
+    assert report["ph_secondary"]["resumed"] == len(SITES) - 1
+    assert [f"Site-{CUT}." in path for path, _why in report["ph_secondary"]["unreadable"]] == [True]
+
+
+def test_a_repaired_file_registers_the_well_again(tmp_path, monkeypatch):
+    tiles = tmp_path / "tiles"
+    plate = _funk_well(tiles)
+    for repaired in (False, True):
+        if repaired:
+            path = tiles / f"20X_B_A1_A594_Site-{CUT}.tif"
+            tifffile.imwrite(path, plate._moving(plate._truth(CUT)["A594"], (1, -2)))
+            _aged(path)
+        with monkeypatch.context() as patch:
+            report = _phases(tmp_path / "run", tiles, plate, patch, 3, ("ph_segment",), {})
+        assert report["ph_secondary"].get("registered") == len(SITES) - (not repaired)
+
+
+def test_a_stack_asked_for_two_channels_is_opened_once_by_the_registration(tmp_path, monkeypatch):
+    """The edge pair sums the A594 and AF750 planes of one file, after its A594 plane was tried alone."""
+    import tests.test_ops_register_default_path_1212 as plate
+
+    truth = plate._truth(0)
+    files = {}
+    for token, image in (("DAPI", truth["DAPI"]),
+                         ("GFP-A594", np.stack([truth["GFP"], truth["A594"]]))):
+        files[token] = str(tmp_path / f"20X_B_A1_{token}_Site-0.tif")
+        tifffile.imwrite(files[token], image)
+    spec = ops_engine._ph_register_spec({"ops_ph_secondary_window": plate.SIZE,
+                                         "ops_ph_register_min_ncc_bandpass": 0.999,
+                                         "ops_ph_channels": "DAPI,GFP,A594"})
+    inventory = ops_engine._ph_file_inventory(files, spec)
+    real, calls = ops_engine._load_tiff, Counter()
+    monkeypatch.setattr(ops_engine, "_load_tiff", lambda p: calls.update([p]) or real(p))
+    record = ops_engine._ph_site_pairs(files, inventory, spec, [])["pairs"]["GFP-A594"]
+    assert [method for method, *_ in record["tried"]] == ["bandpass", "edge"]
+    assert calls == {files["DAPI"]: 1, files["GFP-A594"]: 1}
+
+
+def test_the_readers_stay_within_their_bound_and_stop_with_the_caller():
+    started, lock = [], threading.Lock()
+
+    def read(item):
+        with lock:
+            started.append(item)
+        return item
+
+    values = raw_integrity._read_in_order(read, range(100), 3)
+    for taken in range(20):
+        assert next(values) == taken
+        assert len(started) <= taken + 1 + 6
+    values.close()
+    assert len(started) <= 26
