@@ -71,6 +71,7 @@ from ..project_layout import classic_dir as _layout_dir
 import stat
 import tempfile
 from collections import deque
+from functools import partial
 from numbers import Integral
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Tuple
@@ -1671,7 +1672,7 @@ def _yolo_read_json(path: Path):
             os.close(descriptor)
             raise ValueError(f"YOLO metadata is not a regular file: {path}")
         with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
-            return json.load(handle, object_pairs_hook=_unique_keys("YOLO annotation key"))
+            return json.load(handle, object_pairs_hook=partial(_unique_keys, "YOLO annotation key"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"invalid YOLO metadata: {path}") from exc
 

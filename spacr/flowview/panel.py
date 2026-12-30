@@ -8,6 +8,7 @@ from typing import Callable
 
 from .collector import Collector
 from .export import export as export_graph
+from .items import QT_INSTALL_COMMAND, QT_MISSING_MESSAGE, _MissingQtItem
 from .layout import GraphLayout, layout_graph
 from .model import Edge, Node, RunGraph
 from .theme import CANVAS, CARD, TEXT_PRIMARY, TEXT_SECONDARY
@@ -22,14 +23,8 @@ from .trace import get_collector
 _SPLIT_LINE = "rgba(255, 255, 255, 0.16)"
 _SPLIT_HOVER = "rgba(95, 168, 199, 0.9)"
 
-QT_INSTALL_COMMAND = "pip install spacr[flowview]"
-QT_MISSING_MESSAGE = (
-    "The FlowView live panel requires PySide6. "
-    f"Install it with `{QT_INSTALL_COMMAND}`."
-)
-
 try:
-    from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+    from PySide6.QtCore import QRectF, Qt, QTimer
     from PySide6.QtGui import QBrush, QCloseEvent, QColor, QPainter, QWheelEvent
     from PySide6.QtWidgets import (
         QFileDialog,
@@ -46,32 +41,22 @@ try:
     )
 
     from .items import EdgeItem, NodeItem
-except ImportError as error:
+except ImportError:
     QT_AVAILABLE = False
-    _QT_IMPORT_ERROR = error
 else:
     QT_AVAILABLE = True
-    _QT_IMPORT_ERROR = None
 
 
 if not QT_AVAILABLE:
 
-    class _MissingQtWidget:
-        """Placeholder that names the command needed for live rendering."""
-
-        def __init__(self, *args: object, **kwargs: object) -> None:
-            """Refuse construction, naming the missing Qt import as the cause."""
-            del args, kwargs
-            raise ImportError(QT_MISSING_MESSAGE) from _QT_IMPORT_ERROR
-
-    class FlowGraphicsView(_MissingQtWidget):
+    class FlowGraphicsView(_MissingQtItem):
         """Placeholder used when PySide6 is unavailable.
 
         Construction raises :class:`ImportError` with the
         ``pip install spacr[flowview]`` remediation.
         """
 
-    class FlowViewPanel(_MissingQtWidget):
+    class FlowViewPanel(_MissingQtItem):
         """Placeholder used when PySide6 is unavailable.
 
         Construction raises :class:`ImportError` with the
@@ -79,6 +64,7 @@ if not QT_AVAILABLE:
         """
 
 else:
+    from ..qt.widgets.console_panel import _HeightGrip, _release_user_height
 
     def _topology_key(graph: RunGraph) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """What has to change before the scene is rebuilt from scratch.
@@ -227,7 +213,7 @@ else:
                 event.ignore()
 
 
-    class _PanelHeightGrip(QFrame):
+    class _PanelHeightGrip(_HeightGrip):
         """Thin drag handle along the panel's lower edge.
 
         The panel is one row of a scrolling settings column, so without this
@@ -235,21 +221,12 @@ else:
         the inspector both behind an inner scrollbar inside an outer one.
         Dragging this sets the height; double-clicking gives it back.
 
-        :param panel: the :class:`FlowViewPanel` this resizes. ALSO ITS
-            QWIDGET PARENT, so the grip is laid out under the panel it drags
-            and cannot outlive it.
+        :param panel: the :class:`FlowViewPanel` this resizes.
         """
 
-        HEIGHT = 7
-
         def __init__(self, panel: "FlowViewPanel") -> None:
-            """Build the handle and give it a vertical-resize cursor."""
+            """Build the handle with the panel's divider line and tooltip."""
             super().__init__(panel)
-            self._panel = panel
-            self._press_y: float | None = None
-            self._start_height = 0
-            self.setCursor(Qt.SizeVerCursor)
-            self.setFixedHeight(self.HEIGHT)
             self.setStyleSheet(
                 "QFrame { background: transparent; border: none;"
                 f" border-bottom: 1px solid {_SPLIT_LINE}; }}"
@@ -257,46 +234,6 @@ else:
                 f" border-bottom: 2px solid {_SPLIT_HOVER}; }}")
             self.setToolTip("Drag to make FlowView taller or shorter. "
                             "Double-click to fit its contents.")
-
-        def sizeHint(self) -> QSize:                     # noqa: N802
-            """Wide and thin -- the handle is an edge, not a bar."""
-            return QSize(80, self.HEIGHT)
-
-        def mousePressEvent(self, event) -> None:        # noqa: N802
-            """Remember where the drag started, and from what height."""
-            if event.button() == Qt.LeftButton:
-                self._press_y = event.globalPosition().y()
-                self._start_height = self._panel.height()
-                event.accept()
-                return
-            super().mousePressEvent(event)
-
-        def mouseMoveEvent(self, event) -> None:         # noqa: N802
-            """Resize by how far the pointer moved SINCE THE PRESS.
-
-            Measured from the press rather than the last move, so a drag
-            that outruns the redraw lands where the pointer is instead of
-            accumulating rounding.
-            """
-            if self._press_y is not None and event.buttons() & Qt.LeftButton:
-                delta = event.globalPosition().y() - self._press_y
-                self._panel.set_user_height(self._start_height + int(delta))
-                event.accept()
-                return
-            super().mouseMoveEvent(event)
-
-        def mouseReleaseEvent(self, event) -> None:      # noqa: N802
-            """End the drag."""
-            self._press_y = None
-            super().mouseReleaseEvent(event)
-
-        def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
-            """Give the height back to the content."""
-            if event.button() == Qt.LeftButton:
-                self._panel.reset_user_height()
-                event.accept()
-                return
-            super().mouseDoubleClickEvent(event)
 
 
     class FlowViewPanel(QWidget):
@@ -594,10 +531,7 @@ else:
 
         def reset_user_height(self) -> None:
             """Clear the user-set height so the layout sizes the panel again."""
-            self._user_height = None
-            self.setMinimumHeight(0)
-            self.setMaximumHeight(16777215)
-            self.updateGeometry()
+            _release_user_height(self)
 
         def _export_current(self) -> Path | None:
             """Export the current snapshot, asking where to put it if nobody said.

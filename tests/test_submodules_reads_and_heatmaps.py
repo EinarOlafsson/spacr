@@ -565,7 +565,7 @@ def test_style_colour_bar_restyles_only_a_second_axes(subtests):
     a single-axes figure keeps every spine and tick colour."""
     from matplotlib.figure import Figure
 
-    from spacr.submodules import resolve_ink, theme_target
+    from spacr.figures.style import resolve_ink, theme_target
 
     ink = matplotlib.colors.to_rgba(resolve_ink(theme_target()))
     for case_id, n_axes in (("one axes", 1), ("heatmap and bar", 2), ("three axes", 3)):

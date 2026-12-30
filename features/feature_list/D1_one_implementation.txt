@@ -7,6 +7,9 @@ Status:    phase 1 rebuilt on nightly and landed with train 1613 (nightly
            (1 and 3 in part, 2 already merged, 10, 11); the other eight
            ruled 2026-12-24 and built in train 1615 (4, 7, 9, 15, 16, 17),
            or kept apart as separate operations (6, 8).
+           2026-12-30: 25 more groups of the 147 in the allowlist merged on
+           train-1715-dup-core; every group that stays has its reason in
+           tools/duplicate_allowlist.txt.
 Requested: 2026-12-16. Maintainer: one function or class per task; the OPS-path
            (newest) implementation is the single owner; other callers switch to
            it even if their output changes (a bug fix, listed here for the
@@ -310,6 +313,51 @@ RELEASE NOTES (train 1628, illumination bug fix outside OPS)
     'nuclear_median' model other than the nuclear one; a vendor spatial
     background is still subtracted and not added back. OPS and PERISCOPE
     output is unchanged.
+
+MERGED 2026-12-30 (train-1715-dup-core; numbers of the 147-group list)
+  2, 33  regression_backends.package_installed <- the bodies of
+         plaque_papers._importable, napari_bridge.napari_available,
+         regression_annotation.xgboost_available. The copy in
+         _segmentation_backends stays (standalone worker script).
+  3      agreement._fmt_value <- _fmt_kappa, _fmt_pct and the two copies in
+         qt.screens.agreement.
+  5      anndata_export.default_out_path <- _default_tables_dir.
+  8      batch._elapsed_s <- Job.duration_s, QueueResult.duration_s.
+  11     cli._Parser <- cli_download._Parser, imported when the parser is built.
+  13     cli._unique_keys(what) <- the JSON hooks of cli, qt.mask_engine and
+         qt.screens.power; each error keeps its words.
+  15     deep_spacr._visualize_attribution <- visualize_integrated_gradients,
+         visualize_smooth_grad.
+  19     columns._first_column <- figures.distributions, figures.panels,
+         plate_qc, trial_metrics.
+  20     flowview.items._MissingQtItem <- flowview.panel._MissingQtWidget.
+  22, 23 qt.widgets.console_panel._release_user_height and _HeightGrip <- the
+         FlowView panel, the console block and the per-object table.
+  24     resume._sample_fields <- foreign._sample.
+  25     settings._filled_defaults <- gene_function, gene_graph, gene_knowledge.
+  27     hits._fmt <- qt.screens.hit_list._number.
+  29     checkpoint.file_hash <- timelapse._event_source_hash.
+  30, 31 layers._add_listener, _drop_listener <- CanvasLink, LayerStack.
+  38, 39 plot.spacrGraph._grouped_setup, _finish_grouped_axes <- the box,
+         violin, jitter and jitter box plots (the bar plots use the setup).
+  40     published_reference._pick <- public_datasets._pick.
+  41     run_journal._pkg_version (without its memo) <-
+         qt.ai.issue_report._optional_version.
+  145    figures.style._style_colour_bar <- sim, submodules.
+  146    submodules._under_outlier_policy <- the recruitment and replication
+         panel and report wrappers.
+  147    utils._percentile_normalize <- SaliencyMapGenerator, GradCAMGenerator.
+
+RELEASE NOTES (2026-12-30)
+  - Bug fix: saliency and Grad-CAM grids drawn with normalize=True. A channel
+    that is flat between its 2nd and 98th percentile gave NaN; it is now 0,
+    and 1 where a pixel lies above that value. An integer image was cut to 0
+    and 1; it now keeps its fractions. Other float images are unchanged.
+  - The importer of foreign measurements writes "(+3 more)" like the resume
+    messages, not "(3 more)".
+  - spacrGraph._create_violin_plot labels the y axis with the data column when
+    there is one, as the other plots do. Figures from create_plot already
+    showed that name and are unchanged.
 
 OPEN
   - The Help search index (spacr/qt/help_api_index.py) is generated from the

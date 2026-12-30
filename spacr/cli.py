@@ -58,6 +58,7 @@ import sys
 import time
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 __all__ = [
@@ -2597,22 +2598,22 @@ class _Parser(argparse.ArgumentParser):
         raise SystemExit(EXIT_USAGE)
 
 
-def _unique_keys(what: str) -> Callable[[List[Tuple[str, Any]]], Dict[str, Any]]:
-    """Return a JSON ``object_pairs_hook`` that rejects a repeated key.
+def _unique_keys(what: str, pairs: Sequence[Tuple[str, Any]]) -> Dict[str, Any]:
+    """Return the JSON object made of ``pairs``, rejecting a repeated key.
 
-    :param what: how the error message names a key, e.g. ``"metadata field"``.
-    :returns: the hook; it raises ValueError ``duplicate <what>: <key>``.
+    With ``what`` bound by :func:`functools.partial` this is an
+    ``object_pairs_hook`` of :func:`json.loads`.
+
+    :param what: how the error names a key, e.g. ``"metadata field"``.
+    :param pairs: the keys and values of one object, in file order.
+    :raises ValueError: ``duplicate <what>: <key>``.
     """
-    def build(pairs):
-        """Return the object made of ``pairs``."""
-        values = {}
-        for key, value in pairs:
-            if key in values:
-                raise ValueError(f"duplicate {what}: {key}")
-            values[key] = value
-        return values
-
-    return build
+    values = {}
+    for key, value in pairs:
+        if key in values:
+            raise ValueError(f"duplicate {what}: {key}")
+        values[key] = value
+    return values
 
 
 def _archive_package_parser():
@@ -2658,7 +2659,7 @@ def _cmd_archive_package(argv):
             raw = args.metadata_json
         if len(raw.encode("utf-8")) > 1024 * 1024:
             raise ValueError("metadata JSON exceeds 1 MiB")
-        form = json.loads(raw, object_pairs_hook=_unique_keys("metadata field"))
+        form = json.loads(raw, object_pairs_hook=partial(_unique_keys, "metadata field"))
         if not isinstance(form, dict):
             raise ValueError("metadata JSON must be an object")
         if any(value is not None and not isinstance(value, str)

@@ -31,12 +31,11 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Mapping, Optional, Tuple
 
-from PySide6.QtCore import (QAbstractTableModel, QEvent, QModelIndex, QSize,
-                            Qt, QTimer, Signal)
+from PySide6.QtCore import (QAbstractTableModel, QEvent, QModelIndex, Qt,
+                            QTimer, Signal)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -61,6 +60,7 @@ from ...object_settings_table import (OBJECT_ORDER, _AUTO_DIAMETER,
                                       widen)
 from ...organelle_types import MAX_ORGANELLES, organelle_role
 from ..theme import SPACING
+from .console_panel import _HeightGrip
 from .sortable_table import install_sorting
 
 __all__ = ["AUTO_TEXT", "OFF_TEXT", "ObjectSettingsGrid",
@@ -581,7 +581,7 @@ class ObjectSettingsModel(QAbstractTableModel):
         return None
 
 
-class _GridHeightGrip(QFrame):
+class _GridHeightGrip(_HeightGrip):
     """Thin drag handle along the per-object table's lower edge.
 
     The table is one row of a scrolling settings form, so without this it
@@ -589,66 +589,17 @@ class _GridHeightGrip(QFrame):
     behind an inner scrollbar inside an outer one. Dragging this sets the
     height; double-clicking gives it back to the content.
 
-    :param grid: the :class:`ObjectSettingsGrid` this resizes. ALSO ITS
-        QWIDGET PARENT, so the grip is laid out under the table it drags and
-        cannot outlive it.
+    :param grid: the :class:`ObjectSettingsGrid` this resizes.
     """
 
-    HEIGHT = 7
-
     def __init__(self, grid: "ObjectSettingsGrid"):
-        """Build the handle and give it a vertical-resize cursor."""
-        super().__init__(grid)
-        self._grid = grid
-        self._press_y: Optional[float] = None
-        self._start_height = 0
-        self.setObjectName("ConsoleSectionResizeHandle")
-        self.setCursor(Qt.SizeVerCursor)
-        self.setFixedHeight(self.HEIGHT)
-        source = ("Drag to make the table taller or shorter. "
-                  "Double-click to fit its rows.")
-        self.setProperty("_spacr_i18n_tooltip", source)
-        self.setToolTip(source)
+        """Build the handle with its tooltip."""
+        super().__init__(grid, "Drag to make the table taller or shorter. "
+                               "Double-click to fit its rows.")
 
-    def sizeHint(self) -> QSize:
-        """Wide and thin -- the handle is an edge, not a bar."""
-        return QSize(80, self.HEIGHT)
-
-    def mousePressEvent(self, event) -> None:            # noqa: N802
-        """Remember where the drag started, and from what height."""
-        if event.button() == Qt.LeftButton:
-            self._press_y = event.globalPosition().y()
-            self._start_height = self._grid._table.height()
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event) -> None:             # noqa: N802
-        """Resize the table by how far the pointer has moved since the press.
-
-        Measured from the PRESS rather than the last move, so a drag that
-        outruns the redraw lands where the pointer is instead of accumulating
-        rounding.
-        """
-        if self._press_y is not None and event.buttons() & Qt.LeftButton:
-            delta = event.globalPosition().y() - self._press_y
-            self._grid.set_user_height(self._start_height + int(delta))
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event) -> None:          # noqa: N802
-        """End the drag."""
-        self._press_y = None
-        super().mouseReleaseEvent(event)
-
-    def mouseDoubleClickEvent(self, event) -> None:      # noqa: N802
-        """Give the height back to the content."""
-        if event.button() == Qt.LeftButton:
-            self._grid.reset_user_height()
-            event.accept()
-            return
-        super().mouseDoubleClickEvent(event)
+    def _owner_height(self) -> int:
+        """The height of the table, the part of the grid that is dragged."""
+        return self._owner._table.height()
 
 
 def _kind_of(obj: str) -> str:

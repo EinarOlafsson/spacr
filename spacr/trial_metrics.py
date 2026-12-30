@@ -41,7 +41,7 @@ from typing import Any, Mapping, Optional
 import numpy as np
 import pandas as pd
 
-from .columns import first_column
+from .columns import _first_column
 
 
 def _numeric(frame: pd.DataFrame, column: Optional[str]) -> np.ndarray:
@@ -179,12 +179,12 @@ def control_recovery(results: pd.DataFrame, settings: Mapping[str, Any]) -> dict
     out: dict[str, Any] = {}
     if results is None or not len(results):
         return out
-    feature = first_column(results, "feature")
+    feature = _first_column(results, "feature")
     if not feature:
         return out
 
-    p_column = first_column(results, "p_value")
-    q_column = first_column(results, "q_value", "adjusted_p_value")
+    p_column = _first_column(results, "p_value")
+    q_column = _first_column(results, "q_value", "adjusted_p_value")
     frame = results.copy()
     frame["_p"] = _numeric(frame, p_column)
     frame = frame[~frame[feature].astype(str).str.lower()
@@ -194,7 +194,7 @@ def control_recovery(results: pd.DataFrame, settings: Mapping[str, Any]) -> dict
     frame = frame.sort_values("_p").reset_index(drop=True)
     frame["_rank"] = np.arange(1, len(frame) + 1)
     n_ranked = int(len(frame))
-    condition = first_column(frame, "condition")
+    condition = _first_column(frame, "condition")
 
     for key, label in (("positive_control_id", "positive"),
                        ("negative_control_id", "negative")):
@@ -240,7 +240,7 @@ def calibration(results: pd.DataFrame) -> dict:
     out: dict[str, Any] = {}
     if results is None or not len(results):
         return out
-    p = _numeric(results, first_column(results, "p_value"))
+    p = _numeric(results, _first_column(results, "p_value"))
     p = p[np.isfinite(p) & (p > 0) & (p <= 1)]
     if p.size < 10:
         return out
@@ -453,11 +453,11 @@ def hit_counts(output: Mapping[str, Any], alpha: float = 0.05) -> dict:
             out[f"n_{key}"] = int(len(frame))
     results = output.get("results")
     if isinstance(results, pd.DataFrame) and len(results):
-        p = _numeric(results, first_column(results, "p_value"))
+        p = _numeric(results, _first_column(results, "p_value"))
         if p.size:
             out["n_raw_below_alpha"] = int(np.nansum(p <= alpha))
-        q = _numeric(results, first_column(results, "q_value",
-                                           "adjusted_p_value"))
+        q = _numeric(results, _first_column(results, "q_value",
+                                            "adjusted_p_value"))
         if q.size:
             out["n_below_alpha"] = int(np.nansum(q <= alpha))
     return out

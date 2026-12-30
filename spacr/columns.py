@@ -125,7 +125,7 @@ def available(paths) -> List[str]:
     return seen
 
 
-def first_column(frame, *names: str) -> Optional[str]:
+def _first_column(frame, *names: str) -> Optional[str]:
     """Return the first of ``names`` that is a column of ``frame``, or ``None``.
 
     :param frame: the table.

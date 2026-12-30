@@ -65,6 +65,7 @@ import os
 import re
 import threading
 import warnings
+from functools import partial
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, Signal
@@ -1488,7 +1489,7 @@ class PowerScreen(QWidget):
             return False
         try:
             with open(path, encoding="utf-8") as handle:
-                plan = json.load(handle, object_pairs_hook=_unique_keys("saved-plan key"))
+                plan = json.load(handle, object_pairs_hook=partial(_unique_keys, "saved-plan key"))
             inputs, pilot, columns, values, index = self._validate_arrayed_plan(plan)
             designs = pd.DataFrame(plan["designs"])
         except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:

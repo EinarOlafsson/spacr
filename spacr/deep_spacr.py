@@ -4378,6 +4378,69 @@ def visualize_classes(model, dtype, class_names, **kwargs):
         plt.axis('off')
         _show_if_interactive()
 
+def _visualize_attribution(src, model_path, method, compute, *, title, record_title, prefix,
+                           image_size, channels, normalize, save, save_dir):
+    """Draw image, attribution map and overlay for every PNG under ``src``.
+
+    :param src: folder of PNG images.
+    :param model_path: path to the trained model checkpoint.
+    :param method: class of the attribution method; built once with the model.
+    :param compute: ``compute(method_object, input_tensor)``, returning the
+        attributions of one image as an array with the channels on axis 1.
+    :param title: title of the map's panel.
+    :param record_title: title in the figure's data record.
+    :param prefix: start of the file name of a saved map.
+    :param image_size: square input size in pixels.
+    :param channels: channels to keep; ``None`` for ``[1, 2, 3]``.
+    :param normalize: apply per-channel normalisation.
+    :param save: save each map as PNG.
+    :param save_dir: output folder for saved maps.
+    """
+    if channels is None:
+        channels = [1,2,3]
+    from .utils import preprocess_image
+
+    device, note = pick_device(what="training")
+    if note:
+        print(note)
+
+    model, _ = _load_inference_model(model_path, device)
+    model.to(device)
+    method = method(model)
+
+    if save:
+        os.makedirs(save_dir, exist_ok=True)
+
+    for file in os.listdir(src):
+        if not file.endswith('.png'):
+            continue
+        image_path = os.path.join(src, file)
+        image, input_tensor = preprocess_image(image_path, normalize=normalize, image_size=image_size, channels=channels)
+        values = np.mean(compute(method, input_tensor.to(device)), axis=1).squeeze()
+
+        with figure_style(theme_target()):
+            fig, ax = plt.subplots(1, 3, figsize=(20, 5))
+            from .figures.bundle import _register_figure_data
+            _register_figure_data(fig, [np.asarray(image), np.asarray(values)], kind="overlay", title=record_title)
+            ax[0].imshow(image)
+            ax[0].axis('off')
+            ax[0].set_title("Original Image")
+            ax[1].imshow(values, cmap='hot')
+            ax[1].axis('off')
+            ax[1].set_title(title)
+            overlay = np.array(image.resize((image_size, image_size)))
+            overlay = overlay / overlay.max()
+            overlay = (overlay * 0.5 + np.stack([values] * 3, axis=-1) * 0.5).clip(0, 1)
+            ax[2].imshow(overlay)
+            ax[2].axis('off')
+            ax[2].set_title("Overlay")
+            _show_if_interactive()
+
+            if save:
+                Image.fromarray((values * 255).astype(np.uint8)).save(
+                    os.path.join(save_dir, f'{prefix}_{file}'))
+
+
 def visualize_integrated_gradients(src, model_path, target_label_idx=0, image_size=224, channels=None, normalize=True, save_integrated_grads=False, save_dir='integrated_grads'):
     """Compute and plot Integrated Gradients maps for every PNG under ``src``.
 
@@ -4394,59 +4457,14 @@ def visualize_integrated_gradients(src, model_path, target_label_idx=0, image_si
         ``'integrated_grads'``.
     :returns: None
     """
-    if channels is None:
-        channels = [1,2,3]
-    from .utils import IntegratedGradients, preprocess_image
+    from .utils import IntegratedGradients
 
-    device, note = pick_device(what="training")
-    if note:
-        print(note)
-    use_cuda = device.type == "cuda"
-
-    model, _ = _load_inference_model(model_path, device)
-    model.to(device)
-    integrated_gradients = IntegratedGradients(model)
-
-    if save_integrated_grads and not os.path.exists(save_dir):
-        os.makedirs(save_dir)
-
-    images = []
-    filenames = []
-    for file in os.listdir(src):
-        if not file.endswith('.png'):
-            continue
-        image_path = os.path.join(src, file)
-        image, input_tensor = preprocess_image(image_path, normalize=normalize, image_size=image_size, channels=channels)
-        images.append(image)
-        filenames.append(file)
-
-        input_tensor = input_tensor.to(device)
-        integrated_grads = integrated_gradients.generate_integrated_gradients(input_tensor, target_label_idx)
-        integrated_grads = np.mean(integrated_grads, axis=1).squeeze()
-
-        with figure_style(theme_target()):
-            fig, ax = plt.subplots(1, 3, figsize=(20, 5))
-            from .figures.bundle import _register_figure_data
-            _register_figure_data(fig, [np.asarray(image), np.asarray(integrated_grads)], kind="overlay", title="Integrated gradients")
-            ax[0].imshow(image)
-            ax[0].axis('off')
-            ax[0].set_title("Original Image")
-            ax[1].imshow(integrated_grads, cmap='hot')
-            ax[1].axis('off')
-            ax[1].set_title("Integrated Gradients")
-            overlay = np.array(image.resize((image_size, image_size)))
-            overlay = overlay / overlay.max()
-            integrated_grads_rgb = np.stack([integrated_grads] * 3, axis=-1)
-            overlay = (overlay * 0.5 + integrated_grads_rgb * 0.5).clip(0, 1)
-            ax[2].imshow(overlay)
-            ax[2].axis('off')
-            ax[2].set_title("Overlay")
-            _show_if_interactive()
-
-            if save_integrated_grads:
-                os.makedirs(save_dir, exist_ok=True)
-                integrated_grads_image = Image.fromarray((integrated_grads * 255).astype(np.uint8))
-                integrated_grads_image.save(os.path.join(save_dir, f'integrated_grads_{file}'))
+    _visualize_attribution(
+        src, model_path, IntegratedGradients,
+        lambda method, x: method.generate_integrated_gradients(x, target_label_idx),
+        title="Integrated Gradients", record_title="Integrated gradients",
+        prefix='integrated_grads', image_size=image_size, channels=channels,
+        normalize=normalize, save=save_integrated_grads, save_dir=save_dir)
 
 class SmoothGrad:
     """SmoothGrad attribution: average gradients over noisy copies of the input.
@@ -4500,59 +4518,12 @@ def visualize_smooth_grad(src, model_path, target_label_idx, image_size=224, cha
     :param save_dir: Output folder for saved maps. Default ``'smooth_grad'``.
     :returns: None
     """
-    if channels is None:
-        channels = [1,2,3]
-    from .utils import preprocess_image
-
-    device, note = pick_device(what="training")
-    if note:
-        print(note)
-    use_cuda = device.type == "cuda"
-
-    model, _ = _load_inference_model(model_path, device)
-    model.to(device)
-    smooth_grad = SmoothGrad(model)
-
-    if save_smooth_grad and not os.path.exists(save_dir):
-        os.makedirs(save_dir)
-
-    images = []
-    filenames = []
-    for file in os.listdir(src):
-        if not file.endswith('.png'):
-            continue
-        image_path = os.path.join(src, file)
-        image, input_tensor = preprocess_image(image_path, normalize=normalize, image_size=image_size, channels=channels)
-        images.append(image)
-        filenames.append(file)
-
-        input_tensor = input_tensor.to(device)
-        smooth_grad_map = smooth_grad.compute_smooth_grad(input_tensor, target_label_idx)
-        smooth_grad_map = np.mean(smooth_grad_map.cpu().data.numpy(), axis=1).squeeze()
-
-        with figure_style(theme_target()):
-            fig, ax = plt.subplots(1, 3, figsize=(20, 5))
-            from .figures.bundle import _register_figure_data
-            _register_figure_data(fig, [np.asarray(image), np.asarray(smooth_grad_map)], kind="overlay", title="SmoothGrad")
-            ax[0].imshow(image)
-            ax[0].axis('off')
-            ax[0].set_title("Original Image")
-            ax[1].imshow(smooth_grad_map, cmap='hot')
-            ax[1].axis('off')
-            ax[1].set_title("SmoothGrad")
-            overlay = np.array(image.resize((image_size, image_size)))
-            overlay = overlay / overlay.max()
-            smooth_grad_map_rgb = np.stack([smooth_grad_map] * 3, axis=-1)
-            overlay = (overlay * 0.5 + smooth_grad_map_rgb * 0.5).clip(0, 1)
-            ax[2].imshow(overlay)
-            ax[2].axis('off')
-            ax[2].set_title("Overlay")
-            _show_if_interactive()
-
-            if save_smooth_grad:
-                os.makedirs(save_dir, exist_ok=True)
-                smooth_grad_image = Image.fromarray((smooth_grad_map * 255).astype(np.uint8))
-                smooth_grad_image.save(os.path.join(save_dir, f'smooth_grad_{file}'))
+    _visualize_attribution(
+        src, model_path, SmoothGrad,
+        lambda method, x: method.compute_smooth_grad(x, target_label_idx).cpu().data.numpy(),
+        title="SmoothGrad", record_title="SmoothGrad", prefix='smooth_grad',
+        image_size=image_size, channels=channels, normalize=normalize,
+        save=save_smooth_grad, save_dir=save_dir)
             
 def save_top_class_examples(df, tar_path, dst, n=20, classes=None):
     """Extract the ``n`` most confident images per class from a tar into class-labelled folders.

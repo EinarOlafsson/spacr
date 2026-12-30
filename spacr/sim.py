@@ -22,7 +22,8 @@ from copy import deepcopy
 from io import StringIO
 
 from .figures.style import (ROLES, TYPE_SCALE, Palette, figure_style,
-                            reference_line, resolve_ink, theme_target)
+                            reference_line, resolve_ink, theme_target,
+                            _style_colour_bar)
 from .plot import save_figure
 
 #: The simulator's own vocabulary, from the published palette. These are
@@ -36,22 +37,6 @@ SIM_CONTROL = ROLES['control_negative']
 
 warnings.filterwarnings("ignore")
 warnings.filterwarnings("ignore", category=RuntimeWarning)
-
-def _style_colour_bar(fig):
-    """Put a seaborn heatmap's colour bar into the house style.
-
-    ``sns.heatmap`` builds the bar's axes after the figure exists, with
-    matplotlib's default black ticks and a full frame -- a white box around
-    the ramp on the dark ground.
-    """
-    if len(fig.axes) < 2:
-        return
-    ink = resolve_ink(theme_target())
-    bar = fig.axes[-1]
-    bar.tick_params(colors=ink, labelsize=TYPE_SCALE['tick'])
-    for spine in bar.spines.values():
-        spine.set_visible(False)
-
 
 def generate_gene_list(number_of_genes, number_of_all_genes):
     """Return ``number_of_genes`` randomly-drawn gene indices without replacement.

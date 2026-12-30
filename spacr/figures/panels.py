@@ -17,7 +17,7 @@ from .style import (ROLES, TYPE_SCALE, Palette, annotate, descriptor,
                     panel_letter, reference_line, rotate_ticks, text_legend)
 
 from ..figures.style import figure_style, theme_target, condition_plot, _legend_note, DATA_ALPHA
-from ..columns import first_column
+from ..columns import _first_column
 from ..qt.i18n import tr
 
 
@@ -71,7 +71,7 @@ def effect_column(frame) -> Optional[str]:
 
     :param frame: coefficient table whose columns are inspected.
     """
-    return first_column(frame, "coefficient", "coef", "effect", "estimate")
+    return _first_column(frame, "coefficient", "coef", "effect", "estimate")
 
 
 def p_column(frame) -> Optional[str]:
@@ -79,7 +79,7 @@ def p_column(frame) -> Optional[str]:
 
     :param frame: coefficient table whose columns are inspected.
     """
-    return first_column(frame, "p_value", "p", "pvalue", "P>|z|", "P>|t|")
+    return _first_column(frame, "p_value", "p", "pvalue", "P>|z|", "P>|t|")
 
 
 def q_column(frame) -> Optional[str]:
@@ -92,7 +92,7 @@ def q_column(frame) -> Optional[str]:
 
     :param frame: coefficient table whose columns are inspected.
     """
-    return first_column(frame, "q_value", "adjusted_p_value", "fdr", "qval")
+    return _first_column(frame, "q_value", "adjusted_p_value", "fdr", "qval")
 
 
 def statistic_column(frame) -> Optional[str]:
@@ -104,8 +104,8 @@ def statistic_column(frame) -> Optional[str]:
 
     :param frame: coefficient table whose columns are inspected.
     """
-    return first_column(frame, "t_value", "z_value", "t value", "z value",
-                        "statistic", "selection_frequency")
+    return _first_column(frame, "t_value", "z_value", "t value", "z value",
+                         "statistic", "selection_frequency")
 
 
 def tested(frame) -> np.ndarray:
@@ -192,7 +192,7 @@ def control_threshold(frame, multiplier=3.0):
     if effect is None:
         return "no effect column", None
     values = _finite(frame[effect])
-    condition = first_column(frame, "condition", "control", "class")
+    condition = _first_column(frame, "condition", "control", "class")
     if condition is not None:
         names = frame[condition].astype(str).str.lower()
         mask = names.isin(CONTROL_CONDITIONS).to_numpy()
@@ -407,7 +407,7 @@ def effect_rank(ax, frame, *, alpha=0.05, top=14) -> Panel:
                   linewidth=0, zorder=2)
     for index, bar in enumerate(bars):
         bar.set_gid(f"spacr-condition:{index}:bar")
-    se = first_column(frame, "std_err", "std err", "se", "bse")
+    se = _first_column(frame, "std_err", "std err", "se", "bse")
     if se:
         half = 1.96 * _finite(sub[se])
         ax.errorbar(positions, estimates, yerr=half, fmt="none",
@@ -532,7 +532,7 @@ def control_separation(ax, frame) -> Panel:
         Rendering metadata and grouped values used by downstream statistics.
     """
     effect = effect_column(frame)
-    condition = first_column(frame, "condition", "control", "class")
+    condition = _first_column(frame, "condition", "control", "class")
     if effect is None or condition is None:
         return Panel("controls", "control separation", drawn=False,
                      reason="no condition column", needs=("condition",))

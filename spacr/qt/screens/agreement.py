@@ -70,7 +70,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import agreement as agree
-from ...agreement import _fmt_kappa as format_kappa, _fmt_pct as _format_pct
+from ...agreement import _fmt_kappa, _fmt_pct as _format_pct
 from ..bridge import ScreenJobs, StopJobsOnClose
 from ..hidpi import scaled_for
 from ..theme import SPACING, active_palette
@@ -95,6 +95,15 @@ PREVIEW_PX = 260
 
 _KAPPA_HEADERS = ("annotator A", "annotator B", "n compared", "abstentions",
                   "raw agreement", "κ", "interpretation")
+
+
+def format_kappa(value: Any) -> str:
+    """Render a κ for display, or ``"undefined"`` when it is NaN.
+
+    :param value: a κ, possibly ``nan``.
+    :returns: signed 3-decimal string, or ``"undefined"``.
+    """
+    return _fmt_kappa(value)
 
 
 def _cell(text: str, table: Optional[QTableWidget] = None) -> QTableWidgetItem:

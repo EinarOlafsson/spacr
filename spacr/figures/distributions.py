@@ -13,7 +13,7 @@ from typing import Callable, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
-from ..columns import first_column
+from ..columns import _first_column
 from .panels import Panel
 from .style import (ROLES, WEIGHTS, annotate, figure_style, reference_line,
                     theme_target)
@@ -52,7 +52,7 @@ def fraction_column(frame) -> Optional[str]:
     :param frame: table whose columns are searched for a known guide-share
         name.
     """
-    return first_column(frame, *FRACTION_COLUMNS)
+    return _first_column(frame, *FRACTION_COLUMNS)
 
 
 def well_column(frame) -> Optional[str]:
@@ -60,7 +60,7 @@ def well_column(frame) -> Optional[str]:
 
     :param frame: table whose columns are searched for a known well identifier.
     """
-    return first_column(frame, *WELL_COLUMNS)
+    return _first_column(frame, *WELL_COLUMNS)
 
 
 def response_column(frame, column: Optional[str] = None) -> Optional[str]:
@@ -82,7 +82,7 @@ def response_column(frame, column: Optional[str] = None) -> Optional[str]:
                if str(frame[name].dtype).startswith(("float", "int"))]
     if len(numeric) == 1:
         return numeric[0]
-    return first_column(frame, *RESPONSE_COLUMNS)
+    return _first_column(frame, *RESPONSE_COLUMNS)
 
 
 def _finite(values) -> np.ndarray:

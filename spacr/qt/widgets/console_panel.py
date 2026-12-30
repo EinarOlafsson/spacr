@@ -904,10 +904,7 @@ class _StdoutBlock(QPlainTextEdit):
 
     def reset_user_height(self) -> None:
         """Return to automatic document-height sizing."""
-        self._user_height = None
-        self.setMinimumHeight(0)
-        self.setMaximumHeight(16_777_215)
-        self.updateGeometry()
+        _release_user_height(self)
 
 
 class _AiReplyView(QTextBrowser):
@@ -1052,63 +1049,71 @@ class _AiReplyBlock(_StdoutBlock):
         super().closeEvent(event)
 
 
-class _BlockHeightHandle(QFrame):
-    """Thin drag handle along a console section's lower edge.
+def _release_user_height(widget: QWidget) -> None:
+    """Clear a dragged height so the layout sizes ``widget`` again."""
+    widget._user_height = None
+    widget.setMinimumHeight(0)
+    widget.setMaximumHeight(16_777_215)
+    widget.updateGeometry()
 
-    :param block: the section this handle resizes. ALSO ITS QWIDGET PARENT,
-        so the handle is laid out inside the block it drags and cannot
-        outlive it; there is no separate ``parent``.
+
+class _HeightGrip(QFrame):
+    """Thin handle along a widget's lower edge: drag to resize, double-click to reset.
+
+    :param owner: the widget this resizes, through its ``set_user_height``
+        and ``reset_user_height``. ALSO ITS QWIDGET PARENT, so the handle is
+        laid out inside the widget it drags and cannot outlive it.
+    :param tooltip: English tooltip, re-translated with the window; a handle
+        with one also takes the console handles' stylesheet name.
     """
 
     HEIGHT = 7
 
-    def __init__(self, block: _StdoutBlock):
-        """Build the handle with a vertical-resize cursor and its tooltip."""
-        super().__init__(block)
-        self._block = block
+    def __init__(self, owner: QWidget, tooltip: str = ""):
+        """Build the handle with a vertical-resize cursor."""
+        super().__init__(owner)
+        self._owner = owner
         self._press_y: Optional[float] = None
         self._start_height = 0
-        self.setObjectName("ConsoleSectionResizeHandle")
         self.setCursor(Qt.SizeVerCursor)
         self.setFixedHeight(self.HEIGHT)
-        source = (
-            "Drag to resize this console section. Double-click for auto height."
-        )
-        self.setProperty("_spacr_i18n_tooltip", source)
-        self.setToolTip(tr(source))
+        if tooltip:
+            self.setObjectName("ConsoleSectionResizeHandle")
+            self.setProperty("_spacr_i18n_tooltip", tooltip)
+            self.setToolTip(tooltip)
 
     def sizeHint(self) -> QSize:
-        """Return the handle's preferred size.
-
-        :returns: a strip as tall as the handle and nominally 80 wide -- the
-            width comes from the block it spans, not from this hint.
-        """
+        """Return the handle's preferred size: its height, nominally 80 wide."""
         return QSize(80, self.HEIGHT)
 
-    def mousePressEvent(self, event) -> None:
-        """Begin a drag, recording where it started and how tall the block was.
+    def _owner_height(self) -> int:
+        """The height a drag starts from."""
+        return self._owner.height()
 
-        Both are needed: the new height is the starting height plus the total
-        movement, so a drag that reverses returns to where it began rather than
-        accumulating.
+    def mousePressEvent(self, event) -> None:
+        """Begin a drag, recording where it started and from what height.
 
         :param event: the mouse event.
         """
         if event.button() == Qt.LeftButton:
             self._press_y = event.globalPosition().y()
-            self._start_height = self._block.height()
+            self._start_height = self._owner_height()
             event.accept()
             return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
-        """Resize the block to follow the drag.
+        """Resize the owner by how far the pointer moved since the press.
+
+        Measured from the press rather than the last move, so a drag that
+        outruns the redraw lands where the pointer is instead of
+        accumulating rounding.
 
         :param event: the mouse event.
         """
         if self._press_y is not None and event.buttons() & Qt.LeftButton:
             delta = event.globalPosition().y() - self._press_y
-            self._block.set_user_height(self._start_height + int(delta))
+            self._owner.set_user_height(self._start_height + int(delta))
             event.accept()
             return
         super().mouseMoveEvent(event)
@@ -1122,18 +1127,30 @@ class _BlockHeightHandle(QFrame):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
-        """Return the block to its automatic height.
-
-        A double click is the undo for the drag: without it a block dragged
-        short can only be restored by guessing its original size.
+        """Return the owner to its automatic height.
 
         :param event: the mouse event.
         """
         if event.button() == Qt.LeftButton:
-            self._block.reset_user_height()
+            self._owner.reset_user_height()
             event.accept()
             return
         super().mouseDoubleClickEvent(event)
+
+
+class _BlockHeightHandle(_HeightGrip):
+    """Thin drag handle along a console section's lower edge.
+
+    :param block: the section this handle resizes.
+    """
+
+    def __init__(self, block: _StdoutBlock):
+        """Build the handle with its translated tooltip."""
+        source = (
+            "Drag to resize this console section. Double-click for auto height."
+        )
+        super().__init__(block, source)
+        self.setToolTip(tr(source))
 
 
 

@@ -1245,7 +1245,7 @@ def _regression_script() -> str:
     import inspect
     import textwrap
 
-    from .. import baseline, hits, localisation
+    from .. import baseline, columns, hits, localisation
     from . import panels, style
 
     class LocalImports(ast.NodeTransformer):
@@ -1282,7 +1282,7 @@ def _regression_script() -> str:
         hits.tested_family, hits._gene_id_of, hits.gene_of,
         localisation.of, localisation.mask,
         style._distribution_orientation, style._condition_kind_count, style.condition_kind, style.condition_colours, style.condition_plot, style.panel_letter, style._legend_note, style.reference_line, style.annotate, style.text_legend, style.rotate_ticks,
-        panels._column, panels.effect_column, panels.p_column, panels.q_column,
+        columns._first_column, panels.effect_column, panels.p_column, panels.q_column,
         panels.tested, panels._finite, panels.label_series, panels.control_threshold,
         *panels.REGISTRY.values()]
     for obj in objects:
