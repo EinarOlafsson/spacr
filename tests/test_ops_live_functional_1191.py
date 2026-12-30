@@ -1269,6 +1269,8 @@ def test_the_stored_masks_of_the_test_data_are_read_without_a_weights_record(ots
     real = ops_engine._cellpose_provenance
     monkeypatch.setattr(ops_engine, "_cellpose_provenance",
                         lambda settings, key: {**real(settings, key), "md5": "0" * 32})
+    monkeypatch.setattr(ops_engine, "_recorded_mask_provenance",
+                        lambda *_args: (None, None))
     merge = ops_live._run_step({"ops_live_well": "A1", "ops_profile_min_cells": 1}, "merge", {})
     assert merge["used"]["masks"] is True and len(merge["merged"]) > 0
 

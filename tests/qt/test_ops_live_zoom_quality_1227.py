@@ -257,3 +257,27 @@ def test_a_mosaic_that_cannot_be_read_keeps_the_coarse_picture(qtbot, page):
     mosaic.wait()
     qtbot.wait(50)
     assert mosaic.overlay is None and mosaic.view.shown_pixmap() is not None
+
+
+def test_a_one_pixel_outline_is_unbroken_when_the_picture_is_drawn_smaller(qtbot):
+    """A fitted phenotype field is drawn at about 0.6; leaving pixels out made dashes of
+    its outlines."""
+    from spacr.qt.widgets.live_preview import numpy_to_qpixmap
+    from spacr.qt.widgets.ops_live_preview import _picture_view
+
+    picture = np.zeros((900, 900, 3), np.uint8)
+    lines = np.arange(100, 850, 37)
+    picture[:, lines] = 255
+    view = _picture_view()
+    qtbot.addWidget(view)
+    view.resize(560, 560)
+    view.show()
+    qtbot.waitExposed(view)
+    view.set_pixmap(numpy_to_qpixmap(picture, normalise=False))
+    assert view.transform().m11() < 0.7
+    row = _rgb(view.viewport().grab())[280, :, 0].astype(int)
+    peaks = np.flatnonzero((row > 40) & (row >= np.roll(row, 1)) & (row > np.roll(row, -1)))
+    assert len(peaks) == len(lines), "every line is there"
+    view._apply_zoom(12.0)
+    zoomed = np.unique(_rgb(view.viewport().grab())[280, :540, 0])
+    assert set(zoomed) <= {0, 255}, "enlarged, a pixel is a square of its own colour"

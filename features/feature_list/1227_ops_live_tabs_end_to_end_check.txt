@@ -115,3 +115,22 @@ border is another object than in the run. Maps that do not exist yet are not
 built; the tab says so. The aggregate cluster benchmark always asks for more
 than 10 cells, whatever ops_profile_min_cells is; the tab follows the setting,
 as cluster_search does. Two new interface texts have no translation.
+
+Real data (OPS end-to-end test data, tile 321, 400 px crop, Cellpose-SAM
+cpsam_v2 on the CPU) against the outputs stored with it, whose masks were made
+with cpsam_v1: tile offsets are identical; of 356 stored nuclei inside the
+crop 324 have a preview nucleus within 3 px; 223 of these are called on both
+sides, 213 with the same guide (95.5 %). Of the inner cells of fields 1264 and
+1255, 297 of 302 and 125 of 125 have a twin; the median difference is 1.9 and
+1.7 % in cell area and 0.2 % in mean AF750. The weights and the crop both
+differ here, so this does not say which of the two causes the rest.
+
+Look, after the screenshots: the value box stays inside the plot; ranges are
+fitted once the graph has its size; cells per gene by rank has a log axis (the
+non-targeting row hid every gene); the heatmap has the colours of its colour
+bar; unmatched cells are amber; a fitted picture is averaged, so outlines are
+not dashed; long table headers wrap; the numbers beside the thumbnails fit.
+
+Screenshots of every tab at fit, zoomed and with the value box:
+/media/carruthers/mnt3/claude/worktrees/scratch_agents/train-1712-ops-live/shots
+(Voyager3 there shows a stub answer: no AI or UniProt was asked).

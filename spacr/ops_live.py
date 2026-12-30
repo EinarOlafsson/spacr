@@ -360,8 +360,9 @@ def _as_it_ran(settings: Dict[str, Any]) -> Dict[str, Any]:
     The shipped file is stamped with an older settings schema. A run refuses
     such a file unless a replay is asked for, and read without its stamp its
     decode preset would be overruled by the values the file only repeats.
-    The keys it does not set take the defaults of its day. The file does not
-    record its stock Cellpose-SAM weights, so those are today's default.
+    The keys it does not set take the defaults of its day, except the stock
+    Cellpose-SAM weights: the stored masks were made with ``cpsam_v1``, and the
+    preview segments with the weights a run uses today.
 
     :param settings: from :func:`_test_settings`, edited in place.
     :returns: ``settings``, without the stamp.

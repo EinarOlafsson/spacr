@@ -634,7 +634,7 @@ def _draw_merge(result: Mapping[str, Any], colours):
         lost = cells[~cells["matched"]]
         kept = cells[cells["matched"]]
         sets.append((tr("cells, not matched"), lost["x"].to_numpy(float),
-                     lost["y"].to_numpy(float), _CONTROL_GREY, False))
+                     lost["y"].to_numpy(float), colours["warning"], False))
         sets.append((tr("cells, matched"), kept["x"].to_numpy(float),
                      kept["y"].to_numpy(float), colours["blue"], False))
     graphs.append({"kind": "scatter", "title": tr("Matched and unmatched cells"),
@@ -676,7 +676,7 @@ def _draw_merge(result: Mapping[str, Any], colours):
                        "series": [(tr("all genes"), rank, counts[order], _CONTROL_GREY)],
                        "points": [(tr("non-targeting"), rank[ranked_control],
                                    counts[order][ranked_control], colours["navy"])],
-                       "y_min": 0.0})
+                       "y_min": 0.0, "log_y": True})
     if "n_guides" in genes.columns and (~control).any():
         guides = genes["n_guides"].to_numpy(float)[~control]
         values, numbers = np.unique(guides.astype(int), return_counts=True)
@@ -833,7 +833,8 @@ def _draw_voyager3(result: Mapping[str, Any], colours):
         graphs.append({"kind": "grouped", "title": tr("Genes cited as support"),
                        "x_label": tr("Cluster"), "y_label": tr("Genes cited (%)"),
                        "ticks": [str(c) for c in real["cluster"]],
-                       "x": np.arange(len(real), dtype=float), "series": series})
+                       "x": np.arange(len(real), dtype=float), "series": series,
+                       "y_max": 100.0})
     else:
         graphs.append({"kind": "message", "title": tr("Confidence of the named roles"),
                        "text": tr("Voyager3 named no cluster.")})
@@ -841,7 +842,8 @@ def _draw_voyager3(result: Mapping[str, Any], colours):
               tr("Genes cited (%)"), tr("Supporting genes"), tr("Candidates")]
     rows = [[str(r["cluster"]), str(r["n_genes"]), str(r["biological_role"]),
              str(r["confidence_rule"]), f"{100.0 * float(r['support_fraction']):.1f}",
-             str(r["supporting_genes"]), str(r["candidates"])]
+             *("" if v is None or v != v else str(v)
+               for v in (r["supporting_genes"], r["candidates"]))]
             for _i, r in real.iterrows()]
     method = result.get("method") or "ai"
     used = (tr("the enrichment test") if method == "enrichment"
@@ -1044,6 +1046,7 @@ class _QtGraph(QWidget):
         self._points: List[Tuple[np.ndarray, np.ndarray, Callable[[int], str]]] = []
         self._areas: List[Tuple[float, float, float, float, str]] = []
         self._value_box = None
+        self._zoomed = False
 
     def _value_text(self, *pairs: Tuple[str, Any], head: str = "") -> str:
         """The lines of a value box: ``head``, then one ``name: value`` per pair."""
@@ -1054,16 +1057,17 @@ class _QtGraph(QWidget):
             lines.append(f"{name}: {shown}" if name else shown)
         return "\n".join(lines)
 
-    def _hover_points(self, xs, ys, head: Callable[[int], str]) -> None:
+    def _hover_points(self, xs, ys, head: Callable[[int], str], drawn=None) -> None:
         """Give each point of a set its value box.
 
         :param xs: the x values.
         :param ys: the y values.
         :param head: the first line of a point, from its index; may be empty.
+        :param drawn: where the points are drawn on y, when not at ``ys``.
         """
         xs, ys = np.asarray(xs, float), np.asarray(ys, float)
         names = (str(self.spec.get("x_label") or "x"), str(self.spec.get("y_label") or "y"))
-        self._points.append((xs, ys, lambda i: self._value_text(
+        self._points.append((xs, ys if drawn is None else drawn, lambda i: self._value_text(
             (names[0], xs[i]), (names[1], ys[i]), head=head(i))))
 
     def _hover_bar(self, index: int, x: float, width: float, value: float, base: float = 0.0,
@@ -1124,8 +1128,14 @@ class _QtGraph(QWidget):
             return
         frame = view.sceneBoundingRect()
         box.setText(text, color=self.ink["fg"])
-        box.setAnchor((1.05 if position.x() > frame.center().x() else -0.05,
-                       1.05 if position.y() > frame.center().y() else -0.05))
+        size = box.textItem.boundingRect()
+        anchor = []
+        for at, low, high, extent in ((position.x(), frame.left(), frame.right(), size.width()),
+                                      (position.y(), frame.top(), frame.bottom(), size.height())):
+            start = at + 8.0 if at + 8.0 + extent <= high else at - 8.0 - extent
+            start = max(low, min(start, high - extent))
+            anchor.append((at - start) / max(extent, 1.0))
+        box.setAnchor(tuple(anchor))
         box.setPos(place.x(), place.y())
         box.show()
         box.updateTransform(force=True)
@@ -1211,16 +1221,10 @@ class _QtGraph(QWidget):
                 colours["fg"], width=1, style=Qt.DotLine))
             self.plot.addItem(line)
             self._key(str(name), colours["fg"], line=True)
-        view.autoRange()
-        if kind in ("bars", "grouped", "stacked"):
-            self._floor_at_zero(spec, view)
-        low, high = spec.get("y_min"), spec.get("y_max")
-        if low is not None or high is not None:
-            current = view.viewRange()[1]
-            view.setYRange(float(low if low is not None else current[0]),
-                           float(high if high is not None else current[1]), padding=0)
-        if kind == "groups":
-            view.setXRange(-0.7, len(spec.get("groups") or ()) - 0.3, padding=0)
+        self._zoomed = False
+        self._fit()
+        view.sigRangeChangedManually.connect(self._on_zoomed)
+        view.sigResized.connect(self._on_resized)
         box = pg.TextItem("", border=pg.mkPen(ink["border"]),
                           fill=pg.mkBrush(_theme_colours()["face"]))
         box.setZValue(1000)
@@ -1228,6 +1232,37 @@ class _QtGraph(QWidget):
         plot.addItem(box, ignoreBounds=True)
         self._value_box = box
         plot.scene().sigMouseMoved.connect(self._on_mouse_moved)
+
+    def _on_zoomed(self, *_args) -> None:
+        """The user zoomed or panned: a resize keeps that view."""
+        self._zoomed = True
+
+    def _on_resized(self, *_args) -> None:
+        """Fit the data to the new size of the plot, unless the user zoomed.
+
+        The room for the point symbols is counted in screen pixels, so a range
+        fitted before the graph has its size leaves much of the plot empty.
+        """
+        if not self._zoomed:
+            self._fit()
+
+    def _fit(self) -> None:
+        """Show every mark, the axes starting and ending where the spec says."""
+        spec, view = self.spec, self.plot.getViewBox()
+        kind = spec.get("kind")
+        for _pass in range(3):  # the pixel padding of a pass is counted at the range before it
+            view.autoRange()
+        if kind in ("bars", "grouped", "stacked"):
+            self._floor_at_zero(spec, view)
+        low, high = spec.get("y_min"), spec.get("y_max")
+        if low is not None or high is not None:
+            current = view.viewRange()[1]
+            low = float(low if low is not None else current[0])
+            room = 0.0 if high is None else 0.03 * (float(high) - low)
+            view.setYRange(low, float(high if high is not None else current[1]) + room,
+                           padding=0)
+        if kind == "groups":
+            view.setXRange(-0.7, len(spec.get("groups") or ()) - 0.3, padding=0)
 
     def _floor_at_zero(self, spec: Mapping[str, Any], view) -> None:
         """Start a bar graph's y axis at 0, or below its lowest negative bar.
@@ -1332,21 +1367,37 @@ class _QtGraph(QWidget):
         named = any(name for name, *_r in spec.get("series", ())) or spec.get("points")
         if named:
             self.plot.addLegend(offset=(-4, 4), labelTextColor=colours["fg"])
+        height = np.asarray
+        if spec.get("log_y"):
+            self._decades(spec)
+
+            def height(values, kind=float):
+                """The values on the log10 axis."""
+                return np.log10(np.maximum(np.asarray(values, kind), 1.0))
         for name, xs, ys, colour in spec.get("series", ()):
-            item = self.plot.plot(np.asarray(xs, float), np.asarray(ys, float),
+            item = self.plot.plot(np.asarray(xs, float), height(ys, float),
                                   pen=pg.mkPen(colour, width=2),
                                   symbol="o" if spec.get("markers") else None,
                                   symbolSize=5, symbolBrush=pg.mkBrush(colour),
                                   symbolPen=None, name=str(name) if name else None)
             item.setOpacity(alpha)
-            self._hover_points(xs, ys, lambda i, name=name: str(name))
+            self._hover_points(xs, ys, lambda i, name=name: str(name), height(ys, float))
         for name, xs, ys, colour in spec.get("points") or ():
-            item = pg.ScatterPlotItem(x=np.asarray(xs, float), y=np.asarray(ys, float),
+            item = pg.ScatterPlotItem(x=np.asarray(xs, float), y=height(ys, float),
                                       size=8, brush=pg.mkBrush(colour), pen=None,
                                       name=str(name) if name else None)
             item.setOpacity(alpha)
             self.plot.addItem(item)
-            self._hover_points(xs, ys, lambda i, name=name: str(name))
+            self._hover_points(xs, ys, lambda i, name=name: str(name), height(ys, float))
+
+    def _decades(self, spec: Mapping[str, Any]) -> None:
+        """Name the powers of ten on a log10 left axis, with 2 to 9 as small ticks."""
+        top = max((float(np.max(ys)) for _n, _x, ys, _c in spec.get("series", ()) if len(ys)),
+                  default=1.0)
+        powers = range(int(np.ceil(np.log10(max(top, 1.0)))) + 1)
+        self.plot.getAxis("left").setTicks([
+            [(float(p), f"{10 ** p:,}") for p in powers],
+            [(p + float(np.log10(m)), "") for p in powers for m in range(2, 10)]])
 
     def _stacked(self, spec: Mapping[str, Any], colours, pg) -> None:
         """Bars of several layers stacked on one another, the first at the bottom."""
@@ -1391,7 +1442,7 @@ class _QtGraph(QWidget):
 
     def _heatmap(self, spec: Mapping[str, Any], colours, pg) -> None:
         """A matrix of values, diverging around 0, its rows and columns named."""
-        alpha = self._declare_style("heatmap")
+        self._declare_style("heatmap")
         values = np.nan_to_num(np.asarray(spec["values"], float))
         limit = float(np.max(np.abs(values))) if values.size else 1.0
         limit = limit or 1.0
@@ -1400,7 +1451,6 @@ class _QtGraph(QWidget):
                                              (10, 119, 184)])
         image.setLookupTable(cmap.getLookupTable(nPts=256))
         image.setLevels([-limit, limit])
-        image.setOpacity(alpha)
         self.plot.addItem(image)
         self.plot.getViewBox().invertY(True)
         self.plot.getAxis("bottom").setTicks(
@@ -1623,6 +1673,37 @@ class _PointGraph(QWidget):
         QDesktopServices.openUrl(url)
 
 
+def _picture_view(parent=None):
+    """A zoom view that averages the pixels of a picture drawn smaller than it is.
+
+    A fitted picture of more pixels than the screen shows was drawn by leaving
+    pixels out, which breaks one-pixel outlines into dashes. Enlarged, every
+    pixel stays a square.
+
+    :param parent: parent widget.
+    :returns: a :class:`~spacr.qt.widgets.live_preview._ZoomView`.
+    """
+    from .live_preview import _ZoomView
+
+    class _PictureView(_ZoomView):
+        """The zoom view of an OPS live picture."""
+
+        def paintEvent(self, event):                        # noqa: N802
+            """Choose the resampling for the present zoom, then paint."""
+            item = self._pixmap_item
+            if item is not None:
+                shown = abs(float(self.transform().m11() * item.transform().m11())
+                            ) * float(self.devicePixelRatioF() or 1.0)
+                mode = Qt.SmoothTransformation if shown < 1.0 else Qt.FastTransformation
+                if item.transformationMode() != mode:
+                    item.setTransformationMode(mode)
+            super().paintEvent(event)
+
+    view = _PictureView(parent)
+    view.setObjectName("OpsLiveImageView")
+    return view
+
+
 class _MosaicWorker(QThread):
     """Draw part of the stitched block at a finer resolution, off the GUI thread."""
 
@@ -1678,12 +1759,9 @@ class _MosaicView(QWidget):
         """Wrap a zoom view and watch its zoom and pan."""
         super().__init__(parent)
         self.setObjectName("OpsLiveMosaic")
-        from .live_preview import _ZoomView
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.view = _ZoomView(self)
-        self.view.setObjectName("OpsLiveImageView")
+        self.view = _picture_view(self)
         layout.addWidget(self.view)
         self._render = render
         self.base_step = max(1, int(base_step))
@@ -1822,6 +1900,11 @@ def _sample_all(step: str) -> str:
             "voyager3": tr("all clusters")}.get(step, tr("all"))
 
 
+def _breakable(name: str) -> str:
+    """A long column name that may go on in a second line after an underscore."""
+    return name.replace("_", "_\u200b") if len(name) > 20 else name
+
+
 def _table_widget(header, rows, parent=None) -> QTableWidget:
     """A sortable read-only table of one pass, with header tooltips."""
     from .sortable_table import install_sorting, table_item
@@ -1841,7 +1924,7 @@ def _table_widget(header, rows, parent=None) -> QTableWidget:
     table.setColumnCount(len(header))
     table.setRowCount(len(rows))
     table.setHorizontalHeaderLabels(
-        [h[0] if isinstance(h, tuple) else str(h) for h in header])
+        [_breakable(h[0] if isinstance(h, tuple) else str(h)) for h in header])
     for column, item in enumerate(header):
         if isinstance(item, tuple):
             cell = table.horizontalHeaderItem(column)
@@ -1849,7 +1932,9 @@ def _table_widget(header, rows, parent=None) -> QTableWidget:
                 cell.setToolTip(item[1])
     for r, values in enumerate(rows):
         for c, value in enumerate(list(values)[:len(header)]):
-            table.setItem(r, c, table_item(str(value)))
+            cell = table_item(str(value))
+            cell.setToolTip(str(value))
+            table.setItem(r, c, cell)
     table.setSortingEnabled(sorting)
     return table
 
@@ -1983,6 +2068,7 @@ class _StepPage(QWidget):
         self.queue.setObjectName("OpsLiveQueue")
         self.queue._set_figure_tools_visible(False)
         self.queue._set_opaque(True)
+        self.queue._list.setMinimumWidth(190)  # the number beside a thumbnail, with a scroll bar
         layout.addWidget(self.queue, 1)
         self.views: List[Any] = []
         self.graphs: List[_QtGraph] = []
@@ -2099,7 +2185,7 @@ class _StepPage(QWidget):
 
     def show_result(self, payload: Mapping[str, Any]) -> None:
         """Put one pass's pictures, graphs and table in the tab's queue."""
-        from .live_preview import _ZoomView, numpy_to_qpixmap
+        from .live_preview import numpy_to_qpixmap
 
         self.notice.hide()
         self.queue.show()
@@ -2118,8 +2204,7 @@ class _StepPage(QWidget):
                 view = self.mosaic.view
                 picture_widget: QWidget = self.mosaic
             else:
-                view = _ZoomView()
-                view.setObjectName("OpsLiveImageView")
+                view = _picture_view()
                 picture_widget = view
             holder = _captioned(picture_widget, title)
             self.views.append(view)

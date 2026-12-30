@@ -94,6 +94,11 @@ HOVER = {
     "scatter": ({"sets": [("", np.array([0.0, 1.0, 2.0]), np.array([0.0, 1.5, 0.5]), BLUE, False)],
                  "keys": ["ATP1A1", "RPL3", "POLR2A"]}, (1.0, 1.5),
                 ["RPL3", "Call: 1", "Nuclei: 1.5"], (0.5, 1.5)),
+    "line, a long axis name": (
+        {"kind": "line", "x_label": "Minimum cells per gene (ops_profile_min_cells)",
+         "series": [("", np.arange(5.0), np.array([100.0, 80.0, 60.0, 40.0, 20.0]), BLUE)]},
+        (2.0, 60.0), ["Minimum cells per gene (ops_profile_min_cells): 2", "Nuclei: 60"],
+        (3.0, 90.0)),
     "line": ({"series": [("", np.arange(5.0), np.array([100.0, 80.0, 60.0, 40.0, 20.0]), BLUE)],
               "markers": True, "y_min": 0.0, "y_max": 100.0}, (3.0, 40.0),
              ["Call: 3", "Nuclei: 40"], (3.0, 90.0)),
@@ -166,3 +171,51 @@ def test_a_negative_bar_is_drawn_whole(qtbot):
                     _theme_colours())
     low, high = graph.plot.getViewBox().viewRange()[1]
     assert low < -9.0 and high > 10.0
+
+
+def test_the_data_fill_the_graph_once_it_has_its_size(qtbot):
+    """The room for the symbols is in pixels: a range fitted before the graph is laid
+    out left more than half of the plot empty."""
+    from spacr.qt.widgets.ops_live_preview import _QtGraph, _theme_colours
+
+    graph = _QtGraph()
+    qtbot.addWidget(graph)
+    graph.show_spec({**HOVER["scatter"][0], "kind": "scatter"}, _theme_colours())
+    graph.resize(600, 600)
+    graph.show()
+    qtbot.waitExposed(graph)
+    qtbot.wait(20)
+    view = graph.plot.getViewBox()
+    (left, right), (bottom, top) = view.viewRange()
+    assert 2.0 / (right - left) > 0.8 and 1.5 / (top - bottom) > 0.8
+    view.scaleBy((0.5, 0.5))
+    view.sigRangeChangedManually.emit(view.state["mouseEnabled"])
+    zoomed = view.viewRange()
+    graph.resize(500, 500)
+    qtbot.wait(20)
+    assert np.allclose(view.viewRange(), zoomed), "a resize keeps the zoom of the user"
+
+
+def test_ranked_cells_per_gene_are_read_on_a_log_axis(qtbot):
+    """The non-targeting row holds a hundred times the cells of a gene."""
+    from spacr.qt.widgets.ops_live_preview import _QtGraph, _theme_colours
+
+    graph = _QtGraph()
+    qtbot.addWidget(graph)
+    graph.show_spec({"kind": "line", "x_label": "Gene rank", "y_label": "Cells per gene",
+                     "log_y": True, "y_min": 0.0,
+                     "series": [("all genes", np.array([1.0, 2.0, 3.0]),
+                                 np.array([2445.0, 60.0, 12.0]), BLUE)]}, _theme_colours())
+    assert graph.hover_text(2.0, np.log10(60.0)).splitlines()[-1] == "Cells per gene: 60"
+    low, high = graph.plot.getViewBox().viewRange()[1]
+    assert low == 0.0 and high > np.log10(2445.0)
+
+
+def test_the_colours_of_the_heatmap_are_those_of_its_colour_bar(qtbot):
+    from spacr.qt.widgets.ops_live_preview import _QtGraph, _theme_colours
+
+    graph = _QtGraph()
+    qtbot.addWidget(graph)
+    graph.show_spec({"kind": "heatmap", **HOVER["heatmap"][0]}, _theme_colours())
+    image = next(item for item in graph.items() if type(item).__name__ == "ImageItem")
+    assert image.opacity() == 1.0
