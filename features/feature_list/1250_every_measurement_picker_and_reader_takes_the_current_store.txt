@@ -1,7 +1,7 @@
 1250: every module that reads measurements lists and reads the project's current store
 
 Lifecycle: new
-Status: PARTLY DONE: migration, size-proxy replication, AnnData export and the Annotate pickers are on nightly; the other file pickers and readers are built on branch tr1650-current-store-pickers, not landed (checked against ba45fce888 on 2026-12-30). Earlier status: open
+Status: done on train 1713 (all file pickers and readers take the current store; not yet on nightly). Earlier status: PARTLY DONE
 Owner: WS train 1650
 Related: 976 (crop readers on the store), 1191 (measurement_store paths), 1221 (a store opens from any folder).
 
