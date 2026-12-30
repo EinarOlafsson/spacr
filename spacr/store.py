@@ -4525,7 +4525,7 @@ def _tolerant(method):
         nesting = self._nesting
         if getattr(nesting, "depth", 0):
             self._touch(self._read_names(signature, args, kwargs))
-            return method(self, *args, **kwargs)
+            return _when_free(lambda: method(self, *args, **kwargs))
         for attempt in range(_READ_RETRIES + 1):
             self._gate.enter()
             generation = self._files
@@ -4533,7 +4533,7 @@ def _tolerant(method):
             try:
                 with self._sealed_read():
                     self._touch(self._read_names(signature, args, kwargs))
-                    return method(self, *args, **kwargs)
+                    return _when_free(lambda: method(self, *args, **kwargs))
             except Exception as error:
                 if self.legacy is not None or _gone_path(error) is None:
                     raise
@@ -4546,6 +4546,30 @@ def _tolerant(method):
         raise AssertionError("unreachable")
 
     return read
+
+
+#: How often, and with what pause in seconds, a call is made again on a connection that is busy.
+_BUSY_TRIES, _BUSY_PAUSE = 200, 0.005
+
+
+def _when_free(call):
+    """``call()``, made again while DuckDB says that the connection is busy (item 1300).
+
+    DuckDB 2 refuses a call on a connection another call holds. A reader has a
+    connection of its own, yet Python may free an earlier result of it on any
+    thread, which holds the connection for that moment. Only for calls that
+    can be repeated: a read, or closing.
+
+    :param call: a function without arguments.
+    :returns: its result.
+    """
+    for attempt in range(_BUSY_TRIES):
+        try:
+            return call()
+        except Exception as error:
+            if type(error).__name__ != "ResourceInUseException" or attempt == _BUSY_TRIES - 1:
+                raise
+        time.sleep(_BUSY_PAUSE)
 
 
 def _tolerant_iter(method):
@@ -4697,11 +4721,11 @@ class _SealedHold:
             if self.readers or self.cursor is None:
                 return
             try:
-                self.cursor.execute(f"DETACH {_ident(ATTACHED)}")
+                _when_free(lambda: self.cursor.execute(f"DETACH {_ident(ATTACHED)}"))
             except Exception as error:
                 _log.debug("store %s: detach: %s", self.catalog, error)
                 return
-            self.cursor.close()
+            _when_free(self.cursor.close)
             self.cursor = None
 
 
@@ -6152,9 +6176,9 @@ class Store:
             with _CURSOR_LOCK:
                 held, self._cursors = list(self._cursors.values()), {}
             for cursor in held:
-                cursor.close()
+                _when_free(cursor.close)
         if self._duck is not None:
-            self._duck.close()
+            _when_free(self._duck.close)
             self._duck = None
 
     def __enter__(self) -> "Store":
@@ -8564,7 +8588,7 @@ class EditJournal:
             return None
         self._closed = True
         if self._conn is not None:
-            self._conn.close()
+            _when_free(self._conn.close)
             self._conn = None
         folded = self.fold()
         if (self.file is not None and os.path.isfile(self.file)
@@ -9453,7 +9477,7 @@ class Transaction:
             self._reader.close()
             self._reader = None
         if self._conn is not None:
-            self._conn.close()
+            _when_free(self._conn.close)
             self._conn = None
 
 

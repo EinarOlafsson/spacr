@@ -1,0 +1,20 @@
+1300 — A READ OR A CLOSE OF A STORE WAITS FOR A CONNECTION THAT IS BUSY FOR A MOMENT
+==============================================================================
+Lifecycle: new
+Status: DONE on branch train-1705 (WS, 2026-12-30)
+
+Seen 2026-12-30 on the hosted tests of main: six threads that read one shared, sealed store; one of them ended with DuckDB's
+ResourceInUseException ("connection is busy with another call; it refuses instead of waiting"). Reproduced here with DuckDB 2.0.0,
+once in about 1,000 and once in 4,131 rounds. The traceback names the close of the thread's own connection.
+
+DuckDB 2 refuses a call on a connection that another call holds. Every reader has a connection of its own (store.fork), so the other
+call is most likely Python freeing an earlier result of that connection on another thread. That cause is a conclusion from the code,
+not observed directly.
+
+Effect: a reader of the interface could end with an error. The failure is loud. Reading and closing write nothing, so nothing is lost.
+
+Built: store._when_free makes a read or a close again for up to one second while the connection is busy. Used by every read of a
+store, by closing a store, its cursors and the catalog connection of a writer, and by the detach of a sealed catalog. Writes are not
+repeated: a write that meets a busy connection still fails with the error, and its transaction is not committed.
+
+Test: tests/test_a_busy_connection_is_waited_for_1300.py, with a connection that refuses the first calls; it fails without the fix.
