@@ -1,5 +1,5 @@
 context:
-  version: "1.6.0.5"
+  version: "1.6.0.6"
 
 package:
   name: spacr
@@ -7,7 +7,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/s/spacr/spacr-${{ version }}.tar.gz
-  sha256: 7939eb8221e308ed558654692921b80a4b383d5bf112ea0e52287d85eda06b12
+  sha256: b9ede07d316688e83309606d89d387bcf8036e39ebdaee683eccd3df16be6735
 
 build:
   noarch: python
