@@ -61041,6 +61041,9 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_own_maps_wanted``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_tables``
@@ -61085,6 +61088,9 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_own_maps_wanted``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_tables``
@@ -61129,6 +61135,9 @@ Correct the uneven illumination of the phenotype fields. 'none' measures the pix
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_own_maps_wanted``
 |             ``_ph_flatfield_mode`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_flatfield_mode`` **-- reads it**
 |         ``_ph_tables``
@@ -61439,6 +61448,12 @@ Who builds the flat-field maps when ops_flatfield_maps is empty. 'auto': a run t
 |                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_own_maps_wanted``
 |             ``_ph_builds_own_maps`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all``
+|                     ``_ph_builds_own_maps`` **-- reads it**
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all``
 |                 ``_ph_builds_own_maps`` **-- reads it**
@@ -61491,6 +61506,12 @@ Who builds the flat-field maps when ops_flatfield_maps is empty. 'auto': a run t
 |                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_own_maps_wanted``
 |             ``_ph_builds_own_maps`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all``
+|                     ``_ph_builds_own_maps`` **-- reads it**
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all``
 |                 ``_ph_builds_own_maps`` **-- reads it**
@@ -61543,6 +61564,12 @@ Who builds the flat-field maps when ops_flatfield_maps is empty. 'auto': a run t
 |                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_own_maps_wanted``
 |             ``_ph_builds_own_maps`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all``
+|                     ``_ph_builds_own_maps`` **-- reads it**
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all``
 |                 ``_ph_builds_own_maps`` **-- reads it**
@@ -62302,6 +62329,9 @@ The fields of each well that the maps a run builds itself are fitted on: 'all', 
 |         ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62332,6 +62362,9 @@ The fields of each well that the maps a run builds itself are fitted on: 'all', 
 |         ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62362,6 +62395,9 @@ The fields of each well that the maps a run builds itself are fitted on: 'all', 
 |         ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62409,6 +62445,9 @@ What the maps that correct the intensities are fitted on when a run builds its o
 |         ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62438,6 +62477,9 @@ What the maps that correct the intensities are fitted on when a run builds its o
 |         ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -62467,6 +62509,9 @@ What the maps that correct the intensities are fitted on when a run builds its o
 |         ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -63282,6 +63327,13 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_own_maps_wanted``
 |             ``_ph_builds_own_maps`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all``
+|                     ``_ph_builds_own_maps`` **-- reads it**
+|             ``_ph_flat_folder`` **-- reads it**
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_segment_flat`` **-- reads it**
 |                 ``_ph_flat_folder`` **-- reads it**
@@ -63379,6 +63431,13 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_own_maps_wanted``
 |             ``_ph_builds_own_maps`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all``
+|                     ``_ph_builds_own_maps`` **-- reads it**
+|             ``_ph_flat_folder`` **-- reads it**
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_segment_flat`` **-- reads it**
 |                 ``_ph_flat_folder`` **-- reads it**
@@ -63477,6 +63536,13 @@ The folder holding the plate's flat-field maps, flat_info.json and one flat\_\*_
 |             ``detect_layout(...)  [UNRESOLVED]``
 |         ``_ph_own_maps_wanted``
 |             ``_ph_builds_own_maps`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all``
+|                     ``_ph_builds_own_maps`` **-- reads it**
+|             ``_ph_flat_folder`` **-- reads it**
+|             ``_ph_own_maps_wanted``
+|                 ``_ph_builds_own_maps`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_segment_flat`` **-- reads it**
 |                 ``_ph_flat_folder`` **-- reads it**
@@ -64034,6 +64100,9 @@ The fields the nuclear- and cytoplasm-median maps are built from: 'all', every s
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield_objects``
 |             ``_ph_object_fields`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -64072,6 +64141,9 @@ The fields the nuclear- and cytoplasm-median maps are built from: 'all', every s
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield_objects``
 |             ``_ph_object_fields`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -64110,6 +64182,9 @@ The fields the nuclear- and cytoplasm-median maps are built from: 'all', every s
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_flatfield_objects``
 |             ``_ph_object_fields`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_staged``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -69945,6 +70020,8 @@ The 'auto' route switches a well to 'stitch' when more than this share of its fi
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -69975,6 +70052,8 @@ The 'auto' route switches a well to 'stitch' when more than this share of its fi
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70005,6 +70084,8 @@ The 'auto' route switches a well to 'stitch' when more than this share of its fi
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
@@ -70053,6 +70134,8 @@ The smallest share of a field's cells that must find a sequencing cell after the
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70083,6 +70166,8 @@ The smallest share of a field's cells that must find a sequencing cell after the
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70113,6 +70198,8 @@ The smallest share of a field's cells that must find a sequencing cell after the
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
@@ -70161,6 +70248,8 @@ The fewest agreeing triangles a field's pattern match needs; fewer makes the fie
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70191,6 +70280,8 @@ The fewest agreeing triangles a field's pattern match needs; fewer makes the fie
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70221,6 +70312,8 @@ The fewest agreeing triangles a field's pattern match needs; fewer makes the fie
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
@@ -70266,6 +70359,7 @@ A table of stage positions for the 'stitch' route, for images that do not record
 |             ``_ph_align_fields``
 |                 ``_merge_route``
 |                     ``_merge_stage_positions`` **-- reads it**
+|         ``_ph_project_fields`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70293,6 +70387,7 @@ A table of stage positions for the 'stitch' route, for images that do not record
 |             ``_ph_align_fields``
 |                 ``_merge_route``
 |                     ``_merge_stage_positions`` **-- reads it**
+|         ``_ph_project_fields`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70320,10 +70415,11 @@ A table of stage positions for the 'stitch' route, for images that do not record
 |             ``_ph_align_fields``
 |                 ``_merge_route``
 |                     ``_merge_stage_positions`` **-- reads it**
+|         ``_ph_project_fields`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_merge_stage_positions``, ``ops_defaults``.
+Read by ``_merge_stage_positions``, ``_ph_project_fields``, ``ops_defaults``.
 
 .. _setting-flow-ops_merge_stitch_source:
 
@@ -70368,6 +70464,8 @@ Where the 'stitch' route places the tiles. 'metadata' uses each tile's stage pos
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70398,6 +70496,8 @@ Where the 'stitch' route places the tiles. 'metadata' uses each tile's stage pos
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70428,6 +70528,8 @@ Where the 'stitch' route places the tiles. 'metadata' uses each tile's stage pos
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
@@ -70476,6 +70578,8 @@ Where the merge phase gets each phenotype field's alignment from. 'current' uses
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
@@ -70506,6 +70610,8 @@ Where the merge phase gets each phenotype field's alignment from. 'current' uses
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
@@ -70536,6 +70642,8 @@ Where the merge phase gets each phenotype field's alignment from. 'current' uses
 |                 ``_ph_failed_sites``
 |                     ``_ph_align_fields``
 |                         ``_merge_strategy_options`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_merge_strategy_options`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
@@ -74877,6 +74985,15 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                 ``_ph_secondary_names``
 |                     ``_ph_acquisitions`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -75004,6 +75121,15 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                 ``_ph_secondary_names``
 |                     ``_ph_acquisitions`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -75131,6 +75257,15 @@ For a plate whose phenotype channels sit in more than one acquisition folder, ea
 |                 ``_ph_secondary_names``
 |                     ``_ph_acquisitions`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -75791,6 +75926,8 @@ The phenotype channels in the order the cell table names them, separated by comm
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_channels`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_channels`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_channels`` **-- reads it**
 |         ``_ph_tables``
@@ -75857,6 +75994,8 @@ The phenotype channels in the order the cell table names them, separated by comm
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_channels`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_channels`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_channels`` **-- reads it**
 |         ``_ph_tables``
@@ -75923,6 +76062,8 @@ The phenotype channels in the order the cell table names them, separated by comm
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_channels`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_channels`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_channels`` **-- reads it**
 |         ``_ph_tables``
@@ -76857,6 +76998,11 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images of
 |             ``_ph_merged_paths``
 |                 ``_ph_image_format`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_mask_paths``
+|                 ``mask_paths``
+|                     ``_split_paths``
+|                         ``_ph_image_format`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_merged_paths``
 |                 ``_ph_image_format`` **-- reads it**
@@ -76919,6 +77065,11 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images of
 |             ``_ph_merged_paths``
 |                 ``_ph_image_format`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_mask_paths``
+|                 ``mask_paths``
+|                     ``_split_paths``
+|                         ``_ph_image_format`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_merged_paths``
 |                 ``_ph_image_format`` **-- reads it**
@@ -76981,6 +77132,11 @@ Format for phenotype masks and merged field images. ome-zarr keeps the images of
 |             ``_ph_merged_paths``
 |                 ``_ph_image_format`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_mask_paths``
+|                 ``mask_paths``
+|                     ``_split_paths``
+|                         ``_ph_image_format`` **-- reads it**
 |         ``_ph_tables``
 |             ``_ph_merged_paths``
 |                 ``_ph_image_format`` **-- reads it**
@@ -80992,6 +81148,9 @@ The two Gaussian widths, in pixels, of the difference of Gaussians applied to bo
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81036,6 +81195,9 @@ The two Gaussian widths, in pixels, of the difference of Gaussians applied to bo
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81080,6 +81242,9 @@ The two Gaussian widths, in pixels, of the difference of Gaussians applied to bo
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81153,6 +81318,9 @@ The two Gaussian widths, in pixels, of the edge estimator: the gradient magnitud
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81197,6 +81365,9 @@ The two Gaussian widths, in pixels, of the edge estimator: the gradient magnitud
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81241,6 +81412,9 @@ The two Gaussian widths, in pixels, of the edge estimator: the gradient magnitud
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81314,6 +81488,9 @@ The estimators a pair of two different stains tries, in order, under ops_ph_regi
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81358,6 +81535,9 @@ The estimators a pair of two different stains tries, in order, under ops_ph_regi
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81402,6 +81582,9 @@ The estimators a pair of two different stains tries, in order, under ops_ph_regi
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81475,6 +81658,9 @@ The shift of a field whose own estimate is rejected; an accepted field always ke
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81519,6 +81705,9 @@ The shift of a field whose own estimate is rejected; an accepted field always ke
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81563,6 +81752,9 @@ The shift of a field whose own estimate is rejected; an accepted field always ke
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81744,6 +81936,12 @@ How the phenotype files of a field are aligned. 'ncc' registers every file to th
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_rescue_measurement`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_register_files`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_register_files`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -81872,6 +82070,12 @@ How the phenotype files of a field are aligned. 'ncc' registers every file to th
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_rescue_measurement`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_register_files`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_register_files`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82001,6 +82205,12 @@ How the phenotype files of a field are aligned. 'ncc' registers every file to th
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_rescue_measurement`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_register_files`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_register_files`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82091,6 +82301,9 @@ Where the rotation and scale of a second acquisition come from. 'field': measure
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82135,6 +82348,9 @@ Where the rotation and scale of a second acquisition come from. 'field': measure
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82179,6 +82395,9 @@ Where the rotation and scale of a second acquisition come from. 'field': measure
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82252,6 +82471,9 @@ Largest median distance, in pixels, between the shift of the accepted fields and
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82296,6 +82518,9 @@ Largest median distance, in pixels, between the shift of the accepted fields and
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82340,6 +82565,9 @@ Largest median distance, in pixels, between the shift of the accepted fields and
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82413,6 +82641,9 @@ Largest distance, in pixels, of the edge estimate in any quarter of the registra
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82457,6 +82688,9 @@ Largest distance, in pixels, of the edge estimate in any quarter of the registra
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82501,6 +82735,9 @@ Largest distance, in pixels, of the edge estimate in any quarter of the registra
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82574,6 +82811,9 @@ Smallest share, from 0 to 1, of a well's fields whose own shift must be accepted
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82618,6 +82858,9 @@ Smallest share, from 0 to 1, of a well's fields whose own shift must be accepted
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82662,6 +82905,9 @@ Smallest share, from 0 to 1, of a well's fields whose own shift must be accepted
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82735,6 +82981,9 @@ Smallest NCC, from 0 to 1, on band-passed planes of a pair of two different stai
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82779,6 +83028,9 @@ Smallest NCC, from 0 to 1, on band-passed planes of a pair of two different stai
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82823,6 +83075,9 @@ Smallest NCC, from 0 to 1, on band-passed planes of a pair of two different stai
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82896,6 +83151,9 @@ Smallest NCC, from 0 to 1, of the edge planes at the edge estimate for a field t
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82940,6 +83198,9 @@ Smallest NCC, from 0 to 1, of the edge planes at the edge estimate for a field t
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -82984,6 +83245,9 @@ Smallest NCC, from 0 to 1, of the edge planes at the edge estimate for a field t
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83057,6 +83321,9 @@ How far, in site numbers, an accepted field may lie from a rejected one to lend 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83101,6 +83368,9 @@ How far, in site numbers, an accepted field may lie from a rejected one to lend 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83145,6 +83415,9 @@ How far, in site numbers, an accepted field may lie from a rejected one to lend 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83218,6 +83491,9 @@ Channels never used to register a file, because they show too little structure. 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83262,6 +83538,9 @@ Channels never used to register a file, because they show too little structure. 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83306,6 +83585,9 @@ Channels never used to register a file, because they show too little structure. 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83379,6 +83661,9 @@ Channel of ops_ph_register_never to the channel whose file a file holding only s
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83423,6 +83708,9 @@ Channel of ops_ph_register_never to the channel whose file a file holding only s
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83467,6 +83755,9 @@ Channel of ops_ph_register_never to the channel whose file a file holding only s
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83540,6 +83831,9 @@ File token to the channel registered for that file, for example {"A594": "A594"}
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83584,6 +83878,9 @@ File token to the channel registered for that file, for example {"A594": "A594"}
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83628,6 +83925,9 @@ File token to the channel registered for that file, for example {"A594": "A594"}
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83701,6 +84001,9 @@ The channel whose file every other phenotype file is registered to under ops_ph_
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83745,6 +84048,9 @@ The channel whose file every other phenotype file is registered to under ops_ph_
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83789,6 +84095,9 @@ The channel whose file every other phenotype file is registered to under ops_ph_
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83862,6 +84171,9 @@ Smallest band-pass NCC, from 0 to 1, at which a field under ops_ph_register_min_
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83906,6 +84218,9 @@ Smallest band-pass NCC, from 0 to 1, at which a field under ops_ph_register_min_
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -83950,6 +84265,9 @@ Smallest band-pass NCC, from 0 to 1, at which a field under ops_ph_register_min_
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84139,6 +84457,15 @@ Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitio
 |                 ``_ph_secondary_names``
 |                     ``_ph_acquisitions`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84259,6 +84586,15 @@ Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitio
 |                 ``_ph_secondary_names``
 |                     ``_ph_acquisitions`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84379,6 +84715,15 @@ Channels measured from a re-image folder (the reimage entry of ops_ph_acquisitio
 |                 ``_ph_secondary_names``
 |                     ``_ph_acquisitions`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions`` **-- reads it**
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names``
+|                         ``_ph_acquisitions`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84510,7 +84855,7 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
 | ``_run_align``
-|     :py:func:`~spacr.ops_engine.run_ops` **-- reads it**
+|     :py:func:`~spacr.ops_engine.run_ops`
 |         :py:func:`~spacr.ops_decode.run_decode_qc`
 |             :py:func:`~spacr.ops_auto_genotype.run_auto_genotype_plate`
 |                 :py:func:`~spacr.ops_auto_genotype.auto_genotype_well`
@@ -84525,7 +84870,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ops_admitted_run``
 |         ``_ph_acquisitions``
 |             ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_build_final_maps``
@@ -84618,11 +84962,20 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_name_later_channels`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership``
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_rescue_measurement`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84652,7 +85005,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_ph_secondary_names`` **-- reads it**
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|         ``_ph_staged_run``
 |         ``_ph_unfinished_well``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84660,13 +85012,10 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                         ``_ph_secondary_names`` **-- reads it**
 |                     ``_ph_secondary``
 |                         ``_ph_secondary_names`` **-- reads it**
-|         ``_run_cpg``
-|             :py:func:`~spacr.cpg_full.run_cpg_full`
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_merge``
-|     ``run_ops`` **-- reads it**
+|     ``run_ops``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -84681,7 +85030,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ops_admitted_run``
 |         ``_ph_acquisitions``
 |             ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_build_final_maps``
@@ -84774,11 +85122,20 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_name_later_channels`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership``
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_rescue_measurement`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84808,7 +85165,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_ph_secondary_names`` **-- reads it**
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|         ``_ph_staged_run``
 |         ``_ph_unfinished_well``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84816,13 +85172,10 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                         ``_ph_secondary_names`` **-- reads it**
 |                     ``_ph_secondary``
 |                         ``_ph_secondary_names`` **-- reads it**
-|         ``_run_cpg``
-|             ``run_cpg_full``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_run_voyager3_phase``
-|     ``run_ops`` **-- reads it**
+|     ``run_ops``
 |         ``run_decode_qc``
 |             ``run_auto_genotype_plate``
 |                 ``auto_genotype_well``
@@ -84837,7 +85190,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_replay_settings``
 |                     ``ops_defaults`` **-- reads it**
 |                     ``dict(...)  [UNRESOLVED]``
-|         ``_ops_admitted_run``
 |         ``_ph_acquisitions``
 |             ``_ph_acquisition_order`` **-- reads it**
 |         ``_ph_build_final_maps``
@@ -84930,11 +85282,20 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_name_later_channels`` **-- reads it**
 |         ``_ph_ownership_before_tables``
 |             ``_ph_cross_field_ownership``
 |                 ``_ph_rescue_and_check``
 |                     ``_ph_rescue_nearest``
 |                         ``_ph_rescue_measurement`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec``
+|                     ``_ph_acquisitions``
+|                         ``_ph_acquisition_order`` **-- reads it**
+|                     ``_ph_secondary_names`` **-- reads it**
+|                 ``_ph_secondary``
+|                     ``_ph_secondary_names`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84964,7 +85325,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                 ``_ph_secondary_names`` **-- reads it**
 |                     ``_ph_acquisitions``
 |                         ``_ph_acquisition_order`` **-- reads it**
-|         ``_ph_staged_run``
 |         ``_ph_unfinished_well``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -84972,9 +85332,6 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |                         ``_ph_secondary_names`` **-- reads it**
 |                     ``_ph_secondary``
 |                         ``_ph_secondary_names`` **-- reads it**
-|         ``_run_cpg``
-|             ``run_cpg_full``
-|                 ``dict(...)  [UNRESOLVED]``
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 | ``_measure``
@@ -84983,7 +85340,7 @@ For a plate whose phenotype channels were imaged in two acquisitions, the channe
 |             ``_ph_acquisition_order`` **-- reads it**
 |         ``dict(...)  [UNRESOLVED]``
 
-Read by ``_ph_acquisition_order``, ``_ph_rescue_measurement``, ``_ph_secondary_names``, ``run_ops``, ``ops_defaults``.
+Read by ``_ph_acquisition_order``, ``_ph_name_later_channels``, ``_ph_rescue_measurement``, ``_ph_secondary_names``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_secondary_min_ncc:
 
@@ -85042,6 +85399,9 @@ Smallest normalised cross-correlation, from 0 to 1, of the registration pair at 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -85088,6 +85448,9 @@ Smallest normalised cross-correlation, from 0 to 1, of the registration pair at 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -85134,6 +85497,9 @@ Smallest normalised cross-correlation, from 0 to 1, of the registration pair at 
 |                 ``_ph_register_spec`` **-- reads it**
 |             ``dict(...)  [UNRESOLVED]``
 |             ``writes_field_store(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -85668,6 +86034,10 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -85758,6 +86128,10 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -85848,6 +86222,10 @@ Side in pixels of the centre square the registration shift is measured on. Large
 |                 ``_ph_secondary`` **-- reads it**
 |             ``_ph_secondary`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields``
+|             ``_ph_registration_wanted``
+|                 ``_ph_register_spec`` **-- reads it**
+|                 ``_ph_secondary`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_well_masks``
 |                 ``_ph_registration_wanted``
@@ -85922,6 +86300,10 @@ Find more cells near the field edge: divide the DNA and cell channels by the pla
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_own_maps_wanted`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
+|             ``_ph_own_maps_wanted`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_segment_flat`` **-- reads it**
 |         ``_ph_segment_flat_pending`` **-- reads it**
@@ -85959,6 +86341,10 @@ Find more cells near the field edge: divide the DNA and cell channels by the pla
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_own_maps_wanted`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
+|             ``_ph_own_maps_wanted`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_segment_flat`` **-- reads it**
 |         ``_ph_segment_flat_pending`` **-- reads it**
@@ -85996,6 +86382,10 @@ Find more cells near the field edge: divide the DNA and cell channels by the pla
 |         ``_ph_flatfield``
 |             ``_ph_final_from_all`` **-- reads it**
 |         ``_ph_own_maps_wanted`` **-- reads it**
+|         ``_ph_project_fields``
+|             ``_ph_check_flat_route``
+|                 ``_ph_final_from_all`` **-- reads it**
+|             ``_ph_own_maps_wanted`` **-- reads it**
 |         ``_ph_record_segmented``
 |             ``_ph_segment_flat`` **-- reads it**
 |         ``_ph_segment_flat_pending`` **-- reads it**
@@ -86392,6 +86782,7 @@ Restrict the phenotype phases to these sites, as '520-525,555'. Used for a pilot
 |         ``_ph_masks`` **-- reads it**
 |         ``_ph_merged`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields`` **-- reads it**
 |         ``_ph_record_segmented`` **-- reads it**
 |         ``_stored_exclusions_kept`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -86418,6 +86809,7 @@ Restrict the phenotype phases to these sites, as '520-525,555'. Used for a pilot
 |         ``_ph_masks`` **-- reads it**
 |         ``_ph_merged`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields`` **-- reads it**
 |         ``_ph_record_segmented`` **-- reads it**
 |         ``_stored_exclusions_kept`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
@@ -86444,12 +86836,13 @@ Restrict the phenotype phases to these sites, as '520-525,555'. Used for a pilot
 |         ``_ph_masks`` **-- reads it**
 |         ``_ph_merged`` **-- reads it**
 |             ``detect_layout(...)  [UNRESOLVED]``
+|         ``_ph_project_fields`` **-- reads it**
 |         ``_ph_record_segmented`` **-- reads it**
 |         ``_stored_exclusions_kept`` **-- reads it**
 |         ``prefix_decode(...)  [UNRESOLVED]``
 |         ``merge(...)  [UNRESOLVED]``
 
-Read by ``_ph_fields``, ``_ph_masks``, ``_ph_merged``, ``_ph_record_segmented``, ``_ph_refill_recovered``, ``_stored_exclusions_kept``, ``ops_defaults``.
+Read by ``_ph_fields``, ``_ph_masks``, ``_ph_merged``, ``_ph_project_fields``, ``_ph_record_segmented``, ``_ph_refill_recovered``, ``_stored_exclusions_kept``, ``ops_defaults``.
 
 .. _setting-flow-ops_ph_spanning_merge:
 

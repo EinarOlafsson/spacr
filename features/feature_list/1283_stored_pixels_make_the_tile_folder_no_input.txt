@@ -1,7 +1,7 @@
 1283 — ONCE THE PIXELS ARE IN THE STORE, THE TILE FOLDER IS NO INPUT
 ==============================================================================
 Lifecycle: new
-Status: in progress (2026-12-27: seam rescue and repair-inf done, nightly 3725ed5bbd; ph_crops still needs the folder and stops without it)
+Status: built, not landed (2026-12-30, branch train-1707-store-only)
 
 Principle: a step that works on a finished well takes images, masks and channel shifts from the project (fov.ome.zarr and the
 store). It does not list or open the raw tile folder. A tile folder of a finished run can be empty, missing, full of broken
@@ -17,3 +17,43 @@ Found on 2026-12-27 on the state of the Funk plates, in tests before any run:
 
 Done when: every step that runs on a finished well gives the same result in all five states of the folder (complete, missing,
 empty, broken links, some files of each field gone), shown by one test over all these steps.
+
+2026-12-30. ph_crops and ph_merged take a finished well from the project. Before the run lists the tile folder it asks, per well,
+whether every field with masks has its planes in fov.ome.zarr (ops_engine._ph_project_fields). Such a well is not listed, its files
+are not registered again, and images, masks and channel shifts come from the project. A well with a field that is not stored is
+read from the folder as before, and stops when the folder is missing. This also holds for a run with other phases, such as
+ph_masks to report.
+
+Test: tests/test_every_finished_well_step_without_tiles_1283.py. A two-well plate with moved channels and one rescued cell, in the
+five states, over ph_crops, ph_merged, ph_masks to report, reown-fields, recompute-features and repair-inf. All tables and crop
+pixels are equal. On the code before, ph_crops, ph_merged and the run from ph_masks to report fail. An ordinary plate run, and the
+same steps again with the whole folder, give the same 71 to 73 tables and crops as the code before.
+
+One result changes on purpose: ph_crops on a finished well with other registration settings no longer registers the files again.
+The stored shifts, with which the cells were measured, stay.
+
+Still reads the folder:
+- ph_segment and the flat-field phases, which make a well. (ph_measure too at first; see the next note.)
+- The merge with ops_merge_strategy 'stitch' or 'auto' and stage positions from the image files. A table in
+  ops_merge_stage_positions replaces them.
+- The cropped-site layout (PERISCOPE), which has its own index. Not changed and not tested here.
+
+2026-12-30, second part. ph_measure needs no tile of a finished well. Its fields come from the project when every placed field that is
+not recorded as missing or rejected has masks and stored planes, and the flat-field maps are complete. The stored shifts, maps and
+placements are used, and no file is checked or registered. A well that is only partly segmented, or whose maps are not complete,
+still needs the folder. The seam rescue lists the folder only for a field that is not stored; before, it stopped when a folder of
+ops_ph_acquisitions was gone. Masks in the older layout (<well>/phenotype_masks) work too.
+
+A well with images neither in the folder nor in the project is an error when the run names it, or when no well of the run has
+images: ph_segment, ph_measure, ph_merged and ph_crops then name the well before any work, and spacr-run ends with 1. Before, the
+well was left out and the exit code was 0. A run of the whole plate still leaves such a well out and lists it in the report.
+spacr crops ends with 2 when a well given in --wells is skipped.
+
+Tests: tests/test_measure_without_tiles_1283.py. One well of two acquisitions, the second moved by a fraction of a pixel, with
+flat-field maps and a rescued cell, masks in both layouts: run with tiles, then tiles and measurements removed and ph_measure,
+ph_ownership, merge, aggregate, ph_tables, ph_crops and report run again: all tables and crops are the same.
+
+Not done: spacr store recompute-features and repair-inf still look for the tiles of a well with masks in the older layout.
+Found: two wells placed in one run cannot be registered with two acquisitions. The columns secondary_dy, secondary_dx,
+secondary_fallback, secondary_raw_dy and secondary_raw_dx of the table phenotype are not declared in spacr/store_columns.py, and
+the store refuses the first well. Not changed here.

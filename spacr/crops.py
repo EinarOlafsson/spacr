@@ -5430,9 +5430,13 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             continue
         if os.path.isfile(cell_path):
             oe._ph_require_cross_field_table(destination, well, settings)
-        if phenotype_index is None:
+        # A well with None or without an entry in the index is cut from the project too (item 1283).
+        from_project = phenotype_index is None or phenotype_index.get(well) is None
+        if from_project:
             stored_fields = _project_stored_fields(destination, plate, well, channels)
-            files = {site: None for site in stored_fields}
+            left = (oe._ph_excluded_sites(oe._ph_registration_rows(db, plate, well))
+                    if oe._ph_registration_wanted(settings) else {})
+            files = {site: None for site in stored_fields if site not in left}
         else:
             files = (phenotype_index.get(well) or {})
             files = files.get(min(files), {}) if files else {}
@@ -5451,7 +5455,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         crop_reads = ({site: oe._ph_recorded_pixels(spec) for site, spec in secondary.items()}
                       if oe._ph_records_pixels(settings) else secondary)
         mask_paths = oe._ph_mask_paths(destination, plate, well, settings)
-        if phenotype_index is None:
+        if from_project:
             from .image_store import _merged_store_path
 
             field_report = {"store": str(_merged_store_path(destination)),
@@ -5680,5 +5684,9 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"spacr crops: not cut again, the earlier crops stay: "
               f"{', '.join(uncut)}. Check ops_ph_channels against the channel "
               f"names stored in the project.", file=sys.stderr)
+        return 2
+    if args.wells and uncut:
+        print(f"spacr crops: no crops of {', '.join(uncut)}, which --wells names. The "
+              f"project holds no cell table or no images of them.", file=sys.stderr)
         return 2
     return 1 if failed else 0

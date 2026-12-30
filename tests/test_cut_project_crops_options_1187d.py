@@ -131,8 +131,9 @@ def test_the_cli_reports_skipped_and_resumed_wells(run, tmp_path, capsys):
 
     run, _settings = run
     scratch = str(tmp_path / "scratch")
-    assert main(["crops", str(run), "--wells", "B2", "--out", scratch]) == 0
-    assert "B2: skipped (no cell table or no tiles)" in capsys.readouterr().out
+    assert main(["crops", str(run), "--wells", "B2", "--out", scratch]) == 2  # a named well: item 1283
+    said = capsys.readouterr()
+    assert "B2: skipped (no cell table or no tiles)" in said.out and "no crops of B2" in said.err
     assert main(["crops", str(run), "--out", scratch]) == 0
     assert main(["crops", str(run), "--out", scratch]) == 0
     assert "A1: 8 crops, already cut with these options" in capsys.readouterr().out
