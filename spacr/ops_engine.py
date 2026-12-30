@@ -1410,7 +1410,8 @@ def _fields_without_output(db: str, plate: str, well: str, report: Mapping[str, 
     :param report: the well's report, with the blocks of the phases.
     :param fields: the fields the well should have, per phase (:func:`_well_fields`).
     :param outputs: ``phase -> sites`` with an output, for the phenotype phases
-        (:func:`_ph_fields_written`).
+        (:func:`_ph_fields_written`). ``phenotype`` is compared with the raw
+        files, ``ph_segment`` and ``ph_measure`` with the fields it placed.
     :returns: ``{"phase", "site", "path": None, "reason"}`` records.
     """
     records: List[Dict[str, Any]] = []
@@ -1438,6 +1439,8 @@ def _fields_without_output(db: str, plate: str, well: str, report: Mapping[str, 
                 reasons[site] = unplaced.get(str(site)) or (
                     f"{_NOT_PLACED}: ops_geometry holds no row of the field")
         elif phase in outputs:
+            if phase != "phenotype":
+                of = {**of, "sites": of["sites"] & set(outputs["phenotype"])}
             found = {int(site) for site in outputs[phase]}
         else:
             continue
@@ -1478,7 +1481,7 @@ def _count_without_output(records: Sequence[Mapping[str, Any]],
     for phase in [p for p in fields if p in ("stitch", "sbs_cells")
                   or any(r["phase"] == p for r in added)]:
         count = counts.setdefault(phase, {"attempted": 0})
-        if phase in ("stitch", "objects", "sbs_cells", "decode"):
+        if phase in ("stitch", "objects", "sbs_cells", "decode", "phenotype"):
             count["attempted"] = max(int(count["attempted"]), len(fields[phase]["sites"]))
         else:
             count["attempted"] += sum(r["phase"] == phase for r in added)
@@ -2334,29 +2337,29 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
         for site in (a, b):
             adjacent.setdefault(site, []).append((a, b, axis))
 
-    def sources(cycle: int, site: int) -> Dict[str, Any]:
+    def _sources(cycle: int, site: int) -> Dict[str, Any]:
         """The planes of one field in one cycle, by channel."""
         return _plane_sources((cycle_files.get(cycle) or {}).get(site) or {})
 
     @functools.lru_cache(maxsize=12)
-    def bases(cycle: int, site: int):
+    def _bases(cycle: int, site: int):
         """The base channels of a field in a cycle, or None when one is missing."""
-        found = [_read_plane(sources(cycle, site).get(name), unreadable)
+        found = [_read_plane(_sources(cycle, site).get(name), unreadable)
                  for name in channels]
         return None if any(plane is None for plane in found) else found
 
     @functools.lru_cache(maxsize=16)
-    def seam_image(cycle: int, site: int, stained: bool):
+    def _seam_image(cycle: int, site: int, stained: bool):
         """What a field is registered to its neighbour on, or None."""
         if stained:
-            return _read_plane(sources(cycle, site).get(_NUCLEAR), unreadable)
-        planes = bases(cycle, site)
+            return _read_plane(_sources(cycle, site).get(_NUCLEAR), unreadable)
+        planes = _bases(cycle, site)
         return None if planes is None else sbs_mean_target(planes)
 
     @functools.lru_cache(maxsize=None)
-    def moved(site: int, cycle: int, onto: int):
+    def _moved(site: int, cycle: int, onto: int):
         """``(dy, dx)`` from the tile of ``onto`` to the tile of ``cycle``, or None."""
-        planes = {number: bases(number, site) for number in (cycle, onto)}
+        planes = {number: _bases(number, site) for number in (cycle, onto)}
         if any(one is None for one in planes.values()):
             return None
         field = align_field(planes, reference=onto, gpu=gpu,
@@ -2368,10 +2371,10 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
         return tuple(float(v) for v in np.subtract(second, first))
 
     @functools.lru_cache(maxsize=None)
-    def seam(a: int, b: int, axis: str, cycle: int):
+    def _seam(a: int, b: int, axis: str, cycle: int):
         """The shift from tile ``a`` to tile ``b`` in one cycle, or None."""
-        stained = all(_NUCLEAR in sources(cycle, site) for site in (a, b))
-        first, second = (seam_image(cycle, site, stained) for site in (a, b))
+        stained = all(_NUCLEAR in _sources(cycle, site) for site in (a, b))
+        first, second = (_seam_image(cycle, site, stained) for site in (a, b))
         if first is None or second is None or first.shape != second.shape:
             return None
         found = register_edge(first, second, axis, expected_overlap=overlap,
@@ -2379,29 +2382,29 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
                               refine=subpixel, measure=subpixel)
         return found.shift if found.accepted else None
 
-    def stage_error(at, cycle: int):
+    def _stage_error(at, cycle: int):
         """The shift of the reference tile from the tile of ``cycle`` around one place, or None."""
         near = sorted((site for site in positions if cycle_of[site] == reference),
                       key=lambda site: (np.hypot(*np.subtract(positions[site], at)), site))[:4]
-        found = [one for one in (moved(site, reference, cycle) for site in near)
+        found = [one for one in (_moved(site, reference, cycle) for site in near)
                  if one is not None]
         return np.median(found, axis=0) if found else None
 
-    def place(site: int, cycle: int):
+    def _place(site: int, cycle: int):
         """The field's place in one cycle, or why it has none."""
-        if not sources(cycle, site):
+        if not _sources(cycle, site):
             return "no tile"
-        if bases(cycle, site) is None:
+        if _bases(cycle, site) is None:
             return "a base channel is missing or unreadable"
         given: Dict[int, Tuple[float, float]] = {}
         for a, b, axis in adjacent.get(site, ()):
             other = b if site == a else a
             if other not in positions:
                 continue
-            step = seam(a, b, axis, cycle)
+            step = _seam(a, b, axis, cycle)
             if step is None:
                 continue
-            at = (0.0, 0.0) if cycle_of[other] == cycle else moved(
+            at = (0.0, 0.0) if cycle_of[other] == cycle else _moved(
                 other, cycle, cycle_of[other])
             if at is None:
                 continue
@@ -2416,10 +2419,10 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
         if spread > _STITCH_TOLERANCE:
             return f"its neighbours give places {spread:.1f} px apart"
         stain, shift = None, (0, 0)
-        if _NUCLEAR in sources(cycle, site):
+        if _NUCLEAR in _sources(cycle, site):
             stain = cycle
-        elif _NUCLEAR in sources(reference, site):
-            own, around = moved(site, reference, cycle), stage_error(middle, cycle)
+        elif _NUCLEAR in _sources(reference, site):
+            own, around = _moved(site, reference, cycle), _stage_error(middle, cycle)
             if own is not None and around is not None and float(
                     np.hypot(*np.subtract(own, around))) <= _STAIN_SHIFT_PX:
                 stain, shift = reference, tuple(int(round(v)) for v in own)
@@ -2440,8 +2443,8 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
                        for other in (a, b)):
                 continue
             for cycle in sorted(others, key=lambda c: (
-                    _NUCLEAR not in sources(c, site), abs(c - reference), c)):
-                found = place(site, cycle)
+                    _NUCLEAR not in _sources(c, site), abs(c - reference), c)):
+                found = _place(site, cycle)
                 if isinstance(found, str):
                     why[site][cycle] = found
                     continue
@@ -3085,7 +3088,10 @@ def _export_placement_seed(db: str, plate: str, well: str, reference: int,
             dtype=_plane_dtype(sources.get(min(placements))),
             n_tiles_in_well=int(n_tiles), raster_overlap=int(overlap),
             tile_files=_tile_records(sources, placements),
-            settings_hash=_seed_settings_hash(overlap), tile_anchors=anchors)
+            settings_hash=_seed_settings_hash(overlap),
+            extra=({"tile_anchors": {str(site): {key: one[key] for key in (
+                "cycle", "nuclear_cycle", "nuclear_dy", "nuclear_dx")}
+                for site, one in anchors.items()}} if anchors else None))
     except (OSError, ValueError) as failure:
         LOG.warning("the placement file of well %s could not be written: %s",
                     well, failure)
@@ -3214,8 +3220,9 @@ def _stitch_seeded(db: str, plate: str, well: str, cycle_files, reference: int,
     offered = _raw_sites(cycle_files)
     if wanted is not None:
         offered &= wanted
-    anchored = {int(tile["site"]): dict(tile["anchor"]) for tile in seed["tiles"]
-                if tile.get("anchor") and int(tile["site"]) in offered}
+    anchored = {int(site): dict(anchor)
+                for site, anchor in (seed.get("tile_anchors") or {}).items()
+                if int(site) in offered}
     sites = sorted({*sites, *anchored})
     sources = {**{site: None for site in anchored}, **sources}
     mode = str(settings.get("ops_placement_seed_mode") or "subset").strip().lower()
@@ -11007,14 +11014,21 @@ def _placed_since(destination: str, well: str, fields: Mapping[str, Mapping[str,
     return sorted(site for site, gone in done.items() if gone)
 
 
-def _ph_fields_written(destination: str, plate: str, well: str, settings: Mapping[str, Any],
-                       report: Mapping[str, Any]) -> Dict[str, List[int]]:
-    """``phase -> sites`` with masks (``ph_segment``) or a cell table (``ph_measure``) on disk.
+def _ph_fields_written(db: str, destination: str, plate: str, well: str,
+                       settings: Mapping[str, Any], report: Mapping[str, Any]
+                       ) -> Dict[str, List[int]]:
+    """``phase -> sites`` with a place (``phenotype``), masks (``ph_segment``) or a cell
+    table (``ph_measure``) in the output.
 
-    A phase the well's report has no block of is left out.
+    A phase that did not run in the well, by its report, is left out.
     """
     block = report.get("ph_fields") or {}
+    placed = report.get("phenotype") or {}
     out: Dict[str, List[int]] = {}
+    if any(phase in block for phase in ("ph_segment", "ph_measure")) or (
+            placed and "skipped" not in placed):
+        rows = _well_rows(db, "ops_phenotype", plate, well)
+        out["phenotype"] = [] if rows is None else sorted({int(site) for site in rows["site"]})
     if "ph_segment" in block:
         out["ph_segment"] = sorted(_ph_mask_paths(destination, plate, well, settings))
     if "ph_measure" in block:
@@ -32073,17 +32087,17 @@ def run_ops(settings: Mapping[str, Any], *,
         resolved: List[int] = []
         if not cropped and not tile_free:
             raw_fields = _well_fields(
-                settings, [p for p in ("stitch", "objects", "sbs_cells", "decode", "ph_segment",
-                                       "ph_measure") if p in phases],
+                settings, [p for p in ("stitch", "phenotype", "objects", "sbs_cells", "decode",
+                                       "ph_segment", "ph_measure") if p in phases],
                 index.get(well), phenotype_index.get(well))
             refilled = _REFILL_SITES.get()
             if refilled is not None:
                 raw_fields = {phase: {**of, "sites": of["sites"] & {
-                    int(site) for site in refilled.get(_PHASE_ACQUISITION[phase]) or ()}}
+                    int(site) for site in refilled.get(_PHASE_ACQUISITION.get(phase, phase)) or ()}}
                     for phase, of in raw_fields.items()}
             absent = _fields_without_output(
                 db, plate, well, {"stitch": earlier_report.get("stitch"), **report}, raw_fields,
-                _ph_fields_written(destination, plate, well, settings, report))
+                _ph_fields_written(db, destination, plate, well, settings, report))
             _count_without_output(absent, failed_fields, failed_counts, raw_fields, kept_rows,
                                   _ph_missing_fields(destination, well))
             resolved = _placed_since(destination, well, raw_fields, absent)

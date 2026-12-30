@@ -131,7 +131,7 @@ def test_a_type_conflict_is_still_refused(tmp_path):
 
 def test_a_registry_prefix_covers_its_family():
     assert added_columns("cells_" + PLATE) == tuple(ADDED_COLUMNS["cells_"])
-    assert added_columns("geometry") == ()
+    assert added_columns("reads") == ()
 
 
 def test_ops_writer_no_longer_declares_every_column(tmp_path):

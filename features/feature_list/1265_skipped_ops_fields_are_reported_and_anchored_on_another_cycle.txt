@@ -22,7 +22,8 @@ Placement (spacr/ops_engine.py, _anchor_elsewhere).
   neighbours; it is refused when one is more than 4 px from it. A field placed so is a neighbour for the next.
 - ops_geometry: y, x are the place of the tile of the ANCHOR cycle. A well with such a field gains the columns
   anchor_cycle, nuclear_cycle, nuclear_dy, nuclear_dx; `cycle` stays the reference cycle. objects, phenotype and decode
-  read them; the decode aligns the cycles of the field on its anchor cycle. A placement file keeps them per tile.
+  read them; the decode aligns the cycles of the field on its anchor cycle. A placement file keeps them under
+  tile_anchors.
 - Where the anchor cycle has no DAPI (Funk et al. 2022: DAPI in cycle 1 only), the DAPI of the reference cycle is
   used at the shift measured in the field itself, if that is within 3 px of the shift of the four nearest fields.
   A smeared cycle registers anywhere along its smear; then no DAPI is used, the field is still decoded for the
@@ -31,8 +32,8 @@ Placement (spacr/ops_engine.py, _anchor_elsewhere).
   stitch.unplaced (site -> reason).
 Report (_fields_without_output, _count_without_output).
 - Per phase, the sites of the tile index are compared with what the phase left: ops_geometry rows (stitch), composed
-  tiles (objects), fields decoded or segmented (decode, sbs_cells), masks and cell tables on disk (ph_segment,
-  ph_measure). Missing ones enter failed_fields, failed_field_counts, ops_field_exclusions, field_coverage and
+  tiles (objects), fields decoded or segmented (decode, sbs_cells), ops_phenotype rows (phenotype), and, for the
+  fields placed there, masks and cell tables on disk (ph_segment, ph_measure). Missing ones enter failed_fields, failed_field_counts, ops_field_exclusions, field_coverage and
   the missing-field ledger, with a reason and a kind (not_placed, not_decoded, no_nucleus_stain, no_output).
 - One warning at the end of the run names well, phase, count and the first fields.
 - Set share: ops_max_failed_field_share (existing, default 0.01). No new setting.
@@ -42,7 +43,12 @@ Measured.
   out one at a time and placed on cycle 2 and on cycle 3 (30 placements; true cycle shifts 2 to 21 px): median error
   0.21 px, at most 0.61 px with four neighbours, 1.16 px with two.
 - Synthetic well, 13 fields: ops_geometry, ops_objects, ops_barcodes and ops_reads equal to the code before.
+- Fixture output_identity/A1_v2 (2 real fields, 11 cycles, thresholded nuclei in place of Cellpose, CPU): ops_geometry,
+  ops_objects (6534), ops_barcodes (3647) and ops_phenotype equal to the code before; no field counted as missing.
 Open.
+- test_output_identity_ratchet ended with exit code 1 in its all_phases call on an earlier state of this branch; the log
+  was rotated away and the test needs the GPU. It has to be run before landing.
+- The seven nested helpers of _anchor_elsewhere are not in api_docs_arrivals yet (test_docstring_correctness).
 - A smeared field that the reference cycle still accepts is placed WRONG and not reported. Well B3 with cycle 1 of
   fields 30, 100, 200, 237 smeared by 60 px: only field 30 lost all its edges; 200 and 237 were placed 25 px off and
   pulled other fields by up to 11 px (smear 20 px: 5 to 6 px off, others up to 2 px). The stitch accepts an edge within

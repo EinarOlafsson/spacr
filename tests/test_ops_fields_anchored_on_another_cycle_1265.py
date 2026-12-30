@@ -102,17 +102,19 @@ class _Plate:
                             plane[y - 1:y + 2, x - 1:x + 2] += 6000.0
                 self.bases[(cycle, k)] = np.clip(plane, 0, 65535)
 
-    def write(self, root, *, stained=tuple(CYCLE_SHIFT), smeared=(), absent=()):
+    def write(self, root, *, stained=tuple(CYCLE_SHIFT), smeared=(), absent=(), off={}):
         """Write the tiles.
 
         :param stained: the cycles with a DAPI plane.
         :param smeared: ``(site, cycle)`` tiles smeared in every channel.
         :param absent: ``(site, cycle)`` tiles not written.
+        :param off: ``(site, cycle) -> (dy, dx)``, a further stage error of a tile.
         """
         noise = np.random.default_rng(7)
         for (site, cycle), (top, left) in self.corner.items():
             if (site, cycle) in absent:
                 continue
+            top, left = np.add((top, left), off.get((site, cycle), (0, 0)))
             folder = root / f"c{cycle}"
             folder.mkdir(parents=True, exist_ok=True)
             cut = (slice(top, top + TILE), slice(left, left + TILE))
@@ -300,6 +302,18 @@ def test_a_smeared_stain_is_not_composed_at_a_place_it_cannot_give(plate, tmp_pa
         ("objects", LOST, "no_nucleus_stain")]
     assert report["decode"]["fields_decoded"] == FIELDS
     assert not set(_called(plate, result, frame)) & set(_in_field(plate, LOST, 0))
+
+
+def test_a_stain_shift_the_nearest_fields_do_not_share_is_not_used(plate, tmp_path):
+    """The field's own registration of cycle 1 succeeds, 11 px from what its neighbours show.
+
+    A smeared image registers like that, anywhere along its smear, so the stain
+    is not composed there.
+    """
+    raw = plate.write(tmp_path / "raw", stained=(1,), off={(LOST, 1): (8, 8)})
+    [one] = _run(plate, raw, tmp_path / "out")["wells"]["A1"]["stitch"][
+        "anchored_on_other_cycle"]
+    assert (one["site"], one["cycle"], one["nuclear_cycle"]) == (LOST, 2, None)
 
 
 def test_the_stain_of_the_reference_cycle_is_composed_and_decoded_at_its_own_place(
