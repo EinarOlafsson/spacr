@@ -2967,8 +2967,8 @@ class ScreenJobs:
     thread once its event loop has exited. The host provides ``_threaded``,
     ``_jobs`` (a list of ``(thread, worker)``), ``_pending``, ``_busy``,
     ``_thread``, ``_worker``, the ``_job_settled`` and ``job_finished``
-    signals, ``_update_controls`` and ``_on_job_error``. A host without a
-    ``_progress_bar`` replaces ``_on_worker_error_text``.
+    signals, ``_update_controls``, ``_on_job_error`` and
+    ``_on_worker_error_text``.
     """
 
     #: What the status line says before the error of a failed job.
@@ -2976,6 +2976,8 @@ class ScreenJobs:
 
     def _on_worker_error_text(self, text: str) -> None:
         """Clear the busy state and report a worker failure given as text.
+
+        For the screens with a ``_progress_bar``; the others have their own.
 
         :param text: the worker's error output; only its last line is shown,
             which for a traceback is the exception itself.

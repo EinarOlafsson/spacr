@@ -101,24 +101,24 @@ __all__ = [
 ]
 
 
-def _spec_from_payload(cls, payload: Mapping[str, Any],
+def _spec_from_payload(spec_class, payload: Mapping[str, Any],
                        tuples: Tuple[str, ...] = ()):
     """Rebuild a spec dataclass from the plain data its ``to_dict`` wrote.
 
     Unknown keys are ignored and missing ones take their defaults, so a spec
     saved by another build still opens. The constructor still validates.
 
-    :param cls: the spec's dataclass.
+    :param spec_class: the spec's dataclass.
     :param payload: the saved mapping.
     :param tuples: the fields that JSON turned into lists.
-    :returns: an instance of ``cls``.
+    :returns: an instance of ``spec_class``.
     """
-    names = {f.name for f in fields(cls) if f.init}
+    names = {f.name for f in fields(spec_class) if f.init}
     known = {k: v for k, v in dict(payload).items() if k in names}
     for name in tuples:
         if name in known:
             known[name] = tuple(known[name] or ())
-    return cls(**known)
+    return spec_class(**known)
 
 
 class SpecError(ValueError):
