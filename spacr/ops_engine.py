@@ -9051,6 +9051,43 @@ def _ph_channel_map(secondary: Optional[Mapping[str, Any]],
     return {str(c).upper(): shift for c in secondary["channels"]}
 
 
+#: The values of ``ops_ph_shifted_pixels`` (item 1295).
+_PH_SHIFTED_PIXELS = ("recorded", "resampled")
+
+
+def _ph_records_pixels(settings: Mapping[str, Any]) -> bool:
+    """Whether ``ops_ph_shifted_pixels`` asks for the recorded pixels of a shifted channel (item 1295).
+
+    Settings without the key are those of an earlier run: resampled.
+
+    :raises ValueError: for a value the setting does not know.
+    """
+    from .qt.i18n import tr
+
+    value = str(settings.get("ops_ph_shifted_pixels") or "resampled").strip().lower()
+    if value not in _PH_SHIFTED_PIXELS:
+        raise ValueError(tr("ops_ph_shifted_pixels must be one of {values}; got {value}",
+                            values=list(_PH_SHIFTED_PIXELS), value=value))
+    return value == "recorded"
+
+
+def _ph_recorded_pixels(secondary: Optional[Mapping[str, Any]]) -> Optional[Mapping[str, Any]]:
+    """A field's read spec with every output pixel one recorded pixel, the nearest (item 1295).
+
+    A shift by a fraction of a pixel mixes neighbouring pixels at order 1, by
+    how much depends on the fraction, so the fine texture of a channel
+    differed between fields. The rim without an image is the same at both
+    orders. A shift by whole pixels is a copy already and is returned as given.
+
+    :param secondary: a spec of :func:`_ph_read_spec`, or None.
+    """
+    if not isinstance(secondary, Mapping) or "transforms" not in secondary:
+        return secondary
+    return {**secondary, **{part: {key: {**transform, "order": 0}
+                                   for key, transform in (secondary.get(part) or {}).items()}
+                            for part in ("transforms", "by_channel")}}
+
+
 def _ph_flat_first(secondary: Optional[Mapping[str, Any]]) -> bool:
     """Whether a field's flat-field correction belongs before its transforms (item 1212).
 
@@ -13126,6 +13163,8 @@ def _ph_measure_table(task: Mapping[str, Any]):
         granularity_prefilter=task.get("granularity_prefilter"),
         foci={k: v for k, v in (task.get("foci") or {}).items()
               if k != "foci_parameters"},
+        covered=(_ph_channel_coverage(task.get("secondary"), task["channels"], stack.shape[:2])
+                 if task.get("shifted_pixels") else None),
         **({"leave_out": _ph_further_nuclei(nuclei, cells)}
            if task.get("fold_further") else {}))
     for column, source in (("nucleus_centroid_y", "centroid_row"),
@@ -13547,14 +13586,11 @@ def _ph_cells_definitions(sources) -> Dict[str, set]:
         for path, names in sources}
 
 
-def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tuple[str, ...]]]:
-    """How a measured well treated the rim of its shifted channels (item 1291).
+def _ph_shift_record(run: str, well: str) -> Optional[Dict[str, Any]]:
+    """The recorded measuring options of a well with a shifted channel; None for another well or without a record.
 
     :param run: the run folder.
     :param well: the well.
-    :returns: ``(ops_ph_min_channel_coverage, shifted channels)`` as its measurement
-        recorded them, the channels empty when they are not named; None for
-        a well without a shifted channel or without a record.
     """
     from .project_layout import Layout
 
@@ -13564,14 +13600,31 @@ def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tu
     with open(path, encoding="utf-8") as handle:
         measured_with = json.load(handle)
     moved = measured_with.get("secondary")
-    if not (moved or measured_with.get("warp")):
+    return measured_with if moved or measured_with.get("warp") else None
+
+
+def _ph_coverage_rule(run: str, well: str) -> Optional[Tuple[Optional[float], Tuple[str, ...]]]:
+    """How a measured well treated the rim of its shifted channels (item 1291).
+
+    :param run: the run folder.
+    :param well: the well.
+    :returns: ``(ops_ph_min_channel_coverage, shifted channels)`` as its measurement
+        recorded them, the channels empty when they are not named; None for
+        a well without a shifted channel or without a record.
+    """
+    measured_with = _ph_shift_record(run, well)
+    if measured_with is None:
         return None
+    moved = measured_with.get("secondary")
     names = moved.get("channels") if isinstance(moved, Mapping) else None
     return measured_with.get("min_channel_coverage"), tuple(str(c).lower() for c in names or ())
 
 
 def _ph_require_one_coverage_rule(wells: Mapping[str, Tuple[str, str]], features: Sequence[str]) -> None:
-    """Refuse to pool wells of which only some have empty values where a shifted channel has no image (item 1291).
+    """Refuse to pool wells whose shifted channels were measured by different rules (items 1291 and 1295).
+
+    Either only some have empty values where the channel has no image, or only
+    some were measured on its recorded pixels (``ops_ph_shifted_pixels``).
 
     :param wells: ``{name for the message: (run folder, well)}``.
     :param features: the feature columns the wells are pooled in.
@@ -13582,13 +13635,20 @@ def _ph_require_one_coverage_rule(wells: Mapping[str, Tuple[str, str]], features
 
     held = {name: rule for name, (run, well) in wells.items()
             if (rule := _ph_coverage_rule(run, well)) is not None}
-    if len({limit for limit, _channels in held.values()}) < 2:
+    pixels = {name: str((_ph_shift_record(*wells[name]) or {}).get("shifted_pixels") or "resampled")
+              for name in held}
+    if len({limit for limit, _channels in held.values()}) < 2 and len(set(pixels.values())) < 2:
         return
     channels = {c for _limit, names in held.values() for c in names}
     if all(names for _limit, names in held.values()) and not any(
             _ph_channel_columns(features, part, channel)
             for part in ("cell", "nucleus", "cytoplasm") for channel in channels):
         return
+    if len(set(pixels.values())) > 1:
+        raise MixedFeatureDefinitionsError(tr(
+            "These wells measure a shifted channel on different pixels (ops_ph_shifted_pixels): "
+            "{wells}. Measure them with one value: run ph_measure again for the others.",
+            wells="; ".join(f"{name}: {value}" for name, value in sorted(pixels.items()))))
     raise MixedFeatureDefinitionsError(tr(
         "These wells treat pixels without an image differently (ops_ph_min_channel_coverage): "
         "{wells}. With None they were measured as 0. Bring the older wells to the rule with: "
@@ -13949,7 +14009,8 @@ def _ph_measure_options(settings: Mapping[str, Any],
         ``measure_gpu``, ``outside_rule`` when measured,
         ``granularity_prefilter`` when it smooths, ``foci`` when measured,
         ``feature_definitions`` when not the first, ``min_channel_coverage`` when set,
-        ``secondary`` and, with ``warp``, ``warp``.
+        ``shifted_pixels`` when a channel is moved and its recorded pixels are
+        measured (item 1295), ``secondary`` and, with ``warp``, ``warp``.
     """
     return {
         "flatfield": None,
@@ -13965,6 +14026,8 @@ def _ph_measure_options(settings: Mapping[str, Any],
         **_ph_foci_option(settings),
         **_ph_feature_definitions_option(settings),
         **_ph_min_coverage_option(settings),
+        **({"shifted_pixels": "recorded"}
+           if (secondary or warp) and _ph_records_pixels(settings) else {}),
         "secondary": _ph_secondary(settings) if secondary else None,
         **({"warp": dict(warp)} if warp else {})}
 
@@ -14000,6 +14063,7 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
         ``n_nuclei`` column.
     """
     fold = (_ph_pairing_options(settings) or {}).get("extra_nuclei") == "drop_exclude"
+    recorded = bool(_ph_channel_map(secondary)) and _ph_records_pixels(settings)
     return {"site": site, "files": files, "channels": channels,
             "mask_path": mask_path, "cell_path": cell_path,
             **store_source,
@@ -14015,8 +14079,9 @@ def _ph_measure_task(settings: Mapping[str, Any], options: Mapping[str, Any],
             "granularity_prefilter": options.get("granularity_prefilter"),
             "foci": options.get("foci"),
             "measure_gpu": options["measure_gpu"],
-            "secondary": secondary,
+            "secondary": _ph_recorded_pixels(secondary) if recorded else secondary,
             "objects": objects,
+            **({"shifted_pixels": "recorded"} if recorded else {}),
             **({"coverage": True} if "warp" in options else {}),
             **{k: options[k] for k in ("min_channel_coverage",) if options.get(k)},
             **({"fragments_path": fragments_path} if fragments_path else {}),
@@ -14299,6 +14364,9 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
     if (segment_flat is not None or flat_folder) and any(
             _ph_flat_first(spec) for spec in secondary.values()):
         stage_dir = None
+    if options.get("shifted_pixels") and any(
+            _ph_recorded_pixels(spec) != spec for spec in secondary.values()):
+        stage_dir = None  # a staged stack holds the resampled pixels the masks are made from
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
     found: Dict[int, str] = {}
@@ -14718,7 +14786,8 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
             "granularity_subsample": options["granularity_subsample"],
             "outside_rule": options.get("outside_rule"),
             **{key: options[key] for key in (
-                "granularity_prefilter", "foci", "feature_definitions", "min_channel_coverage")
+                "granularity_prefilter", "foci", "feature_definitions", "min_channel_coverage",
+                "shifted_pixels")
                if key in options},
             "measure_gpu": options["measure_gpu"],
             "extra_nuclei": extra_nuclei,

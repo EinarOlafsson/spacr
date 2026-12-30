@@ -297,6 +297,7 @@ OPS_DEFAULTS: Dict[str, object] = {
     "ops_ph_secondary_warp": 'affine',
     "ops_ph_secondary_warp_order": 1,
     "ops_ph_min_channel_coverage": 1.0,
+    "ops_ph_shifted_pixels": 'recorded',
     "ops_ph_measure_gpu": False,
     "ops_cross_field_ownership": True,
     "ops_cross_field_metric": 'centroid',
@@ -1075,6 +1076,7 @@ OPS_TYPES: Dict[str, object] = {
     "ops_ph_secondary_warp": str,
     "ops_ph_secondary_warp_order": int,
     "ops_ph_min_channel_coverage": (float, int, type(None)),
+    "ops_ph_shifted_pixels": str,
     "ops_ph_measure_gpu": bool,
     "ops_cross_field_ownership": bool,
     "ops_cross_field_metric": str,
@@ -1811,7 +1813,7 @@ OPS_CATEGORIES: Dict[str, List[str]] = {
         "ops_ph_register_weak_ncc", "ops_ph_register_min_accepted",
         "ops_ph_register_max_residual", "ops_ph_register_linear",
         "ops_ph_secondary_warp", "ops_ph_secondary_warp_order",
-        "ops_ph_min_channel_coverage",
+        "ops_ph_min_channel_coverage", "ops_ph_shifted_pixels",
     ],
     "Feature families": [
         "ops_ph_texture", "ops_ph_zernike", "ops_ph_funk_features",
@@ -4557,6 +4559,16 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "pixel within its reach has no image. Default 1: every pixel needs "
         "an image. Below 1, and with None, pixels without an image are "
         "measured as 0. Item 1289. Alpha.",
+    "ops_ph_shifted_pixels":
+        "(str) - Which pixels the features and crops of a shifted channel are "
+        "made from. 'recorded': each pixel is the nearest pixel of the "
+        "image as it was recorded, so the channel lies at most half a pixel "
+        "off along each axis, and frac_high90 and frac_low10 compare with the "
+        "percentiles of the pixels that have an image. 'resampled': a shift "
+        "by a fraction of a pixel mixes neighbouring pixels "
+        "(ops_ph_secondary_warp_order), which changes fine texture by a "
+        "different amount in each field. Masks are made from the resampled "
+        "image with both values. Default 'recorded'. Item 1295. Alpha.",
     "ops_ph_measure_gpu":
         "(bool) - Measure the intensity and texture features on the CUDA "
         "card. It is faster; the values agree with the CPU measurement to "

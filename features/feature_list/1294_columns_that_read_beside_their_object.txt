@@ -2,7 +2,7 @@
 ==============================================================================
 Lifecycle: new
 Status: PARTLY DONE: radial distribution and local binary patterns built 2026-12-30 (branch train-1716, WS); Gabor,
-granularity, foci and the two field-wide shares are open
+granularity and foci are open
 
 Found 2026-12-30 by the Home review of 1.6.0.6. Item 1289 asks for each object whether a shifted channel covers it. Some
 columns read pixels beside the object they are named after, so a covered object kept a value made with the rim (0).
@@ -23,7 +23,5 @@ value the rule keeps must be the value of the whole image. Without the fix it fa
 Open (off by default in the profiling set, or a changed definition):
 - texture_gabor and granularity read far beyond the object (more than 100 pixels at full precision); foci read up to about
   17 pixels with the default sizes. A covered object near the rim keeps values made with it.
-- frac_high90 and frac_low10 are shares above and below the 90th and 10th percentile of the whole field. The zeros of the rim
-  count in these percentiles, so the values of EVERY cell of the field move a little. Taking the percentiles from the
-  covered pixels changes the values of all cells of such fields; needs a measurement or a recompute.
+- frac_high90 and frac_low10 compared with percentiles of the whole field, the rim included: solved in item 1295.
 - cell_<class>_<channel>_* of a further object (pathogen, organelle) that reaches out of its cell.

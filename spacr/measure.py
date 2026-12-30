@@ -3839,7 +3839,8 @@ def _intensity_measurements(
     geometry = {}
     for i in range(0, channel_arrays.shape[-1]):
         channel = channel_arrays[..., i]
-        channel_percentiles = _field_reference_percentiles(channel)
+        channel_percentiles = _field_reference_percentiles(
+            channel, (settings.get('channel_coverage') or {}).get(i))
         for j, (label, df) in enumerate(zip(labels, dfs)):
 
             if np.max(label) == 0:
@@ -4315,7 +4316,7 @@ def _percentiles_of(values, cut_points):
     return np.array([np.percentile(array, point) for point in cut_points])
 
 
-def _field_reference_percentiles(image):
+def _field_reference_percentiles(image, covered=None):
     """Return the field's ``(p90, p10)`` intensity references, NaN when empty.
 
     ``frac_high90`` / ``frac_low10`` are thresholded on the whole field, so the
@@ -4323,8 +4324,14 @@ def _field_reference_percentiles(image):
     :func:`_intensity_measurements` measures every mask against every channel,
     so computing them inside :func:`_extended_regionprops_table` re-ravelled
     and re-sorted the same channel once per mask.
+
+    :param image: one channel of the field.
+    :param covered: where the channel has pixels, for a channel moved into
+        place (item 1295); None is everywhere. The rim without an image is 0
+        and would lower both references.
     """
-    field = np.asarray(image, dtype=float).ravel()
+    field = np.asarray(image, dtype=float)
+    field = field.ravel() if covered is None else field[covered]
     field = field[~np.isnan(field)]
     if not field.size:
         return np.nan, np.nan

@@ -1,0 +1,23 @@
+1295 — A SHIFTED CHANNEL IS MEASURED ON ITS RECORDED PIXELS
+==============================================================================
+Lifecycle: new
+Status: DONE on branch train-1716 (WS, 2026-12-30), not yet on nightly; the setting has no translations yet
+
+Found 2026-12-30 by the paper session on a Funk well: up to 56 % of the variance of the finest local binary patterns of a
+shifted channel lay between fields. A registered file is moved by a fraction of a pixel with bilinear interpolation: a weighted
+mean of neighbouring pixels. The fraction differs between fields (and within a field with rotation), and so does the texture.
+
+Measured on one PERISCOPE field (1,027 cells, actin), mean change in SD of the cells at a shift of 0.25 / 0.5 px, largest column:
+lbp r1 2.6 / 3.9, lbp r2 1.9 / 2.7, granularity 4-16 3.9 / 1.4, granularity 1-3 0.9 / 1.3, pftas 0.7 / 1.1, homogeneity
+0.6 / 0.9, blur 0.7 / 0.8, haralick 0.3 / 0.4, mean, median, sum and centroids below 0.03. Nearest pixel: no change of texture.
+
+Built: ops_ph_shifted_pixels, 'recorded' (default) or 'resampled' (settings before schema 1295).
+- recorded: features and crops take the nearest recorded pixel, at most half a pixel off along each axis, for the phase and for
+  rescued cells; the masks are still made from the resampled image, so existing masks stay valid.
+- frac_high90 and frac_low10 compare with the percentiles of the covered pixels (item 1294 had left this open).
+- A well records the rule (shifted_pixels in part_options.json) only when a channel is moved. Plates without a shifted channel
+  keep their values and records.
+- Wells of both kinds are not pooled (MixedFeatureDefinitionsError, as item 1291).
+- A finished project gets the rule by running ph_measure again on its masks; recompute-features keeps the recorded rule.
+
+Not changed: merged stacks for viewing, stored crops and their records, segmentation.

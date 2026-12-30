@@ -697,6 +697,8 @@ KEYS_ADDED_BY_REGROUP = frozenset({
     "ops_ph_secondary_warp",
     "ops_ph_secondary_warp_order",
     "ops_ph_min_channel_coverage",
+    # The pixels a shifted channel is measured on (item 1295, schema 1295).
+    "ops_ph_shifted_pixels",
     # Subpixel cycle registration (item 1214, schema 1168).
     "ops_cycle_subpixel",
     "ops_stitch_subpixel",

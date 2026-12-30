@@ -26,6 +26,7 @@ FEATURES = ["cell_dapi_mean_intensity", "cell_af750_mean_intensity"]
 def measured_before_the_rule(monkeypatch):
     """The finished project of these tests was measured without the rule."""
     monkeypatch.setitem(plate.shifted.EXTRA, "ops_ph_min_channel_coverage", None)
+    monkeypatch.setitem(plate.shifted.EXTRA, "ops_ph_shifted_pixels", "resampled")
 
 
 def _record(run, well, **options):

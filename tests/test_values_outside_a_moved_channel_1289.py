@@ -128,6 +128,7 @@ def _recorded(project):
 def measured_before_the_rule(monkeypatch):
     """The finished project of these tests was measured without the rule."""
     monkeypatch.setitem(plate.shifted.EXTRA, "ops_ph_min_channel_coverage", None)
+    monkeypatch.setitem(plate.shifted.EXTRA, "ops_ph_shifted_pixels", "resampled")
 
 
 @pytest.fixture

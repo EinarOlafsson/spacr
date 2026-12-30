@@ -870,7 +870,8 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
                              cytoskeleton_channels=None, objects=None,
                              outside_rule="object", leave_out=(),
                              feature_definitions=None,
-                             granularity_prefilter=None, foci=None):
+                             granularity_prefilter=None, foci=None,
+                             covered=None):
     """:func:`measure_phenotype_field` with the field's further objects.
 
     :param nuclei: nucleus labels, nucleus ``k`` in cell ``k``.
@@ -899,6 +900,10 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
     :param leave_out: nucleus labels that get no row (item 1214: the further
         nuclei of a cell, which stay in ``nuclei`` so that no cytoplasm
         holds them).
+    :param covered: ``{channel name: mask}`` of the channels that lack an
+        image in part of the field (item 1295); the percentiles of the field
+        that ``frac_high90`` and ``frac_low10`` compare with leave that part
+        out. None takes every pixel.
     :returns: as :func:`measure_phenotype_field`. A boolean column of a
         compartment table (``*_weighted_hu_degenerate``) is kept as pandas'
         nullable ``boolean``, null where that compartment has no row for
@@ -933,6 +938,9 @@ def _measure_phenotype_field(nuclei, cells, image, channel_names, *,
                                      feature_definitions=feature_definitions,
                                      granularity_prefilter=granularity_prefilter,
                                      foci=foci)
+    if covered:
+        settings["channel_coverage"] = {
+            i: covered[name] for i, name in enumerate(channel_names) if name in covered}
     measured = _measure_core(masks, image, settings)
     tables = _field_role_tables(measured["morphology"], measured["intensity"],
                                ("cell", "nucleus", "cytoplasm"))
