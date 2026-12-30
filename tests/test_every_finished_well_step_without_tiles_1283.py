@@ -258,3 +258,29 @@ def test_the_record_of_ph_tables_holds_every_well(finished, tmp_path):
     for well in plate.WELLS:
         ops_engine.run_ops({**finished[1], "dst_root": str(run)}, wells=[well], phases=("ph_tables",))
         assert rows() == first
+
+
+def test_a_named_well_without_images_is_an_error_and_a_plate_run_leaves_it_out(
+        finished, tiles, tmp_path, monkeypatch):
+    """The folder holds files of A1 only, and the project does not hold the images of A2."""
+    from spacr import crops
+
+    run, real = tmp_path / "run", crops._project_stored_fields
+    shutil.copytree(finished[0] / "finished", run)
+    for well in plate.WELLS:
+        shutil.move(run / well / "phenotype_cells", tmp_path / well)
+    tiles("complete")
+    for path in sorted((finished[0] / "ph").glob("*_A2_*.tif")):
+        path.unlink()
+    settings = {**finished[1], "dst_root": str(run)}
+    with monkeypatch.context() as patch:
+        patch.setattr(crops, "_project_stored_fields", lambda project, name, well, channels: (
+            {} if well == "A2" else real(project, name, well, channels)))
+        with pytest.raises(ValueError, match=r"no phenotype images of well\(s\) A2\."):
+            ops_engine.run_ops(settings, wells=["A1", "A2"], phases=("ph_measure",))
+        assert not (run / "A1" / "phenotype_cells").exists(), "nothing is measured before the check"
+        wells = ops_engine.run_ops(settings, phases=("ph_measure",))["wells"]
+        assert wells["A1"]["ph_fields"]["ph_measure"]["measured"] == 5
+        assert "no phenotype tiles for well A2" in wells["A2"]["ph_fields"]["skipped"]
+    wells = ops_engine.run_ops(settings, wells=["A2"], phases=("ph_measure",))["wells"]
+    assert wells["A2"]["ph_fields"]["ph_measure"]["measured"] == 5
