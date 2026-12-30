@@ -8,3 +8,9 @@ Cause: item 1277/1281, two rescue plans for one cell. The outdated plan was carr
 The withdrawn plan prevents it; ph_ownership now also stops before it writes a table with such a cell.
 Test: tests/test_withdrawn_rescue_plan_1281.py.
 PERISCOPE CP186A W3 repaired 2026-12-29 (Einar: "Repair all seven"), checked over all cells of the plate. Funk: seven cells, by Home.
+
+2026-12-30. Checked whether the source of a rescued cell is always a copy of that cell. It is, without a further check in the code: a
+plan is made from the copy that owned the cell, and it is withdrawn when the copies of the cell change (item 1281). The run stops when
+the field is not the nearest one (item 1139f) or the cell is also refused (this item). The source lies in another field, never in the
+nearest one, which has no usable copy. Test: tests/test_a_rescued_cell_comes_from_its_own_copy_1292.py (copy of the same cell,
+nearest field, pixels of the source, values of the nearest field; six kinds of rescue).
