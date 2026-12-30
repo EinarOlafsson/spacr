@@ -2189,6 +2189,13 @@ def _well_rows(db: str, table: str, plate: str, well: str):
 _ANCHOR_COLUMNS = ("anchor_cycle", "nuclear_cycle", "nuclear_dy", "nuclear_dx")
 
 
+#: How far, in pixels, the shift between two cycles of a field may be from that
+#: of the four fields nearest to it (item 1265). On well B3 of Funk et al. 2022
+#: plate F the two differ by at most 0.5 px in four fields; with cycle 1
+#: smeared by 12 px the shift is 2 to 7 px off in 14 of 15 fields, by 20 px 5 to 8 px.
+_STAIN_SHIFT_PX = 3.0
+
+
 def _store_geometry(db: str, plate: str, well: str, reference: int,
                     places: Mapping[int, Tuple[float, float]],
                     origin: Tuple[float, float], shape: Tuple[int, int],
@@ -2291,7 +2298,7 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
     then the cycle nearest the reference. Without the stain in the anchor
     cycle, the reference cycle's stain is used at the shift measured between
     the two cycles of the field itself. A smeared image registers anywhere along
-    its smear, so that shift is used only within ``_STITCH_TOLERANCE`` pixels of
+    its smear, so that shift is used only within ``_STAIN_SHIFT_PX`` pixels of
     the shift of the nearest fields; otherwise the field has no nucleus stain
     (``nuclear_cycle`` None).
 
@@ -2414,7 +2421,7 @@ def _anchor_elsewhere(cycle_files, reference: int, pending: Iterable[int],
         elif _NUCLEAR in sources(reference, site):
             own, around = moved(site, reference, cycle), stage_error(middle, cycle)
             if own is not None and around is not None and float(
-                    np.hypot(*np.subtract(own, around))) <= _STITCH_TOLERANCE:
+                    np.hypot(*np.subtract(own, around))) <= _STAIN_SHIFT_PX:
                 stain, shift = reference, tuple(int(round(v)) for v in own)
         return {"cycle": int(cycle), "y": float(middle[0]), "x": float(middle[1]),
                 "neighbours": sorted(given), "spread_px": round(spread, 3),
