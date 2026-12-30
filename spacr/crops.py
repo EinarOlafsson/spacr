@@ -5275,8 +5275,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
     :param db: the run database; None is the project's (:func:`spacr.ports.run_db_path`).
     :param phenotype_index: the run's phenotype tiles (``well -> acquisition
         -> site -> files``), first written to ``fov.ome.zarr``; None (outside
-        a run) cuts from the fields already stored there, as does a well
-        with None or without an entry (item 1283).
+        a run) cuts from the fields already stored there.
     :param tables: the run's ``ph_tables`` report; its store's ``cell`` table
         gives the owned cells. None works ownership out from the well tables.
     :param register: with ``out`` given, write the ``crop_index`` rows to the
@@ -5431,6 +5430,7 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             continue
         if os.path.isfile(cell_path):
             oe._ph_require_cross_field_table(destination, well, settings)
+        # A well with None or without an entry in the index is cut from the project too (item 1283).
         from_project = phenotype_index is None or phenotype_index.get(well) is None
         if from_project:
             stored_fields = _project_stored_fields(destination, plate, well, channels)
@@ -5645,8 +5645,8 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
     :param argv: arguments after ``crops``; ``sys.argv[1:]`` when None.
     :returns: 0 when the crops are cut, 1 when chosen cells got no crop
         (their field has no stored image or no mask; ``uncut_cells`` in
-        the report), 2 when the project is not a folder, the crops cannot be
-        cut, or a well ``--wells`` names was skipped.
+        the report), 2 when the project is not a folder or the crops cannot
+        be cut.
     """
     args = build_crops_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
     if not os.path.isdir(args.project):
