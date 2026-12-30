@@ -586,6 +586,7 @@ def write_placement_seed(path: str, *, plate: str, well: str,
                          raster_overlap: Optional[int] = None,
                          tile_files: Optional[Mapping[int, Tuple[str, int]]] = None,
                          tile_groups: Optional[Sequence[Mapping[str, Any]]] = None,
+                         tile_anchors: Optional[Mapping[int, Mapping[str, Any]]] = None,
                          settings_hash: Optional[str] = None,
                          extra: Optional[Mapping[str, Any]] = None,
                          created: Optional[str] = None) -> str:
@@ -616,6 +617,9 @@ def write_placement_seed(path: str, *, plate: str, well: str,
         pixels.
     :param tile_groups: per tile group ``{"id", "matrix", "n_nuclei"}`` for
         a phenotype file (item 930).
+    :param tile_anchors: ``site -> {"cycle", "nuclear_cycle", "nuclear_dy",
+        "nuclear_dx"}`` of the tiles whose position is that of another cycle
+        than ``cycle`` (item 1265); stored per tile under ``"anchor"``.
     :param settings_hash: the hash of the settings that decide placement.
     :param extra: further top-level keys kept as they are.
     :param created: the creation time to record; None records now. Two
@@ -643,6 +647,9 @@ def write_placement_seed(path: str, *, plate: str, well: str,
         if tile_files and site in tile_files:
             entry["file"] = str(tile_files[site][0])
             entry["bytes"] = int(tile_files[site][1])
+        if tile_anchors and site in tile_anchors:
+            entry["anchor"] = {key: tile_anchors[site][key] for key in (
+                "cycle", "nuclear_cycle", "nuclear_dy", "nuclear_dx")}
         tiles.append(entry)
     try:
         from .run_journal import _git_hash
@@ -938,7 +945,7 @@ def ops_seed_from_db(db: str, plate: str, well: str, *,
     :returns: the seed, as :func:`load_placement_seed` returns it.
     :raises ValueError: when the well has no ``ops_geometry`` rows.
     """
-    from .ops_engine import _compose_canvas, _well_rows
+    from .ops_engine import _compose_canvas, _geometry_anchors, _well_rows
 
     frame = _well_rows(db, "ops_geometry", plate, well)
     if frame is None or frame.empty:
@@ -948,12 +955,14 @@ def ops_seed_from_db(db: str, plate: str, well: str, *,
     placements = {int(row.site): (float(row.y), float(row.x))
                   for row in frame.itertuples()}
     shape = (int(frame["tile_height"].iloc[0]), int(frame["tile_width"].iloc[0]))
+    anchors = _geometry_anchors(frame)
     seed = {
         "schema": PLACEMENT_SCHEMA, "schema_version": PLACEMENT_SCHEMA_VERSION,
         "plate": str(plate), "well": str(well), "acquisition": "sbs",
         "cycle": int(frame["cycle"].iloc[0]) if cycle is None else int(cycle),
         "tile_shape": list(shape), "dtype": None, "n_tiles_in_well": None,
-        "tiles": [{"site": site, "y": y, "x": x}
+        "tiles": [{"site": site, "y": y, "x": x,
+                   **({"anchor": anchors[site]} if site in anchors else {})}
                   for site, (y, x) in sorted(placements.items())],
         "origin": [float(frame["origin_y"].iloc[0]),
                    float(frame["origin_x"].iloc[0])],

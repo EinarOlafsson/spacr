@@ -64,6 +64,9 @@ _COVERAGE: Dict[str, str] = {"secondary_coverage": "float",
 #: the 1139h provenance. ``cell_cycle``: the 1139h provenance, for the
 #: rescued cells item 1165 brings to the cell-cycle phase.
 #: ``crop_index``: ``crop_key`` and ``object_key`` (item 1148, schema 1008).
+#: ``geometry``: the fields the stitch anchored on another cycle than the
+#: reference (item 1265, :func:`spacr.ops_engine._store_geometry`), written
+#: for a well that has one.
 #: ``field_exclusions``: the fields an OPS run left out, per well (item
 #: 1214, :func:`spacr.ops_engine._store_field_exclusions`); declared so a
 #: well with no exclusion left stores its empty part in these types.
@@ -115,6 +118,8 @@ ADDED_COLUMNS: Dict[str, Dict[str, str]] = {
         "align_ty", "align_tx", "align_tile_groups")},
         "align_model": "string", "align_device": "string",
         "align_tile_transforms": "string"},
+    "geometry": {"anchor_cycle": "int64", "nuclear_cycle": "int64",
+                 "nuclear_dy": "int64", "nuclear_dx": "int64"},
     "barcodes": {"two_genes": "int8"},
     "field_exclusions": {"phase": "string", "site": "int64", "path": "string",
                          "kind": "string", "reason": "string", "source": "string"},
