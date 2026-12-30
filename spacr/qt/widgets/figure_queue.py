@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..crop_thumbs import _pixmap_bytes
 from ..hidpi import device_ratio, scaled_for
 from ..i18n import tr
 from ..job_runner import JobRunner
@@ -1266,6 +1267,9 @@ class FigureQueue(QWidget):
         count, not a byte limit or a limit on all process memory.
     :param parent: parent widget.
     """
+
+    #: Storage of one picture; see :func:`spacr.qt.crop_thumbs._pixmap_bytes`.
+    _pixmap_bytes = staticmethod(_pixmap_bytes)
 
     #: Where the thumbnail strip's width and collapse are remembered (item
     #: 471): the strip collapses to the left by the handle beside it and
@@ -2884,17 +2888,6 @@ class FigureQueue(QWidget):
         except Exception as error:  # noqa: BLE001 - a preview may always fail
             LOG.debug("preview render failed: %s", error)
         return None
-
-    @staticmethod
-    def _pixmap_bytes(pixmap: QPixmap) -> int:
-        """Storage represented by a Qt pixmap, without copying its pixels."""
-        if pixmap is None or pixmap.isNull():
-            return 0
-        try:
-            return max(0, int(pixmap.width()) * int(pixmap.height())
-                       * int(pixmap.depth()) // 8)
-        except (AttributeError, TypeError, ValueError):
-            return 0
 
     @staticmethod
     def _measure_live_figure_bytes(figure) -> int:

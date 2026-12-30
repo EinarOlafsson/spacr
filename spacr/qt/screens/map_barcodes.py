@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView,
                                QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..preview_registry import (_insert_above_actions,
+                                _StackWatcher as _ScreenWatcher)
 from ..theme import install_close_marks
 from ..widgets.collapsible_splitter import CollapsibleSplitter, fold_card
 from ..widgets.sortable_table import (
@@ -1107,32 +1109,11 @@ def install_folds_on(screen: QWidget) -> Optional[FoldStrip]:
         return None
 
 
-class _StackWatcher(QObject):
+class _StackWatcher(_ScreenWatcher):
     """Gives each host screen its fold strip as the stack reaches it."""
 
-    def __init__(self, window) -> None:
-        """Watch a window's stack and install into each screen as it is shown.
-
-        :param window: the main window. Its stack is read at install time,
-            not here, so this works for screens created after the watcher --
-            and it is the QObject PARENT, so a currentChanged arriving during
-            teardown cannot reach a watcher holding a deleted stack.
-        """
-        super().__init__(window)
-        self._window = window
-
-    def on_current_changed(self, _index: int = 0) -> None:
-        """Install into whatever screen the stack just switched to."""
-        self.install_current()
-
-    def install_current(self) -> Optional[FoldStrip]:
-        """Install into the stack's current widget, if it hosts folds."""
-        try:
-            screen = self._window._stack.currentWidget()
-        except Exception:
-            return None
-        if screen is None:
-            return None
+    def _install(self, screen):
+        """Give ``screen`` its fold strip, if it has a place for one."""
         return install_folds_on(screen)
 
 
@@ -2891,37 +2872,6 @@ def _card_floor(card, shut: bool, _by_user: bool = True) -> None:
     :param shut: whether it is folded.
     """
     card.setMinimumHeight(0 if shut else SEARCH_CARD_MIN_HEIGHT)
-
-
-def _insert_above_actions(screen: QWidget, widget: QWidget) -> bool:
-    """Put ``widget`` in the runtime panel just above the Run row.
-
-    Both anchors are attributes ``AppScreen`` keeps for exactly this kind of
-    reach from outside, which is the same pair :mod:`spacr.qt.prerun` and
-    :mod:`spacr.qt.preview_registry` take to mount their own panels. Above the
-    actions row is the last thing the eye crosses on the way to Run, which is
-    where something that changes what Run will do belongs.
-
-    :param screen: the screen to mount into.
-    :param widget: the widget to mount.
-    :returns: True when it was mounted.
-    """
-    wrap = getattr(screen, "_runtime_wrap", None)
-    actions = getattr(screen, "_actions_row", None)
-    if wrap is None or actions is None:
-        return False
-    layout = wrap.layout()
-    holder = actions.parentWidget()
-    if (holder is not None and holder is not wrap
-            and wrap.isAncestorOf(holder)
-            and holder.layout() is not None
-            and holder.layout().indexOf(actions) >= 0):
-        layout = holder.layout()
-    if layout is None:
-        return False
-    index = layout.indexOf(actions)
-    layout.insertWidget(index if index >= 0 else layout.count(), widget)
-    return True
 
 
 def install_barcode_search(screen: QWidget, **kwargs):

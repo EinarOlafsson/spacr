@@ -38,6 +38,8 @@ from PySide6.QtCore import (
     Slot,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHeaderView,
     QListWidget,
     QListWidgetItem,
     QTableView,
@@ -998,6 +1000,18 @@ def restore_natural_order(view) -> None:
         model.sort(0, Qt.AscendingOrder)
     finally:
         _RESTORING = False
+
+
+def _read_only_result_table(table) -> None:
+    """Common read-only look for a screen's result table.
+
+    :param table: the ``QTableWidget`` to set up.
+    """
+    table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    table.setAlternatingRowColors(True)
+    table.verticalHeader().setVisible(False)
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+    table.horizontalHeader().setStretchLastSection(True)
 
 
 def install_sorting(view):

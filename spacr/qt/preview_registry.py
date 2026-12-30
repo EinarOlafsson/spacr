@@ -571,7 +571,7 @@ class _StackWatcher(QObject):
         super().__init__(window)
         self._window = window
 
-    def on_current_changed(self, _index: int) -> None:
+    def on_current_changed(self, _index: int = 0) -> None:
         """Install into whatever screen the stack just switched to."""
         self.install_current()
 
@@ -583,6 +583,10 @@ class _StackWatcher(QObject):
             return None
         if screen is None:
             return None
+        return self._install(screen)
+
+    def _install(self, screen):
+        """What this watcher adds to a screen; subclasses replace it."""
         return install(screen)
 
 

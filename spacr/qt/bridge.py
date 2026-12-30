@@ -122,10 +122,7 @@ class _StreamRedirector(io.TextIOBase):
 
     def idle_flush(self) -> None:
         """Emit any pending partial line — safe to call from the pump."""
-        with self._lock:
-            pending, self._buf = self._buf, ""
-        if pending:
-            self._safe_emit(pending)
+        self.flush()
 
     def _safe_emit(self, s: str) -> None:
         """Hand one line to the callback, swallowing anything it raises.

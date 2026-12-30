@@ -41,6 +41,20 @@ class _InstallThread(QThread):
             self.outcome = "installed"
 
 
+def _cancel_instead_of_closing(dialog, event) -> bool:
+    """Turn a close request into a cancel while the dialog's thread runs.
+
+    :param dialog: a dialog holding its worker thread, or None, in ``_thread``.
+    :param event: the close event; ignored while the thread runs.
+    :returns: True when the close was refused.
+    """
+    if dialog._thread is None:
+        return False
+    dialog.reject()
+    event.ignore()
+    return True
+
+
 class ParaScapeInstallDialog(QDialog):
     """Explain the alpha app and download size before installing in its own environment.
 
@@ -205,10 +219,7 @@ class ParaScapeInstallDialog(QDialog):
         :param event: Qt close event; ignored while cancellation is pending.
         :returns: None.
         """
-        if self._thread is not None:
-            self.reject()
-            event.ignore()
-        else:
+        if not _cancel_instead_of_closing(self, event):
             super().closeEvent(event)
 
 
@@ -272,10 +283,7 @@ class ParaScapeUpdateCheckDialog(QDialog):
         :param event: Qt close event; ignored while the check is being cancelled.
         :returns: None.
         """
-        if self._thread is not None:
-            self.reject()
-            event.ignore()
-        else:
+        if not _cancel_instead_of_closing(self, event):
             super().closeEvent(event)
 
 

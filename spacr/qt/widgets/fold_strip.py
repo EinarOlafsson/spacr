@@ -310,24 +310,9 @@ def _host_declarations(module_name: str):
 
 def _sibling_constant(module_name: str, name: str):
     """One module-level string constant, read from source without importing."""
-    import ast
+    from ..app import _declared_constant
 
-    from ..app import _top_level_nodes
-
-    for node in _top_level_nodes(module_name) or ():
-        if isinstance(node, ast.AnnAssign):
-            targets, value = [node.target], node.value
-        elif isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        else:
-            continue
-        if not isinstance(value, ast.Constant) or not isinstance(
-                value.value, str):
-            continue
-        for target in targets:
-            if isinstance(target, ast.Name) and target.id == name:
-                return value.value
-    return None
+    return _declared_constant(module_name, name)
 
 
 def folded_modules() -> dict:

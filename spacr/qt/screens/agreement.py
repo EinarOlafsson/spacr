@@ -56,7 +56,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -78,7 +77,7 @@ from ..widgets import Divider
 from ..widgets.collapsible_splitter import CollapsibleSplitter
 from .db_browser import resolve_db_path
 from ..widgets.sortable_table import (
-    _retire_table_cells, _reuse_list_items, _spare_table_item, install_sorting,
+    _read_only_result_table, _retire_table_cells, _reuse_list_items, _spare_table_item, install_sorting,
     table_item,
 )
 
@@ -258,7 +257,7 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
         self._kappa_table = QTableWidget(0, len(_KAPPA_HEADERS))
         install_sorting(self._kappa_table)
         self._kappa_table.setHorizontalHeaderLabels(list(_KAPPA_HEADERS))
-        self._prepare_table(self._kappa_table)
+        _read_only_result_table(self._kappa_table)
         self._kappa_table.currentCellChanged.connect(
             lambda row, *_: self._on_pair_row_changed(row))
         right.add_section(self._kappa_table, "Pairwise agreement",
@@ -270,7 +269,7 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
             lambda *_: self._show_confusion(self._pair_combo.currentIndex()))
         self._confusion_table = QTableWidget(0, 0)
         install_sorting(self._confusion_table)
-        self._prepare_table(self._confusion_table)
+        _read_only_result_table(self._confusion_table)
         right.add_section(self._confusion_table, "Confusion matrix",
                           persist_key="agreement/Confusion matrix",
                           actions=[self._pair_combo])
@@ -309,7 +308,7 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
                                            persist_key="agreement::review")
         self._review_table = QTableWidget(0, 0)
         install_sorting(self._review_table)
-        self._prepare_table(self._review_table)
+        _read_only_result_table(self._review_table)
         self._review_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._review_table.setSelectionMode(QAbstractItemView.SingleSelection)
         self._review_table.currentCellChanged.connect(
@@ -344,16 +343,6 @@ class AgreementScreen(ScreenJobs, StopJobsOnClose, QWidget):
         self._status.setWordWrap(True)
         self._status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         outer.addWidget(self._status)
-
-    @staticmethod
-    def _prepare_table(table: QTableWidget) -> None:
-        """Common read-only look for every result table."""
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        table.setAlternatingRowColors(True)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        table.horizontalHeader().setStretchLastSection(True)
-
 
     def _set_status(self, text: str, error: bool = False) -> None:
         """Report inline. Deliberately never a QMessageBox — a modal dialog
