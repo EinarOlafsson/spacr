@@ -195,3 +195,25 @@ def test_a_project_without_a_moved_channel_and_a_wrong_limit_are_refused(ops, mo
     monkeypatch.setattr(ops_engine, "_ph_channel_map", lambda *_a, **_k: {})
     with pytest.raises(store.StoreError, match="no channel of .* is moved"):
         sir._empty_uncovered(ops, 1.0)
+
+
+@pytest.mark.parametrize("limit", [1.0, 0.7, 0.4])
+def test_the_rule_equals_the_count_over_every_pixel(limit):
+    """The rule looks at the rim only; the plain count over the field gives the same objects."""
+    rng = np.random.default_rng(8)
+    cells = np.repeat(np.repeat(rng.integers(0, 40, (12, 16)), 9, 0), 9, 1).astype(np.uint32)
+    nuclei = np.where(rng.random(cells.shape) < 0.3, cells, 0).astype(np.uint32)
+    here = np.ones(cells.shape, bool)
+    here[:7] = here[:, -11:] = False
+    found = ops_engine._ph_uncovered(nuclei, cells, [], {"AF750": here}, limit)
+    for name, mask in (("cell", cells), ("nucleus", nuclei), ("cytoplasm", np.where(nuclei == 0, cells, 0))):
+        want = [v for v in np.unique(mask)[1:] if here[mask == v].mean() < limit]
+        assert found[name, "AF750", "object"].tolist() == want and len(want) > 1
+
+
+def test_the_number_of_workers_does_not_change_the_result(ops, wide_rim):  # noqa: F811
+    job = sir._uncovered_job(str(ops) + "/measurements", 1.0, "unused")
+    well, said = tuple(job["wells"][0]), []
+    one, many = (sir._uncovered_cells(job, sir._OpsFields(job), *well, workers=n, say=said.append) for n in (1, 3))
+    assert one and set(one) == set(many) and all(one[k].equals(many[k]) for k in one)
+    assert said == [], "a line per hundred fields"

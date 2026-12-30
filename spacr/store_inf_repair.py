@@ -5217,11 +5217,17 @@ def _uncovered_job(project: str, limit: float, folder: str) -> Dict[str, Any]:
 _COMPARTMENTS = ("cell", "nucleus", "cytoplasm")
 
 
-def _uncovered_cells(job, reader, plate: str, well: str):
+def _uncovered_cells(job, reader, plate: str, well: str, workers: Optional[int] = None, say=None):
     """``{(object, channel, part): (site, label) index}`` of a well's objects a moved channel does not cover.
 
+    :param workers: fields looked at once, in threads; the recorded worker
+        setting of the project when None (:func:`_recompute_workers`). The
+        result does not depend on it.
+    :param say: called with a line per hundred fields, or None.
     :raises spacr.store.StoreError: when a field's labels or shifts are not there.
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     import pandas as pd
 
     from .ops_field_store import read_ph_masks
@@ -5229,20 +5235,32 @@ def _uncovered_cells(job, reader, plate: str, well: str):
 
     engine = reader._engine()
     index = reader.index(plate, well)
+
+    def look(field):
+        """The uncovered objects of one field, by its masks and shifts."""
+        mask_path, names, shift = field
+        masks = read_ph_masks(mask_path, names=names)
+        covered = engine._ph_channel_coverage(shift, job["channels"], masks["cells"].shape[:2])
+        return engine._ph_uncovered(masks["nuclei"], masks["cells"], [masks[n] for n in names[2:]],
+                                    covered, job["uncovered"])
+
+    keys, fields = sorted({(bool(r), int(s)) for r, s in zip(index["rescued"], index["site"])}), []
     found: Dict[Tuple[str, str, str], List[Tuple[int, int]]] = {}
-    for rescued, site in sorted({(bool(r), int(s)) for r, s in zip(index["rescued"], index["site"])}):
+    for rescued, site in keys:
         field = f"{'rescue' if rescued else 'site'}-{site}"
         task, _options, shift, why = reader.build(plate, well, field)
         if why:
             raise StoreError(f"{plate}/{well} {field}: {why}")
-        names = ["nuclei", "cells", *(task.get("objects") or ())]
-        masks = read_ph_masks(task["mask_path"], names=names)
-        covered = engine._ph_channel_coverage(shift, job["channels"], masks["cells"].shape[:2])
-        short = engine._ph_uncovered(masks["nuclei"], masks["cells"],
-                                     [masks[n] for n in names[2:]], covered, job["uncovered"])
-        mine = set(index.loc[(index["site"] == site) & (index["rescued"] == rescued), "label"].astype(int))
-        for key, labels in short.items():
-            found.setdefault(key, []).extend((site, int(v)) for v in labels if int(v) in mine)
+        fields.append((task["mask_path"], ["nuclei", "cells", *(task.get("objects") or ())], shift))
+    held = {key: set(part.astype(int)) for key, part in index.assign(
+        rescued=index["rescued"].astype(bool)).groupby(["rescued", "site"])["label"]}
+    with ThreadPoolExecutor(_recompute_workers(job, len(fields), workers)) as pool:
+        for number, ((rescued, site), short) in enumerate(zip(keys, pool.map(look, fields)), 1):
+            for key, labels in short.items():
+                found.setdefault(key, []).extend(
+                    (site, int(v)) for v in labels if int(v) in held[rescued, site])
+            if say is not None and number % 100 == 0:
+                say(f"{plate}/{well}: {number} of {len(fields)} fields looked at")
     return {k: pd.MultiIndex.from_tuples(v, names=["site", "label"]) for k, v in found.items() if v}
 
 
@@ -5314,7 +5332,8 @@ def _refilled(path: str, kept: str):
     return patches
 
 
-def _change_uncovered(job, plate: str, well: str, back: bool) -> None:
+def _change_uncovered(job, plate: str, well: str, back: bool, workers: Optional[int] = None,
+                      say=None) -> None:
     """Empty the values without an image in one well, or put them back, in the order :func:`_change_columns` uses."""
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -5337,7 +5356,7 @@ def _change_uncovered(job, plate: str, well: str, back: bool) -> None:
         (path, None, None) for path, _c in _removal_files(job, reader, plate, well)]
     journal: Dict[str, Any] = {"files": [], "wanted": "stored" if back else "replaced"}
     if not back:
-        short = _uncovered_cells(job, reader, plate, well)
+        short = _uncovered_cells(job, reader, plate, well, workers, say)
         shutil.rmtree(kept, ignore_errors=True)
         os.makedirs(kept)
         _write_json(os.path.join(kept, "files.json"), {
@@ -5386,7 +5405,8 @@ def _change_uncovered(job, plate: str, well: str, back: bool) -> None:
 
 
 def _empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (), apply: bool = False,
-                    work: Optional[str] = None, say=print) -> Dict[str, Any]:
+                    work: Optional[str] = None, workers: Optional[int] = None,
+                    say=print) -> Dict[str, Any]:
     """Empty the features of a shifted channel where the object lies outside its image (item 1289).
 
     The shift that aligns a phenotype channel leaves a rim without an image,
@@ -5405,6 +5425,8 @@ def _empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (),
     :param wells: only these wells; every well when empty.
     :param apply: change the store; without it the objects are only counted.
     :param work: the work folder; ``<store>.recompute`` when None.
+    :param workers: fields looked at once; the recorded worker setting of the
+        project when None.
     :param say: called with each progress line.
     :returns: ``run_id``, ``state``, ``channels``, ``columns`` (``table -> names``), ``objects``
         (well -> ``"object channel" -> count``), ``wells`` and ``outdated``.
@@ -5443,7 +5465,7 @@ def _empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (),
             _write_json(os.path.join(job["home"], "job.json"), job)
             _write_json(os.path.join(folder, "current.json"), {"run_id": job["run_id"]})
             for plate, well in todo:
-                _change_uncovered(job, plate, well, back=False)
+                _change_uncovered(job, plate, well, back=False, workers=workers, say=say)
                 say(f"{plate}/{well}: values without an image emptied")
             report["state"] = _close_run(job, folder)
             report["outdated"] = recompute_status(project)["outdated"]
@@ -5453,7 +5475,7 @@ def _empty_uncovered(project, min_coverage: float, *, wells: Sequence[str] = (),
                 report["objects"][f"{plate}/{well}"] = {
                     f"{name} {channel}" + (" outside" if part == "outside" else ""): len(v)
                     for (name, channel, part), v
-                    in _uncovered_cells(job, reader, plate, well).items()}
+                    in _uncovered_cells(job, reader, plate, well, workers, say).items()}
         report["wells"] = {
             "done": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) == "replaced"],
             "to_do": [f"{p}/{w}" for p, w in job["wells"] if _well_state(job, p, w) != "replaced"]}

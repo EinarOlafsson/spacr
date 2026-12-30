@@ -12953,15 +12953,15 @@ def _ph_uncovered(nuclei: np.ndarray, cells: np.ndarray, others: Sequence[np.nda
     near = {channel: ndimage.binary_dilation(~here, iterations=_PH_RING_WIDTH)
             for channel, here in covered.items()}
     for name, mask in masks.items():
-        flat = np.asarray(mask).ravel().astype(np.int64)
-        total = np.bincount(flat)
+        mask = np.asarray(mask)
+        total = np.bincount(mask.ravel()) if float(limit) < 1 else None
         for channel, here in covered.items():
-            inside = np.bincount(flat, weights=here.ravel().astype(np.float64),
-                                 minlength=len(total))
-            short = (total > 0) & (inside < float(limit) * total)
-            short[0] = False
-            found[name, channel, "object"] = np.flatnonzero(short)
-            ring = np.unique(np.asarray(mask)[near[channel]]).astype(np.int64)
+            labels, outside = np.unique(mask[~here], return_counts=True)
+            short = labels > 0
+            if total is not None:
+                short &= total[labels] - outside < float(limit) * total[labels]
+            found[name, channel, "object"] = labels[short].astype(np.int64)
+            ring = np.unique(mask[near[channel]]).astype(np.int64)
             found[name, channel, "outside"] = ring[ring > 0]
     return found
 

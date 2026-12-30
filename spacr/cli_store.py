@@ -294,6 +294,9 @@ def build_parser() -> argparse.ArgumentParser:
                            help="only this well (repeatable)")
     uncovered.add_argument("--apply", action="store_true",
                            help="empty the values; without it they are only counted")
+    uncovered.add_argument("--workers", type=int, default=None,
+                           help="fields looked at once; by default the recorded "
+                                "ops_ph_measure_workers or n_workers")
     uncovered.add_argument("--restore", action="store_true",
                            help="put back the values the last run emptied")
     uncovered.add_argument("--work", default=None,
@@ -528,7 +531,8 @@ def _run_other(args) -> int:
                     raise ValueError("--min-coverage is needed")
                 else:
                     result = _empty_uncovered(args.project, args.min_coverage, wells=args.well,
-                                             apply=args.apply, work=args.work, say=report)
+                                             apply=args.apply, work=args.work,
+                                             workers=args.workers, say=report)
             elif command == "recompute-features":
                 from .store_inf_repair import (recompute_families,
                                                recompute_status, restore_families)
