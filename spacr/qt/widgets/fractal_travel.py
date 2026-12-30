@@ -35,7 +35,8 @@ from typing import Final, Literal, Optional
 
 import numpy as np
 
-from ..fractal_defaults import _prime_kernels, _use_spacrs_kernel_cache
+from spacr.qt.fractal_defaults import (_prime_kernels,
+                                        _use_spacrs_kernel_cache)
 
 
 _use_spacrs_kernel_cache()
