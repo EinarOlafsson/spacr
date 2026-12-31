@@ -15,9 +15,12 @@ tests/qt/test_cov_1310_annotate_engine_chance_lines.py: 26 tests, each asserting
 every negative, so a return of [] or 0 is shown to be the named cause and not a broken check. Measured locally: every one of the 14
 statements and both branches is reached by this file alone, and 790 tests pass with the whole annotate set.
 
-NOT chance. Both attempts of run 52977886085 produced the same coverage for all 774 files, byte for byte in every module summary
-(missing_lines 8087, missing_branches 6037 in each). The drift is against a baseline written 2026-12-08, so it was caused by test
-changes that landed since then, not by lines being hit at random.
+PROBABLY NOT CHANCE, but not proven. The two attempts of run 52977886085 report the same coverage for all 774 files (missing_lines
+8087, missing_branches 6037 in each), which at first looked like proof that a run repeats itself. It is not: attempt 2 re-ran only
+shard 9 and the clean-up jobs, so eleven of the twelve shards' data in the two reports are the same measurement, not two of them
+(checked: attempt 1 uploaded shards 0-11, attempt 2 only shard 9). What stands is weaker and still points the same way: the module is
+unchanged, the 1.6.0.6 run had 11 uncovered statements and this one 14 against the same 5-and-5 baseline of 2026-12-08, and tests
+changed in between. Either way the 26 tests settle it, since they reach every line by name.
 
-Done when: the hosted coverage gate passes on the module. Open question for the maintainer: the baseline of 2026-12-08 is now the
-only record of which 5 statements were uncovered then; it keeps counts, not lines, so a future drift cannot be traced the same way.
+Done when: the hosted coverage gate passes on the module. The baseline keeping counts and not line numbers, which is why the lost
+five could not be named, is item 1312.

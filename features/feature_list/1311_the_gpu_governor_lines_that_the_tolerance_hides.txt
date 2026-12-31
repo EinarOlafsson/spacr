@@ -1,0 +1,15 @@
+1311 — THE GPU GOVERNOR LINES THAT THE TOLERANCE HIDES
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (master session, 2026-12-31)
+
+spacr/_gpu_governor.py is the module closest to the 1-point loss tolerance of the coverage gate: uncovered statements rose from 10 to 15
+and branches from 3 to 9 against the 2026-12-08 baseline, 0.88 points of the 1 allowed. One more lost line fails the gate.
+
+It is also the module whose coverage is most open to what else a shard happens to run: its paths turn on CUDA_VISIBLE_DEVICES,
+PYTORCH_ALLOC_CONF and the module's own budget and grant variables, on whether torch.cuda is available and already initialised, and on
+a lock shared between threads. A test elsewhere that initialises CUDA, or sets one of those variables and does not unset it, changes
+which of these lines the next test reaches.
+
+Done when: the module's uncovered statements and branches are back at the baseline's 10 and 3 or below, with the environment of each
+test set by the test itself, so the result does not depend on the order the shards run in.

@@ -1,0 +1,18 @@
+1312 — THE COVERAGE BASELINE KEEPS LINE NUMBERS
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (master session, 2026-12-31)
+
+tools/coverage_baseline.json keeps per module only uncovered_statements, uncovered_branches, pragma_no_cover, excluded_lines and the
+date. When the gate failed on spacr/qt/annotate_engine.py (item 1310) the report could say that the count rose from 5 to 14, but not
+WHICH five were uncovered on 2026-12-08, so the nine that were lost could not be named and had to be read off the failing run instead.
+
+With the line numbers stored, a failure can say which lines a module lost, and a rise can be told from a swap: the same count with
+different lines is a real change in what the tests reach and today passes unseen.
+
+Design note: the numbers are only meaningful next to the commit they were measured on, which the baseline already records per reset.
+A line that merely moved down the file must not read as a loss, so the comparison is on the baseline's own tree, as the ratchet already
+does for its counts.
+
+Done when: a reset writes the uncovered statement and branch numbers per module, the gate names the lines a failing module lost, and a
+same-count swap is reported.
