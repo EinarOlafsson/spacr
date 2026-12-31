@@ -1,0 +1,23 @@
+1310 — THE ANNOTATE ENGINE LINES THE COVERAGE GATE LOST
+==============================================================================
+Lifecycle: new
+Status: BUILT and pushed to nightly (df86d89fcd), 2026-12-31 (master session, after run 52977886085)
+
+The coverage gate failed on spacr/qt/annotate_engine.py: uncovered statements rose from 5 in the baseline to 14, branches from 5 to 9,
+more than the 1-point tolerance. The module is unchanged since 1.6.0.6.
+
+The fourteen statements: 1224-1225 (ssCell_Crops is read whole), 1242 (crops without prcfo are refused), 1440 (no measurements yet),
+1451 (no identity column in the frame), 1593 (the sqlite error code in the diagnostics), 1737 (a running writer hands over nothing),
+1744 (failed batches of other columns are kept), 1803-1805 and 1841-1843 (a comparison query that fails keeps the labels). The two
+branches: 1957->1956 (an empty batch for another column) and 1987->1990 (a failure with the journal already open).
+
+tests/qt/test_cov_1310_annotate_engine_chance_lines.py: 26 tests, each asserting what the line is FOR, with a positive counterpart for
+every negative, so a return of [] or 0 is shown to be the named cause and not a broken check. Measured locally: every one of the 14
+statements and both branches is reached by this file alone, and 790 tests pass with the whole annotate set.
+
+NOT chance. Both attempts of run 52977886085 produced the same coverage for all 774 files, byte for byte in every module summary
+(missing_lines 8087, missing_branches 6037 in each). The drift is against a baseline written 2026-12-08, so it was caused by test
+changes that landed since then, not by lines being hit at random.
+
+Done when: the hosted coverage gate passes on the module. Open question for the maintainer: the baseline of 2026-12-08 is now the
+only record of which 5 statements were uncovered then; it keeps counts, not lines, so a future drift cannot be traced the same way.
