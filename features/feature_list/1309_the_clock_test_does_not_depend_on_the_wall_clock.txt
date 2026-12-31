@@ -1,0 +1,21 @@
+1309 — THE CLOCK TEST DOES NOT DEPEND ON THE WALL CLOCK
+==============================================================================
+Lifecycle: new
+Status: BUILT on branch ws-1307-families, for 1.6.0.8 (master session, 2026-12-31, after the 1.6.0.7 gate)
+
+test_begin_dates_the_clock_once failed on the hosted run of 1.6.0.7 with a gap of 1.48 s where it wants more than 1.5 s. Test and code
+are unchanged since 1.6.0.6, so this is a latent flake, not a regression.
+
+The cause: the origin is set when spacr.qt.timing is imported, at collection. The case wrote its spawn timestamp as time.time() - 2.0
+when the test ran, which can be whole seconds later. begin() takes the age from the wall clock, so every second between the import and
+the test is taken off the 2.0 s the test then asks to see. The hosted run spent 0.52 s there; locally it is near zero, which is why it
+has never failed here.
+
+The fix: each case sets the origin to time.perf_counter() itself and writes its timestamps at that moment, so no clock reading from
+before the test enters the sum. The window is now 1.5 to 2.5 s around a 2.0 s spawn age instead of 1.5 to 60 s. The timestamps for the
+unparseable, another-era and future cases are written the same way.
+
+Proof: with 0.6 s between the import and the test, the old form gives a gap of 1.400 s and fails, the new form 2.000 s and passes
+(scratchpad clock_proof.py). 6 tests, 35 subtests pass.
+
+Done when: the test passes on hosted runs without repeats.
