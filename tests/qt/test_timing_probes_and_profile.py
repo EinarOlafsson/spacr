@@ -381,7 +381,11 @@ def test_hardware_profile_reports_only_facts_it_could_read(monkeypatch,
 
 def test_begin_dates_the_clock_once(timing_on, monkeypatch, subtests):
     """Only a plausible spawn timestamp moves the origin; later calls change nothing."""
-    plausible = str(time.time() - 2.0)
+    # The two timestamps are written when the case runs, not now: the gap
+    # between this module's import and this test is wall clock time that
+    # would otherwise be taken off the age the child reads (item 1309).
+    spawn_age = 2.0
+    plausible, from_the_future = "<a plausible spawn>", "<the future>"
     # case, enabled, import timing, env value, moves, marks, latched
     cases = [
         ("timing off", False, False, None, False, [], False),
@@ -392,7 +396,7 @@ def test_begin_dates_the_clock_once(timing_on, monkeypatch, subtests):
         ("a timestamp from another era", True, False, "1.0", False,
          [("timing started", "timing module import")], True),
         ("a timestamp from the future", True, False,
-         str(time.time() + 3600.0), False,
+         from_the_future, False,
          [("timing started", "timing module import")], True),
         ("a plausible spawn", True, False, plausible, True,
          [("timing started", "benchmark process spawn")], True),
@@ -410,16 +414,24 @@ def test_begin_dates_the_clock_once(timing_on, monkeypatch, subtests):
                 monkeypatch.setattr(timing.begin, "_done", False,
                                     raising=False)
                 monkeypatch.setattr(timing, "_MARKS", [])
+                # The origin starts at this moment in every case, so what
+                # the clock said at import cannot shorten the age below.
+                monkeypatch.setattr(timing, "_START", time.perf_counter())
                 if env is None:
                     monkeypatch.delenv("SPACR_TIMING_PROCESS_START",
                                        raising=False)
                 else:
+                    if env is plausible:
+                        env = str(time.time() - spawn_age)
+                    elif env is from_the_future:
+                        env = str(time.time() + 3600.0)
                     monkeypatch.setenv("SPACR_TIMING_PROCESS_START", env)
                 origin = timing._START
                 timing.begin()
                 assert (timing._START < origin) is moves
                 if moves:
-                    assert 1.5 < origin - timing._START < 60.0
+                    assert spawn_age - 0.5 < origin - timing._START \
+                        < spawn_age + 0.5
                 else:
                     assert timing._START == origin
                 assert [(m["name"], m["detail"]) for m in timing._MARKS] == \
