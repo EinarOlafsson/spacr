@@ -84,7 +84,8 @@ def test_placing_every_well_first_gives_the_table_of_well_by_well(tmp_path, mode
 
 def test_every_column_the_merge_adds_is_declared_with_its_type():
     """The columns of the engine, with and without tile transforms."""
-    declared = store_columns.declared("phenotype")
+    declared = {name: kind for name, kind in store_columns.declared("phenotype").items()
+                if not name.startswith("secondary_")}  # written when the files are registered
     assert set(declared) == set(ops_engine._ph_merge_owned_columns(declared))
     assert {c for c in declared if declared[c] == "string"} == {
         "align_model", "align_device", "align_tile_transforms"}

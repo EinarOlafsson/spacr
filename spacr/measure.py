@@ -1096,7 +1096,6 @@ def _filament_centrelines(plane, inside):
         level = (window(np.sqrt(around), FILAMENT_SURROUNDINGS)
                  / np.maximum(window(interior.astype(np.float64), FILAMENT_SURROUNDINGS),
                               np.finfo(float).tiny)) ** 2
-        # Rounding in a flat image is no ridge.
         level = np.maximum(level, 1e-9 * np.abs(filled).max())
         along = 0.5 * np.arctan2(window(around * np.sin(2 * angle), 2.0),
                                  window(around * np.cos(2 * angle), 2.0)) + np.pi / 2

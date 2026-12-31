@@ -1476,7 +1476,6 @@ class PlateViewScreen(StatusLine, LinkedView, QWidget):
         self._update_controls()
         self.job_finished.emit(ok)
 
-    # The one lifecycle of ScreenJobs; this screen has its own _run_job.
     _retire_finished_jobs = ScreenJobs._retire_finished_jobs
     _retire_job = ScreenJobs._retire_job
 

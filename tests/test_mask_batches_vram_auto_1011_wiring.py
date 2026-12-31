@@ -251,7 +251,7 @@ def test_real_phenotype_stager_matches_seeded_segmentation_order(tmp_path, monke
     model = _ThresholdModel()
     monkeypatch.setattr(ops, '_cellpose_model', lambda *args: model)
     monkeypatch.setattr(B, '_available_ram_bytes', lambda: 2 * 2**30 + stack.nbytes * 6 * ram_fields)
-    files = {0: {site: {} for site in sites}}
+    files = {0: {site: {'DAPI': f'{site}.tif'} for site in sites}}
     report = ops._ph_fields('unused.db', 'P1', 'A1', files, settings, False,
                             str(tmp_path), segment=True, measure=False)
     expected = B._field_order(sites, settings)

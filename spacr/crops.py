@@ -5430,7 +5430,6 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             continue
         if os.path.isfile(cell_path):
             oe._ph_require_cross_field_table(destination, well, settings)
-        # A well with None or without an entry in the index is cut from the project too (item 1283).
         from_project = phenotype_index is None or phenotype_index.get(well) is None
         if from_project:
             stored_fields = _project_stored_fields(destination, plate, well, channels)

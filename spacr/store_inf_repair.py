@@ -1005,7 +1005,7 @@ def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plat
     if rescued:
         moved = options
         options = _measure_options(engine, settings, False)
-        if "shifted_pixels" in moved:  # a rescued cell is measured on the pixels its well is (item 1295)
+        if "shifted_pixels" in moved:
             options["shifted_pixels"] = moved["shifted_pixels"]
         shift = None
         if hasattr(engine, "_ph_rescue_reads"):

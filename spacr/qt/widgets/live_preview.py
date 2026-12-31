@@ -2108,7 +2108,6 @@ def _is_a_real_model_name(value: str) -> bool:
     try:
         from ...settings import _CELLPOSE_ALIASES
 
-        # The run also reads "cyto" as cpsam, though no menu ever listed it.
         return name == "cyto" or name in set(_CELLPOSE_ALIASES)
     except Exception:                                        # noqa: BLE001
         return False

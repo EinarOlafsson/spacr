@@ -155,7 +155,7 @@ def test_inventory_functions_and_new_creators_use_a_shared_route_or_an_explicit_
     root = Path(__file__).resolve().parents[1]
     folder = root / 'reports/graphstyle/routes'
     raw = (folder / 'initial_plan.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '3388b2f10744daa73ca7ac64a43cd8493ae96bf28bb11e37d89571128eda87a5'
+    assert hashlib.sha256(raw).hexdigest() == '0e68bc75aff39359e6840aef34261682a2fb77b1fd3b062f4d3e6261dc0c6562'
     plan = json.loads(raw)
     assert plan['schema'] == 1 and plan['source_spec'] == '4f14c247cf'
     inventory = (folder / 'inventory.csv').read_bytes()
@@ -180,7 +180,7 @@ def test_inventory_functions_and_new_creators_use_a_shared_route_or_an_explicit_
     support = routes.reviewed_support_functions(functions, contracts)
     graph = routes.call_graph(functions, classes)
     context_raw = (folder / 'context_contracts_g1.json').read_bytes()
-    assert hashlib.sha256(context_raw).hexdigest() == '160acd40e28a553c28d4c0ea33f4c37f8d21b48324a3bc97c6a504d2a0b7352f'
+    assert hashlib.sha256(context_raw).hexdigest() == '5392e80f55cc930a94699bed4f7b9cc0bc5379a6c07c5b06dd8a7ca5fe2b895c'
     context_contracts = json.loads(context_raw)
     assert context_contracts.keys() <= plan['maximum_deferred']['1'].keys()
     assert not context_contracts.keys() & (deferred.keys() | support)

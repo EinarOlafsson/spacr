@@ -1250,7 +1250,7 @@ class _QtGraph(QWidget):
         """Show every mark, the axes starting and ending where the spec says."""
         spec, view = self.spec, self.plot.getViewBox()
         kind = spec.get("kind")
-        for _pass in range(3):  # the pixel padding of a pass is counted at the range before it
+        for _pass in range(3):
             view.autoRange()
         if kind in ("bars", "grouped", "stacked"):
             self._floor_at_zero(spec, view)
@@ -2068,7 +2068,7 @@ class _StepPage(QWidget):
         self.queue.setObjectName("OpsLiveQueue")
         self.queue._set_figure_tools_visible(False)
         self.queue._set_opaque(True)
-        self.queue._list.setMinimumWidth(190)  # the number beside a thumbnail, with a scroll bar
+        self.queue._list.setMinimumWidth(190)
         layout.addWidget(self.queue, 1)
         self.views: List[Any] = []
         self.graphs: List[_QtGraph] = []

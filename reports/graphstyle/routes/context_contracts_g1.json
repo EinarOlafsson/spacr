@@ -6153,43 +6153,19 @@
       "spacr.plot.spacrGraph._create_bar_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "18c5fb24165cbeb4a9cd9628e905b2797f7117cba009504633221017109c187a",
+          "syntax_sha256": "d3e701f0bb18a8e30f150c3ca08507b79d18e1d045885bde3e11d3fb90f1a343",
           "calls": [
             {
-              "raw": "len",
-              "resolved": "len"
+              "raw": "self._grouped_setup",
+              "resolved": "spacr.plot.spacrGraph._grouped_setup"
             },
             {
-              "raw": "self.df_melted[self.grouping_column].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted[self.grouping_column].astype"
+              "raw": "self.df_melted.groupby([grouped['x']], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem'), count=('Value', 'count')).reset_index",
+              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([grouped['x']], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem'), count=('Value', 'count')).reset_index"
             },
             {
-              "raw": "self.df_melted['Data Column'].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted['Data Column'].astype"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "self._plot_palette",
-              "resolved": "spacr.plot.spacrGraph._plot_palette"
-            },
-            {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
-              "raw": "self.df_melted.groupby([x_axis_column], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem'), count=('Value', 'count')).reset_index",
-              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([x_axis_column], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem'), count=('Value', 'count')).reset_index"
-            },
-            {
-              "raw": "self.df_melted.groupby([x_axis_column], observed=False).agg",
-              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([x_axis_column], observed=False).agg"
+              "raw": "self.df_melted.groupby([grouped['x']], observed=False).agg",
+              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([grouped['x']], observed=False).agg"
             },
             {
               "raw": "self.df_melted.groupby",
@@ -6648,35 +6624,11 @@
       "spacr.plot.spacrGraph._create_box_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "c14d3b5aaa9dc734856b8c8b8e4adde65fda679e0b7eeff0147a18c051374b3d",
+          "syntax_sha256": "7815f5404c78988a7454834c9689a052146cdb8a74b5aa3adf580db1deb287ba",
           "calls": [
             {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
-              "raw": "self.df_melted[self.grouping_column].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted[self.grouping_column].astype"
-            },
-            {
-              "raw": "self.df_melted['Data Column'].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted['Data Column'].astype"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "self._plot_palette",
-              "resolved": "spacr.plot.spacrGraph._plot_palette"
-            },
-            {
-              "raw": "len",
-              "resolved": "len"
+              "raw": "self._grouped_setup",
+              "resolved": "spacr.plot.spacrGraph._grouped_setup"
             },
             {
               "raw": "self.df_melted.copy",
@@ -6687,40 +6639,8 @@
               "resolved": "seaborn.boxplot"
             },
             {
-              "raw": "ax.set_xlabel",
-              "resolved": "ax.set_xlabel"
-            },
-            {
-              "raw": "ax.get_legend_handles_labels",
-              "resolved": "ax.get_legend_handles_labels"
-            },
-            {
-              "raw": "dict",
-              "resolved": "dict"
-            },
-            {
-              "raw": "zip",
-              "resolved": "zip"
-            },
-            {
-              "raw": "ax.legend",
-              "resolved": "ax.legend"
-            },
-            {
-              "raw": "unique_labels.values",
-              "resolved": "unique_labels.values"
-            },
-            {
-              "raw": "unique_labels.keys",
-              "resolved": "unique_labels.keys"
-            },
-            {
-              "raw": "ax.set_yscale",
-              "resolved": "ax.set_yscale"
-            },
-            {
-              "raw": "ax.set_xscale",
-              "resolved": "ax.set_xscale"
+              "raw": "self._finish_grouped_axes",
+              "resolved": "spacr.plot.spacrGraph._finish_grouped_axes"
             }
           ],
           "primitives": [
@@ -7075,43 +6995,19 @@
       "spacr.plot.spacrGraph._create_jitter_bar_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "6456bf77e9ef2763a764bba0d5ce1948728d194d4f0c32fa626ef466ec2e35b2",
+          "syntax_sha256": "4b1a4b8703d890acd70987ea2d0e67d4e8a904e6ab8f260687c5bab45f02c160",
           "calls": [
             {
-              "raw": "len",
-              "resolved": "len"
+              "raw": "self._grouped_setup",
+              "resolved": "spacr.plot.spacrGraph._grouped_setup"
             },
             {
-              "raw": "self.df_melted[self.grouping_column].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted[self.grouping_column].astype"
+              "raw": "self.df_melted.groupby([grouped['x']], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem')).reset_index",
+              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([grouped['x']], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem')).reset_index"
             },
             {
-              "raw": "self.df_melted['Data Column'].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted['Data Column'].astype"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "self._plot_palette",
-              "resolved": "spacr.plot.spacrGraph._plot_palette"
-            },
-            {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
-              "raw": "self.df_melted.groupby([x_axis_column], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem')).reset_index",
-              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([x_axis_column], observed=False).agg(mean=('Value', 'mean'), std=('Value', 'std'), sem=('Value', 'sem')).reset_index"
-            },
-            {
-              "raw": "self.df_melted.groupby([x_axis_column], observed=False).agg",
-              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([x_axis_column], observed=False).agg"
+              "raw": "self.df_melted.groupby([grouped['x']], observed=False).agg",
+              "resolved": "spacr.plot.spacrGraph.df_melted.groupby([grouped['x']], observed=False).agg"
             },
             {
               "raw": "self.df_melted.groupby",
@@ -7522,35 +7418,11 @@
       "spacr.plot.spacrGraph._create_jitter_box_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "f6977e13ca071d35f97b28debcf7069b4a030d463cac91b15d82ecff1e1e0b32",
+          "syntax_sha256": "7096e442b921f3bafb6349b3ffcedfac559c46153c58f9e7a3e80de00683a569",
           "calls": [
             {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
-              "raw": "self.df_melted[self.grouping_column].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted[self.grouping_column].astype"
-            },
-            {
-              "raw": "self.df_melted['Data Column'].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted['Data Column'].astype"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "self._plot_palette",
-              "resolved": "spacr.plot.spacrGraph._plot_palette"
-            },
-            {
-              "raw": "len",
-              "resolved": "len"
+              "raw": "self._grouped_setup",
+              "resolved": "spacr.plot.spacrGraph._grouped_setup"
             },
             {
               "raw": "self.df_melted.copy",
@@ -7577,40 +7449,8 @@
               "resolved": "spacr.plot.spacrGraph._jitter"
             },
             {
-              "raw": "ax.set_xlabel",
-              "resolved": "ax.set_xlabel"
-            },
-            {
-              "raw": "ax.get_legend_handles_labels",
-              "resolved": "ax.get_legend_handles_labels"
-            },
-            {
-              "raw": "dict",
-              "resolved": "dict"
-            },
-            {
-              "raw": "zip",
-              "resolved": "zip"
-            },
-            {
-              "raw": "ax.legend",
-              "resolved": "ax.legend"
-            },
-            {
-              "raw": "unique_labels.values",
-              "resolved": "unique_labels.values"
-            },
-            {
-              "raw": "unique_labels.keys",
-              "resolved": "unique_labels.keys"
-            },
-            {
-              "raw": "ax.set_yscale",
-              "resolved": "ax.set_yscale"
-            },
-            {
-              "raw": "ax.set_xscale",
-              "resolved": "ax.set_xscale"
+              "raw": "self._finish_grouped_axes",
+              "resolved": "spacr.plot.spacrGraph._finish_grouped_axes"
             }
           ],
           "primitives": [
@@ -7969,35 +7809,11 @@
       "spacr.plot.spacrGraph._create_jitter_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "0bcc9a6a177e4f0fee312cdcbf6f6c39a292ff46f7308641d1b4af2445e30cde",
+          "syntax_sha256": "032f2fec7831c47bb2202da00ff446621b673d0a46bb936d8fb0b8fa0a0b5e51",
           "calls": [
             {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
-              "raw": "self.df_melted[self.grouping_column].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted[self.grouping_column].astype"
-            },
-            {
-              "raw": "self.df_melted['Data Column'].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted['Data Column'].astype"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "self._plot_palette",
-              "resolved": "spacr.plot.spacrGraph._plot_palette"
-            },
-            {
-              "raw": "len",
-              "resolved": "len"
+              "raw": "self._grouped_setup",
+              "resolved": "spacr.plot.spacrGraph._grouped_setup"
             },
             {
               "raw": "self.df_melted.copy",
@@ -8016,40 +7832,8 @@
               "resolved": "spacr.plot.spacrGraph._jitter"
             },
             {
-              "raw": "ax.set_xlabel",
-              "resolved": "ax.set_xlabel"
-            },
-            {
-              "raw": "ax.get_legend_handles_labels",
-              "resolved": "ax.get_legend_handles_labels"
-            },
-            {
-              "raw": "dict",
-              "resolved": "dict"
-            },
-            {
-              "raw": "zip",
-              "resolved": "zip"
-            },
-            {
-              "raw": "ax.legend",
-              "resolved": "ax.legend"
-            },
-            {
-              "raw": "unique_labels.values",
-              "resolved": "unique_labels.values"
-            },
-            {
-              "raw": "unique_labels.keys",
-              "resolved": "unique_labels.keys"
-            },
-            {
-              "raw": "ax.set_yscale",
-              "resolved": "ax.set_yscale"
-            },
-            {
-              "raw": "ax.set_xscale",
-              "resolved": "ax.set_xscale"
+              "raw": "self._finish_grouped_axes",
+              "resolved": "spacr.plot.spacrGraph._finish_grouped_axes"
             }
           ],
           "primitives": [
@@ -9698,35 +9482,11 @@
       "spacr.plot.spacrGraph._create_violin_plot": [
         {
           "file": "spacr/plot.py",
-          "syntax_sha256": "c960c05a8a9fe266ecf9754fccf3774627a7a82ed93a9706be9e9e53a2440c92",
+          "syntax_sha256": "0a46911a9b5d7a0a47e235a450777ba450430d59f4ff1debe9df07422f5f84f3",
           "calls": [
             {
-              "raw": "len",
-              "resolved": "len"
-            },
-            {
-              "raw": "self.df_melted[self.grouping_column].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted[self.grouping_column].astype"
-            },
-            {
-              "raw": "self.df_melted['Data Column'].astype",
-              "resolved": "spacr.plot.spacrGraph.df_melted['Data Column'].astype"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "self._plot_palette",
-              "resolved": "spacr.plot.spacrGraph._plot_palette"
-            },
-            {
-              "raw": "len",
-              "resolved": "len"
+              "raw": "self._grouped_setup",
+              "resolved": "spacr.plot.spacrGraph._grouped_setup"
             },
             {
               "raw": "self.df_melted.copy",
@@ -9737,44 +9497,8 @@
               "resolved": "seaborn.violinplot"
             },
             {
-              "raw": "ax.set_xlabel",
-              "resolved": "ax.set_xlabel"
-            },
-            {
-              "raw": "ax.set_ylabel",
-              "resolved": "ax.set_ylabel"
-            },
-            {
-              "raw": "ax.get_legend_handles_labels",
-              "resolved": "ax.get_legend_handles_labels"
-            },
-            {
-              "raw": "dict",
-              "resolved": "dict"
-            },
-            {
-              "raw": "zip",
-              "resolved": "zip"
-            },
-            {
-              "raw": "ax.legend",
-              "resolved": "ax.legend"
-            },
-            {
-              "raw": "unique_labels.values",
-              "resolved": "unique_labels.values"
-            },
-            {
-              "raw": "unique_labels.keys",
-              "resolved": "unique_labels.keys"
-            },
-            {
-              "raw": "ax.set_yscale",
-              "resolved": "ax.set_yscale"
-            },
-            {
-              "raw": "ax.set_xscale",
-              "resolved": "ax.set_xscale"
+              "raw": "self._finish_grouped_axes",
+              "resolved": "spacr.plot.spacrGraph._finish_grouped_axes"
             }
           ],
           "primitives": [

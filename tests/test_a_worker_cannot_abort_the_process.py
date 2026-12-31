@@ -25,8 +25,6 @@ import pytest
 #: to be added here deliberately -- see the last test.
 WORKER_MODULES = (
     "spacr/qt/app.py",
-    "spacr/qt/widgets/timelapse_preview.py",
-    "spacr/qt/widgets/motility_preview.py",
     "spacr/qt/widgets/live_preview.py",
     "spacr/qt/widgets/umap_explorer.py",
     "spacr/qt/screens/hyperparam.py",

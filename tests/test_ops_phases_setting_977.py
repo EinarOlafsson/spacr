@@ -100,7 +100,8 @@ def test_the_profiles_archive_reduces_to_genes_with_the_aggregate_reducers(tmp_p
 
     root = tmp_path / "ops_testdata_funk2022_A1_profiles"
     _write_profiles(root)
-    genes = ops_live._profile_genes({}, root)
+    genes, guides = ops_live._profile_genes({}, root)
+    assert len(guides) == 6 and guides["n_cells"].eq(12).all()
     assert set(genes["gene"]) == {"G1", "G2", "nontargeting"}
     assert int(genes.set_index("gene").loc["G1", "n_cells"]) == 24
     g1 = float(genes.set_index("gene").loc["G1", "cell_area"])

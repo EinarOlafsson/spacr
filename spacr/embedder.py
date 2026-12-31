@@ -1159,7 +1159,6 @@ def _write_embedding_well(target: Mapping[str, Any], plate: str, well: str, keys
             if at + len(values) > len(keys):
                 raise EmbedderError(f"{plate}/{well}: more vectors than the {len(keys)} key rows")
             here = keys_arrow.slice(at, len(values))
-            # one table in one step: appending 3,840 columns one by one copies the schema each time
             part.append(pa.Table.from_arrays(
                 list(here.columns) + [pa.array(values[:, j]) for j in range(values.shape[1])],
                 names=list(here.column_names) + names))

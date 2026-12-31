@@ -15005,7 +15005,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
         stage_dir = None
     if options.get("shifted_pixels") and any(
             _ph_recorded_pixels(spec) != spec for spec in secondary.values()):
-        stage_dir = None  # a staged stack holds the resampled pixels the masks are made from
+        stage_dir = None
     streamed = pipelined or bool(stage_dir)
     todo: List[int] = []
     found: Dict[int, str] = {}
@@ -15031,7 +15031,7 @@ def _ph_fields(db: str, plate: str, well: str, phenotype_files,
                 "{sites}", well=well, count=len(stale_parts),
                 sites=", ".join(str(s) for s in stale_parts[:20])))
     if mask_folder == "phenotype_masks":
-        for site in todo:  # ph_masks keeps a part it finds, and it describes the masks of before
+        for site in todo:
             passed = _ph_maskpass_part(destination, well, site)
             if os.path.isfile(passed):
                 os.remove(passed)
@@ -21069,7 +21069,6 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
             resumed = {"resumed": len(set(sites) & {int(s) for s in stored["site"]}), "qc": qc,
                        **({"unreadable": still_lost} if still_lost else {})}
             if spec["secondary"] and not any(_ph_stored_shifts(rows).values()):
-                # the well was placed anew after its files were registered (item 1297)
                 _ph_register_secondary_columns(
                     db, plate, well, rows, stored, spec["secondary"],
                     sorted({t for inventory in inventories.values()
@@ -26980,10 +26979,10 @@ def _ph_rescue_measurement(settings: Mapping[str, Any], destination: str, plate:
         settings.update(ops_ph_register_files="ncc", ops_ph_secondary_warp=warp["mode"],
                         ops_ph_secondary_warp_order=warp["order"])
     elif _ph_register_files(settings) == "ncc":
-        settings["ops_ph_register_files"] = "none"  # read by the whole-pixel shift
+        settings["ops_ph_register_files"] = "none"
     reads = _ph_rescue_reads(settings, destination, plate, well, files) if moved or warp else {}
     options = {**_ph_measure_options({}), **recorded}
-    options.pop("objects", None)  # a rescued cell has no masks of further objects
+    options.pop("objects", None)
     options.pop("feature_definitions", None)
     options.update(_ph_feature_definitions_option(settings))
     if not recorded.get("flatfield"):
