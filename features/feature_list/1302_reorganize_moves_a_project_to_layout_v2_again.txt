@@ -1,0 +1,13 @@
+1302 — "SPACR STORE REORGANIZE --APPLY" MOVES A PROJECT TO LAYOUT V2 AGAIN
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (asked by Home 2026-12-31 after the maintainer's decision that all plates are written in layout v2)
+
+The move is switched off since 1.6.0.2 (project_layout._MOVE_SWITCHED_ON, item 1259); the dry run works. Three gaps, each an expected
+failure in tests/test_store_layout_review_1675.py:
+- labels of PNG crops are keyed by png_path and keep the old path, so they are lost from view;
+- a move stopped after the renames is not finished by the second call, which reports success;
+- png_path in an unconverted measurements.db is not rewritten, and the report does not list it.
+
+Done when: the three tests pass without the mark, a kill at every step of a move loses nothing and the second call finishes it, a
+moved OPS project gives the same tables, labels and crops as before, and --apply is switched on.
