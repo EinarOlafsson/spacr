@@ -1,0 +1,55 @@
+{
+ "toxoplasma_from_cellmask_v1": {
+  "path": "/home/carruthers/.spacr/models/toxoplasma_from_cellmask_pv",
+  "sha256": "481dfccc1a68cc594aafcb71088efc25b5f5c6a6240e52902c0089759b3149ab",
+  "sha256_expected": "481dfccc1a68cc594aafcb71088efc25b5f5c6a6240e52902c0089759b3149ab",
+  "verified": true,
+  "size": 1218647443,
+  "repo_id": "einarolafsson/toxoplasma-from-cellmask-cpsam",
+  "uri": null
+ },
+ "toxoplasma_from_hoechst_v1": {
+  "path": "/home/carruthers/.spacr/models/toxoplasma_from_hoechst_pv",
+  "sha256": "8dc05ebced3550d1a418c13d24d319e0482c742988df29a525520026cb2f0d96",
+  "sha256_expected": "8dc05ebced3550d1a418c13d24d319e0482c742988df29a525520026cb2f0d96",
+  "verified": true,
+  "size": 1218651067,
+  "repo_id": "einarolafsson/toxoplasma-from-hoechst-cpsam",
+  "uri": null
+ },
+ "nuclei_from_cellmask_v1": {
+  "path": "/home/carruthers/.spacr/models/nuclei_from_cellmask_best",
+  "sha256": "2675553a46e97a7bc4bd2bfe3e954954194fe71ca4e94261e752a02bf0b6eb47",
+  "sha256_expected": "2675553a46e97a7bc4bd2bfe3e954954194fe71ca4e94261e752a02bf0b6eb47",
+  "verified": true,
+  "size": 1218648931,
+  "repo_id": "einarolafsson/cross-channel-nuclei-from-cellmask-cpsam",
+  "uri": "https://huggingface.co/einarolafsson/cross-channel-nuclei-from-cellmask-cpsam/resolve/main/weights/nuclei_from_cellmask_best"
+ },
+ "cell_from_hoechst_v1": {
+  "path": "/home/carruthers/.spacr/models/cell_from_hoechst_best",
+  "sha256": "d1992433b4f2f291f73738830bb953198165fdc10719e54dae9b8c2bd430e0eb",
+  "sha256_expected": "d1992433b4f2f291f73738830bb953198165fdc10719e54dae9b8c2bd430e0eb",
+  "verified": true,
+  "size": 1218647799,
+  "repo_id": "einarolafsson/cross-channel-cell-from-hoechst-cpsam",
+  "uri": "https://huggingface.co/einarolafsson/cross-channel-cell-from-hoechst-cpsam/resolve/main/weights/cell_from_hoechst_best"
+ },
+ "live_cell_v1": {
+  "path": "/home/carruthers/.spacr/models/live_cell_v1",
+  "sha256": "7ade69377093fe81830ddc7c52ba8618bef1fefe7d1243c01b9c1beed7fcb090",
+  "sha256_expected": "7ade69377093fe81830ddc7c52ba8618bef1fefe7d1243c01b9c1beed7fcb090",
+  "verified": true,
+  "size": 1218642395,
+  "repo_id": "einarolafsson/live-cell-segmentation-cpsam",
+  "uri": "https://huggingface.co/einarolafsson/live-cell-segmentation-cpsam/resolve/main/weights/live_cell_v1"
+ },
+ "cpsam_v2": {
+  "path": "/home/carruthers/.cellpose/models/cpsam_v2",
+  "sha256": "0f1cc3f7ecdd8a037a57c6c48d9d8921391be4cbce3fa9f13c3e3a2e1253c667",
+  "sha256_expected": "0f1cc3f7ecdd8a037a57c6c48d9d8921391be4cbce3fa9f13c3e3a2e1253c667",
+  "verified": true,
+  "size": 1233586851,
+  "note": "stock Cellpose-SAM v2, same file and sha256 as the 2026-10-11 re-score"
+ }
+}

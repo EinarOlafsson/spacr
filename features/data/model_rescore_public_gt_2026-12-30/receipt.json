@@ -1,0 +1,851 @@
+{
+ "date": "2026-12-30",
+ "script": "/media/carruthers/mnt3/claude/briefs/item370/run_370_public.py",
+ "script_sha256": "eeda784eebc55335c93f4a34fd9b4478c1c8d7305c5513dc035aef9b514db547",
+ "spacr_commit": "b0baf8b0e72c166ef3f438da6e2d9005d6e61b73",
+ "environment": {
+  "python": "3.13.14",
+  "host": "carruthers",
+  "conda_env": "/home/carruthers/anaconda3/envs/spacr-cp421",
+  "conda_env_note": "spacr-cp421: full copy (conda create --clone --copy) of the WS spacr env with cellpose 4.2.1.1 installed; the main spacr env (cellpose 4.0.9) was not changed",
+  "cellpose": "4.2.1.1",
+  "torch": "2.10.0",
+  "numpy": "2.4.3",
+  "scipy": "1.17.1",
+  "scikit-image": "0.26.0"
+ },
+ "protocol": "Item 370 step 1 (2026-12-30): nuclei_from_cellmask_v1 and cell_from_hoechst_v1 on public annotated truth.\n\nSame protocol, frozen spaCR copy, metric code and weights check as item370_rescore/run_370.py (2026-11-10),\nimported from there. Fixed before any score was seen:\n  * primary run 'default': spacr.model_zoo.benchmark defaults (diameter 30 = native pixels);\n  * sensitivity run 'scaled': one diameter per dataset, from object sizes only, same for model and stock:\n    HeLaCytoNuc 7.5 (x4: nuclei 14 px vs 49-103 px in training), HPA 120 (x0.25: cells ~310-650 px vs 83-195);\n  * HeLaCytoNuc: only the hand-annotated test split; fields whose 8-bit masks reached label 255 are excluded\n    for every model (labels ran out: one label covers several objects).\nusage: run_370_public.py manifest|infer|score [--limit N] [--out DIR]\n",
+ "weights": {
+  "toxoplasma_from_cellmask_v1": {
+   "path": "/home/carruthers/.spacr/models/toxoplasma_from_cellmask_pv",
+   "sha256": "481dfccc1a68cc594aafcb71088efc25b5f5c6a6240e52902c0089759b3149ab",
+   "sha256_expected": "481dfccc1a68cc594aafcb71088efc25b5f5c6a6240e52902c0089759b3149ab",
+   "verified": true,
+   "size": 1218647443,
+   "repo_id": "einarolafsson/toxoplasma-from-cellmask-cpsam",
+   "uri": null
+  },
+  "toxoplasma_from_hoechst_v1": {
+   "path": "/home/carruthers/.spacr/models/toxoplasma_from_hoechst_pv",
+   "sha256": "8dc05ebced3550d1a418c13d24d319e0482c742988df29a525520026cb2f0d96",
+   "sha256_expected": "8dc05ebced3550d1a418c13d24d319e0482c742988df29a525520026cb2f0d96",
+   "verified": true,
+   "size": 1218651067,
+   "repo_id": "einarolafsson/toxoplasma-from-hoechst-cpsam",
+   "uri": null
+  },
+  "nuclei_from_cellmask_v1": {
+   "path": "/home/carruthers/.spacr/models/nuclei_from_cellmask_best",
+   "sha256": "2675553a46e97a7bc4bd2bfe3e954954194fe71ca4e94261e752a02bf0b6eb47",
+   "sha256_expected": "2675553a46e97a7bc4bd2bfe3e954954194fe71ca4e94261e752a02bf0b6eb47",
+   "verified": true,
+   "size": 1218648931,
+   "repo_id": "einarolafsson/cross-channel-nuclei-from-cellmask-cpsam",
+   "uri": "https://huggingface.co/einarolafsson/cross-channel-nuclei-from-cellmask-cpsam/resolve/main/weights/nuclei_from_cellmask_best"
+  },
+  "cell_from_hoechst_v1": {
+   "path": "/home/carruthers/.spacr/models/cell_from_hoechst_best",
+   "sha256": "d1992433b4f2f291f73738830bb953198165fdc10719e54dae9b8c2bd430e0eb",
+   "sha256_expected": "d1992433b4f2f291f73738830bb953198165fdc10719e54dae9b8c2bd430e0eb",
+   "verified": true,
+   "size": 1218647799,
+   "repo_id": "einarolafsson/cross-channel-cell-from-hoechst-cpsam",
+   "uri": "https://huggingface.co/einarolafsson/cross-channel-cell-from-hoechst-cpsam/resolve/main/weights/cell_from_hoechst_best"
+  },
+  "live_cell_v1": {
+   "path": "/home/carruthers/.spacr/models/live_cell_v1",
+   "sha256": "7ade69377093fe81830ddc7c52ba8618bef1fefe7d1243c01b9c1beed7fcb090",
+   "sha256_expected": "7ade69377093fe81830ddc7c52ba8618bef1fefe7d1243c01b9c1beed7fcb090",
+   "verified": true,
+   "size": 1218642395,
+   "repo_id": "einarolafsson/live-cell-segmentation-cpsam",
+   "uri": "https://huggingface.co/einarolafsson/live-cell-segmentation-cpsam/resolve/main/weights/live_cell_v1"
+  },
+  "cpsam_v2": {
+   "path": "/home/carruthers/.cellpose/models/cpsam_v2",
+   "sha256": "0f1cc3f7ecdd8a037a57c6c48d9d8921391be4cbce3fa9f13c3e3a2e1253c667",
+   "sha256_expected": "0f1cc3f7ecdd8a037a57c6c48d9d8921391be4cbce3fa9f13c3e3a2e1253c667",
+   "verified": true,
+   "size": 1233586851,
+   "note": "stock Cellpose-SAM v2, same file and sha256 as the 2026-10-11 re-score"
+  }
+ },
+ "skipped": [
+  {
+   "model": "nuclei_from_cellmask_v1",
+   "field": "2495.tif",
+   "reason": "8-bit labels ran out (max [255, 255])"
+  },
+  {
+   "model": "nuclei_from_cellmask_v1",
+   "field": "2497.tif",
+   "reason": "8-bit labels ran out (max [255, 255])"
+  },
+  {
+   "model": "nuclei_from_cellmask_v1",
+   "field": "2608.tif",
+   "reason": "8-bit labels ran out (max [255, 255])"
+  },
+  {
+   "model": "cell_from_hoechst_v1",
+   "field": "2495.tif",
+   "reason": "8-bit labels ran out (max [255, 255])"
+  },
+  {
+   "model": "cell_from_hoechst_v1",
+   "field": "2497.tif",
+   "reason": "8-bit labels ran out (max [255, 255])"
+  },
+  {
+   "model": "cell_from_hoechst_v1",
+   "field": "2608.tif",
+   "reason": "8-bit labels ran out (max [255, 255])"
+  }
+ ],
+ "diameters": {
+  "default": {
+   "hela": null,
+   "hpa": null
+  },
+  "scaled": {
+   "hela": 7.5,
+   "hpa": 120.0
+  }
+ },
+ "results": {
+  "nuclei_from_cellmask_v1|hela|default": {
+   "model": {
+    "object_f1": 0.05082043104778561,
+    "boundary_f1": 0.1064508378597616,
+    "precision": 0.3053152039555006,
+    "recall": 0.027716994894237783,
+    "aji": 0.06819007815395188,
+    "dice": 0.13077374898283387,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 17823,
+    "n_pred": 1618,
+    "tp": 494,
+    "fp": 1124,
+    "fn": 17329
+   },
+   "stock": {
+    "object_f1": 0.0021584412553961032,
+    "boundary_f1": 0.059956489712845784,
+    "precision": 0.0022477370755118156,
+    "recall": 0.002075969253212142,
+    "aji": 0.09420775340945661,
+    "dice": 0.20656149450103456,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 17823,
+    "n_pred": 16461,
+    "tp": 37,
+    "fp": 16424,
+    "fn": 17786
+   },
+   "difference": {
+    "object_f1": 0.048661989792389504,
+    "boundary_f1": 0.04649434814691582,
+    "precision": 0.3030674668799888,
+    "recall": 0.02564102564102564,
+    "aji": -0.026017675255504732,
+    "dice": -0.0757877455182007
+   },
+   "ci95": {
+    "method": "2000 group-bootstrap resamples of 265 groups (seed 20261110)",
+    "this": {
+     "object_f1": [
+      0.04457932231193478,
+      0.05783872899518223
+     ],
+     "boundary_f1": [
+      0.09647534807336024,
+      0.11681298736390365
+     ],
+     "precision": [
+      0.2775686102706967,
+      0.3329507583567488
+     ],
+     "recall": [
+      0.02415653792622629,
+      0.031748177528586635
+     ],
+     "aji": [
+      0.06128904189847443,
+      0.07532440889690536
+     ],
+     "dice": [
+      0.1181218527428875,
+      0.14364380597822732
+     ]
+    },
+    "stock": {
+     "object_f1": [
+      0.0014822448781043698,
+      0.0029682852623491855
+     ],
+     "boundary_f1": [
+      0.05730078693618992,
+      0.06260223395805165
+     ],
+     "precision": [
+      0.0015325625334913142,
+      0.0030856273532970423
+     ],
+     "recall": [
+      0.0014253928599258525,
+      0.002843628214689985
+     ],
+     "aji": [
+      0.09024403923577985,
+      0.09783679487553222
+     ],
+     "dice": [
+      0.2038140934199975,
+      0.2093101674291095
+     ]
+    },
+    "difference": {
+     "object_f1": [
+      0.04232371712188741,
+      0.05558925779786723
+     ],
+     "boundary_f1": [
+      0.03539674961332444,
+      0.057677997828363775
+     ],
+     "precision": [
+      0.2754605253488195,
+      0.33068877226838467
+     ],
+     "recall": [
+      0.02203468344083282,
+      0.02969758759484722
+     ],
+     "aji": [
+      -0.03282448571844482,
+      -0.018848443007022066
+     ],
+     "dice": [
+      -0.08862818878595442,
+      -0.06290393149351967
+     ]
+    }
+   }
+  },
+  "nuclei_from_cellmask_v1|hela|scaled": {
+   "model": {
+    "object_f1": 0.12158025636120146,
+    "boundary_f1": 0.2089106392790002,
+    "precision": 0.4119935170178282,
+    "recall": 0.07131234921169276,
+    "aji": 0.11696129345269837,
+    "dice": 0.21292910140900353,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 17823,
+    "n_pred": 3085,
+    "tp": 1271,
+    "fp": 1814,
+    "fn": 16552
+   },
+   "stock": {
+    "object_f1": 0.0074986282997012745,
+    "boundary_f1": 0.0746029520792067,
+    "precision": 0.008209303877728091,
+    "recall": 0.006901195085002525,
+    "aji": 0.11171501034449453,
+    "dice": 0.21579351289569984,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 17823,
+    "n_pred": 14983,
+    "tp": 123,
+    "fp": 14860,
+    "fn": 17700
+   },
+   "difference": {
+    "object_f1": 0.11408162806150018,
+    "boundary_f1": 0.1343076871997935,
+    "precision": 0.4037842131401001,
+    "recall": 0.06441115412669024,
+    "aji": 0.005246283108203839,
+    "dice": -0.0028644114866963055
+   },
+   "ci95": {
+    "method": "2000 group-bootstrap resamples of 265 groups (seed 20261110)",
+    "this": {
+     "object_f1": [
+      0.11174591292353997,
+      0.1323395646987091
+     ],
+     "boundary_f1": [
+      0.19617765288321856,
+      0.22169870906506872
+     ],
+     "precision": [
+      0.39072786341868176,
+      0.4356875149499074
+     ],
+     "recall": [
+      0.06500746091258182,
+      0.07815853101357224
+     ],
+     "aji": [
+      0.10882677791112713,
+      0.12511365900452145
+     ],
+     "dice": [
+      0.19963592005389832,
+      0.2263290557295241
+     ]
+    },
+    "stock": {
+     "object_f1": [
+      0.006254536050785518,
+      0.00880864026401008
+     ],
+     "boundary_f1": [
+      0.07185089022967724,
+      0.07726746016678396
+     ],
+     "precision": [
+      0.006816612859451135,
+      0.009703652389676359
+     ],
+     "recall": [
+      0.005776976600712019,
+      0.008098049464746888
+     ],
+     "aji": [
+      0.11025614431577821,
+      0.11325177676098201
+     ],
+     "dice": [
+      0.2135482505982581,
+      0.21794800621908217
+     ]
+    },
+    "difference": {
+     "object_f1": [
+      0.10427218066805238,
+      0.12466734832806929
+     ],
+     "boundary_f1": [
+      0.12108086018303249,
+      0.1472888922895674
+     ],
+     "precision": [
+      0.382651189971875,
+      0.4274425780826034
+     ],
+     "recall": [
+      0.05816986636383266,
+      0.07117864320333081
+     ],
+     "aji": [
+      -0.0025997407657275813,
+      0.013007035449950943
+     ],
+     "dice": [
+      -0.016191078650497962,
+      0.010053745631680083
+     ]
+    }
+   }
+  },
+  "cell_from_hoechst_v1|hela|default": {
+   "model": {
+    "object_f1": 0.5767630370170225,
+    "boundary_f1": 0.6442143379677373,
+    "precision": 0.6069377310207563,
+    "recall": 0.5494465894465894,
+    "aji": 0.48653420252574503,
+    "dice": 0.7469266255392384,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 19425,
+    "n_pred": 17585,
+    "tp": 10673,
+    "fp": 6912,
+    "fn": 8752
+   },
+   "stock": {
+    "object_f1": 0.0200355722954593,
+    "boundary_f1": 0.155904984614198,
+    "precision": 0.02036475780294571,
+    "recall": 0.019716859716859717,
+    "aji": 0.13768569616646195,
+    "dice": 0.26067711888619755,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 19425,
+    "n_pred": 18807,
+    "tp": 383,
+    "fp": 18424,
+    "fn": 19042
+   },
+   "difference": {
+    "object_f1": 0.5567274647215632,
+    "boundary_f1": 0.4883093533535393,
+    "precision": 0.5865729732178107,
+    "recall": 0.5297297297297296,
+    "aji": 0.3488485063592831,
+    "dice": 0.48624950665304084
+   },
+   "ci95": {
+    "method": "2000 group-bootstrap resamples of 265 groups (seed 20261110)",
+    "this": {
+     "object_f1": [
+      0.5572778777527322,
+      0.5965594613410932
+     ],
+     "boundary_f1": [
+      0.6281345157923416,
+      0.6598255872094319
+     ],
+     "precision": [
+      0.5874567660932978,
+      0.6267796258337831
+     ],
+     "recall": [
+      0.5294737105588652,
+      0.5692630766194248
+     ],
+     "aji": [
+      0.4731466640219544,
+      0.4990057604511255
+     ],
+     "dice": [
+      0.7346537155757529,
+      0.7589912168954617
+     ]
+    },
+    "stock": {
+     "object_f1": [
+      0.016957171615931986,
+      0.023157804261568302
+     ],
+     "boundary_f1": [
+      0.1486442056638723,
+      0.1631986061477401
+     ],
+     "precision": [
+      0.01724947944917086,
+      0.023520010383786677
+     ],
+     "recall": [
+      0.016691929944789467,
+      0.02280913309165101
+     ],
+     "aji": [
+      0.13515154263789309,
+      0.14016605628795126
+     ],
+     "dice": [
+      0.25610794311191143,
+      0.26521381993390286
+     ]
+    },
+    "difference": {
+     "object_f1": [
+      0.5354572499623363,
+      0.5777147388890821
+     ],
+     "boundary_f1": [
+      0.47172786355440083,
+      0.5048434326516935
+     ],
+     "precision": [
+      0.565591944733729,
+      0.6073106362004161
+     ],
+     "recall": [
+      0.5081490675577914,
+      0.5508533405144468
+     ],
+     "aji": [
+      0.3355012936382057,
+      0.36108684598880986
+     ],
+     "dice": [
+      0.47342044908975867,
+      0.4982500930523637
+     ]
+    }
+   }
+  },
+  "cell_from_hoechst_v1|hela|scaled": {
+   "model": {
+    "object_f1": 0.2816038686278461,
+    "boundary_f1": 0.29930533129786524,
+    "precision": 0.6482374768089054,
+    "recall": 0.17987129987129988,
+    "aji": 0.1896889961233358,
+    "dice": 0.35883135955035794,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 19425,
+    "n_pred": 5390,
+    "tp": 3494,
+    "fp": 1896,
+    "fn": 15931
+   },
+   "stock": {
+    "object_f1": 0.017448200654307525,
+    "boundary_f1": 0.1505795706715233,
+    "precision": 0.0176017601760176,
+    "recall": 0.017297297297297298,
+    "aji": 0.13373167470142155,
+    "dice": 0.25505952978696406,
+    "n_fields": 265,
+    "n_empty_fields": 0,
+    "n_objects": 19425,
+    "n_pred": 19089,
+    "tp": 336,
+    "fp": 18753,
+    "fn": 19089
+   },
+   "difference": {
+    "object_f1": 0.26415566797353857,
+    "boundary_f1": 0.14872576062634194,
+    "precision": 0.6306357166328879,
+    "recall": 0.1625740025740026,
+    "aji": 0.05595732142191426,
+    "dice": 0.10377182976339389
+   },
+   "ci95": {
+    "method": "2000 group-bootstrap resamples of 265 groups (seed 20261110)",
+    "this": {
+     "object_f1": [
+      0.2538476323222343,
+      0.30969524929637926
+     ],
+     "boundary_f1": [
+      0.27046395424606584,
+      0.32915973261430914
+     ],
+     "precision": [
+      0.6261299310522584,
+      0.6697358725949087
+     ],
+     "recall": [
+      0.1590064960714878,
+      0.20216912621422067
+     ],
+     "aji": [
+      0.1699048962901658,
+      0.21027455336256184
+     ],
+     "dice": [
+      0.32591899285755094,
+      0.39240413647037914
+     ]
+    },
+    "stock": {
+     "object_f1": [
+      0.014703883754406698,
+      0.020264510099922247
+     ],
+     "boundary_f1": [
+      0.14356998275227853,
+      0.15763474006551773
+     ],
+     "precision": [
+      0.014836173633005687,
+      0.0204651588823912
+     ],
+     "recall": [
+      0.014567027450831917,
+      0.020092360283017925
+     ],
+     "aji": [
+      0.13128153182062918,
+      0.13611733347025629
+     ],
+     "dice": [
+      0.2505409472575928,
+      0.2596232293057283
+     ]
+    },
+    "difference": {
+     "object_f1": [
+      0.23639168183068351,
+      0.2932693803912312
+     ],
+     "boundary_f1": [
+      0.11941971774436416,
+      0.17980581816304678
+     ],
+     "precision": [
+      0.6077775208198645,
+      0.6535093711380849
+     ],
+     "recall": [
+      0.14133862512971565,
+      0.1860420289720498
+     ],
+     "aji": [
+      0.03627361640447902,
+      0.07674014598208324
+     ],
+     "dice": [
+      0.07133114433473932,
+      0.1382925312361149
+     ]
+    }
+   }
+  },
+  "cell_from_hoechst_v1|hpa|default": {
+   "model": {
+    "object_f1": 0.1522748375116063,
+    "boundary_f1": 0.030251755801755945,
+    "precision": 0.18946395563770796,
+    "recall": 0.1272896615957777,
+    "aji": 0.1458964129405229,
+    "dice": 0.2590501222971948,
+    "n_fields": 266,
+    "n_empty_fields": 0,
+    "n_objects": 6442,
+    "n_pred": 4328,
+    "tp": 820,
+    "fp": 3508,
+    "fn": 5622
+   },
+   "stock": {
+    "object_f1": 0.089059552681218,
+    "boundary_f1": 0.0242100335045226,
+    "precision": 0.07867174482266127,
+    "recall": 0.10260788574976715,
+    "aji": 0.16225054611309908,
+    "dice": 0.291291078457955,
+    "n_fields": 266,
+    "n_empty_fields": 0,
+    "n_objects": 6442,
+    "n_pred": 8402,
+    "tp": 661,
+    "fp": 7741,
+    "fn": 5781
+   },
+   "difference": {
+    "object_f1": 0.06321528483038831,
+    "boundary_f1": 0.006041722297233345,
+    "precision": 0.11079221081504669,
+    "recall": 0.024681775846010556,
+    "aji": -0.01635413317257617,
+    "dice": -0.03224095616076017
+   },
+   "ci95": {
+    "method": "2000 group-bootstrap resamples of 141 groups (seed 20261110)",
+    "this": {
+     "object_f1": [
+      0.08782296309021792,
+      0.22357126641217576
+     ],
+     "boundary_f1": [
+      0.020632225181857984,
+      0.04130915924794907
+     ],
+     "precision": [
+      0.11183896262302875,
+      0.2711789684691663
+     ],
+     "recall": [
+      0.0717852612857205,
+      0.190821296423126
+     ],
+     "aji": [
+      0.12419558712327573,
+      0.16978160028599137
+     ],
+     "dice": [
+      0.22479578842902206,
+      0.29523709690109806
+     ]
+    },
+    "stock": {
+     "object_f1": [
+      0.049430651874757224,
+      0.13544630425099222
+     ],
+     "boundary_f1": [
+      0.01760445422989238,
+      0.03178313594017736
+     ],
+     "precision": [
+      0.04315190313019826,
+      0.12019266910152894
+     ],
+     "recall": [
+      0.056189203450313176,
+      0.15580299243699872
+     ],
+     "aji": [
+      0.14294465491835567,
+      0.1830651981412795
+     ],
+     "dice": [
+      0.26171447757874644,
+      0.32211850482302723
+     ]
+    },
+    "difference": {
+     "object_f1": [
+      0.037934956359783605,
+      0.08972972147574543
+     ],
+     "boundary_f1": [
+      0.0024498092711765502,
+      0.009978716905551271
+     ],
+     "precision": [
+      0.06735560202221523,
+      0.15473604911333488
+     ],
+     "recall": [
+      0.013344566771127369,
+      0.03655022540095967
+     ],
+     "aji": [
+      -0.02383351195207062,
+      -0.008881274217223137
+     ],
+     "dice": [
+      -0.04512343175250825,
+      -0.019444882766508555
+     ]
+    }
+   }
+  },
+  "cell_from_hoechst_v1|hpa|scaled": {
+   "model": {
+    "object_f1": 0.29166314007617433,
+    "boundary_f1": 0.05453776514759281,
+    "precision": 0.32067746138097897,
+    "recall": 0.2674635206457622,
+    "aji": 0.30317199654753096,
+    "dice": 0.47705098954351044,
+    "n_fields": 266,
+    "n_empty_fields": 0,
+    "n_objects": 6442,
+    "n_pred": 5373,
+    "tp": 1723,
+    "fp": 3650,
+    "fn": 4719
+   },
+   "stock": {
+    "object_f1": 0.13651083617038945,
+    "boundary_f1": 0.02931336111579796,
+    "precision": 0.14675950723085163,
+    "recall": 0.1276001241850357,
+    "aji": 0.2310252953469594,
+    "dice": 0.3821528013039359,
+    "n_fields": 266,
+    "n_empty_fields": 0,
+    "n_objects": 6442,
+    "n_pred": 5601,
+    "tp": 822,
+    "fp": 4779,
+    "fn": 5620
+   },
+   "difference": {
+    "object_f1": 0.15515230390578488,
+    "boundary_f1": 0.025224404031794847,
+    "precision": 0.17391795415012734,
+    "recall": 0.13986339646072649,
+    "aji": 0.07214670120057157,
+    "dice": 0.09489818823957452
+   },
+   "ci95": {
+    "method": "2000 group-bootstrap resamples of 141 groups (seed 20261110)",
+    "this": {
+     "object_f1": [
+      0.22391068632278482,
+      0.3574673136429976
+     ],
+     "boundary_f1": [
+      0.04332204280716915,
+      0.06570729486370243
+     ],
+     "precision": [
+      0.2484536130583208,
+      0.39066098771489166
+     ],
+     "recall": [
+      0.20335222197482478,
+      0.33073702913197134
+     ],
+     "aji": [
+      0.28151589027901036,
+      0.32650151237765257
+     ],
+     "dice": [
+      0.44998663021417973,
+      0.5048892333194888
+     ]
+    },
+    "stock": {
+     "object_f1": [
+      0.08288553625460736,
+      0.19663482644270577
+     ],
+     "boundary_f1": [
+      0.022071225224486117,
+      0.03723697620859148
+     ],
+     "precision": [
+      0.09017521823699079,
+      0.20926738800412645
+     ],
+     "recall": [
+      0.0766696736523176,
+      0.18362317901107852
+     ],
+     "aji": [
+      0.21446225888961698,
+      0.24879305498183038
+     ],
+     "dice": [
+      0.3590891517126377,
+      0.40558028497652143
+     ]
+    },
+    "difference": {
+     "object_f1": [
+      0.12210581356705079,
+      0.18935929940627996
+     ],
+     "boundary_f1": [
+      0.01968295948932069,
+      0.031376846350044105
+     ],
+     "precision": [
+      0.13872172956468992,
+      0.2098520132550714
+     ],
+     "recall": [
+      0.10906390168402057,
+      0.17251273951123572
+     ],
+     "aji": [
+      0.060226797691600886,
+      0.08518427758675226
+     ],
+     "dice": [
+      0.08001604981344153,
+      0.11065059909609323
+     ]
+    }
+   }
+  }
+ },
+ "files_sha256": {
+  "manifest.json": "7c5e4758838911246795e7ed89be84b2a46bc0bf8f4d369a40a2947ae2e1cb79",
+  "weights.json": "262048d1526950f739ab81e315461cdca01e72fadd3132915a386fd9e22748b7",
+  "infer_log.json": "f5fa6829d6fdfb4fc446bad6cd86fc821dc34f7dd17d39f48fea4780deb0949f",
+  "per_field.csv": "4f09d2e03a348406d892ab35c80f4ffb33f26784c7ff995f405166b344342fc4",
+  "scores_long.csv": "f9faf8c8156621bcedf38822eb560b13fdfba49c7f99ce31b90192265bf4c4a1"
+ },
+ "uploaded": false
+}

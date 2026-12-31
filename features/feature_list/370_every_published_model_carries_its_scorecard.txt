@@ -1632,3 +1632,20 @@ review of the two new captions (optional; they are labelled AI-reviewed).
 2026-10-25 — Home: toxoplasma_plaque_v6 (d8bf9360f) is the eleventh reviewed card. Evidence: a curated binding to checkpoint a22697dd... with field-list, card and resource hashes; six matched-stock rows (object/boundary F1, precision, recall, AJI, Dice) against cpsam_v2 on the strict 160-field test split of the v6 dataset, never used for training, checkpoint or threshold choice; tools/build_model_cards.py --check passes. tests/test_f370_scorecard_states_and_export.py now expects plaque v1-v6 and ties the packaged card files to the curated bindings (11).
 
 2026-12-22: verified on nightly 3aeed95d85: the tests named in this file and added by its commits pass (CPU, capped run); marked done. The earlier status text above is kept as history.
+
+2026-12-30 (WS): STEP 1 OF THE ASSIGNMENT ABOVE IS DONE, except live_cell_v1.
+Receipt: features/data/model_rescore_public_gt_2026-12-30/ (README.md, table.csv).
+The two Toxoplasma models were scored on 2026-11-10 (0a4e481a9d) and are not
+run again; the pooled numbers were recomputed from the fields and agree.
+The nucleus and cell models were scored on public curated images of other
+laboratories (object F1, model / stock cpsam_v2):
+  nuclei_from_cellmask_v1  HeLaCytoNuc          0.051 / 0.002
+  cell_from_hoechst_v1     HeLaCytoNuc          0.577 / 0.020
+  cell_from_hoechst_v1     Human Protein Atlas  0.152 / 0.089
+nuclei_from_cellmask_v1 finds about 3 % of the nuclei there; laboratory,
+microscope, object size and stain change together, so the cause is open.
+Rescaling to the object size of the training images gives 0.122.
+Not run: live_cell_v1, which the maintainer took out of the re-score on
+2026-11-10. Open for the maintainer: whether the model cards name the public
+results, and curated nucleus and cell masks from an experiment outside the 12
+training plates. No card was changed and nothing was uploaded.
