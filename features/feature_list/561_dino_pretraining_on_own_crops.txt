@@ -205,3 +205,13 @@ A separate complete .stversions query including timestamped filename variants re
 Numerical acceptance remains blocked on reliable NAS traversal or the actual original records; software acceptance is retained and no surrogate result or new human-label requirement is introduced.
 
 2026-10-24 — Maintainer decision: re-run the DINO pretraining on current data on the workstation GPU (via tools/gpu_turn.sh), since the original records cannot be recovered.
+
+2026-12-31 — Benchmark on current data (WS; allowed 2026-10-24 and again 2026-12-30). Evidence: features/data/561_dino_benchmark_2026-12-31/.
+TSG101 screen, 4 plates, one plate held out and none of its cells in the pretraining. Label: the parasite strain of the well (RH or
+delta-gra14) from the plate layout, not a label per cell. Balanced kNN accuracy, chance 0.5, three seeds, own well excluded:
+  resnet18, 64 px:    ImageNet 0.636, own DINO 0.640, difference +0.003 (-0.022 to +0.029)
+  ViT-small, 128 px:  ImageNet 0.683, own DINO 0.754, difference +0.072 (+0.047 to +0.094)
+The plan named resnet18 as the main comparison before any score, so DONE WHEN IS NOT MET by this run. The ViT result rests on one
+held-out plate, and its position control (two columns without a deliberate difference) rose too, by 0.028. The earlier gain (kNN 0.687
+against 0.573) is repeated only for labels made from object counts. No fault was found in the software.
+Open: more plates and more cells with the ViT, and labels given per cell (item 470).
