@@ -9,7 +9,7 @@ once in about 1,000 and once in 4,131 rounds. The traceback names the close of t
 
 DuckDB 2 refuses a call on a connection that another call holds. Every reader has a connection of its own (store.fork), so the other
 call is most likely Python freeing an earlier result of that connection on another thread. That cause is a conclusion from the code,
-not observed directly.
+not observed directly. With the fix 8,595 rounds passed without an error.
 
 Effect: a reader of the interface could end with an error. The failure is loud. Reading and closing write nothing, so nothing is lost.
 
