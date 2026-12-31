@@ -1,0 +1,12 @@
+1305 — RECOMPUTE-FEATURES TAKES THE GRANULARITY SETTINGS AS AN OPTION
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (found 2026-12-31 while preparing the full feature set of PERISCOPE)
+
+"spacr store recompute-features --family granularity" measures with the settings the store records. A project measured without granularity
+records the default ops_ph_granularity_subsample 1.0, about 58,900 CPU seconds per 100,000 cells; 0.25 took 530 (62 s for 11,758 cells,
+CP257B W1). Nothing says so before the run starts, and the value cannot be given.
+
+Done when: the subsample and the prefilter can be given on the command line and are recorded with the recompute, the dry run prints the
+values in use and the estimated time, and a run with 1.0 that nobody asked for by name is refused or warned about.
+The disk estimate of the dry run also takes the old file sizes for the rewritten wells; with new columns the files grow several times.
