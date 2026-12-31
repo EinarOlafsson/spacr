@@ -1,0 +1,16 @@
+1307 — THE BEST MEASUREMENTS FOR IMMUNOFLUORESCENCE IMAGES
+==============================================================================
+Lifecycle: idea
+Status: PARKED, low priority, nothing to start (maintainer study, 2026-12-31; relayed by the master session)
+
+Maintainer's words: "try to find the maximum amount of information we can capture in measurements. By gaining information over the spacr
+features then finding the measurements that cover that same information. So the goal of the study would be to create the ultimate
+features for microscopy immunofluorescent images."
+
+The study: public data sets with different stains, with cells and nuclei outlined. Measure spaCR's features and image embeddings on the
+same cells. Find what the embeddings know that the features do not. Then find measurements that cover that same information, so the
+features carry it without an embedding model.
+
+Its own story, to be written after the present one. Do not start work on it.
+
+Done when: the study is written up as a separate story with the maintainer's agreement. Nothing before that.
