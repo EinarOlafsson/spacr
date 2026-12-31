@@ -1722,9 +1722,11 @@ def main() -> int:
                 args.source, args.destination, args.release_version, args.source_commit):
             print(path)
     elif args.command == "bump":
-        found = require_main_merged(args.setup.resolve().parent)
-        if not found.endswith("is merged"):
-            print(found, file=sys.stderr)
+        # A resumed release raises no version: it is the one on main already, so main is not fetched.
+        if not (args.allow_current and args.new_version == read_version(args.setup)):
+            found = require_main_merged(args.setup.resolve().parent)
+            if not found.endswith("is merged"):
+                print(found, file=sys.stderr)
         print(bump_release(
             args.setup,
             args.citation,
