@@ -1,0 +1,13 @@
+1306 — THE AGREED FEATURE SET IS THE DEFAULT OF EVERY OPS RUN
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (maintainer, 2026-12-31: "Those are the features that I want for every analysis. [...] Same features for everything.")
+
+ops_ph_profile_features is None by default, which measures a small set of about 500 columns. The agreed list stands in the code as
+FINAL_RUN_FAMILIES_1008, and no code path reads it. All 19 PERISCOPE plates were therefore measured with the small set.
+
+The set: FINAL_RUN_FAMILIES_1008 without cytoskeleton, plus colocalisation and colocalisation_extra, with Zernike moments and the Funk
+features on. Granularity, Gabor, colocalisation_costes and skeleton stay out: too slow, or not wanted.
+
+Done when: a new OPS run measures this set without any setting, a run with another set says so at its start and in the report, settings
+files of earlier versions keep what they had, and the aggregate refuses to pool plates with different sets unless asked by name.
