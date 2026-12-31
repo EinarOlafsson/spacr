@@ -1,0 +1,15 @@
+1308 — RECOMPUTE DOES NOT SWITCH ON COSTES' COEFFICIENTS
+==============================================================================
+Lifecycle: new
+Status: BUILT on branch ws-1307-families, for 1.6.0.8 (own finding, 2026-12-31)
+
+recompute-features read the family list of the agreed set and switched on colocalisation_costes in projects that were never measured with
+it. Costes' coefficients take about as long as all the other families together, so a repair of a finished plate turned into a full
+re-measurement.
+
+The fix: _ONLY_WHEN_HELD = ("colocalisation_costes",) in spacr/store_inf_repair.py. A family in that tuple is measured again only when the
+project already holds its columns. Every other family behaves as before.
+
+Numbered 1308 because 1307 is the maintainer's parked study (relayed by the master session, 2026-12-31).
+
+Done when: 27 tests pass, including tests/test_recompute_leaves_costes_out_1308.py, and a repair of a sealed plate adds no Costes columns.
