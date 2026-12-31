@@ -1,0 +1,18 @@
+1313 — A ONE-WELL RECOMPUTE ASKS FOR THE WHOLE PLATE'S DISK
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (own finding, 2026-12-31, while planning the full feature set)
+
+store recompute-features --well W1 on CP257A reports "up to 458.77 GB needed" and refuses, the same figure as a run over all six
+wells. The pre-flight sizes the whole plate however few wells were named, so one well cannot be measured on a disk that holds one
+well's work.
+
+That matters: the six HeLa plates need about 458 GB of work folder but only about 65 GB of final growth per plate, and mnt2 has 211 GB
+free. Per-well runs would fit on the fast local disk; as it stands the whole set has to go to the NAS at 56 MB/s, which is the only
+reason the first plates are measured there.
+
+Measured: --dry-run --well W1 --sample 0, work folder on mnt2, 2026-12-31 21:15 UTC. The estimate names the plate's own measurements
+folder alongside the work folder, so part of the figure is the plate, not the scratch.
+
+Done when: the requirement is sized for the wells that were named, a one-well run states its own figure, and a refusal says which wells
+it sized.
