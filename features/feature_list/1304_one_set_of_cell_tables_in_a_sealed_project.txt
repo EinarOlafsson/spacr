@@ -1,0 +1,14 @@
+1304 — A SEALED V2 PROJECT KEEPS ITS CELL TABLES THREE TIMES
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 or later (found 2026-12-31)
+
+The maintainer expects one database file. CP257A (6.09 million cells, sealed): spacr.duckdb 15.7 GB, measurements/run 20.1 GB (one table
+per well), measurements/wells 20.2 GB (one table per field). The same cell tables are in all three, and a recompute rewrites all three.
+With the full feature set (about 3,100 columns, most stored as double) that is about 54 KB per cell, calculated from one field.
+The rescue, the recompute and the aggregate read the copies in run/ and wells/, so they cannot be deleted in the present versions.
+
+A sealed file can be larger than its parts: 7.6 GB became 11.2 GB on Funk well A A1 (630 s, 23.8 GB RAM).
+
+Done when: a finished project keeps each cell table once, every phase and tool reads it from there with equal results, an unfinished run
+still goes on after a stop, and the sealed file is not larger than the parts it replaces.

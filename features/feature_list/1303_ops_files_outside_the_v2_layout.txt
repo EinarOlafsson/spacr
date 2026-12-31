@@ -1,0 +1,11 @@
+1303 — OPS WRITES TWO KINDS OF FILES OUTSIDE THE V2 LAYOUT
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (found by the Funk trial in v2, 2026-12-31, commit 25668a97)
+
+In a v2 project OPS writes <well>/decode_diagnostics and a second ops_flatfield_<plate>.json at the top level of the project. They belong
+into reports/ and measurements/. Two PERISCOPE plates (CP186B, CP186D) also hold a folder .ops_tile_index at the top level.
+The run says "Unknown setting 'output_layout' ignored" although the setting is used.
+
+Done when: a run in v2 leaves only the v2 folders at the top level (test on a run from decode to report), a spaCR command moves these
+files of a finished project with a dry run first, and the warning is gone.
