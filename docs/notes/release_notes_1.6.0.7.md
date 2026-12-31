@@ -26,6 +26,7 @@ Settings files of earlier versions keep the earlier behaviour of the settings na
 - Fixed a problem where the radial distribution around the nucleus and the local binary patterns of a shifted channel were made with pixels that have no image.
 - Fixed a problem where a field that was missing in the output of an OPS run was named only in the log.
 - Fixed a problem where a cell outlined together with another one in two overlapping fields could have more than one owner.
+- Fixed a problem where `ph_ownership` stopped with the error "'x' must be finite" when `neighbours` or `outside` was measured and other cells covered a rescued cell completely. No stored value was wrong.
 - Fixed a problem where a stopped flat-field sample of a plate with two acquisitions could not go on.
 - Fixed a problem where opening, reading or closing a project store sometimes stopped with an error because another thread was still using the same connection.
 - Fixed a problem where `ph_measure`, `ph_merged`, `ph_crops` and `ph_ownership` needed the raw image folder of a finished well.

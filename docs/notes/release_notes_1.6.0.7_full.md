@@ -46,6 +46,7 @@ A run that names a well without images ends with exit code 1. A run of the whole
 - Copies of a cell group that are outlined as one object in two fields, and are linked to each other, own nothing. Before, one of them stayed owner beside the cells it covers. `spacr store reown-fields RUN --settings FILE --dry-run` counts the owners that change in a finished project.
 - A rescued cell is measured with every option its well recorded. With other flat-field maps than those of the measurement, the rescue stops with an error.
 - A field that is segmented again gets a new mask pass.
+- Rescued cells of a field are placed one after the other and keep the pixels that are still free. A cell without a free pixel gets no row. `rescue_failed` is `not_measured`, and the cell stays with its owner in the other field. In 1.6.0.6, `ph_ownership` stopped at such a cell when `neighbours` or `outside` was measured.
 
 ### OPS live preview
 

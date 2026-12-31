@@ -1,0 +1,16 @@
+1301 — A RESCUED CELL WITHOUT A PIXEL OF ITS OWN HAS NO CENTRE
+==============================================================================
+Lifecycle: new
+Status: DONE on branch train-1705 (WS, 2026-12-31)
+
+Found 2026-12-31 by the whole-well test of the Funk plates on 1.6.0.6: ph_ownership stopped with "'x' must be finite" in
+_ph_rescue_context. Rescued cells of a field are placed one after the other and keep the pixels still free. A cell the others cover
+completely has an empty mask, and its mean position is NaN. Only runs with the families neighbours or outside reach that line
+(item 1253). No value was wrong: the run stopped.
+
+Fix (paper session, 6f3e09de, taken as it is): the centre of such a cell is left out. It gets no measured row, rescue_failed is
+not_measured and it stays with its owner, as before item 1253. 115 cells in 18 finished Funk wells, 1 to 17 a well.
+tests/test_rescue_without_pixels_1301.py: 4 tests pass, 2 of them fail without the fix.
+
+PERISCOPE is not hit: the ownership tables of the 36 wells of CP257A, F, H, J, L and N hold 46 rescued copies, all with a finite
+position, and a recompute takes the centres from that table (_ph_stored_context).

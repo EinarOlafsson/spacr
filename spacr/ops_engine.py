@@ -27499,7 +27499,8 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
                     tasks[target]["context"] = _ph_rescue_context(
                         cells, target, [item[0] for item in chosen],
                         np.array([np.argwhere(body).mean(axis=0) + (box[0], box[2])
-                                  for _c, _s, _l, _n, box, body, _k in chosen]),
+                                  for _c, _s, _l, _n, box, body, _k in chosen if body.any()],
+                                 float).reshape(-1, 2),
                         transforms, paths)
         if tasks:
             for target, table in _ph_measure_rescues(tasks, settings,
