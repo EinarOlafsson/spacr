@@ -224,7 +224,10 @@ def test_windows_spacr_home_changed_during_inspection_is_unverified(windows, mon
 
     def tree(api, handle, root, key):
         result = real_tree(api, handle, root, key)
+        before = base.stat()
         (base / ("new-entry-" + key)).write_bytes(b"concurrent")
+        # Two writes in one tick of the file system clock leave the same time.
+        os.utime(base, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000))
         return result
 
     monkeypatch.setattr(ic, "_optional_cleanup_windows_tree", tree)
