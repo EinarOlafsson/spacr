@@ -209,7 +209,10 @@ def test_windows_cache_root_replaced_during_inspection_is_unverified(windows, mo
 
     def tree(api, handle, root, key):
         identity, entries, contents, total = real_tree(api, handle, root, key)
+        before = (base / "news").stat().st_mtime_ns
         (base / "news" / "late-writer.json").write_bytes(b"concurrent")
+        # A write in the tick that made the folder leaves the same time.
+        os.utime(base / "news", ns=(before, before + 1_000_000_000))
         return identity, entries, contents, total
 
     monkeypatch.setattr(ic, "_optional_cleanup_windows_tree", tree)
@@ -224,10 +227,10 @@ def test_windows_spacr_home_changed_during_inspection_is_unverified(windows, mon
 
     def tree(api, handle, root, key):
         result = real_tree(api, handle, root, key)
-        before = base.stat()
+        before = base.stat().st_mtime_ns
         (base / ("new-entry-" + key)).write_bytes(b"concurrent")
         # Two writes in one tick of the file system clock leave the same time.
-        os.utime(base, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000))
+        os.utime(base, ns=(before, before + 1_000_000_000))
         return result
 
     monkeypatch.setattr(ic, "_optional_cleanup_windows_tree", tree)
