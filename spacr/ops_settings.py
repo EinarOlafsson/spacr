@@ -3596,14 +3596,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(list) - Measured columns that no profile is made from, as name "
         "patterns: * stands for any text and [1-6] for one character of a "
         "range. The per-cell tables keep the columns. Used by the aggregate "
-        "phase (guide and gene tables, gene test, TVN, clustering), the "
-        "profile phase and the fusion with an embedding. The default leaves "
-        "out steps 11 to 16 of the granularity spectrum of every channel and "
-        "compartment: they describe the field more than the cell. A step is "
-        "one pixel of the sieved image, 1 / ops_ph_granularity_subsample "
-        "pixels of the field, so another magnification or subsampling may "
-        "need another limit. An empty list uses every column. Default "
-        "['*_granularity_1[1-6]']. Item 1296. Alpha.",
+        "phase, the profile phase and the fusion with an embedding. The "
+        "default leaves out steps 11 to 16 of the granularity spectrum of "
+        "every channel and compartment: they describe the field more than "
+        "the cell. A step is 1 / ops_ph_granularity_subsample pixels of the "
+        "field, so another magnification may need another limit. An empty "
+        "list uses every column. Default ['*_granularity_1[1-6]']. Alpha.",
     "ops_profile_feature_selection":
         "(bool) - Choose the features of the profile without any reference "
         "labels before the PCA: keep a feature when two halves of each "
@@ -4730,15 +4728,14 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "finishes. Default False. Alpha.",
     "ops_max_failed_field_share":
         "(float) - The share (0 to 1) of the fields of a well that a phase may "
-        "leave out. A field counts when an image file could not be read (a "
-        "truncated or damaged TIFF) or when it is in the raw files and missing "
-        "in the output of the phase. A file is read twice, then the field is "
+        "leave out. A field counts when an image file could not be read or "
+        "when it is in the raw files and missing in the output of the phase. A file is read twice, then the field is "
         "skipped and listed under failed_fields in ops_report.json. "
         "Fields that earlier runs left out "
         "and that are still unprocessed count too. The total is the fields of "
         "the well in the tile index, or the fields selected by ops_sites or "
-        "ops_ph_sites. Above this share the well fails with the count, the "
-        "total and the first paths. 0 allows none; 1 allows any number. "
+        "ops_ph_sites. Above this share the well fails. "
+        "0 allows none; 1 allows any number. "
         "Default 0.01 (1 %).",
     "ops_raw_exclusions_file":
         "(str) - CSV or JSON list of raw tiles known to be damaged, with columns "
