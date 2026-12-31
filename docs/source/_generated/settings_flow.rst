@@ -95833,7 +95833,7 @@ Read by ``_ph_aggregate``, ``ops_defaults``, ``_rescue_left_out``, ``profile_cel
 ops_profile_left_out_features
 -----------------------------
 
-Measured columns that no profile is made from, as name patterns: \* stands for any text and [1-6] for one character of a range. The per-cell tables keep the columns. Used by the aggregate phase (guide and gene tables, gene test, TVN, clustering), the profile phase and the fusion with an embedding. The default leaves out steps 11 to 16 of the granularity spectrum of every channel and compartment: they describe the field more than the cell. A step is one pixel of the sieved image, 1 / ops_ph_granularity_subsample pixels of the field, so another magnification or subsampling may need another limit. An empty list uses every column. Default ['\*_granularity_1[1-6]']. Item 1296. Alpha.
+Measured columns that no profile is made from, as name patterns: \* stands for any text and [1-6] for one character of a range. The per-cell tables keep the columns. Used by the aggregate phase, the profile phase and the fusion with an embedding. The default leaves out steps 11 to 16 of the granularity spectrum of every channel and compartment: they describe the field more than the cell. A step is 1 / ops_ph_granularity_subsample pixels of the field, so another magnification may need another limit. An empty list uses every column. Default ['\*_granularity_1[1-6]']. Alpha.
 
 | :py:func:`~spacr.ops_decode.decode_cached_well`
 |     ``_replay_settings``
@@ -115935,7 +115935,7 @@ Read by ``get_measure_crop_settings``, ``_profile_measurements``.
 profiling_feature_selection
 ---------------------------
 
-(list) - Feature-selection steps, run in order after normalisation: coarse_granularity drops steps 11 to 16 of the granularity spectrum, which describe the field more than the cell (one step is 1 / profile_granularity_subsample pixels), variance_threshold drops near-zero variance, frequency_threshold near-constant values, correlation_threshold the more redundant of each pair correlated above profiling_correlation_threshold, drop_na_columns features missing in over 5 % of wells, and drop_outliers any feature with an absolute value above 500. An empty list keeps every feature. Every dropped feature is listed with its reason in feature_qc_dropped.csv beside the profiles. Default all six.
+(list) - Feature-selection steps, run in order after normalisation: coarse_granularity drops steps 11 to 16 of the granularity spectrum (they describe the field more than the cell), variance_threshold near-zero variance, frequency_threshold near-constant values, correlation_threshold the more redundant of each pair correlated above profiling_correlation_threshold, drop_na_columns features missing in over 5 % of wells, drop_outliers features with an absolute value above 500. An empty list keeps every feature. The reasons for dropped features are in feature_qc_dropped.csv. Default all six.
 
 | :py:func:`~spacr.measure.measure_crop`
 |     ``_emit_profiles``

@@ -3596,14 +3596,12 @@ OPS_TOOLTIPS: Dict[str, str] = {
         "(list) - Measured columns that no profile is made from, as name "
         "patterns: * stands for any text and [1-6] for one character of a "
         "range. The per-cell tables keep the columns. Used by the aggregate "
-        "phase (guide and gene tables, gene test, TVN, clustering), the "
-        "profile phase and the fusion with an embedding. The default leaves "
-        "out steps 11 to 16 of the granularity spectrum of every channel and "
-        "compartment: they describe the field more than the cell. A step is "
-        "one pixel of the sieved image, 1 / ops_ph_granularity_subsample "
-        "pixels of the field, so another magnification or subsampling may "
-        "need another limit. An empty list uses every column. Default "
-        "['*_granularity_1[1-6]']. Item 1296. Alpha.",
+        "phase, the profile phase and the fusion with an embedding. The "
+        "default leaves out steps 11 to 16 of the granularity spectrum of "
+        "every channel and compartment: they describe the field more than "
+        "the cell. A step is 1 / ops_ph_granularity_subsample pixels of the "
+        "field, so another magnification may need another limit. An empty "
+        "list uses every column. Default ['*_granularity_1[1-6]']. Alpha.",
     "ops_profile_feature_selection":
         "(bool) - Choose the features of the profile without any reference "
         "labels before the PCA: keep a feature when two halves of each "
