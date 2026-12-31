@@ -12,3 +12,22 @@ A sealed file can be larger than its parts: 7.6 GB became 11.2 GB on Funk well A
 
 Done when: a finished project keeps each cell table once, every phase and tool reads it from there with equal results, an unfinished run
 still goes on after a stop, and the sealed file is not larger than the parts it replaces.
+
+Compared on CP257A W1 (2026-12-31, read-only)
+- All 496 measured features of the database equal the Parquet file: 422 in full, 18 as float32, 56 as half precision (the database holds
+  them shorter, the Parquet file as double). The database has no wrong and no missing value.
+- Only in Parquet: centroid_row and centroid_col of every row, and 24,630 of 1,034,619 rows (2.4 %). They are copies of cells at field
+  edges that another field owns, so they are in no result.
+- Small tables that stand only in measurements/run (0.55 GB for the plate) and are not copies: ops_maskpass, ops_cross_field and its
+  edges, ops_phenotype_rescued, ops_field_placements, ops_field_rates, ops_mitotic_scale. They have to stay or get their own database table.
+- Steps that read the cell tables from run/ or wells/: ph_ownership and the rescue, merge, aggregate, ph_tables, the change of genotypes
+  (ops_genotypes), recompute-features and repair-inf, crops of a finished well, the flat-field maps. A finished plate that gets none of
+  these steps any more is read from the database alone.
+
+Size: the two copies are 72 % of measurements/ on CP257A (39.8 of 55.4 GB). With the full feature set the two copies are about 42 KB a cell,
+the database 11 KB a cell when the new columns are float32 (up to 21 KB if they stay double); from one measured field.
+
+Risk: high. The Parquet files are the working state that lets a stopped run go on and a finished well be corrected. A step that finds
+them missing must read the database, with the same rows, order and types, and the edge copies must be kept somewhere. A mistake here
+loses measurements that take days to make again. Build it in two steps: first every reader takes either source with equal results; then
+"spacr store" removes the copies of a finished project after it has compared every value, with a dry run first.
