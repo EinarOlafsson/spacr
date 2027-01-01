@@ -1,0 +1,48 @@
+1325 — THE REGISTRATION DIGEST RECORDS A FIELD READ WITHOUT TRANSFORMS
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, the second commit after item 1323 (master, 2027-01-01).
+
+WHAT IT IS. ``<mask folder>/registration_digest.json`` (item 1212) says which transforms each field was segmented with, and
+``_ph_digest_check`` refuses to measure masks made under other transforms than the run now reads. Two halves of that pair did not
+meet:
+
+    _ph_digest_record   a field read WITHOUT transforms left NO entry
+                        (``digests = {site: value for ... if value is not None}``).
+    _ph_digest_check    a field with no entry is measured, with a log line (item 1239).
+
+So a well segmented unregistered and then measured under a registration passed through both, unnoticed. That is exactly the state in
+which item 1323 could not be seen at all: no rows to apply, no digest to prove the masks were made without them, and nothing in the
+report. The sweep for the same pattern as item 1323 found this as the live relative of the fault.
+
+BUILT.
+
+ 1. NEW constant ``_PH_NO_TRANSFORMS = "none"`` in spacr/ops_engine.py, beside the other phenotype constants.
+
+ 2. ``_ph_digest_record`` writes ``'none'`` for a field read without any transform instead of dropping the entry. The ``or`` is all
+    the change is: ``_ph_transform_digest(spec) or _PH_NO_TRANSFORMS``.
+
+ 3. ``_ph_digest_check`` compares it with no new branch, because it already read a missing current digest as the same word
+    (``current = _ph_transform_digest(spec) or _PH_NO_TRANSFORMS``, the constant now). Both directions are therefore refused:
+    segmented unregistered and measured registered, and segmented registered and measured unregistered.
+
+ 4. An entry that is STILL missing means masks segmented before this item or before item 1212, or a lost record. Those are measured
+    with the log line of item 1239, unchanged, and are the third state item 1324 reports: nothing proves either way what such a well
+    was segmented with.
+
+WHAT IT DOES NOT DO. It does not repair a project already in the state of item 1323; the masks are the right masks, it is the
+measurements of the planes that are wrong. Item 1324 finds such a project and re-running ``ph_measure`` with ``phenotype_source``
+pointed at the tiles repairs it.
+
+TESTS: tests/test_the_digest_records_a_field_read_without_transforms_1325.py, on the digest pair directly, 6 pass:
+    a field read without transforms     records 'none'; a field read with them records its digest; both are written.
+    unregistered masks, registered run  REFUSED, naming digest none. This is the fault of item 1323 caught one step later.
+    unregistered masks, unregistered run served, as it has to be.
+    registered masks, unregistered run  refused, as it always was.
+    no entry at all                     still measured, and the fields still named in the log (item 1239).
+    a second segment of more fields     adds to the record rather than replacing it.
+The digest tests of items 1212, 1239 and 1297 still pass.
+
+RELEASE TEXT: under Bug fixes with item 1323, as the check that would have caught it.
+
+Processor only, no card. Offline.

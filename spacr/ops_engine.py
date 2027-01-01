@@ -312,6 +312,11 @@ _PH_PHASES = ("ph_flatfield", "ph_segment", "ph_flatfield_objects", "ph_measure"
               "ph_ownership", "merge", "ph_merged", "ph_cell_cycle", "aggregate",
               "ph_tables", "ph_crops", "report", "stress")
 
+#: The digest :func:`_ph_digest_record` writes for a field read without any
+#: transform, so that measuring it under a registration is caught rather than
+#: passed over as an unrecorded field (item 1325).
+_PH_NO_TRANSFORMS = "none"
+
 #: The phenotype phases that run once per plate rather than per well; a
 #: well's archive marker (item 872, B9) records only the others.
 _PH_PLATE_PHASES = ("ph_flatfield", "ph_flatfield_objects", "ph_cell_cycle", "aggregate",
@@ -14571,11 +14576,17 @@ def _ph_digest_record(mask_dir: str, reads: Mapping[int, Any]) -> None:
     """Record the transform digest of the fields about to be segmented (item 1212).
 
     Written to ``<mask folder>/registration_digest.json`` before their masks,
-    so masks are never newer than the digest beside them. A field read
-    without transforms leaves no entry.
+    so masks are never newer than the digest beside them.
+
+    A field read WITHOUT transforms records the digest ``'none'`` (item 1325).
+    It used to leave no entry, and :func:`_ph_digest_check` measures a field
+    with no entry, so a well segmented unregistered and then measured under a
+    registration had nothing left to catch it; that is the state in which item
+    1323 could not be seen at all. An entry that is still missing is a well
+    segmented before this item, and the check says so.
     """
-    digests = {str(site): _ph_transform_digest(spec) for site, spec in reads.items()}
-    digests = {site: value for site, value in digests.items() if value is not None}
+    digests = {str(site): _ph_transform_digest(spec) or _PH_NO_TRANSFORMS
+               for site, spec in reads.items()}
     if not digests:
         return
     path = os.path.join(mask_dir, _PH_DIGEST_FILE)
@@ -14603,9 +14614,12 @@ def _ph_digest_check(mask_dir: str, well: str, reads: Mapping[int, Any]) -> None
     :param well: the well name.
     :param reads: ``site -> read spec`` of the fields to measure.
     :raises ValueError: naming the field, the digest recorded with its masks
-        and the digest of the current transforms. A field whose masks have no
-        recorded digest (segmented before item 1212) is measured, and the log
-        names those fields (item 1239).
+        and the digest of the current transforms. That includes a field whose
+        masks record ``'none'``, segmented without transforms, under a run that
+        reads it with some (item 1325). A field whose masks have no recorded
+        digest at all (segmented before item 1212 or item 1325, or the record is
+        lost) is measured, and the log names those fields (item 1239), which is
+        the third state ``spacr store check-registration`` reports (item 1324).
     """
     from .qt.i18n import tr
 
@@ -14616,7 +14630,7 @@ def _ph_digest_check(mask_dir: str, well: str, reads: Mapping[int, Any]) -> None
         if stored is None:
             unchecked.append(site)
             continue
-        current = _ph_transform_digest(spec) or "none"
+        current = _ph_transform_digest(spec) or _PH_NO_TRANSFORMS
         if current != stored:
             raise ValueError(tr(
                 "well {well} field {site}: the masks were segmented with the "

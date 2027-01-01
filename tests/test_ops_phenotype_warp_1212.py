@@ -292,7 +292,11 @@ def test_the_transform_digest_is_stable_and_the_measurement_refuses_a_mismatch(t
     masks.mkdir(parents=True)
     ops_engine._ph_digest_record(str(masks), {0: new, 1: old, 2: None})
     recorded = json.loads((masks / "registration_digest.json").read_text())
-    assert sorted(recorded) == ["0", "1"]
+    # Item 1325: field 2, read without transforms, records 'none' rather than
+    # nothing, so measuring it under a registration is caught. Field 3 has no
+    # entry at all, which is masks from before that item and is still measured.
+    assert sorted(recorded) == ["0", "1", "2"]
+    assert recorded["2"] == ops_engine._PH_NO_TRANSFORMS
     ops_engine._ph_digest_check(str(masks), "A1", {0: new, 1: old, 2: None, 3: old})
     with pytest.raises(ValueError) as caught:
         ops_engine._ph_digest_check(str(masks), "A1", {0: moved})
