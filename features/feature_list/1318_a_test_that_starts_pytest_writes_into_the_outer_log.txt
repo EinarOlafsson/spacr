@@ -1,0 +1,29 @@
+1318 — A TEST THAT STARTS PYTEST WRITES INTO THE OUTER LOG
+==============================================================================
+Lifecycle: new
+Status: OPEN, low priority, for 1.6.0.8 or later (found while gating train-1723-small, 2027-01-01; master agreed the item)
+
+A full suite run writes a second "bringing up nodes..." and, when the inner run's scheduler falls over, a whole INTERNALERROR traceback
+into the log of the OUTER run. Twice on 2027-01-01 the traceback named a worker the outer run did not have:
+
+    -n 6 run, log ws_batch_0101_1041.log:  INTERNALERROR> KeyError: <WorkerController gw18>
+    -n 4 run, log ws_batch_0101_0857.log:  INTERNALERROR> KeyError: <WorkerController gw11>
+
+A run with six workers has no gw18, so the traceback belongs to a pytest a TEST started, with its own worker count. The outer run goes
+on and prints its own counts, but whoever reads the log sees a crash that did not happen to the run they are reading about.
+
+WHAT IT COST. The first run was read as "the suite died at 33 %", the 130 failures it counted were treated as unnamed and the whole run
+as unusable, and it was repeated with --junitxml. Two hours of machine time and an hour of reasoning, for output that belongs to
+another process. The second run was read correctly only because the first had taught the lesson.
+
+Done when:
+ 1. A test that starts pytest keeps that run's output to itself: a captured pipe or its own file, not the parent's stdout. A test
+    exists that starts an inner run which fails, and asserts the outer log holds neither "bringing up nodes" twice nor the word
+    INTERNALERROR.
+ 2. The tests that do this are named in one place, so the next reader knows which they are. (Candidates are the suite-hygiene and
+    ci-batch tests; the list has to come from a grep of `-m pytest` and `pytest.main` in tests/.)
+ 3. An inner run that is only collecting (--collect-only) stays as quiet as it is now.
+
+NOT WANTED: stopping tests from starting pytest. Several of them check the suite's own behaviour and that is a fair thing to test.
+
+Processor only, no card. Offline.
