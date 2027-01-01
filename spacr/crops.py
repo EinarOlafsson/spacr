@@ -5437,20 +5437,6 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             table = oe._ph_registration_rows(db, plate, well) if registers else None
             left = oe._ph_excluded_sites(table) if registers else {}
             files = {site: None for site in stored_fields if site not in left}
-            if registers and files:
-                # Item 1323: stored planes are not registered planes. Cutting crops
-                # from the project cannot register anything, so a well whose stored
-                # registration does not cover its fields is skipped and said so,
-                # rather than cut from planes that were never aligned.
-                short, why, hold = oe._ph_registration_gap(table, list(files), settings)
-                if hold:
-                    report["wells"][well] = {
-                        "skipped": (f"{len(short)} of {len(files)} fields have no registration "
-                                    f"this run can use: {why}. Cut the crops through a run that "
-                                    f"reads phenotype_source, or set ops_ph_register_files to "
-                                    f"'none' to cut the planes as they are stored"),
-                        **uncut_before}
-                    continue
         else:
             files = (phenotype_index.get(well) or {})
             files = files.get(min(files), {}) if files else {}
@@ -5459,6 +5445,21 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         if not os.path.isfile(cell_path) or not files:
             report["wells"][well] = {"skipped": "no cell table or no tiles", **uncut_before}
             continue
+        if from_project and oe._ph_registration_applies(settings) and files:
+            # Item 1323: stored planes are not registered planes. Cutting crops from
+            # the project cannot register anything, so a well whose stored
+            # registration does not cover the fields this cut reads is skipped and
+            # said so, rather than cut from planes that were never aligned. Asked
+            # after the selection is narrowed, so the fields are the ones cut.
+            short, why, hold = oe._ph_registration_gap(table, list(files), settings)
+            if hold:
+                report["wells"][well] = {
+                    "skipped": (f"{len(short)} of {len(files)} fields have no registration this "
+                                f"run can use: {why}. Cut the crops through a run that reads "
+                                f"phenotype_source, or set ops_ph_register_files to 'none' to "
+                                f"cut the planes as they are stored"),
+                    "unregistered": len(short), **uncut_before}
+                continue
         if selection is None:
             selection = _crop_selection(destination, db, plate, well, settings, tables,
                                         links, sites_wanted, sampled, design_path,
@@ -5694,6 +5695,17 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"{well}: {entry['uncut_cells']} chosen cells in fields "
                   f"{entry['uncut_fields'][:20]} got no crop: the field has no "
                   f"stored image or no mask, or cannot be read", file=sys.stderr)
+    # Item 1323: a well skipped for want of a registration is an error of its own,
+    # whether or not --wells named it. Its cells and images are there and the crops
+    # it would have cut are simply absent, so a zero exit would say the cut is done.
+    unregistered = sorted(well for well, entry in report["wells"].items()
+                          if entry.get("unregistered"))
+    if unregistered:
+        print(f"spacr crops: no crops of {', '.join(unregistered)}: the project does not hold a "
+              f"registration of their fields that these settings can use, and cutting crops "
+              f"cannot register anything. Cut them through a run that reads phenotype_source.",
+              file=sys.stderr)
+        return 2
     if args.rebuild and uncut:
         print(f"spacr crops: not cut again, the earlier crops stay: "
               f"{', '.join(uncut)}. Check ops_ph_channels against the channel "

@@ -1,7 +1,7 @@
 1323 — PH_MEASURE CAN MEASURE UNALIGNED CHANNELS WITHOUT AN ERROR
 ==============================================================================
 Lifecycle: new
-Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. HIGHEST PRIORITY of the code work; 1.6.0.8 is built around it.
+Status: BUILT 2027-01-01 on ws-1723-small, reviewed independently and corrected, not yet landed. HIGHEST PRIORITY of the code work; 1.6.0.8 is built around it.
 
 In 1.6.0.7 and nightly only. NOT in 1.6.0.6, not in 25668a97, not in the PERISCOPE commits.
 
@@ -23,29 +23,52 @@ project with registration on is exposed.
 BUILT.
 
  1. NEW ``_ph_registration_gap(table, needed, settings)`` in spacr/ops_engine.py. The needed fields whose stored registration does not
-    serve this run, and why. The rows are compared the way the normal route compares them before it resumes from them
-    (``_ph_same_fallback``, ``_ph_same_linear``, the rule set of ``_ph_register_rule`` plus ``_ph_weak_rule`` under
-    ``'local_median'``), and then for coverage: every needed field must have rows, and its file tokens must match the most complete
-    field of the well. Rider rows (``route`` starting ``rides:``) are left out of that count, as ``_ph_excluded_sites`` leaves them out.
-    Two differences from the normal route, both because this one does not look in the tile folder, and both written into the
-    docstring: the second acquisition is taken from ``ops_ph_register_secondary`` rather than from the files of the well, and a
-    field's file pairs are counted against the most complete field rather than against its own files. Each can only call a covered
-    well short, never the other way round, and calling it short costs little - the well is then read from ``phenotype_source``, where
-    the normal route RESUMES from the same rows instead of measuring them again.
+    serve this run, why, and whether the well has to be HELD BACK. What holds a well back is what reaches the pixels: no rows at all,
+    rows short of a field or of a file, rows without a linear part the settings ask for, and a stored threshold LOOSER than this run
+    asks for (the shifts it accepted are then ones this run was set up to reject, and a wrongly accepted estimate is 15 px or more
+    off). A rule or fallback that merely DIFFERS is said and the well is served: those transforms are a registration this run would
+    also have accepted, and refusing on a settings string would make a finished project whose tiles are deleted unmeasurable, which
+    is the case item 1283 exists to allow.
 
- 2. ``_ph_project_fields`` asks it for every well whose run registers, and holds the well back when it is short, saying why. The well
-    is read and registered from ``phenotype_source`` exactly as before.
+    Two limits of what the rows can show, both in the docstring:
 
- 3. When the tiles are gone as well, ``_ph_refuse_wells_without_pixels`` refuses with its own message - the well, the number of fields
-    to register, the reason, and the two settings that would let the planes be measured as stored
-    (``ops_ph_register_files`` 'none' and the secondary registration 'none'). Its old message said the project holds no images, which
-    would have been false here.
+      - WHICH FILES GET A ROW follows the acquisition layout, not the settings: a well legitimately has no row for a file that was
+        never paired. So the baseline is the most complete field THIS RUN MEASURES, not a set derived from the settings. A first
+        attempt used the settings and wrongly held back the finished project of item 1283.
+      - A registration short of the SAME file in every field is therefore not visible here. Such a run is refused by the older
+        mask/transform digest guard instead, and the test says so.
 
- 4. THE SAME GAP IN CROPS, FIXED. spacr/crops.py built its project-route ``files`` the same way, reading the rows only for exclusions.
-    Through ``run_ops`` it is now protected by (2), since ``ph_crops`` takes the project route only for the wells
+    Coverage is asked only where it can be true: ``_ph_registration_pairs_possible`` (more than one channel), and an empty baseline
+    holds the well back on its own.
+
+ 2. NEW ``_ph_registration_applies(settings)``: ``_ph_register_files(settings) == 'ncc'``, NOT ``_ph_registration_wanted``. The table
+    is only what a READ applies. Under the ``shift_*`` rules the shift is the whole-pixel ``secondary_dy``/``secondary_dx`` of
+    ``ops_phenotype``, written by ``_ph_secondary_shifts``, and ``_ph_field_transforms`` ignores the table
+    (``rows = None if _ph_register_files(settings) != 'ncc'``). Gating on ``_ph_registration_wanted`` held back every well of a
+    correctly registered ``shift_*`` project; an independent review caught it before landing.
+
+ 3. ``_ph_project_fields`` asks the gap for every well whose run registers and whose planes ARE stored, and holds the well back when
+    it is short, saying why. The well is read and registered from ``phenotype_source`` exactly as before. A well with nothing in the
+    project is the case of item 1283 and keeps its own message, which asking here would have hidden.
+
+ 4. WHAT WAS APPLIED IS RECORDED. A run served from the project applies stored transforms without measuring a file again, so
+    ``_ph_stored_registration_note`` reads the rules, the fallback and the field count back FROM THE ROWS (the settings may since have
+    changed) and they are kept under ``registration_applied`` in both the returned report and the latest entry of
+    ``ops_run_record.json`` (new ``_note_run_record``, since the record entry is written before the run reads anything).
+
+ 5. When the tiles are gone as well, ``_ph_refuse_unregistered`` refuses with its own message: the wells, the number of fields to
+    register, the reason, ``ops_ph_register_files`` with the value it HAS, the phase to run (``ph_segment``, with
+    ``phenotype_source`` pointed at the tiles) and the values that would instead measure the planes as they are stored
+    (``ops_ph_register_files`` 'none' and the registration of ``ops_ph_acquisitions`` 'none'). The old message said the project holds
+    no images, which would have been false here. It is called BEFORE the "phenotype_source must be the folder of phenotype tiles"
+    raise and before the early exit of ``_ph_refuse_wells_without_pixels``, so neither hides it.
+
+ 6. THE SAME GAP IN CROPS, FIXED. spacr/crops.py built its project-route ``files`` the same way, reading the rows only for exclusions.
+    Through ``run_ops`` it is now protected by (3), since ``ph_crops`` takes the project route only for the wells
     ``_ph_project_fields`` served. But ``spacr crops`` calls ``cut_project_crops`` with no phenotype index, so EVERY well took the
-    project route there with no check at all. Cutting crops cannot register anything, so such a well is now skipped with the reason in
-    ``report["wells"][well]["skipped"]``, which ``crops_main`` prints.
+    project route there with no check at all. The check now runs AFTER the ``sites_wanted`` narrowing and the cell-table test, so it
+    speaks of the fields that are really being cut. Cutting crops cannot register anything, so such a well is skipped with the reason
+    and the count in ``report["wells"][well]``, which ``crops_main`` prints before it returns 2.
 
 THE OTHER READERS, EACH CHECKED:
 
@@ -70,16 +93,23 @@ THE OTHER READERS, EACH CHECKED:
                                                               a reader of planes.
 
 TESTS: tests/test_ph_measure_needs_its_registration_1323.py, on the finished project of item 1283 (two acquisitions, the second moved
-by a fraction of a pixel, registration on, five fields, tiles deleted):
+by a fraction of a pixel, registration on, five fields, tiles deleted). 15 pass; tests/test_*_1283.py, 34, still pass.
     no rows at all                      refused, naming 5 fields and the setting.
     no rows AND no digest record        THE GATE. _ph_digest_check measures a field whose masks have no recorded digest and only
                                         writes a log line, so this is the state with nothing left to catch the fault. On 1.6.0.7 the
                                         test reports DID NOT RAISE: five fields measured, no error. With the fix it is refused.
     rows for three of five fields       refused, naming the 2 that are short.
     rows of another rule                measured, and the difference said in the log.
+    a LOOSER stored threshold           held back: it accepted estimates this run rejects.
     rows of another linear part         refused: the linear part is applied to the pixels.
     an excluded field                   still served, 4 fields measured: item 1212c is unchanged.
-    registration 'none'                 measures the 5 planes as they are stored.
+    registration 'none'                 refused by the digest guard, not by this gate; the test says which refusal it is.
+    a shift_* rule                      not asked for rows it never writes, so no well of such a project is held back.
+    one channel                         no pair to register, so no rows are wanted; two channels and the same empty table do hold.
+    short of the same file everywhere   NOT caught here, by design (see 1); the digest guard refuses it.
+    a well with no stored planes        still says it has no images, not that it has no registration.
+    the run record and the report       name the rules, fallback and fields of the registration that was applied.
+    the refusal itself                  names the setting, its value, the phase to run and the value that measures unregistered.
     the tiles put back                  read and registered again, 5 fields measured and the rows written back.
 
 RELEASE TEXT: under Compatibility notes AND Bug fixes, because stored results can be wrong. Say how to find an affected project
