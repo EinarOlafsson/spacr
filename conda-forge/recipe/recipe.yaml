@@ -214,8 +214,13 @@ tests:
 
 about:
   summary: Spatial phenotype analysis of CRISPR screens
-  license: BSD-3-Clause
-  license_file: LICENSE
+  # The SPDX expression of pyproject.toml, NOT plain BSD-3-Clause: LICENSE is a
+  # BSD-style licence with ADDITIONAL NONCOMMERCIAL TERMS, and only the vendored
+  # parts listed in LICENSE-BSD-3-Clause are the standard licence (item 1327).
+  license: LicenseRef-spaCR-BSD-3-Clause-Additional-Terms AND BSD-3-Clause
+  license_file:
+    - LICENSE
+    - LICENSE-BSD-3-Clause
   homepage: https://github.com/EinarOlafsson/spacr
   repository: https://github.com/EinarOlafsson/spacr
   documentation: https://einarolafsson.github.io/spacr/

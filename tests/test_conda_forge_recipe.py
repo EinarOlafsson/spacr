@@ -233,11 +233,24 @@ def test_conda_recipe_preserves_the_license_of_its_pypi_source():
     one side of it. That test is the one to change if the rule changes.
 
     What is left here is what the name promises and what nothing else holds:
-    the licence and the licence file survive a version move.
+    the licence and the licence files survive a version move.
+
+    ITEM 1327: they were asserted as the literal "BSD-3-Clause" and "LICENSE",
+    and both were WRONG about the package. LICENSE is a BSD-style licence with
+    additional noncommercial terms; only the vendored parts of
+    LICENSE-BSD-3-Clause are the standard licence. pyproject.toml says so
+    (``LicenseRef-spaCR-BSD-3-Clause-Additional-Terms AND BSD-3-Clause``, two
+    licence files), so the recipe is compared to IT and not to a literal -
+    which is the drift this docstring is otherwise about.
     """
     recipe = yaml.safe_load(_recipe_text())
-    assert recipe["about"]["license"] == "BSD-3-Clause"
-    assert recipe["about"]["license_file"] == "LICENSE"
+    from tests.test_packaging_metadata import _toml_loads
+
+    declared = _toml_loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert recipe["about"]["license"] == declared["license"]
+    assert list(recipe["about"]["license_file"]) == list(declared["license-files"])
+    for name in declared["license-files"]:
+        assert (ROOT / name).is_file(), name
     assert str(recipe["context"]["version"]).count(".") >= 2, (
         "the recipe's version is not a release number at all")
 

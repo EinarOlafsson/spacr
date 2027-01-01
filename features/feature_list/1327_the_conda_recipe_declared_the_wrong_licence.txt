@@ -1,0 +1,41 @@
+1327 — THE CONDA RECIPE DECLARED THE WRONG LICENCE
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8. Found in master's review order, 2027-01-01.
+
+WHAT IT IS. conda-forge/recipe/recipe.yaml said:
+
+    license: BSD-3-Clause
+    license_file: LICENSE
+
+Neither is true of the package. LICENSE opens "BSD 3-Clause with additional terms", carries
+``SPDX-License-Identifier: LicenseRef-spaCR-BSD-3-Clause-Additional-Terms`` and says in its own words that it is "a custom BSD-style
+license with additional noncommercial terms, not the standard BSD 3-Clause License". pyproject.toml has had the right answer since PEP
+639:
+
+    license = "LicenseRef-spaCR-BSD-3-Clause-Additional-Terms AND BSD-3-Clause"
+    license-files = ["LICENSE", "LICENSE-BSD-3-Clause"]
+
+So a conda package built from that recipe told every user it was plain BSD-3-Clause, and shipped only one of the two licence files.
+Only the vendored parts named in LICENSE-BSD-3-Clause are the standard licence.
+
+The test that is named for exactly this, ``test_conda_recipe_preserves_the_license_of_its_pypi_source``, asserted both wrong values as
+LITERALS, so it held the mistake in place. Its own docstring is an argument against writing a constant into a test
+("A HARDCODED VERSION IN A TEST IS THE DRIFT IT WARNS ABOUT, one level up"), which is the same mistake one field over.
+
+BUILT.
+
+ 1. recipe.yaml declares the SPDX expression of pyproject.toml and both licence files, with a comment saying why it is not plain
+    BSD-3-Clause.
+
+ 2. The test compares the recipe to pyproject.toml instead of to literals, and checks that each named licence file exists. Eight
+    recipe tests pass; the 91 of the other packaging tests pass.
+
+FOR THE MAINTAINER, NOT DECIDED HERE: conda-forge requires an OSI-approved licence for packages in its channel, and a licence with
+additional noncommercial terms is not one. Correcting the declaration makes that visible rather than creating it — the package was
+always under these terms. Whether spaCR is distributed on conda-forge at all, under a different channel, or with a differently
+licensed subset, is Einar's call. Nothing here changes any licence text.
+
+RELEASE TEXT: under Bug fixes. The conda package declared BSD-3-Clause and now declares the licence the project actually has.
+
+Processor only, no card. Offline.
