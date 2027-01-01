@@ -115,6 +115,7 @@ by a fraction of a pixel, registration on, five fields, tiles deleted). 15 pass;
 RELEASE TEXT: under Compatibility notes AND Bug fixes, because stored results can be wrong. Say how to find an affected project
 (item 1324) and that re-running ``ph_measure`` with ``phenotype_source`` pointed at the tiles repairs it.
 
-STILL OPEN, as item 1324: the way to find affected projects. It does not fit ``spacr store verify``, which has no run settings.
+THE WAY TO FIND AFFECTED PROJECTS is item 1324, BUILT: ``spacr store check-registration``. It reuses ``_ph_registration_gap`` itself
+and reports no_rows, short_rows and no_digest per well. Item 1325 is the digest half, also BUILT.
 
 Processor only, no card. Offline.

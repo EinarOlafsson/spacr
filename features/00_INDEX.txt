@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-943 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
+944 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2495,5 +2495,7 @@ NEW FEATURES
        1322_the_glyph_font_tooling_has_two_undeclared_requirements.txt
   1323  PH_MEASURE CAN MEASURE UNALIGNED CHANNELS WITHOUT AN ERROR
        1323_ph_measure_can_measure_unaligned_channels_without_an_error.txt
+  1324  FIND PROJECTS MEASURED WITHOUT THEIR REGISTRATION
+       1324_find_projects_measured_without_their_registration.txt
   1325  THE REGISTRATION DIGEST RECORDS A FIELD READ WITHOUT TRANSFORMS
        1325_the_digest_records_a_field_read_without_transforms.txt

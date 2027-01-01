@@ -304,6 +304,17 @@ def build_parser() -> argparse.ArgumentParser:
                                 "<store>.recompute by default")
     uncovered.add_argument("--json", action="store_true",
                            help="print one machine-readable JSON document")
+    registration = commands.add_parser(
+        "check-registration",
+        help="name the wells whose measurements were made from planes that were "
+             "never registered (item 1323): registration was on and the well has "
+             "no stored transforms, or they do not cover every measured field; "
+             "nothing is written")
+    registration.add_argument("project", help="the project (run) folder or its store")
+    registration.add_argument("--well", action="append", default=[],
+                              help="only this well (repeatable)")
+    registration.add_argument("--json", action="store_true",
+                              help="print one machine-readable JSON document")
     retype = commands.add_parser(
         "repair-types",
         help="store every integer measurement (e.g. cytoplasm_euler_number) "
@@ -533,6 +544,14 @@ def _run_other(args) -> int:
                     result = _empty_uncovered(args.project, args.min_coverage, wells=args.well,
                                              apply=args.apply, work=args.work,
                                              workers=args.workers, say=report)
+            elif command == "check-registration":
+                from .store_inf_repair import registration_check
+
+                def tell_wells(text):
+                    """Print a progress line, on standard error beside a JSON document."""
+                    print(text, file=sys.stderr if args.json else sys.stdout, flush=True)
+
+                result = registration_check(args.project, wells=args.well, say=tell_wells)
             elif command == "recompute-features":
                 from .store_inf_repair import (recompute_families,
                                                recompute_status, restore_families)
@@ -652,6 +671,9 @@ def _run_other(args) -> int:
         return _emit(args, result, _removal_lines(args, result))
     if command == "empty-uncovered":
         return _emit(args, result, _uncovered_lines(args, result))
+    if command == "check-registration":
+        _emit(args, result, _registration_lines(result))
+        return 1 if result["affected"] else 0
     if command == "recompute-features":
         _emit(args, result, _recompute_lines(args, result))
         return 1 if (result.get("wells") and not args.restore
@@ -665,6 +687,34 @@ def _run_other(args) -> int:
 
         return subprocess.call(result["command"])
     return _compare_report(args, result)
+
+
+def _registration_lines(result) -> list:
+    """The lines of ``spacr store check-registration`` (item 1324).
+
+    :param result: :func:`spacr.store_inf_repair.registration_check`.
+    """
+    words = {"no_rows": "measured with NO stored registration",
+             "short_rows": "stored registration does not cover every measured field",
+             "no_digest": "nothing records what the fields were read with",
+             "not_registered": "the run applies no stored transforms",
+             "no_settings": "the store records no settings",
+             "ok": "registered and recorded"}
+    lines = [f"{result['project']}: {len(result['wells'])} well(s) looked at"]
+    for state in ("no_rows", "short_rows", "no_digest", "not_registered", "no_settings", "ok"):
+        if result["counts"].get(state):
+            lines.append(f"  {state}: {result['counts'][state]} well(s), {words[state]}")
+    for entry in result["wells"]:
+        if entry["state"] in ("no_rows", "short_rows", "no_digest"):
+            lines.append(f"{entry['plate']}/{entry['well']} [{entry['state']}] "
+                         f"{entry['measured']} measured field(s): {entry['why']}")
+    if result["affected"]:
+        lines.append("Measure these wells again with phenotype_source pointed at their tiles: "
+                     "ph_measure then registers the files and stores the transforms. "
+                     f"Affected: {', '.join(result['affected'])}")
+    else:
+        lines.append("No well was measured from planes that were never registered")
+    return lines
 
 
 def _family_lines(families, project) -> list:

@@ -5826,3 +5826,189 @@ def restore_columns(project, *, run_id: Optional[str] = None, work: Optional[str
         os.remove(os.path.join(folder, "current.json"))
         return {"run_id": job["run_id"], "wells": [f"{p}/{w}" for p, w in done],
                 "columns": job["columns"], "outdated": recompute_status(project)["outdated"]}
+
+
+def _check_record_settings(run_folder: str) -> Optional[Dict[str, Any]]:
+    """The settings of the last run of ``ops_run_record.json`` that measured phenotype fields (item 1324).
+
+    The store catalog records the settings of a run only from the schema that
+    added them, so an older project answers from the run record instead.
+
+    :param run_folder: the run folder.
+    :returns: the settings, or None when there is no record or no such run.
+    """
+    from .ops_engine import _PH_PROJECT_PHASES, read_run_record
+
+    runs = (read_run_record(run_folder) or {}).get("runs") or []
+    for entry in reversed(runs):
+        if set(entry.get("phases") or ()) & {"ph_segment", *_PH_PROJECT_PHASES}:
+            settings = entry.get("settings")
+            if settings:
+                return dict(settings)
+    return None
+
+
+def _check_settings(parts, runs: Mapping[str, Any]) -> Tuple[Optional[Dict[str, Any]], List[str]]:
+    """The settings one well was measured under, and the runs that wrote it (item 1324).
+
+    A well can have parts from several runs. The settings taken are those of
+    the LAST run that wrote one of its parts, since that run is the one whose
+    values stand; the others are named so that a reader can look.
+
+    :param parts: the object parts of the well (:class:`_Parts`).
+    :param runs: ``part path -> {"run_id", "settings"}`` (:func:`_runs`).
+    :returns: ``(settings, run_ids)``; settings None when no run of the store
+        recorded any.
+    """
+    seen: Dict[str, Optional[Dict[str, Any]]] = {}
+    for part in parts:
+        found = runs.get(str(part["path"])) or {}
+        run = str(found.get("run_id") or part.get("run_id") or "")
+        if run:
+            seen.setdefault(run, found.get("settings"))
+    order = sorted(seen)
+    for run in reversed(order):
+        if seen[run]:
+            return dict(seen[run]), order
+    return None, order
+
+
+def _check_digest_state(run_folder: str, well: str, sites: Sequence[int],
+                        registers: bool) -> Dict[str, Any]:
+    """What the mask folder's registration digest proves about a well (items 1212, 1325, 1324).
+
+    :param run_folder: the run folder the store belongs to.
+    :param well: the well name.
+    :param sites: the fields the well has measurements of.
+    :param registers: whether the run that measured it registers the files.
+    :returns: ``{"recorded": n, "without": [sites], "missing": [sites]}``:
+        how many of the fields have an entry, those recorded as read WITHOUT
+        transforms (item 1325), and those with no entry at all, which prove
+        nothing either way.
+    """
+    from . import ops_engine
+
+    folder = os.path.join(_engine_well_dir(ops_engine, run_folder, well), "phenotype_masks")
+    recorded = ops_engine._ph_digests(folder)
+    without = [site for site in sites
+               if recorded.get(str(site)) == ops_engine._PH_NO_TRANSFORMS]
+    missing = [site for site in sites if str(site) not in recorded]
+    return {"recorded": len(sites) - len(missing), "without": without if registers else [],
+            "missing": missing}
+
+
+def registration_check(project, *, wells: Sequence[str] = (),
+                       say=print) -> Dict[str, Any]:
+    """Find wells whose measurements were made from planes that were never registered (item 1324).
+
+    The planes in ``fov.ome.zarr`` are stored UNREGISTERED: the shift of each
+    file is applied when they are read, from the well's
+    ``ops_phenotype_registration`` rows (item 1212). Until item 1323
+    ``ph_measure`` served a well whose masks and planes were complete without
+    asking whether those rows were there, so a run with registration ON could
+    measure the planes where they lay, with no error and nothing in the report.
+    This names the wells of a finished project that are in that state.
+
+    It cannot be part of ``spacr store verify``, which has no run settings:
+    whether a registration was wanted at all is a property of the run, read
+    here from the settings the store recorded for each part.
+
+    Three states are reported per well, as the maintainer asked:
+
+      ``no_rows``      registration was on and the well has no stored rows at
+                       all. Its measurements were made unregistered.
+      ``short_rows``   rows are there but do not cover every measured field or
+                       every file of them (:func:`spacr.ops_engine._ph_registration_gap`,
+                       the same rule the run itself now applies).
+      ``no_digest``    the rows serve the run, but the masks of some fields have
+                       no registration digest (item 1212, item 1325), so nothing
+                       proves what those fields were read with. An owner can
+                       look; it is not by itself a fault.
+
+    A well whose run does not register (``ops_ph_register_files`` other than
+    ``'ncc'``; under the ``shift_*`` rules the shift is the whole-pixel one of
+    ``ops_phenotype`` and the table is not read) cannot be in this state and is
+    counted as ``not_registered``.
+
+    Nothing is written. A well reported ``no_rows`` or ``short_rows`` is
+    repaired by running ``ph_measure`` again with ``phenotype_source`` pointed
+    at its tiles, which registers the files and stores the transforms.
+
+    The settings a well was measured under are taken from the store catalog,
+    and where that records none (an older store) from the last phenotype run of
+    ``ops_run_record.json`` beside it.
+
+    :param project: the project (run) folder or its store.
+    :param wells: only these wells; every well when empty.
+    :param say: called with each progress line.
+    :returns: ``{"project", "run_folder", "wells": [...], "counts", "affected"}``;
+        each well entry has ``plate``, ``well``, ``state``, ``fields``,
+        ``measured``, ``why``, ``runs`` and ``digest``.
+    :raises spacr.store.StoreError: when the project is not a store.
+    """
+    from . import ops_engine
+    from .ops_store import _read_rows
+    from .ports import run_db_path
+
+    project = _project_store(project)
+    run_folder = os.path.dirname(project)
+    runs = _runs(project)
+    parts = _Parts(project)
+    chosen = {str(w) for w in wells}
+    recorded_settings = _check_record_settings(run_folder)
+    found: List[Dict[str, Any]] = []
+    for plate, well in parts.wells():
+        if chosen and well not in chosen:
+            continue
+        settings, run_ids = _check_settings(parts.of(plate=plate, well=well), runs)
+        if settings is None:
+            # An older store records no settings for its runs; the run record does.
+            settings = recorded_settings
+        rows = _read_rows(run_db_path(run_folder), "ops_phenotype", str(plate), [str(well)])
+        sites = ([] if rows is None or rows.empty or "site" not in rows.columns
+                 else sorted({int(site) for site in rows["site"]}))
+        entry: Dict[str, Any] = {"plate": str(plate), "well": str(well), "fields": [],
+                                 "measured": len(sites), "why": "", "runs": run_ids}
+        if settings is None:
+            entry["state"] = "no_settings"
+            entry["why"] = ("neither the store nor ops_run_record.json of the run folder "
+                            "records settings for the runs that wrote this well")
+            found.append(entry)
+            say(f"{plate}/{well}: no settings recorded, so nothing can be said")
+            continue
+        registers = ops_engine._ph_registration_applies(settings)
+        table = ops_engine._ph_registration_rows(run_db_path(run_folder), str(plate), str(well))
+        entry["digest"] = _check_digest_state(run_folder, str(well), sites, registers)
+        if not registers:
+            entry["state"] = "not_registered"
+            entry["why"] = (f"ops_ph_register_files is "
+                            f"{str(ops_engine._ph_register_files(settings))!r}, which applies no "
+                            "stored transforms when the planes are read")
+            found.append(entry)
+            continue
+        gone = ops_engine._ph_excluded_sites(table) if table is not None else {}
+        short, why, hold = ops_engine._ph_registration_gap(
+            table, [s for s in sites if s not in gone], settings)
+        entry["fields"] = list(short)
+        entry["why"] = why
+        if hold:
+            entry["state"] = "no_rows" if table is None or table.empty else "short_rows"
+            say(f"{plate}/{well}: {entry['state']}, {len(short)} of {len(sites)} measured "
+                f"field(s) — {why}")
+        elif entry["digest"]["missing"]:
+            entry["state"] = "no_digest"
+            entry["why"] = (f"{len(entry['digest']['missing'])} of {len(sites)} measured fields "
+                            "have no registration digest beside their masks, so what they were "
+                            "read with is not recorded")
+            say(f"{plate}/{well}: no_digest, {len(entry['digest']['missing'])} of {len(sites)} "
+                "measured field(s) have nothing to prove what they were read with")
+        else:
+            entry["state"] = "ok"
+        found.append(entry)
+    counts: Dict[str, int] = {}
+    for entry in found:
+        counts[entry["state"]] = counts.get(entry["state"], 0) + 1
+    affected = [f"{e['plate']}/{e['well']}" for e in found
+                if e["state"] in ("no_rows", "short_rows")]
+    return {"project": project, "run_folder": run_folder, "wells": found,
+            "counts": counts, "affected": affected}

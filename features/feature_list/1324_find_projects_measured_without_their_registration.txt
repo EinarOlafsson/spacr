@@ -1,0 +1,65 @@
+1324 — FIND PROJECTS MEASURED WITHOUT THEIR REGISTRATION
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, after items 1323 and 1325.
+
+WHAT IT IS. Item 1323 stops a run from measuring stored planes that were never registered. A project measured BEFORE that fix can
+already hold such measurements and nothing in it says so: the values look ordinary, the report says the well was served from the
+project, and the masks are the right masks. ``spacr store check-registration`` names those wells.
+
+It cannot be part of ``spacr store verify``, which has no run settings: whether a registration was wanted at all is a property of the
+RUN, not of the store.
+
+THE THREE STATES, as the maintainer asked (2027-01-01):
+
+    no_rows         registration was on and the well has no stored ``ops_phenotype_registration`` rows at all. Its measurements were
+                    made from unregistered planes. A fault.
+    short_rows      rows are there and do not cover every measured field, or every file of those fields. A fault.
+    no_digest       the rows serve the run, and the masks of some measured fields have no registration digest beside them
+                    (items 1212, 1325), so nothing records what those fields were read with. NOT a fault by itself: reported so that
+                    an owner can look, and left out of ``affected``.
+
+Two more states are counted and not reported as problems: ``not_registered`` (``ops_ph_register_files`` other than ``'ncc'``; under
+the ``shift_*`` rules the shift is the whole-pixel one of ``ops_phenotype`` and the table is not read, so such a well cannot be in
+this state) and ``no_settings`` (no settings recorded anywhere, so nothing can be said).
+
+BUILT.
+
+ 1. NEW ``registration_check(project, wells=(), say=print)`` in spacr/store_inf_repair.py. Reads only; writes nothing, which a test
+    checks by fingerprinting every file of the project before and after.
+
+ 2. THE RULE IS NOT COPIED. It calls ``ops_engine._ph_registration_gap`` and ``_ph_registration_applies`` themselves, so the check and
+    the run that now refuses agree by construction (the maintainer rule of 2026-11-21: one operation, one implementation). A well
+    whose stored rule merely DIFFERS is therefore ``ok`` here too, exactly as the run serves it.
+
+ 3. THE SETTINGS COME FROM TWO PLACES. The store catalog records a run's settings only from the schema that added them, so an older
+    project falls back to the last phenotype run of ``ops_run_record.json`` beside it (``_check_record_settings``). Without the
+    fall-back a real PERISCOPE store answered "nothing can be said" about every well. A well with parts from several runs takes the
+    settings of the LAST run that wrote one, and every run id is named in the entry.
+
+ 4. NEW ``spacr store check-registration <project> [--well W] [--json]`` in spacr/cli_store.py, with ``_registration_lines``. It
+    returns 1 when any well is ``no_rows`` or ``short_rows``, 0 otherwise, and the last line says what to run:
+    measure those wells again with ``phenotype_source`` pointed at their tiles, which registers the files and stores the transforms.
+
+TRIED ON REAL DATA: ``/media/carruthers/mnt3/claude/periscope_convert/reference`` (CP257K/W1) answers ``not_registered``, which agrees
+with the stored settings of all 19 PERISCOPE plates (``ops_ph_register_files='none'``, ``ops_ph_acquisitions=None``). None of the
+PERISCOPE plates is exposed to item 1323, and this is now the tool that says so rather than a hand check.
+
+TESTS: tests/test_store_check_registration_finds_unregistered_wells_1324.py, on the finished project of item 1283, 10 pass:
+    the project as measured         ok, 5 measured fields, nothing affected.
+    no rows                         no_rows, 5 fields, affected.
+    rows for three of five fields   short_rows, naming the 2 that are short.
+    another rule                    ok: the same split as the run itself.
+    the digest file removed         no_digest, naming the 5 fields, NOT affected.
+    run twice                       same answer, and no file of the project changed.
+    --well                          narrows; an unknown well gives no entry.
+    the printed lines               name the state, the well and the repair.
+    no settings in the catalog      answered from ops_run_record.json.
+    no settings anywhere            no_settings; the check does not guess.
+
+STILL OPEN: nothing. A repair command is deliberately not part of this: re-running ``ph_measure`` with ``phenotype_source`` at the
+tiles is the repair, and it is the ordinary path.
+
+RELEASE TEXT: under New, named from the Compatibility note of item 1323 as the way to find an affected project.
+
+Processor only, no card. Offline.
