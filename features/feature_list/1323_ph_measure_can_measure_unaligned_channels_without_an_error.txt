@@ -1,0 +1,90 @@
+1323 — PH_MEASURE CAN MEASURE UNALIGNED CHANNELS WITHOUT AN ERROR
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. HIGHEST PRIORITY of the code work; 1.6.0.8 is built around it.
+
+In 1.6.0.7 and nightly only. NOT in 1.6.0.6, not in 25668a97, not in the PERISCOPE commits.
+
+WHAT IT IS. The planes in ``fov.ome.zarr`` are stored UNREGISTERED: the shift of each file is applied when the planes are read, from
+the well's ``ops_phenotype_registration`` rows (item 1212, ``_ph_field_transforms``). A well served from the project therefore needs
+those rows. ``_ph_project_fields`` (spacr/ops_engine.py, item 1283) served a well whose masks and planes were complete and read the
+rows only to find the fields the registration had EXCLUDED:
+
+    gone = (_ph_excluded_sites(_ph_registration_rows(db, plate, well))
+            if _ph_registration_wanted(settings) else {})
+
+With no rows at all, ``gone`` is empty and the well is served. ``ph_measure`` alone then measures the planes where they lie, with no
+error and nothing in the report to say so. Found by the paper session on C B3, 12 fields: 25668a97 registers from the tiles, 1.6.0.7
+registers nothing, and their A594 and AF750 values differ.
+
+It is not limited to two acquisitions. ``_ph_registration_wanted`` is also true under ``ops_ph_register_files`` ``'ncc'``, so any
+project with registration on is exposed.
+
+BUILT.
+
+ 1. NEW ``_ph_registration_gap(table, needed, settings)`` in spacr/ops_engine.py. The needed fields whose stored registration does not
+    serve this run, and why. The rows are compared the way the normal route compares them before it resumes from them
+    (``_ph_same_fallback``, ``_ph_same_linear``, the rule set of ``_ph_register_rule`` plus ``_ph_weak_rule`` under
+    ``'local_median'``), and then for coverage: every needed field must have rows, and its file tokens must match the most complete
+    field of the well. Rider rows (``route`` starting ``rides:``) are left out of that count, as ``_ph_excluded_sites`` leaves them out.
+    Two differences from the normal route, both because this one does not look in the tile folder, and both written into the
+    docstring: the second acquisition is taken from ``ops_ph_register_secondary`` rather than from the files of the well, and a
+    field's file pairs are counted against the most complete field rather than against its own files. Each can only call a covered
+    well short, never the other way round, and calling it short costs little - the well is then read from ``phenotype_source``, where
+    the normal route RESUMES from the same rows instead of measuring them again.
+
+ 2. ``_ph_project_fields`` asks it for every well whose run registers, and holds the well back when it is short, saying why. The well
+    is read and registered from ``phenotype_source`` exactly as before.
+
+ 3. When the tiles are gone as well, ``_ph_refuse_wells_without_pixels`` refuses with its own message - the well, the number of fields
+    to register, the reason, and the two settings that would let the planes be measured as stored
+    (``ops_ph_register_files`` 'none' and the secondary registration 'none'). Its old message said the project holds no images, which
+    would have been false here.
+
+ 4. THE SAME GAP IN CROPS, FIXED. spacr/crops.py built its project-route ``files`` the same way, reading the rows only for exclusions.
+    Through ``run_ops`` it is now protected by (2), since ``ph_crops`` takes the project route only for the wells
+    ``_ph_project_fields`` served. But ``spacr crops`` calls ``cut_project_crops`` with no phenotype index, so EVERY well took the
+    project route there with no check at all. Cutting crops cannot register anything, so such a well is now skipped with the reason in
+    ``report["wells"][well]["skipped"]``, which ``crops_main`` prints.
+
+THE OTHER READERS, EACH CHECKED:
+
+    ops_engine.py _ph_fields and the placed/made/lost split   keyed on the files of the TILE folder, not on stored planes; the normal
+                                                              route registers them. Not exposed.
+    ops_engine.py the report's left_out rows                  reads rows to say why a field was dropped; handles None. Not a reader of
+                                                              planes. Not exposed.
+    ops_engine.py _ph_field_transforms                        THE reader that applies the shift. With no rows it falls back to the
+                                                              whole-pixel secondary shifts of ``ops_phenotype``, and a plate of one
+                                                              acquisition then has none - identity. That fallback is the documented
+                                                              behaviour for stamps before item 1212 and must stay, so the check
+                                                              belongs where a well is SERVED, not here.
+    crops.py the project route                                exposed; fixed, see (4).
+    the refill of fields                                      ``_ph_project_fields`` returns {} while ``_REFILL_SITES`` is set, so a
+                                                              refill always reads the tiles. Not exposed.
+    store_inf_repair.py recompute-features                    EXPOSED, but only on a project already in this state: ``_warped_wells``
+                                                              reads ``_ph_field_transforms`` to find wells with a linear part, and a
+                                                              well with no rows looks identity, so recompute re-measures it unaligned
+                                                              too. It does not create the fault and cannot tell registered planes
+                                                              from unregistered ones. Item 1324 is how such a project is found.
+    store_inf_repair.py _shift_table                          records WHICH table a well was read with, for the provenance record. Not
+                                                              a reader of planes.
+
+TESTS: tests/test_ph_measure_needs_its_registration_1323.py, on the finished project of item 1283 (two acquisitions, the second moved
+by a fraction of a pixel, registration on, five fields, tiles deleted):
+    no rows at all                      refused, naming 5 fields and the setting.
+    no rows AND no digest record        THE GATE. _ph_digest_check measures a field whose masks have no recorded digest and only
+                                        writes a log line, so this is the state with nothing left to catch the fault. On 1.6.0.7 the
+                                        test reports DID NOT RAISE: five fields measured, no error. With the fix it is refused.
+    rows for three of five fields       refused, naming the 2 that are short.
+    rows of another rule                measured, and the difference said in the log.
+    rows of another linear part         refused: the linear part is applied to the pixels.
+    an excluded field                   still served, 4 fields measured: item 1212c is unchanged.
+    registration 'none'                 measures the 5 planes as they are stored.
+    the tiles put back                  read and registered again, 5 fields measured and the rows written back.
+
+RELEASE TEXT: under Compatibility notes AND Bug fixes, because stored results can be wrong. Say how to find an affected project
+(item 1324) and that re-running ``ph_measure`` with ``phenotype_source`` pointed at the tiles repairs it.
+
+STILL OPEN, as item 1324: the way to find affected projects. It does not fit ``spacr store verify``, which has no run settings.
+
+Processor only, no card. Offline.

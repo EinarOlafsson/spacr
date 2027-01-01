@@ -5433,9 +5433,24 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
         from_project = phenotype_index is None or phenotype_index.get(well) is None
         if from_project:
             stored_fields = _project_stored_fields(destination, plate, well, channels)
-            left = (oe._ph_excluded_sites(oe._ph_registration_rows(db, plate, well))
-                    if oe._ph_registration_wanted(settings) else {})
+            registers = oe._ph_registration_wanted(settings)
+            table = oe._ph_registration_rows(db, plate, well) if registers else None
+            left = oe._ph_excluded_sites(table) if registers else {}
             files = {site: None for site in stored_fields if site not in left}
+            if registers and files:
+                # Item 1323: stored planes are not registered planes. Cutting crops
+                # from the project cannot register anything, so a well whose stored
+                # registration does not cover its fields is skipped and said so,
+                # rather than cut from planes that were never aligned.
+                short, why, hold = oe._ph_registration_gap(table, list(files), settings)
+                if hold:
+                    report["wells"][well] = {
+                        "skipped": (f"{len(short)} of {len(files)} fields have no registration "
+                                    f"this run can use: {why}. Cut the crops through a run that "
+                                    f"reads phenotype_source, or set ops_ph_register_files to "
+                                    f"'none' to cut the planes as they are stored"),
+                        **uncut_before}
+                    continue
         else:
             files = (phenotype_index.get(well) or {})
             files = files.get(min(files), {}) if files else {}

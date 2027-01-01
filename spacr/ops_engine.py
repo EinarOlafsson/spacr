@@ -32202,8 +32202,9 @@ def run_ops(settings: Mapping[str, Any], *,
     phenotype_root = settings.get("phenotype_source")
     phenotype_index: Dict[str, Any] = {}
     out_acquisitions = None
+    unregistered: Dict[str, Tuple[int, str]] = {}
     project_fields = {} if cropped else _ph_project_fields(
-        db, plate, chosen, settings, destination, phases)
+        db, plate, chosen, settings, destination, phases, unregistered)
     wants_tiles = any(p in phases for p in _PH_TILE_PHASES) and (
         not project_fields or set(project_fields) != set(chosen))
     if project_fields and _ph_acquisitions(settings) is not None:
@@ -32214,6 +32215,11 @@ def run_ops(settings: Mapping[str, Any], *,
         plate_tiles = phenotype_index = cropped.phenotype
     elif wants_tiles and phenotype_root:
         if not os.path.isdir(str(phenotype_root)):
+            # Item 1323: a well held back for want of a registration says so, rather
+            # than reporting the folder it would have been registered from.
+            _ph_refuse_unregistered(
+                [p for p in phases if p in ("ph_segment", *_PH_PROJECT_PHASES)],
+                unregistered, phenotype_root)
             raise ValueError(
                 f"phenotype_source must be the folder of phenotype tiles; "
                 f"got {phenotype_root!r}")
@@ -32354,7 +32360,8 @@ def run_ops(settings: Mapping[str, Any], *,
     well_list = [] if only_qc else list(chosen)
     served = {*plate_tiles, *project_fields}
     if not (archive_root and well_phases):
-        _ph_refuse_wells_without_pixels(chosen, served, wells is not None, phases, phenotype_root)
+        _ph_refuse_wells_without_pixels(chosen, served, wells is not None, phases, phenotype_root,
+                                        unregistered)
     if not well_phases and phenotype_index and not sequencing:
         well_list = [w for w in well_list if w in phenotype_index or w in project_fields]
     for well_number, well in enumerate(well_list, start=1):
@@ -32375,7 +32382,7 @@ def run_ops(settings: Mapping[str, Any], *,
                       f"operation_type: OPS wells", flush=True)
                 continue
             _ph_refuse_wells_without_pixels([well], served, wells is not None, phases,
-                                            phenotype_root)
+                                            phenotype_root, unregistered)
         report: Dict[str, Any] = {}
         earlier_report: Dict[str, Any] = {}
         if os.path.isfile(report_path):
@@ -32864,8 +32871,80 @@ _PH_PROJECT_PHASES = ("ph_measure", "ph_merged", "ph_crops")
 _PH_TILE_PHASES = ("phenotype", "ph_segment", "ph_flatfield", *_PH_PROJECT_PHASES)
 
 
+def _ph_registration_gap(table, needed: Sequence[int],
+                         settings: Mapping[str, Any]) -> Tuple[List[int], str]:
+    """The needed fields whose stored registration does not serve this run (item 1323).
+
+    A well is served from the project only when its stored
+    ``ops_phenotype_registration`` rows cover every field this run measures and
+    every file pair of those fields, and were made under the settings of this
+    run. Without this, ``ph_measure`` alone measured the planes where they lay:
+    images and masks were stored, no registration was, and
+    :func:`_ph_project_fields` read the rows only to find the fields the
+    registration had left out.
+
+    The rows are compared the way the normal route compares them before it
+    resumes from them (:func:`_ph_same_fallback`, :func:`_ph_same_linear` and
+    the rule set), and then for coverage. Two differences from that route, both
+    because this one does not look in the tile folder: the second acquisition is
+    taken from ``ops_ph_register_secondary`` rather than from the files of the
+    well, and a field's file pairs are counted against the most complete of the
+    fields this run measures rather than against its own files. Both can only say a covered
+    well is short, never the other way round, and saying so costs little: the
+    well is then read from ``phenotype_source``, where the normal route resumes
+    from the same rows instead of measuring them again.
+
+    :param table: the well's :data:`_PH_REGISTER_TABLE` rows, or None.
+    :param needed: the fields this run measures, without those the
+        registration excluded.
+    :param settings: the OPS settings.
+    :returns: ``(fields, reason, hold)``: the fields to register, why, and
+        whether the well has to be held back. ``([], "", False)`` when the rows
+        serve the run as they are.
+    """
+    fields = sorted(int(site) for site in needed)
+    if table is None or table.empty:
+        return fields, "no registration of the well is stored", True
+    spec = _ph_register_spec(settings)
+    if not _ph_same_linear(table, spec["linear"] == "field" and bool(spec["secondary"])):
+        return (fields, "the stored registration has another linear part than "
+                "ops_ph_register_linear asks for", True)
+    # A rule or fallback that differs changes which estimates were ACCEPTED, not
+    # what is applied: the stored transforms are a real registration either way.
+    # Holding the well back for that alone would refuse a finished project whose
+    # tiles are gone, which item 1283 exists to measure. The difference is said
+    # and the well is served.
+    soft = []
+    if not _ph_same_fallback(table, spec):
+        soft.append("another ops_ph_register_fallback")
+    rules = {_ph_register_rule(method, spec)[0] for method in ("pc", *spec["estimators"])}
+    if spec["fallback"] == "local_median":
+        rules.add(_ph_weak_rule(spec["weak_ncc"]))
+    other = sorted(set(table["rule"].astype(str)) - rules)
+    if other:
+        soft.append(f"another ops_ph_register_files rule ({', '.join(other)})")
+    carried = table[~table["route"].astype(str).str.startswith("rides:")]
+    tokens: Dict[int, set] = {}
+    for record in carried.to_dict("records"):
+        tokens.setdefault(int(record["site"]), set()).add(str(record["token"]))
+    # The model of a complete field is the most complete field this run MEASURES.
+    # A field the registration excluded keeps its rows and is not one of them.
+    whole = max((held for site, held in tokens.items() if site in set(fields)),
+                key=len, default=set())
+    short = [site for site in fields if tokens.get(site, set()) != whole]
+    if short:
+        return short, (f"{len(short)} of {len(fields)} fields have no stored registration, or "
+                       f"not of every file pair (the fields registered in full have "
+                       f"{len(whole)} file(s))"), True
+    if soft:
+        return [], "the stored registration was made under " + " and ".join(soft), False
+    return [], "", False
+
+
 def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapping[str, Any],
-                       destination: str, phases: Sequence[str]) -> Dict[str, List[int]]:
+                       destination: str, phases: Sequence[str],
+                       unregistered: Optional[Dict[str, Tuple[int, str]]] = None
+                       ) -> Dict[str, List[int]]:
     """The wells this run takes from the project and not from the tile folder, with their fields (item 1283).
 
     Once every field with masks has its planes in ``fov.ome.zarr``, the
@@ -32880,8 +32959,15 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
     :param settings: the OPS settings.
     :param destination: the run folder.
     :param phases: the phases of the run.
+    :param unregistered: filled in, when given, with ``well -> (fields, why)``
+        for each well held back because its stored registration does not serve
+        this run (:func:`_ph_registration_gap`, item 1323).
     :returns: ``well -> fields``, without the fields the registration left
-        out. Empty when a phase of the run makes something from the tiles, in
+        out. A well whose stored registration does not cover every field this
+        run measures, or was made under other settings, is absent and is read
+        and registered from ``phenotype_source``: stored planes are not
+        registered planes, and ``ph_measure`` alone used to measure them where
+        they lay (item 1323). Empty when a phase of the run makes something from the tiles, in
         a refill of fields, when flat-field maps the run needs are not
         complete, or when a merge or ownership phase of the run may ask the
         tiles for stage positions (``ops_merge_strategy`` ``'stitch'`` or
@@ -32910,14 +32996,27 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
     for well in wells:
         masks = _ph_mask_paths(destination, plate, well, settings)
         stored = _project_stored_fields(destination, plate, well, _ph_channels(settings))
-        gone = (_ph_excluded_sites(_ph_registration_rows(db, plate, well))
-                if _ph_registration_wanted(settings) else {})
+        registers = _ph_registration_wanted(settings)
+        table = _ph_registration_rows(db, plate, well) if registers else None
+        gone = _ph_excluded_sites(table) if registers else {}
         needed = set(masks)
         if "ph_measure" in asked:
             rows = _well_rows(db, "ops_phenotype", plate, well)
             placed = set() if rows is None else {int(site) for site in rows["site"]}
             needed |= {site for site in placed if site not in gone and (
                 wanted is None or site in wanted)} - set(_ph_missing_fields(destination, well))
+        if registers and needed:
+            # Item 1323: stored planes are not registered planes. Without this the
+            # run measured them where they lay.
+            short, why, hold = _ph_registration_gap(table, needed - set(gone), settings)
+            if hold:
+                if unregistered is not None:
+                    unregistered[well] = (len(short), why)
+                _say(f"{plate} {well}: {why}, so the well is read from phenotype_source and "
+                     "registered (ops_ph_register_files)")
+                continue
+            if why:
+                _say(f"{plate} {well}: {why}; the stored transforms are applied as they are")
         lacking = sorted(site for site in needed if site not in stored or site not in masks)
         if needed and not lacking:
             out[well] = [site for site in stored if site not in gone]
@@ -32928,8 +33027,37 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
     return out
 
 
+def _ph_refuse_unregistered(asked: Sequence[str], held: Mapping[str, Tuple[int, str]],
+                            phenotype_root) -> None:
+    """Stop a run whose well has stored images but no registration it can use (item 1323).
+
+    Such a well cannot be measured from the project, because its planes are
+    stored unregistered, and cannot be registered either, because the tiles it
+    would be registered from are not there. Saying the project holds no images
+    would be false: it holds them, and only the registration is missing.
+
+    :param asked: the phases of the run that read phenotype pixels.
+    :param held: ``well -> (fields, why)`` from :func:`_ph_project_fields`.
+    :param phenotype_root: ``phenotype_source``, for the message.
+    :raises ValueError: naming each well, its fields to register, the reason
+        and the settings that would measure the planes as they are stored.
+    """
+    if not asked or not held:
+        return
+    raise ValueError(
+        f"{', '.join(asked)}: well(s) "
+        + "; ".join(f"{well}: {fields} field(s) to register, because {why}"
+                    for well, (fields, why) in sorted(held.items()))
+        + ". The project holds their images but not a registration this run can use, and the "
+        f"folder phenotype_source ({phenotype_root}) holds no tile to register them from. Point "
+        "phenotype_source at the tiles, or set ops_ph_register_files to 'none' and the "
+        "registration of ops_ph_acquisitions to 'none' to measure the planes as they are stored")
+
+
 def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,
-                                    phases: Sequence[str], phenotype_root) -> None:
+                                    phases: Sequence[str], phenotype_root,
+                                    unregistered: Optional[Mapping[str, Tuple[int, str]]] = None
+                                    ) -> None:
     """Stop a run whose well has phenotype images neither in the folder nor in the project (item 1283).
 
     Such a well was left out without an error, so a run of one well ended as
@@ -32944,12 +33072,20 @@ def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,
         stops.
     :param phases: the phases of the run; those that read phenotype pixels count.
     :param phenotype_root: ``phenotype_source``, for the message.
+    :param unregistered: ``well -> (fields, why)`` for the wells held back
+        because their stored registration does not serve this run
+        (:func:`_ph_registration_gap`). Such a well has its own refusal, since
+        its images are in the project and only the registration is not: it
+        cannot be measured from the project and the tiles it would be
+        registered from are gone (item 1323).
     :raises ValueError: naming the wells.
     """
     asked = [p for p in phases if p in ("ph_segment", *_PH_PROJECT_PHASES)]
     without = [well for well in chosen if well not in served]
     if not asked or not without or not (named or len(without) == len(chosen)):
         return
+    _ph_refuse_unregistered(asked, {well: value for well, value in (unregistered or {}).items()
+                                    if well in without}, phenotype_root)
     raise ValueError(
         f"{', '.join(asked)}: no phenotype images of well(s) {', '.join(without)}. The folder "
         f"phenotype_source ({phenotype_root}) holds no file of them, and the project does not "
