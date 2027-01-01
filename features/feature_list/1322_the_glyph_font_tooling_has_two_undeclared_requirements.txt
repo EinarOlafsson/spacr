@@ -1,0 +1,35 @@
+1322 — THE GLYPH FONT TOOLING HAS TWO UNDECLARED REQUIREMENTS
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 or later (found while diagnosing 1321, 2027-01-01)
+
+tools/build_glyph_fonts.py cuts the interface's symbol subsets. Two things it needs are declared nowhere setup.py can see, and the two
+fail in opposite and equally unhelpful ways.
+
+ZSTANDARD FAILS LOUDLY AND LATE. `_deb_member` (line 270) imports `zstandard` to open the DejaVu package, which is a `.deb` holding
+data.tar.zst. The module is not in setup.py's `dev` extra, not in requirements.txt, and not in the spacr environment, so on this
+workstation any call that reaches a DejaVu source dies with ModuleNotFoundError - after the downloads have run. The module docstring
+does say "the DejaVu package needs the ``zstandard`` module", so this is documented and undeclared, which is the worst of both: a
+reader is told and the installer is not. `dpkg-deb -x` unpacks the same file and is already on any Debian or Ubuntu box.
+
+FONTTOOLS FAILS QUIETLY. tests/qt/test_a_splitter_drag_and_the_column_zoom_stay_smooth.py opens with
+`pytest.importorskip("fontTools")` (line 372). fontTools is in no requirements file either, so where it is absent every test of the
+shipped glyph fonts SKIPS and the suite is green. A test that vanishes when a dependency is missing is not a gate, and these are the
+tests that say the interface draws the same everywhere.
+
+This is 1316 again, one layer down: 1316 was about the conda package not naming what a project needs to read or write, and this is the
+repository not naming what its own tooling needs to run or to be tested.
+
+Done when:
+ 1. fontTools is declared in setup.py's `dev` extra with a bound, and the glyph tests fail rather than skip when it is absent. An
+    importorskip that hides a declared dependency is the thing being removed.
+ 2. The DejaVu package is unpacked without a Python dependency nobody declares - `dpkg-deb -x`, or the `zstd` binary, with a clear
+    refusal naming what to install if neither is there - or `zstandard` is declared with a bound alongside fontTools.
+ 3. `python tools/build_glyph_fonts.py --check` (or whatever its no-write mode is called) runs to completion in a fresh `dev` install
+    on this workstation, and a test asserts it does.
+ 4. The module docstring stops being the only place a requirement is written down.
+
+NOT WANTED: vendoring a zstd decoder, or adding either package to the runtime requirements. Neither is needed to RUN spaCR; they are
+needed to rebuild and to test the fonts it already ships.
+
+Processor only, no card. Step 3 needs the network once to fill ~/.cache/spacr/glyph-fonts; after that the cache is enough.

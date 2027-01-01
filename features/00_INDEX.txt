@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-940 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
+941 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2491,3 +2491,5 @@ NEW FEATURES
        1320_a_backend_test_only_passes_where_there_is_no_card.txt
   1321  ONE SHIPPED SYMBOL DOES NOT DRAW WHAT ITS SYSTEM FACE DRAWS
        1321_one_shipped_symbol_does_not_draw_what_its_system_face_draws.txt
+  1322  THE GLYPH FONT TOOLING HAS TWO UNDECLARED REQUIREMENTS
+       1322_the_glyph_font_tooling_has_two_undeclared_requirements.txt
