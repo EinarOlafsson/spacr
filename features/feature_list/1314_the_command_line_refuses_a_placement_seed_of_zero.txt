@@ -1,0 +1,20 @@
+1314 — THE COMMAND LINE REFUSES A PLACEMENT SEED OF ZERO THAT run_ops TAKES
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (Spacr master 1, 2026-12-31, while checking 1.6.0.7 with Funk's settings files)
+
+`spacr-run ops` refuses a settings file that holds "ops_ph_placement_seed": 0 with "is a int, but str or None is expected", while
+run_ops called directly takes the same file. By the code 0 and null mean the same there: the declared types are (str, type(None))
+in spacr/ops_settings.py, and the engine reads the key for truthiness only (spacr/ops_engine.py, `if settings.get(
+"ops_ph_placement_seed")`), so a 0 never reaches load_phenotype_placement_seed. Settings files written by older spaCR versions can
+hold 0, so a file that ran before is refused now by the command line alone.
+
+ops_placement_seed is declared the same way, (str, type(None)) with the default None, and is worth the same look.
+
+Done when:
+ - the command line takes 0 for ops_ph_placement_seed as null, or the message says what to write instead;
+ - a test stamps an old settings file with 0 and passes `spacr-run ops` on it;
+ - the other keys are looked at once for the same gap between the command line's check and run_ops, and what is found is written
+   here; the first suspects are the keys declared (str, type(None)) whose value the engine only tests for truthiness.
+
+Not urgent.
