@@ -3,7 +3,7 @@ spaCR FEATURES -- NEW, AND FUTURE
 Canonical discovery: features/FEATURE_LIST.md
 ================================================================================
 
-Regenerated 2026-12-31 by `tools/build_instruction_index.py`, from the files in
+Regenerated 2027-01-01 by `tools/build_instruction_index.py`, from the files in
 these globs and nothing else:
 
   features/feature_list/*.txt
@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-921 Lifecycle: new, 186 Lifecycle: future in features/feature_list/.
+936 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -603,6 +603,9 @@ FUTURE FEATURES
 
   1021  THE CELL-CYCLE MODEL GRID COMPARES MODELS AT EACH LEVEL OF DETAIL
        1021_cell_cycle_model_grid_by_level_of_detail.txt
+
+  1307  THE BEST MEASUREMENTS FOR IMMUNOFLUORESCENCE IMAGES
+       1307_the_best_measurements_for_immunofluorescence_images.txt
 
 --------------------------------------------------------------------------------
 NEW FEATURES
@@ -2446,7 +2449,37 @@ NEW FEATURES
        1296_granularity_steps_11_to_16_are_left_out_of_the_profiles.txt
   1297  FINDINGS 3 TO 9 OF THE INDEPENDENT REVIEW OF 1.6.0.6
        1297_findings_of_the_1606_review.txt
+  1299  A RUN THAT MEASURES NAMES THE FEATURE FAMILIES THAT ARE ON AND OFF
+       1299_a_run_names_the_feature_families_it_measures.txt
   1300  A READ OR A CLOSE OF A STORE WAITS FOR A CONNECTION THAT IS BUSY FOR A MOMENT
        1300_a_read_waits_for_a_busy_connection.txt
   1301  A RESCUED CELL WITHOUT A PIXEL OF ITS OWN HAS NO CENTRE
        1301_a_rescued_cell_without_a_pixel.txt
+  1302  "spaCR STORE REORGANIZE --APPLY" MOVES A PROJECT TO LAYOUT V2 AGAIN
+       1302_reorganize_moves_a_project_to_layout_v2_again.txt
+  1303  OPS WRITES TWO KINDS OF FILES OUTSIDE THE V2 LAYOUT
+       1303_ops_files_outside_the_v2_layout.txt
+  1304  A SEALED V2 PROJECT KEEPS ITS CELL TABLES THREE TIMES
+       1304_one_set_of_cell_tables_in_a_sealed_project.txt
+  1305  RECOMPUTE-FEATURES TAKES THE GRANULARITY SETTINGS AS AN OPTION
+       1305_recompute_takes_the_granularity_settings.txt
+  1306  THE AGREED FEATURE SET IS THE DEFAULT OF EVERY OPS RUN
+       1306_the_agreed_feature_set_is_the_default_of_ops.txt
+  1308  RECOMPUTE DOES NOT SWITCH ON COSTES' COEFFICIENTS
+       1308_recompute_leaves_costes_out_of_a_project_without_it.txt
+  1309  THE CLOCK TEST DOES NOT DEPEND ON THE WALL CLOCK
+       1309_the_clock_test_does_not_depend_on_the_wall_clock.txt
+  1310  THE ANNOTATE ENGINE LINES THE COVERAGE GATE LOST
+       1310_the_annotate_engine_lines_the_coverage_gate_lost.txt
+  1311  THE GPU GOVERNOR LINES THAT THE TOLERANCE HIDES
+       1311_the_gpu_governor_lines_that_the_tolerance_hides.txt
+  1312  THE COVERAGE BASELINE KEEPS LINE NUMBERS
+       1312_the_coverage_baseline_keeps_line_numbers.txt
+  1313  A ONE-WELL RECOMPUTE ASKS FOR THE WHOLE PLATE'S DISK
+       1313_a_single_well_recompute_asks_for_the_whole_plate_disk.txt
+  1314  THE COMMAND LINE REFUSES A PLACEMENT SEED OF ZERO THAT run_ops TAKES
+       1314_the_command_line_refuses_a_placement_seed_of_zero.txt
+  1316  THE CONDA RECIPE MUST NOT FALL BEHIND setup.py
+       1316_the_conda_recipe_must_not_fall_behind_setup_py.txt
+  1317  A NEW HEADING CHANGES THE PROSE LINT OF EVERYTHING BELOW IT
+       1317_a_new_heading_changes_the_lint_of_the_whole_page.txt

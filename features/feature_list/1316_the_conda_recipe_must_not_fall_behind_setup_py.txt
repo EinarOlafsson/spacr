@@ -34,3 +34,14 @@ IN THE WAY: this machine cannot push a commit that touches .github/workflows (th
 be committed by Home, or landed separately from the rest. The other six steps are free of that.
 
 Processor only, no card, and never beside the PERISCOPE runs at their cost.
+
+BUILT 2027-01-01 (commit on train-1723-small). Steps 1, 2, 3, 5, 6 and 7 done; step 4 needed no commit, because release.yml already runs
+the tool with `|| true`, and its comment stays as it is (master, 2027-01-01). The real cause of the 1.6.0.7 break was not only the tool:
+tests/test_conda_forge_recipe.py already compared the two lists, but evaluated "every platform and Python" against a written-down list
+containing 3.9, so setup.py's whole `python_version >= "3.10"` block was false everywhere and never counted as required. The window now
+comes from the recipe's own python range, and the test calls the tool instead of repeating its rule.
+
+STILL OPEN IN THE FEEDSTOCK, and deliberately not worth a conda build of their own (master, 2027-01-01): screeninfo and sympy are in its
+run list although spaCR imports neither and setup.py declares neither, and opencv is `>=4.9.0,<5.0`, which is neither range setup.py
+declares (`>=4.10.0.84,<6.0`, or `<4.12` on Intel macOS below Python 3.13). The in-repo copy has all three corrected and the tool reports
+them on every run against the live feedstock. They go into the feedstock together with the 1.6.0.8 recipe change.

@@ -1,6 +1,6 @@
 1307 — THE BEST MEASUREMENTS FOR IMMUNOFLUORESCENCE IMAGES
 ==============================================================================
-Lifecycle: idea
+Lifecycle: future
 Status: PARKED, low priority, nothing to start (maintainer study, 2026-12-31; relayed by the master session)
 
 Maintainer's words: "try to find the maximum amount of information we can capture in measurements. By gaining information over the spacr
