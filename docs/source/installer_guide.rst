@@ -541,6 +541,18 @@ environment. It includes spaCR's desktop and core dependencies:
    conda install conda-forge::spacr
    spacr
 
+One conda package serves every platform, so it can only require packages
+conda-forge builds for all of them. These are in the PyPI release and not in
+the conda package: ``jax``, ``jaxlib`` and ``numpyro``, because conda-forge has
+no Windows build of ``jaxlib``; ``pylibCZIrw``, which has no build for Apple
+silicon; ``btrack`` and ``torchcam``, where no conda-forge version falls inside
+the range spaCR supports; ``piper-tts``, ``samcell`` and ``ultrack``, which are
+not packaged on conda-forge at all; and ``win10toast``, which is Windows only
+and drives desktop notifications there. spaCR runs without them and the
+features that use them report what is missing. Add any of them to a conda
+environment with ``python -m pip install`` in the activated environment, or
+install from PyPI instead, which is the complete installation.
+
 Python 3.15 on Linux
 ~~~~~~~~~~~~~~~~~~~~
 

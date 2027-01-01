@@ -39,86 +39,122 @@ CONDA_APPLICATION_DEPENDENCIES = {
 }
 
 
-#: Split by complementary markers in setup.py, and left out of the recipe on
-#: purpose: the recipe's own comment gives the reason.
-OMITTED_MARKED_SPLITS = {"numba", "llvmlite"}
+#: Split by complementary markers in setup.py and left out of the recipe on
+#: purpose. EMPTY SINCE 2027-01-01: numba and llvmlite were here, excused by
+#: a recipe comment saying a noarch package cannot carry a marker. True, and
+#: not a reason to omit them -- conda-forge builds llvmlite for macOS x86_64,
+#: which is the platform the pip marker exists for, so the recipe can name
+#: the unconditional range exactly as it does for numpy. The feedstock names
+#: both as of the hand-written 1.6.0.7 fix. Anything genuinely unavailable on
+#: a platform belongs in the tool's ALLOWED_ABSENT, with its reason.
+OMITTED_MARKED_SPLITS: set[str] = set()
 
-#: Every platform and Python the package claims, for deciding whether a
-#: marker split covers all of them. 3.9 stays in this list after the 1.6.0.0
-#: floor raise on purpose: setup.py still gates its duckdb/zarr/jax/... block
-#: with ``python_version >= "3.10"`` and the noarch recipe has never carried
-#: that block. Dropping 3.9 here would turn every one of those markers into
-#: "core" and demand ~35 new recipe entries; widening the recipe is its own
-#: decision, not a side effect of the floor.
-_ENVIRONMENTS = [
-    {"sys_platform": platform, "platform_system": system, "platform_machine": machine,
-     "python_version": python, "python_full_version": python + ".0",
-     "os_name": "nt" if platform == "win32" else "posix",
-     "implementation_name": "cpython", "platform_python_implementation": "CPython"}
-    for platform, system, machines in (("linux", "Linux", ("x86_64", "aarch64")),
-                                       ("darwin", "Darwin", ("x86_64", "arm64")),
-                                       ("win32", "Windows", ("AMD64", "ARM64")))
-    for machine in machines
-    for python in ("3.9", "3.10", "3.11", "3.12", "3.13", "3.14")
-]
+
+def _recipe_text() -> str:
+    """The recipe with its ``${{ context }}`` values resolved."""
+    return _tool().resolve_context(RECIPE.read_text(encoding="utf-8"))
+
+
+def _tool():
+    """``tools/check_conda_forge_recipe.py``, which owns this parsing.
+
+    The tool and this test ask the same question of the same two files, so
+    they share one implementation of reading them rather than two that can
+    disagree.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "check_conda_forge_recipe", ROOT / "tools/check_conda_forge_recipe.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _recipe_pythons() -> list:
+    """The Pythons THE RECIPE admits, not a list written down here.
+
+    THIS USED TO BE A LITERAL ENDING IN 3.9 and that is how 33 dependencies
+    went missing from the published conda 1.6.0.7. setup.py gates its
+    duckdb / pyarrow / zarr / anndata block with ``python_version >= "3.10"``;
+    evaluated against a 3.9 environment every one of those markers is false,
+    so none of them counted as core and the recipe was held to a list that
+    never mentioned them. The comment here argued that dropping 3.9 would
+    "demand ~35 new recipe entries" -- it would have, and they were the
+    entries a conda user needed to open a project at all.
+    """
+    run = _tool().recipe_run_requirements(_recipe_text())
+    pythons = _tool().pythons_the_recipe_supports(run.get("python", ""))
+    assert pythons, "the recipe admits no Python at all"
+    return pythons
+
+
+def _environments() -> list:
+    """Every platform and Python the recipe claims."""
+    return [
+        {"sys_platform": platform, "platform_system": system, "platform_machine": machine,
+         "python_version": python, "python_full_version": python + ".0",
+         "os_name": "nt" if platform == "win32" else "posix",
+         "platform_release": "10" if platform == "win32" else "24.0.0",
+         "implementation_name": "cpython", "platform_python_implementation": "CPython"}
+        for platform, system, machines in (("linux", "Linux", ("x86_64", "aarch64")),
+                                           ("darwin", "Darwin", ("x86_64", "arm64")),
+                                           ("win32", "Windows", ("AMD64", "ARM64")))
+        for machine in machines
+        for python in _recipe_pythons()
+    ]
 
 
 def _normalise(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _core_dependency_names() -> set[str]:
-    tree = ast.parse(SETUP.read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "dependencies"
-            for target in node.targets
-        ):
-            requirements = ast.literal_eval(node.value)
-            # A REQUIREMENT WITH AN ENVIRONMENT MARKER IS NOT EXPECTED IN
-            # THE RECIPE. `win10toast` is declared
-            # `platform_system == "Windows"`, and this recipe is
-            # `noarch: python` -- one package for every platform, with no way
-            # to express the marker. Listing it would make a Windows-only
-            # toast library a hard runtime dependency on Linux and macOS,
-            # where it does not build.
-            #
-            # A NAME SPLIT INTO COMPLEMENTARY MARKERS IS STILL A CORE
-            # DEPENDENCY when the halves together cover every platform and
-            # Python: numpy and opencv carry an Intel-Mac ceiling for pip's
-            # torch 2.2.2 and are needed everywhere, so the recipe lists the
-            # unconditional range. numba and llvmlite are split the same way
-            # and omitted from the recipe on purpose (see its comment).
-            parsed = [Requirement(requirement) for requirement in requirements]
-            names = {_normalise(r.name) for r in parsed if not r.marker}
-            split = {}
-            for r in parsed:
-                if r.marker:
-                    split.setdefault(_normalise(r.name), []).append(r.marker)
-            names.update(
-                name for name, markers in split.items()
-                if name not in OMITTED_MARKED_SPLITS
-                and all(any(m.evaluate(env) for m in markers) for env in _ENVIRONMENTS))
-            return names
-    raise AssertionError("setup.py has no literal dependencies assignment")
-
-
 def test_conda_recipe_covers_every_core_dependency():
-    recipe = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
-    run = recipe["requirements"]["run"]
-    conda_names = {
-        _normalise(str(requirement).split()[0])
-        for requirement in run
-        if not str(requirement).startswith("python ")
-    }
-    expected = {
-        _normalise(CONDA_NAMES.get(name, name))
-        for name in _core_dependency_names()
-    }
-    assert conda_names == expected | CONDA_APPLICATION_DEPENDENCIES
+    """Every package setup.py requires is in the run list, in the same range.
+
+    THE RULE CHANGED ON 2027-01-01, and the old one is why conda 1.6.0.7
+    shipped without duckdb. It was: a requirement carrying an environment
+    marker is expected in the recipe only when its halves cover EVERY
+    platform and Python, since a `noarch` package cannot express a marker.
+    The first half of that is sound -- `win10toast` is Windows-only and
+    listing it would make a Windows library a hard dependency on Linux. The
+    second half is where it went wrong, because "every platform and Python"
+    was evaluated against a written-down list that still contained 3.9, so
+    setup.py's whole ``python_version >= "3.10"`` block fell out.
+
+    THE RULE NOW is the tool's: a package an environment marker admits
+    ANYWHERE in the recipe's own platform and Python window has to be in the
+    run list, and a package conda-forge genuinely cannot provide everywhere
+    is named in the tool's ALLOWED_ABSENT with its reason. That keeps one
+    implementation of the question rather than two that can disagree -- this
+    test and `tools/check_conda_forge_recipe.py` now differ only in what
+    they do with the answer.
+    """
+    tool = _tool()
+    gap = tool.dependency_gap(
+        tool._dependency_literal(SETUP.read_text(encoding="utf-8")),
+        _recipe_text())
+    assert not gap["missing"], (
+        "conda users would not get these packages at all, and `--no-deps` "
+        f"means the build cannot notice: {gap['missing']}")
+    assert not gap["differs"], (
+        f"the same package is required in a different range: {gap['differs']}")
+    assert set(gap["extra"]) == CONDA_APPLICATION_DEPENDENCIES, (
+        "the recipe requires packages setup.py does not, and they are not "
+        f"the deliberate conda-only additions: {sorted(gap['extra'])}")
+
+
+def test_the_recipe_window_is_the_one_the_recipe_declares():
+    """The 3.9 that hid 33 dependencies cannot come back unnoticed."""
+    assert _recipe_pythons()[0] >= "3.10", (
+        "the dependency rule is evaluated below Python 3.10, where every "
+        "`python_version >= \"3.10\"` marker in setup.py is false and the "
+        "whole duckdb/pyarrow/zarr block stops counting as required")
 
 
 def test_conda_recipe_is_noarch_and_uses_a_verified_pypi_archive():
+    # The RAW text: this is the one test that asks whether the recipe writes
+    # `${{ version }}` rather than what it resolves to.
     text = RECIPE.read_text(encoding="utf-8")
     recipe = yaml.safe_load(text)
     assert recipe["build"]["noarch"] == "python"
@@ -133,7 +169,7 @@ def test_conda_recipe_is_noarch_and_uses_a_verified_pypi_archive():
 
 def test_conda_recipe_exercises_heavy_and_desktop_imports_without_pip_metadata():
     """The SAM conda package imports but has no dist-info for ``pip check``."""
-    recipe = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
+    recipe = yaml.safe_load(_recipe_text())
     python_imports = {
         name
         for test in recipe["tests"]
@@ -144,11 +180,32 @@ def test_conda_recipe_exercises_heavy_and_desktop_imports_without_pip_metadata()
         for test in recipe["tests"]
         for command in test.get("script", [])
     ]
-    assert {"spacr.measure", "spacr.qt", "cellpose", "segment_anything"} <= (
-        python_imports
-    )
+    # Either form counts. The feedstock asks for the heavy imports in a
+    # script command -- `import cellpose, segment_anything, torch; from spacr
+    # import measure` -- rather than in the `imports` list, which runs them
+    # the same way and additionally proves they import TOGETHER. What must
+    # not happen is that none of them is exercised at all.
+    wanted = {"spacr.measure": ("spacr.measure", "from spacr import measure"),
+              "spacr.qt": ("spacr.qt", "from spacr.qt import"),
+              "cellpose": ("cellpose",),
+              "segment_anything": ("segment_anything",)}
+    unchecked = [name for name, spellings in wanted.items()
+                 if name not in python_imports
+                 and not any(spelling in command for command in scripts
+                             for spelling in spellings)]
+    assert not unchecked, (
+        f"the recipe's tests never import {unchecked}, so a conda package "
+        f"missing them would publish")
     assert "spacr-run --list" in scripts
-    assert "pip check" not in RECIPE.read_text(encoding="utf-8")
+    # It must not RUN `pip check`, which is not the same as not mentioning
+    # it: the recipe's comment says in words why it is off, and an earlier
+    # version of this line read the whole file and so forbade the
+    # explanation along with the command.
+    assert not [command for command in scripts if "pip check" in command]
+    assert any(test.get("python", {}).get("pip_check") is False
+               for test in yaml.safe_load(_recipe_text())["tests"]), (
+        "the SAM conda package imports but carries no dist-info, so "
+        "`pip_check` has to be off or every build reports it missing")
 
 
 def test_conda_recipe_preserves_the_license_of_its_pypi_source():
@@ -178,7 +235,7 @@ def test_conda_recipe_preserves_the_license_of_its_pypi_source():
     What is left here is what the name promises and what nothing else holds:
     the licence and the licence file survive a version move.
     """
-    recipe = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
+    recipe = yaml.safe_load(_recipe_text())
     assert recipe["about"]["license"] == "BSD-3-Clause"
     assert recipe["about"]["license_file"] == "LICENSE"
     assert str(recipe["context"]["version"]).count(".") >= 2, (
@@ -234,12 +291,8 @@ FLOOR_TRANSLATIONS = {
 
 def _core_dependency_specifiers(python_specifier):
     """Collect every dependency range active on a recipe-supported environment."""
-    versions = {env["python_version"] for env in _ENVIRONMENTS} | {"3.15"}
-    environments = [
-        dict(env, python_version=version, python_full_version=version + ".0")
-        for env in _ENVIRONMENTS if env["python_version"] == "3.9"
-        for version in versions if version + ".0" in python_specifier
-    ]
+    environments = [env for env in _environments()
+                    if env["python_full_version"] in python_specifier]
     assert environments, "the recipe must admit a supported Python environment"
     tree = ast.parse(SETUP.read_text(encoding="utf-8"))
     for node in tree.body:
@@ -313,7 +366,7 @@ def _assert_no_conda_recipe_floor_is_below_declared(run) -> None:
 
 
 def test_no_conda_recipe_floor_is_below_the_one_setup_py_declares():
-    recipe = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
+    recipe = yaml.safe_load(_recipe_text())
     _assert_no_conda_recipe_floor_is_below_declared(
         recipe["requirements"]["run"])
 
@@ -324,7 +377,7 @@ def test_conda_floor_guard_rejects_a_bare_requirement():
     The original loop skipped every one-token entry before consulting
     setup.py, so changing ``shap >=0.47.0,<1.0`` to bare ``shap`` passed.
     """
-    recipe = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
+    recipe = yaml.safe_load(_recipe_text())
     mutated = [
         "shap" if _normalise(str(entry).split()[0]) == "shap" else entry
         for entry in recipe["requirements"]["run"]

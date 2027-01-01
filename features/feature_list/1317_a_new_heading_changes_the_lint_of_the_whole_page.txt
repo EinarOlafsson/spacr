@@ -1,0 +1,35 @@
+1317 — A NEW HEADING CHANGES THE PROSE LINT OF EVERYTHING BELOW IT
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (found while writing item 1316's installer-guide paragraph, 2027-01-01)
+
+Adding one subsection heading to docs/source/installer_guide.rst changes what tools/text_lint.py finds in prose FURTHER DOWN THE
+PAGE that was not touched. The four lines
+
+    What the conda package does not install
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    One conda package serves every platform.
+
+inserted after the conda-forge install block make the lint report 10 violations it did not report before, all of them in the container
+section 300 lines below, and call 6 recorded baseline entries stale because it no longer finds them. The same paragraph WITHOUT the
+heading changes nothing (0 new, 0 stale, 231 in total, exit 0), which is how the paragraph was finally written. Tested with an exact
+underline length and a longer one; both behave the same, so it is the heading itself and not its underline.
+
+WHERE IT COMES FROM. tools/text_lint.py makes one unit per document and finds a violation per line, so a line's own text cannot be
+changed by an insertion above it. What can is mask_blocks(), which walks the file line by line and carries state -- in_fence,
+literal_indent, pending_literal. A heading at indent 0 ends a literal block, and from there the masking of the rest of the page
+differs. The findings it gains and loses are all line FRAGMENTS ("bakes your", "lists you", "connect with"), so the masking decides
+where a fragment begins.
+
+WHY IT MATTERS. The lint is a release gate. A writer who adds a heading is told their edit broke six rules somewhere else and passed
+ten new ones, none of which they wrote, and the cheapest way out is to accept all of it into the baseline -- which is how a baseline
+stops meaning anything. It also means the container section's prose is masked by accident rather than by rule.
+
+Done when:
+ 1. mask_blocks() ends a literal block on a heading underline the same way whether or not a heading is there, so inserting a heading
+    changes no finding below it. A test inserts a heading into a copy of installer_guide.rst and asserts the finding set is unchanged.
+ 2. The container section's findings are judged once on their merits, and whichever set is correct is the one in the baseline.
+ 3. The item 1316 paragraph gets its heading back, since the reason for leaving it out was this defect.
+
+Processor only, no card. Offline.
