@@ -281,6 +281,85 @@ def test_below_key_refuses_width_that_requires_resizing_the_data_panel():
     np.testing.assert_array_equal(image.get_array(), pixels)
 
 
+def _below_panel(caption, width=170. / 25.4):
+    """One image panel carrying one caption, ready for a below-panel key."""
+    figure = Figure(figsize=(width, 4.), dpi=100)
+    ax = figure.add_axes([.1, .15, .8, .75])
+    ax.imshow(np.arange(24, dtype=np.uint16).reshape(4, 6), interpolation="nearest")
+    ax.set_axis_off()
+    style.annotate(ax, caption)
+    FigureCanvasAgg(figure).draw()
+    return figure, ax
+
+
+def test_a_below_key_whose_frame_does_not_fit_is_wrapped_not_refused():
+    """The frame and handle column come out of the wrap target, not out of nothing.
+
+    The caption's own widest line fits the canvas; what does not fit is the legend's
+    furniture around it, which keeps its width however the text wraps. Aiming the
+    text at the whole available width therefore overshoots by the furniture, and no
+    narrowing of the text alone can recover it.
+    """
+    maximum_width = 170. / 25.4
+    figure, ax = _below_panel(
+        "Supplied microscopy pixels and masks remain unchanged; only the complete "
+        "explanatory key moves below the image panels.")
+    panel = (ax.get_window_extent(FigureCanvasAgg(figure).get_renderer()).size.copy()
+             / figure.dpi)
+    legend = style.external_legend(figure, axes=[ax], pack=False, placement="below",
+                                   maximum_width=maximum_width, column_width=8.)
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    assert legend is not None
+    assert figure.get_size_inches()[0] <= maximum_width + 1e-8
+    # The legend is inside the declared width, furniture and all.
+    assert legend.get_window_extent(renderer).width / figure.dpi <= maximum_width - .2 + 1e-8
+    # The whole caption is still there, only wrapped.
+    assert " ".join(legend.get_texts()[0].get_text().split()) == ax._spacr_legend_entries[0]["label"]
+    assert "\n" in legend.get_texts()[0].get_text()
+    # The panel keeps its physical inches; only the canvas grows around it.
+    np.testing.assert_allclose(ax.get_window_extent(renderer).size / figure.dpi,
+                               panel, rtol=0., atol=1e-8)
+
+
+def test_a_fitting_below_key_is_measured_at_most_twice():
+    """The wrap target is computed, not walked to.
+
+    The drawn width is a step function of the wrap width, flat until the target
+    crosses a word. A loop that subtracts the leftover can take every round it has
+    and still move nothing, which is how this case used to fail.
+    """
+    figure, ax = _below_panel(
+        "Supplied microscopy pixels and masks remain unchanged; only the complete "
+        "explanatory key moves below the image panels.")
+    rounds = []
+    wrap = style._external_legend_label
+
+    def counted(label, renderer, font, pixels):
+        """Record the wrap width each measurement round asks for."""
+        rounds.append(pixels)
+        return wrap(label, renderer, font, pixels)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(style, "_external_legend_label", counted)
+        style.external_legend(figure, axes=[ax], pack=False, placement="below",
+                              maximum_width=170. / 25.4, column_width=8.)
+    # One build of the labels, then at most two measurement rounds for the one entry.
+    assert 2 <= len(rounds) <= 3, rounds
+    assert rounds[-1] < rounds[0]
+
+
+def test_a_below_key_word_wider_than_the_canvas_is_still_refused():
+    """Wrapping cannot break a word, so an unbreakable one has to be refused."""
+    figure, ax = _below_panel("Supercalifragilistic" * 12)
+    before = figure.get_size_inches().copy()
+    with pytest.raises(ValueError, match="required font size"):
+        style.external_legend(figure, axes=[ax], pack=False, placement="below",
+                              maximum_width=170. / 25.4, column_width=8.)
+    np.testing.assert_array_equal(figure.get_size_inches(), before)
+
+
 def test_explicit_reference_dashes_match_keys_through_normal_writer_and_appearance_replay(tmp_path):
     """Exact dash geometry survives writing and replay for thresholds and their keys.
 

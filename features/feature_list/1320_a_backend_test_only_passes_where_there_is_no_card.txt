@@ -1,7 +1,7 @@
 1320 — A BACKEND TEST ONLY PASSES WHERE THERE IS NO CARD
 ==============================================================================
 Lifecycle: new
-Status: OPEN, for 1.6.0.8 or later (found on nightly while gating train-1723-small, 2027-01-01; not a branch failure)
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed (found on nightly while gating that branch; not a branch failure)
 
     tests/test_ops_new_genotypes_from_tiles_1276.py::test_calls_are_compared_within_one_backend_only
     Failed: DID NOT RAISE GenotypeRevoteError
@@ -30,3 +30,16 @@ Done when:
 NOT WANTED: skipping the test where a card exists. The refusal is the behaviour under test and it can be tested on any machine.
 
 Processor and card both, since the point is that it must not matter which. Offline.
+
+BUILT. tests/test_ops_new_genotypes_from_tiles_1276.py only; spacr/ops_genotypes.py is unchanged, because the guard was right.
+
+  1. test_calls_are_compared_within_one_backend_only now declares the backend for its FIRST expectation as well, with
+     monkeypatch.setattr(ops_cycles, "_cuda_torch", lambda precision: None) at the top. That is the seam _fft_backend_used reads, so
+     the run answers "cpu" whatever the machine has. The test passes on this workstation, which has a card and reports
+     torch.cuda.is_available() True.
+  2. test_a_decode_stored_on_the_processor_is_not_replaced_from_the_card is the mirror: the stored decode registered on the processor,
+     _cuda_torch declares a card, the run is told --gpu, and the refusal names "ran on the cpu and would run on the gpu" and "Add --cpu".
+  3. The other two test files that touch the resolver already declare the machine and need nothing:
+     test_ops_cycles_paths_1191.py stubs torch.cuda.is_available and accelerator.resolve, and test_sbs_genotyping_speed_932.py uses a
+     skipif for the card case and runs its no-card assertions in a subprocess with CUDA_VISIBLE_DEVICES="". A grep of tests/ for
+     _fft_backend_used and _cuda_torch finds no other file.

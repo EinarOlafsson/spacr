@@ -4781,16 +4781,30 @@ def external_legend(figure, *, axes=None, columns=1, theme_colors=None,
         legend.get_frame().set_alpha(1.)
         if placement == "below":
             available_width = maximum_width - 2. * padding
+            smallest_wrap = fontsize / 72.
             wrap_width = min(column_width, available_width / columns)
             for attempt in range(8):
-                if wrap_width <= fontsize / 72.:
+                if wrap_width <= smallest_wrap:
                     raise ValueError(tr("Legend text cannot fit the declared canvas width at its required font size"))
                 for text, entry in zip(legend.get_texts(), entries):
                     text.set_text(_external_legend_label(entry[0], renderer, font, wrap_width * figure.dpi))
-                excess = legend.get_window_extent(renderer).width / figure.dpi - available_width
-                if excess <= 1e-8:
+                width = legend.get_window_extent(renderer).width / figure.dpi
+                if width - available_width <= 1e-8:
                     break
-                wrap_width -= excess / columns + .02
+                # What is left over is not all text. The handle column, the frame
+                # padding and the border keep their width however the text wraps, so
+                # they come out of the target first; and the drawn width is a step
+                # function of the wrap width, flat until the target crosses a word,
+                # so narrowing by the leftover alone can walk a long way and change
+                # nothing at all. Measure the furniture and aim the text at the room
+                # that is actually left. With several columns the furniture is read
+                # as if every column were as wide as the widest text, which can only
+                # aim low.
+                drawn = max((text.get_window_extent(renderer).width / figure.dpi
+                             for text in legend.get_texts()), default=0.)
+                furniture = max(0., width - columns * drawn)
+                room = (available_width - furniture) / columns
+                wrap_width = min(room, wrap_width - smallest_wrap)
             else:
                 raise ValueError(tr("Legend text cannot fit the declared canvas width at its required font size"))
         if pack and selected:

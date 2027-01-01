@@ -1,7 +1,7 @@
 1319 — THE BELOW-PANEL LEGEND CANNOT SHRINK PAST ITS OWN FRAME
 ==============================================================================
 Lifecycle: new
-Status: OPEN, for 1.6.0.8 or later (found on nightly while gating train-1723-small, 2027-01-01; not a branch failure)
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed (found on nightly while gating that branch; not a branch failure)
 
 `spacr.figures.style.external_legend(..., pack=False, placement="below")` raises "Legend text cannot fit the declared canvas width at
 its required font size" for a caption that does fit. On nightly:
@@ -38,3 +38,26 @@ Done when:
 NOT WANTED: dropping below 8 pt, or shrinking the image panel to make the key fit. Both are already refused and must stay refused.
 
 Processor only, no card. Offline.
+
+BUILT. spacr/figures/style.py, the placement=="below" block. The wrap target is now the available width MINUS the legend's measured
+furniture, divided by the columns, and the loop aims at that room instead of subtracting the leftover:
+
+    drawn = max(text width over the legend's texts)
+    furniture = max(0, legend width - columns x drawn)
+    wrap_width = min((available width - furniture) / columns, wrap_width - fontsize/72)
+
+The second term keeps the wrap width strictly decreasing, so a case that cannot be aimed still reaches the floor and is refused. With
+several columns the furniture is read as if every column were as wide as the widest text, which can only aim low, and that is written
+into the comment. The failing case now fits on the second measurement: furniture 0.40 in, room 6.09 in, widest line 5.78 in,
+legend 6.18 in inside the 6.49 in available.
+
+THREE TESTS ADDED to tests/test_graphstyle_g2_adapters.py, on a shared _below_panel helper:
+  test_a_below_key_whose_frame_does_not_fit_is_wrapped_not_refused - the caption is kept whole and wrapped, the canvas stays inside the
+      declared width and the panel keeps its physical inches.
+  test_a_fitting_below_key_is_measured_at_most_twice - counts the wrap calls, so a loop that walks instead of aiming fails the test.
+  test_a_below_key_word_wider_than_the_canvas_is_still_refused - one unbreakable word still raises and the canvas is untouched.
+
+CHECKED: tests/test_graphstyle_g2_adapters.py 38 passed; the other files that call external_legend
+(test_graphstyle_g2_extra_qc, test_graphstyle_g2_submodules, test_graphstyle_g2_utils, test_the_distribution_panels_are_house_style,
+test_known_bug_contracts) 81 passed; test_submodules_reads_and_heatmaps, test_utils_feature_tables_and_plots_2,
+test_coverage_fill_utils8 13 passed with 83 subtests. ruff on the changed files: 71 findings before and 71 after, all pre-existing.

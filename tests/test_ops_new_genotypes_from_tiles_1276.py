@@ -895,6 +895,12 @@ def test_calls_are_compared_within_one_backend_only(run, monkeypatch):
         _change_report(run, lambda decode, report: decode["registration"].update(
             fields_by_backend=by, backend="gpu"))
 
+    # The refusals here compare the backend the stored decode registered on with the
+    # one THIS run would use, so the run's backend has to be declared and not read off
+    # the machine. With a CUDA card free _fft_backend_used answers "gpu", the stored
+    # backend is "gpu" as well and there is nothing left to refuse: the test passed
+    # only where no card was visible, and failed on any workstation that has one.
+    monkeypatch.setattr(ops_cycles, "_cuda_torch", lambda precision: None)
     stored({"gpu": count})
     with pytest.raises(Refused, match="ran on the gpu and would run on the cpu"):
         _new(run, "A1")
@@ -924,6 +930,28 @@ def test_calls_are_compared_within_one_backend_only(run, monkeypatch):
     monkeypatch.setattr(ops_cycles._FFTEngine, "_gpu", failed)
     with pytest.raises(Refused, match="ran on the gpu.cpu and not on the gpu"):
         _new(run, "A1")
+    assert _files(run, ops_genotypes.NEW) == before
+
+
+def test_a_decode_stored_on_the_processor_is_not_replaced_from_the_card(run, monkeypatch):
+    """The comparison refuses in both directions, and on any machine.
+
+    The mirror of the case above: the stored decode registered on the processor and
+    this run is told to use the card. Both halves declare the backend rather than
+    read it off the machine, so the refusal is the same with a card and without one.
+    """
+    from spacr import ops_cycles
+
+    torch = pytest.importorskip("torch")
+    count = _report(run)["decode"]["fields_decoded"]
+    _change_report(run, lambda decode, report: decode["registration"].update(
+        fields_by_backend={"cpu": count}, backend="cpu"))
+    monkeypatch.setattr(ops_cycles, "_cuda_torch", lambda precision: (torch, "cuda"))
+    before = _files(run)
+    with pytest.raises(Refused, match="ran on the cpu and would run on the gpu"):
+        _new(run, "A1", gpu=True)
+    with pytest.raises(Refused, match="Add --cpu"):
+        _new(run, "A1", gpu=True)
     assert _files(run, ops_genotypes.NEW) == before
 
 
