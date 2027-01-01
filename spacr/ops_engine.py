@@ -27470,6 +27470,15 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     stores = {} if dry_run else {target: _ph_store_source(
         plate_store_path(destination), plate, well, target, paths.get(target, ""),
         _ph_channels(settings)) for target in sorted(plans)}
+    # Item 1328: a rescued cell is measured from the STORED planes of its target
+    # field when the plate store holds them, and those planes are stored
+    # unregistered. The gate of item 1323 does not reach here, because merge and
+    # ph_ownership are outside _PH_TILE_PHASES, so a standalone merge, ph_ownership
+    # or reown_cross_field measured rescued cells on unregistered planes.
+    if any(stores.values()):
+        _ph_refuse_rescue_unregistered(destination, plate, well,
+                                       [target for target, store in sorted(stores.items())
+                                        if store], settings)
     files = {} if all(stores.values()) else _ph_rescue_files(settings, destination, well)
     reads, options, flat_folder = (({}, None, None) if dry_run else _ph_rescue_measurement(
         settings, destination, plate, well, files))
@@ -33216,6 +33225,59 @@ def _ph_refuse_unregistered(asked: Sequence[str], held: Mapping[str, Tuple[int, 
         "ph_segment for these wells, which registers the files and stores the transforms; or set "
         "ops_ph_register_files to 'none' and the registration of ops_ph_acquisitions to 'none' to "
         "measure the planes as they are stored, unregistered")
+
+
+def _ph_refuse_rescue_unregistered(destination: str, plate: str, well: str,
+                                   fields: Sequence[int],
+                                   settings: Mapping[str, Any]) -> None:
+    """Stop a seam rescue that would measure stored planes the run cannot register (item 1328).
+
+    The rescue reads its target fields from the plate store where it holds
+    them, and those planes are stored unregistered (item 1212): the shift of
+    each file is applied on the way out, from the well's
+    ``ops_phenotype_registration`` rows. The gate of item 1323 is asked in
+    :func:`_ph_project_fields`, which returns nothing for ``merge`` and
+    ``ph_ownership`` (they are outside :data:`_PH_TILE_PHASES`), so a
+    standalone ``merge``, ``ph_ownership`` or
+    :func:`reown_cross_field` reached the planes with no check at all and
+    measured the rescued cells where they lay.
+
+    Nothing is asked of a run that applies no stored transforms
+    (:func:`_ph_registration_applies`), and a difference that does not reach the
+    pixels is said rather than refused, exactly as in
+    :func:`_ph_project_fields`.
+
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param fields: the target fields that are read from the store.
+    :param settings: the OPS settings.
+    :raises ValueError: naming the well, the fields, the reason and what to run.
+    """
+    from .ports import run_db_path
+    from .qt.i18n import tr
+
+    if not _ph_registration_applies(settings) or not fields:
+        return
+    table = _ph_registration_rows(run_db_path(destination), plate, well)
+    gone = _ph_excluded_sites(table) if table is not None else {}
+    short, why, hold = _ph_registration_gap(
+        table, [int(field) for field in fields if int(field) not in gone], settings)
+    if not why:
+        return
+    if not hold:
+        _say(f"{plate} {well}: {why}; the rescue applies the stored transforms as they are")
+        return
+    raise ValueError(tr(
+        "well {well}: {count} of {all} rescue target field(s) have no registration this run can "
+        "use, because {why}. The rescue reads those fields from the plate store, where the planes "
+        "are stored unregistered, so their rescued cells would be measured unaligned. "
+        "ops_ph_register_files is {rule}: run ph_segment for the well again, with "
+        "phenotype_source pointed at its tiles, so the transforms are stored; or set "
+        "ops_ph_register_files to 'none' and the registration of ops_ph_acquisitions to 'none' to "
+        "measure the planes as they are stored, unregistered",
+        well=well, count=len(short), all=len(fields), why=why,
+        rule=repr(str(_ph_register_files(settings)))))
 
 
 def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,

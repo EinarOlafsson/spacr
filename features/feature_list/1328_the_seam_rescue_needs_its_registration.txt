@@ -1,0 +1,51 @@
+1328 — THE SEAM RESCUE NEEDS ITS REGISTRATION
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, found in the audit of the remaining plane readers (master's order).
+
+WHAT IT IS. The same fault as item 1323, in the path item 1323 cannot reach.
+
+A rescued cell is measured from the STORED planes of its target field wherever the plate store holds them (``_ph_store_source`` on
+``plate_store_path``, ops_engine.py in ``_ph_rescue_nearest``), and those planes are stored unregistered (item 1212): the shift of each
+file is applied on the way out, from the well's ``ops_phenotype_registration`` rows. The gate of item 1323 is asked in
+``_ph_project_fields``, and that function returns ``{}`` unless every tile phase of the run is a project phase:
+
+    _PH_TILE_PHASES = ("phenotype", "ph_segment", "ph_flatfield", *_PH_PROJECT_PHASES)
+
+``merge`` and ``ph_ownership`` are in NEITHER. So a standalone ``merge``, a standalone ``ph_ownership`` or ``reown_cross_field`` on a
+finished project reached the planes with no check at all, and the rescued cells were measured where they lay. Nothing was refused and
+nothing was reported. Both halves were checked by hand before the fix: the phase sets, and that the non-dry rescue builds ``stores``
+from the plate store for every target and its ``reads`` from ``_ph_field_reads``.
+
+A combined run is not affected: with ``ph_measure`` asked, a project-served well goes through the gate of item 1323, and a tile-served
+well is registered first by ``_ph_registered_or_reported``.
+
+BUILT.
+
+ 1. NEW ``_ph_refuse_rescue_unregistered(destination, plate, well, fields, settings)`` in spacr/ops_engine.py. It asks
+    ``_ph_registration_gap`` about the target fields, with the same hold-versus-say split as item 1323 and the same
+    ``_ph_registration_applies`` gate, and refuses naming the well, the fields, the reason, ``ops_ph_register_files`` with the value it
+    has and the phase to run.
+
+ 2. ``_ph_rescue_nearest`` calls it right after ``stores`` is built and BEFORE any plane is read, with exactly the targets that are
+    read from the store (``[target for target, store in sorted(stores.items()) if store]``). A dry run builds no stores and is not
+    gated; a rescue whose targets all come from tiles asks nothing.
+
+TESTS: tests/test_the_seam_rescue_needs_its_registration_1328.py, 8 pass. Six on the rule, on the finished project of item 1283:
+    the project as measured           let through.
+    no rows                           refused, naming 5 of 5 target fields and the setting.
+    rows for three of five fields     a rescue of those three is let through; one of all five is refused.
+    another rule                      said, and let through.
+    shift_* and 'none'                not asked for rows they never write.
+    no store-backed target            nothing to ask.
+Two on the wiring, on the seam harness of item 1139b:
+    one field standing in for a store  the gate is asked about exactly that field, and is reached before any plane is read.
+    every field from the tiles         the gate is not asked, and the rescue still rescues its cell.
+The rescue tests of items 1139b, 1139f, 1139g, 1181, 1290, 1292, 1295 and 1301 pass: 66 passed.
+
+OLDER VERSIONS: the fault is in them too (master, 2027-01-01). Funk's rows are complete for every finished well, counted 2027-01-01,
+and PERISCOPE has registration off, so nothing stored is touched.
+
+RELEASE TEXT: under Bug fixes with item 1323.
+
+Processor only, no card. Offline.
