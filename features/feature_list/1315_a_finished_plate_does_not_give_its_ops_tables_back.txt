@@ -1,0 +1,29 @@
+1315 — A FINISHED PLATE DOES NOT GIVE ITS OPS TABLES BACK TO A RE-RUN
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (own finding, 2026-12-31, while checking 1.6.0.7 against 1.6.0.6 for the paper)
+
+Running the ph_ownership phase of CP186A W1 again, on a copy of the finished plate, is refused under both 1.6.0.6 and 1.6.0.7 with
+
+    well W1 has no ops_phenotype rows in <project>/measurements/spacr.duckdb; run the phenotype phase first
+
+The rows are there. The store holds a `phenotype` table with the 406 field placements of the plate, and `phenotype__keys` names, for each
+row, the part file `tables/phenotype/plate=CP186A/well=W1/part-0.parquet`. That file is not in the project: `measurements/tables/` is empty.
+spacr.ops_store._read_rows therefore finds the table absent (`_stored(...)` is None for phenotype, geometry and merge alike), falls through
+to the older SQLite path, finds nothing and returns None; _well_rows turns that into "no rows", and every phase that asks for a well's OPS
+rows refuses.
+
+Measured on the production plate and on a byte-identical copy of its measurements folder, so it is the plate's state and not the copy. The
+same holds for ops_geometry and ops_merge, so ph_ownership, ph_measure's field list and merge are all affected: no phase of a finished
+plate can be run again from its own store.
+
+That matters for the paper: the ownership part of the 1.6.0.7 check could not be measured again at all, only shown to be the same code
+(spacr/ops_merge.py identical between the two releases, and the seven ownership functions of ops_engine.py identical). It also matters for
+any later re-run, repair or audit of a finished PERISCOPE plate.
+
+Open question, for whoever takes it: whether the part files are meant to be kept after a plate is sealed, or whether the reader is meant to
+serve the values from the database when the part is gone. One of the two is wrong.
+
+Done when: a finished plate's OPS tables read back through spacr.ops_store, with a test that seals a small project and then reads
+ops_phenotype, ops_geometry and ops_merge of one well from it; or, if the parts are meant to go, the refusal says that the plate is sealed
+and what to do, and the phases that only read are not stopped by it.
