@@ -144,14 +144,17 @@ def resolve_context(text: str) -> str:
     return text
 
 
-def recipe_run_requirements(text: str) -> dict:
-    """`{conda name: constraint}` from the recipe's `requirements.run`.
+def recipe_run_requirements(text: str, section: str = "run") -> dict:
+    """`{conda name: constraint}` from one list of the recipe's requirements.
 
     Read from the text rather than through a YAML parser so the tool keeps
     working on a recipe whose other sections use conda-forge's own
     `${{ ... }}` forms, and so a commented-out line stays commented out.
+
+    :param section: `run` for what the package requires, `run_constraints`
+        for what it only bounds.
     """
-    block = re.search(r"^  run:\s*\n((?:(?:[ \t]+[-#].*)?\n)+)", text, re.M)
+    block = re.search(rf"^  {section}:\s*\n((?:(?:[ \t]+[-#].*)?\n)+)", text, re.M)
     if not block:
         return {}
     out = {}
@@ -227,12 +230,17 @@ def dependency_gap(requirements: list, recipe_text: str) -> dict:
 
     `required` is every package an environment marker admits somewhere in
     the recipe's own platform and Python matrix, which is the whole of what
-    a `noarch` package has to carry.
+    a `noarch` package has to carry -- except a package the recipe BOUNDS in
+    `run_constraints` rather than requiring, which is how spaCR keeps a
+    package optional that it can run without. `wgpu-py` is bounded that way,
+    because the True 3D view falls back to OpenGL or the CPU; requiring it
+    would make the package uninstallable where conda-forge has no build.
     """
     from packaging.requirements import Requirement
     from packaging.specifiers import SpecifierSet
 
     run = recipe_run_requirements(recipe_text)
+    bound = recipe_run_requirements(recipe_text, "run_constraints")
     pythons = pythons_the_recipe_supports(run.get("python", ""))
     parsed = [Requirement(text) for text in requirements]
 
@@ -246,21 +254,25 @@ def dependency_gap(requirements: list, recipe_text: str) -> dict:
                 _clauses(requirement.specifier, name))
             where.setdefault(name, set()).add(platform)
 
-    missing, differs = {}, {}
+    missing, differs, bounded = {}, {}, {}
     for name, ranges in sorted(wanted.items()):
         if name == "python" or name in ALLOWED_ABSENT:
             continue
-        if name not in run:
+        where_named = run if name in run else bound
+        if name not in where_named:
             missing[name] = (sorted(where[name]), sorted(ranges))
             continue
-        theirs = _clauses(SpecifierSet(run[name]), name) if run[name] else ""
+        theirs = (_clauses(SpecifierSet(where_named[name]), name)
+                  if where_named[name] else "")
         if theirs not in ranges:
             differs[name] = (theirs, sorted(ranges))
+        elif name in bound and name not in run:
+            bounded[name] = theirs
 
     extra = sorted(name for name in run
                    if name != "python" and name not in wanted)
     return {"pythons": pythons, "missing": missing, "differs": differs,
-            "extra": extra, "allowed": sorted(
+            "extra": extra, "bounded": bounded, "allowed": sorted(
                 name for name in wanted if name in ALLOWED_ABSENT)}
 
 
@@ -268,6 +280,10 @@ def report_dependencies(gap: dict) -> bool:
     """Print the dependency part. True when a conda install would be broken."""
     print(f"\ndependencies, for python {', '.join(gap['pythons'])} on "
           f"{', '.join(PLATFORMS)}:")
+    if gap.get("bounded"):
+        print("  bounded rather than required, so a user can run without it: "
+              + ", ".join(f"{name} {where}"
+                          for name, where in sorted(gap["bounded"].items())))
     if gap["allowed"]:
         print(f"  left out on purpose ({len(gap['allowed'])}): "
               f"{', '.join(gap['allowed'])}")

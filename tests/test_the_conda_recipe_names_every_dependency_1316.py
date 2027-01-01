@@ -138,6 +138,26 @@ def test_the_context_values_are_resolved(tool):
     assert tool.recipe_run_requirements(resolved)["python"].startswith(">=3.1")
 
 
+def test_a_bounded_package_is_not_reported_missing(tool, requirements, recipe):
+    """`run_constraints` keeps a package optional, and that is not a gap.
+
+    spaCR runs without `wgpu-py`: the True 3D view falls back to OpenGL or
+    the CPU, `pip uninstall wgpu rendercanvas` is supported, and a hard run
+    dependency would make the package uninstallable where conda-forge has no
+    build. Reading the run list alone reports it missing, which is how a
+    correct recipe gets "fixed" into requiring it.
+    """
+    gap = tool.dependency_gap(requirements, recipe)
+    assert "wgpu-py" in gap["bounded"] and "wgpu-py" not in gap["missing"]
+    assert gap["bounded"]["wgpu-py"] == "<0.33,>=0.25"
+    # and it is still held to setup.py's range
+    narrowed = recipe.replace("- wgpu-py >=0.25,<0.33", "- wgpu-py >=0.25,<0.30")
+    assert narrowed != recipe
+    assert "wgpu-py" in tool.dependency_gap(requirements, narrowed)["differs"]
+    # a package bounded but never required by setup.py is not bounded at all
+    assert "segment-anything" not in gap["bounded"]
+
+
 def test_an_sdist_is_read_from_its_own_metadata(tool, tmp_path):
     """``--sdist`` must describe THAT release, not this working tree.
 

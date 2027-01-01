@@ -45,3 +45,9 @@ STILL OPEN IN THE FEEDSTOCK, and deliberately not worth a conda build of their o
 run list although spaCR imports neither and setup.py declares neither, and opencv is `>=4.9.0,<5.0`, which is neither range setup.py
 declares (`>=4.10.0.84,<6.0`, or `<4.12` on Intel macOS below Python 3.13). The in-repo copy has all three corrected and the tool reports
 them on every run against the live feedstock. They go into the feedstock together with the 1.6.0.8 recipe change.
+
+A FOURTH, found by the suite: the feedstock lists `wgpu-py >=0.25,<0.33` under `run:`, which REQUIRES it. spaCR runs without it -- the
+True 3D view falls back to OpenGL or the CPU, `pip uninstall wgpu rendercanvas` is supported, and the installers offer "Install without
+wgpu" -- and a hard run dependency also makes the package uninstallable wherever conda-forge has no wgpu-py build. The in-repo copy
+bounds it in `run_constraints:` instead, as it did before, and tests/qt/test_673_true3d_wgpu.py holds it there. The tool now reads
+`run_constraints` as well, so a bounded package is reported as bounded and not as missing, and is still held to setup.py's range.
