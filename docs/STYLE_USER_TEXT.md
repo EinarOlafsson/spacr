@@ -1,6 +1,6 @@
 # spaCR user-facing text
 
-This rule applies to every string a spaCR user reads: setting tooltips and help, public API docstrings, command-line help, Qt labels, tooltips and dialogs, error and warning messages, README.rst, release notes, the documentation pages under docs/ and the pages generated from setting help. It applies to every session that writes spaCR text (WS, Home and Codex). `python tools/text_lint.py` checks it; see "Checking" below.
+This rule applies to every string a spaCR user reads: setting tooltips and help, public API docstrings, command-line help, Qt labels, tooltips and dialogs, error and warning messages, README.rst, release notes, the documentation pages under docs/ and the pages generated from setting help. It applies to every session that writes spaCR text (WS, Home and Codex). Release notes also follow docs/STYLE_RELEASE_NOTES.md. `python tools/text_lint.py` checks it; see "Checking" below.
 
 ## The rule
 

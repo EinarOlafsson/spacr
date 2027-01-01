@@ -1,33 +1,33 @@
-## spaCR 1.6.0.5
+# spaCR 1.6.0.5 Release Notes
 
-Release 1.6.0.5 is a small release. It corrects the page of spaCR on PyPI, which was shown as raw text, and one problem in the command that names the owners of cells at field seams again in finished OPS projects. Measurements, settings and file formats are the same as in 1.6.0.4.
+Released on 2026-12-29.
 
-The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.5/docs/notes/release_notes_1.6.0.5_full.md) have the technical details of what changed.
+spaCR 1.6.0.5 is a small patch release that fixes the project page on PyPI and a bug in `spacr store reown-fields`. Measurements, settings and file formats are the same as in 1.6.0.4. The [full notes](https://github.com/EinarOlafsson/spacr/blob/v1.6.0.5/docs/notes/release_notes_1.6.0.5_full.md) hold the technical details.
 
-### Required actions
+This release supports Python versions 3.11-3.15.
 
-None for projects made with 1.6.0.4.
+## Compatibility notes
 
-For an update from 1.6.0.3 or earlier, the required actions of [1.6.0.4](https://github.com/EinarOlafsson/spacr/releases/tag/v1.6.0.4) apply too. New measurements use other feature definitions since that version.
+There are no compatibility notes for projects made with 1.6.0.4. See the compatibility notes of [1.6.0.4](https://github.com/EinarOlafsson/spacr/releases/tag/v1.6.0.4) for an update from 1.6.0.3 or earlier.
 
-### Fixed
+## Improvements
 
-- Fixed a problem where the project page on PyPI was shown as raw text without pictures. The page is now written in Markdown.
-- Fixed a problem where `spacr store reown-fields` could give two cells the same number. This happened only in OPS projects from an earlier version in which a cell at a field seam had been rescued twice.
+- `spacr store reown-fields` and the phase `ph_ownership` now stop before they write anything when two rows describe the same object, or when cells of an earlier rescue are left. The message names the well, the fields and the cells. A dry run gives the same message.
 
-### Improved
+## Bug fixes
 
-- `spacr store reown-fields` and the phase `ph_ownership` stop before they write anything when two rows describe the same object, or when cells of an earlier rescue are left. The message names the well, the fields and the cells. A dry run gives the same message.
+- Bug in `spacr store reown-fields` giving two cells the same number in OPS projects from an earlier version in which a cell at a field seam had been rescued twice.
+- Bug in the package description where the project page on PyPI was shown as raw text without pictures. The description is now written in Markdown.
 
-### Known issues
+## Known issues
 
 - `spacr store reown-fields` starts from the stored masks of the project. When it stops with the message above, run the phase `ph_ownership` for that well again.
 - The API reference is not fully translated, and the video tutorials show an earlier version.
 
-### Upgrading
+## Installation
 
-```bash
-python -m pip install --upgrade "spacr==1.6.0.5"
-```
+spaCR 1.6.0.5 can be installed from PyPI:
 
-Desktop installers are listed under **Assets** below.
+    python -m pip install --upgrade "spacr==1.6.0.5"
+
+Installers for Windows, macOS and Linux are attached to this release. Issues can be reported on the [spaCR issue tracker](https://github.com/EinarOlafsson/spacr/issues).
