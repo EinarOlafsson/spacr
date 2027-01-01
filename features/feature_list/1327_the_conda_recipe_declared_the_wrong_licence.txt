@@ -31,10 +31,16 @@ BUILT.
  2. The test compares the recipe to pyproject.toml instead of to literals, and checks that each named licence file exists. Eight
     recipe tests pass; the 91 of the other packaging tests pass.
 
-FOR THE MAINTAINER, NOT DECIDED HERE: conda-forge requires an OSI-approved licence for packages in its channel, and a licence with
-additional noncommercial terms is not one. Correcting the declaration makes that visible rather than creating it — the package was
-always under these terms. Whether spaCR is distributed on conda-forge at all, under a different channel, or with a differently
-licensed subset, is Einar's call. Nothing here changes any licence text.
+FOR THE MAINTAINER, NOT DECIDED HERE: I first wrote here that conda-forge requires an OSI-approved licence. That was asserted from
+memory and NOT CHECKED. Master read conda-forge's own page for adding packages (docs/maintainer/adding_pkgs) and its pull-request
+template on 2027-01-01: they ask for the right licence, a licence file in the package and, recommended, an SPDX expression, and they
+name custom licences as ``LicenseRef-...`` as a form, their own example being LicenseRef-HDF5. NO SUCH RULE WAS FOUND ON THAT PAGE;
+whether a noncommercial licence is accepted is to be confirmed with conda-forge. Our LICENSE allows redistribution for noncommercial
+purposes. Correcting the declaration makes the terms visible rather than creating them — the package was always under them. Nothing
+here changes any licence text.
+
+THE FEEDSTOCK takes the same two lines with the 1.6.0.8 recipe change (master, 2027-01-01): the SPDX expression and both licence
+files, with the licence named openly in that pull request so their reviewers see it.
 
 RELEASE TEXT: under Bug fixes. The conda package declared BSD-3-Clause and now declares the licence the project actually has.
 
