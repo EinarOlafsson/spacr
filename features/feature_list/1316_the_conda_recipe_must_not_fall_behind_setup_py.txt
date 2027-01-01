@@ -1,0 +1,36 @@
+1316 — THE CONDA RECIPE MUST NOT FALL BEHIND setup.py
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 (Spacr master 1, 2027-01-01, after the conda 1.6.0.7 package could not read or write v2 projects)
+
+conda-forge's bot raises the version and the checksum and nothing else, so a dependency added to setup.py never reaches the recipe. The
+published conda 1.6.0.7 opened but could neither write nor read a v2 project, because duckdb, pyarrow and zarr were not among its run
+dependencies; 33 run dependencies were missing in all. Fixed by hand today in conda-forge/spacr-feedstock#25 (merged, build 1) and
+conda-forge/pyfixest-feedstock#4 (osx-arm64, merged). Nothing stops it happening again.
+
+WHAT IS ALREADY THERE. tools/check_conda_forge_recipe.py fetches recipe/recipe.yaml from the feedstock's main branch, compares the
+console scripts both ways, names a command whose module has gone, a command conda users would not get and a command pointing at other
+code, and returns 0 whatever it finds. It takes --recipe for a local file, so an offline test needs no new fetching code. What it does
+NOT do is look at the dependencies at all, which is the whole of what broke. So this item EXTENDS that tool; it does not add a second one.
+
+Done when:
+ 1. The tool also compares setup.py's base requirements with the recipe's run dependencies, with the environment markers evaluated for
+    linux-64, win-64, osx-64 and osx-arm64, and names for each platform every package the recipe lacks, every version range that
+    differs and, as now, every missing command. The name mapping is torch=pytorch, tables=pytables, matplotlib=matplotlib-base,
+    opencv-python-headless=opencv, duckdb=python-duckdb, wgpu=wgpu-py.
+ 2. A missing package or a differing range makes the tool exit non-zero, so a test or a hand run fails on it. The console-script part
+    keeps returning 0 on its own, for the reason written in the tool: the conda build does not import those modules.
+ 3. An allow-list, each entry with its reason: jax, jaxlib and numpyro (no jaxlib for win-64); pylibczirw (no osx-arm64); btrack and
+    torchcam (no version in range); piper-tts, samcell and ultrack (not on conda-forge); win10toast (Windows only); and the packages
+    setup.py names only for macOS x86_64.
+ 4. The release workflow runs it as a REPORT after the PyPI upload, and a difference never stops a release, because the feedstock
+    follows later.
+ 5. The unit test runs against a stored copy of a recipe, with no network.
+ 6. conda-forge/recipe/recipe.yaml in this repository and its README are brought in line with the feedstock.
+ 7. The conda part of the installer guide names what the conda package lacks (the allow-list above) and says that PyPI is the complete
+    one.
+
+IN THE WAY: this machine cannot push a commit that touches .github/workflows (the push is refused for the whole commit). Step 4 has to
+be committed by Home, or landed separately from the rest. The other six steps are free of that.
+
+Processor only, no card, and never beside the PERISCOPE runs at their cost.
