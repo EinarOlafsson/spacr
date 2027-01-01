@@ -1,7 +1,7 @@
 1321 — ONE SHIPPED SYMBOL DOES NOT DRAW WHAT ITS SYSTEM FACE DRAWS
 ==============================================================================
 Lifecycle: new
-Status: OPEN, low priority, for 1.6.0.8 or later (found on nightly while gating train-1723-small, 2027-01-01; not a branch failure)
+Status: OPEN, diagnosed 2027-01-01 (found on nightly while gating train-1723-small; not a branch failure)
 
     tests/qt/test_a_splitter_drag_and_the_column_zoom_stay_smooth.py::test_the_symbol_fonts_draw_what_the_system_fonts_drew
     AssertionError: ✕|400|11 draws differently
@@ -12,20 +12,45 @@ The test renders every glyph of the interface twice, once with the installed sys
 compares the pictures where both drew from the same face and weight class. Every compared glyph matches except one: ✕ (U+2715,
 MULTIPLICATION X) at weight 400, 11 px. That is the glyph of the close control, so it is the one a user sees most.
 
-The families the subsets are cut from are in the test, _CUT_FROM at line 715: Math from Noto Sans Math, Latin from Noto Sans, Sans from
-DejaVu Sans, Symbols from Noto Sans Symbols, CJK from Noto Sans CJK JP. U+2715 lives in more than one of them, so the first thing to
-establish is WHICH shipped subset serves it and whether that is the same family the system picked; a subset cut from a different
-family would draw a different ✕ and the test would be right to say so.
+WHAT IT IS. Nothing in spaCR changed the glyph. The subset is faithful to the font it was cut from; that font is not the font on this
+machine.
+
+    spacr-glyphs-sans.ttf is the only shipped subset with U+2715, and it is cut from DejaVu Sans
+      pinned deb      DejaVu version 2.37   uni2715: 16 points, flags [1,0,1,1,1,0,1,1,1,0,1,1]
+      shipped subset  DejaVu version 2.37   uni2715: 16 points, flags [1,0,1,1,1,0,1,1,1,0,1,1]
+      INSTALLED       DejaVu version 2.37   uni2715: 12 points, flags [1,1,1,1,1,1,1,1,1,1,1,1]
+
+The pinned outline carries three duplicated off-curve points, so three of the strokes are degenerate quadratic curves where the
+installed font has straight lines. Same end points, same advance (1716) and side bearing (259), different segment types, and a
+rasterizer antialiases a curve and a line differently at 11 px.
+
+The two fonts are different Debian revisions of the same upstream release:
+
+    installed on this workstation   fonts-dejavu-core 2.37-2build1
+    pinned in tools/build_glyph_fonts.py SOURCES   fonts-dejavu-core 2.37-8
+
+Both report "Version 2.37" in name ID 5, which is why the test's face-and-weight identity check is satisfied and only the pixels
+disagree.
+
+SO THIS IS THE SAME FAULT AS 1320, in a different dress: a test whose expectation is read off the machine rather than declared. It
+passes where the installed fonts-dejavu-core happens to be the revision the subsets were cut from, and fails anywhere else. Comparing
+the shipped subset against whatever a distribution ships this month is not a property spaCR can hold.
 
 Done when:
- 1. The glyph's source is established and written down: the subset that serves U+2715, the family it was cut from, and the family the
-    system resolves it to.
- 2. Either the subset is re-cut from the face the system uses, or the mapping sends U+2715 to the subset that already matches.
- 3. The test passes with no glyph excluded from the comparison, and the count of compared glyphs does not fall.
+ 1. The comparison is against the font the subset was CUT FROM, not the font the machine has: the cached pinned source that
+    tools/build_glyph_fonts.py already downloads and checksums. That is the real property - the subsetter did not alter the glyph - and
+    it holds on every machine.
+ 2. What the machine has is still checked, but for what it can promise: that the character is drawn by a face of the expected family
+    and weight class, which is what _CUT_FROM at line 715 is already for. A pixel difference between distribution revisions is
+    reported, not failed.
+ 3. The pinned revision is named where a reader will find it. tools/build_glyph_fonts.py pins fonts-dejavu-core 2.37-8 by URL and
+    sha256 but nothing says so in words, and "2.37" alone is not the identity of the file.
+ 4. The test passes on this workstation (fonts-dejavu-core 2.37-2build1) and no glyph is excluded from the comparison.
 
-NOT WANTED: excluding ✕ from the test, or lowering the comparison to a tolerance. The whole point is pixel for pixel from the same face.
+NOT WANTED: excluding ✕ from the test, lowering the comparison to a tolerance, or re-cutting the subsets from whatever this machine
+has. The shipped fonts are pinned on purpose so that every installation draws the same interface.
 
 Related: the same box resolves FontProperties(family="Open Sans", weight="light") to OpenSans-Regular.ttf, which is the weight-class
 substitution this test's own docstring describes. That is expected and not part of this item.
 
-Processor only, no card. Offline, but it needs the system fonts installed (fonts-noto-core, fonts-dejavu-core).
+Processor only, no card. The diagnosis needed the network once, to fill the glyph-font cache; the fix needs the cache, not the network.
