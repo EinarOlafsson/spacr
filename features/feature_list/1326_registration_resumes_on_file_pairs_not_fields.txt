@@ -1,0 +1,39 @@
+1326 — REGISTRATION RESUMES ON FILE PAIRS, NOT ON FIELDS
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, found in the sweep of item 1323 (master's order, 2027-01-01).
+
+WHAT IT IS. The same fault as item 1323, one level in: a count of fields where the unit is a (field, file) pair.
+
+``_ph_register_well_files`` resumes from stored rows instead of measuring a well again (item 1263, because one damaged file had every
+later phase read the whole well). It decided what was already done by SITE:
+
+    known = {int(s) for s in stored["site"]}
+
+A field with a row for one of its files and not the other therefore counted as done, was never estimated again, and the missing file
+kept whatever the reader fell back to. ``resumed`` counted the same way, so the report said the well was whole.
+
+BUILT. Two helpers inside the function, so nothing else changes:
+
+ 1. ``field_tokens(site)``: the file tokens a registered field has a row for, taken from the INVENTORY of the field. That is the
+    right source: the writer emits one row per token of the inventory, riders (``route`` ``rides:<owner>``) included, and the settings
+    do not say which files a field was acquired with. Item 1323 made the mistake of deriving such a set from the settings and wrongly
+    held back a finished well.
+
+ 2. ``whole_fields()``: the fields whose stored rows cover every token of the field. ``nothing_new`` and ``resumed`` both use it, so
+    the resume decision and the number reported agree.
+
+A field whose files cannot be read still has no rows at all and is handled as before (item 1263): it is tried, fails, and the resume
+stands.
+
+TESTS: tests/test_registration_resumes_on_file_pairs_not_fields_1326.py, on the one-acquisition plate of item 1212 (25 fields, A594
+registered, AF750 riding on it), 3 pass:
+    the AF750 row of one field removed     the well is registered again (``registered`` 25, no ``resumed``), the row comes back, and
+                                           the table is the same size as before.
+    every field whole                      still resumed, 25, QC pass: the resume of item 1263 is unchanged.
+    two fields short                       23 fields count as whole.
+The registration tests of items 1212, 1212b, 1212c, 1219 and 1263 still pass: 133 passed, 1 skipped.
+
+RELEASE TEXT: under Bug fixes with item 1323, as the same fault inside the normal route.
+
+Processor only, no card. Offline.

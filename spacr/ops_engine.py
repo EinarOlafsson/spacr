@@ -21086,12 +21086,41 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
 
     still_lost: list = []
 
+    def field_tokens(site):
+        """The file tokens a registered field has a row for (item 1326).
+
+        The writer emits one row per token of the field's inventory, riders
+        included (``route`` ``rides:<owner>``), so that is what a complete
+        field holds. Taken from the inventory of the field rather than from the
+        settings, which do not say which files a field was acquired with.
+        """
+        return {str(token).upper()
+                for token in inventories[tuple(sorted(files[site]))]["files"]}
+
+    def whole_fields():
+        """The fields of the well whose stored rows cover every file of the field (item 1326).
+
+        ``stored`` may be None or empty, and then no field is whole.
+        """
+        if stored is None or stored.empty:
+            return set()
+        held: Dict[int, set] = {}
+        for record in stored.to_dict("records"):
+            held.setdefault(int(record["site"]), set()).add(str(record["token"]).upper())
+        return {site for site in sites if field_tokens(site) <= held.get(site, set())}
+
     def nothing_new():
-        """Whether every field has stored rows, or has none and its files still cannot be read (item 1263).
+        """Whether every field has stored rows for every one of its files, or has none and its files still cannot be read (items 1263, 1326).
 
         One damaged file had every later phase read the whole well again.
+
+        Item 1326: this counted a SITE as known when it had any row at all, so
+        a field registered for one of its files and not the other was resumed
+        as if it were whole, and the missing file kept the shift of whatever
+        the reader fell back to. A site now counts only when its rows cover
+        every file of the field.
         """
-        known = {int(s) for s in stored["site"]}
+        known = whole_fields()
         return all(estimated is None for _site, estimated in _ph_register_fields(
             estimate, [s for s in sites if s not in known], files, settings, still_lost,
             f"{plate} {well} registration, fields without rows"))
@@ -21105,7 +21134,7 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         untried = (qc["status"] == "fail" and "edge" in spec["estimators"]
                    and not (stored["method"].astype(str) == "edge").any())
         if not untried:
-            resumed = {"resumed": len(set(sites) & {int(s) for s in stored["site"]}), "qc": qc,
+            resumed = {"resumed": len(whole_fields()), "qc": qc,
                        **({"unreadable": still_lost} if still_lost else {})}
             if spec["secondary"] and not any(_ph_stored_shifts(rows).values()):
                 _ph_register_secondary_columns(
