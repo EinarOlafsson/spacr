@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-937 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
+940 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2485,3 +2485,9 @@ NEW FEATURES
        1317_a_new_heading_changes_the_lint_of_the_whole_page.txt
   1318  A TEST THAT STARTS PYTEST WRITES INTO THE OUTER LOG
        1318_a_test_that_starts_pytest_writes_into_the_outer_log.txt
+  1319  THE BELOW-PANEL LEGEND CANNOT SHRINK PAST ITS OWN FRAME
+       1319_the_below_panel_legend_cannot_shrink_past_its_own_frame.txt
+  1320  A BACKEND TEST ONLY PASSES WHERE THERE IS NO CARD
+       1320_a_backend_test_only_passes_where_there_is_no_card.txt
+  1321  ONE SHIPPED SYMBOL DOES NOT DRAW WHAT ITS SYSTEM FACE DRAWS
+       1321_one_shipped_symbol_does_not_draw_what_its_system_face_draws.txt

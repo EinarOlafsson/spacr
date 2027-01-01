@@ -1,0 +1,32 @@
+1320 — A BACKEND TEST ONLY PASSES WHERE THERE IS NO CARD
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 or later (found on nightly while gating train-1723-small, 2027-01-01; not a branch failure)
+
+    tests/test_ops_new_genotypes_from_tiles_1276.py::test_calls_are_compared_within_one_backend_only
+    Failed: DID NOT RAISE GenotypeRevoteError
+
+The test records a stored decode that registered on the card, then expects a plain replacement to be refused with "ran on the gpu and
+would run on the cpu" (test line 896). The guard it is aiming at is ops_genotypes.py:316, and it only fires when the backend this run
+WOULD use differs from the stored one:
+
+    now = _fft_backend_used("gpu" if card and stored == "gpu" else asked["backend"], bool(card), precision)
+    if now != stored and not across:
+
+On a machine with a free CUDA card, `now` is "gpu", the stored backend is "gpu", and there is nothing to refuse. The test passes only
+where no card is visible. The same test DOES stub the backend for its last expectation (line 919, `_cuda_torch` -> cpu, `_FFTEngine._gpu`
+-> out of memory), so the pattern is already in the file; the first expectation simply never got it. This workstation has one card and
+torch.cuda.is_available() is True, so the test fails here and passes in CI.
+
+The guard itself looks right. This is a test that reads the machine instead of declaring it.
+
+Done when:
+ 1. The first expectation stubs the backend the same way the last one does, so the stored "gpu" meets a run that would pick "cpu"
+    whatever the machine has, and the test passes both with and without a card.
+ 2. The mirror case is covered too: a decode stored on the cpu meeting a run that would pick the card is refused with "Add --cpu".
+ 3. A grep of tests/ for `_fft_backend_used`, `_cuda_torch` and `ops_gpu` names every other test whose expectation depends on a card
+    being absent, and each is given the same treatment or an explicit skip that says why.
+
+NOT WANTED: skipping the test where a card exists. The refusal is the behaviour under test and it can be tested on any machine.
+
+Processor and card both, since the point is that it must not matter which. Offline.

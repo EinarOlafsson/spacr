@@ -1,0 +1,31 @@
+1321 — ONE SHIPPED SYMBOL DOES NOT DRAW WHAT ITS SYSTEM FACE DRAWS
+==============================================================================
+Lifecycle: new
+Status: OPEN, low priority, for 1.6.0.8 or later (found on nightly while gating train-1723-small, 2027-01-01; not a branch failure)
+
+    tests/qt/test_a_splitter_drag_and_the_column_zoom_stay_smooth.py::test_the_symbol_fonts_draw_what_the_system_fonts_drew
+    AssertionError: ✕|400|11 draws differently
+      system  b7f1bded9defc14a4c8e40cc93a00b74
+      shipped ffe3c25f1b636d7d1df1bcb840ef0b0c
+
+The test renders every glyph of the interface twice, once with the installed system fonts and once with the subsets spaCR ships, and
+compares the pictures where both drew from the same face and weight class. Every compared glyph matches except one: ✕ (U+2715,
+MULTIPLICATION X) at weight 400, 11 px. That is the glyph of the close control, so it is the one a user sees most.
+
+The families the subsets are cut from are in the test, _CUT_FROM at line 715: Math from Noto Sans Math, Latin from Noto Sans, Sans from
+DejaVu Sans, Symbols from Noto Sans Symbols, CJK from Noto Sans CJK JP. U+2715 lives in more than one of them, so the first thing to
+establish is WHICH shipped subset serves it and whether that is the same family the system picked; a subset cut from a different
+family would draw a different ✕ and the test would be right to say so.
+
+Done when:
+ 1. The glyph's source is established and written down: the subset that serves U+2715, the family it was cut from, and the family the
+    system resolves it to.
+ 2. Either the subset is re-cut from the face the system uses, or the mapping sends U+2715 to the subset that already matches.
+ 3. The test passes with no glyph excluded from the comparison, and the count of compared glyphs does not fall.
+
+NOT WANTED: excluding ✕ from the test, or lowering the comparison to a tolerance. The whole point is pixel for pixel from the same face.
+
+Related: the same box resolves FontProperties(family="Open Sans", weight="light") to OpenSans-Regular.ttf, which is the weight-class
+substitution this test's own docstring describes. That is expected and not part of this item.
+
+Processor only, no card. Offline, but it needs the system fonts installed (fonts-noto-core, fonts-dejavu-core).

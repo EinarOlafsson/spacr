@@ -1,0 +1,40 @@
+1319 — THE BELOW-PANEL LEGEND CANNOT SHRINK PAST ITS OWN FRAME
+==============================================================================
+Lifecycle: new
+Status: OPEN, for 1.6.0.8 or later (found on nightly while gating train-1723-small, 2027-01-01; not a branch failure)
+
+`spacr.figures.style.external_legend(..., pack=False, placement="below")` raises "Legend text cannot fit the declared canvas width at
+its required font size" for a caption that does fit. On nightly:
+
+    tests/test_graphstyle_g2_adapters.py::test_below_key_bounds_canvas_without_shrinking_image_pixels_or_panel[False]
+    tests/test_graphstyle_g2_adapters.py::test_below_key_bounds_canvas_without_shrinking_image_pixels_or_panel[True]
+
+WHAT THE LOOP DOES. style.py:4780-4795 narrows the text wrap width by the measured excess and tries eight times. Printed per attempt
+for the failing case (one note entry, 170 mm canvas, 8 pt Open Sans):
+
+    attempt 0: wrap_width=6.4929  legend width=6.5225  available=6.4929  excess=0.0296  lines 2
+    attempt 1: wrap_width=6.4433  legend width=6.5225  available=6.4929  excess=0.0296  lines 2
+    ...
+    attempt 7: wrap_width=6.1458  legend width=6.5225  available=6.4929  excess=0.0296  lines 2
+
+The legend width does not move at all. Two reasons, and both have to be fixed:
+
+ 1. THE EXCESS IS NOT TEXT. 6.5225 - 6.4929 = 0.0296 in (0.75 mm) is the legend's own furniture: the handle column, the border and the
+    frame padding. None of that is inside wrap_width, so no amount of text wrapping can recover it. The wrap target must be the
+    available width MINUS the measured furniture (legend width minus the widest drawn text line), not the available width itself.
+ 2. THE STEP DOES NOTHING BETWEEN WRAP POINTS. The text wraps at word boundaries, so the drawn width is a step function of
+    wrap_width: it stays flat until the target crosses a word, then jumps. Subtracting the excess (0.05 in a round) walks 0.35 in in
+    eight rounds without crossing one. A loop on a step function has to either step to the next actual break point or bisect.
+
+Done when:
+ 1. The two parametrised tests pass unchanged.
+ 2. The wrap target is computed from the available width minus the legend's measured non-text width, and a test asserts that a
+    single-entry below legend whose text alone fits but whose frame does not still lays out, with the saved canvas at the declared
+    width.
+ 3. The loop terminates on the text itself: a test with a caption that genuinely cannot fit (one unbreakable word wider than the
+    canvas at 8 pt) still raises, and a test asserts the fitting case needs no more than two measurement rounds.
+ 4. Panel inches are unchanged by the fix; the existing assertions on image inches and colour limits in that test stay as they are.
+
+NOT WANTED: dropping below 8 pt, or shrinking the image panel to make the key fit. Both are already refused and must stay refused.
+
+Processor only, no card. Offline.
