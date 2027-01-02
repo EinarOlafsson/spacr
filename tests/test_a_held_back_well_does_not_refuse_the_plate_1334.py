@@ -172,3 +172,45 @@ def test_clear_stale_names_what_it_would_remove_and_writes_nothing(project):
     assert "cleared" in asked["wells"][0]
     # Every field named is one the run's registration says nothing about.
     assert all(isinstance(site, int) for site in asked["wells"][0]["cleared"])
+
+
+def test_clear_stale_names_only_a_record_that_really_goes(project):
+    """A field with no transform record of its own is not named.
+
+    The printed list is what --clear-stale takes away. A stored field the read
+    spec says nothing about AND that has no record has nothing to lose, so
+    naming it would not be the truth.
+    """
+    import json
+    from pathlib import Path
+
+    from spacr.ops_field_store import (_has_transform_record, _ledger,
+                                       _stale_transform_fields, plate_store_path)
+
+    run, settings = project
+    store = plate_store_path(str(run))
+    fields = sorted({int(e["field"]) for e in _ledger(store).values() if e.get("image")})
+    assert fields, "the finished plate stores fields"
+    # Nothing is read, so every stored field is a candidate; only those that
+    # hold a record are named.
+    named = _stale_transform_fields(str(run), "A1", {})
+    with_record = [site for site in fields
+                   if any(_has_transform_record(Path(store) / key)
+                          for key, entry in _ledger(store).items()
+                          if entry.get("image") and int(entry["field"]) == site
+                          and str(entry.get("well")) == "A1")]
+    assert named == sorted(with_record)
+
+    # A field whose zarr.json holds no record at all is left out by name.
+    for key, entry in _ledger(store).items():
+        if entry.get("image") and str(entry.get("well")) == "A1":
+            path = Path(store) / key / "zarr.json"
+            document = json.loads(path.read_text(encoding="utf-8"))
+            attributes = document.setdefault("attributes", {})
+            attributes.pop("spacr.channel_transforms", None)
+            ome = (attributes.get("ome") or {}).get("multiscales") or [{}]
+            ome[0]["coordinateSystems"] = [
+                system for system in (ome[0].get("coordinateSystems") or [])
+                if not str(system.get("name", "")).startswith("acquisition_")]
+            path.write_text(json.dumps(document), encoding="utf-8")
+    assert _stale_transform_fields(str(run), "A1", {}) == []

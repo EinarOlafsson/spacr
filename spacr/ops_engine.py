@@ -33062,10 +33062,15 @@ def _ph_owed_lookup(settings: Mapping[str, Any], destination: Optional[str], wel
     """``site -> the tokens owed a registration row``, read at most once (item 1333).
 
     The field's own files answer what the fullest sibling field can only
-    model. The folder is walked the first time a field is asked about and not
-    at all when no field is, so a well the stored rows already serve costs
-    nothing. Where the files are gone, every field answers None and the
-    caller falls back to its model.
+    model. The folder is walked the first time a field is asked about and
+    once only, however many fields are asked about afterwards, so the cost is
+    ONE FOLDER WALK PER WELL that reaches the coverage test - not one per
+    field. :func:`_ph_registration_gap` asks about a field whose rows differ
+    from the fullest field of the well, and about one sample field besides, so
+    that a file missing from every measured field is seen too.
+
+    Where the files are gone, every field answers None and the caller falls
+    back to its model.
     """
     spec = _ph_register_spec(settings)
     found: Dict[str, Any] = {}
@@ -33151,12 +33156,14 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
         return False, "the run reads the registration target only, which is never shifted"
     if bool(spec["secondary"]):
         return True, "the settings declare a second acquisition"
-    from .ops_store import StoreError, _read_rows
+    from .ops_store import _read_rows
 
-    try:
-        plate_rows = _read_rows(db, _PH_REGISTER_TABLE, str(plate), None)
-    except StoreError:
-        plate_rows = None          # the table is not in the store at all
+    # _read_rows returns None when the table is not in the store, and raises
+    # StoreError only for a store that IS damaged or inconsistent. Catching
+    # StoreError here read a damaged store as an absent table and answered
+    # "nothing shows the layout" for it; it is left to raise with the store's
+    # own message, which says how to recover (item 1333).
+    plate_rows = _read_rows(db, _PH_REGISTER_TABLE, str(plate), None)
     if plate_rows is not None and not plate_rows.empty and "well" in plate_rows.columns:
         others = sorted(set(plate_rows["well"].astype(str)) - {str(well)})
         if others:
@@ -33225,7 +33232,10 @@ def _ph_registration_gap(table, needed: Sequence[int],
         None for a field whose files cannot be read
         (:func:`_ph_owed_lookup`). Where it answers, it decides, because it is
         the same reading the registration itself used; where it does not, the
-        fullest measured field is the model (item 1333).
+        fullest measured field is the model. Asked about a field whose rows
+        differ from the fullest field, and about one sample field besides, so
+        a file missing from EVERY field is seen; that costs one folder walk
+        per well reaching this test (item 1333).
     :returns: ``(fields, reason, hold)``: the fields to register, why, and
         whether the well has to be held back. ``([], "", False)`` when the rows
         serve the run as they are, with ``reason`` set and ``hold`` false when
@@ -33298,9 +33308,18 @@ def _ph_registration_gap(table, needed: Sequence[int],
                 "although the well has rows", True)
     explained = {int(site) for site in (recorded_missing or {})}
 
+    # One SAMPLE field is always checked against its own files, besides those
+    # whose rows differ from the fullest field. Without it a file missing from
+    # EVERY measured field is invisible: the model is short of it too, and no
+    # field looks odd. With it one folder walk answers the whole well, since
+    # _ph_owed_lookup reads the folder once (item 1333).
+    sample = fields[0] if fields else None
+
     def gap_of(site: int) -> Optional[set]:
         """The rows the field is short of: None when it is short of nothing."""
         held = tokens.get(site, set())
+        if held == whole and site != sample:
+            return None
         own = owed(site) if owed is not None else None
         if own is not None:
             return (own - held) or None

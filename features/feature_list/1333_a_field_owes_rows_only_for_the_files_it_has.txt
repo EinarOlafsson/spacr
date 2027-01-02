@@ -78,5 +78,27 @@ WHAT IS NOT CHANGED, AND IS A DECISION FOR THE MAINTAINER. A single held-back we
 design (``_ph_refuse_wells_without_pixels`` asks the gate before its own "all the wells" exit). On a 384-well plate one stale well
 stops the other 383. The alternative is to report and skip unless the wells were named. Left as it is until that is decided.
 
-TESTS. tests/test_a_field_owes_rows_only_for_the_files_it_has_1333.py. The suites of items 1253, 1283, 1323, 1324, 1325, 1326,
+AFTER THE MAINTAINER READ THE PATCH (2027-01-01), four more:
+
+ 9. THE RECOMPUTE KEPT ITS OWN, NARROWER RULE. ``_recompute_registration`` decided the coverage of a single field inline - no row
+    for this field, or rows short of what the fullest field has - before reaching the gap at all, and never passed
+    ``recorded_missing``. So a field legitimately short of a file, or one the project records as damaged, was still refused in a
+    recompute. BUILT: the inline block is gone. The gap is given every field the well has rows for as ``needed``, so its baseline
+    is the well's own coverage, and the field is refused only when the gap puts it in ``short``. An engine older than this item
+    keeps the old call.
+
+10. "A SERVED WELL COSTS NOTHING" WAS NOT TRUE. ``gap_of`` asked ``owed`` for every field. BUILT: it asks only about a field whose
+    rows DIFFER from the fullest field of the well, and about ONE SAMPLE field besides - without the sample a file missing from
+    EVERY measured field is invisible, because the model is short of it too. The lookup reads the folder once, so the cost is one
+    folder walk per well that reaches the coverage test, and both docstrings say so.
+
+11. ``_stale_transform_fields`` NAMED FIELDS THAT WOULD LOSE NOTHING. BUILT: only a field that HAS a record to remove is named, so
+    the printed list is the truth of what was taken away. ``_has_transform_record`` checks both ``spacr.channel_transforms`` and
+    the named ``acquisition_*`` coordinate systems.
+
+12. A DAMAGED STORE WAS READ AS AN ABSENT TABLE. ``_ph_pairs_evidence`` caught ``StoreError`` around ``_read_rows``, which returns
+    None for an absent table and raises only for a store that IS damaged. BUILT: the catch is gone; a damaged store raises with the
+    store's own message, which says how to recover.
+
+TESTS. tests/test_a_field_owes_rows_only_for_the_files_it_has_1333.py, 14 cases. The suites of items 1253, 1283, 1323, 1324, 1325, 1326,
 1328, 1329, 1330 and 1331 are unchanged and pass.

@@ -1,0 +1,50 @@
+1335 — A FAILED CLEANUP OF THE WORK FOLDER IS NOT FATAL
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8.
+
+WHAT IT IS. ``recompute-features`` finishes a well in ``_finish_files``: it moves the well's new tables into place with
+``os.replace``, then removes the work folder of that well with ``shutil.rmtree(home)``. That rmtree is the ONLY one in
+spacr/store_inf_repair.py without ``ignore_errors=True``, and it runs AFTER the well is committed.
+
+ON A NETWORK SHARE IT FAILS. A directory whose files were just unlinked can still be reported as non-empty for a moment: the
+server keeps the entries of handles it has only just closed, which is the classic ``.nfs`` / stale-listing case. The run then ends
+with
+
+    store recompute-features FAILED: [Errno 39] Directory not empty: <work>/wells/<plate>/<well>
+
+although every value was written correctly and the catalog already records the well as replaced. A full-set plate whose work folder
+is on the NAS can therefore never get through the replace step, whatever its memory. This happened to CP257A on 2027-01-01 after it
+had measured 494 of 494 fields and committed W1.
+
+BUILT.
+
+ 1. The rmtree at the end of ``_finish_files`` is wrapped. An ``OSError`` there is logged through a new module logger
+    (``spacr.store_inf_repair``) with the well, the folder and the reason, saying that the well IS replaced, that its values are
+    written, and that nothing of the store depends on the folder. The run goes on.
+
+ 2. THE SIBLING HAZARD, at the start of ``_replace_well``. The two rmtree calls there already pass ``ignore_errors=True``, but each
+    is followed by a bare ``os.makedirs``, so the same held directory turned into ``FileExistsError`` one line later. Both folders
+    are now emptied file by file when the rmtree leaves them behind, the fact is logged, and the makedirs is ``exist_ok=True``.
+
+THE STARTER, for the run that is frozen on commit 3a282b9241. CP257A must finish on the commit its values were measured with, so
+the fix above cannot be used for it. periscope_convert/run_fullset/rmtree_patient.py starts the SAME command, from the SAME
+checkout, with ``shutil.rmtree`` wrapped before spaCR is imported: for a path inside the job's own work folder it retries ENOTEMPTY
+and EBUSY every 5 s, up to 12 times, then leaves the folder with a line on stderr; every other error and every path outside that
+folder raises exactly as before. Nothing of spaCR changes, so the recorded code_sha stays 3a282b9241.
+
+WHY NOT A LOCAL ``--work`` INSTEAD. ``--work`` may point anywhere and is kept so a stopped run goes on, but the job record holds an
+absolute ``home`` on the NAS and 494 measured fields live under it. Moving it would mean rewriting a frozen run's record or
+measuring again.
+
+TESTS. tests/test_a_patient_rmtree_finishes_a_replace_1335.py (4 cases), on the made-up project of item 1255 with a forced
+ENOTEMPTY in the middle of a replace:
+
+    - the call is the bare rmtree of a committed well, and it is guarded;
+    - the starter's wrapper finishes the replace: same wells replaced, same tables, same columns, same row counts as a clean run;
+    - the wrapper is patient only under the folder it was given: inside it retries and then leaves the folder without raising,
+      outside it raises on the first try;
+    - with the fix and no starter at all, the forced error is logged and the run still reports ``complete``.
+
+A test hook in the starter, ``SPACR_RMTREE_FAIL_ONCE``, forces one ENOTEMPTY under a named path so the wrapper can be exercised
+against a real run.

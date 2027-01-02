@@ -60,10 +60,15 @@ from __future__ import annotations
 import json
 import os
 import re
+import logging
 import shutil
 import subprocess
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+#: Where a failed cleanup of the work folder is reported (item 1335).
+LOG = logging.getLogger("spacr.store_inf_repair")
+
 
 import numpy as np
 
@@ -1104,22 +1109,14 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
         return "", ""
     advice = ("so its planes cannot be measured again from the project; run ph_segment for the "
               "well with phenotype_source pointed at its tiles")
-    # A question about ONE field: the gap's coverage test takes its baseline from the
-    # fields it is asked about, so ask it about the field and read the well's coverage
-    # here, where the whole table is at hand.
+    # A question about ONE field, asked of a rule that judges a WELL: the gap is
+    # given every field the well has rows for as "needed", so its baseline is the
+    # well's own coverage, and this field is refused only if the gap puts it in
+    # "short". Deciding the coverage here instead made its own, narrower rule and
+    # refused a field legitimately short of a file (item 1333).
+    coverage = [int(site)]
     if table is not None and not table.empty:
-        held: Dict[int, set] = {}
-        for record in table.to_dict("records"):
-            held.setdefault(int(record["site"]), set()).add(str(record["token"]).upper())
-        whole = max(held.values(), key=len, default=set())
-        mine = held.get(int(site), set())
-        if not mine:
-            return (f"{plate}/{well} field {site}: the well has a stored registration and no row "
-                    f"for this field, {advice}"), ""
-        if mine != whole:
-            return (f"{plate}/{well} field {site}: its stored registration is short of "
-                    f"{', '.join(sorted(whole - mine)) or 'a file'}, which the fields registered "
-                    f"in full have, {advice}"), ""
+        coverage = sorted({int(s) for s in table["site"]} - set(gone) | {int(site)})
     evidence = None
     if (table is None or table.empty) and hasattr(engine, "_ph_pairs_evidence"):
         # Once per well: the evidence may list the tile folder, and a well has
@@ -1137,14 +1134,18 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
     # 1333) is asked exactly as before: the gap then models a complete field
     # from the fullest field of the well.
     if not hasattr(engine, "_ph_owed_lookup"):
-        _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings, *extra)
+        short, why, hold = engine._ph_registration_gap(table, coverage, settings, *extra)
     else:
         key = ("owed", plate, well)
         owed = (engine._ph_owed_lookup(settings, destination, well) if cache is None else
                 cache.setdefault(key, engine._ph_owed_lookup(settings, destination, well)))
-        _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings, *extra,
-                                                        owed=owed)
-    if hold:
+        missing = (engine._ph_missing_fields(destination, well)
+                   if hasattr(engine, "_ph_missing_fields") else None)
+        short, why, hold = engine._ph_registration_gap(table, coverage, settings, *extra,
+                                                       recorded_missing=missing, owed=owed)
+    # A well held back as a whole holds this field back too; a well whose only
+    # short fields are OTHERS serves this one, and measuring it is right.
+    if hold and (not short or int(site) in {int(s) for s in short}):
         return f"{plate}/{well} field {site}: {why}, {advice}", ""
     recorded = engine._ph_digests(mask_dir) if hasattr(engine, "_ph_digests") else {}
     if str(site) not in recorded:
@@ -4330,11 +4331,25 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
     from .store_seal import unseal
 
     home = os.path.join(job["home"], "wells", plate, well)
-    shutil.rmtree(home, ignore_errors=True)
-    os.makedirs(home)
     kept = os.path.join(job["home"], "old", plate, well)
-    shutil.rmtree(kept, ignore_errors=True)
-    os.makedirs(kept)
+    for folder in (home, kept):
+        # The rmtree already ignores errors; the makedirs after it did not, so the
+        # same held directory turned into FileExistsError one line later. A folder
+        # that survived is emptied file by file instead (item 1335).
+        shutil.rmtree(folder, ignore_errors=True)
+        if os.path.isdir(folder):
+            LOG.warning("the work folder %s was not removed; its files are cleared instead",
+                        folder)
+            for name in os.listdir(folder):
+                inside = os.path.join(folder, name)
+                if os.path.isdir(inside):
+                    shutil.rmtree(inside, ignore_errors=True)
+                else:
+                    try:
+                        os.remove(inside)
+                    except OSError:
+                        pass
+        os.makedirs(folder, exist_ok=True)
     unseal(job["project"], _and_keys(job["columns"]))
     reader.parts = _Parts(job["project"])
     new = _NewValues(job, reader, plate, well)
@@ -4564,7 +4579,17 @@ def _finish_files(job, plate: Optional[str] = None, well: Optional[str] = None) 
                     os.replace(written, path)
         else:
             _drop_files(journal)
-        shutil.rmtree(home)
+        # Item 1335: the well IS committed by now - os.replace above moved its new
+        # tables into place - and all that is left is the work folder. On a network
+        # share a directory whose files were just unlinked can still be reported as
+        # non-empty, and raising here failed a run whose every value was written
+        # correctly. The folder is left for the next run or for the user to remove.
+        try:
+            shutil.rmtree(home)
+        except OSError as failure:
+            LOG.warning("%s: the work folder %s could not be removed (%s); it is left in "
+                        "place. The well is replaced and its values are written; nothing "
+                        "of the store depends on this folder.", f"{p}/{w}", home, failure)
 
 
 def _drop_strays(job, well: str) -> None:

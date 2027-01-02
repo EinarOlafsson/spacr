@@ -708,21 +708,50 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
 
 def _stale_transform_fields(destination: str, well: str,
                             reads: Mapping[int, Any]) -> List[int]:
-    """The well's stored fields the reads say nothing about, in field order (item 1334).
+    """The well's stored fields whose transform record ``clear_stale`` really removes (item 1334).
 
-    These are the fields ``clear_stale`` removes the transform record of, named
-    so a user sees what is taken away before (with ``--dry-run``) or as it
-    happens.
+    A field the reads say nothing about AND that HAS a record to remove. A
+    field with no record of its own is not named, because removing nothing
+    from it changes nothing and a printed list that includes it is not the
+    truth of what was taken away.
 
     :param destination: the run folder.
     :param well: the well name.
     :param reads: ``site -> read spec``.
     """
     store = plate_store_path(destination)
-    return sorted(int(entry["field"])
-                  for entry in (_ledger(store).values() if os.path.isdir(store) else ())
-                  if str(entry.get("well")) == str(well) and entry.get("image")
-                  and int(entry["field"]) not in reads)
+    found = []
+    for key, entry in sorted(_ledger(store).items() if os.path.isdir(store) else ()):
+        if str(entry.get("well")) != str(well) or not entry.get("image"):
+            continue
+        site = int(entry["field"])
+        if site in reads or not _has_transform_record(Path(store) / key):
+            continue
+        found.append(site)
+    return sorted(found)
+
+
+def _has_transform_record(group) -> bool:
+    """Whether a stored field's ``zarr.json`` holds a channel transform record.
+
+    Both halves count: ``spacr.channel_transforms`` in the attributes, and the
+    named ``acquisition_*`` coordinate systems a 0.6 store writes beside it.
+
+    :param group: the field group folder.
+    """
+    path = Path(group) / "zarr.json"
+    if not path.is_file():
+        return False
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    attributes = document.get("attributes") or {}
+    if attributes.get("spacr.channel_transforms"):
+        return True
+    systems = ((attributes.get("ome") or {}).get("multiscales") or [{}])[0]
+    return any(str(system.get("name", "")).startswith("acquisition_")
+               for system in (systems.get("coordinateSystems") or []))
 
 
 def _publish_registration_gap(db: str, plate: str, well: str,

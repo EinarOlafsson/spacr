@@ -18,6 +18,7 @@ that is now served, and the two that must still refuse.
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 
@@ -265,3 +266,109 @@ def test_the_gap_falls_back_to_the_sibling_model_without_the_files(tmp_path):
         table, SITES, _settings(run), None, None, owed=gone)
     assert hold is True and fields == [3]
     assert "field 3 is short of A594" in why
+
+
+# ------------------------------- the same rule decides in a recompute
+
+
+def _recompute_reason(tmp_path, per_site, site, *, owed=None, missing=None):
+    """What ``_recompute_registration`` says about one field of the well."""
+    from spacr import store_inf_repair
+
+    run = tmp_path / "run"
+    run.mkdir(exist_ok=True)
+    db = str(run / "measurements.db")
+    _rows(db, "A1", per_site)
+    if missing is not None:
+        _missing(run, "A1", missing, "the file could not be read")
+    masks = os.path.join(ops_engine._well_dir(str(run), "A1"), "phenotype_masks")
+    os.makedirs(masks, exist_ok=True)
+    with open(os.path.join(masks, ops_engine._PH_DIGEST_FILE), "w", encoding="utf-8") as handle:
+        json.dump({str(s): "abcdef0123456789" for s in SITES}, handle)
+    if owed is not None:
+        ops_engine._ph_owed_lookup = lambda settings, destination, well: owed
+    try:
+        return store_inf_repair._recompute_registration(
+            ops_engine, db, str(run), PLATE, "A1", site, _settings(run), masks)
+    finally:
+        if owed is not None:
+            importlib.reload(ops_engine)
+
+
+def test_a_recompute_of_a_field_short_of_a_file_runs(tmp_path):
+    """The inline rule in the recompute refused what item 1333 serves everywhere else."""
+    per_site = {s: ["A594", "AF750"] for s in SITES}
+    per_site[2] = ["AF750"]
+    why, _note = _recompute_reason(tmp_path, per_site, 2,
+                                   owed=lambda site: {"AF750"} if site == 2 else {"A594", "AF750"})
+    assert why == "", why
+
+
+def test_a_recompute_of_a_field_recorded_as_damaged_runs(tmp_path):
+    """recorded_missing was not passed to the gap from the recompute at all."""
+    per_site = {s: ["A594", "AF750"] for s in SITES}
+    per_site[3] = ["AF750"]
+    why, _note = _recompute_reason(tmp_path, per_site, 3, missing=3)
+    assert why == "", why
+
+
+def test_a_recompute_of_a_field_with_no_row_at_all_is_still_refused(tmp_path):
+    """The case the family exists for still refuses in the recompute."""
+    per_site = {s: ["A594", "AF750"] for s in SITES}
+    per_site[4] = []
+    why, _note = _recompute_reason(tmp_path, per_site, 4)
+    assert why and "field 4" in why
+    assert "ph_segment" in why
+
+
+def test_a_recompute_of_a_served_field_is_not_refused_for_another_field(tmp_path):
+    """A well held back for field 4 still measures field 0, which is whole."""
+    per_site = {s: ["A594", "AF750"] for s in SITES}
+    per_site[4] = []
+    why, _note = _recompute_reason(tmp_path, per_site, 0)
+    assert why == "", why
+
+
+# -------------------------------------------- the sample field, and the store
+
+
+def test_a_file_missing_from_every_field_is_seen_through_the_sample(tmp_path):
+    """No field looks odd, because the model is short of the file too.
+
+    One sample field is checked against its own files all the same, which is
+    what makes this visible.
+    """
+    run = tmp_path / "run"
+    run.mkdir()
+    db = str(run / "measurements.db")
+    _rows(db, "A1", {s: ["A594"] for s in SITES})        # AF750 missing everywhere
+    table = ops_engine._ph_registration_rows(db, PLATE, "A1")
+    both = {"A594", "AF750"}
+    fields, why, hold = ops_engine._ph_registration_gap(
+        table, SITES, _settings(run), None, None, owed=lambda site: both)
+    assert hold is True and SITES[0] in fields
+    assert "AF750" in why
+
+
+def test_a_damaged_store_is_not_read_as_an_absent_table(tmp_path):
+    """_read_rows answers None for an absent table and raises only for a damaged one."""
+    from spacr.ops_store import StoreError
+
+    run = tmp_path / "run"
+    run.mkdir()
+    db = str(run / "measurements.db")
+    real = ops_engine._ph_register_spec
+
+    def broken(*_args, **_rest):
+        raise StoreError("the catalog names a part file that is not there")
+
+    import spacr.ops_store as ops_store
+
+    was = ops_store._read_rows
+    ops_store._read_rows = broken
+    try:
+        with pytest.raises(StoreError):
+            ops_engine._ph_pairs_evidence(db, PLATE, "A1", _settings(run), str(run))
+    finally:
+        ops_store._read_rows = was
+        assert ops_engine._ph_register_spec is real
