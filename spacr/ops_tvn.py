@@ -4500,6 +4500,17 @@ def profile_cell_tables(settings: Mapping[str, Any], report: Optional[Callable[[
         records the shrinkage or weighting.
     :raises ValueError: for a bad setting, a missing table, an unknown
         shrinkage or weighting, or both asked for at once.
+
+    HOW EXACTLY A PROFILE REPEATS. On ONE machine at ONE thread count a
+    re-run gives bit-identical tables. BETWEEN thread counts, or between
+    machines, it is equal within a tolerance and not to the last bit: every
+    value within 2e-3 relative, no value changing sign, and the order of the
+    genes within each component unchanged (rank correlation at or above
+    0.9999). The reason is the covariance, which a threaded matrix product
+    sums in an order that depends on the number of threads; the float32
+    projection and the per-gene means after it carry that difference a little
+    further. The count the tables were made at is ``blas_threads`` of the
+    result.
     """
     import time
 

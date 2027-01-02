@@ -35,3 +35,41 @@ the process and moved by up to 0.0066. It now runs at the number the recipe reco
 The fixed number now holds for all of profile_cell_tables, the filter, the impute and the guide weighting included, and not only
 for cells_to_profiles inside it. The profiles of both recipes in the tests did not change by it. A test runs both recipes in a
 process of 1 and one of 8 threads and compares them exactly; without the fixed number it fails.
+
+WHAT IS PROMISED SINCE 2027-01-02, AND THE MEASUREMENT BEHIND IT
+
+The promise was "the same profile whatever number of threads the process has". It does not hold between thread counts, and
+the reason is not a bug in the profile: a threaded matrix product sums the covariance in an order that depends on the number
+of threads. Measured on this workstation on a plate-sized table, 300,000 rows by 300 columns with 30,000 control rows, with
+EVERY step in float64:
+
+    threads   covariance   eigh     projection   total     difference from 1 thread
+    1         0.11 s       0.01 s   8.40 s       8.52 s    -
+    2         0.27 s       0.01 s  10.41 s      10.69 s    max 1.3e-11, relative 1.9e-05, no sign flips
+    4         0.10 s       0.01 s   9.56 s       9.67 s    max 8.4e-12, relative 1.0e-05, no sign flips
+    8         0.13 s       0.01 s  10.13 s      10.27 s    max 5.4e-12, relative 1.1e-05, no sign flips
+
+The float32 projection and the per-gene means after it carry that further: on the hosted machines 74 of 76 gene columns of
+cell_tvn_nt differ between a 1-thread and an 8-thread process, by 1.0e-4 absolute and 8e-4 relative, with no sign flips.
+
+TWO THINGS THAT WERE RULED OUT. The sums that feed the decomposition already run in double precision: _control_rotation
+casts to float64 and the mean, np.cov and np.linalg.eigh inside _control_basis are all float64. And the hold at two threads
+IS in force in both processes: in a process started with OPENBLAS_NUM_THREADS=1, threadpool_limits(2) reports openblas at 2,
+the same as in a process started with 8, and the test asserts the recorded count is 2 in both. So neither float32 sums nor a
+pool that could not be raised explains the hosted difference.
+
+WHAT THE RELEASE PROMISES. On ONE machine at ONE thread count a re-run gives bit-identical tables. Between thread counts or
+machines: every value within 2e-3 relative, no value changing sign, and the order of the genes within each component
+unchanged to a rank correlation of 0.9999 - the last because a profile is read as a ranking, and a rounding that reordered
+the genes would not be rounding. The count is ``blas_threads`` in the result and in runtime.json.
+
+WHAT THE TEST SAYS WHEN IT FAILS. The size of the difference column by column (largest absolute, largest relative, values
+that changed sign, magnitude of the values), then what the two processes actually had - pools with their threading layer,
+CPU count, OMP/OPENBLAS/MKL/NUMEXPR/NUMBA/CORETYPE variables - and which step differs FIRST, of control mean, covariance,
+rotation eigenvalues, rotation eigenvectors, projection and the gene means. The machines where this differs are not the
+machines anyone reads it on, so the failure has to carry its own evidence.
+
+THE PLAN FOR AFTER THE PAPER. Hold the profile path at ONE thread instead of two. One is the only count every process can
+honour, and by the table above it costs nothing at plate scale on this machine - it is the fastest of the four, because the
+projection is bandwidth bound rather than compute bound. It changes the last digits of every profile, and this release is the
+one the paper names, so it waits (master, 2027-01-02).
