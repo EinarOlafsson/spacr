@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-953 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
+954 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2517,3 +2517,5 @@ NEW FEATURES
        1334_a_held_back_well_does_not_refuse_the_plate.txt
   1335  A FAILED CLEANUP OF THE WORK FOLDER IS NOT FATAL
        1335_a_failed_cleanup_of_the_work_folder_is_not_fatal.txt
+  1336  A DOCSTRING EDIT NAMES THE REVIEWS IT BREAKS
+       1336_a_docstring_edit_names_the_reviews_it_breaks.txt

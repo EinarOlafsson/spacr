@@ -1,0 +1,41 @@
+1336 — A DOCSTRING EDIT NAMES THE REVIEWS IT BREAKS
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8.
+
+WHAT IT IS. A reviewed API translation is pinned to the exact English block it was reviewed against: its label is
+``<symbol>#<n>``, its ``source`` is that block word for word and its ``source_sha256`` is the hash of it. Rewrite the docstring and
+the record no longer describes any sentence the code holds, so ``tools/build_documentation_i18n.py --assemble`` refuses it with
+"stale reviewed API source" and the nightly docs workflow fails.
+
+HOW IT WENT WRONG. Train 1723 edited three docstrings that reviews were bound to - the ``:returns:`` field of
+``spacr.ops_engine.run_ops`` (item 1323), the field list of ``spacr.ops_field_store.publish_field_metadata`` (item 1334, which also
+moved two later blocks by one) and the summary line of the nested helper ``_ph_register_well_files.nothing_new`` (item 1326). That
+is 27 live records over nine languages. The build says only the first one it meets, of the first language it reads, and it takes
+minutes to get there, so the other 26 are invisible until the first is repaired and the build is run again.
+
+BUILT. ``tools/check_reviewed_api_sources.py`` reads the same records the builder reads and applies the same four tests it applies -
+block index in range, source text, source hash, target-neutral context - over every language, and names EVERY record that fails:
+
+    python tools/check_reviewed_api_sources.py
+    python tools/check_reviewed_api_sources.py --languages sv de --quiet
+
+It exits 1 when anything is stale, so a landing chain can gate on it, and 0 with "every live record still applies" when nothing is.
+A retired record is skipped, as the builder skips it, and so is a record for a symbol outside the documentation subset.
+
+IT DOES NOT REPAIR. There are two honest repairs and both are the author's:
+
+ 1. KEEP THE REVIEWED SENTENCE word for word and put the new wording in a paragraph of its own after it. No index moves, every
+    locale stays valid, and nothing of the review is discarded. This is how the three blocks above were repaired: ``run_ops`` and
+    ``publish_field_metadata`` carry their original ``:returns:`` field again with a paragraph after the field list for the keys
+    that were added, and ``nothing_new`` carries its original summary line with the refinement of item 1326 below it.
+
+ 2. RETIRE the record in the translation repository and move ``docs/translation_reviews_revision.json``, which keeps the review
+    with its reviewer and its reason and accepts English for that block. That is a push to a public repository and is not done on a
+    branch; stale reviews are collected and handled once before a release.
+
+Rewriting the translation to match the new English is not one of them: it would claim a review nobody gave (instruction 357,
+guideline 4), and it moves the source hash so the other eight languages go stale on the same symbol.
+
+ALSO. The reviewed files in a spaCR checkout are hydrated from the pinned translation repository and the bootstrap refuses to
+overwrite a local difference, so a reviewed record cannot be repaired from the spaCR side at all; the checker never writes.
