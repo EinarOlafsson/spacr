@@ -1,0 +1,61 @@
+1337 — A RECOMPUTED FAMILY IS MEASURED WHOLE
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-02 on ws-1723-small. 1.6.0.8.
+
+WHAT WAS WRONG
+`spacr store recompute-features --family <name>` measured a family with the
+FIRST measuring block of that family only, and only when the project held no
+column of it at all. Two lines of store_inf_repair.py did it:
+
+    job["blocks"] = sorted({FEATURE_FAMILIES[n]["needs"][0] for n in fresh ...})
+
+`needs` of the family `colocalisation` is colocalisation, colocalisation_extra,
+colocalisation_costes, colocalisation_otsu; of `correlation` it is coloc_block,
+colocalisation, funk. The first of each was already on in the projects this was
+used on, so `colocalisation_otsu` and `funk` were never switched on, and the
+store was recorded as current for both families with a part of each missing.
+
+WHERE IT SHOWED
+On the PERISCOPE full set. CP257A was measured on 2026-12-31 with the eighteen
+agreed families, six wells, and reported complete; `spacr_recomputed` named all
+eighteen as current at one commit without "+dirty". Comparing the store with
+the 3,399 agreed column names gave 300 missing and none extra, the same 100 in
+each of cell, nucleus and cytoplasm, over all ten channel pairs:
+
+    lstsq_slope_ij, lstsq_slope_ji, raw_overlap, raw_k1, raw_k2,
+    otsu_m1, otsu_m2, otsu_rwc1, otsu_rwc2   (block colocalisation_otsu)
+    correlation_<a>_<b>                      (block funk)
+
+The run's own record shows the cause: its ops_ph_profile_features names 14
+blocks and not colocalisation_otsu, and ops_ph_funk_features stayed False.
+
+WHAT IT DOES NOW
+A named family is measured whole, and it is whole only when the project holds
+every column its blocks write.
+
+- Every block of `needs` is switched on, for every named family, whether the
+  project holds none of the family or a part of it.
+- Every column of the family the project does not already hold is added as each
+  well is replaced; the columns it does hold are recomputed as before.
+- Costes' coefficients are the one block that is never switched on for a
+  project that did not hold them (`_ONLY_WHEN_HELD`). They roughly double the
+  time a field takes and the data sets PERISCOPE is compared with do not carry
+  them, so a family does not count as incomplete for want of them.
+- A family that is already whole gains nothing, so an ordinary recompute is
+  unchanged.
+
+THE TEST
+tests/test_a_family_is_measured_whole_1337.py, four cases on a sealed Measure
+plate measured with the first block of colocalisation only: the Otsu
+coefficients arrive and equal a plate measured with the block from the start;
+the columns the family already held keep their values; a second recompute adds
+nothing; and the settings a recompute writes name every block of every
+multi-block family, Costes excepted.
+
+WHY THE CODE READS AS IT DOES
+`_new_columns` always measured with EVERY block of the named families, while
+the per-field measuring used only the first: the check and the work disagreed.
+Both now use the same set. The filter that keeps only columns the store lacks
+sits in the caller, not in `_new_columns`, so that one function still answers
+one question: what these families write.

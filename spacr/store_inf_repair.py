@@ -2229,6 +2229,13 @@ def _changed_families(parts: "_Parts", without: Sequence[str] = ()) -> List[str]
 #: The first feature definitions that write a family, where that is not the first.
 _FAMILY_SINCE = {"inside_ring": 2}
 
+#: Measuring blocks a recompute switches on only for a project that already
+#: holds their columns (item 1337). Costes' coefficients are the one such
+#: block: they roughly double the time a field takes, the data sets PERISCOPE
+#: is compared with do not carry them, and a family is not counted as
+#: incomplete for the want of them.
+_ONLY_WHEN_HELD = ("colocalisation_costes",)
+
 
 def _with_blocks(kind: str, settings: Mapping[str, Any], blocks: Sequence[str]) -> Dict[str, Any]:
     """The recorded settings with measuring blocks switched on that the project was measured without.
@@ -2255,7 +2262,8 @@ def _with_blocks(kind: str, settings: Mapping[str, Any], blocks: Sequence[str]) 
             if not settings.get(name, kind == "ops" and block == "texture"):
                 out[name] = True
         elif block in (*PROFILE_FEATURE_FAMILIES, *PROFILE_FEATURE_NAMED, *MEASURE_BLOCK_FAMILIES):
-            if block not in held and not (kind == "classic" and block in _ALWAYS_MEASURED):
+            if (block not in held and block not in _ONLY_WHEN_HELD
+                    and not (kind == "classic" and block in _ALWAYS_MEASURED)):
                 chosen.append(block)
         else:
             raise StoreError(f"the measuring block {block} is not one this project's module can "
@@ -2266,11 +2274,12 @@ def _with_blocks(kind: str, settings: Mapping[str, Any], blocks: Sequence[str]) 
 
 
 def _new_columns(job: Mapping[str, Any], reader, families: Sequence[str]) -> Dict[str, Dict[str, Any]]:
-    """The columns of families a project was measured without, from one field measured with them on.
+    """The columns the named families write, from one field measured with every block they need on.
 
     :param job: the run's job.
     :param reader: its project reader.
-    :param families: the families the project holds no column of.
+    :param families: the named families, whether the project holds columns of
+        them or not; the caller keeps the ones it does not already hold.
     :returns: ``column -> {"table": the store table that gets it, "store": the
         Arrow type name there, "run": the one in the per-cell run tables}``.
         A float is stored as float32.
@@ -3646,13 +3655,14 @@ def _recompute_job(project: str, families: Sequence[str], folder: str,
     job["ignored"] = sorted(changed | set(job["nulled"]) | set(kept))
     job["stamp"] = {r: {_DEFINITION_SETTINGS[kind]: job["definitions"]} if step else {}
                     for r in settings}
-    if fresh:
-        job["blocks"] = sorted({FEATURE_FAMILIES[n]["needs"][0] for n in fresh
-                                if FEATURE_FAMILIES[n]["needs"]})
+    job["blocks"] = sorted({b for n in families for b in FEATURE_FAMILIES[n]["needs"]})
+    if fresh or job["blocks"]:
         for run, mine in settings.items():
             job["stamp"][run].update({k: v for k, v in _with_blocks(
                 kind, mine, job["blocks"]).items() if mine.get(k) != v})
-        job["added"] = _new_columns(job, reader if kind == "ops" else _ClassicFields(job), fresh)
+        whole = _new_columns(job, reader if kind == "ops" else _ClassicFields(job), families)
+        standing = {c for t in held for names in held[t].values() for c in names}
+        job["added"] = {c: e for c, e in whole.items() if c not in standing}
         for column, entry in job["added"].items():
             job["columns"].setdefault(entry["table"], []).append(column)
         job["replaced"] = sorted({*job["replaced"], *job["added"]})
@@ -3940,6 +3950,14 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
     :raises spacr.store.StoreError: when an input is missing or changed, a family is not
         in the project, the disk is too small or the sample is not reproduced;
         nothing in the store is changed.
+
+    Since item 1337 a named family is measured WHOLE, and it is whole only when
+    the project holds every column its blocks write. EVERY block the family
+    needs is switched on, not only the first, and every column of the family
+    the project does not already hold is added as each well is replaced,
+    whether it held none of the family or only a part of it. Costes'
+    coefficients are the one block that is never switched on for a project that
+    did not hold them.
     """
     from .store import StoreError, _code_sha, _in_wells
 
