@@ -57,14 +57,33 @@ def _store(run, frame):
 
 
 def _ask(run, settings, fields=FIELDS):
-    """Ask the rescue gate about those target fields."""
-    ops_engine._ph_refuse_rescue_unregistered(str(run), plate.PLATE, "A1", fields, settings)
+    """Ask the rescue gate about those target fields; it returns None or raises."""
+    return ops_engine._ph_refuse_rescue_unregistered(
+        str(run), plate.PLATE, "A1", fields, settings)
 
 
-def test_a_registered_well_is_let_through(project):
-    """The project as it was measured: the rescue reads its planes."""
+def _reads_counted(monkeypatch):
+    """Count the reads of the registration table, which the gate does at most once."""
+    reads = []
+    real = ops_engine._ph_registration_rows
+
+    def counted(*arguments, **keywords):
+        reads.append(arguments[1:3])
+        return real(*arguments, **keywords)
+
+    monkeypatch.setattr(ops_engine, "_ph_registration_rows", counted)
+    return reads
+
+
+def test_a_registered_well_is_let_through(project, capsys):
+    """The project as it was measured: the rescue reads its planes.
+
+    The gate returns nothing and says nothing: a well whose rows serve the run
+    is not to be held and not to be remarked on either.
+    """
     run, settings = project
-    _ask(run, settings)
+    assert _ask(run, settings) is None
+    assert capsys.readouterr().out == ""
 
 
 def test_a_well_with_no_rows_is_refused(project):
@@ -103,19 +122,33 @@ def test_a_rule_that_only_differs_is_said_and_let_through(project, capsys):
     assert "the rescue applies the stored transforms as they are" in said
 
 
-def test_a_shift_rule_is_not_asked_for_rows_it_never_writes(project):
-    """Under shift_* the table is not read, so no rescue of such a project is held."""
+def test_a_shift_rule_is_not_asked_for_rows_it_never_writes(project, monkeypatch, capsys):
+    """Under shift_* the table is not read, so no rescue of such a project is held.
+
+    The table is emptied first, so reading it at all would hold the rescue. The
+    count of reads is the evidence: the gate leaves before it would read.
+    """
     run, settings = project
     _store(run, _rows(run).iloc[0:0])
+    reads = _reads_counted(monkeypatch)
     for rule in ("shift_ncc", "shift_running_median", "none"):
-        _ask(run, {**settings, "ops_ph_register_files": rule})
+        assert _ask(run, {**settings, "ops_ph_register_files": rule}) is None
+    assert reads == []
+    assert capsys.readouterr().out == ""
 
 
-def test_no_target_means_nothing_to_ask(project):
-    """A rescue that reads every target from the tiles is not asked about rows."""
+def test_no_target_means_nothing_to_ask(project, monkeypatch, capsys):
+    """A rescue that reads every target from the tiles is not asked about rows.
+
+    The emptied table would hold any rescue that asked, so the count of reads
+    shows that no field to ask about means no question.
+    """
     run, settings = project
     _store(run, _rows(run).iloc[0:0])
-    _ask(run, settings, [])
+    reads = _reads_counted(monkeypatch)
+    assert _ask(run, settings, []) is None
+    assert reads == []
+    assert capsys.readouterr().out == ""
 
 
 def test_the_rescue_asks_the_gate_for_its_store_backed_targets(tmp_path, monkeypatch):

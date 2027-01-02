@@ -4,6 +4,12 @@ The builder refuses a stale record one at a time, in the middle of a build that
 takes minutes. These cases hold the checker to what the repair needs instead:
 every stale record of every language from one run, and nothing said about a
 record that is retired or about a symbol the documentation leaves out.
+
+The whole tree is NOT swept here. That sweep loads every public docstring and
+takes about three minutes, enough to cost a distributed worker its budget, so
+it belongs to the landing chain as ``python
+tools/check_reviewed_api_sources.py`` and not to the suite. What is held here
+is the behaviour of the checker, on one symbol whose records are real.
 """
 import importlib.util
 import sys
@@ -81,12 +87,3 @@ def test_a_symbol_the_documentation_leaves_out_is_not_judged(checker, docstring)
     symbol it cannot see is neither admitted nor refused, as in the builder.
     """
     assert checker.stale_records(docs={"spacr.not_a_symbol": docstring}) == []
-
-
-def test_the_whole_tree_is_clean(checker):
-    """Every live record of every language applies to the source as it stands.
-
-    This is the gate itself: it fails on the branch that rewrote a reviewed
-    sentence, which is the failure the nightly docs build used to report first.
-    """
-    assert checker.stale_records() == []

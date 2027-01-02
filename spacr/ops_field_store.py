@@ -626,8 +626,6 @@ def _store_channel_transforms(destination: str, plate: str, well: str,
             continue
         out["fields"] += 1
         if site not in reads and not clear_missing:
-            # Item 1330: writing an empty mapping here erased the record of a
-            # field whose registration is simply not in hand.
             out["skipped"] += 1
             continue
         moves = _ph_channel_map(reads.get(site))
@@ -663,8 +661,8 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
         Each removal is named under ``cleared`` per well, and with
         ``dry_run`` they are named and nothing is written.
 
-    The result carries ``clear_stale`` as asked for, and each well carries
-    ``cleared``, the fields whose transform record was removed (item 1334).
+    The result repeats ``clear_stale`` as it was given, and each well carries
+    ``cleared``, the fields whose transform record was removed.
     """
     from .ops_engine import _ph_field_reads, ops_defaults, read_run_record
     from .ops_run_infra import _run_entry, reconstruct_run_entry

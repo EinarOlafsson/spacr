@@ -49,3 +49,10 @@ and PERISCOPE has registration off, so nothing stored is touched.
 RELEASE TEXT: under Bug fixes with item 1323.
 
 Processor only, no card. Offline.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - A rescued cell is measured from the STORED planes of its target field when the plate store holds them, and those planes
+   are stored unregistered. The gate of item 1323 does not reach here, because ``merge`` and ``ph_ownership`` are outside
+   ``_PH_TILE_PHASES``, so a standalone ``merge``, ``ph_ownership`` or ``reown_cross_field`` measured rescued cells on
+   unregistered planes.

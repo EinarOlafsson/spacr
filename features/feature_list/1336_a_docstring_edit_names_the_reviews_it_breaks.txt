@@ -39,3 +39,7 @@ guideline 4), and it moves the source hash so the other eight languages go stale
 
 ALSO. The reviewed files in a spaCR checkout are hydrated from the pinned translation repository and the bootstrap refuses to
 overwrite a local difference, so a reviewed record cannot be repaired from the spaCR side at all; the checker never writes.
+
+WHERE IT RUNS. In the landing chain, not in the suite. The sweep loads every public docstring and takes about three
+minutes, which is enough to cost a distributed test worker its budget, so the suite holds only the behaviour of the checker,
+on one symbol whose records are real, and the whole-tree sweep is a chain step before a branch lands.

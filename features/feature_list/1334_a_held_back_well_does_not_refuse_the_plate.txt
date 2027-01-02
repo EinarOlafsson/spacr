@@ -50,3 +50,14 @@ ALSO CLOSED, the two gaps the review of items 1323-1331 named as untested or unr
 TESTS. tests/test_a_held_back_well_does_not_refuse_the_plate_1334.py (7 cases): the three branches of the rule, a well with no
 images told apart from a held-back one, the run on the finished plate still refusing when its only well is held back, the crops
 route with its exit code 2, and ``--clear-stale --dry-run`` naming what it would remove while writing nothing.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - On a whole plate a held-back well is left out and the rest run. It counts as NOT measured: nothing of it is written, so
+   its earlier stored values stay and no plate-wide phase takes it as new.
+ - The wells are named at the START so the run could be stopped, and again at the END so they are not missed in the log of a
+   long run. The caller reads the same under ``unregistered_wells``, and ``spacr-run`` ends with a non-zero code: a zero code
+   would say the plate is measured.
+ - ``spacr store publish-fields --clear-stale`` says what it takes away, field by field, and item 1330 is why it is off by
+   default: writing an empty mapping erased the record of a field whose registration is simply not in hand, and nothing of
+   such a well is published.

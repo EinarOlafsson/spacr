@@ -60,10 +60,18 @@ def test_measuring_an_unregistered_field_under_a_registration_is_refused(tmp_pat
 
 
 def test_an_unregistered_field_measured_unregistered_is_served(tmp_path):
-    """The entry does not refuse a run that reads the field as it was segmented."""
+    """The entry does not refuse a run that reads the field as it was segmented.
+
+    Both fields were segmented with no transform, so both are served: the check
+    returns nothing, and the recorded entries are unchanged by being read.
+    """
     folder = str(tmp_path)
     ops_engine._ph_digest_record(folder, {0: None, 1: None})
-    ops_engine._ph_digest_check(folder, "A1", {0: None, 1: {}})
+    before = dict(ops_engine._ph_digests(folder))
+    assert ops_engine._ph_digest_check(folder, "A1", {0: None, 1: {}}) is None
+    assert ops_engine._ph_digests(folder) == before
+    assert set(before) == {"0", "1"}
+    assert set(before.values()) == {ops_engine._PH_NO_TRANSFORMS}
 
 
 def test_a_registered_field_measured_unregistered_is_refused(tmp_path):

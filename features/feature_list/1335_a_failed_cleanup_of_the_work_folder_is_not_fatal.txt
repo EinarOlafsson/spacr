@@ -48,3 +48,12 @@ ENOTEMPTY in the middle of a replace:
 
 A test hook in the starter, ``SPACR_RMTREE_FAIL_ONCE``, forces one ENOTEMPTY under a named path so the wrapper can be exercised
 against a real run.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - ``_finish_files``: the well IS committed by the time the work folder is removed - ``os.replace`` has moved its new tables
+   into place - and all that is left is the folder. On a network share a directory whose files were just unlinked can still
+   be reported as non-empty, and raising there failed a run whose every value was written correctly. The folder is left for
+   the next run or for the user to remove.
+ - ``_replace_well``: the rmtree already ignores errors, but the makedirs after it did not, so the same held directory
+   turned into ``FileExistsError`` one line later. A folder that survived is emptied file by file instead.

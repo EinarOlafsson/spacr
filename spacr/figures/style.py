@@ -4698,6 +4698,15 @@ def external_legend(figure, *, axes=None, columns=1, theme_colors=None,
         within the explicit width bound, trimming only exterior whitespace.
     :returns: visible figure Legend, or None when no metadata entries exist.
     :raises ValueError: for invalid layout arguments or axes from another figure.
+
+    HOW THE TEXT IS NARROWED TO A WIDTH. What is left over is not all text.
+    The handle column, the frame padding and the border keep their width
+    however the text wraps, so they come out of the target first; and the
+    drawn width is a step function of the wrap width, flat until the target
+    crosses a word, so narrowing by the leftover alone can walk a long way and
+    change nothing at all. The furniture is measured and the text aimed at the
+    room that is actually left. With several columns the furniture is read as
+    if every column were as wide as the widest text, which can only aim low.
     """
     from math import isfinite
     from operator import index
@@ -4791,15 +4800,6 @@ def external_legend(figure, *, axes=None, columns=1, theme_colors=None,
                 width = legend.get_window_extent(renderer).width / figure.dpi
                 if width - available_width <= 1e-8:
                     break
-                # What is left over is not all text. The handle column, the frame
-                # padding and the border keep their width however the text wraps, so
-                # they come out of the target first; and the drawn width is a step
-                # function of the wrap width, flat until the target crosses a word,
-                # so narrowing by the leftover alone can walk a long way and change
-                # nothing at all. Measure the furniture and aim the text at the room
-                # that is actually left. With several columns the furniture is read
-                # as if every column were as wide as the widest text, which can only
-                # aim low.
                 drawn = max((text.get_window_extent(renderer).width / figure.dpi
                              for text in legend.get_texts()), default=0.)
                 furniture = max(0., width - columns * drawn)

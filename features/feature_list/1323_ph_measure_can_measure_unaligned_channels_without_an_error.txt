@@ -129,3 +129,21 @@ THE WAY TO FIND AFFECTED PROJECTS is item 1324, BUILT: ``spacr store check-regis
 and reports no_rows, short_rows and no_digest per well. Item 1325 is the digest half, also BUILT.
 
 Processor only, no card. Offline.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - ``run_ops``, the registration record: a run served from the project applies stored transforms without measuring a file
+   again, so the record names what it applied, and what that stored registration was made under. A well HELD BACK for want
+   of a registration says so, rather than reporting the folder it would have been registered from.
+ - ``_ph_refuse_unregistered``: stored planes are not registered planes. Without the gate the run measured them where they
+   lay. It is asked only of a well whose planes ARE stored: a well with nothing in the project is the case of item 1283 and
+   has its own message, and answering it here would hide that.
+ - ``_ph_refuse_wells_without_pixels``: a well held back for want of a registration is refused whether or not the caller
+   named its wells, because its images ARE in the project, so it is not the case that rule is about (a well without images
+   is left out and reported when the run takes every placed well). Left to that rule it would drop out of an unnamed run in
+   silence, which is how this item stayed hidden.
+ - ``crops``: cutting crops from the project cannot register anything, so a well whose stored registration does not cover
+   the fields this cut reads is skipped and said so, rather than cut from planes that were never aligned. The gate is asked
+   after the selection is narrowed, so the fields are the ones actually cut. A well skipped for want of a registration is an
+   error of its own, whether or not ``--wells`` named it: its cells and images are there and the crops it would have cut are
+   simply absent, so a zero exit would say the cut is done.

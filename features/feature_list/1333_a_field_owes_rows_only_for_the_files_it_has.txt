@@ -102,3 +102,29 @@ AFTER THE MAINTAINER READ THE PATCH (2027-01-01), four more:
 
 TESTS. tests/test_a_field_owes_rows_only_for_the_files_it_has_1333.py, 14 cases. The suites of items 1253, 1283, 1323, 1324, 1325, 1326,
 1328, 1329, 1330 and 1331 are unchanged and pass.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - ONE CHANNEL IS NOT ONE FILE. Where the run reads a single channel and that channel IS the register target, it lies in the
+   target file and is never shifted. A single channel that lies in ANOTHER file is still owed that file's row, so the count
+   of channels alone decides nothing.
+ - ``_read_rows`` returns None when the table is not in the store, and raises ``StoreError`` only for a store that IS
+   damaged or inconsistent. Catching ``StoreError`` read a damaged store as an absent table and answered "nothing shows the
+   layout" for it; it is left to raise with the store's own message, which says how to recover.
+ - A linear part the settings ask for and the rows do not have is applied as identity; one the rows have and the settings do
+   not ask for is applied from the rows either way. Only the first direction holds the well back.
+ - THE MODEL AND ITS LIMIT. The model of a complete field is the most complete of the fields this run measures. A field the
+   registration excluded keeps its rows and is not one of them. A registration that stopped part way through and left EVERY
+   measured field short of the SAME file is not caught, because the model is then short of it too; a well short of every row
+   at all IS caught. The model is only a fallback: where the field's own files are reachable, ``owed`` answers from
+   ``_ph_file_inventory``, which is what the registration itself asked, and a field with fewer files than its siblings is
+   then not short of anything.
+ - THE SAMPLE FIELD. One sample field is always checked against its own files, besides those whose rows differ from the
+   fullest field. Without it a file missing from EVERY measured field is invisible: the model is short of it too, and no
+   field looks odd. With it one folder walk answers the whole well, since ``_ph_owed_lookup`` reads the folder once.
+ - ``_recompute_registration`` asks a question about ONE field of a rule that judges a WELL: the gap is given every field
+   the well has rows for as "needed", so its baseline is the well's own coverage, and the field is refused only if the gap
+   puts it in "short". Deciding the coverage there instead made its own, narrower rule and refused a field legitimately
+   short of a file. A well held back as a whole holds this field back too; a well whose only short fields are OTHERS serves
+   this one, and measuring it is right. An engine without the field inventory lookup (a checkout older than this item) is
+   asked exactly as before, and the gap then models a complete field from the fullest field of the well.

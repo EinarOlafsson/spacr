@@ -64,3 +64,13 @@ The one-file wells of item 1253 are served (master's fourth case): their tests p
 RELEASE TEXT: with item 1323, as part of how an affected well is told from a one-file well.
 
 Processor only, no card. Offline.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - ``_ph_pairs_evidence``: with rows in hand every test is about what the rows themselves show; without them the question is
+   whether rows were ever going to be written, which the settings alone cannot answer. A named acquisition folder that is
+   gone, or an unreachable share, shows nothing, and showing nothing is an answer this step may give.
+ - The reason is said once per well and kept with the run: the evidence may list the tile folder, and a well has up to 1,281
+   fields.
+ - ``recompute``: with no rows and nothing in the project to show whether a field was imaged in one file or several, the run
+   measures it and says so; an owner can look.

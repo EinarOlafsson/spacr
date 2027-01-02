@@ -27473,11 +27473,6 @@ def _ph_rescue_nearest(cells, destination: str, plate: str, well: str,
     stores = {} if dry_run else {target: _ph_store_source(
         plate_store_path(destination), plate, well, target, paths.get(target, ""),
         _ph_channels(settings)) for target in sorted(plans)}
-    # Item 1328: a rescued cell is measured from the STORED planes of its target
-    # field when the plate store holds them, and those planes are stored
-    # unregistered. The gate of item 1323 does not reach here, because merge and
-    # ph_ownership are outside _PH_TILE_PHASES, so a standalone merge, ph_ownership
-    # or reown_cross_field measured rescued cells on unregistered planes.
     if any(stores.values()):
         _ph_refuse_rescue_unregistered(destination, plate, well,
                                        [target for target, store in sorted(stores.items())
@@ -32094,10 +32089,10 @@ def run_ops(settings: Mapping[str, Any], *,
     The result carries two more keys, each about what a stored registration
     decided. ``registration_applied``
     (``well -> {"rules", "fallback", "fields"}``) names every well whose
-    stored registration the run applied rather than measuring its files again
-    (item 1323). ``unregistered_wells`` (``well -> {"fields", "why"}``) names
-    every well left out of the run because its stored registration does not
-    serve it, and says why; those wells are NOT measured (item 1334).
+    stored registration the run applied rather than measuring its files again.
+    ``unregistered_wells`` (``well -> {"fields", "why"}``) names every well
+    left out of the run because its stored registration does not serve it, and
+    says why; those wells are NOT measured.
     """
     settings = _run_settings(settings)
     if _asks_rebuild(settings, phases) and not _FULL_REOWN.get():
@@ -32292,8 +32287,6 @@ def run_ops(settings: Mapping[str, Any], *,
     project_fields = {} if cropped else _ph_project_fields(
         db, plate, chosen, settings, destination, phases, unregistered,
         registration_applied)
-    # Item 1323: a run served from the project applies stored transforms without
-    # measuring a file again, so the record names what it applied.
     if registration_applied and _REFILL_SITES.get() is None and not _FLAT_STAGED.get():
         _note_run_record(destination, "registration_applied", registration_applied)
     wants_tiles = any(p in phases for p in _PH_TILE_PHASES) and (
@@ -32306,8 +32299,6 @@ def run_ops(settings: Mapping[str, Any], *,
         plate_tiles = phenotype_index = cropped.phenotype
     elif wants_tiles and phenotype_root:
         if not os.path.isdir(str(phenotype_root)):
-            # Item 1323: a well held back for want of a registration says so, rather
-            # than reporting the folder it would have been registered from.
             _ph_refuse_unregistered(
                 [p for p in phases if p in ("ph_segment", *_PH_PROJECT_PHASES)],
                 unregistered, phenotype_root, _ph_register_files(settings))
@@ -32353,7 +32344,6 @@ def run_ops(settings: Mapping[str, Any], *,
             ("phenotype", phenotype_index if not cropped else None)) if tiles}))
     out: Dict[str, Any] = {"db": db, "plate": plate, "wells": {}}
     if registration_applied:
-        # Item 1323: what the stored registration this run applied was made under.
         out["registration_applied"] = registration_applied
     ignored_folders = _ignored_subfolders(aside, settings)
     if ignored_folders:
@@ -32458,9 +32448,6 @@ def run_ops(settings: Mapping[str, Any], *,
         held_back = _ph_refuse_wells_without_pixels(
             chosen, served, wells is not None, phases, phenotype_root, unregistered,
             _ph_register_files(settings), say=_say)
-        # Item 1334: on a whole plate a held-back well is left out and the rest run.
-        # It counts as NOT measured: nothing of it is written, so its earlier stored
-        # values stay and no plate-wide phase takes it as new.
         if held_back:
             out["unregistered_wells"] = {
                 well: {"fields": unregistered[well][0], "why": unregistered[well][1]}
@@ -32805,9 +32792,6 @@ def run_ops(settings: Mapping[str, Any], *,
              + " | ".join(left_out) + ". All are listed under failed_fields in the "
              "ops_report.json of the well")
     if out.get("unregistered_wells"):
-        # Item 1334: named at the start so the run could be stopped, and again here
-        # so it is not missed in the log of a long run. The caller reads the same
-        # under "unregistered_wells", and spacr-run ends with a non-zero code.
         _say("WARNING: well(s) left out of this run for want of a registration these settings "
              "can use, and NOT measured: "
              + "; ".join(f"{well}: {entry['fields']} field(s) to register, because {entry['why']}"
@@ -33159,19 +33143,11 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
     spec = _ph_register_spec(settings)
     channels = _ph_channels(settings)
     if len(channels) < 2 and list(channels[:1]) == [spec["target"]]:
-        # The one channel read IS the register target, which lies in the target
-        # file and is never shifted. A single channel that lies in ANOTHER file
-        # is still owed that file's row, so the count alone decides nothing.
         return False, "the run reads the registration target only, which is never shifted"
     if bool(spec["secondary"]):
         return True, "the settings declare a second acquisition"
     from .ops_store import _read_rows
 
-    # _read_rows returns None when the table is not in the store, and raises
-    # StoreError only for a store that IS damaged or inconsistent. Catching
-    # StoreError here read a damaged store as an absent table and answered
-    # "nothing shows the layout" for it; it is left to raise with the store's
-    # own message, which says how to recover (item 1333).
     plate_rows = _read_rows(db, _PH_REGISTER_TABLE, str(plate), None)
     if plate_rows is not None and not plate_rows.empty and "well" in plate_rows.columns:
         others = sorted(set(plate_rows["well"].astype(str)) - {str(well)})
@@ -33185,8 +33161,6 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
         try:
             files = _ph_rescue_files(settings, str(destination), str(well))
         except (ValueError, OSError):
-            # A named acquisition folder is gone, or the share is unreachable.
-            # Nothing is shown then, which is the answer this step may give.
             files = {}
         owed = {site: _ph_owed_tokens(entry or {}, spec) for site, entry in (files or {}).items()}
         known = [tokens for tokens in owed.values() if tokens is not None]
@@ -33253,16 +33227,10 @@ def _ph_registration_gap(table, needed: Sequence[int],
     fields = sorted(int(site) for site in needed)
     spec = _ph_register_spec(settings)
     if table is None or table.empty:
-        # With rows in hand every test below is about what the rows themselves
-        # show. Without them the question is whether rows were ever going to be
-        # written, which the settings alone cannot answer (item 1331).
         if evidence is not None:
             pairs, shown = evidence
         elif (len(_ph_channels(settings)) < 2
               and list(_ph_channels(settings)[:1]) == [spec["target"]]):
-            # The one channel read is the register target, which lies in the
-            # target file and is never shifted. A single channel in ANOTHER
-            # file is still owed that file's row (item 1333).
             pairs, shown = False, ""
         elif _ph_registration_pairs_possible(settings):
             pairs, shown = True, "the settings declare a second acquisition"
@@ -33271,19 +33239,15 @@ def _ph_registration_gap(table, needed: Sequence[int],
         if pairs is False:
             return [], "", False
         if pairs is None:
-            # Measured, and said: nothing shows the layout either way.
             return [], _PH_PAIRS_UNKNOWN, False
         return fields, ("no registration of the well is stored"
                         + (f" and {shown}" if shown else "")), True
-    # A linear part the settings ask for and the rows do not have is applied as
-    # identity; one the rows have and the settings do not ask for is applied from
-    # the rows either way, so only the first direction holds the well back.
     if spec["linear"] == "field" and bool(spec["secondary"]) and not _ph_same_linear(table, True):
         return (fields, "the stored registration has no linear part, and "
                 "ops_ph_register_linear asks for one measured in the fields", True)
     soft, loose = [], []
     if not _ph_same_fallback(table, spec):
-        soft.append("another ops_ph_register_fallback")  # read as "the stored registration has ..."
+        soft.append("another ops_ph_register_fallback")
     limits = {rule: limit for rule, limit in
               (_ph_register_rule(method, spec) for method in ("pc", *spec["estimators"]))}
     if spec["fallback"] == "local_median":
@@ -33301,15 +33265,6 @@ def _ph_registration_gap(table, needed: Sequence[int],
     tokens: Dict[int, set] = {}
     for record in table.to_dict("records"):
         tokens.setdefault(int(record["site"]), set()).add(str(record["token"]).upper())
-    # The model of a complete field is the most complete of the fields this run
-    # measures. A field the registration excluded keeps its rows and is not one of
-    # them. THE LIMIT OF THIS: a registration that stopped part way through and
-    # left EVERY measured field short of the SAME file is not caught, because the
-    # model is then short of it too; a well short of every row at all IS caught
-    # below. The model is only a fallback: where the field's own files are
-    # reachable, `owed` answers from _ph_file_inventory, which is what the
-    # registration itself asked, and a field with fewer files than its siblings
-    # is then not short of anything (item 1333).
     whole = max((held for site, held in tokens.items() if site in set(fields)),
                 key=len, default=set())
     if not whole:
@@ -33317,11 +33272,6 @@ def _ph_registration_gap(table, needed: Sequence[int],
                 "although the well has rows", True)
     explained = {int(site) for site in (recorded_missing or {})}
 
-    # One SAMPLE field is always checked against its own files, besides those
-    # whose rows differ from the fullest field. Without it a file missing from
-    # EVERY measured field is invisible: the model is short of it too, and no
-    # field looks odd. With it one folder walk answers the whole well, since
-    # _ph_owed_lookup reads the folder once (item 1333).
     sample = fields[0] if fields else None
 
     def gap_of(site: int) -> Optional[set]:
@@ -33426,10 +33376,6 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
             placed = set() if rows is None else {int(site) for site in rows["site"]}
             needed |= {site for site in placed if site not in gone and (
                 wanted is None or site in wanted)} - set(_ph_missing_fields(destination, well))
-        # Item 1323: stored planes are not registered planes. Without this the run
-        # measured them where they lay. Asked only of a well whose planes ARE
-        # stored: one with nothing in the project is the case of item 1283 and has
-        # its own message, and answering it here would hide that.
         if _ph_registration_applies(settings) and needed and stored:
             short, why, hold = _ph_registration_gap(
                 table, needed - set(gone), settings,
@@ -33444,7 +33390,6 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
                      "registered (ops_ph_register_files)")
                 continue
             if why == _PH_PAIRS_UNKNOWN:
-                # Item 1331: said once per well, and kept with the run.
                 _say(f"{plate} {well}: {why}, so it is measured as it is stored")
                 if applied is not None:
                     applied[well] = {"rules": [], "fallback": None, "fields": 0,
@@ -33615,11 +33560,6 @@ def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,
     """
     asked = [p for p in phases if p in ("ph_segment", *_PH_PROJECT_PHASES)]
     without = [well for well in chosen if well not in served]
-    # A well held back for want of a registration is refused whether or not the
-    # caller named its wells: its images ARE in the project, so it is not the case
-    # the rule below is about (a well without images is left out and reported when
-    # the run takes every placed well). Left to that rule it would drop out of an
-    # unnamed run in silence, which is how item 1323 stayed hidden (item 1323).
     left_out = _ph_refuse_unregistered(
         asked, {well: value for well, value in (unregistered or {}).items() if well in without},
         phenotype_root, rule, named=named, total=len(chosen), say=say)

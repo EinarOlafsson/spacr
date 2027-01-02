@@ -64,3 +64,9 @@ registration off, so nothing stored is touched.
 RELEASE TEXT: under Bug fixes with item 1323.
 
 Processor only, no card. Offline.
+
+WHY THE CODE READS AS IT DOES (moved out of the package on 2027-01-02; item 400 keeps spacr/ free of ordinary comments).
+
+ - The stored planes are unregistered, so a field read from the store needs the registration the settings apply.
+ - Where nothing proves what these fields were read with, that is SAID rather than refused.
+ - An older store records no settings for its runs; the run record does.

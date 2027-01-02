@@ -630,7 +630,6 @@ def _run_other(args) -> int:
         lines = []
         for w in result["wells"]:
             if w.get("refused"):
-                # Item 1330: nothing of this well is published.
                 lines.append(f"{w['plate']}/{w['well']}: NOT published: {w['refused']}")
                 continue
             skipped = w["channels"].get("skipped") or 0
@@ -643,7 +642,6 @@ def _run_other(args) -> int:
                 + (f", {skipped} field(s) left alone for want of a read spec" if skipped else ""))
             cleared = w.get("cleared") or []
             if cleared:
-                # Item 1334: --clear-stale says what it takes away, field by field.
                 gone = "would be removed" if result["dry_run"] else "removed"
                 lines.append(
                     f"{w['plate']}/{w['well']}: the stored transform record of field(s) "

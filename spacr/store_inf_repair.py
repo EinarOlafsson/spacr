@@ -1052,8 +1052,6 @@ def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plat
         context = _field_context(engine, job, cache, plate, well, site, rescued)
         if context is not None:
             task["context"] = context
-    # Item 1329: the stored planes are unregistered, so a field read from the
-    # store needs the registration the settings apply.
     if task.get("store_field"):
         why, note = _recompute_registration(engine, db, destination, plate, well,
                                             int(site), settings, mask_dir, cache)
@@ -1100,7 +1098,7 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
         empty when the registration is stored and recorded.
     """
     if not getattr(engine, "_ph_registration_applies", None):
-        return "", ""  # a commit from before item 1323 cannot be asked
+        return "", ""
     if not engine._ph_registration_applies(settings):
         return "", ""
     table = engine._ph_registration_rows(db, plate, well)
@@ -1109,18 +1107,11 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
         return "", ""
     advice = ("so its planes cannot be measured again from the project; run ph_segment for the "
               "well with phenotype_source pointed at its tiles")
-    # A question about ONE field, asked of a rule that judges a WELL: the gap is
-    # given every field the well has rows for as "needed", so its baseline is the
-    # well's own coverage, and this field is refused only if the gap puts it in
-    # "short". Deciding the coverage here instead made its own, narrower rule and
-    # refused a field legitimately short of a file (item 1333).
     coverage = [int(site)]
     if table is not None and not table.empty:
         coverage = sorted({int(s) for s in table["site"]} - set(gone) | {int(site)})
     evidence = None
     if (table is None or table.empty) and hasattr(engine, "_ph_pairs_evidence"):
-        # Once per well: the evidence may list the tile folder, and a well has
-        # up to 1,281 fields.
         key = ("pairs", plate, well)
         if cache is None or key not in cache:
             found = engine._ph_pairs_evidence(db, plate, well, settings, destination)
@@ -1130,9 +1121,6 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
         else:
             evidence = cache[key]
     extra = [] if evidence is None else [evidence]
-    # An engine without the field inventory lookup (a checkout older than item
-    # 1333) is asked exactly as before: the gap then models a complete field
-    # from the fullest field of the well.
     if not hasattr(engine, "_ph_owed_lookup"):
         short, why, hold = engine._ph_registration_gap(table, coverage, settings, *extra)
     else:
@@ -1143,8 +1131,6 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
                    if hasattr(engine, "_ph_missing_fields") else None)
         short, why, hold = engine._ph_registration_gap(table, coverage, settings, *extra,
                                                        recorded_missing=missing, owed=owed)
-    # A well held back as a whole holds this field back too; a well whose only
-    # short fields are OTHERS serves this one, and measuring it is right.
     if hold and (not short or int(site) in {int(s) for s in short}):
         return f"{plate}/{well} field {site}: {why}, {advice}", ""
     recorded = engine._ph_digests(mask_dir) if hasattr(engine, "_ph_digests") else {}
@@ -4079,8 +4065,6 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
                                for r in mine
                                if (r.get("sources") or {}).get("registration_unproven")})
             if unproven:
-                # Item 1329: nothing proves what these fields were read with,
-                # which is said rather than refused.
                 report.setdefault("registration_unproven", {})[f"{plate}/{well}"] = unproven
                 say(f"{plate}/{well}: {len(unproven)} field(s) whose registration nothing "
                     f"records: {unproven[0]}")
@@ -4333,9 +4317,6 @@ def _replace_well(job, reader, plate: str, well: str, records) -> List[str]:
     home = os.path.join(job["home"], "wells", plate, well)
     kept = os.path.join(job["home"], "old", plate, well)
     for folder in (home, kept):
-        # The rmtree already ignores errors; the makedirs after it did not, so the
-        # same held directory turned into FileExistsError one line later. A folder
-        # that survived is emptied file by file instead (item 1335).
         shutil.rmtree(folder, ignore_errors=True)
         if os.path.isdir(folder):
             LOG.warning("the work folder %s was not removed; its files are cleared instead",
@@ -4579,11 +4560,6 @@ def _finish_files(job, plate: Optional[str] = None, well: Optional[str] = None) 
                     os.replace(written, path)
         else:
             _drop_files(journal)
-        # Item 1335: the well IS committed by now - os.replace above moved its new
-        # tables into place - and all that is left is the work folder. On a network
-        # share a directory whose files were just unlinked can still be reported as
-        # non-empty, and raising here failed a run whose every value was written
-        # correctly. The folder is left for the next run or for the user to remove.
         try:
             shutil.rmtree(home)
         except OSError as failure:
@@ -6028,9 +6004,9 @@ def _check_digest_state(run_folder: str, well: str, sites: Sequence[int],
         nothing either way.
     """
     from . import ops_engine
+    from .project_layout import Layout
 
-    folder = os.path.join(_engine_well_dir(ops_engine, run_folder, well), "phenotype_masks")
-    recorded = ops_engine._ph_digests(folder)
+    recorded = ops_engine._ph_digests(Layout.of(run_folder).phenotype_masks(well))
     without = [site for site in sites
                if recorded.get(str(site)) == ops_engine._PH_NO_TRANSFORMS]
     missing = [site for site in sites if str(site) not in recorded]
@@ -6119,7 +6095,6 @@ def registration_check(project, *, wells: Sequence[str] = (),
             continue
         settings, run_ids = _check_settings(parts.of(plate=plate, well=well), runs)
         if settings is None:
-            # An older store records no settings for its runs; the run record does.
             settings = recorded_settings
         rows = _read_rows(run_db_path(run_folder), "ops_phenotype", str(plate), [str(well)])
         sites = ([] if rows is None or rows.empty or "site" not in rows.columns
@@ -6154,9 +6129,6 @@ def registration_check(project, *, wells: Sequence[str] = (),
         entry["fields"] = list(short)
         entry["why"] = why
         if why == ops_engine._PH_PAIRS_UNKNOWN:
-            # Item 1331: no rows, and nothing in the project shows whether a field
-            # of this well was imaged in one file or several. The run measures it
-            # and says so; an owner can look.
             entry["state"] = "no_rows_unproven"
             entry["why"] = why
             found.append(entry)

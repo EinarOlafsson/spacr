@@ -5446,11 +5446,6 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             report["wells"][well] = {"skipped": "no cell table or no tiles", **uncut_before}
             continue
         if from_project and oe._ph_registration_applies(settings) and files:
-            # Item 1323: stored planes are not registered planes. Cutting crops from
-            # the project cannot register anything, so a well whose stored
-            # registration does not cover the fields this cut reads is skipped and
-            # said so, rather than cut from planes that were never aligned. Asked
-            # after the selection is narrowed, so the fields are the ones cut.
             short, why, hold = oe._ph_registration_gap(
                 table, list(files), settings,
                 oe._ph_pairs_evidence(db, plate, well, settings, destination)
@@ -5700,9 +5695,6 @@ def crops_main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"{well}: {entry['uncut_cells']} chosen cells in fields "
                   f"{entry['uncut_fields'][:20]} got no crop: the field has no "
                   f"stored image or no mask, or cannot be read", file=sys.stderr)
-    # Item 1323: a well skipped for want of a registration is an error of its own,
-    # whether or not --wells named it. Its cells and images are there and the crops
-    # it would have cut are simply absent, so a zero exit would say the cut is done.
     unregistered = sorted(well for well, entry in report["wells"].items()
                           if entry.get("unregistered"))
     if unregistered:
