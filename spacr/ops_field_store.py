@@ -681,7 +681,7 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
             chosen = dict(settings)
         settings_of_well = ops_defaults(chosen)
         why = _publish_registration_gap(db or run_db_path(destination), plate, well,
-                                        settings_of_well)
+                                        settings_of_well, destination)
         if why:
             done.append({"well": well, "plate": plate, "refused": why})
             continue
@@ -695,7 +695,8 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
 
 
 def _publish_registration_gap(db: str, plate: str, well: str,
-                              settings: Mapping[str, Any]) -> str:
+                              settings: Mapping[str, Any],
+                              destination: Optional[str] = None) -> str:
     """Why a well's channel transforms must not be published, or "" (item 1330).
 
     What is published is derived from
@@ -713,10 +714,13 @@ def _publish_registration_gap(db: str, plate: str, well: str,
     :param plate: the plate name.
     :param well: the well name.
     :param settings: the run settings the metadata is published under.
-    :returns: the reason, or "" when the well may be published.
+    :param destination: the run folder, for the evidence of item 1331.
+    :returns: the reason, or "" when the well may be published. A well with no
+        rows whose layout nothing shows is published, as the run measures it.
     """
     from .ops_engine import (
         _ph_excluded_sites,
+        _ph_pairs_evidence,
         _ph_registration_applies,
         _ph_registration_gap,
         _ph_registration_rows,
@@ -731,7 +735,10 @@ def _publish_registration_gap(db: str, plate: str, well: str,
         return ""
     gone = _ph_excluded_sites(table) if table is not None else {}
     sites = [int(site) for site in rows["site"] if int(site) not in gone]
-    _short, why, hold = _ph_registration_gap(table, sites, settings)
+    _short, why, hold = _ph_registration_gap(
+        table, sites, settings,
+        _ph_pairs_evidence(db, plate, well, settings, destination) if table is None
+        or table.empty else None)
     if not hold:
         return ""
     return (f"{why}, so the channel transforms of {well} would be published as identity and the "

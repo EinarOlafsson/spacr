@@ -5451,7 +5451,10 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             # registration does not cover the fields this cut reads is skipped and
             # said so, rather than cut from planes that were never aligned. Asked
             # after the selection is narrowed, so the fields are the ones cut.
-            short, why, hold = oe._ph_registration_gap(table, list(files), settings)
+            short, why, hold = oe._ph_registration_gap(
+                table, list(files), settings,
+                oe._ph_pairs_evidence(db, plate, well, settings, destination)
+                if table is None or getattr(table, "empty", True) else None)
             if hold:
                 report["wells"][well] = {
                     "skipped": (f"{len(short)} of {len(files)} fields have no registration this "

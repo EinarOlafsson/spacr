@@ -247,9 +247,14 @@ def test_one_file_to_a_field_registers_nothing(finished, tmp_path):
     settings = base._without_measurements(finished, run)
     alone = {**settings, "ops_ph_channels": [ops_engine._ph_register_spec(settings)["target"]]}
     assert not ops_engine._ph_registration_pairs_possible(alone)
+    # One channel has no pair at all, whatever the file layout is (item 1331), so
+    # the well is served with nothing to say.
     assert ops_engine._ph_registration_gap(None, [0, 1], alone) == ([], "", False)
-    # And with more than one channel the same empty table does hold the well back.
+    # The settings of this project declare a second acquisition, so the same
+    # empty table does hold the well back.
     assert ops_engine._ph_registration_gap(None, [0, 1], settings)[2] is True
+    assert ops_engine._ph_pairs_evidence(str(run / "measurements.db"), plate.PLATE, "A1",
+                                         settings)[0] is True
 
 
 def test_a_registration_short_of_the_same_file_everywhere_is_caught(finished, tmp_path):

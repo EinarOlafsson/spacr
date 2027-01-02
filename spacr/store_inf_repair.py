@@ -1118,7 +1118,11 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
             return (f"{plate}/{well} field {site}: its stored registration is short of "
                     f"{', '.join(sorted(whole - mine)) or 'a file'}, which the fields registered "
                     f"in full have, {advice}"), ""
-    _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings)
+    evidence = (engine._ph_pairs_evidence(db, plate, well, settings, destination)
+                if (table is None or table.empty)
+                and hasattr(engine, "_ph_pairs_evidence") else None)
+    _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings,
+                                                   *(() if evidence is None else (evidence,)))
     if hold:
         return f"{plate}/{well} field {site}: {why}, {advice}", ""
     recorded = engine._ph_digests(mask_dir) if hasattr(engine, "_ph_digests") else {}
@@ -6011,6 +6015,12 @@ def registration_check(project, *, wells: Sequence[str] = (),
       ``short_rows``   rows are there but do not cover every measured field or
                        every file of them (:func:`spacr.ops_engine._ph_registration_gap`,
                        the same rule the run itself now applies).
+      ``no_rows_unproven``
+                       no rows, and nothing in the project shows whether a field of the
+                       well was imaged in one file (which writes no row and is
+                       complete) or several (which does not). The run measures such a
+                       well and says so (item 1331); reported here for an owner to
+                       look at, and left out of ``affected``.
       ``no_digest``    the rows serve the run, but the masks of some fields have
                        no registration digest (item 1212, item 1325), so nothing
                        proves what those fields were read with. An owner can
@@ -6079,9 +6089,22 @@ def registration_check(project, *, wells: Sequence[str] = (),
             continue
         gone = ops_engine._ph_excluded_sites(table) if table is not None else {}
         short, why, hold = ops_engine._ph_registration_gap(
-            table, [s for s in sites if s not in gone], settings)
+            table, [s for s in sites if s not in gone], settings,
+            ops_engine._ph_pairs_evidence(run_db_path(run_folder), plate, well, settings,
+                                          run_folder)
+            if table is None or table.empty else None)
         entry["fields"] = list(short)
         entry["why"] = why
+        if why == ops_engine._PH_PAIRS_UNKNOWN:
+            # Item 1331: no rows, and nothing in the project shows whether a field
+            # of this well was imaged in one file or several. The run measures it
+            # and says so; an owner can look.
+            entry["state"] = "no_rows_unproven"
+            entry["why"] = why
+            found.append(entry)
+            say(f"{plate}/{well}: no_rows_unproven, {len(sites)} measured field(s); "
+                "nothing shows whether this well was imaged in one file")
+            continue
         if hold:
             entry["state"] = "no_rows" if table is None or table.empty else "short_rows"
             say(f"{plate}/{well}: {entry['state']}, {len(short)} of {len(sites)} measured "

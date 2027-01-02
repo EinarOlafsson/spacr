@@ -33028,8 +33028,79 @@ def _ph_stored_registration_note(table) -> Dict[str, Any]:
     return note
 
 
+#: What :func:`_ph_pairs_evidence` says when nothing in the project shows whether
+#: a field of the well was imaged in one file or several (item 1331). The run
+#: measures such a well and says this once, in the log, the report and the run
+#: record; ``spacr store check-registration`` names it as its own state.
+_PH_PAIRS_UNKNOWN = ("no registration rows are stored, and nothing in the project shows whether "
+                     "this well was imaged in one file")
+
+
+def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, Any],
+                       destination: Optional[str] = None
+                       ) -> Tuple[Optional[bool], str]:
+    """Whether a field of this well has more than one file to register (item 1331).
+
+    A well with NO stored rows is either a well whose registration never ran
+    (the fault of item 1323) or a well stored from ONE file per field, which
+    writes no row and is complete as it is. The settings say so only when a
+    second acquisition is declared; a single acquisition split over several
+    files is a real layout (Funk plates A and D: two rows per field, A594 and
+    AF750, no second acquisition) and is discovered from the tile folder. So
+    the question is answered from evidence, cheapest first:
+
+      1. the settings declare a second acquisition, whose files are separate by
+         construction;
+      2. another well of the same plate has registration rows, so the layout of
+         the plate has pairs;
+      3. a registration digest other than ``'none'`` beside this well's masks
+         (items 1212, 1325), so this well was read with transforms;
+      4. ``phenotype_source`` is reachable: the inventory of one field. Several
+         files to a field means registration is owed; exactly one means it is
+         not. The folder is used only to decide whether a registration is OWED,
+         never to read a plane, so a project served from its store still gives
+         the same values.
+
+    :param db: the run's measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: the OPS settings.
+    :param destination: the run folder, for the masks and the tile index;
+        steps 3 and 4 are skipped without it.
+    :returns: ``(pairs, shown)``: True when a field has more than one file,
+        False when it has one, None when nothing shows it, and what showed it.
+    """
+    if bool(_ph_register_spec(settings)["secondary"]):
+        return True, "the settings declare a second acquisition"
+    from .ops_store import _read_rows
+
+    try:
+        plate_rows = _read_rows(db, _PH_REGISTER_TABLE, str(plate), None)
+    except Exception:                                                  # noqa: BLE001
+        plate_rows = None
+    if plate_rows is not None and not plate_rows.empty and "well" in plate_rows.columns:
+        others = sorted(set(plate_rows["well"].astype(str)) - {str(well)})
+        if others:
+            return True, f"well(s) {', '.join(others[:5])} of the same plate have registration rows"
+    if destination:
+        mask_dir = os.path.join(_well_dir(str(destination), str(well)), "phenotype_masks")
+        recorded = _ph_digests(mask_dir)
+        if any(value != _PH_NO_TRANSFORMS for value in recorded.values()):
+            return True, f"the masks of the well record a registration digest ({mask_dir})"
+        files = _ph_rescue_files(settings, str(destination), str(well))
+        counts = sorted({len(entry or ()) for entry in files.values()}) if files else []
+        if counts and max(counts) > 1:
+            return True, (f"a field in phenotype_source has {max(counts)} files "
+                          f"({settings.get('phenotype_source')})")
+        if counts and max(counts) == 1:
+            return False, "every field in phenotype_source is one file"
+    return None, ""
+
+
 def _ph_registration_gap(table, needed: Sequence[int],
-                         settings: Mapping[str, Any]) -> Tuple[List[int], str, bool]:
+                         settings: Mapping[str, Any],
+                         evidence: Optional[Tuple[Optional[bool], str]] = None
+                         ) -> Tuple[List[int], str, bool]:
     """The needed fields whose stored registration does not serve this run (item 1323).
 
     A well is served from the project only when its stored
@@ -33053,19 +33124,36 @@ def _ph_registration_gap(table, needed: Sequence[int],
     :param needed: the fields this run measures, without those the
         registration excluded.
     :param settings: the OPS settings.
+    :param evidence: :func:`_ph_pairs_evidence` of the well, when the caller
+        has it. Without it a well with no rows is judged from the settings
+        alone, which can only see a declared second acquisition (item 1331).
     :returns: ``(fields, reason, hold)``: the fields to register, why, and
         whether the well has to be held back. ``([], "", False)`` when the rows
-        serve the run as they are.
+        serve the run as they are, with ``reason`` set and ``hold`` false when
+        there is something to say about them all the same.
     """
     fields = sorted(int(site) for site in needed)
     spec = _ph_register_spec(settings)
     if table is None or table.empty:
         # With rows in hand every test below is about what the rows themselves
-        # show. Without them, only the settings can say whether rows were ever
-        # going to be written (:func:`_ph_registration_pairs_possible`).
-        if not _ph_registration_pairs_possible(settings):
+        # show. Without them the question is whether rows were ever going to be
+        # written, which the settings alone cannot answer (item 1331).
+        if evidence is not None:
+            pairs, shown = evidence
+        elif len(_ph_channels(settings)) < 2:
+            # One channel to a field has no pair at all, whatever the layout.
+            pairs, shown = False, ""
+        elif _ph_registration_pairs_possible(settings):
+            pairs, shown = True, "the settings declare a second acquisition"
+        else:
+            pairs, shown = None, ""
+        if pairs is False:
             return [], "", False
-        return fields, "no registration of the well is stored", True
+        if pairs is None:
+            # Measured, and said: nothing shows the layout either way.
+            return [], _PH_PAIRS_UNKNOWN, False
+        return fields, ("no registration of the well is stored"
+                        + (f" and {shown}" if shown else "")), True
     # A linear part the settings ask for and the rows do not have is applied as
     # identity; one the rows have and the settings do not ask for is applied from
     # the rows either way, so only the first direction holds the well back.
@@ -33196,14 +33284,23 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
         # stored: one with nothing in the project is the case of item 1283 and has
         # its own message, and answering it here would hide that.
         if _ph_registration_applies(settings) and needed and stored:
-            short, why, hold = _ph_registration_gap(table, needed - set(gone), settings)
+            short, why, hold = _ph_registration_gap(
+                table, needed - set(gone), settings,
+                _ph_pairs_evidence(db, plate, well, settings, destination)
+                if table is None or table.empty else None)
             if hold:
                 if unregistered is not None:
                     unregistered[well] = (len(short), why)
                 _say(f"{plate} {well}: {why}, so the well is read from phenotype_source and "
                      "registered (ops_ph_register_files)")
                 continue
-            if why:
+            if why == _PH_PAIRS_UNKNOWN:
+                # Item 1331: said once per well, and kept with the run.
+                _say(f"{plate} {well}: {why}, so it is measured as it is stored")
+                if applied is not None:
+                    applied[well] = {"rules": [], "fallback": None, "fields": 0,
+                                     "unproven": why}
+            elif why:
                 _say(f"{plate} {well}: {why}; the stored transforms are applied as they are")
             if applied is not None and table is not None and not table.empty:
                 applied[well] = _ph_stored_registration_note(table)
@@ -33283,7 +33380,9 @@ def _ph_refuse_rescue_unregistered(destination: str, plate: str, well: str,
     table = _ph_registration_rows(run_db_path(destination), plate, well)
     gone = _ph_excluded_sites(table) if table is not None else {}
     short, why, hold = _ph_registration_gap(
-        table, [int(field) for field in fields if int(field) not in gone], settings)
+        table, [int(field) for field in fields if int(field) not in gone], settings,
+        _ph_pairs_evidence(run_db_path(destination), plate, well, settings, destination)
+        if table is None or table.empty else None)
     if not why:
         return
     if not hold:

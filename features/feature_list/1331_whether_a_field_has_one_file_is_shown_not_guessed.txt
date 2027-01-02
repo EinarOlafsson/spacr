@@ -1,0 +1,66 @@
+1331 — WHETHER A FIELD HAS ONE FILE OR SEVERAL IS SHOWN, NOT GUESSED
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, closing the gap master named in the item 1323 correction.
+
+WHAT IT IS. A well with NO stored ``ops_phenotype_registration`` rows is one of two quite different things:
+
+    the fault of item 1323     its registration never ran, and its measurements were made on unaligned planes.
+    a one-file well            every field was stored from ONE file, which registers nothing ("every placed field is one file") and
+                               writes no row. The well is complete as it is.
+
+Item 1323 first told them apart by the CHANNEL count, which refused legitimate one-file wells (caught by a test of item 1253). It then
+asked only whether a SECOND ACQUISITION was declared. That is sound but narrow, and master named what it leaves out: A SINGLE
+ACQUISITION SPLIT OVER SEVERAL FILES IS THE LAYOUT OF FUNK PLATES A AND D (two files to a field, A594 and AF750, no second
+acquisition). With all rows gone such a well would be measured unaligned again, and item 1325 only protects masks made from now on.
+
+BUILT, in the order master set (2027-01-01), cheapest evidence first.
+
+ 1. NEW ``_ph_pairs_evidence(db, plate, well, settings, destination)`` in spacr/ops_engine.py, returning ``(pairs, shown)``: True when
+    a field of the well has more than one file, False when it has one, None when nothing shows it, and WHAT showed it, for the
+    message. In order:
+
+      a. the settings declare a second acquisition (``ops_ph_acquisitions`` / ``ops_ph_secondary_channels``), whose files are separate
+         by construction;
+      b. ANOTHER WELL OF THE SAME PLATE has registration rows, so the layout of the plate registers files;
+      c. a registration digest other than ``'none'`` beside THIS well's masks (items 1212, 1325), so this well was read with
+         transforms. A digest of ``'none'`` proves the opposite of nothing: it says the field was read WITHOUT transforms, which is
+         consistent with either layout, so it is not taken as evidence;
+      d. ``phenotype_source`` is reachable: the inventory of one field. Several files to a field means a registration is owed; exactly
+         one means it is not.
+
+    (d) USES THE FOLDER ONLY TO DECIDE WHETHER A REGISTRATION IS OWED, never to read a plane, so master's condition (c) of 2027-01-01
+    holds: the same result whether the tile folder is there or not, for every well whose answer does not depend on it. A test asserts
+    that no TIFF is opened while the evidence is gathered.
+
+ 2. ``_ph_registration_gap`` takes the evidence as an optional argument and uses it for the NO-ROWS branch only; with rows in hand
+    every other test is about what the rows themselves show, so none of them changes. True holds the well back and the reason names
+    what showed it; False serves it silently; None serves it AND says so.
+
+ 3. NOTHING SHOWS IT EITHER WAY: the well is measured, and said plainly once, in these words
+    (``_PH_PAIRS_UNKNOWN``): "no registration rows are stored, and nothing in the project shows whether this well was imaged in one
+    file". It goes in the log, in ``report["registration_applied"][well]["unproven"]`` and so into ``ops_run_record.json``, and
+    ``spacr store check-registration`` reports the well as its own state, ``no_rows_unproven``, left out of ``affected``.
+
+ 4. Every caller was given the evidence: ``_ph_project_fields``, the seam rescue of item 1328, the recompute of item 1329 (which
+    checks the old engine has the helper at all), publish-fields of item 1330 and ``spacr crops``.
+
+STILL TO DO, as its own commit because it touches what the store writes: RECORD THE NUMBER OF SOURCE FILES PER FIELD when the planes
+are written, so the question cannot come up again (master's step 4). The ledger today records the CHANNELS of the stack, not its
+sources, which is why this item has to reason from evidence at all. Item 1332.
+
+TESTS: tests/test_whether_a_field_has_one_file_is_shown_not_guessed_1331.py, on a made-up plate in the layout of Funk plate A (three
+channels, two files to a field, no second acquisition), 8 pass:
+    two wells, one well's rows deleted    HELD BACK, and the reason names the other well (master's case 1).
+    one well, tiles there, two files      HELD BACK, and the reason names phenotype_source (master's case 2).
+    one well, tiles there, one file       SERVED, silently: no row was ever going to be written.
+    one well, no rows, tiles gone         MEASURED and SAID, with the exact sentence (master's case 3).
+    a digest in the masks                 held back: this well was read with transforms.
+    a digest of 'none'                    not taken as evidence either way.
+    a declared second acquisition         enough on its own.
+    the evidence gathering                opens no TIFF at all.
+The one-file wells of item 1253 are served (master's fourth case): their tests pass, 9.
+
+RELEASE TEXT: with item 1323, as part of how an affected well is told from a one-file well.
+
+Processor only, no card. Offline.

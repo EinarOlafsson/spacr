@@ -706,16 +706,18 @@ def _registration_lines(result) -> list:
     """
     words = {"no_rows": "measured with NO stored registration",
              "short_rows": "stored registration does not cover every measured field",
+             "no_rows_unproven": "no rows, and nothing shows whether a field is one file",
              "no_digest": "nothing records what the fields were read with",
              "not_registered": "the run applies no stored transforms",
              "no_settings": "the store records no settings",
              "ok": "registered and recorded"}
     lines = [f"{result['project']}: {len(result['wells'])} well(s) looked at"]
-    for state in ("no_rows", "short_rows", "no_digest", "not_registered", "no_settings", "ok"):
+    for state in ("no_rows", "short_rows", "no_rows_unproven", "no_digest", "not_registered",
+                  "no_settings", "ok"):
         if result["counts"].get(state):
             lines.append(f"  {state}: {result['counts'][state]} well(s), {words[state]}")
     for entry in result["wells"]:
-        if entry["state"] in ("no_rows", "short_rows", "no_digest"):
+        if entry["state"] in ("no_rows", "short_rows", "no_rows_unproven", "no_digest"):
             lines.append(f"{entry['plate']}/{entry['well']} [{entry['state']}] "
                          f"{entry['measured']} measured field(s): {entry['why']}")
     if result["affected"]:
