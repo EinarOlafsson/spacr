@@ -79,6 +79,45 @@ def test_a_run_that_chose_its_own_number_keeps_it(monkeypatch):
     assert _profile()[2]["blas_threads"] == 2 and T._BLAS_CHOICE.get() is None
 
 
+def _size_of_the_difference(one, eight) -> str:
+    """How far apart two profiles are, column by column, or "" when they are equal.
+
+    For each column that differs: the largest absolute difference, the largest
+    relative one, how many values changed SIGN, and the magnitude of the values
+    themselves - enough to tell rounding in the last digits from a difference
+    that changes what the profile says. Near-equal components of a PCA can swap
+    order or sign, so sign flips are worth counting on their own.
+    """
+    if list(one.columns) != list(eight.columns):
+        return (f"the columns differ: {sorted(set(one.columns) ^ set(eight.columns))[:8]}")
+    if len(one) != len(eight):
+        return f"{len(one)} rows against {len(eight)}"
+    worst = []
+    for column in one.columns:
+        first, second = one[column], eight[column]
+        if first.dtype.kind not in "fiu":
+            if not first.equals(second):
+                worst.append((float("inf"), 0.0, column, 0, 0.0))
+            continue
+        a_values, b_values = first.to_numpy(float), second.to_numpy(float)
+        apart = np.abs(a_values - b_values)
+        if not np.nanmax(apart):
+            continue
+        scale = np.maximum(np.abs(a_values), np.abs(b_values))
+        relative = np.nanmax(np.where(scale > 0, apart / np.where(scale == 0, np.nan, scale), 0.0))
+        flips = int(np.sum(np.sign(a_values) != np.sign(b_values)))
+        worst.append((float(np.nanmax(apart)), float(relative), column, flips,
+                      float(np.nanmax(scale))))
+    if not worst:
+        return ""
+    worst.sort(reverse=True)
+    lines = [f"{len(worst)} of {len(one.columns)} column(s) differ between 1 and 8 threads"]
+    for apart, relative, column, flips, magnitude in worst[:6]:
+        lines.append(f"  {column}: max |difference| {apart:.3e}, relative {relative:.3e}, "
+                     f"{flips} value(s) changed sign, |value| up to {magnitude:.3e}")
+    return "; ".join(lines)
+
+
 _RECIPE_RUN = """
 import sys
 import threadpoolctl
@@ -119,6 +158,12 @@ def test_a_recipe_is_equal_in_processes_of_1_and_8_threads(tmp_path, recipe):
     assert len(process_threads) == 2, "the two processes have different limits"
     for table in ("genes", "guides"):
         one, eight = (pd.read_parquet(tmp_path / f"{threads}_{table}.parquet") for threads in ("1", "8"))
+        # The promise is exact equality, so this still fails on any difference. What
+        # it adds is the SIZE of it: a failure that only says "not equal" cannot tell
+        # rounding in the last digits from a real difference, and the machines where
+        # this fails are not the machines anyone can read it on.
+        assert _size_of_the_difference(one, eight) == "", (
+            f"{recipe} {table}: " + _size_of_the_difference(one, eight))
         pd.testing.assert_frame_equal(one, eight, check_exact=True)
 
 
