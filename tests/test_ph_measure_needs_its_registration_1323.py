@@ -245,10 +245,13 @@ def test_one_file_to_a_field_registers_nothing(finished, tmp_path):
     """
     run = tmp_path / "run"
     settings = base._without_measurements(finished, run)
-    alone = {**settings, "ops_ph_channels": [ops_engine._ph_register_spec(settings)["target"]]}
+    # The channel list is the settings string _ph_channels reads, not a Python
+    # list: a list is not a supported value of ops_ph_channels.
+    alone = {**settings, "ops_ph_channels": ops_engine._ph_register_spec(settings)["target"]}
     assert not ops_engine._ph_registration_pairs_possible(alone)
-    # One channel has no pair at all, whatever the file layout is (item 1331), so
-    # the well is served with nothing to say.
+    # The one channel read IS the register target, which lies in the target file
+    # and is never shifted (items 1331, 1333), so the well is served with nothing
+    # to say. A single channel in ANOTHER file is still owed that file's row.
     assert ops_engine._ph_registration_gap(None, [0, 1], alone) == ([], "", False)
     # The settings of this project declare a second acquisition, so the same
     # empty table does hold the well back.

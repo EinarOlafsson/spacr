@@ -1051,7 +1051,7 @@ def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plat
     # store needs the registration the settings apply.
     if task.get("store_field"):
         why, note = _recompute_registration(engine, db, destination, plate, well,
-                                            int(site), settings, mask_dir)
+                                            int(site), settings, mask_dir, cache)
         if why:
             return None, options, shift, why
         if note:
@@ -1062,7 +1062,8 @@ def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plat
 
 def _recompute_registration(engine, db: str, destination: str, plate: str, well: str,
                             site: int, settings: Mapping[str, Any],
-                            mask_dir: str) -> Tuple[str, str]:
+                            mask_dir: str,
+                            cache: Optional[Dict[str, Any]] = None) -> Tuple[str, str]:
     """Whether a field may be measured again from the stored planes, and what cannot be proved (item 1329).
 
     The planes of the plate store are stored UNREGISTERED: the shift of each
@@ -1076,9 +1077,9 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
     when the masks carry no digest, and a newly added family has nothing to
     compare against.
 
-    The rule the maintainer set (2027-01-01): rows absent or short REFUSE; where
-    nothing can prove the registration either way, SAY SO and go on, since
-    ``spacr store check-registration`` (item 1324) already names those wells.
+    Rows absent or short refuse the field; where nothing can prove the
+    registration either way, that is said and the work goes on, since
+    ``spacr store check-registration`` (item 1324) already names such wells.
 
     :param engine: the checkout's ``spacr.ops_engine``.
     :param db: the run's measurements database.
@@ -1088,6 +1089,7 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
     :param site: the field.
     :param settings: the run settings.
     :param mask_dir: the well's mask folder, for the registration digest.
+    :param cache: the field cache, so the evidence of one well is gathered once.
     :returns: ``(why, note)``: ``why`` leaves the field out and refuses the
         well; ``note`` is recorded with the field and refuses nothing. Both
         empty when the registration is stored and recorded.
@@ -1118,11 +1120,30 @@ def _recompute_registration(engine, db: str, destination: str, plate: str, well:
             return (f"{plate}/{well} field {site}: its stored registration is short of "
                     f"{', '.join(sorted(whole - mine)) or 'a file'}, which the fields registered "
                     f"in full have, {advice}"), ""
-    evidence = (engine._ph_pairs_evidence(db, plate, well, settings, destination)
-                if (table is None or table.empty)
-                and hasattr(engine, "_ph_pairs_evidence") else None)
-    _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings,
-                                                   *(() if evidence is None else (evidence,)))
+    evidence = None
+    if (table is None or table.empty) and hasattr(engine, "_ph_pairs_evidence"):
+        # Once per well: the evidence may list the tile folder, and a well has
+        # up to 1,281 fields.
+        key = ("pairs", plate, well)
+        if cache is None or key not in cache:
+            found = engine._ph_pairs_evidence(db, plate, well, settings, destination)
+            if cache is not None:
+                cache[key] = found
+            evidence = found
+        else:
+            evidence = cache[key]
+    extra = [] if evidence is None else [evidence]
+    # An engine without the field inventory lookup (a checkout older than item
+    # 1333) is asked exactly as before: the gap then models a complete field
+    # from the fullest field of the well.
+    if not hasattr(engine, "_ph_owed_lookup"):
+        _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings, *extra)
+    else:
+        key = ("owed", plate, well)
+        owed = (engine._ph_owed_lookup(settings, destination, well) if cache is None else
+                cache.setdefault(key, engine._ph_owed_lookup(settings, destination, well)))
+        _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings, *extra,
+                                                        owed=owed)
     if hold:
         return f"{plate}/{well} field {site}: {why}, {advice}", ""
     recorded = engine._ph_digests(mask_dir) if hasattr(engine, "_ph_digests") else {}
@@ -4057,8 +4078,8 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
                                for r in mine
                                if (r.get("sources") or {}).get("registration_unproven")})
             if unproven:
-                # Item 1329: nothing proves what these fields were read with. The
-                # maintainer asked for this to be said, not to refuse.
+                # Item 1329: nothing proves what these fields were read with,
+                # which is said rather than refused.
                 report.setdefault("registration_unproven", {})[f"{plate}/{well}"] = unproven
                 say(f"{plate}/{well}: {len(unproven)} field(s) whose registration nothing "
                     f"records: {unproven[0]}")
@@ -6008,10 +6029,18 @@ def registration_check(project, *, wells: Sequence[str] = (),
     whether a registration was wanted at all is a property of the run, read
     here from the settings the store recorded for each part.
 
-    Three states are reported per well, as the maintainer asked:
+    A well is reported in one of these states:
 
-      ``no_rows``      registration was on and the well has no stored rows at
-                       all. Its measurements were made unregistered.
+      ``no_rows``      registration is on and the well has no stored rows at all.
+                       Nothing stored shows that its measurements were
+                       registered. Rows can also be missing because an older
+                       version did not store them, or because the table was
+                       lost.
+      ``masks_unregistered``
+                       the rows serve the run, and the masks of some fields are
+                       recorded as segmented WITHOUT transforms while this run
+                       applies them. The masks and the measurements do not
+                       belong together.
       ``short_rows``   rows are there but do not cover every measured field or
                        every file of them (:func:`spacr.ops_engine._ph_registration_gap`,
                        the same rule the run itself now applies).
@@ -6031,9 +6060,11 @@ def registration_check(project, *, wells: Sequence[str] = (),
     ``ops_phenotype`` and the table is not read) cannot be in this state and is
     counted as ``not_registered``.
 
-    Nothing is written. A well reported ``no_rows`` or ``short_rows`` is
-    repaired by running ``ph_measure`` again with ``phenotype_source`` pointed
-    at its tiles, which registers the files and stores the transforms.
+    Nothing is written. An affected well is repaired by running ``ph_segment``
+    again with ``phenotype_source`` pointed at its tiles: that is the phase
+    which registers the files and stores the transforms, and the measuring
+    phases then read them. The same advice as the run gives when it holds a
+    well back.
 
     The settings a well was measured under are taken from the store catalog,
     and where that records none (an older store) from the last phenotype run of
@@ -6092,7 +6123,9 @@ def registration_check(project, *, wells: Sequence[str] = (),
             table, [s for s in sites if s not in gone], settings,
             ops_engine._ph_pairs_evidence(run_db_path(run_folder), plate, well, settings,
                                           run_folder)
-            if table is None or table.empty else None)
+            if table is None or table.empty else None,
+            ops_engine._ph_missing_fields(run_folder, well),
+            owed=ops_engine._ph_owed_lookup(settings, run_folder, well))
         entry["fields"] = list(short)
         entry["why"] = why
         if why == ops_engine._PH_PAIRS_UNKNOWN:
@@ -6109,6 +6142,15 @@ def registration_check(project, *, wells: Sequence[str] = (),
             entry["state"] = "no_rows" if table is None or table.empty else "short_rows"
             say(f"{plate}/{well}: {entry['state']}, {len(short)} of {len(sites)} measured "
                 f"field(s) — {why}")
+        elif entry["digest"]["without"]:
+            entry["state"] = "masks_unregistered"
+            entry["fields"] = list(entry["digest"]["without"])
+            entry["why"] = (f"{len(entry['digest']['without'])} of {len(sites)} measured fields "
+                            "have masks recorded as segmented WITHOUT transforms, while this run "
+                            "applies them")
+            say(f"{plate}/{well}: masks_unregistered, {len(entry['digest']['without'])} of "
+                f"{len(sites)} measured field(s) were segmented without the transforms this run "
+                "applies")
         elif entry["digest"]["missing"]:
             entry["state"] = "no_digest"
             entry["why"] = (f"{len(entry['digest']['missing'])} of {len(sites)} measured fields "
@@ -6123,6 +6165,6 @@ def registration_check(project, *, wells: Sequence[str] = (),
     for entry in found:
         counts[entry["state"]] = counts.get(entry["state"], 0) + 1
     affected = [f"{e['plate']}/{e['well']}" for e in found
-                if e["state"] in ("no_rows", "short_rows")]
+                if e["state"] in ("no_rows", "short_rows", "masks_unregistered")]
     return {"project": project, "run_folder": run_folder, "wells": found,
             "counts": counts, "affected": affected}

@@ -1,0 +1,82 @@
+1333 — A FIELD OWES REGISTRATION ROWS ONLY FOR THE FILES IT HAS
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, closing the false refusals found in the review of items
+1323-1331.
+
+WHAT IT IS. Items 1323 and 1328 hold a well back when its stored ``ops_phenotype_registration`` rows do not cover every field and
+every file this run reads. Deciding WHICH rows a field is owed was done by inference, in three places, and each inference has a
+layout it gets wrong. A false refusal is worse than the fault the family fixes: a finished project whose tiles are gone cannot be
+measured again at all, and one held-back well refuses the whole plate.
+
+THE AUTHORITY. ``_ph_file_inventory(files, spec)`` (item 1212) is what the registration itself reads to decide what to write. An
+entry whose ``source`` is None gets no row: it is the target file, or a file that RIDES another (its channels are all in
+``ops_ph_register_never`` and ``ops_ph_register_riders`` maps them to a plane the target file holds). The registration route also
+registers only fields with MORE THAN ONE file. So:
+
+    a field's owed rows  =  the tokens of its own inventory whose ``source`` is not None.
+
+Counting files, or taking the fullest sibling field as the model, is not that.
+
+WHAT WAS WRONG, AND WHAT IS BUILT.
+
+ 1. A FIELD LEGITIMATELY SHORT OF A FILE HELD THE WHOLE WELL BACK. The coverage check modelled a complete field as the fullest
+    field the run measures, so a field that arrived with fewer files than its siblings — one tile lost at acquisition, or a field
+    the registration skipped because it held one file — looked short of a row that was never owed.
+
+    BUILT: ``_ph_owed_tokens(files, spec)`` and ``_ph_owed_lookup(settings, destination, well)`` in spacr/ops_engine.py, and a new
+    ``owed`` parameter on ``_ph_registration_gap``. Where a field's own files are reachable the inventory decides; where they are
+    not, the fullest-sibling model is still the fallback, and a field the project RECORDS as missing or unreadable
+    (``_ph_missing_fields``) is said rather than refused. The lookup walks the folder at most once per well, and not at all for a
+    well whose rows already serve the run, so a plate that is served costs nothing.
+
+ 2. A FILE THAT RIDES THE TARGET WAS COUNTED AS A ROW OWED. Item 1331 step 4 answered "a registration is owed" from the NUMBER of
+    files in one field. A field of two files, the second riding the target, correctly stores no row at all; the count answered
+    True and the well — complete — was refused.
+
+    BUILT: step 4 now asks ``_ph_file_inventory`` on the field it already inventories. Same cost, exact answer. The same reading
+    answers the resume of item 1326 correctly for that layout.
+
+ 3. THE ONE-CHANNEL SHORTCUT WAS UNSOUND. "One channel has no pair" used ``ops_ph_channels``, the MEASURED channels, which says
+    nothing about which FILE that channel lies in. A run measuring one channel that lies in a non-target file is owed that file's
+    row, and would have been served unregistered.
+
+    BUILT: the shortcut now applies only when the one channel read IS ``ops_ph_register_target``, which lies in the target file and
+    is never shifted. Any other single channel falls through to the evidence, which either shows the layout or reports the well as
+    unproven.
+
+ 4. THE SEAM RESCUE GATE WAS ASKED WITH SETTINGS THE RESCUE DOES NOT USE. ``_ph_rescue_measurement`` replaces the run settings with
+    the well's recorded ``part_options.json``: a well with no moved channels and no warp is measured with
+    ``ops_ph_register_files`` of ``'none'``, whatever the run carries. The gate of item 1328 was asked with the RUN settings, so a
+    standalone ``merge`` or ``ph_ownership`` carrying the default ``ncc`` refused a well whose rescued cells were about to be
+    measured exactly as the well's own cells were.
+
+    BUILT: ``_ph_refuse_rescue_unregistered`` returns without asking when the recorded options hold neither a warp nor moved
+    channels.
+
+ 5. MASKS CUT UNREGISTERED WERE REPORTED ``ok``. ``_check_digest_state`` computed ``without`` — masks recording the digest
+    ``'none'`` while the run applies transforms, the state item 1325 exists to record — and no branch read it.
+
+    BUILT: a new ``masks_unregistered`` state in ``registration_check``, counted and named in ``affected``, and printed by
+    ``spacr store check-registration``.
+
+ 6. THE REPAIR ADVICE NAMED THE WRONG PHASE. ``ph_measure`` does store the rows, but the masks of such a well were cut on unshifted
+    planes: writing the rows and then reading the planes WITH transforms leaves masks and pixels out of step, which
+    ``_ph_digest_check`` refuses only where the masks carry a digest at all. ``ph_segment`` is the phase to run, because it cuts the
+    masks again from the registered planes.
+
+    BUILT: the advice of ``spacr store check-registration`` now names ``ph_segment`` and says why.
+
+ 7. COST. ``_ph_pairs_evidence`` reads the plate's registration table and may walk ``phenotype_source``; it was asked once per
+    FIELD in the recompute route, up to 1,281 times in a well. BUILT: asked once per well, cached, and the folder read is guarded
+    against a named acquisition folder that is gone (which raised, on a path a store-served project never used to reach).
+
+ 8. STYLE. Review history, dates and in-house plate names taken out of public docstrings and user-facing messages, per
+    docs/STYLE_USER_TEXT.md.
+
+WHAT IS NOT CHANGED, AND IS A DECISION FOR THE MAINTAINER. A single held-back well still refuses a run over a whole plate, by
+design (``_ph_refuse_wells_without_pixels`` asks the gate before its own "all the wells" exit). On a 384-well plate one stale well
+stops the other 383. The alternative is to report and skip unless the wells were named. Left as it is until that is decided.
+
+TESTS. tests/test_a_field_owes_rows_only_for_the_files_it_has_1333.py. The suites of items 1253, 1283, 1323, 1324, 1325, 1326,
+1328, 1329, 1330 and 1331 are unchanged and pass.

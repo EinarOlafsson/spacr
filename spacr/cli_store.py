@@ -704,7 +704,8 @@ def _registration_lines(result) -> list:
 
     :param result: :func:`spacr.store_inf_repair.registration_check`.
     """
-    words = {"no_rows": "measured with NO stored registration",
+    words = {"no_rows": "nothing stored shows the measurements were registered",
+             "masks_unregistered": "masks segmented without the transforms this run applies",
              "short_rows": "stored registration does not cover every measured field",
              "no_rows_unproven": "no rows, and nothing shows whether a field is one file",
              "no_digest": "nothing records what the fields were read with",
@@ -712,17 +713,19 @@ def _registration_lines(result) -> list:
              "no_settings": "the store records no settings",
              "ok": "registered and recorded"}
     lines = [f"{result['project']}: {len(result['wells'])} well(s) looked at"]
-    for state in ("no_rows", "short_rows", "no_rows_unproven", "no_digest", "not_registered",
-                  "no_settings", "ok"):
+    for state in ("no_rows", "short_rows", "masks_unregistered", "no_rows_unproven",
+                  "no_digest", "not_registered", "no_settings", "ok"):
         if result["counts"].get(state):
             lines.append(f"  {state}: {result['counts'][state]} well(s), {words[state]}")
     for entry in result["wells"]:
-        if entry["state"] in ("no_rows", "short_rows", "no_rows_unproven", "no_digest"):
+        if entry["state"] in ("no_rows", "short_rows", "masks_unregistered",
+                              "no_rows_unproven", "no_digest"):
             lines.append(f"{entry['plate']}/{entry['well']} [{entry['state']}] "
                          f"{entry['measured']} measured field(s): {entry['why']}")
     if result["affected"]:
-        lines.append("Measure these wells again with phenotype_source pointed at their tiles: "
-                     "ph_measure then registers the files and stores the transforms. "
+        lines.append("Run ph_segment for these wells with phenotype_source pointed at their "
+                     "tiles: that phase registers the files and stores the transforms, and the "
+                     "measuring phases then read them. "
                      f"Affected: {', '.join(result['affected'])}")
     else:
         lines.append("No well was measured from planes that were never registered")

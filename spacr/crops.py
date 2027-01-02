@@ -5454,7 +5454,9 @@ def cut_project_crops(project: Union[str, "os.PathLike[str]"], *,
             short, why, hold = oe._ph_registration_gap(
                 table, list(files), settings,
                 oe._ph_pairs_evidence(db, plate, well, settings, destination)
-                if table is None or getattr(table, "empty", True) else None)
+                if table is None or getattr(table, "empty", True) else None,
+                oe._ph_missing_fields(destination, well),
+                owed=oe._ph_owed_lookup(settings, destination, well))
             if hold:
                 report["wells"][well] = {
                     "skipped": (f"{len(short)} of {len(files)} fields have no registration this "

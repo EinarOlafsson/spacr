@@ -720,6 +720,8 @@ def _publish_registration_gap(db: str, plate: str, well: str,
     """
     from .ops_engine import (
         _ph_excluded_sites,
+        _ph_missing_fields,
+        _ph_owed_lookup,
         _ph_pairs_evidence,
         _ph_registration_applies,
         _ph_registration_gap,
@@ -738,7 +740,9 @@ def _publish_registration_gap(db: str, plate: str, well: str,
     _short, why, hold = _ph_registration_gap(
         table, sites, settings,
         _ph_pairs_evidence(db, plate, well, settings, destination) if table is None
-        or table.empty else None)
+        or table.empty else None,
+        _ph_missing_fields(destination, well) if destination else None,
+        owed=_ph_owed_lookup(settings, destination, well))
     if not hold:
         return ""
     return (f"{why}, so the channel transforms of {well} would be published as identity and the "

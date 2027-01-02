@@ -33036,6 +33036,57 @@ _PH_PAIRS_UNKNOWN = ("no registration rows are stored, and nothing in the projec
                      "this well was imaged in one file")
 
 
+def _ph_owed_lookup(settings: Mapping[str, Any], destination: Optional[str], well: str
+                    ) -> Callable[[int], Optional[set]]:
+    """``site -> the tokens owed a registration row``, read at most once (item 1333).
+
+    The field's own files answer what the fullest sibling field can only
+    model. The folder is walked the first time a field is asked about and not
+    at all when no field is, so a well the stored rows already serve costs
+    nothing. Where the files are gone, every field answers None and the
+    caller falls back to its model.
+    """
+    spec = _ph_register_spec(settings)
+    found: Dict[str, Any] = {}
+
+    def owed(site: int) -> Optional[set]:
+        if "files" not in found:
+            try:
+                found["files"] = _ph_rescue_files(settings, str(destination), str(well)) or {}
+            except (ValueError, OSError):
+                found["files"] = {}
+        entry = found["files"].get(int(site)) or found["files"].get(str(site))
+        return _ph_owed_tokens(entry or {}, spec)
+
+    return (lambda site: None) if not destination else owed
+
+
+def _ph_owed_tokens(files: Mapping[str, str], spec: Mapping[str, Any]
+                    ) -> Optional[set]:
+    """The files of one field that a registration writes a row for (item 1333).
+
+    The authority is :func:`_ph_file_inventory`, the same reading the
+    registration itself uses: a file rides another, or is the target, when its
+    ``source`` is None, and then no row is written for it and it stays as
+    acquired. Counting the field's files instead mistakes a rider for a row
+    that is owed, and mistakes a field legitimately short of a file for an
+    unregistered one.
+
+    :param files: ``channel token -> path`` for the field.
+    :param spec: :func:`_ph_register_spec`.
+    :returns: the tokens owed a row, or None when the inventory cannot be read
+        (no file, or not exactly one file holding the target plane).
+    """
+    if not files:
+        return None
+    try:
+        inventory = _ph_file_inventory(files, spec)
+    except (ValueError, KeyError):
+        return None
+    return {str(token).upper() for token, entry in inventory["files"].items()
+            if entry.get("source") is not None}
+
+
 def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, Any],
                        destination: Optional[str] = None
                        ) -> Tuple[Optional[bool], str]:
@@ -33045,9 +33096,8 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
     (the fault of item 1323) or a well stored from ONE file per field, which
     writes no row and is complete as it is. The settings say so only when a
     second acquisition is declared; a single acquisition split over several
-    files is a real layout (Funk plates A and D: two rows per field, A594 and
-    AF750, no second acquisition) and is discovered from the tile folder. So
-    the question is answered from evidence, cheapest first:
+    files of one acquisition is a real layout, and is discovered from the tile
+    folder. So the question is answered from evidence, cheapest first:
 
       1. the settings declare a second acquisition, whose files are separate by
          construction;
@@ -33055,11 +33105,12 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
          the plate has pairs;
       3. a registration digest other than ``'none'`` beside this well's masks
          (items 1212, 1325), so this well was read with transforms;
-      4. ``phenotype_source`` is reachable: the inventory of one field. Several
-         files to a field means registration is owed; exactly one means it is
-         not. The folder is used only to decide whether a registration is OWED,
-         never to read a plane, so a project served from its store still gives
-         the same values.
+      4. ``phenotype_source`` is reachable: :func:`_ph_file_inventory` of one
+         field, which is what the registration itself reads. A file owed a row
+         means registration is owed; a field whose only other files ride the
+         target means it is not. The folder is used only to decide whether a
+         registration is OWED, never to read a plane, so a project served from
+         its store still gives the same values.
 
     :param db: the run's measurements database.
     :param plate: the plate name.
@@ -33070,14 +33121,21 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
     :returns: ``(pairs, shown)``: True when a field has more than one file,
         False when it has one, None when nothing shows it, and what showed it.
     """
-    if bool(_ph_register_spec(settings)["secondary"]):
+    spec = _ph_register_spec(settings)
+    channels = _ph_channels(settings)
+    if len(channels) < 2 and list(channels[:1]) == [spec["target"]]:
+        # The one channel read IS the register target, which lies in the target
+        # file and is never shifted. A single channel that lies in ANOTHER file
+        # is still owed that file's row, so the count alone decides nothing.
+        return False, "the run reads the registration target only, which is never shifted"
+    if bool(spec["secondary"]):
         return True, "the settings declare a second acquisition"
-    from .ops_store import _read_rows
+    from .ops_store import StoreError, _read_rows
 
     try:
         plate_rows = _read_rows(db, _PH_REGISTER_TABLE, str(plate), None)
-    except Exception:                                                  # noqa: BLE001
-        plate_rows = None
+    except StoreError:
+        plate_rows = None          # the table is not in the store at all
     if plate_rows is not None and not plate_rows.empty and "well" in plate_rows.columns:
         others = sorted(set(plate_rows["well"].astype(str)) - {str(well)})
         if others:
@@ -33087,19 +33145,29 @@ def _ph_pairs_evidence(db: str, plate: str, well: str, settings: Mapping[str, An
         recorded = _ph_digests(mask_dir)
         if any(value != _PH_NO_TRANSFORMS for value in recorded.values()):
             return True, f"the masks of the well record a registration digest ({mask_dir})"
-        files = _ph_rescue_files(settings, str(destination), str(well))
-        counts = sorted({len(entry or ()) for entry in files.values()}) if files else []
-        if counts and max(counts) > 1:
-            return True, (f"a field in phenotype_source has {max(counts)} files "
+        try:
+            files = _ph_rescue_files(settings, str(destination), str(well))
+        except (ValueError, OSError):
+            # A named acquisition folder is gone, or the share is unreachable.
+            # Nothing is shown then, which is the answer this step may give.
+            files = {}
+        owed = {site: _ph_owed_tokens(entry or {}, spec) for site, entry in (files or {}).items()}
+        known = [tokens for tokens in owed.values() if tokens is not None]
+        if any(known):
+            site = next(s for s, tokens in owed.items() if tokens)
+            return True, (f"field {site} in phenotype_source has "
+                          f"{len(owed[site])} file(s) owed a registration row "
                           f"({settings.get('phenotype_source')})")
-        if counts and max(counts) == 1:
-            return False, "every field in phenotype_source is one file"
+        if known:
+            return False, "no file in phenotype_source is owed a registration row"
     return None, ""
 
 
 def _ph_registration_gap(table, needed: Sequence[int],
                          settings: Mapping[str, Any],
-                         evidence: Optional[Tuple[Optional[bool], str]] = None
+                         evidence: Optional[Tuple[Optional[bool], str]] = None,
+                         recorded_missing: Optional[Mapping[int, str]] = None,
+                         owed: Optional[Callable[[int], Optional[set]]] = None
                          ) -> Tuple[List[int], str, bool]:
     """The needed fields whose stored registration does not serve this run (item 1323).
 
@@ -33127,6 +33195,16 @@ def _ph_registration_gap(table, needed: Sequence[int],
     :param evidence: :func:`_ph_pairs_evidence` of the well, when the caller
         has it. Without it a well with no rows is judged from the settings
         alone, which can only see a declared second acquisition (item 1331).
+    :param recorded_missing: ``site -> reason`` for the fields whose files the
+        project records as missing or unreadable
+        (:func:`_ph_missing_fields`). A field with fewer files than the rest of
+        the well is then not short: it has every row its files could give, and
+        the registration of the well is as complete as it can be (item 1333).
+    :param owed: ``site -> the tokens a registration writes a row for``, or
+        None for a field whose files cannot be read
+        (:func:`_ph_owed_lookup`). Where it answers, it decides, because it is
+        the same reading the registration itself used; where it does not, the
+        fullest measured field is the model (item 1333).
     :returns: ``(fields, reason, hold)``: the fields to register, why, and
         whether the well has to be held back. ``([], "", False)`` when the rows
         serve the run as they are, with ``reason`` set and ``hold`` false when
@@ -33140,8 +33218,11 @@ def _ph_registration_gap(table, needed: Sequence[int],
         # written, which the settings alone cannot answer (item 1331).
         if evidence is not None:
             pairs, shown = evidence
-        elif len(_ph_channels(settings)) < 2:
-            # One channel to a field has no pair at all, whatever the layout.
+        elif (len(_ph_channels(settings)) < 2
+              and list(_ph_channels(settings)[:1]) == [spec["target"]]):
+            # The one channel read is the register target, which lies in the
+            # target file and is never shifted. A single channel in ANOTHER
+            # file is still owed that file's row (item 1333).
             pairs, shown = False, ""
         elif _ph_registration_pairs_possible(settings):
             pairs, shown = True, "the settings declare a second acquisition"
@@ -33162,7 +33243,7 @@ def _ph_registration_gap(table, needed: Sequence[int],
                 "ops_ph_register_linear asks for one measured in the fields", True)
     soft, loose = [], []
     if not _ph_same_fallback(table, spec):
-        soft.append("another ops_ph_register_fallback")
+        soft.append("another ops_ph_register_fallback")  # read as "the stored registration has ..."
     limits = {rule: limit for rule, limit in
               (_ph_register_rule(method, spec) for method in ("pc", *spec["estimators"]))}
     if spec["fallback"] == "local_median":
@@ -33184,22 +33265,39 @@ def _ph_registration_gap(table, needed: Sequence[int],
     # measures. A field the registration excluded keeps its rows and is not one of
     # them. THE LIMIT OF THIS: a registration that stopped part way through and
     # left EVERY measured field short of the SAME file is not caught, because the
-    # model is then short of it too. Which files a field needs a row for cannot be
-    # told from the settings (see _ph_registration_pairs_possible), so there is no
-    # better model here; a well short of every row at all IS caught below.
+    # model is then short of it too; a well short of every row at all IS caught
+    # below. The model is only a fallback: where the field's own files are
+    # reachable, `owed` answers from _ph_file_inventory, which is what the
+    # registration itself asked, and a field with fewer files than its siblings
+    # is then not short of anything (item 1333).
     whole = max((held for site, held in tokens.items() if site in set(fields)),
                 key=len, default=set())
     if not whole:
         return (fields, "no field this run measures has a stored registration row, "
                 "although the well has rows", True)
-    short = [site for site in fields if tokens.get(site, set()) != whole]
+    explained = {int(site) for site in (recorded_missing or {})}
+
+    def gap_of(site: int) -> Optional[set]:
+        """The rows the field is short of: None when it is short of nothing."""
+        held = tokens.get(site, set())
+        own = owed(site) if owed is not None else None
+        if own is not None:
+            return (own - held) or None
+        return (whole - held) or None
+
+    gaps = {site: gap_of(site) for site in fields}
+    short = [site for site in fields if gaps[site] and site not in explained]
+    told = [site for site in fields if gaps[site] and site in explained]
     if short:
-        missing = sorted(whole - tokens.get(short[0], set()))
         return short, (f"{len(short)} of {len(fields)} fields have no stored registration of "
-                       f"every file (field {short[0]} is short of {', '.join(missing) or 'none'}; "
+                       f"every file (field {short[0]} is short of "
+                       f"{', '.join(sorted(gaps[short[0]]))}; "
                        f"the fields registered in full have {len(whole)} file(s))"), True
+    if told:
+        soft.append(f"{len(told)} field(s) with fewer files than the rest of the well, which the "
+                    f"project records as missing or unreadable (field {told[0]})")
     if soft:
-        return [], "the stored registration was made under " + " and ".join(soft), False
+        return [], "the stored registration has " + " and ".join(soft), False
     return [], "", False
 
 
@@ -33287,7 +33385,9 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
             short, why, hold = _ph_registration_gap(
                 table, needed - set(gone), settings,
                 _ph_pairs_evidence(db, plate, well, settings, destination)
-                if table is None or table.empty else None)
+                if table is None or table.empty else None,
+                _ph_missing_fields(destination, well),
+                owed=_ph_owed_lookup(settings, destination, well))
             if hold:
                 if unregistered is not None:
                     unregistered[well] = (len(short), why)
@@ -33365,6 +33465,13 @@ def _ph_refuse_rescue_unregistered(destination: str, plate: str, well: str,
     pixels is said rather than refused, exactly as in
     :func:`_ph_project_fields`.
 
+    The settings the rescue measures under are not the run settings: a well
+    whose recorded ``part_options.json`` holds no moved channels and no warp is
+    measured with ``ops_ph_register_files`` of ``'none'``, whatever the run
+    carries (:func:`_ph_rescue_measurement`). Its rescued cells are then
+    measured exactly as the well's own cells were, so there is nothing to
+    refuse, and asking with the run settings refused it (item 1333).
+
     :param destination: the run folder.
     :param plate: the plate name.
     :param well: the well name.
@@ -33377,12 +33484,17 @@ def _ph_refuse_rescue_unregistered(destination: str, plate: str, well: str,
 
     if not _ph_registration_applies(settings) or not fields:
         return
+    recorded = _ph_recorded_options(destination, well)
+    if recorded is not None and not recorded.get("warp") and not recorded.get("secondary"):
+        return
     table = _ph_registration_rows(run_db_path(destination), plate, well)
     gone = _ph_excluded_sites(table) if table is not None else {}
     short, why, hold = _ph_registration_gap(
         table, [int(field) for field in fields if int(field) not in gone], settings,
         _ph_pairs_evidence(run_db_path(destination), plate, well, settings, destination)
-        if table is None or table.empty else None)
+        if table is None or table.empty else None,
+        _ph_missing_fields(destination, well),
+        owed=_ph_owed_lookup(settings, destination, well))
     if not why:
         return
     if not hold:
