@@ -1,0 +1,66 @@
+1329 — A RECOMPUTE NEEDS THE REGISTRATION OF THE PLANES IT READS
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, third of the audit findings (master's order: 1328, then this, then 1330).
+
+WHAT IT IS. ``_field_task`` in spacr/store_inf_repair.py is the one place ``remeasure_fields`` (item 1201) and ``recompute_families``
+(item 1255) build a field's inputs. It took the field's read spec from ``engine._ph_field_reads`` and never asked whether the
+registration those planes need is stored. The planes of the plate store are stored UNREGISTERED (item 1212), so a well whose rows are
+absent or short was measured AGAIN unaligned.
+
+WHY THE EXISTING GUARDS DO NOT COVER IT. All three fail open in exactly the cases that matter:
+
+    the comparison with the stored values   a recompute refuses a field whose unchanged columns differ from the stored ones. When
+    (``_compare_rows``)                     the stored values were THEMSELVES made unregistered (the state of item 1323) the recompute
+                                            reproduces them and AGREES. It is an equality detector, not a registration check, and it
+                                            compares only families that have stored columns.
+    the mask digest check                   does not fire when the masks carry no digest, which is the ``no_digest`` state item 1324
+                                            reports.
+    "no registration shift is recorded"     only when ``_ph_secondary(settings)`` is set, and only for the secondary channels. A plate
+                                            of one acquisition under ``'ncc'`` with several files is not covered.
+    newly added families (``new=True``)     have nothing to compare against at all.
+
+THE RULE THE MAINTAINER SET (2027-01-01): rows absent or short REFUSE; where nothing can prove the registration either way (old masks
+without a digest, stored values made before), SAY SO per well and go on, because ``spacr store check-registration`` (item 1324)
+already names such wells so that an owner can look.
+
+BUILT.
+
+ 1. NEW ``_recompute_registration(engine, db, destination, plate, well, site, settings, mask_dir)`` returning ``(why, note)``.
+    ``why`` leaves the field out and so refuses the well, through the existing ``_field_problems`` path; ``note`` is recorded with the
+    field and refuses nothing.
+
+ 2. ``_field_task`` asks it for a field whose planes come from the store (``task["store_field"]``), and only then. A field read from
+    ``phenotype_source`` is registered on the way in, as before.
+
+ 3. A QUESTION ABOUT ONE FIELD IS NOT THE SAME QUESTION. ``_ph_registration_gap`` takes its coverage baseline from the fields it is
+    asked about, which for a single field is that field itself. So the helper reads the well's coverage itself, with the whole table
+    at hand: no row for this field, or a row short of a file the fields registered in full have, each refuse with their own sentence.
+    Everything else (no rows at all, no linear part, a looser stored threshold, a rule that merely differs) is left to the gap, so
+    there is still one rule and one implementation of it.
+
+ 4. AN OLD CHECKOUT IS NOT ASKED A NEW QUESTION. A recompute runs the commit that wrote the values, which may predate item 1323, so
+    the helper returns nothing at all when ``engine`` has no ``_ph_registration_applies``. A test holds that.
+
+ 5. The note reaches the result: ``_OpsFields.measure`` puts it in the field's ``sources`` as ``registration_unproven`` (beside the
+    ``registration`` digest that was already recorded there), and ``recompute_families`` gathers them per well into
+    ``report["registration_unproven"]`` and says one line per well.
+
+TESTS: tests/test_recompute_needs_the_registration_1329.py, on the finished project of item 1283, 9 pass:
+    registered and recorded         nothing refused and nothing to say.
+    no rows                         refused, naming the well and what to run.
+    rows short of this field        refused: "the well has a stored registration and no row for this field".
+    a field short of one file       refused, naming the file the complete fields have. This is the fault of item 1326 seen from here.
+    no digest for the field         SAID, not refused, and the note names item 1324.
+    a rule that merely differs      said, not refused: the same split as item 1323.
+    shift_* and 'none'              not asked for rows they never write.
+    an excluded field               not asked about: item 1212c is unchanged.
+    an engine from before 1323      not asked at all.
+The recompute and repair tests of items 1201, 1201c, 1201d, 1201g, 1201h, 1255, 1295 and 1670 still pass.
+
+OLDER VERSIONS: the fault is in them too. Funk's rows are complete for every finished well (counted 2027-01-01) and PERISCOPE has
+registration off, so nothing stored is touched.
+
+RELEASE TEXT: under Bug fixes with item 1323.
+
+Processor only, no card. Offline.

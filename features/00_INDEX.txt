@@ -34,7 +34,7 @@ THE TRAILING NOTES AT THE END OF EACH FILE ARE THE CURRENT STATE. The header
 often says 'not started' when it is done -- eight files have been wrong about
 themselves this week.
 
-947 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
+948 Lifecycle: new, 187 Lifecycle: future in features/feature_list/.
 BOTH LISTS ARE REQUIRED FOR RELEASE 1.5.1.5 (historical scope).
 Maintainer requirement: implement every listed item and complete its
 applicable acceptance before publication. Historical DONE headers alone
@@ -2505,3 +2505,5 @@ NEW FEATURES
        1327_the_conda_recipe_declared_the_wrong_licence.txt
   1328  THE SEAM RESCUE NEEDS ITS REGISTRATION
        1328_the_seam_rescue_needs_its_registration.txt
+  1329  A RECOMPUTE NEEDS THE REGISTRATION OF THE PLANES IT READS
+       1329_recompute_needs_the_registration.txt

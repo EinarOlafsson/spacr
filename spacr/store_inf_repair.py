@@ -1047,7 +1047,85 @@ def _field_task(engine, job: Mapping[str, Any], has, cache: Dict[str, Any], plat
         context = _field_context(engine, job, cache, plate, well, site, rescued)
         if context is not None:
             task["context"] = context
+    # Item 1329: the stored planes are unregistered, so a field read from the
+    # store needs the registration the settings apply.
+    if task.get("store_field"):
+        why, note = _recompute_registration(engine, db, destination, plate, well,
+                                            int(site), settings, mask_dir)
+        if why:
+            return None, options, shift, why
+        if note:
+            cache.setdefault("registration_notes", {}).setdefault(
+                f"{plate}/{well}", {})[int(site)] = note
     return task, options, shift, ""
+
+
+def _recompute_registration(engine, db: str, destination: str, plate: str, well: str,
+                            site: int, settings: Mapping[str, Any],
+                            mask_dir: str) -> Tuple[str, str]:
+    """Whether a field may be measured again from the stored planes, and what cannot be proved (item 1329).
+
+    The planes of the plate store are stored UNREGISTERED: the shift of each
+    file is applied on the way out, from the well's
+    ``ops_phenotype_registration`` rows (item 1212). A recompute read them
+    through :func:`spacr.ops_engine._ph_field_reads` with no check, so a well
+    whose rows are absent or short was measured again unaligned. The guards
+    that existed fail open in exactly the cases that matter: the comparison
+    with the stored values agrees when the stored values were THEMSELVES made
+    unregistered (the state of item 1323), the mask digest check does not fire
+    when the masks carry no digest, and a newly added family has nothing to
+    compare against.
+
+    The rule the maintainer set (2027-01-01): rows absent or short REFUSE; where
+    nothing can prove the registration either way, SAY SO and go on, since
+    ``spacr store check-registration`` (item 1324) already names those wells.
+
+    :param engine: the checkout's ``spacr.ops_engine``.
+    :param db: the run's measurements database.
+    :param destination: the run folder.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param site: the field.
+    :param settings: the run settings.
+    :param mask_dir: the well's mask folder, for the registration digest.
+    :returns: ``(why, note)``: ``why`` leaves the field out and refuses the
+        well; ``note`` is recorded with the field and refuses nothing. Both
+        empty when the registration is stored and recorded.
+    """
+    if not getattr(engine, "_ph_registration_applies", None):
+        return "", ""  # a commit from before item 1323 cannot be asked
+    if not engine._ph_registration_applies(settings):
+        return "", ""
+    table = engine._ph_registration_rows(db, plate, well)
+    gone = engine._ph_excluded_sites(table) if table is not None else {}
+    if int(site) in gone:
+        return "", ""
+    advice = ("so its planes cannot be measured again from the project; run ph_segment for the "
+              "well with phenotype_source pointed at its tiles")
+    # A question about ONE field: the gap's coverage test takes its baseline from the
+    # fields it is asked about, so ask it about the field and read the well's coverage
+    # here, where the whole table is at hand.
+    if table is not None and not table.empty:
+        held: Dict[int, set] = {}
+        for record in table.to_dict("records"):
+            held.setdefault(int(record["site"]), set()).add(str(record["token"]).upper())
+        whole = max(held.values(), key=len, default=set())
+        mine = held.get(int(site), set())
+        if not mine:
+            return (f"{plate}/{well} field {site}: the well has a stored registration and no row "
+                    f"for this field, {advice}"), ""
+        if mine != whole:
+            return (f"{plate}/{well} field {site}: its stored registration is short of "
+                    f"{', '.join(sorted(whole - mine)) or 'a file'}, which the fields registered "
+                    f"in full have, {advice}"), ""
+    _short, why, hold = engine._ph_registration_gap(table, [int(site)], settings)
+    if hold:
+        return f"{plate}/{well} field {site}: {why}, {advice}", ""
+    recorded = engine._ph_digests(mask_dir) if hasattr(engine, "_ph_digests") else {}
+    if str(site) not in recorded:
+        return "", (f"field {site} has no registration digest beside its masks, so what it was "
+                    "segmented with is not recorded (item 1324 names such wells)")
+    return "", (why or "")
 
 
 def _field_context(engine, job: Mapping[str, Any], cache: Dict[str, Any], plate: str,
@@ -2777,6 +2855,10 @@ class _OpsFields(_ProjectFields):
         sources = {"labels": {"path": task["mask_path"], "names": names,
                               "sha256": _array_digest(labels)},
                    "registration": engine._ph_transform_digest(shift)}
+        note = (self.cache.get("registration_notes", {})
+                .get(f"{plate}/{well}", {}).get(int(field.split("-")[1])))
+        if note:
+            sources["registration_unproven"] = note
         if task.get("store_field"):
             from pathlib import Path
 
@@ -3967,6 +4049,15 @@ def recompute_families(project, families: Sequence[str], *, wells: Sequence[str]
             why = [text for r in mine for text in _field_problems(r)]
             if not why:
                 why = _replace_well(job, reader, plate, well, mine)
+            unproven = sorted({(r.get("sources") or {}).get("registration_unproven")
+                               for r in mine
+                               if (r.get("sources") or {}).get("registration_unproven")})
+            if unproven:
+                # Item 1329: nothing proves what these fields were read with. The
+                # maintainer asked for this to be said, not to refuse.
+                report.setdefault("registration_unproven", {})[f"{plate}/{well}"] = unproven
+                say(f"{plate}/{well}: {len(unproven)} field(s) whose registration nothing "
+                    f"records: {unproven[0]}")
             if why:
                 report["wells"]["refused"][f"{plate}/{well}"] = why
                 say(f"{plate}/{well}: left as it was: {why[0]}")
