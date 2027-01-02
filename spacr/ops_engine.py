@@ -21110,9 +21110,12 @@ def _ph_register_well_files(db: str, plate: str, well: str, phenotype_files,
         return {site for site in sites if field_tokens(site) <= held.get(site, set())}
 
     def nothing_new():
-        """Whether every field has stored rows for every one of its files, or has none and its files still cannot be read (items 1263, 1326).
+        """Whether every field has stored rows, or has none and its files still cannot be read (item 1263).
 
         One damaged file had every later phase read the whole well again.
+
+        A field counts as having rows only when they cover every one of its
+        files (item 1326).
 
         Item 1326: this counted a SITE as known when it had any row at all, so
         a field registered for one of its files and not the other was resumed
@@ -32084,12 +32087,17 @@ def run_ops(settings: Mapping[str, Any], *,
         with a ``prefix``, ``barcode`` or ``sequence`` column. When given,
         each barcode is also mapped to its closest guide. Overrides the
         ``ops_library`` setting.
-    :returns: ``{"db": path, "wells": {well: {phase: report}}}``, with
-        ``registration_applied`` (``well -> {"rules", "fallback", "fields"}``)
-        when the run applied a stored registration of a well rather than
-        measuring its files again (item 1323).
+    :returns: ``{"db": path, "wells": {well: {phase: report}}}``.
     :raises ValueError: when the source holds no tiles this can name, an
         unknown phase or well is asked for, or a phase's input is missing.
+
+    The result carries two more keys, each about what a stored registration
+    decided. ``registration_applied``
+    (``well -> {"rules", "fallback", "fields"}``) names every well whose
+    stored registration the run applied rather than measuring its files again
+    (item 1323). ``unregistered_wells`` (``well -> {"fields", "why"}``) names
+    every well left out of the run because its stored registration does not
+    serve it, and says why; those wells are NOT measured (item 1334).
     """
     settings = _run_settings(settings)
     if _asks_rebuild(settings, phases) and not _FULL_REOWN.get():

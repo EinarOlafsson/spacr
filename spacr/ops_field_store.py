@@ -652,16 +652,19 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
         ``ops_run_record.json`` (else of the run journal) when None.
     :param db: the run's OPS database; the project's own when None.
     :param dry_run: count what would change; write nothing.
+    :returns: ``{"destination", "dry_run", "wells": [{"well", "plate",
+        "rescued", "channels"}]}``.
+    :raises ValueError: when the run folder has no ``fov.ome.zarr``, no
+        such well, or no recorded settings and none are given.
     :param clear_stale: also REMOVE the stored transform record of a field the
         run's reads say nothing about (item 1334). Off by default, because a
         field absent from the reads is a field the caller has nothing to say
         about, which is not the same as one known to be unmoved (item 1330).
         Each removal is named under ``cleared`` per well, and with
         ``dry_run`` they are named and nothing is written.
-    :returns: ``{"destination", "dry_run", "clear_stale", "wells": [{"well",
-        "plate", "rescued", "channels", "cleared"}]}``.
-    :raises ValueError: when the run folder has no ``fov.ome.zarr``, no
-        such well, or no recorded settings and none are given.
+
+    The result carries ``clear_stale`` as asked for, and each well carries
+    ``cleared``, the fields whose transform record was removed (item 1334).
     """
     from .ops_engine import _ph_field_reads, ops_defaults, read_run_record
     from .ops_run_infra import _run_entry, reconstruct_run_entry
