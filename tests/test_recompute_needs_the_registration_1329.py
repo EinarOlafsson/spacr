@@ -88,14 +88,20 @@ def test_a_well_with_no_rows_refuses_the_field(project):
 
 
 def test_a_field_whose_rows_are_short_refuses(project):
-    """Rows short of this field: also a refusal."""
+    """Rows short of this field: also a refusal.
+
+    Item 1333 moved the wording: the recompute no longer decides the coverage
+    itself but asks _ph_registration_gap about the whole well and refuses the
+    field when the gap names it, so the reason is the gap's own.
+    """
     run, settings = project
     rows = _rows(run)
     sites = sorted({int(site) for site in rows["site"]})
     _store(run, rows[rows["site"].astype(int).isin(sites[:3])].reset_index(drop=True))
     assert _ask(run, settings, sites[0]) == ("", "")
     why, _note = _ask(run, settings, sites[4])
-    assert "the well has a stored registration and no row for this field" in why
+    assert f"field {sites[4]}" in why
+    assert "no stored registration of every file" in why
     assert "run ph_segment for the well" in why
 
 
@@ -103,7 +109,9 @@ def test_a_field_short_of_one_file_refuses(project):
     """A field with a row for one of its files and not the other (the fault of item 1326).
 
     Asked about one field, the coverage baseline cannot come from that field
-    alone, so it is read from the most complete field of the well.
+    alone. Item 1333 reads it from the field's OWN files where they are
+    reachable; the tiles of this project are deleted, so the most complete
+    field of the well is the model, as before.
     """
     run, settings = project
     rows = _rows(run)
@@ -114,7 +122,9 @@ def test_a_field_short_of_one_file_refuses(project):
     assert len(kept) == len(rows) - 1
     _store(run, kept)
     why, _note = _ask(run, settings, site)
-    assert f"its stored registration is short of {token}" in why
+    # The one rule says it now (item 1333); the tiles of this project are gone,
+    # so the field's own files cannot answer and the fullest field is the model.
+    assert f"field {site} is short of {token}" in why
 
 
 def test_a_field_with_no_digest_is_said_and_not_refused(project):
