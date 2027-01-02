@@ -1,0 +1,52 @@
+1334 — A HELD-BACK WELL DOES NOT REFUSE THE WHOLE PLATE
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, the last item of the 1323 family except 1332.
+
+WHAT IT IS. Items 1323 and 1328 refuse a well whose stored registration these settings cannot use. The refusal is asked BEFORE the
+"every placed well" rule of item 1283, deliberately, so that such a well could not drop out of an unnamed run in silence — which is
+how the original fault stayed hidden. The cost of that choice: ONE stale well stopped a run over a whole plate. On a 384-well plate
+the other 383 were not measured either, and there was no setting to go on.
+
+THE RULE the maintainer set (2027-01-01):
+
+    wells NAMED          refuse before anything is measured, as now.
+    whole plate, some    the held-back wells are LEFT OUT, every other well runs.
+    whole plate, all     refuse; there would be nothing to measure.
+
+A held-back well counts as NOT MEASURED in this run. Nothing of it is written, its earlier stored values stay as they are, and no
+plate-wide phase takes it as new.
+
+BUILT.
+
+ 1. ``_ph_refuse_unregistered`` takes ``named``, ``total`` and ``say`` and RETURNS the wells to leave out instead of raising, for
+    the middle case only. Each is named at the START of the run, with its field count, the reason, the fact that its stored values
+    stay, and what to run — so a user reading the log can stop the run.
+
+ 2. ``_ph_refuse_wells_without_pixels`` passes those through and returns them. A well with NO images at all is still left out in
+    silence and listed in the report (item 1283): its case is different, because the project holds nothing of it.
+
+ 3. ``run_ops`` drops them from the well list, puts them in ``out["unregistered_wells"]`` as ``well -> {fields, why}``, writes the
+    same under ``unregistered_wells`` in ``ops_run_record.json``, and names them AGAIN at the end of the run, so they are not lost
+    in the log of a long run.
+
+ 4. ``spacr-run ops`` ends with a non-zero exit code when the result holds ``unregistered_wells``, naming them on stderr. A zero
+    code would say the plate is measured.
+
+ALSO CLOSED, the two gaps the review of items 1323-1331 named as untested or unreachable.
+
+ 5. THE CROPS HALF OF ITEM 1323 HAD NO TEST. Nothing called ``cut_project_crops`` or ``crops_main`` for an unregistered well, so
+    neither the skip, nor ``report["wells"][well]["unregistered"]``, nor the documented exit code 2 was covered. Now tested on the
+    finished plate of item 1283 with its registration rows deleted, through both the function and the command.
+
+ 6. A STALE TRANSFORM RECORD COULD NOT BE CLEARED BY ANY USER-REACHABLE PATH. Item 1330 stopped ``publish-fields`` from erasing the
+    record of a field its read spec says nothing about, which is right — such a field is one nothing is known about, not one known
+    to be unmoved — but ``clear_missing=True`` then had no caller outside the tests.
+
+    BUILT: ``spacr store publish-fields --clear-stale``, OFF by default, which removes those records and NAMES every field it takes
+    away, in the report and under ``cleared`` per well. With ``--dry-run`` the same fields are named and nothing is written.
+    ``_stale_transform_fields`` is what names them.
+
+TESTS. tests/test_a_held_back_well_does_not_refuse_the_plate_1334.py (7 cases): the three branches of the rule, a well with no
+images told apart from a held-back one, the run on the finished plate still refusing when its only well is held back, the crops
+route with its exit code 2, and ``--clear-stale --dry-run`` naming what it would remove while writing nothing.

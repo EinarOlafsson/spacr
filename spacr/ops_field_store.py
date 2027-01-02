@@ -638,7 +638,8 @@ def _store_channel_transforms(destination: str, plate: str, well: str,
 
 def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] = None,
                            settings: Optional[Mapping[str, Any]] = None,
-                           db: Optional[str] = None, dry_run: bool = False) -> Dict[str, Any]:
+                           db: Optional[str] = None, dry_run: bool = False,
+                           clear_stale: bool = False) -> Dict[str, Any]:
     """Bring the ``fov.ome.zarr`` of a finished OPS run up to its tables; ``spacr store publish-fields`` (item 1253).
 
     Per well :func:`_publish_rescued_labels` and
@@ -651,8 +652,14 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
         ``ops_run_record.json`` (else of the run journal) when None.
     :param db: the run's OPS database; the project's own when None.
     :param dry_run: count what would change; write nothing.
-    :returns: ``{"destination", "dry_run", "wells": [{"well", "plate",
-        "rescued", "channels"}]}``.
+    :param clear_stale: also REMOVE the stored transform record of a field the
+        run's reads say nothing about (item 1334). Off by default, because a
+        field absent from the reads is a field the caller has nothing to say
+        about, which is not the same as one known to be unmoved (item 1330).
+        Each removal is named under ``cleared`` per well, and with
+        ``dry_run`` they are named and nothing is written.
+    :returns: ``{"destination", "dry_run", "clear_stale", "wells": [{"well",
+        "plate", "rescued", "channels", "cleared"}]}``.
     :raises ValueError: when the run folder has no ``fov.ome.zarr``, no
         such well, or no recorded settings and none are given.
     """
@@ -686,12 +693,36 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
             done.append({"well": well, "plate": plate, "refused": why})
             continue
         reads = _ph_field_reads(db or run_db_path(destination), plate, well, settings_of_well)
-        done.append({"well": well, "plate": plate,
-                     "rescued": _publish_rescued_labels(destination, plate, well, dry_run=dry_run),
-                     "channels": _store_channel_transforms(destination, plate, well, reads,
-                                                           dry_run=dry_run)})
-    return {"destination": destination, "dry_run": bool(dry_run), "wells": done,
+        entry = {"well": well, "plate": plate,
+                 "rescued": _publish_rescued_labels(destination, plate, well, dry_run=dry_run),
+                 "channels": _store_channel_transforms(
+                     destination, plate, well, reads, dry_run=dry_run,
+                     clear_missing=bool(clear_stale))}
+        if clear_stale:
+            entry["cleared"] = _stale_transform_fields(destination, well, reads)
+        done.append(entry)
+    return {"destination": destination, "dry_run": bool(dry_run),
+            "clear_stale": bool(clear_stale), "wells": done,
             "refused": [entry["well"] for entry in done if entry.get("refused")]}
+
+
+def _stale_transform_fields(destination: str, well: str,
+                            reads: Mapping[int, Any]) -> List[int]:
+    """The well's stored fields the reads say nothing about, in field order (item 1334).
+
+    These are the fields ``clear_stale`` removes the transform record of, named
+    so a user sees what is taken away before (with ``--dry-run``) or as it
+    happens.
+
+    :param destination: the run folder.
+    :param well: the well name.
+    :param reads: ``site -> read spec``.
+    """
+    store = plate_store_path(destination)
+    return sorted(int(entry["field"])
+                  for entry in (_ledger(store).values() if os.path.isdir(store) else ())
+                  if str(entry.get("well")) == str(well) and entry.get("image")
+                  and int(entry["field"]) not in reads)
 
 
 def _publish_registration_gap(db: str, plate: str, well: str,

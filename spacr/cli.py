@@ -2583,6 +2583,15 @@ def cmd_run(args: argparse.Namespace) -> int:
 
         if result["status"] == WAITING_FOR_WELLS:
             return EXIT_WAITING
+    if module.key == "ops" and isinstance(result, Mapping) and result.get("unregistered_wells"):
+        # Item 1334: the other wells ran, these were left out. A zero code would
+        # say the plate is measured, so the run ends non-zero and names them.
+        held = result["unregistered_wells"]
+        print(f"spacr-run ops: {len(held)} well(s) were left out for want of a registration "
+              f"these settings can use: {', '.join(sorted(held))}. Nothing of them was measured "
+              "and their stored values are unchanged. Point phenotype_source at their "
+              "tiles and run ph_segment for them.", file=sys.stderr)
+        return EXIT_RUNTIME
     return EXIT_OK
 
 

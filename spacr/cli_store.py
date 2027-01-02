@@ -161,7 +161,13 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--db", default=None,
                          help="the run's OPS database; the project's own by default")
     publish.add_argument("--dry-run", action="store_true",
-                         help="count the fields that would change; write nothing")
+                         help="count the fields that would change, and name each record "
+                              "--clear-stale would remove; write nothing")
+    publish.add_argument("--clear-stale", action="store_true",
+                         help="also REMOVE the stored transform record of a field the run's "
+                              "registration says nothing about. Off by default, because such a "
+                              "field is one nothing is known about, not one known to be "
+                              "unmoved. Each field removed is named; check with --dry-run first")
     publish.add_argument("--json", action="store_true",
                          help="print one machine-readable JSON document")
     repair = commands.add_parser(
@@ -596,7 +602,8 @@ def _run_other(args) -> int:
                         chosen = json.load(handle)
                 result = publish_field_metadata(args.run_folder, wells=args.well,
                                                 settings=chosen, db=args.db,
-                                                dry_run=args.dry_run)
+                                                dry_run=args.dry_run,
+                                                clear_stale=args.clear_stale)
             else:
                 path = os.path.join(store.locate(args.project), store.CATALOG)
                 if not os.path.isfile(path):
@@ -634,6 +641,14 @@ def _run_other(args) -> int:
                 f"{w['channels']['moved']} of {w['channels']['fields']} fields have a moved "
                 f"channel, shift {verb} in {w['channels']['written']}"
                 + (f", {skipped} field(s) left alone for want of a read spec" if skipped else ""))
+            cleared = w.get("cleared") or []
+            if cleared:
+                # Item 1334: --clear-stale says what it takes away, field by field.
+                gone = "would be removed" if result["dry_run"] else "removed"
+                lines.append(
+                    f"{w['plate']}/{w['well']}: the stored transform record of field(s) "
+                    f"{', '.join(str(site) for site in cleared)} {gone}, because this run's "
+                    "registration says nothing about them")
         _emit(args, result, lines)
         return 1 if result.get("refused") else 0
     if command == "backfill-mitotic":

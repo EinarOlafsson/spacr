@@ -32445,9 +32445,20 @@ def run_ops(settings: Mapping[str, Any], *,
     only_qc = set(phases) <= {"decode_qc", "compare_calls"}
     well_list = [] if only_qc else list(chosen)
     served = {*plate_tiles, *project_fields}
+    held_back: List[str] = []
     if not (archive_root and well_phases):
-        _ph_refuse_wells_without_pixels(chosen, served, wells is not None, phases, phenotype_root,
-                                        unregistered, _ph_register_files(settings))
+        held_back = _ph_refuse_wells_without_pixels(
+            chosen, served, wells is not None, phases, phenotype_root, unregistered,
+            _ph_register_files(settings), say=_say)
+        # Item 1334: on a whole plate a held-back well is left out and the rest run.
+        # It counts as NOT measured: nothing of it is written, so its earlier stored
+        # values stay and no plate-wide phase takes it as new.
+        if held_back:
+            out["unregistered_wells"] = {
+                well: {"fields": unregistered[well][0], "why": unregistered[well][1]}
+                for well in held_back if well in (unregistered or {})}
+            _note_run_record(destination, "unregistered_wells", out["unregistered_wells"])
+            well_list = [well for well in well_list if well not in set(held_back)]
     if not well_phases and phenotype_index and not sequencing:
         well_list = [w for w in well_list if w in phenotype_index or w in project_fields]
     for well_number, well in enumerate(well_list, start=1):
@@ -32469,7 +32480,7 @@ def run_ops(settings: Mapping[str, Any], *,
                 continue
             _ph_refuse_wells_without_pixels([well], served, wells is not None, phases,
                                             phenotype_root, unregistered,
-                                            _ph_register_files(settings))
+                                            _ph_register_files(settings), say=_say)
         report: Dict[str, Any] = {}
         earlier_report: Dict[str, Any] = {}
         if os.path.isfile(report_path):
@@ -32785,6 +32796,16 @@ def run_ops(settings: Mapping[str, Any], *,
         _say("WARNING: fields of the raw files are missing in the output or were used in part. "
              + " | ".join(left_out) + ". All are listed under failed_fields in the "
              "ops_report.json of the well")
+    if out.get("unregistered_wells"):
+        # Item 1334: named at the start so the run could be stopped, and again here
+        # so it is not missed in the log of a long run. The caller reads the same
+        # under "unregistered_wells", and spacr-run ends with a non-zero code.
+        _say("WARNING: well(s) left out of this run for want of a registration these settings "
+             "can use, and NOT measured: "
+             + "; ".join(f"{well}: {entry['fields']} field(s) to register, because {entry['why']}"
+                         for well, entry in sorted(out["unregistered_wells"].items()))
+             + ". Their stored values are unchanged. They are listed under "
+             "unregistered_wells in the report and in ops_run_record.json")
     return out
 
 
@@ -33415,7 +33436,9 @@ def _ph_project_fields(db: str, plate: str, wells: Sequence[str], settings: Mapp
 
 
 def _ph_refuse_unregistered(asked: Sequence[str], held: Mapping[str, Tuple[int, str]],
-                            phenotype_root, rule: Optional[str] = None) -> None:
+                            phenotype_root, rule: Optional[str] = None,
+                            named: bool = True, total: Optional[int] = None,
+                            say: Optional[Callable[[str], None]] = None) -> List[str]:
     """Stop a run whose well has stored images but no registration it can use (item 1323).
 
     Such a well cannot be measured from the project, because its planes are
@@ -33423,16 +33446,35 @@ def _ph_refuse_unregistered(asked: Sequence[str], held: Mapping[str, Tuple[int, 
     would be registered from are not there. Saying the project holds no images
     would be false: it holds them, and only the registration is missing.
 
+    A run over a WHOLE plate does not stop for one such well (item 1334): the
+    held-back wells are left out, named here with their reason so the user can
+    stop the run, and named again at the end, in the report and the run record.
+    A run whose wells were NAMED refuses before anything is measured, and so
+    does a run whose wells are ALL held back, which has nothing to measure.
+
     :param asked: the phases of the run that read phenotype pixels.
     :param held: ``well -> (fields, why)`` from :func:`_ph_project_fields`.
     :param phenotype_root: ``phenotype_source``, for the message.
     :param rule: ``ops_ph_register_files`` as this run has it, for the message.
+    :param named: the caller named the wells.
+    :param total: how many wells the run has, to tell "some" from "all".
+    :param say: where the held-back wells are named.
+    :returns: the wells to leave out of this run, in name order.
     :raises ValueError: naming each well, its fields to register, the reason,
         the setting with the value it has and the value that would measure the
         planes as they are stored, and the phase to run.
     """
     if not asked or not held:
-        return
+        return []
+    if not named and total is not None and len(held) < int(total):
+        for well, (fields, why) in sorted(held.items()):
+            (say or _say)(
+                f"{', '.join(asked)}: {well} is left out of this run: "
+                f"{fields} field(s) to register, because {why}. Its stored values stay as they "
+                f"are and nothing of it is measured. Point phenotype_source at its tiles and run "
+                f"ph_segment for it, or set ops_ph_register_files to 'none' to measure the "
+                f"planes as they are stored, unregistered")
+        return sorted(held)
     raise ValueError(
         f"{', '.join(asked)}: well(s) "
         + "; ".join(f"{well}: {fields} field(s) to register, because {why}"
@@ -33515,7 +33557,8 @@ def _ph_refuse_rescue_unregistered(destination: str, plate: str, well: str,
 def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,
                                     phases: Sequence[str], phenotype_root,
                                     unregistered: Optional[Mapping[str, Tuple[int, str]]] = None,
-                                    rule: Optional[str] = None) -> None:
+                                    rule: Optional[str] = None,
+                                    say: Optional[Callable[[str], None]] = None) -> List[str]:
     """Stop a run whose well has phenotype images neither in the folder nor in the project (item 1283).
 
     Such a well was left out without an error, so a run of one well ended as
@@ -33538,6 +33581,8 @@ def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,
         its images are in the project and only the registration is not: it
         cannot be measured from the project and the tiles it would be
         registered from are gone (item 1323).
+    :param say: where a well left out of an unnamed run is named (item 1334).
+    :returns: the held-back wells to leave out of this run.
     :raises ValueError: naming the wells.
     """
     asked = [p for p in phases if p in ("ph_segment", *_PH_PROJECT_PHASES)]
@@ -33547,10 +33592,11 @@ def _ph_refuse_wells_without_pixels(chosen: Sequence[str], served, named: bool,
     # the rule below is about (a well without images is left out and reported when
     # the run takes every placed well). Left to that rule it would drop out of an
     # unnamed run in silence, which is how item 1323 stayed hidden (item 1323).
-    _ph_refuse_unregistered(asked, {well: value for well, value in (unregistered or {}).items()
-                                    if well in without}, phenotype_root, rule)
+    left_out = _ph_refuse_unregistered(
+        asked, {well: value for well, value in (unregistered or {}).items() if well in without},
+        phenotype_root, rule, named=named, total=len(chosen), say=say)
     if not asked or not without or not (named or len(without) == len(chosen)):
-        return
+        return left_out
     raise ValueError(
         f"{', '.join(asked)}: no phenotype images of well(s) {', '.join(without)}. The folder "
         f"phenotype_source ({phenotype_root}) holds no file of them, and the project does not "
