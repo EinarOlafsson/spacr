@@ -443,6 +443,6 @@ def test_channel_transforms_look_only_at_the_stored_fields_of_their_well(run):  
 
     root, _rescued, _core = run
     assert ops_field_store._store_channel_transforms(str(root), PLATE, "B2", _reads()) == {
-        "fields": 0, "moved": 0, "written": 0}
+        "fields": 0, "moved": 0, "written": 0, "skipped": 0}  # skipped: item 1330
     one = ops_field_store._store_channel_transforms(str(root), PLATE, WELL, _reads(), sites=[1])
-    assert one == {"fields": 1, "moved": 1, "written": 1}
+    assert one == {"fields": 1, "moved": 1, "written": 1, "skipped": 0}

@@ -32972,18 +32972,36 @@ def _ph_registration_applies(settings: Mapping[str, Any]) -> bool:
 
 
 def _ph_registration_pairs_possible(settings: Mapping[str, Any]) -> bool:
-    """Whether a field of this run has a file pair to register at all (item 1323).
+    """Whether the settings themselves say a field has a file pair to register (item 1323).
 
     One file to a field registers nothing, as the normal route says with "every
     placed field is one file", and writes no row. Such a well must not be asked
-    for rows it was never going to have.
+    for rows it was never going to have, and a project whose planes are stored
+    no longer has the tile folder that would say how many files a field had:
+    neither the store ledger nor ``ops_phenotype`` records it (the ledger holds
+    the CHANNELS of the stack, not its sources).
 
-    WHICH files get a row cannot be told from the settings: it follows the
-    acquisition layout, and a channel of the target acquisition that is not the
-    register_on channel gets none. That is why the coverage test below compares
-    fields with each other rather than with a set read off the settings.
+    What the settings do say is that a SECOND ACQUISITION was declared
+    (``ops_ph_acquisitions`` / ``ops_ph_secondary_channels``), and its files are
+    separate files by construction. So that is what is asked here. A single
+    acquisition split over several files is a real case (item 1212: DAPI-GFP,
+    A594 and AF750 as three files of one acquisition), and its file layout is
+    discovered from the folder, not declared; a well of such a project whose
+    rows are ALL gone is therefore not caught here. It is caught by the mask
+    registration digest instead (item 1325, which records 'none' for a field
+    read without transforms), and named by ``spacr store check-registration``
+    (item 1324). Holding it back on a guess would refuse every well of a
+    legitimate single-file project whose tiles are gone, which is the case item
+    1283 exists to allow - an existing test of item 1253 caught exactly that
+    before this was landed.
+
+    WHICH files get a row cannot be told from the settings either: it follows
+    the acquisition layout, and a channel of the target acquisition that is not
+    the register_on channel gets none. That is why the coverage test below
+    compares fields with each other rather than with a set read off the
+    settings.
     """
-    return len(_ph_channels(settings)) > 1
+    return len(_ph_channels(settings)) > 1 and bool(_ph_register_spec(settings)["secondary"])
 
 
 def _ph_stored_registration_note(table) -> Dict[str, Any]:
@@ -33041,9 +33059,12 @@ def _ph_registration_gap(table, needed: Sequence[int],
     """
     fields = sorted(int(site) for site in needed)
     spec = _ph_register_spec(settings)
-    if not _ph_registration_pairs_possible(settings):
-        return [], "", False
     if table is None or table.empty:
+        # With rows in hand every test below is about what the rows themselves
+        # show. Without them, only the settings can say whether rows were ever
+        # going to be written (:func:`_ph_registration_pairs_possible`).
+        if not _ph_registration_pairs_possible(settings):
+            return [], "", False
         return fields, "no registration of the well is stored", True
     # A linear part the settings ask for and the rows do not have is applied as
     # identity; one the rows have and the settings do not ask for is applied from

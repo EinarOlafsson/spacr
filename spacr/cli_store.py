@@ -620,12 +620,22 @@ def _run_other(args) -> int:
         return _emit(args, result, lines + [tr("OK: every row count matches.")])
     if command == "publish-fields":
         verb = "would be written" if result["dry_run"] else "written"
-        return _emit(args, result, [
-            f"{w['plate']}/{w['well']}: {w['rescued']['cells']} rescued cells in "
-            f"{w['rescued']['fields']} fields, labels {verb} in {w['rescued']['written']}, "
-            f"unchanged in {w['rescued']['unchanged']}, removed from {w['rescued']['removed']}; "
-            f"{w['channels']['moved']} of {w['channels']['fields']} fields have a moved channel, "
-            f"shift {verb} in {w['channels']['written']}" for w in result["wells"]])
+        lines = []
+        for w in result["wells"]:
+            if w.get("refused"):
+                # Item 1330: nothing of this well is published.
+                lines.append(f"{w['plate']}/{w['well']}: NOT published: {w['refused']}")
+                continue
+            skipped = w["channels"].get("skipped") or 0
+            lines.append(
+                f"{w['plate']}/{w['well']}: {w['rescued']['cells']} rescued cells in "
+                f"{w['rescued']['fields']} fields, labels {verb} in {w['rescued']['written']}, "
+                f"unchanged in {w['rescued']['unchanged']}, removed from {w['rescued']['removed']}; "
+                f"{w['channels']['moved']} of {w['channels']['fields']} fields have a moved "
+                f"channel, shift {verb} in {w['channels']['written']}"
+                + (f", {skipped} field(s) left alone for want of a read spec" if skipped else ""))
+        _emit(args, result, lines)
+        return 1 if result.get("refused") else 0
     if command == "backfill-mitotic":
         verb = "would fill" if result["dry_run"] else "filled"
         lines = [f"{p['table']} {p['plate']}/{p['well']}: {verb} {p['filled']} of "

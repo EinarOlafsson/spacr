@@ -1,0 +1,44 @@
+1330 — PUBLISH-FIELDS MUST NOT ERASE A RECORD IT CANNOT REPRODUCE
+==============================================================================
+Lifecycle: new
+Status: BUILT 2027-01-01 on ws-1723-small, not yet landed. 1.6.0.8, last of the audit findings (master's order: 1328, 1329, then this).
+
+WHAT IT IS. ``spacr store publish-fields`` reads no planes, so it is not the fault of item 1323. It is the same fault on the WRITE
+side: what it writes is derived from the same reader.
+
+    publish_field_metadata   reads = _ph_field_reads(db, plate, well, ops_defaults(chosen))
+    _store_channel_transforms   moves = _ph_channel_map(reads.get(site))
+    _record_channel_transforms  "identity transforms are left out, and an empty mapping removes an earlier record"
+
+So publishing a well whose ``ops_phenotype_registration`` rows are absent or short REMOVED the recorded
+``spacr.channel_transforms`` of its fields and the NGFF 0.6 ``acquisition_*`` coordinate systems, and the run reported it as
+``shift written in N``. Only ``--dry-run`` previewed it. The planes themselves are untouched; what is lost is the record of where each
+channel lies, which is what a reader of the store needs to use them.
+
+BUILT. Two guards, because they protect different things.
+
+ 1. THE WELL. NEW ``_publish_registration_gap(db, plate, well, settings)`` in spacr/ops_field_store.py asks
+    ``_ph_registration_gap`` itself, with the ``_ph_registration_applies`` gate, and ``publish_field_metadata`` publishes NOTHING of a
+    well it refuses: the entry becomes ``{"well", "plate", "refused": why}``, the well is listed in ``result["refused"]``, and
+    ``spacr store publish-fields`` prints "NOT published: ..." and returns 1. A rule or fallback that merely differs publishes as
+    before, since those transforms are a real registration (item 1323).
+
+ 2. EVERY CALLER. ``_store_channel_transforms`` now LEAVES ALONE a field that ``reads`` says nothing about, and counts it in
+    ``skipped``, rather than writing an empty mapping over the record. Having nothing to say about a field is not the same as saying
+    it is unmoved. A caller that really means to clear a record passes ``clear_missing=True``, which is then its own decision. This
+    also covers the call in ``_ph_measure_well``, which is guarded only by ``if secondary:`` and could pass reads missing a site.
+
+TESTS: tests/test_publish_fields_needs_the_registration_1330.py, on the finished project of item 1283, 8 pass:
+    the project as measured          may be published.
+    no rows                          refused, naming what would be removed and what to run.
+    rows for three of five fields    refused.
+    another rule                     published.
+    shift_* and 'none'               not asked for rows they never write; the whole-pixel columns are published as before.
+    end to end, no rows              result["refused"] == ["A1"], and the entry has no channels and no rescued part at all.
+    end to end, registered           published, 5 fields.
+    a read spec short of one field   that field is counted in ``skipped`` and not touched; clear_missing=True writes it.
+The field-metadata tests of items 1253, 1212c, 1279 and 1191 still pass.
+
+RELEASE TEXT: under Bug fixes with item 1323. Worth a sentence of its own, because this one could LOSE a record that was right.
+
+Processor only, no card. Offline.

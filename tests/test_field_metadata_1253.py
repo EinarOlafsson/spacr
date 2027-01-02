@@ -107,7 +107,9 @@ def test_the_command_adds_metadata_and_changes_no_pixel(run, capsys):
         well, = result["wells"]
         assert (well["rescued"]["fields"], well["rescued"]["cells"],
                 well["rescued"]["written"], well["rescued"]["linked"]) == (1, 1, 1, 2)
-        assert well["channels"] == {"fields": 2, "moved": 2, "written": 2}
+        # "skipped" is item 1330: a field the read spec says nothing about is
+        # left alone rather than having its record removed.
+        assert well["channels"] == {"fields": 2, "moved": 2, "written": 2, "skipped": 0}
     after = _files(store)
     changed = {p for p in before if after.get(p) != before[p]}
     keys = [field_key(WELL, s) for s in (0, 1)]
@@ -232,7 +234,13 @@ def test_other_coordinate_systems_stay(run):
     writer.set_field_registration(WELL, 0, {"dy": 2.0, "dx": -3.0})
     assert names() == (["physical", "acquisition_A594-AF750", "sbs"], 2)
     assert ops_field_store._store_channel_transforms(str(root), PLATE, WELL, _reads())["written"] == 0
-    assert ops_field_store._store_channel_transforms(str(root), PLATE, WELL, {})["written"] == 2
+    # Item 1330: clearing a record is now the caller's explicit decision, because
+    # an empty read spec used to erase it by accident. The removal itself is
+    # unchanged, and this is what it still has to do to the other systems.
+    assert ops_field_store._store_channel_transforms(
+        str(root), PLATE, WELL, {}, clear_missing=True)["written"] == 2
+    assert ops_field_store._store_channel_transforms(
+        str(root), PLATE, WELL, {})["skipped"] == 2
     assert names() == (["physical", "sbs"], 1)
     assert image_store.channel_transforms(os.path.dirname(path)) == {}
 

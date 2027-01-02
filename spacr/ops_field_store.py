@@ -590,7 +590,8 @@ def _publish_rescued_labels(destination: str, plate: str, well: str, *,
 
 def _store_channel_transforms(destination: str, plate: str, well: str,
                               reads: Mapping[int, Any], *, sites: Optional[Sequence[int]] = None,
-                              dry_run: bool = False) -> Dict[str, Any]:
+                              dry_run: bool = False,
+                              clear_missing: bool = False) -> Dict[str, Any]:
     """Record the transforms the phenotype channels were read with in ``fov.ome.zarr`` (item 1253).
 
     :param destination: the run folder.
@@ -600,15 +601,22 @@ def _store_channel_transforms(destination: str, plate: str, well: str,
         the transforms segmentation and measurement applied.
     :param sites: the fields to look at; every stored field of the well when None.
     :param dry_run: count only.
-    :returns: ``{"fields", "moved", "written"}``: stored fields looked at,
-        those with a moved channel and those whose metadata changed
-        (:func:`spacr.image_store._record_channel_transforms`).
+    :param clear_missing: also write a field that ``reads`` says nothing about.
+        An empty mapping REMOVES an earlier record
+        (:func:`spacr.image_store._record_channel_transforms`), so by default a
+        field absent from ``reads`` is left alone and counted in ``skipped``:
+        the caller has nothing to say about it, which is not the same as saying
+        it is unmoved (item 1330).
+    :returns: ``{"fields", "moved", "written", "skipped"}``: stored fields
+        looked at, those with a moved channel, those whose metadata changed
+        (:func:`spacr.image_store._record_channel_transforms`) and those left
+        alone for want of a read spec.
     """
     from .image_store import _record_channel_transforms
     from .ops_engine import _ph_channel_map, _ph_whole_shift
 
     store = plate_store_path(destination)
-    out = {"fields": 0, "moved": 0, "written": 0}
+    out = {"fields": 0, "moved": 0, "written": 0, "skipped": 0}
     chosen = None if sites is None else {int(s) for s in sites}
     for key, entry in sorted(_ledger(store).items() if os.path.isdir(store) else ()):
         if str(entry.get("well")) != str(well) or not entry.get("image"):
@@ -616,8 +624,13 @@ def _store_channel_transforms(destination: str, plate: str, well: str,
         site = int(entry["field"])
         if chosen is not None and site not in chosen:
             continue
-        moves = _ph_channel_map(reads.get(site))
         out["fields"] += 1
+        if site not in reads and not clear_missing:
+            # Item 1330: writing an empty mapping here erased the record of a
+            # field whose registration is simply not in hand.
+            out["skipped"] += 1
+            continue
+        moves = _ph_channel_map(reads.get(site))
         out["written"] += _record_channel_transforms(Path(store) / key, entry, moves, dry_run)
         out["moved"] += any(_ph_whole_shift(t) != (0, 0) for t in moves.values())
     return out
@@ -666,12 +679,64 @@ def publish_field_metadata(destination: str, *, wells: Optional[Sequence[str]] =
                       else reconstruct_run_entry(destination, well)[0])["settings"]
         else:
             chosen = dict(settings)
-        reads = _ph_field_reads(db or run_db_path(destination), plate, well, ops_defaults(chosen))
+        settings_of_well = ops_defaults(chosen)
+        why = _publish_registration_gap(db or run_db_path(destination), plate, well,
+                                        settings_of_well)
+        if why:
+            done.append({"well": well, "plate": plate, "refused": why})
+            continue
+        reads = _ph_field_reads(db or run_db_path(destination), plate, well, settings_of_well)
         done.append({"well": well, "plate": plate,
                      "rescued": _publish_rescued_labels(destination, plate, well, dry_run=dry_run),
                      "channels": _store_channel_transforms(destination, plate, well, reads,
                                                            dry_run=dry_run)})
-    return {"destination": destination, "dry_run": bool(dry_run), "wells": done}
+    return {"destination": destination, "dry_run": bool(dry_run), "wells": done,
+            "refused": [entry["well"] for entry in done if entry.get("refused")]}
+
+
+def _publish_registration_gap(db: str, plate: str, well: str,
+                              settings: Mapping[str, Any]) -> str:
+    """Why a well's channel transforms must not be published, or "" (item 1330).
+
+    What is published is derived from
+    :func:`spacr.ops_engine._ph_field_reads`, so a well whose
+    ``ops_phenotype_registration`` rows are absent or short publishes identity
+    or nothing, and an empty record REMOVES the record that was there. The
+    stored transforms would be lost and the run would report them as written.
+
+    The same rule and the same implementation as the run itself
+    (:func:`spacr.ops_engine._ph_registration_gap`): nothing is asked of a
+    project that applies no stored transforms, and a difference that does not
+    reach the pixels is not a reason to refuse.
+
+    :param db: the run's measurements database.
+    :param plate: the plate name.
+    :param well: the well name.
+    :param settings: the run settings the metadata is published under.
+    :returns: the reason, or "" when the well may be published.
+    """
+    from .ops_engine import (
+        _ph_excluded_sites,
+        _ph_registration_applies,
+        _ph_registration_gap,
+        _ph_registration_rows,
+        _well_rows,
+    )
+
+    if not _ph_registration_applies(settings):
+        return ""
+    table = _ph_registration_rows(db, plate, well)
+    rows = _well_rows(db, "ops_phenotype", plate, well)
+    if rows is None or rows.empty:
+        return ""
+    gone = _ph_excluded_sites(table) if table is not None else {}
+    sites = [int(site) for site in rows["site"] if int(site) not in gone]
+    _short, why, hold = _ph_registration_gap(table, sites, settings)
+    if not hold:
+        return ""
+    return (f"{why}, so the channel transforms of {well} would be published as identity and the "
+            "record that is there would be removed; run ph_segment for the well with "
+            "phenotype_source pointed at its tiles")
 
 
 def record_ph_segment(writer: Any, well: str, channels: Sequence[str],

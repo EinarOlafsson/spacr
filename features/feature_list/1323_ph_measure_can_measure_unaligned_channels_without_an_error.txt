@@ -38,8 +38,18 @@ BUILT.
       - A registration short of the SAME file in every field is therefore not visible here. Such a run is refused by the older
         mask/transform digest guard instead, and the test says so.
 
-    Coverage is asked only where it can be true: ``_ph_registration_pairs_possible`` (more than one channel), and an empty baseline
-    holds the well back on its own.
+    Coverage is asked only where it can be true: ``_ph_registration_pairs_possible``, and an empty baseline holds the well back on
+    its own.
+
+    A WELL WITH NO ROWS AT ALL is held back only when the SETTINGS say a field has more than one file, which they do when a second
+    acquisition is declared (``ops_ph_acquisitions`` / ``ops_ph_secondary_channels``): its files are separate by construction. A
+    project whose planes are stored no longer has the tile folder that would say how many files a field had, and neither the store
+    ledger (which records the CHANNELS of the stack, not its sources) nor ``ops_phenotype`` records it. A single acquisition split
+    over several files is real (item 1212: DAPI-GFP, A594 and AF750) and is discovered from the FOLDER, so a well of such a project
+    whose rows are all gone is not caught here; it is caught by the mask digest of item 1325 and named by item 1324. The first version
+    of this held back on more than one CHANNEL, which refuses every well of a legitimate single-file project whose tiles are gone -
+    the case item 1283 exists to allow. An existing test of item 1253 caught that before it was landed. With rows in hand every other
+    test is about what the rows themselves show, so none of them depends on this.
 
  2. NEW ``_ph_registration_applies(settings)``: ``_ph_register_files(settings) == 'ncc'``, NOT ``_ph_registration_wanted``. The table
     is only what a READ applies. Under the ``shift_*`` rules the shift is the whole-pixel ``secondary_dy``/``secondary_dx`` of
