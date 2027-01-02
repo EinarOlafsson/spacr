@@ -1,7 +1,7 @@
 1314 — THE COMMAND LINE REFUSES A PLACEMENT SEED OF ZERO THAT run_ops TAKES
 ==============================================================================
 Lifecycle: new
-Status: OPEN, for 1.6.0.8 (Spacr master 1, 2026-12-31, while checking 1.6.0.7 with Funk's settings files)
+Status: OPEN, for 1.6.0.8 (coordinator, 2026-12-31, while checking 1.6.0.7 with Funk's settings files)
 
 `spacr-run ops` refuses a settings file that holds "ops_ph_placement_seed": 0 with "is a int, but str or None is expected", while
 run_ops called directly takes the same file. By the code 0 and null mean the same there: the declared types are (str, type(None))

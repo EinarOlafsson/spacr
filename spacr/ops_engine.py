@@ -33076,6 +33076,7 @@ def _ph_owed_lookup(settings: Mapping[str, Any], destination: Optional[str], wel
     found: Dict[str, Any] = {}
 
     def owed(site: int) -> Optional[set]:
+        """The tokens of one field that are owed a registration row, or None when its files cannot be read."""
         if "files" not in found:
             try:
                 found["files"] = _ph_rescue_files(settings, str(destination), str(well)) or {}

@@ -1,7 +1,7 @@
 1316 — THE CONDA RECIPE MUST NOT FALL BEHIND setup.py
 ==============================================================================
 Lifecycle: new
-Status: OPEN, for 1.6.0.8 (Spacr master 1, 2027-01-01, after the conda 1.6.0.7 package could not read or write v2 projects)
+Status: OPEN, for 1.6.0.8 (coordinator, 2027-01-01, after the conda 1.6.0.7 package could not read or write v2 projects)
 
 conda-forge's bot raises the version and the checksum and nothing else, so a dependency added to setup.py never reaches the recipe. The
 published conda 1.6.0.7 opened but could neither write nor read a v2 project, because duckdb, pyarrow and zarr were not among its run
